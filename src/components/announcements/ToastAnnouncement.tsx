@@ -19,9 +19,10 @@ export const ToastAnnouncement = ({ announcement, onDismiss }: Props) => {
 
   return (
     <motion.div
+      role="status"
       className={
         ivory
-          ? "fixed inset-x-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[150] overflow-hidden rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-2 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-full sm:max-w-sm"
+          ? "fixed inset-x-4 bottom-[calc(9rem+env(safe-area-inset-bottom))] z-[150] overflow-hidden rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-2 sm:inset-x-auto sm:bottom-24 sm:right-6 sm:w-full sm:max-w-sm"
           : "fixed bottom-6 right-6 z-[150] max-w-sm w-full rounded-xl shadow-xl border bg-card text-card-foreground overflow-hidden"
       }
       style={{ background: bg, color: text }}

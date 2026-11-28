@@ -14,13 +14,19 @@ interface Props {
 export const StickyHeaderAnnouncement = ({ announcement, onDismiss }: Props) => {
   const ivory = useIvory();
   const config = announcement.style_config || {};
-  const bg = config.bg || "hsl(var(--primary))";
-  const text = config.text || "hsl(var(--primary-foreground))";
+  // Aurelia: no colours of its own = a paper strip with a hairline; the admin's colours still win.
+  const customBg = !!config.bg;
+  const bg = ivory ? config.bg || undefined : config.bg || "hsl(var(--primary))";
+  const text = ivory
+    ? config.text || (customBg ? "hsl(var(--primary-foreground))" : undefined)
+    : config.text || "hsl(var(--primary-foreground))";
   const animation = config.animation;
 
   return (
     <motion.div
-      className={`fixed top-0 left-0 right-0 z-[150] ${animation === "pulse" ? "animate-pulse" : ""}`}
+      role="region"
+      aria-label="Announcement"
+      className={`fixed top-0 left-0 right-0 z-[150] ${ivory && !customBg ? "border-b border-hec-line bg-hec-sunken text-hec-ink" : ""} ${animation === "pulse" ? "animate-pulse" : ""}`}
       style={{ background: bg, color: text }}
       initial={ivory ? { y: -8, opacity: 0 } : { y: -60 }}
       animate={ivory ? { y: 0, opacity: 1 } : { y: 0 }}

@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { X } from "lucide-react";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { useIvory } from "@/hooks/useIvory";
+import { useAuth } from "@/hooks/useAuth";
 import type { Announcement } from "@/hooks/useAnnouncements";
 
 interface Props {
@@ -16,11 +17,19 @@ export const FooterBarAnnouncement = ({ announcement, onDismiss }: Props) => {
   const config = announcement.style_config || {};
   const bg = config.bg || "hsl(var(--card))";
   const text = config.text || "hsl(var(--card-foreground))";
+  // A student or parent has a fixed bottom bar on a phone (and the assistant button above it): the strip sits above
+  // that bar, under the assistant button, and leaves room for it on the right. From md it is the bottom edge again.
+  const { role } = useAuth();
+  const aboveBar = ivory && (role === "student" || role === "family");
 
   return (
     <motion.div
+      role="region"
+      aria-label="Announcement"
       className={
-        ivory
+        aboveBar
+          ? "fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 border-t border-hec-line pr-16 shadow-hec-2 md:bottom-0 md:z-[150] md:pb-[env(safe-area-inset-bottom)] md:pr-0"
+          : ivory
           ? "fixed bottom-0 left-0 right-0 z-[150] border-t border-hec-line pb-[env(safe-area-inset-bottom)] shadow-hec-2"
           : "fixed bottom-0 left-0 right-0 z-[150] border-t shadow-lg"
       }
