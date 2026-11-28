@@ -2,14 +2,17 @@ import { useEffect, useState, useRef } from "react";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { useLocation } from "react-router-dom";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
+import { FamilyBi } from "@/components/family/FamilyBi";
 import { useAuth } from "@/hooks/useAuth";
 import { loadMyStudents, clearShellCache } from "@/hooks/useShellQueries";
 
 export default function ProfilePicker() {
-  const { studentId, setStudentId } = useStudentProfile();
+  const { studentId, setStudentId, isHydrated } = useStudentProfile();
   const { user, role } = useAuth();
+  const { pathname } = useLocation();
   const [students, setStudents] = useState<any[] | null>(null);
   const [loading, setLoading] = useState(true);
   const hasAutoSelectedRef = useRef(false);
@@ -94,42 +97,58 @@ export default function ProfilePicker() {
     return null;
   }
 
+  // Wait until the remembered choice has been read, so a stored child never flashes this dialog.
+  if (isHydrated === false) return null;
+
+  // The family home offers the choice itself (tabs with each child's full name): nothing blocks it there.
+  if (pathname === "/family/dashboard" || pathname.startsWith("/family/dashboard/")) return null;
+
+  // A calm dialog, only where a page is about one child and none is chosen. The same choice is stored the same way
+  // (setStudentId); no date of birth is shown. Radix focuses the first child on open and keeps focus inside.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-hec-scrim/60 px-4 py-8">
-      <Card
-        className="w-full max-w-md max-h-[85dvh] overflow-y-auto bg-hec-raised shadow-hec-3"
-        {...({ role: "dialog", "aria-modal": true, "aria-labelledby": "profile-picker-title" })}
-      >
-        <CardHeader>
-          <CardTitle id="profile-picker-title">Select Student Profile</CardTitle>
-          <CardDescription>
-            This account has multiple students. Please select one to continue.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {students.map((student) => (
-            <Button
-              key={student.id}
-              variant="outline"
-              className="w-full h-auto justify-start whitespace-normal py-3 text-left"
-              onClick={() => {
-                setStudentId(student.id);
-                queryClient.invalidateQueries({ queryKey: ["assignment-calendar"] });
-                queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
-              }}
-            >
-              <div className="min-w-0 text-left">
-                <div className="whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{student.full_name}</div>
-                {student.date_of_birth && (
-                  <div className="text-hec-small text-hec-ink-soft tabular-nums">
-                    DOB: {new Date(student.date_of_birth).toLocaleDateString()}
-                  </div>
-                )}
-              </div>
-            </Button>
-          ))}
-        </CardContent>
-      </Card>
-    </div>
+    <DialogPrimitive.Root open onOpenChange={() => { /* a child must be chosen: there is no way to dismiss it */ }}>
+      <DialogPortal>
+        <DialogOverlay />
+        <DialogPrimitive.Content
+          onEscapeKeyDown={(e) => e.preventDefault()}
+          onInteractOutside={(e) => e.preventDefault()}
+          className="fixed left-[50%] top-[50%] z-[100] grid w-[calc(100%-2rem)] max-w-md max-h-[85dvh] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-hec-ink shadow-hec-3 data-[state=open]:animate-hec-in data-[state=closed]:animate-hec-out"
+        >
+          <div className="space-y-1">
+            <DialogPrimitive.Title className="font-display text-hec-h2 font-medium text-hec-ink">
+              <FamilyBi k="picker.title" viClassName="font-sans text-hec-body" />
+            </DialogPrimitive.Title>
+            <DialogPrimitive.Description className="text-hec-small text-hec-ink-soft">
+              <FamilyBi k="picker.body" viClassName="text-hec-caption text-hec-ink-faint" />
+            </DialogPrimitive.Description>
+          </div>
+          <ul className="space-y-2">
+            {students.map((student) => (
+              <li key={student.id}>
+                <button
+                  type="button"
+                  className="flex min-h-14 w-full items-center gap-3 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 py-3 text-left transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                  onClick={() => {
+                    setStudentId(student.id);
+                    queryClient.invalidateQueries({ queryKey: ["assignment-calendar"] });
+                    queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
+                  }}
+                >
+                  <span
+                    aria-hidden
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-hec-sunken font-display text-hec-h3 font-medium text-hec-ink-soft"
+                  >
+                    {String(student.full_name || "?").trim().charAt(0).toUpperCase()}
+                  </span>
+                  <span className="min-w-0 flex-1 whitespace-normal break-words text-balance text-hec-body font-medium text-hec-ink">
+                    {student.full_name}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </DialogPrimitive.Content>
+      </DialogPortal>
+    </DialogPrimitive.Root>
   );
 }

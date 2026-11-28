@@ -11,8 +11,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { User, ChevronDown } from "lucide-react";
+import { User, ChevronDown, Check } from "lucide-react";
 import { useIvory } from "@/hooks/useIvory";
+import { familyCopy } from "@/lib/copy/family";
 
 export default function ProfileSwitcher() {
   const { studentId, setStudentId } = useStudentProfile();
@@ -37,7 +38,7 @@ export default function ProfileSwitcher() {
         const studentData = await loadMyStudents(queryClient, user.id);
 
         setStudents(studentData || []);
-        
+
         // Auto-select only if 1 student and not already done
         if (studentData && studentData.length === 1 && !studentId && !hasAutoSelectedRef.current) {
           hasAutoSelectedRef.current = true;
@@ -65,41 +66,54 @@ export default function ProfileSwitcher() {
 
   const currentStudent = students.find(s => s.id === studentId);
 
+  // The control names the child being viewed in full (never cut) and says what it does. One tap opens the list,
+  // one choice switches. No date of birth is shown: a name is what tells two children apart.
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="flex items-center gap-2">
+        <Button
+          variant="outline"
+          className="flex items-center gap-2"
+          aria-label={
+            currentStudent
+              ? `${familyCopy["switcher.label"].en}: ${currentStudent.full_name}`
+              : familyCopy["home.chooseChild"].en
+          }
+        >
           <User className={ivory ? "h-4 w-4 shrink-0" : "h-4 w-4"} />
-          <span>{currentStudent?.full_name || "Select Student"}</span>
+          <span className={ivory ? "whitespace-normal break-words text-left" : undefined}>
+            {currentStudent?.full_name || familyCopy["home.chooseChild"].en}
+          </span>
           <ChevronDown className={ivory ? "h-4 w-4 shrink-0 text-hec-ink-soft" : "h-4 w-4 opacity-50"} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className={ivory ? "w-72 max-w-[calc(100vw-2rem)]" : "w-56"}>
-        {students.map((student) => (
-          <DropdownMenuItem
-            key={student.id}
-            onClick={() => {
-              setStudentId(student.id);
-              // Invalidate assignment queries to force refetch
-              queryClient.invalidateQueries({ queryKey: ["assignment-calendar"] });
-              queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
-            }}
-            className={ivory ? "flex items-start gap-2 py-2" : "flex items-center gap-2"}
-          >
-            <User className={ivory ? "mt-1 h-4 w-4 shrink-0 text-hec-ink-soft" : "h-4 w-4"} />
-            <div className={ivory ? "flex min-w-0 flex-1 flex-col" : "flex flex-col"}>
-              <span className={ivory ? "whitespace-normal break-words hyphens-none text-balance" : undefined}>{student.full_name}</span>
-              {student.date_of_birth && (
-                <span className={ivory ? "text-hec-caption text-hec-ink-soft tabular-nums" : "text-xs text-muted-foreground"}>
-                  {new Date(student.date_of_birth).toLocaleDateString()}
+        {students.map((student) => {
+          const current = student.id === studentId;
+          return (
+            <DropdownMenuItem
+              key={student.id}
+              onClick={() => {
+                setStudentId(student.id);
+                // Invalidate assignment queries to force refetch
+                queryClient.invalidateQueries({ queryKey: ["assignment-calendar"] });
+                queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
+              }}
+              className={ivory ? "flex min-h-hec-target items-center gap-2 py-2" : "flex items-center gap-2"}
+            >
+              <User className={ivory ? "h-4 w-4 shrink-0 text-hec-ink-soft" : "h-4 w-4"} />
+              <span className={ivory ? "min-w-0 flex-1 whitespace-normal break-words" : "flex-1"}>{student.full_name}</span>
+              {/* The current child is marked with a word as well as a tick (status is never a mark alone). */}
+              {current && (
+                <span className={ivory ? "ml-auto flex shrink-0 items-center gap-1 text-hec-caption text-hec-ink-soft" : "ml-auto flex items-center gap-1 text-xs"}>
+                  <Check className={ivory ? "h-4 w-4 text-hec-brass" : "h-4 w-4"} aria-hidden />
+                  <span>{familyCopy["switcher.viewing"].en}</span>
+                  <span lang="vi" className="text-hec-ink-faint">· {familyCopy["switcher.viewing"].vi}</span>
                 </span>
               )}
-            </div>
-            {student.id === studentId && (
-              <span className={ivory ? "ml-auto shrink-0 text-hec-brass" : "ml-auto"}>✓</span>
-            )}
-          </DropdownMenuItem>
-        ))}
+            </DropdownMenuItem>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );

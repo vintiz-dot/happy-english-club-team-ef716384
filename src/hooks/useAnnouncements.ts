@@ -29,7 +29,7 @@ export function useAnnouncements() {
   const queryClient = useQueryClient();
   const [localDismissals, setLocalDismissals] = useState<string[]>([]);
 
-  const { data: announcements = [], isLoading } = useQuery({
+  const { data: announcements = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["announcements", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -143,13 +143,13 @@ export function useAnnouncements() {
     });
   }, [announcements, dismissals, localDismissals, user, role, studentProfile]);
 
-  return { announcements: filtered, isLoading, dismiss };
+  return { announcements: filtered, isLoading, dismiss, isError, refetch };
 }
 
 export function useAdminAnnouncements() {
   const queryClient = useQueryClient();
 
-  const { data: announcements = [], isLoading } = useQuery({
+  const { data: announcements = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["admin_announcements"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -207,6 +207,8 @@ export function useAdminAnnouncements() {
   return {
     announcements,
     isLoading,
+    isError,
+    refetch,
     create: createMutation.mutateAsync,
     update: updateMutation.mutateAsync,
     remove: deleteMutation.mutateAsync,

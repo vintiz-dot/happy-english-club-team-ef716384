@@ -128,6 +128,20 @@ export const familyCopy = {
   "week.attendedOne": { en: "This week's register: {present} of 1 marked lesson attended.", vi: "Điểm danh tuần này: có mặt {present} trên 1 buổi đã điểm danh.", draft: true },
   "week.nothing": { en: "No register marks or lesson notes yet this week.", vi: "Tuần này chưa có điểm danh hoặc ghi chú buổi học.", draft: true },
   "att.summaryOne": { en: "{present} of 1 marked lesson attended (present or late).", vi: "Có mặt {present} trên 1 buổi đã điểm danh (đúng giờ hoặc đến muộn).", draft: true },
-  "att.periodRows": { en: "Last 30 days", vi: "30 ngày qua", draft: true },} as const satisfies Record<string, CopyEntry>;
+  "att.periodRows": { en: "Last 30 days", vi: "30 ngày qua", draft: true },
+
+  // ---- Aurelia FAM-SHELL (29 Nov 2026): child picker, switcher, assistant panel
+  "picker.title": { en: "Who is this for?", vi: "Dành cho con nào?", draft: true },
+  "picker.body": { en: "Choose a child to see their pages. You can change this at any time from the top of the page.", vi: "Chọn một con để xem các trang của con. Bạn có thể đổi bất cứ lúc nào ở đầu trang.", draft: true },
+  "switcher.viewing": { en: "Viewing", vi: "Đang xem", draft: true },
+  "switcher.label": { en: "Child being viewed", vi: "Con đang xem", draft: true },
+  "assistant.panelTitle": { en: "AI assistant", vi: "Trợ lý AI", draft: true },
+  "assistant.name": { en: "Assistant", vi: "Trợ lý", draft: true },
+  "assistant.reminder": { en: "The assistant can be wrong. The teacher's report is the record.", vi: "Trợ lý có thể sai. Báo cáo của giáo viên mới là hồ sơ chính thức.", draft: true },
+  "assistant.retry": { en: "Retry", vi: "Thử lại", draft: true },
+  "assistant.sendFailed": { en: "Your message was not sent. It is still in the box.", vi: "Tin nhắn chưa được gửi. Tin nhắn vẫn còn trong ô soạn.", draft: true },
+  "assistant.messageLabel": { en: "Your message", vi: "Tin nhắn của bạn", draft: true },
+  "assistant.thinking": { en: "The assistant is writing", vi: "Trợ lý đang soạn câu trả lời", draft: true },
+} as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;
