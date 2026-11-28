@@ -76,20 +76,23 @@ const bodyAfter = (src, start) => {
 const NOT_COLS = /^(constraint|primary|unique|foreign|check|exclude|like)\b/i;
 const files = fs.readdirSync(path.join(root, "supabase/migrations")).filter((f) => f.endsWith(".sql")).sort();
 for (const f of files) {
-  const sql = fs.readFileSync(path.join(root, "supabase/migrations", f), "utf8")
-    .replace(/--[^\n]*/g, "")
-    // dollar-quoted bodies (functions, DO blocks) hold CREATE TABLE text in strings and temp tables: keep the
-    // function header, drop the body
-    .replace(/\$([a-zA-Z_]*)\$[\s\S]*?\$\1\$/g, "''");
+  const raw = fs.readFileSync(path.join(root, "supabase/migrations", f), "utf8").replace(/--[^\n]*/g, "");
+  // dollar-quoted bodies (functions, DO blocks) hold temp tables and CREATE TABLE text in strings: tables are
+  // read with the bodies dropped (the function header stays)...
+  const sql = raw.replace(/\$([a-zA-Z_]*)\$[\s\S]*?\$\1\$/g, "''");
+  // ...but a column is often added inside a DO block ("add it if it is not there"), so ALTER TABLE is read from
+  // the whole text. Leaning towards too many columns is safe: it only hides a mistake, never invents one.
+  const alterSql = raw;
   let m;
   const createTable = new RegExp(String.raw`create\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?${ident}\s*\(`, "gi");
-  while ((m = createTable.exec(sql))) {
-    const body = bodyAfter(sql, createTable.lastIndex - 1);
+  // (CREATE TEMP TABLE does not match, so a function's scratch table is not counted)
+  while ((m = createTable.exec(alterSql))) {
+    const body = bodyAfter(alterSql, createTable.lastIndex - 1);
     const cols = splitTop(body).map((x) => x.trim()).filter((x) => x && !NOT_COLS.test(x)).map((x) => x.replace(/^"/, "").match(/^([a-zA-Z_][a-zA-Z0-9_]*)/)?.[1]).filter(Boolean);
     add(m[1], cols);
   }
   const alter = new RegExp(String.raw`alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?${ident}\s+([^;]*);`, "gi");
-  while ((m = alter.exec(sql))) {
+  while ((m = alter.exec(alterSql))) {
     const t = m[1];
     for (const part of splitTop(m[2])) {
       const a = part.trim().match(/^add\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/i);
