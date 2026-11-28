@@ -411,22 +411,30 @@ function alertAction(a: Alert): string {
  * beside the Money heading (OVERDUE_CAVEAT), not on every row.
  *
  * Each row: the family's or child's full name, the balance as computed today,
- * and the number of billed months in words, in ink when it is two or more, so
- * a family three months behind does not read like one a week late.
+ * and how long the family has been billed ("billed for 3 months"), as plain
+ * secondary text. That number is every past month with any bill: it measures
+ * how long the account has existed, NOT how late the family is, so it carries
+ * no emphasis and is never worded as lateness (R3 minor). Months unpaid need
+ * the server read (status file, Needs backend).
  */
 const OVERDUE_CAVEAT = "Balances estimated from the bills alone; carried credit is not counted.";
 
+/** "billed for 1 month", "billed for 3 months": how long the bills go back, not lateness. */
+const billedFor = (n: number) => `billed for ${n} month${n === 1 ? "" : "s"}`;
+
 function overdueDetail(a: Alert): ReactNode {
   if (a.amount === undefined || a.months === undefined) return a.detail;
-  const several = a.months >= 2;
   return (
     <>
       <span className="block">
         <Money amount={a.amount} /> unpaid on the bills
-        {a.owing && a.owing.length > 0 ? ", net for the family" : ""}
-        <span aria-hidden="true"> · </span>
-        <span className="sr-only">, </span>
-        <span className={cn("whitespace-nowrap", several && "font-medium text-hec-ink")}>{billedMonths(a.months)}</span>
+        {a.owing && a.owing.length > 0 ? ", net for the family" : ""}{" "}
+        {/* The separator travels with the words after it, so a line never ends on a lone "·". */}
+        <span className="whitespace-nowrap">
+          <span aria-hidden="true">· </span>
+          <span className="sr-only">, </span>
+          {billedFor(a.months)}
+        </span>
       </span>
       {a.owing && a.owing.length > 0 ? (
         <span className={cn(NAME, "block text-hec-ink-faint")}>{a.owing.join(", ")}</span>
