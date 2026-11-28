@@ -16,6 +16,8 @@ import { useFinanceSummary } from "@/hooks/useFinanceSummary";
 import { ErrorState, Money, Stat, StatRow, TextLink, type StatDirection } from "@/components/aurelia";
 import { CountTo, DataReveal } from "@/components/fx";
 import { cn } from "@/lib/utils";
+import { useHanoiDayKey } from "@/components/admin/home/useHanoiDay";
+import { readAllPages } from "@/components/admin/home/readAllPages";
 
 /** Each figure is null when its own read failed. */
 interface OverviewFigures {
@@ -26,12 +28,20 @@ interface OverviewFigures {
   upcomingSessions: number | null;
 }
 
-/** The school's counts. Shared with nothing else; the key is the one the realtime listeners invalidate. */
-function useOverviewFigures() {
+/**
+ * The school's counts. Shared with nothing else; the key starts with the one the realtime listeners invalidate.
+ *
+ * Round 5 (R4-ADMIN-HOME, rulings A2 and A3): "today" is the Hanoi day the agenda uses (passed in, and in the key, so
+ * "Lessons ahead from today on" moves at Hanoi midnight), and the open enrolments behind the Students count are read
+ * in full, a page of 1000 at a time (readAllPages: same table, column and filter, ordered by id so the pages join; a
+ * failed page makes the count "Unavailable", as a failed read did).
+ */
+function useOverviewFigures(day: string) {
   return useQuery({
-    queryKey: ["overview-stats-real"],
+    queryKey: ["overview-stats-real", day],
     queryFn: async (): Promise<OverviewFigures> => {
-      const now = dayjs();
+      // the Hanoi calendar day, "YYYY-MM-DD"; formatting it as a plain date names that day
+      const now = dayjs(day);
       const lastMonthStart = now.subtract(1, "month").startOf("month").format("YYYY-MM-DD");
       const lastMonthEnd = now.subtract(1, "month").endOf("month").format("YYYY-MM-DD");
 
@@ -42,10 +52,14 @@ function useOverviewFigures() {
         classesRes,
         upcomingRes,
       ] = await Promise.all([
-        supabase
-          .from("enrollments")
-          .select("student_id")
-          .or(`end_date.is.null,end_date.gte.${now.format("YYYY-MM-DD")}`),
+        readAllPages<{ student_id: string }>((from, to) =>
+          supabase
+            .from("enrollments")
+            .select("student_id")
+            .or(`end_date.is.null,end_date.gte.${day}`)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
         supabase
           .from("enrollments")
           .select("student_id")
@@ -57,7 +71,7 @@ function useOverviewFigures() {
           .from("sessions")
           .select("id", { count: "exact", head: true })
           .eq("status", "Scheduled")
-          .gte("date", now.format("YYYY-MM-DD")),
+          .gte("date", day),
       ]);
 
       const activeStudents = activeStudentsRes.error
@@ -159,10 +173,11 @@ export function FiguresSkeleton() {
 
 export function OverviewStats() {
   const queryClient = useQueryClient();
-  // The month key feeds the existing read and is left exactly as it was. The
-  // words are made FROM that key, so the label always names the month whose
-  // bills are shown (the key is still the device's month: status file, Needs the lead).
-  const currentMonth = dayjs().format("YYYY-MM");
+  // Round 5 (A2): the Hanoi day the agenda uses, and its month for Collected, so the figures follow the same day as
+  // the rest of the home and move at Hanoi midnight (they used the device's clock). The words are made FROM that key,
+  // so the label always names the month whose bills are shown.
+  const day = useHanoiDayKey();
+  const currentMonth = day.slice(0, 7);
   const monthStart = dayjs(`${currentMonth}-01`);
   const monthLabel = monthStart.format("MMMM YYYY");
   const lastMonthName = monthStart.subtract(1, "month").format("MMMM");
@@ -179,7 +194,7 @@ export function OverviewStats() {
     return () => { channels.forEach((c) => supabase.removeChannel(c)); };
   }, [queryClient]);
 
-  const { data: stats, isLoading, isError, isFetching, refetch } = useOverviewFigures();
+  const { data: stats, isLoading, isError, isFetching, refetch } = useOverviewFigures(day);
 
   if (isLoading) return <FiguresSkeleton />;
 

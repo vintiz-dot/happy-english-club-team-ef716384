@@ -36,6 +36,8 @@ import { cn } from "@/lib/utils";
 import { formatVND } from "@/lib/money";
 import { useCheckProblems } from "@/hooks/useCheckProblems";
 import { EmptyState, ErrorState, FOCUS, Money, NAME, SkeletonRows, StatusBadge } from "@/components/aurelia";
+import { useHanoiDayKey } from "@/components/admin/home/useHanoiDay";
+import { readAllPages } from "@/components/admin/home/readAllPages";
 
 interface Alert {
   id: string;
@@ -65,22 +67,36 @@ interface Alert {
 /** "1 billed month", "3 billed months". */
 const billedMonths = (n: number) => `${n} billed month${n === 1 ? "" : "s"}`;
 
-/** Overdue balances, ungraded work and low attendance. Shared with the home's header sentence. */
-export function useAdminAlerts() {
+/**
+ * Overdue balances, ungraded work and low attendance. Shared with the home's header sentence.
+ *
+ * Round 5 (R4-ADMIN-HOME, rulings A2 and A3): "today" and "this month" are the Hanoi day the agenda uses
+ * (`useHanoiDayKey`, passed in by useDecisions), and the day is in the query key, so the list moves to the new day at
+ * Hanoi midnight with the agenda instead of staying on the device's yesterday. The past bills and the month's Present
+ * marks are read in full, a page of 1000 at a time (readAllPages): same tables, columns and filters, ordered by id so
+ * the pages join; a failed page fails the read.
+ */
+export function useAdminAlerts(day: string) {
   return useQuery({
-    queryKey: ["admin-alerts"],
+    queryKey: ["admin-alerts", day],
     queryFn: async () => {
+      // the instant, for "submitted more than 3 days ago" (a timestamp, not a calendar day)
       const now = dayjs();
-      const currentMonth = now.format("YYYY-MM");
+      // the calendar: the Hanoi day ("YYYY-MM-DD") and its month
+      const currentMonth = day.slice(0, 7);
       const results: Alert[] = [];
 
       // 1. Overdue payments: compute net balance across ALL historical invoices per student
       //    Then net within families so sibling overpayments offset debts.
       const [{ data: allInvoices, error: invErr }, { data: allFamilies, error: famErr }] = await Promise.all([
-        supabase
-          .from("invoices")
-          .select("student_id, month, total_amount, recorded_payment, students:student_id(full_name, family_id)")
-          .lt("month", currentMonth),
+        readAllPages<any>((from, to) =>
+          supabase
+            .from("invoices")
+            .select("student_id, month, total_amount, recorded_payment, students:student_id(full_name, family_id)")
+            .lt("month", currentMonth)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
         supabase
           .from("families")
           .select("id, name"),
@@ -192,12 +208,12 @@ export function useAdminAlerts() {
       }
 
       // 3. Students with low attendance this month (< 50% of held sessions)
-      const monthStart = now.startOf("month").format("YYYY-MM-DD");
+      const monthStart = `${currentMonth}-01`;
       const { data: heldSessions, error: heldErr } = await supabase
         .from("sessions")
         .select("id, class_id")
         .gte("date", monthStart)
-        .lte("date", now.format("YYYY-MM-DD"))
+        .lte("date", day)
         .eq("status", "Held");
 
       if (heldErr) throw heldErr;
@@ -211,11 +227,16 @@ export function useAdminAlerts() {
             .select("student_id, class_id, students:student_id(full_name)")
             .in("class_id", classIds)
             .or(`end_date.is.null,end_date.gte.${monthStart}`),
-          supabase
-            .from("attendance")
-            .select("student_id, session_id, status")
-            .in("session_id", sessionIds)
-            .eq("status", "Present"),
+          // every Present mark of the month's held lessons, in pages (a busy month passes 1000)
+          readAllPages<any>((from, to) =>
+            supabase
+              .from("attendance")
+              .select("student_id, session_id, status")
+              .in("session_id", sessionIds)
+              .eq("status", "Present")
+              .order("id", { ascending: true })
+              .range(from, to),
+          ),
         ]);
 
         if (enrollmentsRes.error) throw enrollmentsRes.error;
@@ -275,10 +296,16 @@ export function useAdminAlerts() {
         }
       }
 
+      // Round 5 (R4 Minor): the balances are listed by the amount unpaid on the bills, largest first, not by how long the
+      // account has been billed (that ranked account age as if it were lateness). A presentation order over values
+      // already worked out; the other rows keep their order. Groups are shown apart, so the two lists never mix.
       const severityOrder = { high: 0, medium: 1, low: 2 };
-      results.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
+      const overdue = results.filter((r) => r.type === "overdue").sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0));
+      const others = results
+        .filter((r) => r.type !== "overdue")
+        .sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 
-      return results;
+      return [...overdue, ...others];
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -288,12 +315,13 @@ export function useAdminAlerts() {
  * Queues that wait for a person. Each count is read on its own, so one that
  * fails shows as "unavailable" and is never mistaken for zero.
  */
-export function useAdminQueues() {
+export function useAdminQueues(month: string) {
+  // Round 5 (A2): the Hanoi month the agenda's day is in (passed in), in the key, so on the 1st "Bills needing
+  // review" moves to the new month with the rest of the home.
   return useQuery({
-    queryKey: ["admin-alerts-queues"],
+    queryKey: ["admin-alerts-queues", month],
     queryFn: async () => {
       const db = supabase as any;
-      const month = dayjs().format("YYYY-MM");
       const count = async (q: PromiseLike<{ count: number | null; error: unknown }>): Promise<number | null> => {
         try {
           const { count: c, error } = await q;
@@ -422,9 +450,17 @@ function alertAction(a: Alert): string {
 }
 
 /*
- * Overdue is worked out in the browser from the bills alone (see the header
- * note): it does not read the carry balances, so a family in credit may show.
- * The row therefore says "may be overdue" in the warn tone, never a verdict in
+ * Overdue is worked out in the browser (see useAdminAlerts): for each child,
+ * every bill of a month BEFORE this one, its `total_amount` minus its
+ * `recorded_payment`, added up, then netted across the children of one family
+ * (so an overpayment on one bill, or by a sibling, IS counted against a debt).
+ * What it leaves out: this month's bill, and any money that never reached a
+ * bill's `recorded_payment` (for example a settlement from before Settle Bill
+ * was removed, which stays in the ledger only). The family's own page reads the
+ * bills' carry balances and may therefore show a different figure. Round 5
+ * (R4 4(c), ruling A1): the caveat says exactly that, and that this page made
+ * the estimate; the earlier "carried credit is not counted" named the wrong
+ * cause. The row says "may be overdue" in the warn tone, never a verdict in
  * red, and sends the reader to the bills to check. The caveat is said ONCE,
  * beside the Money heading (OVERDUE_CAVEAT), not on every row.
  *
@@ -435,7 +471,8 @@ function alertAction(a: Alert): string {
  * no emphasis and is never worded as lateness (R3 minor). Months unpaid need
  * the server read (status file, Needs backend).
  */
-const OVERDUE_CAVEAT = "Balances estimated from the bills alone; carried credit is not counted.";
+const OVERDUE_CAVEAT =
+  "Estimated by this page from past months' bills minus the payments recorded on them, netted within each family; this month's bill and any money never recorded on a bill are left out, so the family's page may show a different balance.";
 
 /** "billed for 1 month", "billed for 3 months": how long the bills go back, not lateness. */
 const billedFor = (n: number) => `billed for ${n} month${n === 1 ? "" : "s"}`;
@@ -446,13 +483,12 @@ function overdueDetail(a: Alert): ReactNode {
     <>
       <span className="block">
         <Money amount={a.amount} /> unpaid on the bills
-        {a.owing && a.owing.length > 0 ? ", net for the family" : ""}{" "}
-        {/* The separator travels with the words after it, so a line never ends on a lone "·". */}
-        <span className="whitespace-nowrap">
-          <span aria-hidden="true">· </span>
-          <span className="sr-only">, </span>
-          {billedFor(a.months)}
-        </span>
+        {a.owing && a.owing.length > 0 ? ", net for the family" : ""}
+      </span>
+      {/* Round 5 (R4 Minor): its own line with no separator, so no line ever starts (or ends) on a lone "·". */}
+      <span className="block">
+        <span className="sr-only">, </span>
+        {billedFor(a.months)}
       </span>
       {a.owing && a.owing.length > 0 ? (
         <span className={cn(NAME, "block text-hec-ink-faint")}>{a.owing.join(", ")}</span>
@@ -487,14 +523,17 @@ function alertRow(a: Alert): DecisionRow {
       overdue: true,
       spoken: overdueSpoken(a),
       badge: <StatusBadge tone="warn">May be overdue</StatusBadge>,
+      // Round 5 (R4 Minor, one rule for a one-item row): every row about one thing shows "1", balances included,
+      // as the single child's low-attendance row already does, so the figures a reader sees add up to the header.
+      figure: a.count,
       count: a.count,
       link: a.link,
       action: a.link ? alertAction(a) : undefined,
     };
   }
   // Every Teaching row carries its number in the figure column, like the queues, including a
-  // single child's low-attendance row (1): the header's "N more" is then exactly the sum of the
-  // figures a reader can see (R3 minor). Only the balances, named apart in the header, have none.
+  // single child's low-attendance row (1): the header's total is then exactly the sum of the
+  // figures a reader can see (R3 minor). Since round 5 the balances carry their 1 too.
   return {
     id: a.id,
     group: "teaching",
@@ -625,8 +664,10 @@ export interface Decisions {
 
 /** The decision list's rows and totals. Shared by the list and the home's header sentence. */
 export function useDecisions(): Decisions {
-  const alerts = useAdminAlerts();
-  const queues = useAdminQueues();
+  // the same Hanoi day as the agenda (round 5, A2): it changes at Hanoi midnight and nowhere else
+  const day = useHanoiDayKey();
+  const alerts = useAdminAlerts(day);
+  const queues = useAdminQueues(day.slice(0, 7));
   const checks = useCheckProblems(true);
 
   const alertsFailed = alerts.isError;
