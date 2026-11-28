@@ -2,17 +2,18 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { files } from "@/lib/files";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { FileText, Upload, Trash2, Edit } from "lucide-react";
+import { FileText, Upload } from "lucide-react";
 // Staff only (/admin/classes/:id?tab=homework). The shared editor draws itself from the hec tokens, light and dark.
 import { RichTextEditor, RichTextView } from "@/components/rich-text";
 import { shrinkPhoto } from "@/lib/shrinkPhoto";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { EmptyState, ErrorState, Section, SkeletonRows } from "@/components/aurelia";
+import { FOCUS, NAME } from "@/components/aurelia/shared";
 
 const ClassHomework = ({ classId }: { classId: string }) => {
   const [title, setTitle] = useState("");
@@ -24,7 +25,7 @@ const ClassHomework = ({ classId }: { classId: string }) => {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
-  const { data: homeworks, refetch } = useQuery({
+  const { data: homeworks, refetch, isLoading, isError, isFetching } = useQuery({
     queryKey: ["class-homeworks", classId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -50,7 +51,7 @@ const ClassHomework = ({ classId }: { classId: string }) => {
     setCreating(true);
     try {
       const { data: user } = await supabase.auth.getUser();
-      
+
       const { error } = await supabase.from("homeworks").insert({
         class_id: classId,
         title: title.trim(),
@@ -207,13 +208,16 @@ const ClassHomework = ({ classId }: { classId: string }) => {
     },
   });
 
+  const deleting = homeworks?.find((h) => h.id === deleteId);
+
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>{editingId ? "Edit Homework" : "Post Homework"}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+    <div className="space-y-8">
+      <Section
+        title={editingId ? "Edit homework" : "Post homework"}
+        description={editingId ? "You are changing homework that is already posted." : "It appears for every child in this class."}
+        divided={false}
+      >
+        <div className="max-w-3xl space-y-6">
           <div className="space-y-2">
             <Label htmlFor="class-homework-title">Title</Label>
             <Input
@@ -221,6 +225,7 @@ const ClassHomework = ({ classId }: { classId: string }) => {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g., Grammar Exercise 5"
+              className="min-h-hec-target"
             />
           </div>
 
@@ -237,122 +242,143 @@ const ClassHomework = ({ classId }: { classId: string }) => {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="class-homework-due">Due Date (Optional)</Label>
-            <Input id="class-homework-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <Label htmlFor="class-homework-due">Due date (optional)</Label>
+            <Input
+              id="class-homework-due"
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="min-h-hec-target w-full tabular-nums sm:w-56"
+            />
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             {editingId ? (
               <>
-                <Button onClick={handleUpdate} disabled={creating} className="flex-1">
-                  {creating ? "Updating..." : "Update Homework"}
+                <Button onClick={handleUpdate} disabled={creating} className="min-h-hec-target w-full sm:w-auto">
+                  {creating ? "Updating..." : "Update homework"}
                 </Button>
-                <Button onClick={handleCancelEdit} variant="outline">
-                  Cancel
+                <Button onClick={handleCancelEdit} variant="outline" className="min-h-hec-target w-full sm:w-auto">
+                  Keep it as posted
                 </Button>
               </>
             ) : (
-              <Button onClick={handleCreate} disabled={creating} className="w-full">
-                {creating ? "Publishing..." : "Publish Homework"}
+              <Button onClick={handleCreate} disabled={creating} className="min-h-hec-target w-full sm:w-auto">
+                {creating ? "Publishing..." : "Publish homework"}
               </Button>
             )}
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
 
-      <div className="space-y-4">
-        <h3 className="font-display text-hec-h2 font-medium text-hec-ink">Posted Homework</h3>
-        {homeworks?.map((hw) => (
-          <Card key={hw.id}>
-            <CardHeader>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <CardTitle className="whitespace-normal break-words text-hec-h3">{hw.title}</CardTitle>
-                  {hw.due_date && (
-                    <p className="text-hec-small text-hec-ink-soft">
-                      Due: {format(new Date(hw.due_date), "MMM dd, yyyy")}
-                    </p>
-                  )}
-                </div>
-                <div className="flex shrink-0 gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleEdit(hw)}
-                    aria-label="Edit homework"
-                  >
-                    <Edit className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setDeleteId(hw.id)}
-                    aria-label="Delete homework"
-                  >
-                    <Trash2 className="h-4 w-4 text-hec-danger" />
-                  </Button>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {hw.body && (
-                <RichTextView
-                  className="prose prose-sm max-w-none break-words text-hec-small text-hec-ink-soft"
-                  html={hw.body}
-                />
-              )}
-
-              {hw.homework_files && hw.homework_files.length > 0 && (
-                <div className="space-y-2">
-                  <Label>Attached Files</Label>
-                  <div className="space-y-1">
-                    {hw.homework_files.map((file: any) => (
-                      <button
-                        key={file.id}
-                        onClick={() => openFile(file.storage_key)}
-                        className="flex min-h-hec-target min-w-0 items-center gap-2 break-all text-left text-hec-small text-hec-brass underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+      <Section
+        title="Posted homework"
+        description={homeworks ? (homeworks.length === 1 ? "1 piece of homework for this class, newest first." : `${homeworks.length} pieces of homework for this class, newest first.`) : undefined}
+      >
+        {isLoading ? (
+          <SkeletonRows rows={3} avatar={false} figure={false} label="Loading the homework" />
+        ) : isError ? (
+          <ErrorState
+            title="The homework could not be loaded"
+            body="This is not an empty list: the homework did not arrive. Nothing was changed."
+            onRetry={() => { void refetch(); }}
+            retrying={isFetching}
+          />
+        ) : !homeworks?.length ? (
+          <EmptyState kind="none" title="No homework posted yet" body="Homework you publish above appears here." />
+        ) : (
+          <ul className="divide-y divide-hec-line">
+            {homeworks.map((hw) => (
+              <li key={hw.id}>
+                <article className="space-y-4 py-6 first:pt-0">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <h3 className={`${NAME} font-display text-hec-h2 font-medium text-hec-ink`}>{hw.title}</h3>
+                      {hw.due_date && (
+                        <p className="text-hec-small tabular-nums text-hec-ink-soft">
+                          Due {format(new Date(hw.due_date), "d MMM yyyy")}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        className="min-h-hec-target"
+                        onClick={() => handleEdit(hw)}
+                        aria-label={`Edit homework ${hw.title}`}
                       >
-                        <FileText className="h-4 w-4 shrink-0" />
-                        {file.file_name}
-                      </button>
-                    ))}
+                        Edit
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="min-h-hec-target text-hec-danger"
+                        onClick={() => setDeleteId(hw.id)}
+                        aria-label={`Delete homework ${hw.title}`}
+                      >
+                        Delete
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              )}
 
-              <div className="space-y-2">
-                <Label htmlFor={`class-homework-file-${hw.id}`}>Add File (Max 5MB)</Label>
-                <div className="flex min-w-0 gap-2">
-                  <Input
-                    id={`class-homework-file-${hw.id}`}
-                    type="file"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) handleFileUpload(hw.id, file);
-                      e.target.value = "";
-                    }}
-                    disabled={uploadingFor === hw.id}
-                  />
-                  {uploadingFor === hw.id && (
-                    <Button disabled size="sm">
-                      <Upload className="h-4 w-4 animate-spin" />
-                    </Button>
+                  {hw.body && (
+                    <RichTextView
+                      className="prose prose-sm max-w-prose break-words text-hec-small text-hec-ink-soft"
+                      html={hw.body}
+                    />
                   )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
 
-        {!homeworks?.length && (
-          <p className="py-8 text-center text-hec-body text-hec-ink-soft">No homework posted yet</p>
+                  {hw.homework_files && hw.homework_files.length > 0 && (
+                    <div className="space-y-2">
+                      <Label>Attached files</Label>
+                      <div className="space-y-1">
+                        {hw.homework_files.map((file: any) => (
+                          <button
+                            key={file.id}
+                            onClick={() => openFile(file.storage_key)}
+                            className={`flex min-h-hec-target min-w-0 items-center gap-2 break-all rounded-hec-sm text-left text-hec-small text-hec-brass underline-offset-4 hover:underline ${FOCUS}`}
+                          >
+                            <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            {file.file_name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    <Label htmlFor={`class-homework-file-${hw.id}`}>Add a file (up to 5 MB)</Label>
+                    <div className="flex min-w-0 gap-2">
+                      <Input
+                        id={`class-homework-file-${hw.id}`}
+                        type="file"
+                        className="min-h-hec-target"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleFileUpload(hw.id, file);
+                          e.target.value = "";
+                        }}
+                        disabled={uploadingFor === hw.id}
+                      />
+                      {uploadingFor === hw.id && (
+                        <Button disabled className="min-h-hec-target" aria-label="Uploading the file">
+                          <Upload className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
+      </Section>
 
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Homework</AlertDialogTitle>
+            <AlertDialogTitle className="break-words">
+              {deleting ? `Delete "${deleting.title}"?` : "Delete homework"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete this homework? This action cannot be undone and will also delete all student submissions.
             </AlertDialogDescription>
