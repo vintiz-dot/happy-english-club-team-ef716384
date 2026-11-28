@@ -191,9 +191,40 @@ export default function RecurringSessionsManager({ classId }: RecurringSessionsM
   const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
   const phone = useIsPhone();
-  /** The slot waiting for the person's confirmation to be removed (its index in the weekly list). */
-  const [removeIndex, setRemoveIndex] = useState<number | null>(null);
-  const removing = removeIndex !== null ? weeklySlots[removeIndex] : null;
+  /**
+   * The slot waiting for the person's confirmation to be removed, captured as
+   * the row showed it when Remove was pressed (R1 minor 16). Its place in the
+   * list is found again at confirm time by its own day, times and teacher, so a
+   * refetch in between cannot make it remove another slot. The dialog stays
+   * open with "Removing..." until the save answers, and a failure is said in it.
+   */
+  const [removing, setRemoving] = useState<any | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const sameSlot = (a: any, b: any) =>
+    !!a && !!b &&
+    a.dayOfWeek === b.dayOfWeek &&
+    a.startTime === b.startTime &&
+    a.endTime === b.endTime &&
+    (a.teacherId ?? null) === (b.teacherId ?? null);
+  const closeRemove = () => {
+    setRemoving(null);
+    setRemoveError(null);
+  };
+  const confirmRemove = () => {
+    if (!removing) return;
+    const index = weeklySlots.findIndex((s: any) => sameSlot(s, removing));
+    if (index === -1) {
+      setRemoveError("This slot is no longer in the timetable as shown (it was changed meanwhile). Nothing was removed.");
+      return;
+    }
+    setRemoveError(null);
+    const updatedSlots = weeklySlots.filter((_: any, i: number) => i !== index);
+    // The same write as handleDeleteSession(index), with the dialog told how it ended.
+    updateTemplateMutation.mutate(updatedSlots, {
+      onSuccess: () => closeRemove(),
+      onError: (error: any) => setRemoveError(error?.message || "The slot could not be removed. Nothing was changed."),
+    });
+  };
   const slotWords = (slot: any) => `${dayNames[slot?.dayOfWeek] ?? "Day"} ${slot?.startTime ?? ""} to ${slot?.endTime ?? ""}`;
   const teacherName = (slot: any) =>
     slot.teacherId && teachers ? teachers.find((t) => t.id === slot.teacherId)?.full_name || "Default" : "Default teacher";
@@ -298,7 +329,10 @@ export default function RecurringSessionsManager({ classId }: RecurringSessionsM
         <Button
           variant="outline"
           className={`${FIELD} text-hec-danger`}
-          onClick={() => setRemoveIndex(index)}
+          onClick={() => {
+            setRemoveError(null);
+            setRemoving({ ...slot });
+          }}
           aria-label={`Remove ${slotWords(slot)}`}
         >
           Remove
@@ -550,7 +584,12 @@ export default function RecurringSessionsManager({ classId }: RecurringSessionsM
         </p>
       )}
 
-      <AlertDialog open={removeIndex !== null} onOpenChange={(o) => { if (!o) setRemoveIndex(null); }}>
+      <AlertDialog
+        open={removing !== null}
+        onOpenChange={(o) => {
+          if (!o && !updateTemplateMutation.isPending) closeRemove();
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="break-words">
@@ -561,16 +600,23 @@ export default function RecurringSessionsManager({ classId }: RecurringSessionsM
               {effectiveFrom <= today ? "today" : dayjs(effectiveFrom).format("D MMM YYYY")}. {effectSentence}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {removeError ? (
+            <p role="alert" className="break-words text-hec-small text-hec-danger">
+              {removeError}
+            </p>
+          ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep the slot</AlertDialogCancel>
+            <AlertDialogCancel disabled={updateTemplateMutation.isPending}>Keep the slot</AlertDialogCancel>
             <AlertDialogAction
               className="bg-hec-danger-fill text-hec-on-danger hover:bg-hec-danger-fill/90"
-              onClick={() => {
-                if (removeIndex !== null) handleDeleteSession(removeIndex);
-                setRemoveIndex(null);
+              disabled={updateTemplateMutation.isPending}
+              onClick={(e) => {
+                // Stay open until the save answers.
+                e.preventDefault();
+                confirmRemove();
               }}
             >
-              Remove the slot
+              {updateTemplateMutation.isPending ? "Removing..." : "Remove the slot"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
