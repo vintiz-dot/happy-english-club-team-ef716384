@@ -3,7 +3,7 @@
  * Data: useLessonWorkspace(sessionId) and useLessonAudio({...}); decisions: src/lib/lessonWorkspace.ts.
  * Every panel renders only what the caller could read and says so when it could not.
  */
-export { RecordingPanel, type RecordingPanelProps } from "./RecordingPanel";
+export { RecordingPanel, CompactPlayer, type RecordingPanelProps } from "./RecordingPanel";
 export { TranscriptPlayer, type TranscriptPlayerProps } from "./TranscriptPlayer";
 export { SpeakerStrip, type SpeakerStripProps } from "./SpeakerStrip";
 export { ProcessingLifecycle, type ProcessingLifecycleProps } from "./ProcessingLifecycle";
