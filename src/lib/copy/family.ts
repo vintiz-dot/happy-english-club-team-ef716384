@@ -134,6 +134,21 @@ export const familyCopy = {
   // The register can be short when an enrolment has an end date (the lesson read needs an open enrolment). Calm, plain.
   "att.mayBeShort": { en: "Lessons of a class your child has left, or is due to leave, may be missing from this list.", vi: "Danh sách này có thể thiếu các buổi học của lớp mà con đã nghỉ hoặc sắp nghỉ.", draft: true },
   "att.noneMaybe": { en: "No register marks to show for the last 30 days.", vi: "Không có điểm danh nào để hiển thị trong 30 ngày qua.", draft: true },
+  // The points history, every visible string with its Vietnamese (R2 Major 3). {period} in a Vietnamese line is built
+  // from the period's dates in numbers, never the server's English label.
+  "points.periodLabel": { en: "Period", vi: "Khoảng thời gian", draft: true },
+  "points.total": { en: "{period}: {total} points from {count} awards", vi: "{period}: {total} điểm từ {count} lần được thưởng", draft: true },
+  "points.totalOne": { en: "{period}: {total} points from 1 award", vi: "{period}: {total} điểm từ 1 lần được thưởng", draft: true },
+  "points.truncated": { en: "Only the newest {n} are listed.", vi: "Chỉ liệt kê {n} lần thưởng mới nhất.", draft: true },
+  "points.chartSummary": { en: "{total} points in {period}, over {weeks} weeks with awards. The most in one week was {top}, in the week of {week}.", vi: "{total} điểm trong {period}, qua {weeks} tuần có điểm thưởng. Tuần nhiều nhất được {top} điểm, tuần bắt đầu ngày {week}.", draft: true },
+  "points.week": { en: "Week of {date}", vi: "Tuần bắt đầu {date}", draft: true },
+  "points.cat.homework": { en: "Homework", vi: "Bài tập về nhà", draft: true },
+  "points.cat.video": { en: "Video", vi: "Video", draft: true },
+  "points.cat.participation": { en: "Class points", vi: "Điểm trên lớp", draft: true },
+  "points.cat.streak": { en: "Streak", vi: "Chuỗi ngày học", draft: true },
+  "points.cat.reading_theory": { en: "Reading", vi: "Đọc", draft: true },
+  "points.cat.vocabulary_quiz": { en: "Vocabulary", vi: "Từ vựng", draft: true },
+  "points.cat.other": { en: "Points", vi: "Điểm thưởng", draft: true },
   "week.nothingMaybe": { en: "No lesson notes yet this week. The register below may be incomplete.", vi: "Tuần này chưa có ghi chú buổi học. Phần điểm danh bên dưới có thể chưa đầy đủ.", draft: true },
 
   // ---- Aurelia FAM-SHELL (29 Nov 2026): child picker, switcher, assistant panel
