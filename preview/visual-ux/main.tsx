@@ -60,6 +60,7 @@ const StudentResources = lazy(() => import("@/pages/StudentResources"));
 const StudentPictureReader = lazy(() => import("@/pages/StudentPictureReader"));
 const StudentDefendLevel = lazy(() => import("@/pages/StudentDefendLevel"));
 const TeacherAssignments = lazy(() => import("@/pages/TeacherAssignments"));
+const TeacherAttendance = lazy(() => import("@/pages/TeacherAttendance"));
 const TeacherSmartUpload = lazy(() => import("@/pages/TeacherSmartUpload"));
 const TeacherPayroll = lazy(() => import("@/pages/TeacherPayroll"));
 const Admin = lazy(() => import("@/pages/Admin"));
@@ -92,6 +93,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/teacher/dashboard" element={<TeacherDashboard />} />
                   <Route path="/teacher/classes/:id" element={<TeacherClassDetail />} />
                   <Route path="/teacher/grid" element={<GridPage />} />
+                  <Route path="/teacher/attendance" element={<TeacherAttendance />} />
                   <Route path="/teacher/attendance-hub" element={<AttendancePage />} />
                   <Route path="/teacher/drawer" element={<DrawerPage />} />
                   <Route path="/teacher/assignments" element={<TeacherAssignments />} />
