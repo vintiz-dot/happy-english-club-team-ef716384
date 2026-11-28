@@ -21,8 +21,7 @@ import { useMemo } from "react";
 import { OverviewStats } from "@/components/admin/OverviewStats";
 import { TodayAgenda, useTodayAgenda } from "@/components/admin/TodayAgenda";
 import { AdminAlerts, useDecisions } from "@/components/admin/AdminAlerts";
-import { PointsCentre } from "@/components/admin/PointsCentre";
-import { PointsAdministration } from "@/components/admin/home/PointsAdministration";
+import { PointsSection } from "@/components/admin/home/PointsSection";
 import { Page, PageHeader, Section, Split } from "@/components/aurelia";
 import { nowBangkok } from "@/lib/date";
 
@@ -111,14 +110,7 @@ const OverviewTab = () => {
         <OverviewStats />
       </Section>
 
-      <Section
-        title="Points and leaderboards"
-        description="The whole centre's board, every manual point change, and term dates."
-      >
-        <PointsCentre />
-      </Section>
-
-      <PointsAdministration />
+      <PointsSection />
     </Page>
   );
 };
