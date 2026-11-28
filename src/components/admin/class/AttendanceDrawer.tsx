@@ -558,7 +558,9 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                 Save All Attendance
               </Button>
               
-              {role === "admin" || role === "teacher" && (
+              {/* Was `role === "admin" || role === "teacher" && (...)`: && binds first, so an
+                  admin got `true` (renders nothing) and never saw this button. */}
+              {(role === "admin" || role === "teacher") && (
                 <Button
                   onClick={() => setShowParticipationPoints(true)}
                   variant="outline"
