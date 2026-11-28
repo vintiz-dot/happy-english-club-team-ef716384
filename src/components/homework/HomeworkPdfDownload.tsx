@@ -442,14 +442,18 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
 
   if (variant === "pill-compact") {
     return (
+      // Staff lists only (assignments, grading): a quiet 44 px outline button, so the PDF never
+      // competes with the row's own primary action (DESIGN_SYSTEM s.11, s.15).
       <Button
         onClick={onPress}
         disabled={generating}
         size="sm"
-        className="h-8 rounded-full gap-1.5 px-3 bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm font-semibold text-xs"
+        variant="outline"
+        aria-label={ready ? "Open the homework PDF" : "Download the homework as a PDF"}
+        className="min-h-hec-target gap-1.5 px-3"
       >
-        {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-        {ready ? "Open" : "PDF"}
+        {generating ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
+        {generating ? "Making PDF..." : ready ? "Open PDF" : "PDF"}
       </Button>
     );
   }
