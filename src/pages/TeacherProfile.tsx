@@ -135,7 +135,7 @@ const TeacherProfile = () => {
   }
 
   return (
-    <Layout>
+    <Layout title={teacher.full_name}>
       <Page variant="workspace">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <Avatar className="h-14 w-14 shrink-0 ring-1 ring-hec-line sm:mt-2">

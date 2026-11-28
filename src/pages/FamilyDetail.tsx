@@ -190,7 +190,7 @@ const FamilyDetail = () => {
   );
 
   return (
-    <Layout>
+    <Layout title={family.name}>
       <Page variant="workspace">
         <PageHeader
           eyebrow="Family"

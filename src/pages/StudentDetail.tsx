@@ -156,7 +156,7 @@ const StudentDetail = () => {
   const firstClassId: string | null = one(((student.enrollments || [])[0] as any)?.class)?.id ?? null;
 
   return (
-    <Layout>
+    <Layout title={student.full_name}>
       {/* Room under the last control for the shell's floating tools button on a phone (review R1 minor 14). */}
       <Page variant="workspace" className="pb-24 sm:pb-0">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">

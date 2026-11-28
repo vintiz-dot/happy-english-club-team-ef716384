@@ -52,6 +52,11 @@ eq("a teacher's class: Teacher and Classes go to the teacher dashboard", B.build
 eq("an admin's class: Admin, then Classes on the classes tab", B.buildCrumbs("/admin/classes/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/admin", "/admin?tab=classes", null]);
 eq("a lesson report: back to the list of lesson reports", B.buildCrumbs("/teacher/lesson-report/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/teacher/dashboard", "/teacher/class-reports", null]);
 eq("a level with no page is plain text", B.buildCrumbs("/watch/sometoken", null).map((c) => c.href ?? null), [null, null]);
+// A page's own name stands for the id in its address (R4-ADMIN-HOME: the class page read "Detail").
+eq("a class page is called by the class's name", B.buildCrumbs("/admin/classes/abc-1234567890abcdef1234", null, "", "Movers Sparks").map((c) => c.label), ["Home", "Classes", "Movers Sparks"]);
+eq("with no name given, the id still reads Detail", B.buildCrumbs("/admin/classes/abc-1234567890abcdef1234", null).at(-1).label, "Detail");
+eq("a page that passes its kind as its title does not repeat it for the id", B.buildCrumbs("/teacher/lesson-report/abc-1234567890abcdef1234", null, "", "Lesson report").map((c) => c.label).filter((l) => l === "Lesson report").length, 1);
+eq("the shell's page title is the name too", B.pageTitle("/students/abc-1234567890abcdef1234", "", "Nguyễn Gia Hân"), "Nguyễn Gia Hân");
 eq("a student's tuition: Students and the student link, the page does not", B.buildCrumbs("/students/abc-1234567890abcdef1234/tuition", null).map((c) => c.href ?? null), ["/students", "/students/abc-1234567890abcdef1234", null]);
 // Round 2: /admin is the admin's Home (one name per page); tabs and views the pages keep in the address are named.
 eq("an admin tab is the leaf, under Home", B.buildCrumbs("/admin", "finance").map((c) => [c.label, c.href ?? null]), [["Home", "/admin"], ["Finance", null]]);

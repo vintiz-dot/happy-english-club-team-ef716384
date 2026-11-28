@@ -128,17 +128,25 @@ function prettifySegment(seg: string): string {
 
 /**
  * The crumbs for a URL. Only the last has no href; a level with no page is plain text. `search` (optional, the
- * whole query) adds the second-level view of a tab (`sub` / `view`) as a further crumb.
+ * whole query) adds the second-level view of a tab (`sub` / `view`) as a further crumb. `name` (optional) is the
+ * page's own name (the class, the child, the family, the teacher): it labels the id in the address, which otherwise
+ * reads "Detail".
  */
-export function buildCrumbs(pathname: string, tab: string | null, search = ""): Crumb[] {
+export function buildCrumbs(pathname: string, tab: string | null, search = "", name?: string): Crumb[] {
   // A home page is one crumb, "Home" (it used to read "Admin", or "Teacher > Home").
   if (isHomePage(pathname, tab)) return [{ label: "Home" }];
   const segments = pathname.split("/").filter(Boolean);
+  // Where the route has a parameter (":id"), the page's own name stands for it when the page gave one.
+  const routeSegs = (patternOf(pathname.replace(/\/+$/, "") || "/") ?? "").split("/").filter(Boolean);
+  const ownName = name && !OLD_HOME_TITLES.has(name) ? name : undefined;
   const crumbs: Crumb[] = [];
   let acc = "";
-  for (const seg of segments) {
+  for (const [i, seg] of segments.entries()) {
     acc += `/${seg}`;
-    const label = ROUTE_LABELS[seg] ?? prettifySegment(seg);
+    const named = routeSegs[i]?.startsWith(":") && !!ownName;
+    // A page that passes its kind as its title ("Lesson report") already has that crumb: the id adds nothing.
+    if (named && crumbs.length > 0 && crumbs[crumbs.length - 1].label === ownName) continue;
+    const label = named ? ownName! : ROUTE_LABELS[seg] ?? prettifySegment(seg);
     const href = isAppRoute(acc) ? acc : PARENT_PAGES[acc];
     crumbs.push(href ? { label, href } : { label });
   }
@@ -175,6 +183,6 @@ export function pageTitle(pathname: string, search: string, title?: string): str
   const homeTabs = HOME_PAGES.includes(here) && tab ? TAB_LABELS_BY_PAGE[here] : undefined;
   if (homeTabs && tab && homeTabs[tab]) return homeTabs[tab];
   if (title && !OLD_HOME_TITLES.has(title)) return title;
-  const crumbs = buildCrumbs(pathname, tab, search);
+  const crumbs = buildCrumbs(pathname, tab, search, title);
   return crumbs.length ? crumbs[crumbs.length - 1].label : "Happy English Club";
 }

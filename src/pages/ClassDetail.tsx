@@ -157,7 +157,7 @@ const ClassDetail = () => {
   const slotsText = describeSlots(parseWeeklySlots(classData.schedule_template));
 
   return (
-    <Layout>
+    <Layout title={classData.name}>
       <Page variant="workspace">
         {/* One breadcrumb: the shell's top bar draws it for this route (src/lib/breadcrumbs.ts). */}
         <PageHeader
