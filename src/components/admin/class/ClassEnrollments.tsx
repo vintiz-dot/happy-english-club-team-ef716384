@@ -58,64 +58,38 @@ const StudentLink = ({ enrollment }: any) => {
   );
 };
 
-const EnrollmentRow = ({ enrollment, onUpdate, onModify, phone }: any) => {
-  const [editing, setEditing] = useState(false);
-  const [date, setDate] = useState(enrollment.start_date);
-  const [saving, setSaving] = useState(false);
-
-  // D4 step 3B (G-13): the start date goes through the checked path as the
-  // signed-in admin. The server decides whether the days that move reach a
-  // billed month; when they do, the dialog asks for a reason.
-  const saved = () => {
-    toast.success("Enrollment date updated");
-    setEditing(false);
-    onUpdate();
-  };
-  const money = useMoneyInput(saved);
-  const moneyDialog = (
-    <MoneyInputDialog
-      guard={money.guard}
-      subject={enrollment.students?.full_name}
-      names={enrollment.students?.id ? { [enrollment.students.id]: enrollment.students.full_name } : undefined}
-    />
-  );
-
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      const r = await money.run({
-        entity: "enrollment",
-        op: "set_start_date",
-        args: { enrollment_id: enrollment.id, start_date: date },
-      });
-      if (r.status === "done") {
-        if (r.unchanged) setEditing(false);
-        else saved();
-      } else if (r.status === "refused") {
-        toast.error(r.message);
-      }
-    } catch (error: any) {
-      toast.error(error.message || "Failed to update date");
-    } finally {
-      setSaving(false);
-    }
-  };
-
+/**
+ * One enrolment row. Round 3 (R1 minor 18): the row holds no state of its own.
+ * The start-date editor (which row, the date typed, saving) and the reason
+ * dialog live in the list, so crossing 640 px, which swaps the table row for
+ * a phone row, cannot unmount a dialog or lose a typed date. One row edits at
+ * a time. The write (`set_start_date` through the checked path) is unchanged.
+ */
+const EnrollmentRow = ({
+  enrollment,
+  onModify,
+  phone,
+  editing,
+  date,
+  onDateChange,
+  onStartEdit,
+  onCancelEdit,
+  onSave,
+  saving,
+  otherSaving,
+}: any) => {
   const name = enrollment.students?.full_name || "this child";
   const since = format(new Date(enrollment.start_date), "d MMM yyyy");
 
   const actions = editing ? (
     <>
-      <Button className="min-h-hec-target" onClick={handleSave} disabled={saving}>
+      <Button className="min-h-hec-target" onClick={onSave} disabled={saving}>
         {saving ? "Saving..." : "Save the date"}
       </Button>
       <Button
         variant="outline"
         className="min-h-hec-target"
-        onClick={() => {
-          setDate(enrollment.start_date);
-          setEditing(false);
-        }}
+        onClick={onCancelEdit}
         disabled={saving}
       >
         Keep the date
@@ -123,7 +97,7 @@ const EnrollmentRow = ({ enrollment, onUpdate, onModify, phone }: any) => {
     </>
   ) : (
     <>
-      <Button variant="outline" className="min-h-hec-target" onClick={() => setEditing(true)}>
+      <Button variant="outline" className="min-h-hec-target" onClick={onStartEdit} disabled={otherSaving}>
         Change start date
       </Button>
       <Button variant="outline" className="min-h-hec-target" onClick={() => onModify(enrollment)}>
@@ -141,7 +115,7 @@ const EnrollmentRow = ({ enrollment, onUpdate, onModify, phone }: any) => {
         id={`enrollment-start-${enrollment.id}`}
         type="date"
         value={date}
-        onChange={(e) => setDate(e.target.value)}
+        onChange={(e) => onDateChange(e.target.value)}
         className={`${DATE_INPUT} ${FOCUS}`}
       />
     </div>
@@ -157,7 +131,6 @@ const EnrollmentRow = ({ enrollment, onUpdate, onModify, phone }: any) => {
           <>
             {editing ? <div className="w-full">{dateField}</div> : null}
             {actions}
-            {moneyDialog}
           </>
         }
       />
@@ -172,7 +145,6 @@ const EnrollmentRow = ({ enrollment, onUpdate, onModify, phone }: any) => {
       <Td className="tabular-nums">{editing ? dateField : since}</Td>
       <Td>
         <div className="flex flex-wrap justify-end gap-2">{actions}</div>
-        {moneyDialog}
       </Td>
     </Tr>
   );
@@ -189,10 +161,55 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
   // D4 step 3B (G-13): enrolling is a checked change. From today on it is
   // tier 0 (no dialog); a start date in a month already taught opens the
   // reason dialog, one child at a time.
+  // Round 3 (ruling M1a): every enrolment change also refreshes the class header's
+  // "enrolled today" count and the calendar's child search (prefix match; reads only).
+  const refreshClassCounts = () => {
+    queryClient.invalidateQueries({ queryKey: ["class-enrolled-today", classId] });
+    queryClient.invalidateQueries({ queryKey: ["class-enrolled-students", classId] });
+  };
   const money = useMoneyInput(() => {
     queryClient.invalidateQueries({ queryKey: ["class-enrollments", classId] });
     queryClient.invalidateQueries({ queryKey: ["available-students", classId] });
+    refreshClassCounts();
   });
+
+  // The start-date editor, held here and not in the row (R1 minor 18): which
+  // enrolment is being edited and the date typed, as the admin left them.
+  const [dateEdit, setDateEdit] = useState<{ id: string; date: string; name: string; studentId?: string } | null>(null);
+  const [dateSaving, setDateSaving] = useState(false);
+  // D4 step 3B (G-13): the start date goes through the checked path as the
+  // signed-in admin. The server decides whether the days that move reach a
+  // billed month; when they do, the dialog asks for a reason.
+  const dateSaved = () => {
+    toast.success("Enrollment date updated");
+    setDateEdit(null);
+    // The row used to call the list's refetch; invalidating the same key refetches it.
+    queryClient.invalidateQueries({ queryKey: ["class-enrollments", classId] });
+    refreshClassCounts();
+  };
+  const dateMoney = useMoneyInput(dateSaved);
+
+  const handleSaveDate = async () => {
+    if (!dateEdit) return;
+    setDateSaving(true);
+    try {
+      const r = await dateMoney.run({
+        entity: "enrollment",
+        op: "set_start_date",
+        args: { enrollment_id: dateEdit.id, start_date: dateEdit.date },
+      });
+      if (r.status === "done") {
+        if (r.unchanged) setDateEdit(null);
+        else dateSaved();
+      } else if (r.status === "refused") {
+        toast.error(r.message);
+      }
+    } catch (error: any) {
+      toast.error(error.message || "Failed to update date");
+    } finally {
+      setDateSaving(false);
+    }
+  };
 
   // Real-time subscription for enrollment changes
   useEffect(() => {
@@ -209,6 +226,8 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
         () => {
           queryClient.invalidateQueries({ queryKey: ["class-enrollments", classId] });
           queryClient.invalidateQueries({ queryKey: ["available-students", classId] });
+          queryClient.invalidateQueries({ queryKey: ["class-enrolled-today", classId] });
+          queryClient.invalidateQueries({ queryKey: ["class-enrolled-students", classId] });
         }
       )
       .subscribe();
@@ -293,6 +312,7 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
       const left = new Set([...out.needReason, ...out.refused.map((x) => x.item)].map((i) => String(i.args.student_id)));
       setSelected((prev) => prev.filter((id) => left.has(id)));
       refetchEnrollments();
+      refreshClassCounts();
     } catch (error: any) {
       console.error("Error enrolling students:", error);
       toast.error(error.message || "Failed to enroll students");
@@ -313,6 +333,33 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
   const visibleStudents = (availableStudents ?? []).filter(
     (s) => !studentQuery || s.full_name.toLowerCase().includes(studentQuery),
   );
+  // R1 minor 11: ticks the search is hiding are still sent by "Enrol N children"; say so.
+  const visibleIds = new Set(visibleStudents.map((s) => s.id));
+  const hiddenTicked = selected.filter((sid) => !visibleIds.has(sid)).length;
+
+  const rowProps = (enrollment: any) => {
+    const editing = dateEdit?.id === enrollment.id;
+    return {
+      enrollment,
+      onModify: setModifyingEnrollment,
+      editing,
+      date: editing ? dateEdit!.date : enrollment.start_date,
+      onDateChange: (value: string) =>
+        setDateEdit((prev) => (prev && prev.id === enrollment.id ? { ...prev, date: value } : prev)),
+      onStartEdit: () =>
+        setDateEdit({
+          id: enrollment.id,
+          date: enrollment.start_date,
+          name: enrollment.students?.full_name || "this child",
+          studentId: enrollment.students?.id,
+        }),
+      onCancelEdit: () => setDateEdit(null),
+      onSave: handleSaveDate,
+      // While the reason dialog for this date is open the row stays as it is (nothing to cancel under it).
+      saving: editing && (dateSaving || dateMoney.guard.request !== null),
+      otherSaving: !editing && (dateSaving || dateMoney.guard.request !== null),
+    };
+  };
 
   return (
     <div className="space-y-8">
@@ -335,13 +382,7 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
         ) : phone ? (
           <RowList>
             {enrollments.map((enrollment) => (
-              <EnrollmentRow
-                key={enrollment.id}
-                enrollment={enrollment}
-                onUpdate={refetchEnrollments}
-                onModify={setModifyingEnrollment}
-                phone
-              />
+              <EnrollmentRow key={enrollment.id} {...rowProps(enrollment)} phone />
             ))}
           </RowList>
         ) : (
@@ -355,12 +396,7 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
             </Thead>
             <Tbody>
               {enrollments.map((enrollment) => (
-                <EnrollmentRow
-                  key={enrollment.id}
-                  enrollment={enrollment}
-                  onUpdate={refetchEnrollments}
-                  onModify={setModifyingEnrollment}
-                />
+                <EnrollmentRow key={enrollment.id} {...rowProps(enrollment)} />
               ))}
             </Tbody>
           </Table>
@@ -447,19 +483,42 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
             </div>
           )}
 
-          <Button
-            onClick={handleBulkEnroll}
-            disabled={enrolling || selected.length === 0}
-            className="min-h-hec-target w-full sm:w-auto"
-          >
-            {enrolling ? "Enrolling..." : selected.length === 1 ? "Enrol 1 child" : `Enrol ${selected.length} children`}
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+            <Button
+              onClick={handleBulkEnroll}
+              disabled={enrolling || selected.length === 0}
+              className="min-h-hec-target w-full sm:w-auto"
+            >
+              {enrolling ? "Enrolling..." : selected.length === 1 ? "Enrol 1 child" : `Enrol ${selected.length} children`}
+            </Button>
+            {hiddenTicked > 0 ? (
+              <p className="flex flex-wrap items-center gap-x-2 text-hec-small text-hec-ink-soft" aria-live="polite">
+                <span>
+                  {hiddenTicked === 1 ? "1 ticked child is" : `${hiddenTicked} ticked children are`} hidden by the search.
+                </span>
+                <Button
+                  type="button"
+                  variant="link"
+                  className="min-h-hec-target px-0"
+                  onClick={() => setStudentSearch("")}
+                >
+                  Show {hiddenTicked === 1 ? "them" : "them all"}
+                </Button>
+              </p>
+            ) : null}
+          </div>
         </div>
       </Section>
       <MoneyInputDialog
         guard={money.guard}
         subject={availableStudents?.find((s) => s.id === money.guard.request?.args?.student_id)?.full_name}
         names={Object.fromEntries((availableStudents ?? []).map((s) => [s.id, s.full_name]))}
+      />
+      {/* The start-date reason dialog, once for the list (R1 minor 18), naming the child captured when editing began. */}
+      <MoneyInputDialog
+        guard={dateMoney.guard}
+        subject={dateEdit?.name}
+        names={dateEdit?.studentId ? { [dateEdit.studentId]: dateEdit.name } : undefined}
       />
     </div>
   );
