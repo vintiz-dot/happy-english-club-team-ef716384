@@ -1,4 +1,4 @@
-Where I am / next step: round 2 committed on `aurelia/adm-teaching-r2` (base `59204c4f`), written, not run. Next: the lead type-checks and renders Level Defence at 1280 / 1440 / 1024 / 375, the Manage dialog with a draft, and Automation > Schedule. Round 2 is at the end of this file.
+Where I am / next step: Round 3 (aurelia/adm-sys-r3, base d6a3f30e) committed, see "Round 3" at the end; written, not run. Next: the lead type-checks and renders the states listed under Round 3 > Needs the lead. Earlier: round 2 committed on `aurelia/adm-teaching-r2` (base `59204c4f`), written, not run. Next: the lead type-checks and renders Level Defence at 1280 / 1440 / 1024 / 375, the Manage dialog with a draft, and Automation > Schedule. Round 2 is at the end of this file.
 
 # ADM-TEACHING: assignments overview, journal, exam reports, Level Defence, student work, class sub-screens
 
@@ -134,3 +134,39 @@ Defect found: the function returns `created` as a NUMBER; the card read `report.
 - `src/hooks/useAssignmentAnalytics.ts`: throw when any of its five reads has an `error`; the overview then shows its ErrorState instead of a short list.
 - `AutomationTab.tsx`: the "Schedule generation" description says "Creates a month's lessons... Safe to run again"; the card it holds also re-teachers and deletes scheduled lessons. Suggest "Creates, re-teachers and removes upcoming lessons to match each class's weekly timetable."
 - Strings: staff-facing English only; no `src/lib/copy/` entry.
+
+## Round 3 (ADM-SYS-R3, branch `aurelia/adm-sys-r3` from `d6a3f30e`; written, not run)
+
+Against `docs/project-aurelia/reviews/R2-ADMIN-SYSTEM-OPS.md`, interface 4 (assignments overview, journal, Level Defence, gallery), plus the generator it shares with Automation (M3 / M4, see `OPS.md` Round 3).
+
+| Finding | State | Where |
+|---|---|---|
+| M2 a failed read of claims, approved levels or running tests read as "No level yet" / "None yet" / not running | done | `LevelDefenseTab.tsx`: the enrolment read still fails the whole list; each other read is judged on its own (`ReadGaps`). A failed column says "Could not be loaded" (danger text, with what it is for a screen reader), and an ErrorState above the list names the parts that did not arrive, says that is not "none", and has Try again (`refetch`). "No level yet", "None yet", "None recorded" and "None" are said only when the read succeeded and found nothing. Standardised results: only the missing-table answer (`PGRST205` / `42P01`, before migration 20261128200000) reads "Not set up yet"; any other error is a failure |
+| M2 what stays usable | done | Claims failed: no level Select, no switch (setting a level could overwrite a claim that exists), no bulk open / close (the note it keeps comes from the claim), the state filter disabled. Running tests failed: no switch, no bulk, the level Select stays (it does not depend on the tests). Manage stays usable in every case: it needs only the child and class from the enrolment read; the panel reads its own state and now fails visibly (`CefrDefensePanel.tsx`: ErrorState with Try again, and none of its controls, when `get_state` fails) |
+| m3 Select too narrow, bare "0", no reason by a disabled switch, faint off track | done | `w-32 whitespace-nowrap`; the table column is "Standardised results" with "None", "1 result" / "N results" and "latest A2"; a disabled switch has its reason under it ("Set a level first" / "A test is under way", `aria-describedby`) and keeps a full-strength dashed track (`disabled:opacity-100`) |
+| m3 one spelling | done | "standardised" in every visible string of Level Defence, `CefrDefensePanel`, `DefensePortfolio`, `StandardizedTestsCard` (code names and table names unchanged) |
+| m4 discard is one click; approve failure said twice | done | `CefrDraftsCard.tsx`: Discard opens a `ConfirmDestructiveDialog` ("Discard the assistant's B1 draft for {name}?", "Keep the draft" focused, failure kept in the dialog); the approve and discard failure toasts are removed (each runs only from its dialog, which says the failure). The drafts read failure is an ErrorState with Try again |
+| m5 assignments caption contradicts the hook | done | `AssignmentsOverview.tsx`: "If that read fails, the page says so. Rows you are not allowed to see are left out without an error, so open the class to be sure." |
+| m7 eyebrows | done | Level defence "Learning" (admin) / "Class notes & reports" (teacher page, its menu group); Journal "Learning" |
+| Captures of the Manage dialog, approve dialog, gallery, overview | not done | Needs the lead |
+
+### Writes (read from `git diff d6a3f30e -- src`, 22 files; one note for the whole branch)
+
+- No line that calls `.insert(`, `.update(`, `.upsert(`, `.delete(`, `.rpc(` or `functions.invoke` was added or removed, and no request body changed. The only diff lines touching a call: two `rowMutation.mutate(...)` lines in `LevelDefenseTab.tsx` re-indented with the same arguments; `discard.mutate(d)` moved from the row button into a `ConfirmDestructiveDialog` (`discard.mutateAsync(confirmDiscard)`, same rpc `discard_cefr_draft`, same argument) in `CefrDraftsCard.tsx`.
+- Where a call is triggered changed in four places, all toward fewer writes: (1) Data > Import: a DRY run of a file that cannot be read is no longer sent (the same refusal as a real run); a sent run's body is unchanged (`{ ...data, dryRun }`). (2) Level Defence: while the claims or the running-tests read has failed, the row level Select, the defence switch and the bulk buttons are not offered; while `get_state` has failed, the Manage panel shows an ErrorState instead of its controls. (3) The month sync (`SessionGenerator.tsx`) asks through `ConfirmDestructiveDialog` instead of `SessionGeneratorConfirm`; it still calls `handleGenerate("future-only")`, which sends `{ month, mode }` to `schedule-sessions` unchanged. (4) Automation > Schedule no longer mounts `SessionGenerator`; the Schedule page still does.
+- Reads: no query added, removed or re-filtered. Level Defence's five reads are the same; their errors are now kept instead of read as empty. `CefrDefensePanel` and `CefrDraftsCard` read `error` / `refetch` from the queries they already had. `AttendanceRepairTool` keeps the same read and adds a retrying flag.
+- Outside `src`: `preview/visual-ux/EnrollmentRequestsPage.tsx` re-exports the real page (lead's ruling M5).
+
+### Owner decisions
+- "standardised" (British, like "enrolment" and "defence") is now the one spelling on these screens; the database and code keep `standardized`.
+
+### Needs the lead (fixtures to see each new state)
+- Level Defence (`/admin?tab=level-defense`), with enrolments as today and:
+  - `cefr_level_claims` select failing `{ "code": "42501", "message": "permission denied for table cefr_level_claims" }` -> ErrorState naming "the level each child defends", "Could not be loaded" in the level and defence columns, bulk buttons disabled with their sentence (select a child to see it), state filter disabled, Manage still opens;
+  - `cefr_defense_tests` failing `{ "code": "57014", "message": "canceling statement due to statement timeout" }` -> level Select present, switch "Could not be loaded";
+  - `cefr_assessments` failing the same way -> "Could not be loaded" under Growth chart (approved);
+  - `student_standardized_tests` answering `{ "code": "PGRST205", "message": "Could not find the table 'public.student_standardized_tests' in the schema cache" }` -> "Not set up yet", no error panel; with `{ "code": "42501", "message": "permission denied" }` instead -> "Could not be loaded" and the error panel;
+  - a child with a claim `{ "claimed_level": "A2", "status": "unverified", "defense_open": false }` and a test row `{ "status": "assigned" }` -> switch disabled with "A test is under way"; a child with no claim -> "Set a level first".
+- `cefr-defense` `get_state` answering 500 `{ "error": "boom" }` -> Manage dialog shows the panel's ErrorState and no controls.
+- A draft in `cefr_assessment_drafts` `{ "status": "draft", "level": "B1", "source": "level_defense_evidence", "students": { "full_name": "An Nguyen Test" } }`, and `discard_cefr_draft` failing `{ "message": "not allowed" }` -> the discard confirm stays open with the failure; approve failing -> one failure, in the dialog, no toast.
+- Captures at 375 / 1024 / 1280 of the list with each gap, the Manage dialog with a case, an audit and a draft, the approve and discard dialogs, the gallery and the overview.

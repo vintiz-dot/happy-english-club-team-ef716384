@@ -1,4 +1,4 @@
-Where I am / next step: Round 2 (aurelia/adm-sys-ops-r2) committed, see "Round 2" at the end; written, not run. Round 1 note follows. Every file in the package is restyled and committed on aurelia/ops; nothing has been run (only a syntax parse of each file). Next: the lead type-checks and looks at /admin?tab=reception, /feedback at 375 px, /admin/enrollment-requests, Data > Student and parent logins and Demo access, Automation (five tabs), Stars Sync, and the class wallet on the student home.
+Where I am / next step: Round 3 (aurelia/adm-sys-r3, base d6a3f30e) committed, see "Round 3" at the end; written, not run. Next: the lead type-checks and renders the states listed under Round 3 > Needs the lead. Earlier: Round 2 (aurelia/adm-sys-ops-r2) committed, see "Round 2" at the end; written, not run. Round 1 note follows. Every file in the package is restyled and committed on aurelia/ops; nothing has been run (only a syntax parse of each file). Next: the lead type-checks and looks at /admin?tab=reception, /feedback at 375 px, /admin/enrollment-requests, Data > Student and parent logins and Demo access, Automation (five tabs), Stars Sync, and the class wallet on the student home.
 
 # OPS status (written, not run)
 
@@ -94,3 +94,34 @@ Where I am / next step: round 2 committed; the lead looks at Reception (On the s
 ## Needs the lead
 
 - `src/App.tsx` `EnrollmentRequestsPage` (R1 Minor 9): use `Page` + `PageHeader eyebrow="People" title="Enrolment requests"` and drop "When no request is waiting, nothing is listed below".
+
+## Round 3 (ADM-SYS-R3, branch `aurelia/adm-sys-r3` from `d6a3f30e`; written, not run)
+
+Against `docs/project-aurelia/reviews/R2-ADMIN-SYSTEM-OPS.md`, interfaces 2 (Reception, feedback, requests, cards) and 3 (Automation, repair, Stars Sync).
+
+| Finding | State | Where |
+|---|---|---|
+| M3 `schedule-sessions` offered twice on Automation > Schedule, once as "safe" | done | `AutomationTab.tsx`: the "Schedule generation" collapsible and its "Safe to run again" sentence are gone; the tab offers the function once, through "Sync lessons..." (`ScheduleStatusCard`, its confirmation unchanged), with one line under it: "This runs for the current month. To sync another month, use "Sync lessons for a month" on the Schedule page." (link to `/schedule`). The older generator stays on the Schedule page and now says the same truth (`SessionGenerator.tsx`: description of create / change teacher / delete, then payroll; the sync card's confirmation sentence word for word in a `ConfirmDestructiveDialog`, safe button "Keep the schedule as it is" focused) |
+| M4 generator report cannot show its counts | done | `SessionGenerator.tsx` `countOf` (number or list), used by the toast ("Created N · teacher changed N · removed N") and by a Stat row like the sync card's ("Lessons created", "Teacher changed", "Lessons removed", "Skipped: teacher busy"); the payroll note when calculate-payroll did not answer ok, as on the card |
+| M5 real enrolment-requests page has no heading | done | New `src/pages/EnrollmentRequests.tsx` (Layout + `Page` + `PageHeader` eyebrow "People", "Enrolment requests", "Classes families have asked to join. Approving enrols the child in that class from today; declining closes the request without enrolling."); `App.tsx`'s wrapper now only lazy-loads it (nothing else in App.tsx changed); the manager's count line no longer repeats the approval sentence. "Nothing is listed below" is gone. `preview/visual-ux/EnrollmentRequestsPage.tsx` now re-exports the real page (`export { default } from "@/pages/EnrollmentRequests"`); `preview/visual-ux/main.tsx` is untouched |
+| R1 #9 requests header | done | as M5 |
+| m2 reception item title squeezed by its badge at 375 | done | `ReceptionTab.tsx`: the state badge is under the title below `sm` (in the description), beside it from `sm` |
+| Reception third tab cut at 375 | done | label "The screen" (was "The screen and its link") |
+| m10 Vietnamese on the feedback form not marked | done | `ReceptionFeedback.tsx`: `lang="vi"` on all 13 Vietnamese lines and spans |
+| Repair tool ErrorState without `retrying` | done | `AttendanceRepairTool.tsx`: the failure stays while the retry runs; the button says it is trying |
+| Sync card's heavy "Not run from this page yet" EmptyState | done | `ScheduleStatusCard.tsx`: a plain line |
+| m1 Section heading squeezed beside its action at 375 | not done | `src/components/aurelia/Section.tsx` is the lead's (see Needs the lead) |
+| Consistency: one report component for the one function | partly | the two reports now use the same Stat row, labels and payroll note, but they are two copies (`ScheduleStatusCard`, `SessionGenerator`) |
+| Stars Sync inner sections onto Surface / StatusBadge | not done | `src/components/admin/stars/*` is not in this round's files |
+
+See the Writes note in `ADM-TEACHING.md` Round 3 (one note for the whole branch).
+
+### Owner decisions
+- Automation > Schedule now syncs only the current month (the function's own default when no month is sent, unchanged); another month is synced from the Schedule page. Say if Automation should get a month picker too (that would send a `month` the card does not send today).
+
+### Needs the lead
+- `Section.tsx` (m1): give the text block `basis-full sm:basis-auto` so an action drops under the heading on a phone.
+- `SessionGeneratorConfirm.tsx` is now imported by nothing (Grep of `src`, `preview`, `scripts` for `SessionGeneratorConfirm` finds only its own file). Not deleted: not my file.
+- Fixtures: Schedule page as admin, `schedule-sessions` answering `{ "success": true, "month": "2026-11", "normalized": 0, "created": 3, "updated": 1, "removed": 2, "createdSessions": [], "updatedSessions": [], "removedSessions": [], "skippedConflicts": [{ "class": "Jupiter", "date": "2026-11-30", "time": "17:30", "reason": "Teacher busy" }], "attention": { "noTeacherExpected": [], "noTeacherExisting": [] }, "perTeacher": [], "refresh": { "payroll": "ok" } }` -> toast and Stat row 3 / 1 / 2 / 1; with `"refresh": { "payroll": "calculate-payroll answered 500" }` -> the payroll note. Open "Sync lessons for a month", press "Sync November 2026's lessons..." to see the confirmation.
+- `/admin/enrollment-requests` in the preview now shows the real heading; capture it at 375 and 1280, with requests and with none.
+- Capture Reception (each tab) and the feedback form at 375; Automation Schedule / Tuition / Attendance tabs and the repair result at 375.

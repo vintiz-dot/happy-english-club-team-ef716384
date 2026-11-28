@@ -1,4 +1,4 @@
-Where I am / next step: Round 2 (aurelia/adm-sys-ops-r2) committed, see "Round 2" at the end; written, not run. Round 1 note follows. All five parts written and committed on `aurelia/fam-shell` (written, not run). Next: the lead type-checks and looks at the picker, the switcher menu, an announcement of each kind and the assistant panel at 375 px.
+Where I am / next step: Round 3 (aurelia/adm-sys-r3, base d6a3f30e) committed, see "Round 3" at the end; written, not run. Next: the lead type-checks and renders the states listed under Round 3 > Needs the lead. Earlier: Round 2 (aurelia/adm-sys-ops-r2) committed, see "Round 2" at the end; written, not run. Round 1 note follows. All five parts written and committed on `aurelia/fam-shell` (written, not run). Next: the lead type-checks and looks at the picker, the switcher menu, an announcement of each kind and the assistant panel at 375 px.
 
 Base `431c410d`. Nothing was compiled, rendered or tested.
 
@@ -108,3 +108,23 @@ Where I am / next step: round 2 committed; the lead looks at the assistant panel
 
 - The sticky-header strip in Ivory now pushes the shell down; if the shell later reserves space for it, it can go back to fixed.
 - Family home: the floating bubble still shows beside the page's own "Ask a question" button (round 1 note, unchanged).
+
+## Round 3 (ADM-SYS-R3, branch `aurelia/adm-sys-r3` from `d6a3f30e`; written, not run)
+
+Against `docs/project-aurelia/reviews/R2-ADMIN-SYSTEM-OPS.md`, interface 5 (child picker, announcements, assistant panel).
+
+| Finding | State | Where |
+|---|---|---|
+| m8 panel opens at 420 ms and ignores the app's Off level | done | `AssistantLauncher.tsx`: `useMotionLevel()`; full = `animate-in fade-in slide-in-from-bottom-2 duration-hec-overlay` (280 ms), calm = fade only, off = no entrance class at all. `animate-hec-in` is no longer used there |
+| Check e: should a family's launcher follow its children's bands? | kept as it is, by the lead's ruling | A family login is offered the assistant whatever its children's ages (`AssistantLauncher.tsx:56`, unchanged): the parent reads it. What follows the children is the server's scope (the chat function's context from the JWT and the selected child), unchanged |
+| Unify the `--hec-bottom-bar` fallbacks | not done | the toast and Layout fallbacks are in shell files (not mine); the launcher's own fallback is unchanged |
+| Captures of picker, switcher, announcements, panel | not done | needs the preview (Needs the lead) |
+
+See the Writes note in `ADM-TEACHING.md` Round 3 (one note for the whole branch). No call or storage in this package changed.
+
+### Owner decisions
+- A family is offered the assistant whatever its children's ages (lead's ruling, round 3). A child (student login) in the early band, by date of birth, is not offered it. Say if a family whose children are all in the early band should not see it either.
+
+### Needs the lead
+- Preview with the motion level set to full, calm and off (the app's own setting), the assistant opened on a phone (375 px) as student and as family: full rises 8 px and fades in 280 ms, calm only fades, off appears at once.
+- One `--hec-bottom-bar` fallback across the launcher (3.75 rem), footer strip (4.5 rem), toast (0 px) and Layout (5.5 rem).

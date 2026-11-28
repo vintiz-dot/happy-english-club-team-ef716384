@@ -1,4 +1,4 @@
-Where I am / next step: Round 2 (aurelia/adm-sys-ops-r2) committed, see "Round 2" at the end; written, not run. Round 1 note follows. Every file in the package is restyled and committed on aurelia/adm-system; nothing has been run. Next: the lead type-checks and looks at /admin?tab=account, ?tab=data, ?tab=announcements and the Automation tab (approvals, bulk dates, XP) at 375 / 768 / 1280 px.
+Where I am / next step: Round 3 (aurelia/adm-sys-r3, base d6a3f30e) committed, see "Round 3" at the end; written, not run. Next: the lead type-checks and renders the states listed under Round 3 > Needs the lead. Earlier: Round 2 (aurelia/adm-sys-ops-r2) committed, see "Round 2" at the end; written, not run. Round 1 note follows. Every file in the package is restyled and committed on aurelia/adm-system; nothing has been run. Next: the lead type-checks and looks at /admin?tab=account, ?tab=data, ?tab=announcements and the Automation tab (approvals, bulk dates, XP) at 375 / 768 / 1280 px.
 
 # ADM-SYSTEM status (written, not run)
 
@@ -81,3 +81,34 @@ Where I am / next step: round 2 committed; the lead type-checks and looks at Dat
 ## Not done
 
 - The Approvals inbox keeps its older `AlertDialog`s (consistency note in the review); not touched this round.
+
+## Round 3 (ADM-SYS-R3, branch `aurelia/adm-sys-r3` from `d6a3f30e`; written, not run)
+
+Against `docs/project-aurelia/reviews/R2-ADMIN-SYSTEM-OPS.md`, interface 1 (Account, admin users, data tools).
+
+| Finding | State | Where |
+|---|---|---|
+| M1 real import says "Import successful" when tables failed | done | `DataTab.tsx` `readRealRun`: the answer is judged table by table (`results[table].error` / `.imported`). All written -> "Import successful"; some failed -> toast "Imported with problems" naming each table, and a warn panel (`role="alert"`, StatusBadge "Imported with problems", each table with the server's error) that stays on the page until the next run; none written -> "Import failed" toast and an ErrorState listing each table's error |
+| m6 dry run of an unreadable file | done | `chooseImportFile` reads the file for both modes; a problem gives the same ErrorState ("... was not imported. ... Nothing was sent") and nothing is sent |
+| m9 one busy flag for four tools | done | `exporting`, `importing`, `scanning`, `logsLoading`; each button and the file input read only their own |
+| R1 #15 two account lists | done as "one coherent page", not merged | Merging would move calls between two components (Promote / Revoke vs Change role / Delete, all `manage-admin-users`), so not merged. Both are `Section size="md"` headings in the Data tabs; each says its difference in one line: Sign-in accounts "Every login, whatever its role (N accounts): create one, change its role, block or delete it. Administrators lists only the logins that may open the admin area." (`UsersManager.tsx`); Administrators "Only the logins that may open the admin area, money and other accounts included: promote, revoke or create one. Every login, whatever its role, is under Sign-in accounts." (`DataTab.tsx`). The repeated "An administrator can open every part of the app..." line inside `AdminUsersManager.tsx` is now only the count |
+| m11 Activity omits the year | done (part) | `ActivityTab.tsx` `When`: "D MMM, HH:mm" this year, "D MMM YYYY, HH:mm" otherwise. The five date helpers are not merged: that needs one helper in `src/lib/date` (read-only), see Needs the lead |
+| Consistency: Approvals inbox to `ConfirmDestructiveDialog` | not done | `src/components/admin/approvals/*` is not in this package |
+| Visual 5: "when was the last backup?" | not done | Needs a new read of `audit_log` (not named in the brief) |
+
+Strings added (staff, English only): "Imported with problems", "Import of {file}: N tables were written, M were not.", "{table}: not written, the server said \"...\"", "The tables that were written stay written. Fix the file for the tables above and import them again.", "Import of {file} failed: no table was written", "Preparing the file...", "Checking the file...".
+
+See the Writes note in `ADM-TEACHING.md` Round 3 (one note for the whole branch, from `git diff d6a3f30e -- src`).
+
+### Owner decisions
+- The Administrators line no longer says "each administrator signs in with their own login, so every change is recorded under a name" (it repeated the page; the rule is unchanged). Say if it should come back.
+
+### Needs the lead (fixtures to see the new states)
+- Data > Export and import, real run, `admin-data-import` answering 200 with
+  - partial: `{ "ok": true, "results": { "families": { "imported": 3 }, "students": { "error": "duplicate key value violates unique constraint \"students_pkey\"" }, "enrollments": { "skipped": "not_importable", "rows": 4, "reason": "Not imported: these rows decide bills and pay. Enter them from their own screens." } } }` -> warn panel naming students;
+  - none: `{ "ok": true, "results": { "students": { "error": "permission denied for table students" } } }` -> ErrorState;
+  - all: `{ "ok": true, "results": { "families": { "imported": 3 }, "students": { "imported": 12 } } }`.
+  Choose a file `{ "tables": { "families": [{ "id": "f1" }], "students": [{ "id": "s1" }] } }` with Dry run off and confirm.
+- Dry run with an unreadable file: Dry run on, a file `aurelia-bad.json` holding the text `hello` -> the same ErrorState as a real run, and the fake must record no call.
+- m11: one `houseDate()` in `src/lib/date` (read-only for me), then `ReceptionTab.tsx:81`, `AttendanceRepairTool.tsx` `dayLabel`, `levelDefenseLabels.tsx` `dayLabel`, `AdminUsersManager.tsx` `shortDate` and the gallery can use it.
+- Capture Data (each tab), Sign-in accounts and Account at 375 px.
