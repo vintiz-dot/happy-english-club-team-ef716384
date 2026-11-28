@@ -1,4 +1,4 @@
-Where I am / next step: Every file in the package is restyled and committed on aurelia/adm-system; nothing has been run. Next: the lead type-checks and looks at /admin?tab=account, ?tab=data, ?tab=announcements and the Automation tab (approvals, bulk dates, XP) at 375 / 768 / 1280 px.
+Where I am / next step: Round 2 (aurelia/adm-sys-ops-r2) committed, see "Round 2" at the end; written, not run. Round 1 note follows. Every file in the package is restyled and committed on aurelia/adm-system; nothing has been run. Next: the lead type-checks and looks at /admin?tab=account, ?tab=data, ?tab=announcements and the Automation tab (approvals, bulk dates, XP) at 375 / 768 / 1280 px.
 
 # ADM-SYSTEM status (written, not run)
 
@@ -58,3 +58,26 @@ All screens here are staff-facing and English-only today; no `src/lib/copy/` fil
 
 ## Files deleted
 - None.
+
+
+# Round 2 (aurelia/adm-sys-ops-r2, base 59204c4f; written, not run)
+
+Where I am / next step: round 2 committed; the lead type-checks and looks at Data (Export and import with a real export file, dry run on and off), Sign-in accounts at 375 px, Administrators, and Account and security.
+
+## Review items (R1-ADMIN-SYSTEM-OPS)
+
+| Item | Status | What changed |
+|---|---|---|
+| Major 2, import confirm | done | `DataTab.tsx` `readImportFile` reads the file the way `admin-data-import` does: rows under `tables`. The confirm names the file, lists ONLY the tables the server writes (`SERVER_IMPORTS`, copied from the function's `IMPORTABLE`, with a comment to keep them equal) with record counts, lists every other table in the file separately as "In the file, not imported", and says a class's fee is left as it is. A file that is not JSON, has no `tables` object, has a part that is not a list of records (the server would refuse the whole file) or holds none of the importable tables gets an `ErrorState` naming the file and the reason; no dialog and no import is offered. |
+| Major 3, result label | done | `importResult` is `{ result, dryRun, fileName }`, set from the mode captured at the start of the run (`runWasDry`); the title reads from it, never from the checkbox. The server's answer is also written as one line per table (dry run: `counts` / `not_imported`; real: `results` imported / error / skipped), with the raw JSON under "The server's full answer". |
+| Minor 14, repeated descriptions | done | Inner `<p>` removed from `AdminSecurityCard` and `AccountInfoManager`; the Section descriptions in `AccountInfoTab` carry the sentence once. Bank labels sentence case ("Organisation name", "Bank name", "Account number"). |
+| Minor 15, two account lists | partly | Data tabs are now "Sign-in accounts" (every account, `UsersManager`, with a role filter and email search) and "Administrators" (`AdminUsersManager`, administrators only by default; "Show every account, to promote one" brings the others back with Promote). Not merged into one table: Promote (`action: "promote"`) and Change role (`action: "updateRole"`) are two different server actions with their own approval handling, and merging would move calls. "Activity log" is now "Raw log", last, with "Open the Activity page" as the section's action. |
+| Interface 1 self-review | done | Users rows: one visible "Change role" and a "More" menu (Change email, Link to a teacher or family, Delete account...), same handlers and dialogs; house dates ("27 Nov 2026"); role filter with a filtered empty state; Select labels bound; grant / block dialogs' safe buttons worded ("Keep the current role", "Keep the account as it is"). Account: Save states its consequence before the click; the QR line says an upload reaches invoices on Save; a failed sign-in-settings read is an `ErrorState` with Retry instead of "no devices, no passcode". Device and QR removal confirms were already named; unchanged. |
+
+## Calls untouched
+
+`git diff 59204c4f -- <file>` was run for every file edited and its changed lines read: no write, no function call and no argument changed. The only removed line containing a call is the unused `handlePreview` in `AttendanceRepairTool` (OPS). In `DataTab` the import call `invoke('admin-data-import', { body: { ...data, dryRun } })` and the confirm's `onConfirm` are as they were; only `setImportResult`'s argument (display state) changed. In `UsersManager` every menu item calls the same `openEdit` / `openLink` / `setDeleteFor` as the old buttons; in `AdminUsersManager` `handlePromote`, `handleRevoke`, `handleCreateAdmin` and `sendGrant` are unchanged.
+
+## Not done
+
+- The Approvals inbox keeps its older `AlertDialog`s (consistency note in the review); not touched this round.

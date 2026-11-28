@@ -1,4 +1,4 @@
-Where I am / next step: all five parts written and committed on `aurelia/fam-shell` (written, not run). Next: the lead type-checks and looks at the picker, the switcher menu, an announcement of each kind and the assistant panel at 375 px.
+Where I am / next step: Round 2 (aurelia/adm-sys-ops-r2) committed, see "Round 2" at the end; written, not run. Round 1 note follows. All five parts written and committed on `aurelia/fam-shell` (written, not run). Next: the lead type-checks and looks at the picker, the switcher menu, an announcement of each kind and the assistant panel at 375 px.
 
 Base `431c410d`. Nothing was compiled, rendered or tested.
 
@@ -62,3 +62,49 @@ For each edited file: line ranges as of this branch's HEAD. `git diff 431c410d -
 - `src/hooks/useAnnouncements.ts`: dismissal queries and mutation 50-84 (`announcement_dismissals`, `dismiss`) unchanged; the four hunks are two destructurings (32, 152) and the two return objects (146, 210-211).
 - `src/components/chat/ProposalCard.tsx`: `onConfirm`, `onChange`, `onCancel`, `busy` wiring and every sentence unchanged; the hunks add imports, a focus effect, a group role and a ref.
 - `src/components/ProfileSwitcher.tsx`: the effect and the `setStudentId` plus invalidate calls are unchanged in content (the file was rewritten whole for line endings; `git diff -w --ignore-cr-at-eol 431c410d` shows only the render).
+
+
+# Round 2 (aurelia/adm-sys-ops-r2, base 59204c4f; written, not run)
+
+Where I am / next step: round 2 committed; the lead looks at the assistant panel as a family (suggestions with Vietnamese) and as an early-band child with each look, the picker on a child-only page as a family, the switcher with a long name at 375 px, and each announcement type above the student and family bottom bar.
+
+## Review items (R1-ADMIN-SYSTEM-OPS)
+
+| Item | Status | What changed |
+|---|---|---|
+| Major 6, assistant offered to an early-band child on Classic | done | `AssistantLauncher.tsx` decides from `natural.band` (the band from the date of birth alone, `useAgeBand.tsx`), not `band` (which `look === "classic"` shifts one band up). |
+| Minor 10, AI label, focus, motion | done | "Assistant (AI)" is read aloud (no `aria-hidden`); opening the panel moves focus into it (`tabIndex={-1}`, focused on open); message entrances follow `useMotionLevel` like `ProposalCard` (full: fade + 6 px; calm: fade; off: none). |
+| R3-FAMILY-HOME Major 2 (lead's message) | done | `ProfilePicker.tsx`: a family login gets a quiet "Back to the family home / Về trang chủ của gia đình" after the list, and Escape does the same (`navigate("/family/dashboard")`, where the picker never opens). Focus still lands on the first child. Other roles keep the old behaviour. How the child is stored is unchanged. |
+| Interface 5 self-review | done | Family suggestions with Vietnamese beneath (the button still sends the same English line); family greeting and intro bilingual. Switcher: the trigger grows to two lines for a long name instead of overflowing its fixed height; the menu is titled "Choose a child / Chọn con". Announcements: the footer strip and the toast sit on the bottom bar's measured height (`--hec-bottom-bar`, taller in the early band) instead of a fixed 4.5 rem / 9 rem; the sticky-header strip, in Ivory, is in the page flow above the shell (the renderer comes before the routes), so it no longer covers the shell header or the switcher; elsewhere it is the old fixed strip. |
+
+## The launcher's truth table (signed-in role x child's natural band x look)
+
+| Role | Natural band | Look | Offered |
+|---|---|---|---|
+| student | early | Playful | no |
+| student | early | Classic | no (was yes: the bug) |
+| student | young / junior / teen | either | yes |
+| student | unknown (no date of birth yet) | either | yes (as before) |
+| family | any, including early | either | yes (the parent reads it) |
+| admin / teacher | n/a | n/a | yes |
+
+## Strings added (`src/lib/copy/family.ts`, all `draft: true`)
+
+| Key | English | Vietnamese draft |
+|---|---|---|
+| picker.back | Back to the family home | Về trang chủ của gia đình |
+| assistant.hello | Hello. I'm the HEC assistant (AI). | Xin chào. Tôi là trợ lý HEC (AI). |
+| assistant.familyIntro | Ask me about your children's progress, lessons, homework or invoices. I can only see your own family, and I can't change anything. | Hãy hỏi tôi về tiến bộ, buổi học, bài tập về nhà hoặc hóa đơn của con. Tôi chỉ xem được hồ sơ của gia đình bạn và không thay đổi được gì. |
+| assistant.suggest.progress | How is my child doing this month? | Tháng này con tôi học thế nào? |
+| assistant.suggest.lastLesson | What did they learn in the last lesson? | Buổi học vừa rồi con học gì? |
+| assistant.suggest.homework | Is there any homework? | Con có bài tập về nhà không? |
+| assistant.suggest.invoice | Explain this month's invoice | Giải thích hóa đơn tháng này |
+
+## Calls untouched
+
+`git diff 59204c4f -- src/components/chat/AssistantChat.tsx`: the `chat` request, `persist`, `confirmProposal` / `applyProposal`, `changeProposal`, `cancelProposal` are outside every hunk; the suggestion buttons call the same `send()` with the same English strings. `ProfilePicker.tsx` / `ProfileSwitcher.tsx`: `setStudentId` calls and the student lookups unchanged; leaving the picker only navigates. Announcements: `dismiss` untouched.
+
+## Needs the lead
+
+- The sticky-header strip in Ivory now pushes the shell down; if the shell later reserves space for it, it can go back to fixed.
+- Family home: the floating bubble still shows beside the page's own "Ask a question" button (round 1 note, unchanged).
