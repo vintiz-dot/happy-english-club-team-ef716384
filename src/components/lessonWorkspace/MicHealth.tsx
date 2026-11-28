@@ -1,6 +1,6 @@
 import { EmptyState, Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { mmss } from "@/lib/lessonMonitor";
-import { micLabel, type MicTrackFit, type MonitorView } from "@/lib/lessonWorkspace";
+import { alignReasonWord, fitFigures, micLabel, type MonitorView } from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
 import { MonitorNotice, seconds } from "./speakerKinds";
 
@@ -23,16 +23,6 @@ export interface MicHealthProps {
 }
 
 const MIC_FLAG = /(_missing|^teacher_mic_loud|^recorder_gap)$/;
-
-function fitLine(f: MicTrackFit): string {
-  const parts: string[] = [];
-  if (f.method) parts.push(`by ${f.method}`);
-  if (f.residualMs !== null) parts.push(`residual ${f.residualMs} ms`);
-  if (f.driftPpm !== null) parts.push(`drift ${f.driftPpm} ppm`);
-  if (f.offsetS !== null) parts.push(`offset ${f.offsetS} s`);
-  if (f.windows !== null) parts.push(`${f.inliers ?? "?"} of ${f.windows} windows agreed`);
-  return parts.join(", ");
-}
 
 function coverageWord(key: string): string {
   const m = /^(.+)_until_s$/.exec(key);
@@ -85,7 +75,7 @@ export function MicHealth({ view, access, nameOf, title = "Microphones", heading
                     : f.ok === false ? <StatusBadge tone="warn">Left out</StatusBadge>
                       : <StatusBadge tone="neutral">Not stated</StatusBadge>}
                   <span className="min-w-0 basis-full text-hec-small text-hec-ink-soft sm:basis-auto">
-                    {f.ok === false ? `Reason: ${f.reason ?? m.rejected[f.track] ?? "not stated"}.` : fitLine(f) || "No figures stored."}
+                    {f.ok === false ? `Left out because ${alignReasonWord(f.reason ?? m.rejected[f.track])}.` : fitFigures(f) || "No figures stored."}
                   </span>
                 </li>
               ))}
@@ -93,7 +83,7 @@ export function MicHealth({ view, access, nameOf, title = "Microphones", heading
                 <li key={k} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2">
                   <span className="text-hec-body font-medium text-hec-ink">{micLabel(k)}</span>
                   <StatusBadge tone="warn">Left out</StatusBadge>
-                  <span className="text-hec-small text-hec-ink-soft">Reason: {why}.</span>
+                  <span className="text-hec-small text-hec-ink-soft">Left out because {alignReasonWord(why)}.</span>
                 </li>
               ))}
             </ul>
