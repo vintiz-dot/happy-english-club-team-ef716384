@@ -1,7 +1,17 @@
-import { Lock, Trophy, Star, Zap, Crown } from "lucide-react";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+/**
+ * The badge shelf as a set of medallions (Aurelia STU-HOME). Earned: a brass rim and an ink icon, with the word
+ * "Earned". Not yet: an outlined medallion with what earns it in words. Nothing is hidden behind a hover: the name
+ * and the rule are printed under each medallion, so a phone reads them too.
+ *
+ * The rules that decide "earned" are unchanged (no new badge logic, no progress figures). An earned badge can be
+ * chosen for the profile card (a toggle button, aria-pressed). This component never triggers a celebration: the
+ * moment gate (LevelGate, momentGate) decides those.
+ */
+import { createElement } from "react";
+import { Award, BookOpen, CalendarCheck, CalendarDays, Lock, Star, type LucideIcon } from "lucide-react";
+import { Bi } from "@/components/student/band/Bi";
 import { CARD_TITLE, FOCUS } from "@/components/student/nova/ivory";
+import { cn } from "@/lib/utils";
 
 interface Badge {
   id: string;
@@ -28,6 +38,8 @@ interface AchievementBadgesProps {
    * outlined empty places (brief G3). Unset: every badge, as before.
    */
   lockedLimit?: number;
+  /** the heading element: h1 when the shelf is the page (the Achievements tab), h2 inside a home */
+  headingAs?: "h1" | "h2";
 }
 
 const badgeDefinitions: Omit<Badge, "earned" | "earnedAt">[] = [
@@ -60,6 +72,41 @@ const badgeDefinitions: Omit<Badge, "earned" | "earnedAt">[] = [
   { id: "level_10", name: "Level 10", description: "Reach Level 10", icon: "💎", category: "special", rarity: "legendary" },
 ];
 
+/** One drawn icon per kind of badge, in ink (no emoji on the medallions). */
+const KIND_ICON: Record<Badge["category"], LucideIcon> = {
+  homework: BookOpen,
+  xp: Star,
+  attendance: CalendarCheck,
+  streak: CalendarDays,
+  special: Award,
+};
+
+function Medallion({ badge, featured }: { badge: Badge; featured: boolean }) {
+  const Icon = KIND_ICON[badge.category];
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full",
+        badge.earned
+          ? "border-[3px] border-hec-brass bg-hec-surface text-hec-ink shadow-hec-1"
+          : "border-2 border-dashed border-hec-line-strong bg-transparent text-hec-ink-faint",
+        featured && "outline outline-2 outline-offset-4 outline-hec-brass",
+      )}
+    >
+      {badge.earned ? (
+        <>
+          {/* the inner ring of a struck medal */}
+          <span className="absolute inset-1.5 rounded-full border border-hec-brass/40" />
+          <Icon className="relative h-7 w-7" strokeWidth={1.75} />
+        </>
+      ) : (
+        <Lock className="h-5 w-5" />
+      )}
+    </span>
+  );
+}
+
 export function AchievementBadges({
   totalXp,
   homeworkCompleted,
@@ -70,8 +117,9 @@ export function AchievementBadges({
   featuredBadgeId,
   onFeatureBadge,
   lockedLimit,
+  headingAs = "h2",
 }: AchievementBadgesProps) {
-  // Calculate which badges are earned
+  // Calculate which badges are earned (unchanged rules)
   const badges: Badge[] = badgeDefinitions.map((def) => {
     let earned = false;
 
@@ -108,7 +156,7 @@ export function AchievementBadges({
     return { ...def, earned };
   });
 
-  const earnedCount = badges.filter(b => b.earned).length;
+  const earnedCount = badges.filter((b) => b.earned).length;
   // The shelf: earned ones, then the first unearned badges in each kind's order (the nearest ones), up to the limit.
   const shelf = lockedLimit === undefined
     ? badges
@@ -122,94 +170,67 @@ export function AchievementBadges({
       ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <div className="flex items-center gap-2">
-          <Trophy className="h-5 w-5 text-hec-ink-soft" aria-hidden />
-          <h2 className={CARD_TITLE}>Achievements</h2>
-        </div>
+        {createElement(
+          headingAs,
+          { className: cn(CARD_TITLE, headingAs === "h1" && "text-hec-display") },
+          <Bi k="nav.achievements" />,
+        )}
         <span className="text-hec-small tabular-nums text-hec-ink-soft">
-          {lockedLimit === undefined ? `${earnedCount}/${badges.length} earned` : `${earnedCount} earned`}
+          {lockedLimit === undefined ? (
+            <Bi k="badges.earnedOf" vars={{ n: earnedCount, total: badges.length }} viClassName="hidden" />
+          ) : (
+            <Bi k="badges.earnedCount" vars={{ n: earnedCount }} viClassName="hidden" />
+          )}
         </span>
       </div>
 
-      {/* A keyboard-focusable strip: it scrolls sideways inside the card, never the page. */}
-      <div
-        role="region"
-        aria-label="Achievement badges"
-        tabIndex={0}
-        className={cn("w-full overflow-x-auto rounded-hec-md scrollbar-hide", FOCUS)}
-      >
-        <div className="flex gap-3 px-1 pb-3 pt-2">
-          <TooltipProvider>
-            {shelf.map((badge) => (
-              <Tooltip key={badge.id}>
-                <TooltipTrigger asChild>
-                  <div
-                    className={cn(
-                      "relative flex h-16 w-16 shrink-0 cursor-pointer items-center justify-center rounded-hec-md border",
-                      badge.earned ? "border-hec-brass/40 bg-hec-surface" : "border-hec-line bg-hec-sunken",
-                      featuredBadgeId === badge.id && "outline outline-2 outline-offset-2 outline-hec-brass",
-                      "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                    )}
-                    onClick={() => {
-                      if (badge.earned && onFeatureBadge) {
-                        onFeatureBadge(featuredBadgeId === badge.id ? null : badge.id);
-                      }
-                    }}
-                    // Keyboard: the same action on Enter / Space, for a badge that can be featured.
-                    {...(badge.earned && onFeatureBadge
-                      ? {
-                          role: "button",
-                          tabIndex: 0,
-                          "aria-pressed": featuredBadgeId === badge.id,
-                          "aria-label": badge.name,
-                          onKeyDown: (e: React.KeyboardEvent) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              onFeatureBadge(featuredBadgeId === badge.id ? null : badge.id);
-                            }
-                          },
-                        }
-                      : {})}
-                  >
-                    {badge.earned ? (
-                      <span className="text-2xl">{badge.icon}</span>
-                    ) : (
-                      <Lock className="h-5 w-5 text-hec-ink-faint" aria-label={`${badge.name}, locked`} />
-                    )}
-
-                    {/* Rarity indicator */}
-                    {badge.earned && badge.rarity !== "common" && (
-                      <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full border border-hec-line bg-hec-surface">
-                        {badge.rarity === "rare" && <Star className="h-3 w-3 text-hec-brass" />}
-                        {badge.rarity === "epic" && <Zap className="h-3 w-3 text-hec-brass" />}
-                        {badge.rarity === "legendary" && <Crown className="h-3 w-3 text-hec-brass" />}
-                      </span>
-                    )}
-                  </div>
-                </TooltipTrigger>
-                <TooltipContent
-                  data-hec-theme="ivory"
-                  side="bottom"
-                  className="max-w-[200px] rounded-hec-sm bg-hec-action px-3 py-2 text-hec-caption text-hec-on-action shadow-hec-2 ring-0 backdrop-blur-none"
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-6">
+        {shelf.map((badge) => {
+          const featured = featuredBadgeId === badge.id;
+          const canFeature = badge.earned && !!onFeatureBadge;
+          const words = (
+            <>
+              <Medallion badge={badge} featured={featured} />
+              <span className="min-w-0 space-y-0.5">
+                <span className="block whitespace-normal break-words text-hec-small font-semibold text-hec-ink">{badge.name}</span>
+                {badge.earned ? (
+                  <span className="block text-hec-caption font-medium text-hec-brass">
+                    {featured ? <Bi k="badges.featured" viClassName="hidden" /> : <Bi k="badges.earned" viClassName="hidden" />}
+                  </span>
+                ) : (
+                  <>
+                    <span className="sr-only">
+                      <Bi k="badges.notYet" viClassName="hidden" />:{" "}
+                    </span>
+                    <span className="block whitespace-normal break-words text-hec-caption text-hec-ink-soft">{badge.description}</span>
+                  </>
+                )}
+              </span>
+            </>
+          );
+          return (
+            <li key={badge.id} className="min-w-0">
+              {canFeature ? (
+                <button
+                  type="button"
+                  aria-pressed={featured}
+                  onClick={() => onFeatureBadge!(featured ? null : badge.id)}
+                  className={cn(
+                    "flex min-h-hec-target w-full flex-col items-center gap-2 rounded-hec-md p-2 text-center transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken",
+                    FOCUS,
+                  )}
                 >
-                  <div className="space-y-1">
-                    <p className="font-semibold">{badge.name}</p>
-                    <p className="text-hec-on-action/80">{badge.description}</p>
-                    <p className="capitalize text-hec-on-action/80">
-                      {badge.rarity}
-                    </p>
-                    {badge.earned && (
-                      <p className="font-medium">✓ Earned!</p>
-                    )}
-                  </div>
-                </TooltipContent>
-              </Tooltip>
-            ))}
-          </TooltipProvider>
-        </div>
-      </div>
+                  {words}
+                </button>
+              ) : (
+                <div className="flex w-full flex-col items-center gap-2 p-2 text-center">{words}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
