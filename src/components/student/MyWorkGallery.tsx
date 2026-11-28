@@ -86,6 +86,15 @@ function ShareControl({ source, sourceId, share }: { source: "student_work" | "h
   );
 }
 
+/**
+ * The workflow tag in the same casing as the other badges ("General", "Link", like "Homework"), never the stored
+ * lower-case or an upper-case shout (R1-STUDENT-PAGES minor 14). Presentation only.
+ */
+const workflowWord = (value: string) => {
+  const text = String(value).replace(/[_-]+/g, " ").trim().toLowerCase();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+};
+
 /** The date of a card: small on the right for children, the lead line of a portfolio entry for a teenager. */
 const dateOf = (iso: string) => dayjs(iso).format("D MMM YYYY");
 
@@ -132,11 +141,11 @@ function WorkCard({ w, share, onOpen }: { w: any; share?: Share; onOpen?: () => 
           </MediaBox>
         )}
       </PaperMedia>
-      <div className="space-y-2 p-3">
+      <div className="flex flex-1 flex-col gap-2 p-3">
         {teen && <p className="text-hec-body font-medium tabular-nums text-hec-ink">{dateOf(when)}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            {w.workflow ? <StatusBadge tone="neutral" icon={null} className="uppercase">{w.workflow}</StatusBadge> : null}
+            {w.workflow ? <StatusBadge tone="neutral" icon={null}>{workflowWord(w.workflow)}</StatusBadge> : null}
             {w.is_teamwork && (
               <StatusBadge tone="neutral" icon={Users}><BiText entry={wallsCopy["card.team"]} viClassName="text-hec-caption" /></StatusBadge>
             )}
@@ -150,7 +159,9 @@ function WorkCard({ w, share, onOpen }: { w: any; share?: Share; onOpen?: () => 
           </p>
         )}
         {w.class_id !== null && (w.storage_path || w.external_url) && (
-          <ShareControl source="student_work" sourceId={w.id} share={share} />
+          <div className="mt-auto pt-1">
+            <ShareControl source="student_work" sourceId={w.id} share={share} />
+          </div>
         )}
       </div>
     </PaperCard>
@@ -175,14 +186,16 @@ function HomeworkCard({ h, share, onOpen }: { h: any; share?: Share; onOpen?: ()
           </MediaBox>
         )}
       </PaperMedia>
-      <div className="space-y-2 p-3">
+      <div className="flex flex-1 flex-col gap-2 p-3">
         {teen && <p className="text-hec-body font-medium tabular-nums text-hec-ink">{dateOf(when)}</p>}
         <div className="flex items-center justify-between gap-2">
           <StatusBadge tone="neutral" icon={null}><BiText entry={wallsCopy["card.homework"]} viClassName="text-hec-caption" /></StatusBadge>
           {!teen && <span className="text-hec-caption tabular-nums text-hec-ink-soft">{dateOf(when)}</span>}
         </div>
         <p className="break-words text-hec-small text-hec-ink">{h.homeworks?.title ?? h.file_name}</p>
-        <ShareControl source="homework" sourceId={h.id} share={share} />
+        <div className="mt-auto pt-1">
+          <ShareControl source="homework" sourceId={h.id} share={share} />
+        </div>
       </div>
     </PaperCard>
   );
@@ -198,27 +211,33 @@ export function MyWorkGallery() {
     queryKey: ["my-work", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
-      const { data: student } = await supabase
+      // STU-PAGES-R2 (ruling 3): every read stops on its error, so a failed read is the ErrorState with Retry and
+      // never an empty wall. Same tables, filters and columns.
+      const { data: student, error: studentError } = await supabase
         .from("students").select("id").eq("linked_user_id", user!.id).maybeSingle();
+      if (studentError) throw studentError;
       if (!student) return { work: [], homework: [], shares: [] as Share[] };
 
       // Individual work (student_id) OR teamwork the student is a member of.
-      const { data: work } = await (supabase as any)
+      const { data: work, error: workError } = await (supabase as any)
         .from("student_work")
         .select("id, class_id, storage_path, external_url, is_teamwork, member_student_ids, teacher_notes, workflow, ocr_text, approved_at, created_at")
         .eq("status", "approved")
         .or(`student_id.eq.${student.id},member_student_ids.cs.{${student.id}}`)
         .order("approved_at", { ascending: false })
         .limit(30);
+      if (workError) throw workError;
 
-      const { data: shareRows } = await (supabase as any).from("work_shares").select("id, source, source_id, status");
-      const { data: hw } = await (supabase as any)
+      const { data: shareRows, error: sharesError } = await (supabase as any).from("work_shares").select("id, source, source_id, status");
+      if (sharesError) throw sharesError;
+      const { data: hw, error: hwError } = await (supabase as any)
         .from("homework_submissions")
         .select("id, storage_key, file_name, submitted_at, created_at, homeworks(title, class_id)")
         .eq("student_id", student.id)
         .not("storage_key", "is", null)
         .order("created_at", { ascending: false })
         .limit(30);
+      if (hwError) throw hwError;
       const homework = await Promise.all(
         (hw || []).map(async (h: any) => ({
           ...h,
