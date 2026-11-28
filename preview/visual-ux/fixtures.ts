@@ -239,6 +239,8 @@ function buildDbFresh() {
     tables.enrollments = [
       { student_id: kid1.id, class_id: "cls-f1", start_date: day(-200), end_date: null },
       { student_id: kid2.id, class_id: "cls-f1", start_date: day(-120), end_date: null },
+      // kid1 left another class ten days ago: the register may be missing its lessons, and the page says so
+      { student_id: kid1.id, class_id: "cls-old", start_date: day(-120), end_date: day(-10) },
     ];
     tables.lesson_overviews = [
       { class_id: "cls-f1", lesson_date: day(0), title: "Animals on the farm", summary: "We learned farm animal names and the sentence pattern 'It has got ...'. Khôi spoke clearly and helped a partner with spelling. Next lesson we will start a short farm story.", homework: "Draw your favourite farm animal and write two sentences: 'It is a ... It has got ...'." },
@@ -253,6 +255,8 @@ function buildDbFresh() {
       mark(8, kid2.id, "Present", 2), mark(9, kid2.id, "Present", 9),
       // a cancelled lesson's mark must not be counted
       mark(10, kid1.id, "Present", 25, "Canceled"),
+      // a lesson later today carries a seeded Present row nobody made: it must not show or count
+      mark(11, kid1.id, "Present", 0, "Scheduled"),
     ];
     tables.student_points = [];
     tables.student_learning_profiles = [];
