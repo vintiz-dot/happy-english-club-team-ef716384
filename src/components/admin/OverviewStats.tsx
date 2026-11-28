@@ -15,6 +15,7 @@ import { dayjs } from "@/lib/date";
 import { useFinanceSummary } from "@/hooks/useFinanceSummary";
 import { ErrorState, Money, Stat, StatRow, TextLink, type StatDirection } from "@/components/aurelia";
 import { CountTo, DataReveal } from "@/components/fx";
+import { cn } from "@/lib/utils";
 
 /** Each figure is null when its own read failed. */
 interface OverviewFigures {
@@ -123,8 +124,15 @@ function studentComparison(delta: number | null, lastMonth: string): { text?: Re
  * and its last child, the link, is pushed to the bottom, so the four links
  * share one baseline however many lines the context above takes; the link's
  * words never wrap away from their arrow.
+ *
+ * The two smallest overrides that do it (the Stat primitive has no prop for
+ * either yet; status file, Needs the lead: `actionAlign="bottom"` on Stat and
+ * `nowrap` on TextLink would replace them).
  */
-const COUNT_COLUMN = "h-full [&>*:last-child]:mt-auto [&>*:last-child]:pt-2 [&_a>span]:whitespace-nowrap";
+const COUNT_COLUMN = "h-full [&>:last-child]:mt-auto [&_a>span]:whitespace-nowrap";
+
+/** A standalone TextLink whose words never wrap away from the arrow. */
+const NOWRAP_LINK = "[&>span]:whitespace-nowrap";
 
 /** Loading: the band, then four columns, shaped like what replaces them. Also the home's placeholder until this part is scrolled near. */
 export function FiguresSkeleton() {
@@ -218,20 +226,26 @@ export function OverviewStats() {
    * Collected first, on a band of its own (the only money figure; a VND amount
    * needs the width): the label and the amount, then ONE line beneath with its
    * month and the share of what was billed, and the link at the band's right
-   * on that line's baseline. Then the four counts in one row of four equal
+   * on that line's baseline, with no gap between the amount and the line. Then the four counts in one row of four equal
    * columns (two by two below sm). No empty cell at any width.
    */
   return (
     <DataReveal id="admin-home-figures">
       <div className="space-y-8">
-        <div className="grid min-w-0 gap-x-6 gap-y-1 border-t border-hec-line pt-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <Stat label="Collected" value={revenueValue} className="sm:col-span-2" />
-          <p className="min-w-0 text-hec-small text-hec-ink-soft">{revenueLine}</p>
-          <p className="sm:text-right">
-            <TextLink to="/admin?tab=finance" arrow className="[&>span]:whitespace-nowrap">
+        <div className="min-w-0 border-t border-hec-line pt-4">
+          {/* No period on the Stat, so it reserves no gap under the amount: the line follows at once. */}
+          <Stat label="Collected" value={revenueValue} />
+          {/*
+            The line and the link share ONE baseline (flex, items-baseline). The link keeps its 44 px
+            target, but from sm its box is pulled in by the 12 px the target adds above and below the
+            text, so it does not push the line down away from the amount.
+          */}
+          <div className="mt-1 flex min-w-0 flex-col items-start gap-y-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-6">
+            <p className="min-w-0 text-hec-small text-hec-ink-soft">{revenueLine}</p>
+            <TextLink to="/admin?tab=finance" arrow className={cn(NOWRAP_LINK, "shrink-0 sm:-my-3")}>
               Open Finance
             </TextLink>
-          </p>
+          </div>
         </div>
 
         <StatRow columns={4} phoneColumns={2} className="sm:grid-cols-4">

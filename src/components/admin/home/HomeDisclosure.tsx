@@ -41,7 +41,7 @@ export function HomeDisclosure({ title, summary, children }: HomeDisclosureProps
           aria-controls={panelId}
           onClick={toggle}
           className={cn(
-            "-mx-2 grid min-h-hec-target w-[calc(100%+1rem)] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-hec-md px-2 py-4 text-left",
+            "-mx-2 grid min-h-hec-target w-[calc(100%+1rem)] grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 rounded-hec-md px-2 py-4 text-left",
             "transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60 active:bg-hec-sunken",
             FOCUS,
           )}

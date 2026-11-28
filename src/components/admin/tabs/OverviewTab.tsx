@@ -94,7 +94,16 @@ function PulseSentence() {
   if (parts.length === 0) {
     return <span className="text-hec-ink-faint">Reading today's lessons and what needs a decision…</span>;
   }
-  return <>{parts.join(" ")}</>;
+  return <>{keepLastWordsTogether(parts.join(" "))}</>;
+}
+
+/**
+ * The sentence never ends a line on a lone word ("… and 16 / more."): its last
+ * two words are joined by a non-breaking space, so they wrap together.
+ */
+function keepLastWordsTogether(text: string): string {
+  const i = text.lastIndexOf(" ");
+  return i > 0 ? `${text.slice(0, i)} ${text.slice(i + 1)}` : text;
 }
 
 const OverviewTab = () => {
