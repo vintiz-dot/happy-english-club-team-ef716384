@@ -690,7 +690,7 @@ const DataTab = () => {
             divided={false}
             size="md"
             title="Administrators"
-            description="Who can open the admin area. Each administrator signs in with their own login, so every change is recorded under a name. Every other account, with its role, is in Sign-in accounts."
+            description="Only the logins that may open the admin area, money and other accounts included: promote, revoke or create one. Every login, whatever its role, is under Sign-in accounts."
           >
             <AdminUsersManager />
           </Section>

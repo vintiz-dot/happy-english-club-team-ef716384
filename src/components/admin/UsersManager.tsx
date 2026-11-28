@@ -397,8 +397,8 @@ export function UsersManager() {
       title="Sign-in accounts"
       description={
         !isError && users
-          ? `${users.length} accounts that can sign in. A role decides what the account can open. Deleting removes the login; an account with history is refused and can be blocked instead.`
-          : "Every account that can sign in."
+          ? `Every login, whatever its role (${users.length} accounts): create one, change its role, block or delete it. Administrators lists only the logins that may open the admin area.`
+          : "Every login, whatever its role. Administrators lists only the logins that may open the admin area."
       }
       action={
         <Button onClick={() => setIsCreateOpen(true)} className="w-full sm:w-auto">
