@@ -49,7 +49,8 @@ export const StudentsPageFilters = ({
   searching = false,
   onReset,
 }: StudentsPageFiltersProps) => {
-  const { data: classes } = useQuery({
+  // Round 3 (review check h): a failed read is said under the picker, never an empty list.
+  const { data: classes, isError: classesError, refetch: refetchClasses, isFetching: classesFetching } = useQuery({
     queryKey: ["active-classes-filter"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -106,6 +107,19 @@ export const StudentsPageFilters = ({
             ))}
           </SelectContent>
         </Select>
+        {classesError ? (
+          <p role="alert" className="text-hec-small text-hec-danger">
+            The classes could not be loaded.{" "}
+            <button
+              type="button"
+              className="inline-flex min-h-hec-target items-center font-medium text-hec-brass underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring disabled:opacity-60"
+              disabled={classesFetching}
+              onClick={() => { void refetchClasses(); }}
+            >
+              {classesFetching ? "Trying again..." : "Try again"}
+            </button>
+          </p>
+        ) : null}
       </div>
 
       {/* A plain checkbox like the one beside it: the old switch's "off" was nearly invisible (review R1). */}
