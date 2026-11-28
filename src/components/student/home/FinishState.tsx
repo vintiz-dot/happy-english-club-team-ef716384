@@ -9,6 +9,7 @@
  * centred, the line in the display serif and the next class beneath when the page knows it. Only shown when it is
  * true: the homework has loaded and nothing is open (the caller decides). Also used by the homework pages.
  */
+import type { ReactNode } from "react";
 import { Seal } from "@/components/fx/Seal";
 import { InkCheck } from "@/components/fx/InkCheck";
 import { Bi } from "@/components/student/band/Bi";
@@ -20,7 +21,16 @@ import type { AgeBand } from "@/lib/ageBand";
 
 const LINE = { early: "finish.early", young: "finish.young", junior: "finish.junior", teen: "finish.teen" } as const;
 
-export function FinishState({ band, nextSession }: { band: AgeBand; nextSession?: any | null }) {
+export function FinishState({
+  band,
+  nextSession,
+  action,
+}: {
+  band: AgeBand;
+  nextSession?: any | null;
+  /** one quiet next step under the line (round 4, R3 finding 12: the home's finish card offers the handed-in list) */
+  action?: ReactNode;
+}) {
   const { viBeneath } = useAgeBand();
   const when = nextSession ? `${dayjs(nextSession.date).format("ddd D MMM")} ${String(nextSession.start_time).slice(0, 5)}` : null;
   return (
@@ -55,6 +65,7 @@ export function FinishState({ band, nextSession }: { band: AgeBand; nextSession?
           )}
         </p>
       )}
+      {action ? <div className="pt-1">{action}</div> : null}
     </section>
   );
 }

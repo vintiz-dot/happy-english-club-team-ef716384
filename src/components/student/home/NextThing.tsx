@@ -9,7 +9,7 @@
  * succeeded with data. The list order is the homework list's own (late first, then soonest).
  */
 import { ChevronRight, Volume2 } from "lucide-react";
-import { ErrorState, SkeletonCard, StatusBadge, EYEBROW } from "@/components/aurelia";
+import { ErrorState, StatusBadge, TextLink, EYEBROW } from "@/components/aurelia";
 import { pressClass } from "@/components/fx/Pressable";
 import { Bi } from "@/components/student/band/Bi";
 import { FinishState } from "@/components/student/home/FinishState";
@@ -85,6 +85,7 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
       <ErrorState
         as="h2"
         title={<Bi k="next.error" />}
+        body={<Bi k="next.errorBody" />}
         onRetry={data.onRetryHomework}
         retrying={hw.fetching}
         retryLabel={en("next.retry")}
@@ -93,12 +94,29 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
     );
   }
   if (hw.loading || !hw.ready) {
-    return <SkeletonCard lines={2} label={en("next.loading")} className="min-h-[12rem]" />;
+    // shaped like the hero that replaces it (round 4, item e): eyebrow, the title in its size, class + due, the button
+    return (
+      <section role="status" aria-live="polite" className={cn(CARD, "space-y-5 sm:p-8")}>
+        <span className="sr-only">{en("next.loading")}</span>
+        <span aria-hidden className="hec-skeleton block h-3 w-28 rounded-hec-sm bg-hec-sunken" />
+        <span aria-hidden className="block space-y-3">
+          <span className={cn("hec-skeleton block w-3/4 rounded-hec-sm bg-hec-sunken", big ? "h-10" : "h-9 sm:h-11")} />
+          <span className="flex items-center gap-3">
+            <span className="hec-skeleton block h-4 w-36 rounded-hec-sm bg-hec-sunken" />
+            <span className="hec-skeleton block h-6 w-24 rounded-full bg-hec-sunken" />
+          </span>
+        </span>
+        <span
+          aria-hidden
+          className={cn("hec-skeleton block w-full rounded-hec-md bg-hec-sunken sm:w-52", big ? "h-[4.5rem] sm:w-full" : "h-12")}
+        />
+      </section>
+    );
   }
 
   const next = hw.next;
   if (next) {
-    const title = next.title || "Homework";
+    const title = next.title || en("path.homework");
     const others = Math.max(0, hw.todo - 1);
     return (
       <section aria-labelledby="next-thing-title" className={cn(CARD, "space-y-5 sm:p-8")}>
@@ -116,7 +134,7 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
             {title}
           </h2>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-            <p className="min-w-0 whitespace-normal break-words text-hec-body text-hec-ink-soft">{next.classes?.name || "Class"}</p>
+            <p className="min-w-0 whitespace-normal break-words text-hec-body text-hec-ink-soft">{next.classes?.name || en("path.lesson")}</p>
             {/* every band, early included: the due date is a fact for the grown-up beside the child */}
             <DueBadge due={next.due_date ? String(next.due_date) : null} />
           </div>
@@ -161,7 +179,7 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
             young ? "text-hec-h1 font-bold" : "text-hec-h1 font-medium sm:text-hec-display",
           )}
         >
-          {today.classes?.name || "Class"}
+          {today.classes?.name || en("path.lesson")}
         </h2>
         <p className="text-hec-body tabular-nums text-hec-ink-soft">{String(today.start_time).slice(0, 5)}</p>
       </section>
@@ -169,5 +187,13 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
   }
   // junior and teen show the same lesson in "Up next" right below: the finish line does not repeat it (finding 14)
   const showsUpNext = band === "junior" || band === "teen";
-  return <FinishState band={band} nextSession={showsUpNext ? undefined : data.sessions[0]} />;
+  // One quiet next step on the finish card for the older bands, when there is handed-in work to look back at
+  // (round 4, R3 finding 12): the homework page lists it under "done".
+  const action =
+    showsUpNext && hw.groups.done.length > 0 ? (
+      <TextLink to="/student/assignments" arrow>
+        {en("finish.seeDone")}
+      </TextLink>
+    ) : undefined;
+  return <FinishState band={band} nextSession={showsUpNext ? undefined : data.sessions[0]} action={action} />;
 }

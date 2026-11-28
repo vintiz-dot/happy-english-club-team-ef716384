@@ -60,6 +60,7 @@ function Stars({ data }: { data: HomeData }) {
     return (
       <ErrorState
         title={<Bi k="progress.error" />}
+        body={<Bi k="progress.errorBody" />}
         onRetry={data.onRetryLevel}
         retrying={!!data.levelRetrying}
         retryLabel={en("next.retry")}
