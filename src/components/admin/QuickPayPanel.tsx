@@ -29,6 +29,7 @@ import { labelForPayment, monthCharged } from "@/lib/invoiceStatus";
 import { CHANGED_SINCE_LOADED } from "@/lib/recordedPaymentWrite";
 import { DIFFERENT_PAYMENT_LABEL, paymentKeys, receiptDateToday, recordPayment, waitingDuplicateMessage, type PaymentAttempt } from "@/lib/recordPayment";
 import { formatVND } from "@/lib/money";
+import { ErrorState, SkeletonRows } from "@/components/aurelia";
 import { showSeal } from "@/components/fx/showSeal";
 
 interface QuickPayPanelProps {
@@ -50,7 +51,7 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
   const tuitionMonth = useTuitionMonthConfirmation(month);
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const { data: tuitionData, isLoading, refetch } = useLiveTuitionData(month);
+  const { data: tuitionData, isLoading, refetch, isError: tuitionFailed, isFetching: tuitionFetching } = useLiveTuitionData(month);
 
   const [search, setSearch] = useState("");
   const [date, setDate] = useState(() => receiptDateToday());
@@ -224,11 +225,22 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
   if (isLoading) {
     return (
       <Card>
-        <CardContent className="py-12 text-center text-hec-body text-hec-ink-soft">
-          <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2" />
-          Loading tuition…
+        <CardContent className="py-6">
+          <SkeletonRows rows={5} figure label="Loading this month's bills from calculate-tuition" />
         </CardContent>
       </Card>
+    );
+  }
+
+  // A failed read is not "all caught up": without it nobody's debt is known.
+  if (tuitionFailed && !tuitionData) {
+    return (
+      <ErrorState
+        title="This month's bills could not be loaded"
+        body="Nothing was recorded. Quick Pay needs the bills to know who still owes."
+        onRetry={() => { void refetch(); }}
+        retrying={tuitionFetching}
+      />
     );
   }
 
@@ -298,10 +310,12 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
             </Select>
           </div>
           <div className="min-w-0 min-[400px]:col-span-2 space-y-2">
-            <Label className="text-hec-small font-medium text-hec-ink">Search</Label>
+            <Label htmlFor="quickpay-search" className="text-hec-small font-medium text-hec-ink">Search</Label>
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-hec-ink-faint" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-hec-ink-faint" aria-hidden="true" />
               <Input
+                id="quickpay-search"
+                type="search"
                 placeholder="Filter by student name…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -421,13 +435,14 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
           >
             {saving ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
                 Recording {selectedRows.length}…
               </>
             ) : (
               <>
-                <CircleDollarSign className="h-4 w-4" />
+                <CircleDollarSign className="h-4 w-4" aria-hidden="true" />
                 Record {selectedRows.length} payment{selectedRows.length === 1 ? "" : "s"}
+                {totalToCollect > 0 ? `, ${formatVND(totalToCollect)}` : ""}
               </>
             )}
           </Button>
