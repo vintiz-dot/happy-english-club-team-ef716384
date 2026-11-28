@@ -13,6 +13,7 @@
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   ErrorState, RowItem, RowList, Section, SkeletonRows, Stat, StatRow, Table, Tbody, Td, TdNum, Th, Thead, Tr,
@@ -95,10 +96,19 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
   const maxPayable = Math.max(1, ...(trend.data ?? []).map((t) => t.totals.payable));
   const monthId = "executive-month";
 
-  const dTuition = f ? deltaOf(f.totalTuition, fp?.totalTuition) : null;
-  const dPayroll = f ? deltaOf(f.totalSalaryActual, fp?.totalSalaryActual) : null;
+  // A failed read falls back to 0 inside the hook. Those zeros are never shown,
+  // never compared with last month and never turned into a profit or margin.
+  const billsOut = !!f?.billsFailed;
+  const payrollOut = !!f?.payrollUnavailable;
+  const netOut = billsOut || payrollOut;
+  const prevBillsOut = !!fp?.billsFailed;
+  const prevPayrollOut = !!fp?.payrollUnavailable;
+  const missing = [billsOut ? "the month's bills" : null, payrollOut ? "payroll" : null].filter(Boolean).join(" and ");
+
+  const dTuition = f && !billsOut && !prevBillsOut ? deltaOf(f.totalTuition, fp?.totalTuition) : null;
+  const dPayroll = f && !payrollOut && !prevPayrollOut ? deltaOf(f.totalSalaryActual, fp?.totalSalaryActual) : null;
   const dOps = f ? deltaOf(f.operatingExpenditures, fp?.operatingExpenditures) : null;
-  const dNet = f ? deltaOf(f.netActual, fp?.netActual) : null;
+  const dNet = f && !netOut && !prevBillsOut && !prevPayrollOut ? deltaOf(f.netActual, fp?.netActual) : null;
 
   return (
     <div className="space-y-8 lg:space-y-12">
@@ -159,29 +169,56 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
       {/* 3. Profit and margin */}
       <Section
         title="Profit and margin"
-        description={`${monthLabel}, in VND. Charged tuition less payroll (calculate-payroll) and operating costs. Charged tuition is the sum of the month's saved bills. If payroll could not be read, it shows 0 ₫ here.`}
+        description={`${monthLabel}, in VND. Charged tuition less payroll (calculate-payroll) and operating costs. Charged tuition is the sum of the month's saved bills.`}
       >
         {f ? (
           <div className="space-y-6">
             <StatRow columns={3} phoneColumns={1}>
-              <Stat label="Tuition charged" value={formatVND(f.totalTuition)} comparison={dTuition?.text} direction={dTuition?.direction} />
-              <Stat label="Payroll" value={formatVND(f.totalSalaryActual)} comparison={dPayroll?.text} direction={dPayroll?.direction} />
+              <Stat
+                label="Tuition charged"
+                value={billsOut ? "Unavailable" : formatVND(f.totalTuition)}
+                comparison={billsOut ? undefined : dTuition?.text}
+                direction={billsOut ? undefined : dTuition?.direction}
+                hint={billsOut ? "The month's bills could not be read. This is not zero." : undefined}
+              />
+              <Stat
+                label="Payroll"
+                value={payrollOut ? "Unavailable" : formatVND(f.totalSalaryActual)}
+                comparison={payrollOut ? undefined : dPayroll?.text}
+                direction={payrollOut ? undefined : dPayroll?.direction}
+                hint={payrollOut ? "Payroll could not be read. This is not zero." : undefined}
+              />
               <Stat label="Operating costs" value={formatVND(f.operatingExpenditures)} comparison={dOps?.text} direction={dOps?.direction} />
             </StatRow>
-            <div className="max-w-md border-t-2 border-hec-ink pt-3">
-              <Stat
-                label="Net profit"
-                value={formatVND(f.netActual)}
-                comparison={dNet?.text}
-                direction={dNet?.direction}
-                hint={
-                  <>
-                    {margin == null ? "no tuition" : `${margin}% margin`}
-                    {f.netActual < 0 && <span className="ml-2 font-medium text-hec-danger">Loss</span>}
-                  </>
-                }
-              />
-            </div>
+            {netOut ? (
+              <div className="max-w-md border-t-2 border-hec-ink pt-3">
+                <Stat
+                  label="Net profit"
+                  value="Unavailable"
+                  hint={`Net profit and margin need ${missing}, which could not be read. Retry when it loads.`}
+                />
+                <div className="mt-3">
+                  <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => { void finance.refetch(); }} disabled={finance.isFetching}>
+                    {finance.isFetching ? "Reading again…" : "Retry"}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="max-w-md border-t-2 border-hec-ink pt-3">
+                <Stat
+                  label="Net profit"
+                  value={formatVND(f.netActual)}
+                  comparison={dNet?.text}
+                  direction={dNet?.direction}
+                  hint={
+                    <>
+                      {margin == null ? "no tuition" : `${margin}% margin`}
+                      {f.netActual < 0 && <span className="ml-2 font-medium text-hec-danger">Loss</span>}
+                    </>
+                  }
+                />
+              </div>
+            )}
           </div>
         ) : finance.isError ? (
           <ErrorState

@@ -32,6 +32,11 @@ interface TeacherPayrollCalendarProps {
   onMonthChange: (date: Date) => void;
   /** which way the month moved: 1 later, -1 earlier, 0 not changed (first view). Only the container's entrance reads it. */
   travel?: 0 | 1 | -1;
+  /**
+   * Payroll counted lessons for the month but sent no lesson list (an older
+   * deploy can). The calendar then says so instead of reading as empty.
+   */
+  listMissing?: boolean;
 }
 
 const toSelectorSession = (s: TeacherPayrollSession): Session => ({
@@ -48,6 +53,7 @@ export default function TeacherPayrollCalendar({
   earnedByDate,
   month,
   travel = 0,
+  listMissing = false,
 }: TeacherPayrollCalendarProps) {
   const level = useMotionLevel();
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -97,10 +103,15 @@ export default function TeacherPayrollCalendar({
         transition={level === "off" ? { duration: 0 } : { duration: dur.reveal, ease }}
       >
       <Section title="Calendar View" description="What each day's paid lessons come to.">
+        {listMissing && (
+          <p role="status" className="mb-4 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink">
+            Payroll sent the month's totals but not the list of lessons, so no day can be shown here. The totals above stand.
+          </p>
+        )}
         {/* Below sm: the days that have lessons, as a list built from the
             same rows and the same per-day figures as the grid. */}
         <ul className="space-y-3 sm:hidden" aria-label={`Lessons in ${format(month, "MMMM yyyy")}`}>
-          {days.filter((day) => getSessionsForDate(day).length > 0).length === 0 && (
+          {!listMissing && days.filter((day) => getSessionsForDate(day).length > 0).length === 0 && (
             <li className="text-hec-small text-hec-ink-soft">No lessons this month.</li>
           )}
           {days.map((day) => {

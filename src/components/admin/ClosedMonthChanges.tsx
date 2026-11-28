@@ -345,7 +345,7 @@ export function ClosedMonthChanges() {
                     <Th>Student</Th>
                     <Th>Month</Th>
                     <Th numeric>Charged</Th>
-                    <Th numeric>Paid</Th>
+                    <Th numeric>Recorded</Th>
                     <Th numeric>Today's pricing</Th>
                     <Th numeric>Difference</Th>
                     <Th><span className="sr-only">Actions</span></Th>
@@ -358,7 +358,7 @@ export function ClosedMonthChanges() {
                       <Fragment key={key}>
                         <Tr>
                           <Td className="font-medium">{r.name}</Td>
-                          <Td className="whitespace-nowrap">{dayjs(`${r.month}-01`).format("MMM YYYY")}</Td>
+                          <Td className="whitespace-nowrap">{monthWord(r)}</Td>
                           <TdNum>{formatVND(r.savedTotal)}</TdNum>
                           <TdNum>{formatVND(r.paid)}</TdNum>
                           <TdNum>{formatVND(r.newTotal)}</TdNum>
@@ -412,7 +412,7 @@ export function ClosedMonthChanges() {
                     trailing={diffText(r)}
                     fields={[
                       { label: "Charged", value: formatVND(r.savedTotal), numeric: true },
-                      { label: "Paid", value: formatVND(r.paid), numeric: true },
+                      { label: "Recorded", value: formatVND(r.paid), numeric: true },
                       { label: "Today's pricing", value: formatVND(r.newTotal), numeric: true },
                     ]}
                     actions={

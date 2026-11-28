@@ -309,6 +309,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
           <Button
             size="sm"
             variant="destructive"
+            className="min-h-hec-target"
             disabled={reason.trim().length < 3 || act.isPending}
             onClick={() => act.mutateAsync({ action: "reopen", reason: reason.trim() }).catch(() => {})}
           >
@@ -326,7 +327,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
           <div className="space-y-0.5">
             {drift.map((d) => (
               <p key={d.id} className="text-hec-small tabular-nums text-hec-ink">
-                <span className="font-medium">{d.name}</span> — paid {vnd(d.paid)}, now computes {vnd(d.totalEarned)}
+                <span className="font-medium">{d.name}</span> — paid at the close {vnd(d.paid)}, worked out today {vnd(d.totalEarned)}
                 {d.carriedOnly
                   ? " (no line and no lessons in this month; only a carried correction remains)"
                   : d.noLongerEarns ? " (no longer earns in this month)" : ""}
@@ -346,14 +347,14 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
               {approvalSent ? (
                 <p className="text-hec-small text-hec-ink-soft">Sent. It is carried when another administrator approves it.</p>
               ) : (
-                <Button size="sm" variant="outline" disabled={askApproval.isPending} onClick={() => askApproval.mutateAsync().catch(() => {})}>
+                <Button size="sm" variant="outline" className="min-h-hec-target" disabled={askApproval.isPending} onClick={() => askApproval.mutateAsync().catch(() => {})}>
                   {askApproval.isPending ? "Sending…" : "Send for approval"}
                 </Button>
               )}
             </div>
           ) : (
-            <Button size="sm" variant="outline" disabled={carry.isPending} onClick={() => carry.mutateAsync().catch(() => {})}>
-              <ArrowRightLeft className="mr-2 h-4 w-4" />
+            <Button size="sm" variant="outline" className="min-h-hec-target" disabled={carry.isPending} onClick={() => carry.mutateAsync().catch(() => {})}>
+              <ArrowRightLeft className="mr-2 h-4 w-4" aria-hidden="true" />
               {carry.isPending ? "Carrying…" : `Carry into ${dayjs(`${nextOpenMonth(month)}-01`).format("MMM YYYY")}`}
             </Button>
           )}
@@ -364,7 +365,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
 
       {locked && drift.length === 0 && (
         <p className="text-hec-small text-hec-ink-soft">
-          The figures below are what this month was closed at. Nothing has moved since.
+          Nothing has moved since the close: what payroll works out today, shown below, matches what each person was paid.
         </p>
       )}
     </div>

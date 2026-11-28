@@ -565,8 +565,9 @@ const OperationalReports = () => {
     v !== null && v < 0 ? <span className="ml-1 text-hec-caption font-medium text-hec-danger">Loss</span> : null;
   const gapText = (be: ReturnType<typeof breakEvenOf>) => {
     if (be === null || be.students === null) return null;
-    const gap = be.gap ?? 0;
-    return gap > 0 ? `(+${gap} short)` : gap < 0 ? `(${gap} clear)` : "(=)";
+    // The same words as the class's detail line ("2 clear", "3 students short").
+    const words = describeGap(be);
+    return words ? `(${words})` : null;
   };
   const breakEvenCell = (cls: (typeof classRows)[number]) => {
     const be = breakEvenOf(cls);

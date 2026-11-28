@@ -63,7 +63,7 @@ export function ClosePayrollMonthDialog({
         <div className="rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-4 text-hec-small text-hec-ink">
           <p className="font-medium text-hec-danger">What will change</p>
           <ul className="mt-2 list-disc space-y-1 pl-5">
-            <li>The figures are frozen as they are shown on this page. From then on payroll reports what {monthLabel} was closed at, and the database refuses to overwrite them.</li>
+            <li>The figures are frozen as payroll works them out at the moment you close. From then on payroll reports what {monthLabel} was closed at, and the database refuses to overwrite them.</li>
             <li>Sessions and attendance stay editable. A correction found after this is not paid in {monthLabel}: this panel shows the difference and offers to carry it into {correctionMonthLabel}.</li>
             <li>An administrator can reopen {monthLabel} from this panel, with a reason that is kept on the record. Reopening rewrites the record of what was paid.</li>
           </ul>

@@ -235,10 +235,17 @@ export function PayRateHistory({ staffId, staffType, staff, previewMinutes = DEF
         </p>
       )}
 
+      {/* The backdating warning and the months it names are worked out from the history:
+          with no history on screen they would read as harmless, so no rate is recorded then. */}
+      {recordsFailed && (
+        <p role="status" className="text-hec-small text-hec-ink">
+          Load the history before changing the rate.
+        </p>
+      )}
       <Button
         onClick={() => save.mutateAsync().catch(() => {})}
-        disabled={!rate || !!error || save.isPending}
-        className="w-full"
+        disabled={recordsLoading || recordsFailed || !rate || !!error || save.isPending}
+        className="min-h-hec-target w-full"
       >
         {save.isPending ? "Saving…" : "Record rate change"}
       </Button>

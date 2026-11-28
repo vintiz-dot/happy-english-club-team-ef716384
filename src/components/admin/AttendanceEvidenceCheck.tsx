@@ -16,6 +16,11 @@ import {
   type ApplyResult, type GapRow,
 } from "@/lib/attendanceProof";
 
+/** "2026-11" as a person reads it: "November 2026". Display only; the key stays as it is in every call. */
+const monthWords = (m: string) => dayjs(`${m}-01`).format("MMMM YYYY");
+/** "2026-11-05" as "5 Nov 2026". Display only. */
+const dayWords = (d: string | null | undefined) => (d ? dayjs(d).format("D MMM YYYY") : "-");
+
 /**
  * Does the register agree with the evidence that a child was in the room? The database lists
  * (attendance_evidence_gaps) and fills in (attendance_apply_evidence); this card only shows.
@@ -66,11 +71,11 @@ export function AttendanceEvidenceCheck() {
           setBillNote((p) => ({
             ...p,
             [key]: bill?.tuitionFrozen === true || bill?.held
-              ? `${g.student_name}: the ${month} bill is held or frozen, so it was left as it is.`
-              : `${g.student_name}: the ${month} bill was refreshed.`,
+              ? `${g.student_name}: the ${monthWords(month)} bill is held or frozen, so it was left as it is.`
+              : `${g.student_name}: the ${monthWords(month)} bill was refreshed.`,
           }));
         } catch {
-          setBillNote((p) => ({ ...p, [key]: `${g.student_name}: the ${month} bill could not be refreshed. Use the bill check to refresh it.` }));
+          setBillNote((p) => ({ ...p, [key]: `${g.student_name}: the ${monthWords(month)} bill could not be refreshed. Use the bill check to refresh it.` }));
         }
       }
     } catch (e: any) {
@@ -120,9 +125,9 @@ export function AttendanceEvidenceCheck() {
       const { data, error } = await supabase.functions.invoke("refresh-month-bills", { body: { month } });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
-      toast.success(`Bills for ${month} refreshed.`);
+      toast.success(`Bills for ${monthWords(month)} refreshed.`);
     } catch (e: any) {
-      toast.error(e?.message || `Bills for ${month} could not be refreshed`);
+      toast.error(e?.message || `Bills for ${monthWords(month)} could not be refreshed`);
     } finally {
       setBusy(null);
       await Promise.all([
@@ -136,8 +141,10 @@ export function AttendanceEvidenceCheck() {
     <Section
       title="Attendance and evidence"
       description="A lesson is billed only when the child has a mark. This compares the marks with proof that a child was in the lesson, such as points given to them by their teacher."
-      action={extra}
     >
+      {/* The range switch is the first line of the body, not the heading's action slot:
+          beside the heading on a phone it squeezed the title until a word broke. */}
+      {extra ? <div className="mb-6">{extra}</div> : null}
       {body}
     </Section>
   );
@@ -174,9 +181,12 @@ export function AttendanceEvidenceCheck() {
   const months = monthsOf(done);
 
   const rangeControl = (
-    <div className="flex flex-wrap items-center gap-2 text-hec-small text-hec-ink-soft">
-      <span>{sinceStart ? "Since the start" : "Last 60 days"}</span>
-      <Button variant="ghost" size="sm" className="min-h-hec-target" onClick={() => { setSinceStart((v) => !v); setPlan(null); setDone(null); }}>
+    <div className="flex flex-col gap-2 text-hec-small text-hec-ink-soft sm:flex-row sm:flex-wrap sm:items-center">
+      <span>
+        <span className="font-medium text-hec-ink">Range: </span>
+        {sinceStart ? "since the start" : "the last 60 days"}
+      </span>
+      <Button variant="outline" size="sm" className="min-h-hec-target w-full sm:w-auto" onClick={() => { setSinceStart((v) => !v); setPlan(null); setDone(null); }}>
         {sinceStart ? "Show last 60 days" : "Show since the start"}
       </Button>
     </div>
@@ -246,7 +256,7 @@ export function AttendanceEvidenceCheck() {
                   <Tr key={g.kind + g.session_id + g.student_id}>
                     <Td>{g.student_name}</Td>
                     <Td>{g.class_name ?? "-"}</Td>
-                    <Td className="whitespace-nowrap tabular-nums">{g.lesson_date}</Td>
+                    <Td className="whitespace-nowrap tabular-nums">{dayWords(g.lesson_date)}</Td>
                     <Td>{g.current_status ?? "None"}</Td>
                     <Td>
                       {GAP_LABEL[g.kind]}
@@ -263,7 +273,7 @@ export function AttendanceEvidenceCheck() {
               <RowItem
                 key={g.kind + g.session_id + g.student_id}
                 title={g.student_name}
-                description={`${g.class_name ?? "-"} · ${g.lesson_date}`}
+                description={`${g.class_name ?? "-"} · ${dayWords(g.lesson_date)}`}
                 fields={[
                   { label: "Mark", value: g.current_status ?? "None" },
                   {
@@ -298,7 +308,7 @@ export function AttendanceEvidenceCheck() {
             <ul className="mt-2 space-y-1 text-hec-ink-soft">
               {firstRows(grouped.no_mark_no_proof, shownNoProof).map((g) => (
                 <li key={g.session_id + g.student_id}>
-                  {g.student_name}, {g.class_name ?? "class"}, {g.lesson_date}
+                  {g.student_name}, {g.class_name ?? "class"}, {dayWords(g.lesson_date)}
                 </li>
               ))}
               {grouped.no_mark_no_proof.length > shownNoProof && (
@@ -320,7 +330,7 @@ export function AttendanceEvidenceCheck() {
               This only looks: it works out which marks the proof would add or correct and changes nothing.
             </p>
             {!plan && (
-              <Button onClick={preview} disabled={busy !== null} variant="outline" className="gap-2">
+              <Button onClick={preview} disabled={busy !== null} variant="outline" className="min-h-hec-target w-full gap-2 sm:w-auto">
                 {busy === "apply" && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
                 Check what proof would fill in
               </Button>
@@ -340,7 +350,7 @@ export function AttendanceEvidenceCheck() {
           {plan && (
             <Step n={2} title="Fill in the marks">
               <p className="text-hec-small text-hec-ink-soft">Nothing is changed until you confirm.</p>
-              <Button onClick={() => setConfirming(true)} disabled={busy !== null || (plan.inserted + plan.corrected === 0)}>
+              <Button className="min-h-hec-target w-full sm:w-auto" onClick={() => setConfirming(true)} disabled={busy !== null || (plan.inserted + plan.corrected === 0)}>
                 {fillLabel} {plan.inserted + plan.corrected === 1 ? "mark" : "marks"}
               </Button>
               <ConfirmApply
@@ -371,12 +381,12 @@ export function AttendanceEvidenceCheck() {
           <p className="font-medium">Done: {done.inserted} marks added, {done.corrected} corrected.</p>
           {months.length > 0 ? (
             <>
-              <p>The bills for these months need refreshing so they count the new marks: {months.join(", ")}.</p>
+              <p>The bills for these months need refreshing so they count the new marks: {months.map(monthWords).join(", ")}.</p>
               <div className="flex flex-wrap gap-2 pt-1">
                 {months.filter((m) => m === current || m === previous).map((m) => (
                   <Button key={m} size="sm" variant="outline" className="min-h-hec-target gap-2" disabled={busy !== null} onClick={() => refreshMonth(m)}>
                     {busy === "month" + m ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden className="h-4 w-4" />}
-                    Refresh bills for {m}
+                    Refresh bills for {monthWords(m)}
                   </Button>
                 ))}
               </div>

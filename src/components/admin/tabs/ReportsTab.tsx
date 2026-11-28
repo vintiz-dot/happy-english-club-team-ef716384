@@ -86,7 +86,7 @@ const ReportsTab = () => {
             label: (
               <>
                 Checks
-                <CheckBadge total={checks.total} lines={problemLines(checks.problems)} className="ml-0" />
+                <CheckBadge total={checks.total} lines={problemLines(checks.problems)} className="ml-1.5" />
               </>
             ),
           },

@@ -201,7 +201,7 @@ export default function TeacherPayroll() {
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
-      <Button onClick={exportPayroll} variant="outline" size="sm" className="min-h-hec-target" disabled={isLoading || isError}>
+      <Button onClick={exportPayroll} variant="outline" size="sm" className="min-h-hec-target" disabled={isLoading || isError || (!payrollData?.view?.found && !payrollData?.view?.answered)}>
         <Download className="h-4 w-4 mr-2" aria-hidden="true" />
         Export CSV
       </Button>
@@ -266,6 +266,9 @@ export default function TeacherPayroll() {
   const projectedEarnings = view?.stillToCome ?? 0;
   const scheduledSessionsCount = view?.scheduledSessions ?? 0;
   const lostIncome = view?.lostIncome ?? null;
+
+  // Payroll counted lessons but sent no list of them: said in words, never shown as "no lessons".
+  const listMissing = !!view?.found && (view?.sessions.length ?? 0) === 0 && heldSessionsCount + scheduledSessionsCount > 0;
 
   const discrepancyCount = view?.discrepancyCount ?? 0;
   const varianceAmount = view?.varianceAmount ?? 0;
@@ -332,17 +335,6 @@ export default function TeacherPayroll() {
                     <dt className="min-w-0 text-hec-ink-soft">Total Hours</dt>
                     <dd className="shrink-0 whitespace-nowrap tabular-nums">{totalHours.toFixed(1)}</dd>
                   </div>
-                  {view.rateVnd !== null && view.payBasis !== null && (
-                    <div className="flex items-baseline justify-between gap-4">
-                      <dt className="min-w-0 text-hec-ink-soft">
-                        Rate
-                        <span className="block text-hec-caption text-hec-ink-faint">As payroll reports the month; each lesson is paid at the rate on its own date.</span>
-                      </dt>
-                      <dd className="shrink-0 whitespace-nowrap tabular-nums">
-                        {formatVND(view.rateVnd)} {view.payBasis === "per_session" ? "per session" : "per hour"}
-                      </dd>
-                    </div>
-                  )}
                   <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
                     <dt className="min-w-0 font-semibold">Amount Earned</dt>
                     <dd className="shrink-0 whitespace-nowrap text-hec-h1 font-semibold tabular-nums">{formatVND(totalEarned)}</dd>
@@ -383,10 +375,22 @@ export default function TeacherPayroll() {
               month={monthDate}
               onMonthChange={handleMonthChange}
               travel={travel}
+              listMissing={listMissing}
             />
 
             <Section title="Session Details" description={`Sessions during ${monthLabel}`}>
-              {view.sessions.length === 0 ? (
+              {listMissing ? (
+                <EmptyState
+                  compact
+                  title="The lesson list was not sent"
+                  body={`Payroll sent the totals for ${monthLabel} (${heldSessionsCount} held, ${scheduledSessionsCount} scheduled) but not the lessons behind them. The totals above stand; the list appears here once payroll sends it.`}
+                  action={
+                    <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => { void refetch(); }} disabled={isFetching}>
+                      {isFetching ? "Asking again…" : "Ask payroll again"}
+                    </Button>
+                  }
+                />
+              ) : view.sessions.length === 0 ? (
                 <EmptyState compact title="No sessions scheduled for this month" body="Lessons on your timetable for this month appear here." />
               ) : (
                 <>
