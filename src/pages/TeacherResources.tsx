@@ -1,8 +1,6 @@
 import { useState, useMemo } from "react";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -10,19 +8,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { Label } from "@/components/ui/label";
 import {
   Plus,
-  Search,
   Pencil,
   Trash2,
   ChevronLeft,
@@ -33,8 +21,16 @@ import {
   ExternalLink,
   Download,
   Loader2,
+  FileText,
+  Presentation,
+  Table2,
+  Film,
+  Music,
+  Image as ImageIcon,
+  Link2,
+  File as FileIcon,
+  type LucideIcon,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import {
   useTeacherResources,
   useResourceSearch,
@@ -48,9 +44,39 @@ import { ResourceUploadDialog } from "@/components/resources/ResourceUploadDialo
 import { BLOOMS_LEVELS, PYP_THEMES, getFileTypeInfo } from "@/lib/resourceConstants";
 import { toast } from "sonner";
 import { openHttpUrl } from "@/lib/safeUrl";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import {
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  Page,
+  PageHeader,
+  SkeletonRows,
+  StatusBadge,
+  Surface,
+  NAME,
+} from "@/components/aurelia";
+import { cn } from "@/lib/utils";
+
+/** The kind of a resource in words, and its icon. A resource with only a link has no file type. */
+function typeOf(resource: Resource): { word: string; Icon: LucideIcon } {
+  const hasLink = !!resource.external_url;
+  const hasFile = !!resource.storage_key;
+  if (hasLink && !hasFile) return { word: "Link", Icon: Link2 };
+  const label = getFileTypeInfo(resource.file_type).label;
+  const Icon: LucideIcon =
+    label === "PDF" || label === "DOC" || label === "DOCX" ? FileText
+    : label === "PPT" || label === "PPTX" ? Presentation
+    : label === "XLS" || label === "XLSX" ? Table2
+    : label === "Video" ? Film
+    : label === "Audio" ? Music
+    : label === "Image" ? ImageIcon
+    : FileIcon;
+  return { word: hasLink ? `${label} and link` : label, Icon };
+}
 
 export default function TeacherResources() {
-  const { data: resources = [], isLoading } = useTeacherResources();
+  const { data: resources = [], isLoading, isError, refetch, isFetching } = useTeacherResources();
   const { data: classes = [] } = useClasses();
   const deleteMutation = useDeleteResource();
 
@@ -123,231 +149,229 @@ export default function TeacherResources() {
     }
   };
 
+
+  const anyFilter = bloomFilter !== "all" || pypFilter !== "all" || visFilter !== "all" || query.trim() !== "";
+  const resetFilters = () => {
+    setQuery("");
+    setBloomFilter("all");
+    setPypFilter("all");
+    setVisFilter("all");
+    setPage(1);
+  };
+  const openUpload = () => {
+    setEditResource(null);
+    setUploadOpen(true);
+  };
+
+  let listBody;
+  if (isLoading) {
+    listBody = <SkeletonRows rows={5} figure={false} avatar label="Loading your resources" />;
+  } else if (isError) {
+    listBody = (
+      <ErrorState
+        title="Your resources could not be loaded"
+        body="Nothing was changed. This is not the same as having no resources."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    );
+  } else if (resources.length === 0) {
+    listBody = (
+      <EmptyState
+        kind="none"
+        title="No resources yet"
+        body="Add a file, a folder or a link and choose the classes it is for."
+        action={<Button className="min-h-hec-target" onClick={openUpload}><Plus className="h-4 w-4" aria-hidden="true" /> Add a resource</Button>}
+      />
+    );
+  } else if (paged.length === 0) {
+    listBody = (
+      <EmptyState
+        kind="filtered"
+        title="No resource matches"
+        body="Try a different search or clear the filters."
+        action={<Button variant="outline" className="min-h-hec-target" onClick={resetFilters}>Clear the filters</Button>}
+      />
+    );
+  } else {
+    listBody = (
+      <ul className="space-y-3">
+        {paged.map((resource) => {
+          const { word: typeWord, Icon: TypeIcon } = typeOf(resource);
+          const bloomLabels = resource.blooms_levels
+            .map((v) => BLOOMS_LEVELS.find((b) => b.value === v))
+            .filter(Boolean);
+          const pypLabels = resource.pyp_themes
+            .map((v) => PYP_THEMES.find((t) => t.value === v))
+            .filter(Boolean);
+          const classNames = (resource.class_ids || []).map((cid) => classNameMap.get(cid) || "A class");
+          const tags = [
+            ...bloomLabels.map((b) => b!.label),
+            ...pypLabels.map((t) => t!.shortLabel || t!.label),
+            ...resource.vocab_tags,
+          ];
+          const isOpenLink = !!resource.external_url;
+
+          return (
+            <li key={resource.id}>
+              <Surface padding="md" className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                <div className="flex items-center gap-3 sm:w-28 sm:shrink-0 sm:flex-col sm:items-start">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken text-hec-ink-soft">
+                    <TypeIcon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className={cn(NAME, "text-hec-caption font-medium text-hec-ink-soft")}>{typeWord}</span>
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+                    <h3 className={cn(NAME, "min-w-0 flex-1 basis-48 text-hec-body font-semibold text-hec-ink [overflow-wrap:anywhere]")}>{resource.title}</h3>
+                    <StatusBadge tone="neutral" icon={resource.visibility === "private" ? EyeOff : Eye}>
+                      {resource.visibility === "private" ? "Private" : "Shared"}
+                    </StatusBadge>
+                  </div>
+                  <p className="text-hec-small text-hec-ink-soft tabular-nums">
+                    {typeWord}
+                    {resource.file_size ? ` · ${(resource.file_size / 1024 / 1024).toFixed(1)} MB` : ""}
+                    {" · Added "}
+                    {new Date(resource.created_at).toLocaleDateString()}
+                  </p>
+                  {classNames.length > 0 ? (
+                    <p className="break-words text-hec-small text-hec-ink-soft">
+                      <span className="font-medium text-hec-ink">For: </span>
+                      {classNames.join(", ")}
+                    </p>
+                  ) : null}
+                  {tags.length > 0 ? (
+                    <p className="break-words text-hec-small text-hec-ink-soft">
+                      <span className="font-medium text-hec-ink">Tags: </span>
+                      {tags.join(", ")}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 sm:w-44 sm:shrink-0 sm:flex-col sm:items-stretch">
+                  <Button
+                    variant="outline"
+                    className="min-h-hec-target gap-2"
+                    onClick={() => handleDownload(resource)}
+                    disabled={downloading === resource.id}
+                    aria-label={`${isOpenLink ? "Open" : "Download"} ${resource.title}`}
+                  >
+                    {downloading === resource.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : isOpenLink ? (
+                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    {downloading === resource.id ? "Opening..." : isOpenLink ? "Open the link" : "Download"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="min-h-hec-target gap-2"
+                    onClick={() => {
+                      setEditResource(resource);
+                      setUploadOpen(true);
+                    }}
+                    aria-label={`Edit ${resource.title}`}
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="min-h-hec-target gap-2 text-hec-danger hover:bg-hec-danger-tint hover:text-hec-danger"
+                    onClick={() => setDeleteTarget(resource)}
+                    aria-label={`Delete ${resource.title}`}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
+                  </Button>
+                </div>
+              </Surface>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
   return (
     <Layout title="Resources">
-      <div className="space-y-6">
-        {/* ---- Header ---- */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="flex items-center gap-2 font-display text-hec-display font-medium text-hec-ink">
-              <FolderOpen className="h-6 w-6 shrink-0 text-hec-ink-soft" aria-hidden="true" />
-              Resource Hub
-            </h1>
-            <p className="mt-2 text-hec-small text-hec-ink-soft tabular-nums">
-              {totalItems} resource{totalItems !== 1 ? "s" : ""}
-            </p>
-          </div>
-          <Button
-            onClick={() => {
-              setEditResource(null);
-              setUploadOpen(true);
-            }}
-            className="min-h-hec-target w-full sm:w-auto"
-          >
-            <Plus className="h-4 w-4" />
-            Upload Resource
-          </Button>
-        </div>
+      <Page variant="workspace">
+        <PageHeader
+          eyebrow="Teaching materials"
+          title="Resource Hub"
+          description="Files, folders and links for your classes. Share a resource with students, or keep it private."
+          actions={
+            <Button onClick={openUpload} className="min-h-hec-target w-full sm:w-auto">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add a resource
+            </Button>
+          }
+        />
 
         {/* ---- Filters ---- */}
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-hec-ink-faint" aria-hidden="true" />
-            <Input
-              placeholder="Search resources..."
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
-              }}
-              className="pl-9"
-              aria-label="Search resources"
-            />
-          </div>
-          <Select value={bloomFilter} onValueChange={(v) => { setBloomFilter(v); setPage(1); }}>
-            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by Bloom's level">
-              <SelectValue placeholder="Bloom's Level" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Bloom's</SelectItem>
-              {BLOOMS_LEVELS.map((b) => (
-                <SelectItem key={b.value} value={b.value}>
-                  {b.icon} {b.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={pypFilter} onValueChange={(v) => { setPypFilter(v); setPage(1); }}>
-            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by PYP theme">
-              <SelectValue placeholder="PYP Theme" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All PYP Themes</SelectItem>
-              {PYP_THEMES.map((t) => (
-                <SelectItem key={t.value} value={t.value}>
-                  {t.icon} {t.shortLabel || t.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={visFilter} onValueChange={(v) => { setVisFilter(v); setPage(1); }}>
-            <SelectTrigger className="w-full sm:w-36" aria-label="Filter by visibility">
-              <SelectValue placeholder="Visibility" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All</SelectItem>
-              <SelectItem value="shared">Shared</SelectItem>
-              <SelectItem value="private">Private</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        {!isError ? (
+          <FilterBar
+            query={query}
+            onQueryChange={(v) => { setQuery(v); setPage(1); }}
+            searchLabel="Search resources"
+            placeholder="Title, description, tag or file name"
+            resultCount={isLoading ? undefined : totalItems}
+            formatResultCount={(n) => (n === 1 ? "1 resource" : `${n} resources`)}
+            onReset={anyFilter ? resetFilters : undefined}
+          >
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1">
+                <Label htmlFor="resources-filter-bloom" className="text-hec-caption text-hec-ink-soft">Bloom's level</Label>
+                <Select value={bloomFilter} onValueChange={(v) => { setBloomFilter(v); setPage(1); }}>
+                  <SelectTrigger id="resources-filter-bloom" className="w-full">
+                    <SelectValue placeholder="Bloom's level" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Bloom's levels</SelectItem>
+                    {BLOOMS_LEVELS.map((b) => (
+                      <SelectItem key={b.value} value={b.value}>{b.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="resources-filter-pyp" className="text-hec-caption text-hec-ink-soft">PYP theme</Label>
+                <Select value={pypFilter} onValueChange={(v) => { setPypFilter(v); setPage(1); }}>
+                  <SelectTrigger id="resources-filter-pyp" className="w-full">
+                    <SelectValue placeholder="PYP theme" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All PYP themes</SelectItem>
+                    {PYP_THEMES.map((t) => (
+                      <SelectItem key={t.value} value={t.value}>{t.shortLabel || t.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="resources-filter-visibility" className="text-hec-caption text-hec-ink-soft">Who can see it</Label>
+                <Select value={visFilter} onValueChange={(v) => { setVisFilter(v); setPage(1); }}>
+                  <SelectTrigger id="resources-filter-visibility" className="w-full">
+                    <SelectValue placeholder="Who can see it" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Everything</SelectItem>
+                    <SelectItem value="shared">Shared</SelectItem>
+                    <SelectItem value="private">Private</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </FilterBar>
+        ) : null}
 
         {/* ---- Resource List ---- */}
-        {isLoading ? (
-          <div className="flex items-center justify-center py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-hec-ink-faint" aria-hidden="true" />
-          </div>
-        ) : paged.length === 0 ? (
-          <div className="text-center py-20 space-y-3">
-            <FolderOpen className="mx-auto h-12 w-12 text-hec-ink-faint" aria-hidden="true" />
-            <p className="text-hec-body text-hec-ink-soft">
-              {resources.length === 0 ? "No resources yet. Upload your first resource!" : "No resources match your filters."}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {paged.map((resource) => {
-              const fileInfo = getFileTypeInfo(resource.file_type);
-              const bloomLabels = resource.blooms_levels
-                .map((v) => BLOOMS_LEVELS.find((b) => b.value === v))
-                .filter(Boolean);
-              const pypLabels = resource.pyp_themes
-                .map((v) => PYP_THEMES.find((t) => t.value === v))
-                .filter(Boolean);
-
-              return (
-                <div
-                  key={resource.id}
-                  className="flex flex-wrap items-start gap-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:flex-nowrap"
-                >
-                  {/* File type icon */}
-                  <div
-                    className={cn(
-                      "w-11 h-11 rounded-hec-md flex items-center justify-center text-xl shrink-0 text-white",
-                      fileInfo.color,
-                    )}
-                  >
-                    {fileInfo.icon}
-                  </div>
-
-                  {/* Info */}
-                  <div className="min-w-0 flex-1 basis-48 space-y-2">
-                    <div className="flex flex-wrap items-start gap-2">
-                      <p className="min-w-0 flex-1 break-words text-hec-body font-semibold text-hec-ink">{resource.title}</p>
-                      {resource.visibility === "private" ? (
-                        <Badge variant="outline" className="shrink-0">
-                          <EyeOff className="h-3 w-3" aria-hidden="true" /> Private
-                        </Badge>
-                      ) : (
-                        <Badge variant="success" className="shrink-0">
-                          <Eye className="h-3 w-3" aria-hidden="true" /> Shared
-                        </Badge>
-                      )}
-                    </div>
-
-                    {/* Tags row */}
-                    <div className="flex flex-wrap items-center gap-2">
-                      {/* Class badges */}
-                      {(resource.class_ids || []).slice(0, 3).map((cid) => (
-                        <Badge key={cid} variant="secondary" className="whitespace-normal break-words">
-                          {classNameMap.get(cid) || "Class"}
-                        </Badge>
-                      ))}
-                      {(resource.class_ids || []).length > 3 && (
-                        <Badge variant="outline" className="tabular-nums">
-                          +{resource.class_ids!.length - 3}
-                        </Badge>
-                      )}
-                      {bloomLabels.map((b) => (
-                        <span
-                          key={b!.value}
-                          className={cn("inline-flex items-center gap-1 rounded-full px-3 py-1 text-hec-caption font-medium", b!.color)}
-                        >
-                          {b!.icon} {b!.label}
-                        </span>
-                      ))}
-                      {pypLabels.map((t) => (
-                        <span
-                          key={t!.value}
-                          className={cn("inline-flex items-center gap-1 rounded-full px-3 py-1 text-hec-caption font-medium", t!.color)}
-                        >
-                          {t!.icon} {t!.shortLabel || t!.label}
-                        </span>
-                      ))}
-                      {resource.vocab_tags.slice(0, 3).map((tag) => (
-                        <Badge key={tag} variant="outline" className="break-words">
-                          {tag}
-                        </Badge>
-                      ))}
-                    </div>
-
-                    <p className="text-hec-caption text-hec-ink-soft tabular-nums">
-                      {fileInfo.label}
-                      {resource.file_size ? ` · ${(resource.file_size / 1024 / 1024).toFixed(1)} MB` : ""}
-                      {" · "}
-                      {new Date(resource.created_at).toLocaleDateString()}
-                    </p>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex w-full shrink-0 items-center justify-end gap-2 sm:w-auto">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="min-h-hec-target min-w-hec-target"
-                      onClick={() => handleDownload(resource)}
-                      disabled={downloading === resource.id}
-                      aria-label={`${resource.external_url ? "Open" : "Download"} ${resource.title}`}
-                    >
-                      {downloading === resource.id ? (
-                        <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                      ) : resource.external_url ? (
-                        <ExternalLink className="h-5 w-5" aria-hidden="true" />
-                      ) : (
-                        <Download className="h-5 w-5" aria-hidden="true" />
-                      )}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="min-h-hec-target min-w-hec-target"
-                      onClick={() => {
-                        setEditResource(resource);
-                        setUploadOpen(true);
-                      }}
-                      aria-label={`Edit ${resource.title}`}
-                    >
-                      <Pencil className="h-5 w-5" aria-hidden="true" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="min-h-hec-target min-w-hec-target text-hec-danger hover:bg-hec-danger-tint hover:text-hec-danger"
-                      onClick={() => setDeleteTarget(resource)}
-                      aria-label={`Delete ${resource.title}`}
-                    >
-                      <Trash2 className="h-5 w-5" aria-hidden="true" />
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {listBody}
 
         {/* ---- Pagination ---- */}
         {totalPages > 1 && (
-          <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+          <nav aria-label="Resource pages" className="flex flex-wrap items-center justify-center gap-4 pt-2">
             <Button
               variant="outline"
               size="sm"
@@ -355,7 +379,7 @@ export default function TeacherResources() {
               onClick={() => setPage((p) => p - 1)}
               className="min-h-hec-target"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               Previous
             </Button>
             <span className="text-hec-small text-hec-ink-soft tabular-nums">
@@ -369,11 +393,11 @@ export default function TeacherResources() {
               className="min-h-hec-target"
             >
               Next
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </Button>
-          </div>
+          </nav>
         )}
-      </div>
+      </Page>
 
       {/* ---- Upload / Edit Dialog ---- */}
       <ResourceUploadDialog
@@ -383,25 +407,20 @@ export default function TeacherResources() {
       />
 
       {/* ---- Delete Confirmation ---- */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Resource</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to delete "{deleteTarget?.title}"? This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep the resource</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              className="bg-hec-danger-fill text-hec-on-danger hover:bg-hec-danger-fill/90"
-            >
-              Delete the resource
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDestructiveDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+        title={deleteTarget ? `Delete "${deleteTarget.title}"?` : "Delete this resource?"}
+        description={
+          deleteTarget
+            ? `"${deleteTarget.title}" will be removed${deleteTarget.storage_key ? ", with its file," : ""} and students can no longer open it. This cannot be undone.`
+            : "This cannot be undone."
+        }
+        keepLabel="Keep the resource"
+        actionLabel="Delete the resource"
+        busyLabel="Deleting..."
+        onConfirm={handleDelete}
+      />
     </Layout>
   );
 }
