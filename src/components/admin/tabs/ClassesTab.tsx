@@ -36,7 +36,9 @@ const ClassesTab = () => {
   }, [queryClient]);
 
   const { data: classes, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ["classes"],
+    // Its own key (Aurelia ADM r2, ruling 3): rows with counts, not another reader's shape.
+    // invalidateQueries({ queryKey: ["classes"] }) still refreshes it by prefix.
+    queryKey: ["classes", "tab"],
     queryFn: async () => {
       const { data: classesData, error: classesError } = await supabase
         .from("classes")

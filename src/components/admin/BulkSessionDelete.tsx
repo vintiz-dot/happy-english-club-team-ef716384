@@ -72,7 +72,8 @@ export function BulkSessionDelete() {
   const inFlight = useRef(false);
 
   const { data: classes } = useQuery({
-    queryKey: ["classes"],
+    // Shared only with readers of the same select (active classes, id and name).
+    queryKey: ["classes", "active-names"],
     queryFn: async () => {
       const { data, error } = await supabase.from("classes").select("id, name").eq("is_active", true).order("name");
       if (error) throw error;
