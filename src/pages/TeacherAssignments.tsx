@@ -78,7 +78,7 @@ export default function TeacherAssignments() {
             <div className="max-w-sm">
               <ClassSelector value={selectedClassId} onChange={setSelectedClassId} />
             </div>
-            <HomeworkGradingList classFilter={selectedClassId} />
+            <HomeworkGradingList classFilter={selectedClassId} onShowAllClasses={() => setSelectedClassId("all")} />
           </UnderlineTabsContent>
         </UnderlineTabs>
       </Page>
