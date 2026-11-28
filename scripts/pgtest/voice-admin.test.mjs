@@ -188,6 +188,59 @@ const base = () => ({
   eq("health summary: lessons, mics checked, rejected, over 12 ms, minutes", M.healthSummary(o), { engine: "lark/1", lastRun: "2026-11-28T09:00:00Z", lessons: 2, micChecks: 4, rejected: 1, overLimit: 1, minutes: 35 });
 }
 
+// ---------------------------------------------------------------- Aurelia LI r2 (R1 findings 9, 17, 18)
+{
+  const o = base();
+  o.snapshot = { published_at: "2026-11-26T01:00:00Z", stats: { settings: { shown_model: "ecapa" }, accuracy: {
+    ecapa: acc(40, 9, 1, 0.66, [{ threshold: 0.6, named: 12, wrong: 1 }]),
+    campp: acc(100, 28, 2, 0.6, []),
+  } } };
+  const m = Object.fromEntries(M.modelComparison(o).map((r) => [r.model, r]));
+  eq("models: 40 answers but only 10 named: the wrong share is a shortfall on the named, not a rate over 10",
+    m.ecapa.wrongAmongNamed, { kind: "too-few", num: 1, n: 10, need: 30 });
+  eq("models: 30 named of 100 answers: a rate over the 30 named", [m.campp.wrongAmongNamed.kind, m.campp.wrongAmongNamed.n, m.campp.wrongAmongNamed.pct], ["rate", 30, 6.7]);
+  // finding 9: 100 answers and no sweep published -> nothing drawn, while the table shows 100 answers
+  const onlyNoSweep = base();
+  onlyNoSweep.snapshot = { published_at: "2026-11-26T01:00:00Z", stats: { accuracy: { ecapa: acc(48, 30, 1, 0.66, []) } } };
+  const most = M.modelComparison(onlyNoSweep).reduce((x, r) => Math.max(x, r.n), 0);
+  eq("sweep: a model with 48 answers and no sweep draws nothing; the page must not say 'no model has 30 answers'",
+    [M.sweepChart(onlyNoSweep).models.length, most >= M.VOICE_RULES.fewAnswers], [0, true]);
+  const models = readFileSync(resolve(repo, "src/components/admin/voice/ModelsSection.tsx"), "utf8");
+  ok("models region: the no-sweep sentence exists and is chosen when there are enough answers",
+    /published no threshold sweep for these models/.test(models) && /enoughButNoSweep = s\.models\.length === 0 && most >= VOICE_RULES\.fewAnswers/.test(models));
+}
+{
+  const o = base();
+  const T = (s, n, r, w) => ({ seconds: s, named_s: n, right_s: r, wrong_s: w, precision: n ? r / n : null, coverage: s ? n / s : null, wrong_share: s ? w / s : null });
+  o.snapshot = { published_at: "2026-11-28T01:00:00Z", stats: { health: { engine: "lark/1", last_run: null, lessons: [], precision: {
+    basis: "blind", model: "ecapa", chosen: { ...T(1000, 600, 590, 10), threshold: 0.7 },
+    buckets: { "<1.2 s": T(100, 40, 39, 1), "1.2-3 s": T(200, 60, 59, 1), "3-8 s": T(500, 400, 396, 4) }, best: "ecapa", min_precision: 0.98 } } } };
+  const r = M.reliabilityView(o);
+  eq("reliability: a band with 40 s named gives no share; 60 s and more do", r.buckets.map((b) => [b.label, b.wrongPct]), [["<1.2 s", null], ["1.2-3 s", 1.7], ["3-8 s", 1]]);
+  eq("the band minimum is the engine's 60 s", M.BUCKET_MIN_NAMED_S, 60);
+  const rel = readFileSync(resolve(repo, "src/components/admin/voice/ReliabilitySection.tsx"), "utf8");
+  ok("region 1 says when a band is under 60 s named, and points at the Models verdicts without one of its own",
+    /under \$\{BUCKET_MIN_NAMED_S\} s named/.test(rel) && /The Models part below gives each model its own verdict/.test(rel));
+}
+{
+  eq("mondayOf: a Sunday belongs to the Monday before", M.mondayOf(new Date("2026-11-29T12:00:00Z")), "2026-11-23");
+  eq("mondayOf: a Monday is its own week", M.mondayOf(new Date("2026-11-23T00:30:00Z")), "2026-11-23");
+  const filled = M.fillWeeks([{ week: "2026-11-09", groups: 4, answered: 2 }], new Date("2026-11-29T12:00:00Z"));
+  eq("fillWeeks: twelve weeks ending this week", [filled.length, filled[0].week, filled[filled.length - 1].week], [12, "2026-09-07", "2026-11-23"]);
+  eq("fillWeeks: a reported week keeps its figures, the others are zero", filled.filter((w) => w.groups > 0), [{ week: "2026-11-09", groups: 4, answered: 2 }]);
+  ok("fillWeeks: every gap is one week", filled.every((w, i) => i === 0 || (Date.parse(w.week) - Date.parse(filled[i - 1].week)) === 7 * 86400000));
+  const older = M.fillWeeks([{ week: "2026-08-31", groups: 1, answered: 1 }], new Date("2026-11-29T12:00:00Z"));
+  eq("fillWeeks: a reported week before the twelve is kept, never dropped", [older.length, older[0]], [13, { week: "2026-08-31", groups: 1, answered: 1 }]);
+  const o = base();
+  o.groups = { total: 6, answered: 2, child: 2, several: 0, teacher: 0, unknown: 0, suggested: 1, suggested_answered_child: 1, suggested_right: 1, learned: 1, waiting_to_learn: 1 };
+  o.by_week = [{ week: "2026-11-02", groups: 2, answered: 1 }, { week: "2026-11-23", groups: 4, answered: 1 }];
+  const v = M.verificationView(o, new Date("2026-11-29T12:00:00Z"));
+  eq("verification with now: 12 weeks, 2 with groups, totals unchanged", [v.weeks.length, v.weeksWithGroups, v.weeks.reduce((n, w) => n + w.groups, 0)], [12, 2, 6]);
+  eq("verification without now: weeks as reported", M.verificationView(o).weeks.length, 2);
+  const ver = readFileSync(resolve(repo, "src/components/admin/voice/VerificationSection.tsx"), "utf8");
+  ok("the weekly chart is filled with today's weeks and says empty weeks are zero", /verificationView\(o, new Date\(\)\)/.test(ver) && /shows as zero/.test(ver));
+}
+
 // ---------------------------------------------------------------- the migration
 const db = new PGlite();
 const q = async (s, p) => (await db.query(s, p)).rows;

@@ -49,11 +49,26 @@ export interface RecordingStateIn {
   lessonMin: number | null;
 }
 
+/** A yes / no the page may not be able to answer. */
+export type Tri = "yes" | "no" | "unknown";
+
 export interface LifecycleInput {
   /** recordedLessonState(...) for the lesson's recording; null when the caller can read no recording. */
   recording: RecordingStateIn | null;
   /** The read of class_recordings: "ok" (a row), "none" (read, no row), "unreadable" (refused or failed). */
   recordingRead: "ok" | "none" | "unreadable";
+  /**
+   * May the caller read this lesson's recordings at all (class_recordings_read = recorder_can_listen: an
+   * admin, a standing teacher of the class, the teacher of this session)? Only "yes" turns an empty read
+   * into "no recording was made"; "no" and "unknown" (the default) never do. See canListenFor.
+   */
+  canListen?: Tri;
+  /**
+   * Could the caller read the lesson monitor's report if one existed (its own teacher, within the report
+   * window)? Only "yes" lets an empty report read mean "no transcript was made". See reportReadableFor.
+   * Default "unknown".
+   */
+  reportReadable?: Tri;
   /** Seconds of confirmed teacher/room audio, or null when the chunks could not be read. */
   recordedS: number | null;
   /** Why the recorder abandoned it, as stored (class_recordings.abandon_reason). */
@@ -70,7 +85,8 @@ export interface LifecycleInput {
   runsVisible: boolean;
 }
 
-export type StepState = "done" | "current" | "blocked" | "failed" | "later" | "skipped";
+/** "hidden": this login cannot see whether the step happened (never shown as "did not happen"). */
+export type StepState = "done" | "current" | "blocked" | "failed" | "later" | "skipped" | "hidden";
 
 export interface LifecycleStep {
   id: "record" | "upload" | "lark" | "transcribe" | "draft" | "approve";
@@ -97,6 +113,14 @@ export interface Lifecycle {
   canPaste: boolean;
   /** A sentence about what this account cannot see, or null. */
   caveat: string | null;
+  /**
+   * What the page knows about a recording: "ok" (one was read), "none" (none exists: the caller could have
+   * read it), "hidden" (none is visible to this login, and this login may not see recordings), "unknown"
+   * (none is visible and the page cannot tell whether this login may see one), "unreadable" (the read failed).
+   */
+  recordingSeen: "ok" | "none" | "hidden" | "unknown" | "unreadable";
+  /** For a current step that has not started ("later"): what comes next, as one sentence. Else null. */
+  nextWord: string | null;
 }
 
 const STATE_WORD: Record<StepState, string> = {
@@ -106,7 +130,23 @@ const STATE_WORD: Record<StepState, string> = {
   failed: "Failed",
   later: "Not yet",
   skipped: "Not used",
+  hidden: "Not visible to you",
 };
+
+/** "Next: ..." for a step that has not started. */
+const NEXT_WORD: Record<LifecycleStep["id"], string> = {
+  record: "Next: record the lesson in class.",
+  upload: "Next: the upload, which starts when the recording stops.",
+  lark: "Next: the Lark mic tracks are added.",
+  transcribe: "Next: the transcript, which starts after the upload.",
+  draft: "Next: build the lesson report draft.",
+  approve: "Next: approve the report for families.",
+};
+
+/** Who may read a lesson's recordings, in words (class_recordings_read). */
+export const RECORDINGS_OPEN_FOR = "Recordings open for the lesson's teacher and administrators.";
+/** Who may open a lesson monitor report, in words (lesson_monitor_can_read_report). */
+export const REPORTS_OPEN_FOR = "A report opens only for the lesson's own teacher, for up to 30 days after the lesson.";
 
 /** Refusal codes of lesson_monitor_runs.reason, in plain words (no claim about where or how long). */
 const REFUSED_WORDS: Record<string, string> = {
@@ -126,14 +166,29 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   const r = i.recording;
   const saved = minutes(i.recordedS);
   const steps: LifecycleStep[] = [];
+  const canListen: Tri = i.canListen ?? "unknown";
+  const reportReadable: Tri = i.reportReadable ?? "unknown";
 
-  // Nothing readable about a recording: say which of the two it is, and stop there.
+  // What the page knows about a recording. An empty read means "none" ONLY for a caller the database lets
+  // read recordings (class_recordings_read); for anyone else it means "not visible to this login".
+  const recordingSeen: Lifecycle["recordingSeen"] = r ? "ok"
+    : i.recordingRead === "unreadable" ? "unreadable"
+      : canListen === "yes" ? "none"
+        : canListen === "no" ? "hidden"
+          : "unknown";
+
+  // Nothing readable about a recording: say which case it is, and stop there.
   if (!r) {
-    const detail = i.recordingRead === "unreadable"
-      ? "This account cannot read the recorder's rows for this lesson."
-      : "No recording was made for this lesson.";
-    steps.push(step("record", "Recorded in class", i.recordingRead === "unreadable" ? "blocked" : "skipped", detail,
-      i.recordingRead === "unreadable" ? null : "A transcript can still be pasted for this lesson."));
+    if (recordingSeen === "unreadable") {
+      steps.push(step("record", "Recorded in class", "blocked", "This account cannot read the recorder's rows for this lesson."));
+    } else if (recordingSeen === "none") {
+      steps.push(step("record", "Recorded in class", "skipped", "No recording was made for this lesson.", "A transcript can still be pasted for this lesson."));
+    } else if (recordingSeen === "hidden") {
+      steps.push(step("record", "Recorded in class", "hidden", `No recording of this lesson is visible to this login. ${RECORDINGS_OPEN_FOR}`));
+    } else {
+      steps.push(step("record", "Recorded in class", "hidden",
+        `This page cannot tell whether this lesson was recorded: no recording is visible to this login, and the page could not check whether this login may see one. ${RECORDINGS_OPEN_FOR}`));
+    }
   } else {
     // 1. record
     if (r.key === "recording") steps.push(step("record", "Recorded in class", "current", "Recording now.", "It is saved when the teacher stops the recorder."));
@@ -162,7 +217,13 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
     if (before) steps.push(step("transcribe", "Transcribed", "later", "Starts after the upload."));
     else if (r.key === "failed") steps.push(step("transcribe", "Transcribed", "blocked", "A failed recording is not transcribed."));
     else if (r.key === "ready") steps.push(step("transcribe", "Transcribed", "done", "The transcript was saved."));
-    else if (r.key === "gone") steps.push(step("transcribe", "Transcribed", "blocked", "The audio was deleted before a transcript was made.", "Paste a transcript if you have one."));
+    else if (r.key === "gone") {
+      // "Before a transcript was made" only when the caller could have read the report and none came back;
+      // otherwise a transcript may exist for another teacher, or past the report window.
+      steps.push(reportReadable === "yes"
+        ? step("transcribe", "Transcribed", "blocked", "The audio was deleted before a transcript was made.", "Paste a transcript if you have one.")
+        : step("transcribe", "Transcribed", "hidden", `The audio has been deleted, and no lesson monitor report is visible to this login. ${REPORTS_OPEN_FOR}`, "Paste a transcript if you have one."));
+    }
     else if (r.key === "refused") {
       const why = REFUSED_WORDS[i.runReason ?? ""] ?? "it was refused";
       steps.push(step("transcribe", "Transcribed", "blocked", `It will not be transcribed: ${why}.`, "Paste a transcript if you have one."));
@@ -188,6 +249,7 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   const current = steps.find((s) => s.state === "failed")
     ?? steps.find((s) => s.state === "current")
     ?? steps.find((s) => s.state === "blocked" && s.id === "transcribe")
+    ?? steps.find((s) => s.state === "hidden" && (s.id === "transcribe" || s.id === "record"))
     ?? steps.find((s) => s.state === "later")
     ?? null;
 
@@ -201,10 +263,105 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
     : "Every step is done";
 
   const caveat = !i.runsVisible && r?.key === "queued"
-    ? "This account cannot see the processing log, so a lesson that will not be transcribed still reads as waiting."
+    ? reportReadable === "yes"
+      ? "This account cannot see the processing log, so a lesson that will not be transcribed still reads as waiting."
+      : `This login cannot see the processing log or this lesson's monitor report, so a lesson already transcribed for another teacher, or one that will not be transcribed, still reads as waiting. ${REPORTS_OPEN_FOR}`
     : null;
 
-  return { steps, current, headline, tone, canPaste: r?.canPaste ?? i.recordingRead !== "unreadable", caveat };
+  // Paste is offered only where the page knows the state: never when the recording may exist unseen.
+  const canPaste = r ? r.canPaste : recordingSeen === "none";
+  const nextWord = current && current.state === "later" ? NEXT_WORD[current.id] : null;
+
+  return { steps, current, headline, tone, canPaste, caveat, recordingSeen, nextWord };
+}
+
+// ---------------------------------------------------------------- 1b. what the caller may read
+
+/** One of the caller's own teacher rows (teachers where user_id = the caller). */
+export interface CallerTeacher { id: string; active: boolean }
+
+export interface AccessFacts {
+  isAdmin: boolean;
+  /** The caller's own teacher rows, or null when that read failed. */
+  callerTeachers: CallerTeacher[] | null;
+  /** sessions.teacher_id of the lesson (null when none). */
+  sessionTeacherId: string | null;
+  /**
+   * The class's standing teachers: classes.default_teacher_id and every weekly slot's teacherId, or null
+   * when the class row could not be read.
+   */
+  classTeacherIds: string[] | null;
+  /** classes.default_teacher_id alone (the lesson's teacher when the session names none), or null. */
+  classDefaultTeacherId: string | null;
+  /** sessions.date (YYYY-MM-DD). */
+  lessonDate: string | null;
+  /** Today in Hanoi (YYYY-MM-DD), as lesson_monitor__today. */
+  today: string;
+  /** The report window in days (lesson_monitor_settings.report_days: at most 30, default 30). */
+  reportDays?: number;
+}
+
+const lower = (s: string | null | undefined) => (s ?? "").toLowerCase();
+
+/** The class's standing teacher ids from a classes row, as recorder_is_class_teacher reads them. */
+export function classTeacherIdsOf(row: { default_teacher_id?: unknown; schedule_template?: unknown } | null): string[] | null {
+  if (!row) return null;
+  const ids: string[] = [];
+  if (typeof row.default_teacher_id === "string") ids.push(row.default_teacher_id);
+  for (const slot of arr(obj(row.schedule_template).weeklySlots)) {
+    const t = obj(slot).teacherId;
+    if (typeof t === "string" && t) ids.push(t);
+  }
+  return ids;
+}
+
+/**
+ * May the caller read this lesson's recordings? The client mirror of recorder_can_listen: an admin, an
+ * ACTIVE standing teacher of the class (default teacher or a weekly slot's teacher), or the ACTIVE teacher
+ * of this session. "unknown" when a read it needs failed and nothing already says yes.
+ */
+export function canListenFor(f: AccessFacts): Tri {
+  if (f.isAdmin) return "yes";
+  if (!f.callerTeachers) return "unknown";
+  const mine = new Set(f.callerTeachers.filter((t) => t.active).map((t) => lower(t.id)));
+  if (!mine.size) return "no"; // no active teacher row: neither a standing nor a session teacher
+  if (f.sessionTeacherId && mine.has(lower(f.sessionTeacherId))) return "yes";
+  if (f.classTeacherIds === null) return "unknown";
+  return f.classTeacherIds.some((id) => mine.has(lower(id))) ? "yes" : "no";
+}
+
+/** Days from `a` to `b` (YYYY-MM-DD), or null. */
+function daysBetween(a: string | null, b: string): number | null {
+  const x = a ? Date.parse(`${a}T00:00:00Z`) : NaN, y = Date.parse(`${b}T00:00:00Z`);
+  return Number.isFinite(x) && Number.isFinite(y) ? Math.round((y - x) / 86400000) : null;
+}
+
+/**
+ * Could the caller read the lesson monitor's report if one existed? The client mirror of
+ * lesson_monitor_can_read_report: the report's teacher is the lesson's teacher (the session's teacher,
+ * else the class's default teacher), the caller may listen, and the lesson is inside the report window.
+ * An admin is no exception: the office reads no report unless it is the lesson's own teacher.
+ */
+export function reportReadableFor(f: AccessFacts): Tri {
+  const listen = canListenFor(f);
+  if (listen === "no") return "no";
+  const days = daysBetween(f.lessonDate, f.today);
+  if (days !== null && days > (f.reportDays ?? 30)) return "no";
+  if (!f.callerTeachers) return "unknown";
+  const mine = new Set(f.callerTeachers.filter((t) => t.active).map((t) => lower(t.id)));
+  let lessonTeacher: Tri;
+  if (f.sessionTeacherId) {
+    if (mine.has(lower(f.sessionTeacherId))) lessonTeacher = "yes";
+    // Someone else's lesson (a cover): their report, not the caller's. (The server falls back to the class's
+    // default teacher only when the session's teacher is archived; then "no" errs on the side of saying less.)
+    else lessonTeacher = "no";
+  } else {
+    lessonTeacher = f.classDefaultTeacherId === null && f.classTeacherIds === null ? "unknown"
+      : f.classDefaultTeacherId && mine.has(lower(f.classDefaultTeacherId)) ? "yes" : "no";
+  }
+  if (lessonTeacher === "no") return "no";
+  if (days === null || listen === "unknown" || lessonTeacher === "unknown") return "unknown";
+  return "yes";
 }
 
 /** The recorder's side of a lesson, in the lifecycle's own words, for one row of a list (LI-INTEGRATION). */
@@ -227,10 +384,11 @@ export interface RecordingRowState {
  */
 export function recordingRowState(l: Lifecycle): RecordingRowState | null {
   const rec = l.steps.filter((s) => s.id === "record" || s.id === "upload" || s.id === "lark" || s.id === "transcribe");
-  if (!rec.length || rec[0].state === "skipped" || (rec.length === 1 && rec[0].state === "blocked")) return null;
+  if (!rec.length || rec[0].state === "skipped" || (rec.length === 1 && (rec[0].state === "blocked" || rec[0].state === "hidden"))) return null;
   const s = rec.find((x) => x.state === "failed")
     ?? rec.find((x) => x.state === "current")
     ?? rec.find((x) => x.state === "blocked")
+    ?? rec.find((x) => x.state === "hidden")
     ?? rec.find((x) => x.state === "later")
     ?? rec[rec.length - 1];
   const tone: RecordingRowState["tone"] = s.state === "failed" ? "danger" : s.state === "blocked" ? "warn" : s.state === "done" ? "success" : "neutral";
@@ -281,7 +439,7 @@ export const SPEAKER_KINDS: SpeakerKind[] = ["teacher", "named", "tapped", "sugg
 export const KIND_WORD: Record<SpeakerKind, string> = {
   teacher: "Teacher",
   named: "Named by you",
-  tapped: "Tapped by you",
+  tapped: "Tapped in class",
   suggested: "Computer's guess",
   mic: "At a mic, not named",
   several: "Several voices",
@@ -292,7 +450,7 @@ export const KIND_WORD: Record<SpeakerKind, string> = {
 export const KIND_MEANING: Record<SpeakerKind, string> = {
   teacher: "The teacher: answered as \"Me\", or carried by the teacher's own microphone.",
   named: "A child you named for this voice group.",
-  tapped: "The child you tapped on \"Who's speaking\" at that moment.",
+  tapped: "The child a teacher or assistant tapped on \"Who's speaking\" at that moment.",
   suggested: "The computer's guess from voiceprints. Not a name until you answer it.",
   mic: "The computer grouped this voice at one mic. The children the mic board seated there are a hint, not a name.",
   several: "More than one voice, or children talking over each other. Not resolved to one child.",
@@ -370,7 +528,7 @@ export interface MicBucket {
 }
 export interface SpeakingPart {
   teacherS: number | null;
-  /** Child id -> seconds the ENGINE matched by voice (not checked by a person). */
+  /** Child id -> seconds the ENGINE matched by voice (not checked by a person). In id order, never by seconds. */
   childrenS: { childId: string; seconds: number }[];
   namedS: number | null;
   unknownS: number | null;
@@ -502,7 +660,7 @@ function readSpeaking(s: Record<string, unknown>): SpeakingPart {
   const childrenS = Object.entries(obj(s.children_s)).flatMap(([k, v]) => {
     const id = uuid(k), n = num(v);
     return id && n !== null ? [{ childId: id, seconds: n }] : [];
-  }).sort((a, b) => b.seconds - a.seconds);
+  }).sort((a, b) => a.childId.localeCompare(b.childId)); // never by seconds: not a ranking (childSpeakingRows orders by name)
   const byMic = Object.entries(obj(s.by_mic)).flatMap(([mic, v]) => {
     const b = obj(v);
     const n = num(b.seconds);
@@ -661,4 +819,77 @@ export function lessonTimeOf(chunks: RoomChunk[], offsetS: number, index: number
 /** Who may see per-child speaking seconds: staff (the app's role check, useAuth().role). */
 export function isStaffRole(role: string | null | undefined): boolean {
   return role === "admin" || role === "teacher";
+}
+
+// ---------------------------------------------------------------- 4. per-child speaking time, unranked
+
+export interface ChildSpeakingRow {
+  childId: string;
+  name: string;
+  seconds: number;
+  /** Seconds as a share of the LESSON's length (one scale for every child), or null when the length is unknown. */
+  ofLesson: number | null;
+}
+
+/**
+ * Per-child seconds in the register's order (by name), never by seconds. The only scale is the lesson's
+ * length, the same for every child, so no child is ever "the full bar".
+ */
+export function childSpeakingRows(
+  s: { childrenS: { childId: string; seconds: number }[] } | null,
+  nameOf: (id: string) => string,
+  lessonS: number | null,
+): ChildSpeakingRow[] {
+  if (!s) return [];
+  const len = lessonS != null && lessonS > 0 ? lessonS : null;
+  return s.childrenS
+    .map((c) => ({ childId: c.childId, name: nameOf(c.childId), seconds: c.seconds, ofLesson: len ? Math.min(1, Math.max(0, c.seconds / len)) : null }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.childId.localeCompare(b.childId));
+}
+
+/** One line for a collapsed panel's header: how many children, in all, and what is unattributed. */
+export function childSpeakingSummary(s: { childrenS: { seconds: number }[]; unknownS: number | null; byMic: { seconds: number }[] } | null): string {
+  if (!s) return "No per-child seconds in this report";
+  const total = s.childrenS.reduce((n, c) => n + c.seconds, 0);
+  const un = s.unknownS ?? s.byMic.reduce((n, b) => n + b.seconds, 0);
+  const n = s.childrenS.length;
+  const kids = n ? `${n} child${n === 1 ? "" : "ren"} matched by voice, ${clock(total)} in all` : "No child matched by voice";
+  return `${kids}; ${clock(un)} not attributed`;
+}
+
+/** Minutes and seconds, "m:ss" (tabular in the view). */
+export function clock(s: number): string {
+  const n = Math.max(0, Math.round(s));
+  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
+}
+
+// ---------------------------------------------------------------- 5. microphone alignment, in words
+
+/** align.py's rejection codes, in words. An unknown code reads "another reason" with the code kept aside. */
+const ALIGN_REASON: Record<string, string> = {
+  track_too_short: "the mic's recording was too short",
+  no_first_guess: "no starting point could be found to line it up",
+  too_few_shared_windows: "too few moments were heard on both this mic and the room",
+  too_few_windows: "too few moments were heard on both this mic and the room",
+  no_line: "the moments heard on both did not line up",
+  windows_disagree: "the moments heard on both disagreed about the timing",
+  residual_too_large: "after lining it up, the timing was still too far off",
+  drift_implausible: "its clock seemed to run at an impossible speed",
+  claps_off_the_line: "the claps did not match the rest of the timing",
+};
+
+export function alignReasonWord(code: string | null | undefined): string {
+  if (!code) return "no reason was stored";
+  return ALIGN_REASON[code] ?? "another reason the report names";
+}
+
+/** A fit's figures for a teacher: offset to 0.1 s, drift in whole ppm, residual to 0.1 ms. */
+export function fitFigures(f: Pick<MicTrackFit, "method" | "residualMs" | "driftPpm" | "offsetS" | "windows" | "inliers">): string {
+  const parts: string[] = [];
+  if (f.method) parts.push(`lined up by ${f.method}`);
+  if (f.residualMs !== null) parts.push(`timing within ${round1(f.residualMs)} ms`);
+  if (f.driftPpm !== null) parts.push(`clock drift ${Math.round(f.driftPpm)} ppm`);
+  if (f.offsetS !== null) parts.push(`offset ${round1(f.offsetS)} s`);
+  if (f.windows !== null) parts.push(`${f.inliers ?? "?"} of ${f.windows} moments agreed`);
+  return parts.join(", ");
 }

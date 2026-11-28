@@ -99,12 +99,12 @@ export function SpeakerStrip({ view, access, position, title = "Who spoke when",
             className="flex h-3 w-full overflow-hidden rounded-hec-sm bg-hec-chart-track"
           >
             {view.talk.timeline.split("").map((c, i) => (
-              <span key={i} className={cn("h-full flex-1", c === "T" ? "bg-hec-chart-1" : c === "O" ? "bg-hec-chart-5" : "bg-transparent")} />
+              <span key={i} className={cn("h-full flex-1", c === "T" ? "bg-hec-chart-1" : c === "O" ? "bg-hec-ink-faint" : "bg-transparent")} />
             ))}
           </div>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-hec-caption text-hec-ink" aria-label="Legend for the microphone split">
             <li className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3 w-3 rounded-hec-sm bg-hec-chart-1" />Teacher's microphone</li>
-            <li className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3 w-3 rounded-hec-sm bg-hec-chart-5" />Others</li>
+            <li className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3 w-3 rounded-hec-sm bg-hec-ink-faint" />Others</li>
           </ul>
           <p className="text-hec-caption text-hec-ink-soft">{WORDING.others} A range, because the microphones cannot tell exactly.</p>
         </div>

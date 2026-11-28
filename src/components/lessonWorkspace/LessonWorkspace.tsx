@@ -10,11 +10,11 @@ import { VoiceGroups } from "@/components/lessonMonitor/VoiceGroups";
 import { useAuth } from "@/hooks/useAuth";
 import { useLessonWorkspace, type LessonWorkspaceData } from "@/hooks/useLessonWorkspace";
 import { useLessonAudio } from "@/hooks/useLessonAudio";
-import { useMyPilotClasses, useReport, useVoiceGroups } from "@/hooks/useLessonMonitor";
+import { useMyPilotClasses, useReport, useVoiceGroups, voiceGroupsReadFailed } from "@/hooks/useLessonMonitor";
 import { toReportView } from "@/lib/lessonMonitor";
 import { groupHints, hasVoices, lineVoices, type GroupRow } from "@/lib/lessonMonitorVoices";
 import { monitorView, recordingRowState, type GroupRowIn, type MonitorView } from "@/lib/lessonWorkspace";
-import { RecordingPanel } from "./RecordingPanel";
+import { CompactPlayer, RecordingPanel } from "./RecordingPanel";
 import { TranscriptPlayer } from "./TranscriptPlayer";
 import { SpeakerStrip } from "./SpeakerStrip";
 import { ProcessingLifecycle } from "./ProcessingLifecycle";
@@ -89,18 +89,43 @@ function CrossFade({ active, fadeOnMount = true, children }: { active: boolean; 
 export function LessonLifecycleChip({ sessionId }: { sessionId: string }) {
   const ws = useLessonWorkspace(sessionId);
   const life = ws.data?.lifecycle;
-  if (!life || !ws.data?.lesson) return null;
+  // Every step done: the Approved badge beside it already says so; one badge, not two saying the same.
+  if (!life || !ws.data?.lesson || !life.current) return null;
   return <StatusBadge tone={life.tone}>{life.headline}</StatusBadge>;
 }
 
-/** What stands where a monitor panel would be when the caller has no report to open. Never "nothing recorded" for a reader who cannot see. */
-function MonitorAbsent({ d, what }: { d: LessonWorkspaceData; what: string }) {
+/** The lesson monitor's report could not be read: an error with Retry, never "not your report". */
+function MonitorReadFailed({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
+  return (
+    <ErrorState title="The lesson monitor's report could not be read"
+      body="The lesson report itself is not affected." onRetry={onRetry} retrying={retrying} />
+  );
+}
+
+/**
+ * What stands where a monitor panel would be when the caller has no report to open. "No recording" is said
+ * ONLY when the database would have shown this login a recording (lifecycle.recordingSeen === "none");
+ * otherwise it says no recording is visible to this login, or that the page cannot tell.
+ */
+function MonitorAbsent({ d, what, onRetry, retrying }: { d: LessonWorkspaceData; what: string; onRetry: () => void; retrying: boolean }) {
+  if (d.monitorAccess === "read_failed") return <MonitorReadFailed onRetry={onRetry} retrying={retrying} />;
   // An admin: the office never reads a monitor report, whatever was recorded.
   if (d.monitorAccess === "not_own_teacher") return <MonitorNotice access="not_own_teacher" what={what} />;
-  // The recorder's rows were read and there is none: truly no recording. (Unreadable rows are not "none".)
-  if (!d.recording && d.lifecycle.steps[0]?.state === "skipped") {
+  const seen = d.lifecycle.recordingSeen;
+  const recordStep = d.lifecycle.steps.find((s) => s.id === "record");
+  // The recorder's rows were read, this login may see them, and there is none: truly no recording.
+  if (seen === "none") {
     return <EmptyState compact kind="none" title="No recording for this lesson"
       body="Nothing was recorded in class for this lesson, so the lesson monitor has nothing to show. A pasted transcript can still feed the report." />;
+  }
+  if (seen === "hidden" || seen === "unknown") {
+    return <EmptyState compact kind="forbidden"
+      title={seen === "hidden" ? "No recording is visible to this login" : "This page cannot tell whether this lesson was recorded"}
+      body={recordStep?.detail} />;
+  }
+  if (seen === "unreadable") {
+    return <ErrorState title="The recorder's rows for this lesson could not be read"
+      body="Whether this lesson was recorded is not known. The lesson report itself is not affected." onRetry={onRetry} retrying={retrying} />;
   }
   // A recording exists but has no transcript yet (or will not get one): its state, in the lifecycle's words.
   const row = d.recording ? recordingRowState(d.lifecycle) : null;
@@ -180,6 +205,24 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
   const seek = (t: number) => audio.seek(t, true);
   const showPlayer = visible && PLAYER_VIEWS.includes(view);
 
+  // Below lg, following the transcript scrolls the full player away: a compact bar keeps Pause in reach while
+  // a moment is loaded (playing, or paused at a position) and the full player is out of view (ruling 8).
+  const playerRef = useRef<HTMLDivElement>(null);
+  const [playerOut, setPlayerOut] = useState(false);
+  useEffect(() => {
+    const el = playerRef.current;
+    if (!el || !showPlayer) { setPlayerOut(false); return; }
+    if (typeof IntersectionObserver === "undefined") { setPlayerOut(true); return; }
+    const io = new IntersectionObserver((entries) => {
+      const e = entries[entries.length - 1];
+      if (e) setPlayerOut(!e.isIntersecting);
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [showPlayer]);
+  const showCompact = showPlayer && playerOut && audio.canSeek && audio.position !== null
+    && (audio.status === "playing" || audio.status === "loading" || audio.status === "paused");
+
   // Nothing plays behind a region that has no controls for it.
   const pauseRef = useRef(audio.pause);
   pauseRef.current = audio.pause;
@@ -230,14 +273,21 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
     return null;
   };
 
+  const retry = () => void ws.refetch();
+  const retrying = ws.isFetching;
+  const readFailed = d?.monitorAccess === "read_failed";
+
   return (
-    <UnderlineTabs label="Lesson report regions" value={view} onValueChange={changeView} items={items}>
+    <UnderlineTabs label="Lesson report regions" value={view} onValueChange={changeView} items={items}
+      // Five tabs do not fit 375 px: they wrap onto a second line rather than hide the last one off-screen.
+      listClassName="flex-wrap gap-x-4 overflow-x-visible sm:gap-x-6">
       {/* The player stays mounted (it holds the <audio>); it shows above the regions that can seek. */}
       {visible ? (
-        <div className={cn("mt-6", !showPlayer && "hidden")}>
+        <div ref={playerRef} className={cn("mt-6", !showPlayer && "hidden")}>
           <RecordingPanel audio={audio} title="Recording" headingAs="h2" divided={false} />
         </div>
       ) : null}
+      {showCompact ? <CompactPlayer audio={audio} /> : null}
 
       {/* The editor stays mounted so no edit, upload or confirmation is lost when another region is opened. */}
       <UnderlineTabsContent value="report" forceMount className="data-[state=inactive]:hidden">
@@ -256,10 +306,11 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
                 </>
               ) : (
                 <Section title="Lesson monitor" as="h2" size="md" divided={false}>
-                  <MonitorAbsent d={d} what="transcript and recording" />
+                  <MonitorAbsent d={d} what="transcript and recording" onRetry={retry} retrying={retrying} />
                 </Section>
               )}
-              <WhatWasRecorded sessionId={sessionId} supersededByMonitor={visible && !!view0 && view0.lines.length > 0} />
+              <WhatWasRecorded sessionId={sessionId} supersededByMonitor={visible && !!view0 && view0.lines.length > 0}
+                monitorHidden={!visible} />
             </div>
           ) : null)}
           {pilotLink}
@@ -284,7 +335,7 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
               </div>
             ) : (
               <Section title="What the monitor noticed" as="h2" size="md" divided={false}>
-                <MonitorAbsent d={d} what="notes, flags and target words" />
+                <MonitorAbsent d={d} what="notes, flags and target words" onRetry={retry} retrying={retrying} />
               </Section>
             )
           ) : null)}
@@ -296,20 +347,31 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
         <CrossFade active={view === "speakers"}>
           {gate() ?? (d ? (
             <div className="space-y-8">
-              <ChildSpeaking view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" divided={visible} />
+              {readFailed ? <MonitorReadFailed onRetry={retry} retrying={retrying} /> : null}
+              {/* First the task the tab's count counts: the voice groups to name (ruling 6). */}
               {visible ? (
                 body && pilotView && groupsQ.data && groupsQ.data.length > 0 && reportId ? (
-                  // Mounted exactly as the pilot reader mounts it: the same props, the same save path.
-                  <div className="border-t border-hec-line pt-6 lg:pt-8">
+                  // Mounted exactly as the pilot reader mounts it: the same props, the same save path. The wrapper
+                  // takes away VoiceGroups' own outer card (its file is the pilot's), so it sits on the page like
+                  // the regions around it instead of a card inside the workspace.
+                  <div className="[&>section]:rounded-none [&>section]:border-0 [&>section]:bg-transparent [&>section]:p-0 [&>section]:shadow-none">
                     <VoiceGroups reportId={reportId} rows={groupsQ.data} voices={voices} lines={pilotView.lines} kids={roster}
                       nameOf={nameOf} play={audio.canSeek ? (t) => audio.seek(t, true) : undefined} hints={hints} />
                   </div>
                 ) : (
-                  <Section title="Voices in this lesson" as="h2" size="md">
+                  <Section title="Voices in this lesson" as="h2" size="md" divided={false}>
                     {(!opened.isSuccess && !opened.isError) || (body && hasVoices(body) && groupsQ.isLoading) ? (
                       <SkeletonCard lines={3} label="Loading the voice groups" />
                     ) : opened.isError ? (
                       <ErrorState title="The voice groups could not be loaded" onRetry={() => void opened.refetch()} retrying={opened.isFetching} />
+                    ) : body && hasVoices(body) && (groupsQ.isError || voiceGroupsReadFailed(groupsQ.data)) ? (
+                      // The report says there are groups; the read of them failed. Never "grouped no voices".
+                      <ErrorState title="The voice groups could not be loaded"
+                        body="The report lists voice groups for this lesson; the list to name them from could not be read."
+                        onRetry={() => void groupsQ.refetch()} retrying={groupsQ.isFetching} />
+                    ) : body && hasVoices(body) ? (
+                      <EmptyState compact kind="none" title="No voice groups to name yet"
+                        body="The report lists voice groups for this lesson, but none has reached the list to name them from yet." />
                     ) : (
                       <EmptyState compact kind="none" title="No voice groups to name"
                         body="The computer grouped no voices for this lesson's report." />
@@ -317,6 +379,10 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
                   </Section>
                 )
               ) : null}
+              {/* Then the seconds, closed by default with their summary in the header. */}
+              {readFailed ? null : (
+                <ChildSpeaking view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" divided={visible} collapsible={visible} />
+              )}
             </div>
           ) : null)}
           {pilotLink}
@@ -327,13 +393,20 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
         <CrossFade active={view === "processing"}>
           {gate() ?? (d ? (
             <div className="space-y-8">
-              <ProcessingLifecycle lifecycle={d.lifecycle} audio={d.audio} onPaste={() => navigate(paste)} headingAs="h2" divided={false} />
+              {readFailed ? <MonitorReadFailed onRetry={retry} retrying={retrying} /> : null}
+              {/* The audio line only where the page knows the recording's state: never "no recording" to a login
+                  that cannot see one. The chip is the page header's (one, not two). */}
+              <ProcessingLifecycle lifecycle={d.lifecycle}
+                audio={d.lifecycle.recordingSeen === "ok" || d.lifecycle.recordingSeen === "none" ? d.audio : undefined}
+                onPaste={() => navigate(paste)} headingAs="h2" divided={false} showChip={false} />
               <MicHealth view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" />
             </div>
           ) : null)}
           {pilotLink}
         </CrossFade>
       </UnderlineTabsContent>
+      {/* Room under the last line so the compact bar never covers it. */}
+      {showCompact ? <div aria-hidden="true" className="h-24 lg:hidden" /> : null}
     </UnderlineTabs>
   );
 }
@@ -344,14 +417,17 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
  * would repeat it (and the talk range), so it waits behind a button; the transcript player above is the one
  * kept. Otherwise (pasted transcripts, taps, an admin or a TA) it is shown as it always was.
  */
-function WhatWasRecorded({ sessionId, supersededByMonitor }: { sessionId: string; supersededByMonitor: boolean }) {
+function WhatWasRecorded({ sessionId, supersededByMonitor, monitorHidden }: { sessionId: string; supersededByMonitor: boolean; monitorHidden: boolean }) {
   const [open, setOpen] = useState(false);
   const shown = !supersededByMonitor || open;
   return (
     <Section title="What was recorded" as="h2" size="md"
       description={supersededByMonitor
         ? "Who's-speaking taps, each child's attendance and points, and pasted transcripts. It also repeats the monitor's transcript shown above."
-        : "Who's-speaking taps, each child's attendance and points, and the transcript, whichever way it arrived."}
+        : monitorHidden
+          // Its parts left empty are not shown (quietWhenEmpty): the line above already says what this login cannot see.
+          ? "Who's-speaking taps, each child's attendance and points, and pasted transcripts, where any exist. The lesson monitor's transcript and talk time are not among these sources for this login."
+          : "Who's-speaking taps, each child's attendance and points, and the transcript, whichever way it arrived."}
       action={supersededByMonitor ? (
         <button type="button" aria-expanded={open} aria-controls="lesson-what-was-recorded" onClick={() => setOpen((o) => !o)}
           className={cn("inline-flex min-h-hec-target items-center rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
@@ -359,7 +435,7 @@ function WhatWasRecorded({ sessionId, supersededByMonitor }: { sessionId: string
         </button>
       ) : undefined}>
       <div id="lesson-what-was-recorded">
-        {shown ? <LessonRecord sessionId={sessionId} /> : null}
+        {shown ? <LessonRecord sessionId={sessionId} quietWhenEmpty /> : null}
       </div>
     </Section>
   );

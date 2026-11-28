@@ -68,9 +68,15 @@ function SweepCurve({ o }: { o: Overview }) {
     const a = pts[0], b = pts[pts.length - 1];
     return `${model}: ${(a[model] as number).toFixed(1)}% at threshold ${a.threshold.toFixed(2)}, ${(b[model] as number).toFixed(1)}% at ${b.threshold.toFixed(2)}`;
   };
+  // Enough answers but no sweep published is its own case (R1 finding 9): never "no model has 30 answers yet"
+  // beside a table showing 48.
+  const enoughButNoSweep = s.models.length === 0 && most >= VOICE_RULES.fewAnswers;
+  const noSweepLine = "The lesson monitor published no threshold sweep for these models, so no curve is drawn.";
   const summary =
     s.models.length === 0
-      ? `No model has ${VOICE_RULES.fewAnswers} answers yet (the most is ${most} of ${VOICE_RULES.fewAnswers}), so no curve is drawn.`
+      ? enoughButNoSweep
+        ? noSweepLine
+        : `No model has ${VOICE_RULES.fewAnswers} answers yet (the most is ${most} of ${VOICE_RULES.fewAnswers}), so no curve is drawn.`
       : `Wrong among named at each threshold, against the ${VOICE_RULES.wrongPctLimit}% bar. ${s.models.map(describe).join("; ")}.`;
   return (
     <DataReveal id="voice-models-sweep">
@@ -84,7 +90,9 @@ function SweepCurve({ o }: { o: Overview }) {
         ]}
         summary={summary}
         empty={s.models.length === 0}
-        emptyTitle={`Not enough answers yet to draw a curve (${most} of ${VOICE_RULES.fewAnswers})`}
+        emptyTitle={enoughButNoSweep
+          ? "No threshold sweep was published for these models"
+          : `Not enough answers yet to draw a curve (${most} of ${VOICE_RULES.fewAnswers})`}
       >
         <LineChart data={s.points} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
           <CartesianGrid {...t.gridProps} />
@@ -126,9 +134,13 @@ function SweepCurve({ o }: { o: Overview }) {
   );
 }
 
-/** The sample under "wrong, of those named": groups named, or the answers still needed. */
+/**
+ * The sample under "wrong, of those named": groups named, or what is still needed - answers while the model has
+ * fewer than 30, then groups named while it would name fewer than 30 (the rate's own denominator, finding 17).
+ */
 function namedSample(m: ModelComparisonRow): string {
-  return gateSample(m.wrongAmongNamed, m.wrongAmongNamed.kind === "too-few" ? "answers" : "named");
+  if (m.wrongAmongNamed.kind === "too-few") return gateSample(m.wrongAmongNamed, m.n < VOICE_RULES.fewAnswers ? "answers" : "groups named");
+  return gateSample(m.wrongAmongNamed, "named");
 }
 
 /** The existing hint: the lowest swept threshold at which wrong stays within the bar (modelRows' saferThreshold). */

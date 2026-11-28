@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from "react";
-import { Pause, Play, RotateCcw, RotateCw } from "lucide-react";
+import { Archive, Pause, Play, RotateCcw, RotateCw, VolumeX, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { EmptyState, Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
+import { Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { mmss } from "@/lib/lessonMonitor";
 import { AUDIO_WORDS, type LessonAudio } from "@/hooks/useLessonAudio";
@@ -29,6 +29,56 @@ const BTN = cn(
   FOCUS,
 );
 
+function Note({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
+  return (
+    <p className="mb-4 flex min-w-0 items-start gap-2 text-hec-small text-hec-ink-soft">
+      <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+      <span className="min-w-0"><span className="font-semibold text-hec-ink">{title}.</span> {body}</span>
+    </p>
+  );
+}
+
+/**
+ * Below `lg`: a compact bar fixed to the bottom of the screen while a moment is loaded, so Pause stays in
+ * reach when following the transcript has scrolled the full player away (ruling 8). Play / pause, the time,
+ * back 5 seconds; 44 px targets. It sits above the family / student bottom bar (`--hec-bottom-bar`) and the
+ * safe area, and stops short of the assistant's round button at the right. The caller decides when to show it.
+ * It renders no `<audio>`: RecordingPanel keeps the one element.
+ */
+export function CompactPlayer({ audio, className }: { audio: LessonAudio; className?: string }) {
+  if (!audio.canSeek || audio.position === null) return null;
+  const pos = audio.position;
+  const playing = audio.status === "playing" || audio.status === "loading";
+  return (
+    <div
+      role="group"
+      aria-label="Lesson recording, compact controls"
+      className={cn(
+        "fixed left-4 right-20 z-40 flex items-center gap-2 rounded-hec-lg border border-hec-line bg-hec-raised p-1.5 shadow-hec-2 lg:hidden",
+        "bottom-[calc(var(--hec-bottom-bar,0px)+1rem+env(safe-area-inset-bottom))]",
+        className,
+      )}
+    >
+      <button type="button" className={BTN} onClick={() => audio.seek(pos - 5)} aria-label="Back 5 seconds">
+        <RotateCcw aria-hidden="true" className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        className={cn(BTN, "border-hec-action bg-hec-action text-hec-on-action hover:bg-hec-action/90")}
+        onClick={audio.toggle}
+        aria-label={playing ? "Pause" : "Play"}
+      >
+        {playing ? <Pause aria-hidden="true" className="h-5 w-5" /> : <Play aria-hidden="true" className="h-5 w-5" />}
+        <span>{playing ? "Pause" : "Play"}</span>
+      </button>
+      <p className="ml-auto min-w-0 pr-2 text-hec-small tabular-nums text-hec-ink" aria-live="off">
+        {mmss(pos)}
+        {audio.duration != null ? <span className="text-hec-ink-soft"> / {mmss(audio.duration)}</span> : null}
+      </p>
+    </div>
+  );
+}
+
 export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", divided = true, className }: RecordingPanelProps) {
   const pos = audio.position ?? 0;
   const dur = audio.duration;
@@ -43,7 +93,8 @@ export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", d
       e.preventDefault();
       audio.toggle();
     } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      if (tag === "SELECT") return;
+      // The scrubber (a range input) keeps its own arrow keys.
+      if (tag === "SELECT" || tag === "INPUT") return;
       e.preventDefault();
       audio.seek(pos + (e.key === "ArrowLeft" ? -5 : 5));
     }
@@ -52,13 +103,12 @@ export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", d
   return (
     <Section title={title} as={headingAs} size="md" divided={divided} className={className}>
       <audio ref={audio.ref} preload="none" className="hidden" />
+      {/* A calm line, left-aligned with the panel: not a centred empty-state block. */}
       {audio.deleted ? (
-        <div className="mb-4">
-          <EmptyState compact kind="none" title="Recording deleted" body={AUDIO_WORDS.deleted} />
-        </div>
+        <Note icon={Archive} title="Recording deleted" body={AUDIO_WORDS.deleted} />
       ) : null}
       {audio.mode === "none" ? (
-        <EmptyState compact kind="none" title="No audio to play" body={AUDIO_WORDS.noChunks} />
+        <Note icon={VolumeX} title="No audio to play" body={AUDIO_WORDS.noChunks} />
       ) : null}
       {audio.canSeek ? (
         <div

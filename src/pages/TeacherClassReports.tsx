@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Mic } from "lucide-react";
 import Layout from "@/components/Layout";
 import {
-  EmptyState, ErrorState, Page, PageHeader, SkeletonRows, StatusBadge, SurfaceLink, type Tone,
+  EmptyState, ErrorState, Page, PageHeader, Section, SkeletonRows, StatusBadge, SurfaceLink, type Tone,
 } from "@/components/aurelia";
 import ClassReportDownloadButton from "@/components/lessonReports/ClassReportDownload";
 import { MonitorStrip } from "@/components/lessonWorkspace/MonitorStrip";
@@ -71,7 +71,8 @@ async function myLessons(userId: string, isAdmin: boolean): Promise<Row[]> {
 // The same words as before; the tone is the system's, and the word is always beside it.
 const LABEL: Record<Row["state"], { text: string; tone: Tone }> = {
   approved: { text: "Approved - families can see it", tone: "success" },
-  ready: { text: "Draft ready to review", tone: "warn" },
+  // Something for the teacher to do, not something wrong: brass, not a warning triangle.
+  ready: { text: "Draft ready to review", tone: "brass" },
   building: { text: "Draft being written", tone: "neutral" },
   failed: { text: "Draft failed - rebuild", tone: "danger" },
   none: { text: "No report yet", tone: "neutral" },
@@ -90,12 +91,45 @@ export default function TeacherClassReports() {
   const isTeacher = role === "teacher";
   const recording = useRecordingRows(user?.id, rows.map((r) => r.id), isTeacher && lessons.isSuccess);
   const recBy = recording.data?.bySession ?? {};
+  // A teacher's question here is "which report needs me": drafts ready to review, and drafts that failed.
+  const needsMe = rows.filter((r) => r.state === "ready" || r.state === "failed");
+  const rest = rows.filter((r) => r.state !== "ready" && r.state !== "failed");
+
+  const renderRow = (r: Row) => {
+    const rec = recBy[r.id];
+    return (
+      <li key={r.id} className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+        <SurfaceLink to={`/teacher/lesson-report/${r.id}`} padding="sm" className="flex flex-1 min-w-0 items-center gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="font-medium text-hec-ink break-words">{r.className || "Lesson"}</div>
+            <div className="text-hec-small text-hec-ink-soft tabular-nums">{r.date} · {r.start}-{r.end}</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge tone={LABEL[r.state].tone}>{LABEL[r.state].text}</StatusBadge>
+              {rec ? (
+                <StatusBadge tone={rec.tone} icon={Mic}>
+                  <span className="sr-only">Recording: </span>{rec.title}: {rec.stateWord.toLowerCase()}
+                </StatusBadge>
+              ) : null}
+            </div>
+            {/* The sentence only when it adds to the badge: "Transcribed: done" needs no "The transcript was saved." */}
+            {rec && rec.tone !== "success" ? <p className="text-hec-caption text-hec-ink-soft">{rec.detail}</p> : null}
+          </div>
+          <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-hec-ink-soft" />
+        </SurfaceLink>
+        {r.state === "approved" && (
+          <div className="flex items-center sm:shrink-0">
+            <ClassReportDownloadButton sessionId={r.id} label="Download reports" />
+          </div>
+        )}
+      </li>
+    );
+  };
 
   return (
-    <Layout title="Class reports">
+    <Layout title="Lesson reports">
       <Page variant="reading">
         <PageHeader
-          title="Class reports"
+          title="Lesson reports"
           description={`Your lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.`}
         />
 
@@ -109,36 +143,23 @@ export default function TeacherClassReports() {
           <EmptyState kind="none" title={`No lessons of yours in the last ${DAYS} days`}
             body="A lesson you teach or assist appears here on its day, with its report's state." />
         ) : (
-          <ul className="space-y-2" aria-label="Your lessons">
-            {rows.map((r) => {
-              const rec = recBy[r.id];
-              return (
-                <li key={r.id} className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-                  <SurfaceLink to={`/teacher/lesson-report/${r.id}`} padding="sm" className="flex flex-1 min-w-0 items-center gap-3">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="font-medium text-hec-ink break-words">{r.className || "Lesson"}</div>
-                      <div className="text-hec-small text-hec-ink-soft tabular-nums">{r.date} · {r.start}-{r.end}</div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusBadge tone={LABEL[r.state].tone}>{LABEL[r.state].text}</StatusBadge>
-                        {rec ? (
-                          <StatusBadge tone={rec.tone} icon={Mic}>
-                            <span className="sr-only">Recording: </span>{rec.title}: {rec.stateWord.toLowerCase()}
-                          </StatusBadge>
-                        ) : null}
-                      </div>
-                      {rec ? <p className="text-hec-caption text-hec-ink-soft">{rec.detail}</p> : null}
-                    </div>
-                    <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-hec-ink-soft" />
-                  </SurfaceLink>
-                  {r.state === "approved" && (
-                    <div className="flex items-center sm:shrink-0">
-                      <ClassReportDownloadButton sessionId={r.id} label="Download reports" />
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            {needsMe.length ? (
+              <Section title={`Ready for you to review (${needsMe.length})`} as="h2" divided={false}
+                description="Drafts written and waiting for you, and drafts that failed and need building again.">
+                <ul className="space-y-2" aria-label="Lesson reports ready for you to review">
+                  {needsMe.map(renderRow)}
+                </ul>
+              </Section>
+            ) : null}
+            {rest.length ? (
+              <Section title={needsMe.length ? "Your other lessons" : "Your lessons"} as="h2" divided={needsMe.length > 0}>
+                <ul className="space-y-2" aria-label={needsMe.length ? "Your other lessons" : "Your lessons"}>
+                  {rest.map(renderRow)}
+                </ul>
+              </Section>
+            ) : null}
+          </>
         )}
       </Page>
     </Layout>
