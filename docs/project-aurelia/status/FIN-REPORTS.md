@@ -79,3 +79,23 @@ For every file I edited I ran `git diff b881ee85 -- <file>` and read it, and als
 | CheckBadge.tsx | class names only; `total` and `lines` are the caller's |
 
 `git diff b881ee85 -- <file>` shows no change inside any of these ranges beyond the exceptions listed above.
+
+## Round 2 (branch `aurelia/fin-payroll-reports-r2`, base `59204c4f`; written, not run)
+
+Answers R1-FINANCE-PAYROLL-REPORTS (Majors 1, 2, 6; Minors 3, 4, 5, 6).
+
+- Major 1, the lead's named additive edit to `src/hooks/useFinanceSummary.ts` (the whole diff):
+  ```
+  +  /** calculate-payroll could not be read. ... a caller that shows payroll or a net must read this first. */
+  +  payrollUnavailable?: boolean;          (interface FinanceSummaryData, after billsFailed)
+  +        payrollUnavailable: payrollFailed,   (returned object, after billsFailed)
+  ```
+  No existing field, query, fallback or arithmetic changed; `payrollFailed` already existed (`!!payrollError`). ExecutiveReport: with `payrollUnavailable` the Payroll stat reads "Unavailable" ("Payroll could not be read. This is not zero."), with `billsFailed` Tuition charged does the same; in either case Net profit reads "Unavailable" with "Net profit and margin need <payroll / the month's bills>, which could not be read. Retry when it loads." and a Retry (refetch); no margin, no Loss word, no comparison. A comparison is also withheld when LAST month's payroll or bills failed. The caption sentence "If payroll could not be read, it shows 0 ₫ here" is gone. `margin` is still computed exactly as before; it is only not rendered.
+- Major 2, ProblemsList: "Nothing needs you" + green tick only when `checks.total === 0` and `checks.notes` is empty ("Every check ran."). With notes and no problems: heading "No problems found so far", a neutral Notice "One check / Some checks could not run, so this is not a full answer:" listing the notes. With notes and problems: heading "N problems found so far" and the same Notice at the top of the list. Counts come only from `checks.total`; the list is `checks.problems` as before; notes are never counted.
+- Major 6, AttendanceEvidenceCheck: the range switch is no longer the Section's `action`; it is the first line of the body ("Range: the last 60 days" + outline button, full width on a phone). Grep: no `break-all` in any owned file; no other Checks Section passes `action`.
+- Minor 3: break-even cell uses `describeGap` ("(2 clear)", "(3 students short)", "(exactly at break-even)").
+- Minor 4: `CheckBadge` in ReportsTab gets `ml-1.5`.
+- Minor 5: TuitionBillCheck prints `MMMM YYYY` (`monthLabel`) in every sentence, caption, skeleton label and dialog title; `month` stays the key in calls and queries. AttendanceEvidenceCheck: months in toasts, bill notes, "Refresh bills for <Month>" and the months list in words; lesson dates as "D MMM YYYY". ClosedMonthChanges: "Paid" -> "Recorded" (table and phone), month as "MMMM YYYY".
+- Minor 6: StudentAuditPanel `MonthCard` computes `countsDisagree` with MonthRow's exact expression and shows the session count in warn tone with the words "differs from the bill".
+- Craft: 44 px and full-width-on-phone for the dry-run and apply buttons in the attendance and bill checks.
+- `git diff 59204c4f -- <file>` read for ExecutiveReport, ProblemsList, AttendanceEvidenceCheck, TuitionBillCheck, ClosedMonthChanges, OperationalReports, StudentAuditPanel, ReportsTab, useFinanceSummary: no call, argument, dry-run flag, order of dry run and apply, sum, rounding or CSV changed.
