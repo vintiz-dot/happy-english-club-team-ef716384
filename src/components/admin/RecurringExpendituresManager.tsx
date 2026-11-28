@@ -37,6 +37,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { dayjs } from "@/lib/date";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { formatVND } from "@/lib/money";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { ErrorState, SkeletonRows } from "@/components/aurelia";
 
 interface RecurringExpenditure {
   id: string;
@@ -92,7 +94,17 @@ export function RecurringExpendituresManager({ selectedMonth }: RecurringExpendi
     allocation_staff: "",
   });
 
-  const { data: templates = [], isLoading, isSuccess: templatesLoaded } = useQuery<RecurringExpenditure[]>({
+  // The template whose delete is waiting for the admin's answer in the confirm dialog.
+  const [pendingDelete, setPendingDelete] = useState<RecurringExpenditure | null>(null);
+
+  const {
+    data: templates = [],
+    isLoading,
+    isSuccess: templatesLoaded,
+    isError: templatesFailed,
+    refetch: refetchTemplates,
+    isFetching: templatesFetching,
+  } = useQuery<RecurringExpenditure[]>({
     queryKey: ["recurring-expenditures"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -610,7 +622,10 @@ export function RecurringExpendituresManager({ selectedMonth }: RecurringExpendi
       </CardHeader>
 
       <CardContent className="space-y-4 pt-5">
-        {/* "Apply for this month" CTA */}
+        {/* "Apply for this month" CTA. Shown only once both reads answered:
+            before that (or after a failed read) "All applied" would be a claim
+            nobody checked. */}
+        {templatesLoaded && appliedLoaded && (
         <div
           className={`rounded-hec-md border ${
             dueThisMonth.length > 0 ? "border-hec-warn/30 bg-hec-warn-tint" : "border-hec-leaf/30 bg-hec-leaf-tint"
@@ -646,22 +661,31 @@ export function RecurringExpendituresManager({ selectedMonth }: RecurringExpendi
               className="min-h-hec-target gap-2 shrink-0"
             >
               {applyMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <>
+                  <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+                  Applying...
+                </>
               ) : (
                 <>
-                  <Repeat className="h-4 w-4" />
-                  Apply All
+                  <Repeat className="h-4 w-4" aria-hidden="true" />
+                  {`Apply all ${dueThisMonth.length} to ${dayjs(monthStartIso).format("MMMM YYYY")}`}
                 </>
               )}
             </Button>
           )}
         </div>
+        )}
 
         {/* Template list */}
         {isLoading ? (
-          <div className="py-8 text-center text-hec-ink-soft">
-            <Loader2 className="h-5 w-5 animate-spin mx-auto" />
-          </div>
+          <SkeletonRows rows={3} avatar label="Loading the recurring templates" />
+        ) : templatesFailed ? (
+          <ErrorState
+            title="The recurring templates could not be loaded"
+            body="Nothing was changed. The list is not empty; it did not arrive."
+            onRetry={() => { void refetchTemplates(); }}
+            retrying={templatesFetching}
+          />
         ) : templates.length === 0 ? (
           <div className="text-center py-10 text-hec-ink-soft">
             <Repeat className="h-10 w-10 mx-auto mb-2 opacity-30" />
@@ -706,19 +730,17 @@ export function RecurringExpendituresManager({ selectedMonth }: RecurringExpendi
                     </p>
                   </div>
                   <div className="shrink-0 flex gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => openEdit(t)} className="min-h-hec-target min-w-hec-target" aria-label={`Edit ${t.category}`}>
-                      <Edit className="h-4 w-4" />
+                    <Button size="icon" variant="ghost" onClick={() => openEdit(t)} className="min-h-hec-target min-w-hec-target" aria-label={`Edit ${t.category} template, ${formatVND(t.amount)} a month`}>
+                      <Edit className="h-4 w-4" aria-hidden="true" />
                     </Button>
                     <Button
                       size="icon"
                       variant="ghost"
-                      onClick={() => {
-                        if (confirm(`Delete "${t.category}" template?`)) deleteMutation.mutate(t.id);
-                      }}
+                      onClick={() => setPendingDelete(t)}
                       className="min-h-hec-target min-w-hec-target text-hec-danger"
-                      aria-label={`Delete ${t.category}`}
+                      aria-label={`Delete ${t.category} template, ${formatVND(t.amount)} a month`}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
@@ -747,6 +769,39 @@ export function RecurringExpendituresManager({ selectedMonth }: RecurringExpendi
           <div className="mt-5">{FormBody}</div>
         </SheetContent>
       </Sheet>
+
+      <ConfirmDestructiveDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => { if (!open) setPendingDelete(null); }}
+        title={
+          pendingDelete
+            ? `Delete the ${pendingDelete.category} template of ${formatVND(pendingDelete.amount)} a month?`
+            : "Delete this template?"
+        }
+        description={
+          pendingDelete ? (
+            <span className="block space-y-2">
+              <span className="block">
+                Day {pendingDelete.day_of_month}
+                {pendingDelete.memo ? ` · ${pendingDelete.memo}` : ""}. This cannot be undone.
+              </span>
+              <span className="block rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-ink">
+                <span className="block font-medium text-hec-danger">What will change</span>
+                <span className="block">No month will offer or book this cost again.</span>
+                <span className="mt-1 block">
+                  If costs were already booked from it, the database refuses the delete and nothing changes: switch it off, or give it an end month, instead.
+                </span>
+              </span>
+            </span>
+          ) : (
+            "This cannot be undone."
+          )
+        }
+        keepLabel="Keep the template"
+        actionLabel="Delete the template"
+        busyLabel="Deleting..."
+        onConfirm={() => (pendingDelete ? deleteMutation.mutateAsync(pendingDelete.id) : undefined)}
+      />
     </Card>
   );
 }
