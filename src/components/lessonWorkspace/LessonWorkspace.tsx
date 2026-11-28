@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { Ban, CircleHelp, CircleX, EyeOff, Hourglass } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   EmptyState, ErrorState, FOCUS, Section, SkeletonCard, StatusBadge, TextLink, UnderlineTabs, UnderlineTabsContent,
@@ -13,8 +14,10 @@ import { useLessonAudio } from "@/hooks/useLessonAudio";
 import { useMyPilotClasses, useReport, useVoiceGroups, voiceGroupsReadFailed } from "@/hooks/useLessonMonitor";
 import { toReportView } from "@/lib/lessonMonitor";
 import { groupHints, hasVoices, lineVoices, type GroupRow } from "@/lib/lessonMonitorVoices";
-import { monitorView, recordingRowState, type GroupRowIn, type MonitorView } from "@/lib/lessonWorkspace";
-import { CompactPlayer, RecordingPanel } from "./RecordingPanel";
+import {
+  monitorView, processingAudio, recordingRowState, transcriptInHand, type GroupRowIn, type MonitorView,
+} from "@/lib/lessonWorkspace";
+import { CompactPlayer, Note, RecordingPanel } from "./RecordingPanel";
 import { TranscriptPlayer } from "./TranscriptPlayer";
 import { SpeakerStrip } from "./SpeakerStrip";
 import { ProcessingLifecycle } from "./ProcessingLifecycle";
@@ -118,8 +121,9 @@ function MonitorAbsent({ d, what, onRetry, retrying }: { d: LessonWorkspaceData;
     return <EmptyState compact kind="none" title="No recording for this lesson"
       body="Nothing was recorded in class for this lesson, so the lesson monitor has nothing to show. A pasted transcript can still feed the report." />;
   }
+  // What this login cannot see is a line, left-aligned with the region (R2 finding 8), not a centred block.
   if (seen === "hidden" || seen === "unknown") {
-    return <EmptyState compact kind="forbidden"
+    return <Note className="mb-0" icon={seen === "hidden" ? EyeOff : CircleHelp}
       title={seen === "hidden" ? "No recording is visible to this login" : "This page cannot tell whether this lesson was recorded"}
       body={recordStep?.detail} />;
   }
@@ -127,19 +131,23 @@ function MonitorAbsent({ d, what, onRetry, retrying }: { d: LessonWorkspaceData;
     return <ErrorState title="The recorder's rows for this lesson could not be read"
       body="Whether this lesson was recorded is not known. The lesson report itself is not affected." onRetry={onRetry} retrying={retrying} />;
   }
-  // A recording exists but has no transcript yet (or will not get one): its state, in the lifecycle's words.
+  // A recording exists but has no transcript yet (or will not get one, or this login cannot see which): its
+  // state in the lifecycle's own words, as a line.
   const row = d.recording ? recordingRowState(d.lifecycle) : null;
   if (row && row.tone !== "success") {
-    const waiting = row.state === "current" || row.state === "later";
+    const icon = row.state === "hidden" ? EyeOff
+      : row.state === "current" || row.state === "later" ? Hourglass
+        : row.state === "failed" ? CircleX : Ban;
+    // The lifecycle's step sentence already says who can open a report; the notice would repeat it.
+    const repeats = row.state === "hidden" && d.monitorAccess === "none_readable";
     return (
       <div className="space-y-3">
-        <EmptyState compact kind={waiting ? "processing" : "none"}
-          title={`${row.title}: ${row.stateWord.toLowerCase()}`} body={row.detail} />
-        <MonitorNotice access={d.monitorAccess} what={what} />
+        <Note className="mb-0" icon={icon} title={`${row.title}: ${row.stateWord.toLowerCase()}`} body={row.detail} />
+        {repeats ? null : <MonitorNotice access={d.monitorAccess} what={what} reportDays={d.reportDays} />}
       </div>
     );
   }
-  return <MonitorNotice access={d.monitorAccess} what={what} />;
+  return <MonitorNotice access={d.monitorAccess} what={what} reportDays={d.reportDays} />;
 }
 
 function RegionLoading() {
@@ -191,6 +199,9 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
     if (body && groupsQ.data) return monitorView({ body, groups: groupsQ.data as unknown as GroupRowIn[], nameOf });
     return d?.monitor ?? null;
   }, [body, groupsQ.data, nameOf, d?.monitor]);
+
+  // "The transcript remains" is said only with the transcript on this page (LI r3, ruling 1).
+  const inHand = d ? transcriptInHand(d.monitorAccess, view0) : false;
 
   const pilotView = useMemo(() => (body ? toReportView(body) : null), [body]);
   const voices = useMemo(() => (body ? lineVoices(body) : []), [body]);
@@ -277,14 +288,34 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
   const retrying = ws.isFetching;
   const readFailed = d?.monitorAccess === "read_failed";
 
+  // Five tabs do not fit 375 px. They stay ONE row under one underline (R2 finding 11: a wrapped second row
+  // read as a second menu): the row scrolls, the active tab is scrolled into view, and while tabs are cut off
+  // at the right edge it fades there, so the cut reads as "more this way".
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [tabsClipped, setTabsClipped] = useState(false);
+  useEffect(() => {
+    const list = tabsRef.current?.querySelector<HTMLElement>('[role="tablist"]');
+    if (!list) return;
+    const check = () => setTabsClipped(list.scrollLeft + list.clientWidth < list.scrollWidth - 2);
+    const active = list.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+    if (active) {
+      const l = list.getBoundingClientRect(), a = active.getBoundingClientRect();
+      if (a.left < l.left || a.right > l.right - 32) list.scrollLeft += a.left - l.left - 16;
+    }
+    check();
+    list.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    return () => { list.removeEventListener("scroll", check); window.removeEventListener("resize", check); };
+  }, [view]);
+
   return (
-    <UnderlineTabs label="Lesson report regions" value={view} onValueChange={changeView} items={items}
-      // Five tabs do not fit 375 px: they wrap onto a second line rather than hide the last one off-screen.
-      listClassName="flex-wrap gap-x-4 overflow-x-visible sm:gap-x-6">
+    <UnderlineTabs ref={tabsRef} label="Lesson report regions" value={view} onValueChange={changeView} items={items}
+      listClassName={cn("gap-x-4 sm:gap-x-6",
+        tabsClipped && "[-webkit-mask-image:linear-gradient(to_right,black_calc(100%_-_2.5rem),transparent)] [mask-image:linear-gradient(to_right,black_calc(100%_-_2.5rem),transparent)]")}>
       {/* The player stays mounted (it holds the <audio>); it shows above the regions that can seek. */}
       {visible ? (
         <div ref={playerRef} className={cn("mt-6", !showPlayer && "hidden")}>
-          <RecordingPanel audio={audio} title="Recording" headingAs="h2" divided={false} />
+          <RecordingPanel audio={audio} title="Recording" headingAs="h2" divided={false} transcriptInHand={inHand} />
         </div>
       ) : null}
       {showCompact ? <CompactPlayer audio={audio} /> : null}
@@ -381,7 +412,7 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
               ) : null}
               {/* Then the seconds, closed by default with their summary in the header. */}
               {readFailed ? null : (
-                <ChildSpeaking view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" divided={visible} collapsible={visible} />
+                <ChildSpeaking view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" divided={visible} collapsible={visible} reportDays={d.reportDays} />
               )}
             </div>
           ) : null)}
@@ -394,12 +425,14 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
           {gate() ?? (d ? (
             <div className="space-y-8">
               {readFailed ? <MonitorReadFailed onRetry={retry} retrying={retrying} /> : null}
-              {/* The audio line only where the page knows the recording's state: never "no recording" to a login
-                  that cannot see one. The chip is the page header's (one, not two). */}
+              {/* The audio line only where the page knows it (processingAudio): never "no recording" to a login
+                  that cannot see one, never "the transcript remains" without the transcript on this page. The chip
+                  is the page header's (one, not two). */}
               <ProcessingLifecycle lifecycle={d.lifecycle}
-                audio={d.lifecycle.recordingSeen === "ok" || d.lifecycle.recordingSeen === "none" ? d.audio : undefined}
-                onPaste={() => navigate(paste)} headingAs="h2" divided={false} showChip={false} />
-              <MicHealth view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" />
+                audio={processingAudio(d.audio, d.lifecycle.recordingSeen, inHand)}
+                onPaste={() => navigate(paste)} onRetry={retry} retrying={retrying}
+                headingAs="h2" divided={false} showChip={false} />
+              <MicHealth view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" reportDays={d.reportDays} />
             </div>
           ) : null)}
           {pilotLink}
