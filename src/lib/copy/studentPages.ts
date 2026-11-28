@@ -41,7 +41,8 @@ export const studentPagesCopy = {
   // Class reports on the CHILD's own page (LessonReports audience "child"); the family's page keeps its wording.
   "rep.child.today": { en: "You today", vi: "Con hôm nay", draft: true },
   "rep.child.tryAtHome": { en: "Try at home", vi: "Con thử ở nhà nhé", draft: true },
-  "rep.child.tellFamily": { en: "Tell your family about...", vi: "Kể cho gia đình nghe về...", draft: true },
+  // STU-PAGES-R3 (m14): the askYourChild items are questions a parent asks; on the child's page they sit under this.
+  "rep.child.familyAsks": { en: "Questions your family might ask you", vi: "Câu hỏi gia đình có thể hỏi con", draft: true },
   "rep.child.work": { en: "Your work", vi: "Bài làm của con", draft: true },
   "rep.due": { en: "due {date}", vi: "hạn {date}", draft: true },
 
