@@ -39,7 +39,6 @@ import {
   Money,
   Page,
   PageHeader,
-  Section,
   SkeletonRows,
   SkeletonText,
   Split,
@@ -55,6 +54,7 @@ import { useTeacherClasses } from "@/hooks/useTeacherClasses";
 import { DAY_LESSONS_KEY, useTodayLessons } from "@/hooks/useTodayLessons";
 import { NowNext } from "@/components/teacher/day/NowNext";
 import { DayTimeline } from "@/components/teacher/day/DayTimeline";
+import { DaySection } from "@/components/teacher/day/DaySection";
 import { lessonState, pickFocus, registerWaiting } from "@/components/teacher/day/lessonState";
 import { registerHref } from "@/components/teacher/day/LessonActions";
 
@@ -344,19 +344,19 @@ function TeacherDashboardInner() {
       {/* The whole day. Left out when its only lesson is the one in the card above (it would be the same lesson twice).
           No date line: the page's eyebrow already says the date. */}
       {lessons.length > 0 && !(lessons.length === 1 && focus) && (
-        <Section
+        <DaySection
           title="Today"
-          size="md"
+          divided={false}
           action={<TextLink to="/teacher/attendance" arrow>Open attendance</TextLink>}
         >
           <DayTimeline lessons={lessons} now={now} focusId={focus?.lesson.id ?? null} />
-        </Section>
+        </DaySection>
       )}
     </div>
   );
 
   const needsYou = (
-    <Section title="Needs you" size="md" divided={false}>
+    <DaySection title="Needs you" divided={false}>
       <ul className="divide-y divide-hec-line border-y border-hec-line">
         {/* Registers not marked today */}
         <li className="py-3">
@@ -466,7 +466,7 @@ function TeacherDashboardInner() {
       <div className="pt-4">
         <VideoReviewQueue />
       </div>
-    </Section>
+    </DaySection>
   );
 
   return (
@@ -487,7 +487,8 @@ function TeacherDashboardInner() {
           actions={
             teacherProfile ? (
               // Quiet: the page's one filled button is the lesson's, and this is not a task of the day.
-              <Button variant="ghost" onClick={() => setShowEditProfile(true)}>
+              // From sm only: on a phone it would take a full-width row above the lesson (it is at the page's foot there).
+              <Button variant="ghost" className="hidden sm:inline-flex" onClick={() => setShowEditProfile(true)}>
                 <Edit aria-hidden="true" />
                 Edit profile
               </Button>
@@ -498,7 +499,7 @@ function TeacherDashboardInner() {
         <Split phoneOrder="main-first" asideLabel="Needs you" main={dayRegion} aside={<div id="needs-you" tabIndex={-1} className="scroll-mt-4 outline-none">{needsYou}</div>} />
 
         {/* My classes: compact rows, the class name never cut. */}
-        <Section title="My classes" size="md">
+        <DaySection title="My classes">
           {classesQuery.isPending ? (
             <SkeletonRows rows={3} figure={false} label="Loading your classes" />
           ) : classesQuery.isError ? (
@@ -550,12 +551,11 @@ function TeacherDashboardInner() {
             </ul>
             </div>
           )}
-        </Section>
+        </DaySection>
 
         {/* Earnings: the same figures and the same privacy switch, quietly, lower down. Never animated. */}
-        <Section
+        <DaySection
           title="Earnings"
-          size="md"
           description="This month, from payroll."
           action={<FinancialPrivacyToggle />}
         >
@@ -624,10 +624,10 @@ function TeacherDashboardInner() {
               <TextLink to="/teacher/payroll" arrow>Open payroll</TextLink>
             </div>
           )}
-        </Section>
+        </DaySection>
 
         {/* The week and the class boards, last. A board mounts only when its tab is open. */}
-        <Section title="This week and the class boards" size="md">
+        <DaySection title="This week and the class boards">
           <UnderlineTabs
             label="Schedule or class boards"
             value={tab}
@@ -655,7 +655,7 @@ function TeacherDashboardInner() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <h3
                         id={`board-${classData.id}`}
-                        className="min-w-0 whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink [hyphens:none]"
+                        className="min-w-0 whitespace-normal break-words text-hec-h3 font-semibold text-hec-ink [hyphens:none]"
                       >
                         {classData.name}
                       </h3>
@@ -673,7 +673,14 @@ function TeacherDashboardInner() {
               )}
             </UnderlineTabsContent>
           </UnderlineTabs>
-        </Section>
+        </DaySection>
+
+        {/* Phones: the profile is not a task of the day, so it is not at the top pushing the lesson down. */}
+        {teacherProfile && (
+          <p className="sm:hidden">
+            <TextLink onClick={() => setShowEditProfile(true)}>Edit your profile</TextLink>
+          </p>
+        )}
       </Page>
 
       {/* Edit Profile Dialog */}
