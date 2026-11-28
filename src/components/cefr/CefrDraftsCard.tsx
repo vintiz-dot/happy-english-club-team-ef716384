@@ -17,7 +17,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { StatusBadge } from "@/components/aurelia";
+import { givenName } from "@/lib/givenName";
 import { AssistantBadge, dayLabel } from "@/components/cefr/levelDefenseLabels";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
@@ -55,6 +65,8 @@ const rpcError = (error: any) => new Error(error?.message || "request failed");
 export function CefrDraftsCard({ studentId, classId }: Props) {
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<Record<string, string>>({});
+  /** The draft whose approval is waiting for the teacher's confirmation. */
+  const [confirm, setConfirm] = useState<DraftRow | null>(null);
   const key = ["cefr-drafts", studentId ?? null, classId ?? null];
 
   const { data: drafts = [], isLoading, error } = useQuery<DraftRow[]>({
@@ -142,17 +154,17 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
               {d.evidence && <p className="text-hec-small text-hec-ink-soft whitespace-pre-wrap break-words">{d.evidence}</p>}
               <div className="flex flex-wrap items-center gap-2">
                 <Select value={level} onValueChange={(v) => setChosen((c) => ({ ...c, [d.id]: v }))}>
-                  <SelectTrigger className="h-8 w-28" aria-label="Level to approve"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="min-h-hec-target w-48" aria-label="Level to approve"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {LEVELS.map((l) => (
                       <SelectItem key={l} value={l}>{l}{l === d.level ? " (assistant's draft)" : ""}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Button size="sm" disabled={busy} onClick={() => approve.mutate(d)}>
-                  <CheckCircle2 className="h-4 w-4 mr-1" aria-hidden />Approve {level}
+                <Button size="sm" className="min-h-hec-target" disabled={busy} onClick={() => { approve.reset(); setConfirm(d); }}>
+                  <CheckCircle2 className="h-4 w-4 mr-1" aria-hidden />Approve {level}…
                 </Button>
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => discard.mutate(d)}>
+                <Button size="sm" variant="outline" className="min-h-hec-target" disabled={busy} onClick={() => discard.mutate(d)}>
                   <XCircle className="h-4 w-4 mr-1" aria-hidden />Discard
                 </Button>
               </div>
@@ -160,6 +172,53 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
           );
         })}
       </CardContent>
+
+      {/* Approving publishes: the level goes on the growth chart, and the child and the family can see it
+          (approve_cefr_draft inserts it into cefr_assessments, dated as the draft). So it is asked first. */}
+      <AlertDialog
+        open={!!confirm}
+        onOpenChange={(o) => { if (!o && !approve.isPending) setConfirm(null); }}
+      >
+        <AlertDialogContent>
+          {confirm ? (() => {
+            const fullName = confirm.students?.full_name?.trim() || "this child";
+            const given = givenName(confirm.students?.full_name) || "this child";
+            const lvl = chosen[confirm.id] ?? confirm.level;
+            const failed = approve.isError && approve.variables?.id === confirm.id;
+            return (
+              <>
+                <AlertDialogHeader>
+                  <AlertDialogTitle className="break-words">{`Approve Level ${lvl} for ${fullName}?`}</AlertDialogTitle>
+                  <AlertDialogDescription asChild>
+                    <div className="space-y-2 break-words text-hec-small text-hec-ink-soft">
+                      <p>{`${fullName} and their family will see Level ${lvl} on their pages. The growth chart will show it, dated ${dayLabel(confirm.assessed_at)}.`}</p>
+                      {lvl !== confirm.level ? (
+                        <p>{`The assistant drafted ${confirm.level}; ${lvl} is recorded as your choice.`}</p>
+                      ) : null}
+                      <p>The draft leaves this list. If the point is deleted from the growth chart later, the draft comes back here.</p>
+                    </div>
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                {failed ? (
+                  <p role="alert" className="break-words rounded-hec-sm border border-hec-danger/30 bg-hec-danger-tint px-3 py-2 text-hec-small text-hec-danger">
+                    {`It was not approved: ${(approve.error as Error)?.message || "the request failed"}. Nothing was shared.`}
+                  </p>
+                ) : null}
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={approve.isPending}>Not yet</AlertDialogCancel>
+                  <Button
+                    className="w-full sm:w-auto"
+                    disabled={approve.isPending}
+                    onClick={() => approve.mutate(confirm, { onSuccess: () => setConfirm(null) })}
+                  >
+                    {approve.isPending ? "Approving…" : `Approve ${lvl} for ${given}`}
+                  </Button>
+                </AlertDialogFooter>
+              </>
+            );
+          })() : null}
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
