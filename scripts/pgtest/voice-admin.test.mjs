@@ -112,6 +112,81 @@ const base = () => ({
   eq("percent with no denominator is nothing, not 0", [M.pct(0, 0), M.pct(1, 3), M.showPct(null)], [null, 33.3, "–"]);
 }
 
+// ---------------------------------------------------------------- Aurelia VOICE readers (29 Nov 2026): honest rates only
+{
+  eq("gatedRate: no sample is none, not 0 %", M.gatedRate(0, 0), { kind: "none" });
+  eq("gatedRate: under 30 is a shortfall with its count", M.gatedRate(5, 29), { kind: "too-few", num: 5, n: 29, need: 30 });
+  eq("gatedRate: at 30 a rate with its sample", M.gatedRate(3, 30), { kind: "rate", pct: 10, num: 3, n: 30 });
+}
+{
+  const o = base();
+  eq("reliability: no snapshot is not reported", M.reliabilityView(o).state, "not-reported");
+  o.snapshot = { published_at: "2026-11-28T01:00:00Z", stats: {} };
+  eq("reliability: a snapshot without health is not reported", M.reliabilityView(o).state, "not-reported");
+  const T = (s, n, r, w) => ({ seconds: s, named_s: n, right_s: r, wrong_s: w, precision: n ? r / n : null, coverage: s ? n / s : null, wrong_share: s ? w / s : null });
+  o.snapshot.stats.health = { engine: "lark/1", last_run: null, lessons: [], precision: { basis: "all", model: "ecapa", chosen: { ...T(1000, 600, 600, 0), threshold: 0.7 }, buckets: {}, best: "ecapa", min_precision: 0.98 } };
+  const few = M.reliabilityView(o);
+  eq("reliability: scored on all answers (fewer than 30 blind groups) shows no rate", [few.state, few.wrongPct, few.coveragePct], ["too-few-blind", null, null]);
+  o.snapshot.stats.health.precision = { basis: "blind", model: "ecapa", chosen: null, buckets: {}, best: null, min_precision: 0.98 };
+  eq("reliability: blind but no threshold reaches the bar", M.reliabilityView(o).state, "no-threshold");
+  o.snapshot.stats.health.precision = { basis: "blind", model: "ecapa", chosen: { ...T(1000, 600, 590, 10), threshold: 0.7 },
+    buckets: { "<1.2 s": T(100, 0, 0, 0), "3-8 s": T(500, 400, 396, 4) }, best: "ecapa", min_precision: 0.98 };
+  const r = M.reliabilityView(o);
+  eq("reliability: 10 wrong of 600 named seconds is 1.7 %, meets the 2 % bar, 60 % covered", [r.state, r.wrongPct, r.coveragePct, r.threshold, r.seconds], ["meets", 1.7, 60, 0.7, 1000]);
+  eq("reliability: a bucket that named nothing has no wrong share, not 0", r.buckets.map((b) => [b.label, b.wrongPct, b.coveragePct]), [["<1.2 s", null, 0], ["3-8 s", 1, 80]]);
+  o.snapshot.stats.health.precision.chosen = { ...T(1000, 600, 580, 20), threshold: 0.7 };
+  eq("reliability: 20 of 600 (3.3 %) does not meet the bar", [M.reliabilityView(o).state, M.reliabilityView(o).wrongPct], ["does-not-meet", 3.3]);
+}
+{
+  const o = base();
+  o.groups = { total: 50, answered: 40, child: 30, several: 5, teacher: 3, unknown: 2, suggested: 35, suggested_answered_child: 20, suggested_right: 18, learned: 25, waiting_to_learn: 15 };
+  o.by_week = [{ week: "2026-11-23", groups: 50, answered: 40 }];
+  const v = M.verificationView(o);
+  eq("verification: waiting and without a suggestion are counted", [v.waiting, v.withSuggestion, v.withoutSuggestion], [10, 35, 15]);
+  eq("verification: 20 answered shown guesses are too few for a rate", v.shownAgreement, { kind: "too-few", num: 18, n: 20, need: 30 });
+  eq("verification: weeks pass through", v.weeks, [{ week: "2026-11-23", groups: 50, answered: 40 }]);
+}
+{
+  const o = base();
+  eq("enrolment: without a snapshot enrolled and waiting are unknown, not 0", [M.enrolmentView(o).enrolled, M.enrolmentView(o).waiting, M.enrolmentView(o).reported], [null, null, false]);
+  o.snapshot = { published_at: "2026-11-26T01:00:00Z", stats: { enrolment: [{ student_id: A, seconds: 75, samples: 4 }, { student_id: B, seconds: 12, samples: 1 }], settings: { enrol_min_s: 20 } } };
+  const e = M.enrolmentView(o);
+  eq("enrolment: 2 consented, 1 enrolled, 1 waiting, 1 withdrawn", [e.consented, e.enrolled, e.waiting, e.withdrawn], [2, 1, 1, 1]);
+  eq("the table lists children by name, not by seconds", M.childTableRows(o).map((r) => r.name), ["Bee", "Gone", "Max"]);
+  const rows = M.childTableRows(o);
+  eq("filter by state", M.filterChildRows(rows, "", "learning").map((r) => r.name), ["Max"]);
+  eq("filter by name ignores case", M.filterChildRows(rows, "BE", "all").map((r) => r.name), ["Bee"]);
+  const vn = [{ id: "x", name: "Đặng Thảo", state: "compared", seconds: 30, samples: 2, fraction: 0.5, recordedAt: "" }];
+  eq("filter by name ignores Vietnamese marks", M.filterChildRows(vn, "dang thao", "all").length, 1);
+}
+{
+  const o = base();
+  eq("models: no snapshot, no rows, no sweep, no shown-vs-blind", [M.modelComparison(o).length, M.sweepChart(o).models.length, M.shownVsBlindView(o)], [0, 0, null]);
+  o.snapshot = { published_at: "2026-11-26T01:00:00Z", stats: { settings: { shown_model: "ecapa" }, accuracy: {
+    ecapa: { ...acc(200, 150, 6, 0.66, [{ threshold: 0.6, named: 170, wrong: 14 }, { threshold: 0.7, named: 120, wrong: 4 }, { threshold: 0.8, named: 3, wrong: 0 }]),
+      shown_vs_blind: { shown: { n: 160, agreed: 140, agreed_pct: 87.5 }, blind: { n: 12, agreed: 9, agreed_pct: 75 } } },
+    campp: acc(20, 15, 0, 0.6, [{ threshold: 0.6, named: 15, wrong: 0 }]),
+    eres: acc(40, 0, 0, 0.6, []),
+  } } };
+  const m = Object.fromEntries(M.modelComparison(o).map((r) => [r.model, r]));
+  eq("models: 6 wrong of 156 named is 3.8 % wrong among named, 78 % covered", [m.ecapa.wrongAmongNamed.pct, m.ecapa.wrongAmongNamed.n, m.ecapa.coverage.pct], [3.8, 156, 78]);
+  eq("models: 20 answers give no rate at all", [m.campp.wrongAmongNamed.kind, m.campp.coverage.kind], ["too-few", "too-few"]);
+  eq("models: a model that names nothing has no wrong share", [m.eres.wrongAmongNamed.kind, m.eres.coverage.pct], ["none", 0]);
+  const s = M.sweepChart(o);
+  eq("sweep: only models with 30+ answers and a sweep are drawn", s.models, ["ecapa"]);
+  eq("sweep: wrong among named per threshold, nothing where fewer than 5 are named", s.points.map((p) => [p.threshold, p.ecapa]), [[0.6, 8.2], [0.7, 3.3], [0.8, null]]);
+  const sb = M.shownVsBlindView(o);
+  eq("shown vs blind: 160 shown is a rate, 12 blind is a shortfall", [sb.model, sb.shown.kind, sb.shown.pct, sb.blind.kind, sb.blind.n], ["ecapa", "rate", 87.5, "too-few", 12]);
+}
+{
+  const o = base();
+  eq("health summary: none without a health part", M.healthSummary(o), null);
+  o.snapshot = { published_at: "2026-11-28T01:00:00Z", stats: { health: { engine: "lark/1", last_run: "2026-11-28T09:00:00Z", lessons: [
+    { date: "2026-11-28", at: "2026-11-28T09:00:00Z", tracks: ["mic1", "mic2"], residual_ms: { mic1: 1.4, mic2: 15.2 }, rejected: { mic3: "claps_off_the_line" }, processing_s: 1500 },
+    { date: "2026-11-27", at: "2026-11-27T09:00:00Z", tracks: ["mic1"], residual_ms: { mic1: 2 }, rejected: {}, processing_s: 600 }] } } };
+  eq("health summary: lessons, mics checked, rejected, over 12 ms, minutes", M.healthSummary(o), { engine: "lark/1", lastRun: "2026-11-28T09:00:00Z", lessons: 2, micChecks: 4, rejected: 1, overLimit: 1, minutes: 35 });
+}
+
 // ---------------------------------------------------------------- the migration
 const db = new PGlite();
 const q = async (s, p) => (await db.query(s, p)).rows;
