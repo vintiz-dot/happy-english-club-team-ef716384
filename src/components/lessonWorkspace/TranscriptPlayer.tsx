@@ -36,6 +36,9 @@ export interface TranscriptPlayerProps {
 
 type Item = { kind: "line"; line: WorkspaceLine } | { kind: "band"; band: WorkspaceBand };
 
+/** Not WORDING.readOnly ("...you can delete it"): this page cannot delete a report; the lesson monitor can. */
+const READ_ONLY_HERE = "This is the computer's draft; it cannot be edited here.";
+
 const Row = memo(function Row({
   line, active, canSeek, onSeek, register,
 }: { line: WorkspaceLine; active: boolean; canSeek: boolean; onSeek: (t: number) => void; register: (i: number, el: HTMLLIElement | null) => void }) {
@@ -182,7 +185,7 @@ export function TranscriptPlayer({
       size="md"
       divided={divided}
       className={className}
-      description={`${view.lines.length} line${view.lines.length === 1 ? "" : "s"}${view.durationS ? `, ${duration(view.durationS)}` : ""}. ${WORDING.readOnly}`}
+      description={`${view.lines.length} line${view.lines.length === 1 ? "" : "s"}${view.durationS ? `, ${duration(view.durationS)}` : ""}. ${READ_ONLY_HERE}`}
     >
       {view.status === "unknown_shape" ? (
         <p className="mb-3 rounded-hec-md border border-hec-warn/40 bg-hec-warn-tint p-3 text-hec-small text-hec-warn">
