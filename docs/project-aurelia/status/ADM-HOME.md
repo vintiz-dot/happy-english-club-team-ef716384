@@ -1,4 +1,4 @@
-Where I am / next step: round 3 (craft, branch `aurelia/adm-home-r3` from `24c2b5ba`) written and committed, see "Round 3" at the end; waiting for the lead's type-check, render at 375 / 768 / 1024 / 1280 / 1440 (light and dark) and eye check. Written, not run.
+Where I am / next step: round 4 (corrective, branch `aurelia/adm-home-r4` from `77102643`) written and committed, see "Round 4" at the end; waiting for the lead's type-check, render at 375 / 1024 / 1280 (light and dark) and eye check. Written, not run.
 
 # ADM-HOME status (package P2 - Home, "The Executive Pulse")
 
@@ -178,3 +178,39 @@ The overdue rows still read EVERY past invoice (`invoices` where `month < curren
 ### Files deleted
 
 None. New: `src/components/admin/home/HomeDisclosure.tsx`, `PointsSection.tsx`, `WhenNear.tsx`.
+
+## Round 4 (corrective, after R3-ADMIN-HOME, home 81 / navigation 83)
+
+Branch `aurelia/adm-home-r4`, base `77102643`. Nothing type-checked, built, tested or rendered on this machine. Written, not run. No query, filter, write or money arithmetic changed; the one link change is the one named (item 2).
+
+| # | Item | What I did | Result |
+|---|---|---|---|
+| 1 | Regression: Today did not roll over at Hanoi midnight | New `home/useHanoiDay.ts`: `useHanoiDayKey()` / `useHanoiPartOfDay()` read the Hanoi clock once a minute and when the tab becomes visible, but set state ONLY when the string differs (React bails out on an equal string), so a reader re-renders at Hanoi midnight (the part of day also at 12:00 and 18:00), never each minute. Timers and the listener are removed on unmount. `useTodayAgenda` keys its read with `useHanoiDayKey()` (the value `todayKey()` gave, so the same filter), so the new day's lessons are read at midnight; the header's date (`dayjs(dayKey)`) and greeting word use the same hooks. | done |
+| 2 | "Register not taken" opened the class | NAMED LINK CHANGE: `TodayAgenda.tsx` `registerNotTaken()` (ended by the Hanoi clock, not cancelled, register read and holding no marks: the badge's own rule) links to `/teacher/attendance?session=<session id>`; the row's name ends "Open the register". Every other row opens `/admin/classes/<class id>` as before. | done |
+| 3 | "N billed months" read as lateness | `AdminAlerts.tsx` `overdueDetail`: "billed for N months" as plain secondary text, no ink, no weight, at any number. Severity and sort (which use the same month count) untouched: they are rules, not presentation. | done |
+| 4 | Decision rows had no composed name | `rowName()`: each linked row's `aria-label` is one sentence, "<label>, <count>, <detail>, <action>" (e.g. "Bills needing review, 2, November 2026 bills, Review"; overdue: "<name>, may be overdue, 2.160.000 ₫ unpaid on the bills, net for the family, billed for 1 month, <owing children>, Check the bills"). The figure column is unchanged on screen. Unlinked (muted) rows stay plain text. | done |
+| 5 | Craft | (a) Collected: the Stat has no period, so no gap under the amount; the line and "Open Finance" are one flex row `sm:items-baseline sm:justify-between`, the link pulled in by `sm:-my-3` so its 44 px target does not push the line down (phone: link under the line). (b) Header: the sentence's last two words are joined by a non-breaking space, so "more." never stands alone. (c) Family overdue line: the "·" sits inside the nowrap span with "billed for N months", so no line ends on it. (d) Points rows: `HomeDisclosure` grid `items-baseline`, "Open" on the title's baseline. (e) Sidebar: "Move or end enrolments" -> "Enrolment changes" (17 characters, distinct from "Classes"; "move or end enrolments" kept in its keywords for the palette). (f) Sidebar footer: "Install" and "Sign out" take the entries' `text-hec-small`, regular weight, `px-3`, `gap-3` (`Layout.tsx` footer rows only). | done; (e)/(f) eye check |
+| 6 | `WhenNear` deferred nothing on desktop | `rootMargin` "0px 0px 200px 0px": the figures mount when their top comes within 200 px of the screen's bottom edge, so at 1280 (figures at y≈1190) they defer on desktop too; a screen tall enough to show them mounts them at load. If the page scrolls in a nested container rather than the window, the margin does not widen that container's clip and they mount as they enter view; the placeholder is the figures' own skeleton either way. | done |
+| 7 | Primitive overrides | `COUNT_COLUMN` is now `h-full [&>:last-child]:mt-auto [&_a>span]:whitespace-nowrap` (`pt-2` gone); standalone links share one `NOWRAP_LINK`. `HomeDisclosure` stays (its mount-on-open is the Points deferral). | done |
+| 8 | Other R3 minors in my files | Header "more" counted rows with no figure: every Teaching row now shows its figure, including a single child's low-attendance row (1), so "N more" equals the visible figures. "MONEY 9" still mixes balances with queue figures; the caveat beside it names the balances (R3 accepted). The browser overdue rule, `calculate-payroll` behind Collected, the device month keys and the unbounded "Lessons ahead" are backend / the lead's, unchanged. | done / rest not mine |
+
+### Test expectations
+
+None changed. No test asserts "Move or end enrolments" (grepped `scripts/pgtest/nav-sections.test.mjs` and `navigation-reachability.test.mjs`); the path `/classes` is unchanged.
+
+### Needs the lead (round 4)
+
+Props the primitives should gain, so the home's overrides can go:
+- `Stat`: `actionAlign?: "bottom"` (action pushed to the foot of a stretched cell: links on one baseline across a StatRow).
+- `TextLink`: `nowrap?: boolean` (words never wrap away from the arrow).
+- fx `Disclosure`: `lazy?: boolean` (children mounted on first open, kept after), so `HomeDisclosure` becomes the fx primitive plus a row.
+
+Still open from earlier rounds: admin lands on `/schedule` after sign-in (`Dashboard.tsx:20`, owner); the native `<install>` branch of `PWAInstallButton.tsx` is browser-drawn (only its wrapper's class reaches it); Hanoi month keys; week bound on "Lessons ahead".
+
+### Look at by eye
+
+1280 and 1024: "Open Finance" on the line's baseline, line right under the amount; no lone last word in the header; Points "Open" level with the title; "Enrolment changes" on one line; "Install" / "Sign out" the entries' size. 375: Collected line then its link; the family row's "· billed for 1 month" wrapping as one piece. Screen reader: one sentence per decision row. A lesson ended with no marks opens the register sheet.
+
+### Files deleted
+
+None. New: `src/components/admin/home/useHanoiDay.ts`.
