@@ -176,6 +176,25 @@ export const ADMIN_GROUPS: NavGroup[] = [
   ] },
 ];
 
+/**
+ * Deep links the command palettes offer beside the menu's pages (round 2): a tab or view a page now keeps in its
+ * address (TCH-GRADING `?tab=grade`, Reports `?view=checks`, Finance `?sub=audit`, Teachers `?tab=assistants`,
+ * Record & transcripts `?tab=transcripts`). Each opens a route the role may open; the menu entry stays the way in.
+ */
+export const PALETTE_SHORTCUTS: Record<NavRole, NavMember[]> = {
+  teacher: [
+    { label: "Grade homework", path: "/teacher/assignments?tab=grade", icon: "BookOpenCheck", keywords: "grading submissions to grade marking" },
+    { label: "Homework calendar", path: "/teacher/assignments?tab=calendar", icon: "CalendarDays", keywords: "assignments due dates" },
+    { label: "Transcripts", path: "/teacher/recorder?tab=transcripts", icon: "FileAudio", keywords: "paste transcript meeting" },
+  ],
+  admin: [
+    { label: "Checks (Reports > Checks)", path: "/admin?tab=reports&view=checks", icon: "TrendingUp", keywords: "problems bills missing wrong" },
+    { label: "Tuition audit (Finance > Audit)", path: "/admin?tab=finance&sub=audit", icon: "PiggyBank", keywords: "reconciliation disputed" },
+    { label: "Teaching assistants", path: "/teachers?tab=assistants", icon: "UserCog", keywords: "ta assistants" },
+    { label: "Transcripts", path: "/teacher/recorder?tab=transcripts", icon: "FileAudio", keywords: "paste transcript meeting" },
+  ],
+};
+
 /** True on a Mac, iPhone or iPad, where the palette's key is the command key (round 2: no ⌘K on Windows). */
 export function isApplePlatform(): boolean {
   if (typeof navigator === "undefined") return false;

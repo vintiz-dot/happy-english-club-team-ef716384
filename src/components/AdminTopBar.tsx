@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronRight, Command, Plus, Search, Plug} from "lucide-react";
-import { allMembers, ADMIN_GROUPS } from "@/lib/navSections";
+import { allMembers, ADMIN_GROUPS, PALETTE_SHORTCUTS } from "@/lib/navSections";
 import { navIcon } from "@/components/navIcons";
 import {
   Breadcrumb,
@@ -207,8 +207,6 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
             <PaletteItem icon={FileBarChart2} label="Exam reports" onSelect={() => go("/admin?tab=exam-reports")} />
             <PaletteItem icon={Receipt} label="Payroll" onSelect={() => go("/admin?tab=payroll")} />
             <PaletteItem icon={TrendingUp} label="Reports" onSelect={() => go("/admin?tab=reports")} />
-            {/* The problems waiting for a person (Reports > Checks), one step closer than the menu. */}
-            <PaletteItem icon={TrendingUp} label="Checks (Reports > Checks)" onSelect={() => go("/admin?tab=reports&view=checks")} />
             <PaletteItem icon={Settings2} label="Automation" onSelect={() => go("/admin?tab=automation")} />
             <PaletteItem icon={HardDrive} label="Data" onSelect={() => go("/admin?tab=data")} />
             <PaletteItem icon={Plug} label="Stars sync" onSelect={() => go("/admin?tab=stars-sync")} />
@@ -226,6 +224,8 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
             {/* The add forms sit on the list pages themselves; no page read the old "new" parameter. */}
             <PaletteItem icon={Plus} label="Add a student (Students page)" onSelect={() => go("/students")} />
             <PaletteItem icon={UserPlus} label="Add a family (Families page)" onSelect={() => go("/families")} />
+            {/* A page's own tab or view, straight from here (Reports > Checks, Finance > Audit, ...). */}
+            {PALETTE_SHORTCUTS.admin.map((m) => <PaletteItem key={m.path} icon={navIcon(m.icon)} label={m.label} onSelect={() => go(m.path)} />)}
           </CommandGroup>
         </CommandList>
       </CommandDialog>

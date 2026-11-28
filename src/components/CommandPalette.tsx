@@ -17,7 +17,7 @@ import {
   CommandItem, CommandList, CommandSeparator, CommandShortcut,
 } from "@/components/ui/command";
 import { GraduationCap, School, Sparkles } from "lucide-react";
-import { allMembers, navGroupsFor } from "@/lib/navSections";
+import { allMembers, navGroupsFor, PALETTE_SHORTCUTS } from "@/lib/navSections";
 import { navIcon } from "@/components/navIcons";
 import { useMyPilotClasses } from "@/hooks/useLessonMonitor";
 import { shortcutLabel } from "@/lib/navSections";
@@ -86,7 +86,12 @@ export function CommandPalette() {
   // Every page by name, from the same definition as the sidebar: a page inside a section is still found here.
   const pilot = (pilotClasses.data ?? []).length > 0;
   const pages: JumpTarget[] = useMemo(
-    () => allMembers(navGroupsFor(role, { pilot })).map((m) => ({ ...m, icon: navIcon(m.icon) })),
+    () =>
+      [
+        ...allMembers(navGroupsFor(role, { pilot })),
+        // A page's own tab or view (Grade homework, Reports > Checks), each a route this role may open.
+        ...(role === "admin" || role === "teacher" ? PALETTE_SHORTCUTS[role] : []),
+      ].map((m) => ({ ...m, icon: navIcon(m.icon) })),
     [role, pilot],
   );
 

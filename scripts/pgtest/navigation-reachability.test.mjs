@@ -164,6 +164,15 @@ for (const role of ROLES) {
   }
 }
 
+// Round 2: the palettes' deep links (a page's own ?tab= / ?view= / ?sub=) open routes the role may open.
+for (const role of ["admin", "teacher"]) {
+  const bad = N.PALETTE_SHORTCUTS[role].filter((m) => {
+    const r = routeFor(m.path);
+    return !r || (r.allowed && !r.allowed.includes(role)) || !!NOT_FOR[role][r.path];
+  }).map((m) => m.path);
+  ok(`${role}: every palette shortcut opens a route it may open`, bad.length === 0, bad);
+}
+
 // ---- The owner's findings, one by one ---------------------------------------------------------------------
 const adminR = G.navRoutes("admin");
 for (const p of ["/classes", "/tuition", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/speakers", "/teacher/videos", "/admin/enrollment-requests"]) {
