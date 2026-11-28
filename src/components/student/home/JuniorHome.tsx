@@ -2,14 +2,14 @@
  * The home of Grades 4 to 6 (docs/EXPERIENCE_DESIGN_BRIEF.md G4): a quest board for children who want mastery and
  * fair competition. Aurelia STU-HOME composition:
  *   greeting (Welcome, with Pip small and silent beside it, and one status sentence)
- *   Split from lg:  MAIN  the next thing, the other open work (compact cards, at most four, link to all homework),
- *                         the daily challenges, then "Up next" lessons
+ *   Split from lg:  MAIN  the next thing, the other open work (compact cards two-up, at most four, link to all
+ *                         homework), then "Up next" and the daily challenges side by side (both short)
  *                   ASIDE "My progress": the Living Ring around the level, XP, the distance to the next level, the
  *                         level journey, then the week strip with the streak in kind words
- *   below the split: the class (podium and neighbours) and the class wallets.
- * Phone order: greeting, next thing, other work, challenges, progress and journey, up next, week, class, wallets.
- * ("Up next" is drawn in the main column from lg and in the progress column below lg, so a phone meets it after
- * progress; only one of the two is ever displayed.)
+ *   below the split, full width: the class (podium and neighbours) and the class wallets.
+ * Phone order: greeting, next thing, other work, up next, challenges, progress and journey, week, class, wallets.
+ * "Up next" is rendered ONCE, in the main column (round 2: it used to be drawn twice and hidden with CSS, and on a
+ * phone it was announced inside the "My progress" landmark).
  *
  * Not built here (no data on the page for them): the "one homework would do it" line (the XP value of a homework
  * is not on the page, so only the distance is stated), the streak freeze, custom quests. Money is behind Grown-ups.
@@ -26,10 +26,13 @@ import { LevelJourney, ProgressRing } from "./ProgressPanel";
 import { OtherWork, StreakLine, UpNext } from "./HomeSections";
 import { WeekStrip } from "./WeekStrip";
 import { useCopy } from "@/lib/copy/useCopy";
+import { cn } from "@/lib/utils";
 import type { HomeData } from "./types";
 
 export function JuniorHome({ data }: { data: HomeData }) {
   const { en } = useCopy();
+  const hasChallenges = data.challenges.length > 0;
+  const both = hasChallenges && data.sessions.length > 0;
   return (
     <>
       <HomeGreeting
@@ -45,21 +48,24 @@ export function JuniorHome({ data }: { data: HomeData }) {
           <>
             <NextThing data={data} band="junior" />
             <OtherWork data={data} />
-            {data.challenges.length > 0 && <DailyChallengesCard challenges={data.challenges} />}
-            <UpNext data={data} className="hidden lg:block" />
+            {/* Up next and the challenges side by side from lg (two short blocks, not two more full-width cards);
+                stacked on a phone. Up next is rendered once. self-start: neither stretches to the other's height. */}
+            <div className={cn("grid min-w-0 grid-cols-1 items-start gap-8", both && "lg:grid-cols-2")}>
+              <UpNext data={data} />
+              {hasChallenges && <DailyChallengesCard challenges={data.challenges} bare />}
+            </div>
           </>
         }
         aside={
           <>
             <Section title={<Bi k="class.mine" />} size="md">
-              <ProgressRing data={data} />
+              <ProgressRing data={data} band="junior" />
             </Section>
             {data.levelReady && !data.levelError && (
               <Section title={<Bi k="journey.title" />} size="md">
-                <LevelJourney data={data} />
+                <LevelJourney data={data} band="junior" />
               </Section>
             )}
-            <UpNext data={data} className="lg:hidden" />
             <WeekStrip week={data.weekActivity} bare>
               <StreakLine data={data} />
             </WeekStrip>
