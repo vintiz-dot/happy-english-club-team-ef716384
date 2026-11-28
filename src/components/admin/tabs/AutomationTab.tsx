@@ -98,18 +98,21 @@ const AutomationTab = () => {
           <Group intro="Creates, rebuilds and cancels lessons. Lessons decide attendance, billing and pay, so check the range before you run one.">
             <AdvancedSection
               title="Schedule generation"
-              description="Creates a month's lessons from each class's weekly template. Safe to run again: it does not duplicate lessons."
+              description="Creates a month's lessons from each class's weekly template when you press Generate. Safe to run again: it does not duplicate lessons."
               defaultOpen
             >
-              <div className="space-y-4">
-                <SessionGenerator />
-                <ScheduleStatusCard />
-              </div>
+              <SessionGenerator />
             </AdvancedSection>
+
+            {/* R1 Minor 18: the status card carries its own section heading, so it sits beside the tools,
+                not inside a collapsible card (a serif heading inside a sans one). */}
+            <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1">
+              <ScheduleStatusCard />
+            </div>
 
             <AdvancedSection
               title="Rebuild sessions"
-              description="Regenerates the lessons of the classes and months you select."
+              description="Rebuilds the future lessons of one class for the month you choose, when you press its button. Past lessons are not touched."
             >
               <BulkRebuildSessions />
             </AdvancedSection>
@@ -134,7 +137,7 @@ const AutomationTab = () => {
           <Group intro="Saves, recomputes and repairs bills and payment records. Billed months are held to the figures already charged: changes to them ask for a reason.">
             <AdvancedSection
               title="Generate tuition"
-              description="Saves invoice rows for a month from the live tuition function."
+              description="Saves each child's bill for the month you choose, priced by the tuition function, when you press its button."
             >
               <GenerateTuition />
             </AdvancedSection>
@@ -144,28 +147,28 @@ const AutomationTab = () => {
 
             <AdvancedSection
               title="Recalculate one child's tuition"
-              description="Recomputes one child's tuition for one month."
+              description="Recomputes and saves one child's bill for one month, when you press its button. A closed month is held to what was charged."
             >
               <ManualTuitionRecalc />
             </AdvancedSection>
 
             <AdvancedSection
               title="Ledger balance inspector"
-              description="Inspect carry-in and carry-out for any child."
+              description="Shows a child's carry-in and carry-out by month. Reading changes nothing; it can also reverse a payment, which asks for a reason and confirmation first."
             >
               <LedgerBalanceInspector />
             </AdvancedSection>
 
             <AdvancedSection
               title="Invoice status manager"
-              description="Updates invoice statuses in bulk."
+              description="Changes the status label (paid, partly paid, issued) of one child's bill for one month, when you press its button. The amounts on the bill do not change."
             >
               <InvoiceStatusManager />
             </AdvancedSection>
 
             <AdvancedSection
               title="Payment integrity repair"
-              description="Fixes orphaned or mis-attributed payment rows."
+              description="Scans payment records for problems, then, when you press its fix button, corrects the bill status labels it found wrong and logs each fix."
             >
               <PaymentIntegrityRepair />
             </AdvancedSection>
@@ -183,7 +186,7 @@ const AutomationTab = () => {
           <Group intro="Fixes the register. It adds missing marks only, and a child with proof of being in the room is never marked absent.">
             <AdvancedSection
               title="Attendance repair"
-              description="Adds the missing attendance marks for one child in one class and date range. Dry run first."
+              description="Adds the missing attendance marks for one child in one class and date range, only after a dry run and your confirmation."
               defaultOpen
             >
               <AttendanceRepairTool />
