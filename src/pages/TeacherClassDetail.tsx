@@ -1,14 +1,23 @@
 import { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Mail } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ArrowLeft, ClipboardCheck, Mail, Trophy } from "lucide-react";
+import {
+  EmptyState,
+  ErrorState,
+  Page,
+  PageHeader,
+  Section,
+  SkeletonRows,
+  TextLink,
+  UnderlineTabs,
+  UnderlineTabsContent,
+} from "@/components/aurelia";
 import { BulkReportExport } from "@/components/reports/BulkReportExport";
 import { CefrDraftsCard } from "@/components/cefr/CefrDraftsCard";
 import { ClassLeaderboardShared } from "@/components/shared/ClassLeaderboardShared";
@@ -17,14 +26,30 @@ import { SetMonitorControl } from "@/components/teacher/SetMonitorControl";
 import { ClassEconomySettings } from "@/components/teacher/ClassEconomySettings";
 import { ClassBoardSettings } from "@/components/leaderboard/ClassBoardSettings";
 import { LiveEngagementHUD } from "@/components/teacher/LiveEngagementHUD";
-import { Settings } from "lucide-react";
 import { coverWindow, isRosteredFor } from "@/lib/teacherAccess";
-import { PageLoading } from "@/components/ui/loading";
 import { toast } from "sonner";
 import { carry } from "@/components/fx/Carry";
 
+/** The tab ids, as they appear in `?tab=`. Other pages (the dashboard's class rows) may link to any of them. */
+export const CLASS_TAB_IDS = ["calendar", "roster", "leaderboard", "materials", "settings"] as const;
+type ClassTabId = (typeof CLASS_TAB_IDS)[number];
+const isClassTab = (v: string | null): v is ClassTabId => !!v && (CLASS_TAB_IDS as readonly string[]).includes(v);
+
 export default function TeacherClassDetail() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const activeTab: ClassTabId = isClassTab(tabParam) ? tabParam : "calendar";
+  const setActiveTab = (next: string) => {
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        params.set("tab", next);
+        return params;
+      },
+      { replace: true },
+    );
+  };
   const queryClient = useQueryClient();
   const { user, role } = useAuth();
   const [accessAsk, setAccessAsk] = useState<"idle" | "sending" | "sent">("idle");
@@ -72,7 +97,7 @@ export default function TeacherClassDetail() {
     };
   }, [id, queryClient]);
 
-  const { data: classData, isLoading: classLoading } = useQuery({
+  const { data: classData, isLoading: classLoading, isError: classFailed, refetch: refetchClass, isFetching: classFetching } = useQuery({
     queryKey: ["teacher-class", id, user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -150,7 +175,7 @@ export default function TeacherClassDetail() {
   });
 
 
-  const { data: roster = [] } = useQuery({
+  const { data: roster = [], isLoading: rosterLoading, isError: rosterFailed, refetch: refetchRoster, isFetching: rosterFetching } = useQuery({
     queryKey: ["teacher-class-roster", id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -184,15 +209,35 @@ export default function TeacherClassDetail() {
   if (classLoading) {
     return (
       <Layout title="Class">
-        {cachedName && (
-          <h1
-            className="mb-4 whitespace-normal break-words text-balance font-display text-hec-display font-medium text-hec-ink [hyphens:none]"
-            style={{ viewTransitionName: carry(`class-${id}`) }}
-          >
-            {cachedName}
-          </h1>
-        )}
-        <PageLoading message="Loading class" />
+        <Page variant="workspace">
+          {/* The dashboard already told us the name: it is on screen from the first frame, which lets the Carry land. */}
+          <PageHeader
+            title={
+              cachedName ? (
+                <span className="block" style={{ viewTransitionName: carry(`class-${id}`) }}>{cachedName}</span>
+              ) : (
+                "Class"
+              )
+            }
+          />
+          <SkeletonRows rows={5} label="Loading class" />
+        </Page>
+      </Layout>
+    );
+  }
+
+  if (classFailed) {
+    return (
+      <Layout title="Class">
+        <Page variant="workspace">
+          <PageHeader title={cachedName ?? "Class"} />
+          <ErrorState
+            title="The class could not be loaded"
+            body="Nothing was changed. Check your connection and try again."
+            onRetry={() => { void refetchClass(); }}
+            retrying={classFetching}
+          />
+        </Page>
       </Layout>
     );
   }
@@ -200,124 +245,155 @@ export default function TeacherClassDetail() {
   if (!classData) {
     return (
       <Layout title="No Access">
-        <Card>
-          <CardHeader>
-            <CardTitle>No Access to This Class</CardTitle>
-            <CardDescription>
-              You are not assigned to teach this class. If you believe this is an error, please contact an administrator.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap gap-3">
-              <Button asChild variant="outline">
-                <Link to={role === "admin" ? "/classes" : "/teacher/dashboard"}>
-                  <ArrowLeft className="h-4 w-4 mr-2" />
-                  View My Classes
-                </Link>
-              </Button>
-              <Button variant="outline" onClick={contactAdmin} disabled={accessAsk !== "idle"}>
-                <Mail className="h-4 w-4 mr-2" />
-                {accessAsk === "sending" ? "Sending..." : accessAsk === "sent" ? "Request sent" : "Contact Admin"}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <Page variant="reading">
+          <EmptyState
+            kind="forbidden"
+            title="No access to this class"
+            body="You are not assigned to teach this class. If you think this is a mistake, ask the office to check."
+            action={
+              <div className="flex flex-wrap justify-center gap-3">
+                <Button asChild variant="outline" className="min-h-hec-target">
+                  <Link to={role === "admin" ? "/classes" : "/teacher/dashboard"}>
+                    <ArrowLeft className="h-4 w-4 mr-2" />
+                    View My Classes
+                  </Link>
+                </Button>
+                <Button variant="outline" className="min-h-hec-target" onClick={contactAdmin} disabled={accessAsk !== "idle"}>
+                  <Mail className="h-4 w-4 mr-2" />
+                  {accessAsk === "sending" ? "Sending..." : accessAsk === "sent" ? "Request sent" : "Contact Admin"}
+                </Button>
+              </div>
+            }
+          />
+        </Page>
       </Layout>
     );
   }
 
   return (
     <Layout title={classData.name}>
-      {/* The class name as the page's title (one per screen, never cut off). It carries the name from the dashboard's
-          class card: the same view-transition name as the card's title (Carry, brief B6). */}
-      <h1
-        className="mb-4 whitespace-normal break-words text-balance font-display text-hec-display font-medium text-hec-ink [hyphens:none]"
-        style={{ viewTransitionName: carry(`class-${id}`) }}
-      >
-        {classData.name}
-      </h1>
-      {/* Real-time engagement telemetry — always visible during class */}
-      <div className="mb-4">
+      <Page variant="workspace">
+        {/* The class name as the page's title (one per screen, never cut off, it wraps). It carries the name from the
+            dashboard's class card: the same view-transition name as the card's title (Carry, brief B6). */}
+        <PageHeader
+          title={<span className="block" style={{ viewTransitionName: carry(`class-${id}`) }}>{classData.name}</span>}
+          meta={
+            rosterLoading ? undefined : rosterFailed ? (
+              <span>Number of children unavailable</span>
+            ) : (
+              <span className="tabular-nums">
+                {roster.length} {roster.length === 1 ? "child" : "children"} enrolled
+              </span>
+            )
+          }
+          actions={
+            <>
+              {/* The one primary action of a class page: giving points (the same dialog as before, moved up from the
+                  Leaderboard tab so it is one tap from every tab). */}
+              <ManualPointsDialog
+                classId={id!}
+                isAdmin={false}
+                trigger={
+                  <Button className="min-h-hec-target gap-2">
+                    <Trophy className="h-4 w-4" aria-hidden="true" />
+                    Give points
+                  </Button>
+                }
+              />
+              <Button asChild variant="outline" className="min-h-hec-target gap-2">
+                <Link to="/teacher/attendance">
+                  <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                  Open attendance
+                </Link>
+              </Button>
+            </>
+          }
+        />
+
+        {/* Real-time engagement telemetry — always visible during class */}
         <LiveEngagementHUD classId={id!} />
-      </div>
-      <Tabs defaultValue="calendar" className="space-y-4">
-        <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="calendar">Calendar</TabsTrigger>
-          <TabsTrigger value="roster">Roster</TabsTrigger>
-          <TabsTrigger value="leaderboard">Leaderboard</TabsTrigger>
-          <TabsTrigger value="materials">Materials</TabsTrigger>
-          <TabsTrigger value="settings" className="gap-1.5">
-            <Settings className="h-3.5 w-3.5" />
-            Settings
-          </TabsTrigger>
-        </TabsList>
 
-        <TabsContent value="calendar" className="space-y-4">
-          {/* The shared calendar carries its own prev/next/Today and view
-              switcher, so the buttons that used to sit here are gone. It also
-              fetches the dates on screen rather than a fixed month, and adds
-              per-class colours and the duration-mismatch flag. */}
-          <GlobalCalendar role="teacher" classId={id!} />
-        </TabsContent>
+        <UnderlineTabs
+          label="Class views"
+          value={activeTab}
+          onValueChange={setActiveTab}
+          items={[
+            { value: "calendar", label: "Calendar" },
+            { value: "roster", label: "Roster", count: rosterLoading || rosterFailed ? undefined : roster.length },
+            { value: "leaderboard", label: "Leaderboard" },
+            { value: "materials", label: "Materials" },
+            { value: "settings", label: "Settings" },
+          ]}
+        >
+          <UnderlineTabsContent value="calendar">
+            {/* The shared calendar carries its own prev/next/Today and view
+                switcher. It also fetches the dates on screen rather than a fixed
+                month, and adds per-class colours and the duration-mismatch flag. */}
+            <GlobalCalendar role="teacher" classId={id!} />
+          </UnderlineTabsContent>
 
-        <TabsContent value="roster" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Class Roster</CardTitle>
-              <CardDescription>
-                {roster.length} {roster.length === 1 ? "student" : "students"} enrolled
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <SetMonitorControl classId={id!} roster={roster} />
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {roster.map((student: any) => (
-                  <div key={student.id} className="min-w-0 whitespace-normal break-words rounded-hec-md border border-hec-line bg-hec-surface px-3 py-2 text-hec-small text-hec-ink">
-                    {student.full_name}
-                  </div>
-                ))}
+          <UnderlineTabsContent value="roster" className="space-y-8">
+            <Section title="Children in this class" description="Everyone currently enrolled." divided={false}>
+              <div className="space-y-6">
+                <SetMonitorControl classId={id!} roster={roster} />
+                {rosterLoading ? (
+                  <SkeletonRows rows={4} avatar label="Loading the roster" />
+                ) : rosterFailed ? (
+                  <ErrorState
+                    title="The roster could not be loaded"
+                    body="Nothing was changed."
+                    onRetry={() => { void refetchRoster(); }}
+                    retrying={rosterFetching}
+                  />
+                ) : roster.length === 0 ? (
+                  <EmptyState kind="none" compact title="No children enrolled" body="Children appear here once they are enrolled in this class." />
+                ) : (
+                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {roster.map((student: any) => (
+                      <li key={student.id} className="min-w-0 whitespace-normal break-words hyphens-none rounded-hec-md border border-hec-line bg-hec-surface px-3 py-3 text-hec-body text-hec-ink">
+                        {student.full_name}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-            </CardContent>
-          </Card>
+            </Section>
 
-          {/* Class is fixed here, so the picker is hidden and the roster
-              loads straight away. */}
-          <BulkReportExport classId={id!} />
-          {/* The reports' CEFR levels (and level checks) wait here for the
-              teacher; nothing reaches a family before approval. */}
-          <CefrDraftsCard classId={id!} />
-        </TabsContent>
+            {/* Class is fixed here, so the picker is hidden and the roster
+                loads straight away. */}
+            <BulkReportExport classId={id!} />
+            {/* The reports' CEFR levels (and level checks) wait here for the
+                teacher; nothing reaches a family before approval. */}
+            <CefrDraftsCard classId={id!} />
+          </UnderlineTabsContent>
 
-        <TabsContent value="leaderboard" className="space-y-4">
-          <div className="flex justify-end">
-            <ManualPointsDialog classId={id!} isAdmin={false} />
-          </div>
-          <ClassLeaderboardShared classId={id!} canManagePoints />
-        </TabsContent>
+          <UnderlineTabsContent value="leaderboard">
+            <ClassLeaderboardShared classId={id!} canManagePoints />
+          </UnderlineTabsContent>
 
-        <TabsContent value="materials">
-          <Card>
-            <CardHeader>
-              <CardTitle>Class Materials</CardTitle>
-              <CardDescription>
-                Assignments and resources for this class
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="py-8 text-center text-hec-body text-hec-ink-soft">
-                No materials yet. Go to <Link to="/teacher/assignments" className="text-hec-brass underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">Assignments</Link> to create materials for this class.
-              </p>
-            </CardContent>
-          </Card>
-        </TabsContent>
+          <UnderlineTabsContent value="materials">
+            {/* This tab has never listed anything. It now says so and says where materials live. */}
+            <EmptyState
+              kind="none"
+              title="Materials are not kept on the class page"
+              body="Homework for this class is set and graded in Assignments. Shared teaching files and links are in Resources."
+              action={
+                <div className="flex flex-wrap justify-center gap-x-6">
+                  <TextLink to="/teacher/assignments" arrow>Open Assignments</TextLink>
+                  <TextLink to="/teacher/resources" arrow>Open Resources</TextLink>
+                </div>
+              }
+            />
+          </UnderlineTabsContent>
 
-        <TabsContent value="settings" className="space-y-4">
-          {/* Reachable only once the roster/cover access check above has
-              passed, so a teacher never sees another class's settings. */}
-          <ClassBoardSettings classId={id!} />
-          <ClassEconomySettings classId={id!} />
-        </TabsContent>
-      </Tabs>
+          <UnderlineTabsContent value="settings" className="space-y-4">
+            {/* Reachable only once the roster/cover access check above has
+                passed, so a teacher never sees another class's settings. */}
+            <ClassBoardSettings classId={id!} />
+            <ClassEconomySettings classId={id!} />
+          </UnderlineTabsContent>
+        </UnderlineTabs>
+      </Page>
     </Layout>
   );
 }
