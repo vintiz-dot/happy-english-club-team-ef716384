@@ -137,3 +137,57 @@ Needs the lead (round 2):
 - `src/lib/tuitionStatus.tsx`: the old `getTuitionStatusBadge` (non-Ivory fallback, reached only by `StudentTuitionTab` outside the scope) still draws Unpaid as `destructive`; left (one-line rule). No test under `scripts/` names the variant (Grep `tuitionStatus`: only `getPaymentStatus` / `tuitionStatusInput`).
 - `StudentTuitionTab` prior-balance line prints debt as `-X` and credit as `+X` (pre-existing signs; a sign is part of the figure's form, so not changed). Words instead of signs is your call.
 - Fixtures to see round 2: `?sub=tuition` (now Summary), `calculate-tuition` with `siblingState.status = "unresolved"` and `monthPayments > 0`, `totalAmount = 0` with `carryOutCredit > 0`.
+
+## Round 3 (FIN-R3, branch `aurelia/fin-r3`, base `d6a3f30e`; written, not run)
+
+Corrections from `reviews/R2-FINANCE.md` for Finance overview and tuition lists (68), the family statement (86) and the lead's rulings M1, M2. Nothing was type-checked, rendered or tested.
+
+| Finding | State | Where |
+|---|---|---|
+| M1 Summary prints a Net Profit without payroll | done | `FinanceSummary.tsx`: when `payrollUnavailable` (or `expendituresFailed`) the net section draws no figure, no Projected and no Loss word: "Cannot be worked out yet" and "Net profit needs payroll [and the operating costs], which could not be read. Retry when it loads." with a Retry (`refetch`). The Executive report's condition and sentence, reused. Salary hint now "Payroll could not be calculated. This is not zero." (was "Showing what was booked to expenditures", untrue beside a dash). Net is the display-size figure only when every part was read |
+| M2 failed expenditures read is 0 | done | hooks: `expendituresFailed?: boolean` added in `useFinanceSummary.ts` and `useFinanceOverview.ts` (the `error` of the existing read; nothing else read or returned differs). `FinanceSummary.tsx`: Expenditures shows "—" (screen reader "Figure unavailable"), "The month's expenditures could not be loaded. This is not zero." and a Retry action; net withheld as above. Executive: see FIN-REPORTS |
+| Minor 2 two "Outstanding" figures | done | Summary: "Outstanding, net of credit" with "Expected − Collected, so credit and overpayments are already taken off". Tuition: "Owed by children with a balance" with "Each balance still owed, added up; a credit is not taken off"; the count tile that was also "Outstanding" is now "Not fully paid" |
+| Minor 3 Billed under "Costs", Net unexplained | done | section "Billed and costs"; under the Net heading "Billed this month less teacher salary and operating costs." |
+| Minor 4 View scrolls nowhere | done | `AdminTuitionListEnhanced.tsx`: `toolbarRef.scrollIntoView({ block: "start" })`, smooth only at motion level `full`, `scroll-mt-24` on the toolbar; `summaryRef` and the two empty wrappers removed |
+| Minor 6 bulk bar | done | framer transition from `motionDur.overlay` and `ease` (fx); Calm drops the rise, Off (and the OS request, via `useMotionLevel`) shows it at once; "Select", "Stop selecting", "Batch Pay" `min-h-hec-target`; `pb-28` on the list while selecting |
+| Minor 9 family, unresolved | done | `pages/Tuition.tsx`: the "bill can be downloaded once..." sentence is inside the warning panel (`UnresolvedPanel` takes `children`; its title is now an `h2`), no separate Bill section while unresolved; the lesson list is titled "Lessons in {month}, priced before the family discount" while unresolved |
+| Minor 11 "Settled" vs "Nothing owed" | done | `AdminTuitionList.tsx`: the header balance shows "Nothing owed" where `tuitionRowCells` says "Settled" (display mapping in the screen; `src/lib/tuitionRows.ts` and its test untouched). "Being calculated" kept: it is a different state (figure not there yet) |
+| Minor 12 close dialog set name | done | `CloseMonthDialog.tsx`: "Billed students" (the count is `fetchBilledStudentIds`, unchanged) |
+| Minor 13 shell button covers figures | not done | shell file (`Layout.tsx`), not mine: see Needs the lead |
+| Minor 14 date formats | done here | family lessons, Summary closed date: "D MMM YYYY" |
+| Minor 15 closed month, Show live vs Net | partly | while a closed month shows live values, under Net: "As closed: this figure is from the month's snapshot, not the live values shown above." `netLive` and `snapshotFailed` need the hook (one additive change per hook this round went to M2) |
+| Craft: hierarchy | done | Summary: "Owed and collected" first (Outstanding, Collected at figure size), Expected and Lost one step down, then "Billed and costs", then Net. Tuition summary: money panel first (Owed, Collected at h1 under the ink rule; this month's bill, carry-over and payable after; collection rate), counts after it |
+| Craft: nested Carried over box | done | `TuitionSummaryCards.tsx`: a row with a hairline above inside the panel, no border box |
+| Craft: one page title system | done | each Finance view under the serif PageHeader opens with "<view>, <month>" (serif h2, as before): "Summary, November 2026", "Tuition, November 2026" |
+| Craft: one filled action per view | done | Record payment is outline in the tuition cards (Finance > Tuition) and the admin /tuition rows; the page keeps its one filled "Single Family" |
+| Navigation: views by use | done | `FinanceTab.tsx`: Summary, Tuition, Recorded, Quick Pay, Expenditures, Audit, Discounts, Siblings, Bulk Download; `sub` values unchanged. Grouping (Money in / out / Tools) not done: UnderlineTabs has no groups |
+| M3 figures never wrap | done | tuition card carry badges, phone row balance, per-student tab discount and rate lines (`student/StudentTuitionTab.tsx`), inline figures via `Money` on the Summary |
+
+Strings added: `src/lib/copy/familyTuition.ts` "tuition.lessonsTitle.beforeDiscount": "Lessons in {month}, priced before the family discount" / "Các buổi học tháng {month}, giá trước ưu đãi anh chị em" (draft).
+
+### Money (from `git diff d6a3f30e -- src`, every hunk read)
+
+| File | State |
+|---|---|
+| `hooks/useFinanceSummary.ts`, `hooks/useFinanceOverview.ts` | `error: expendituresError` added to the existing destructure; `expendituresFailed: !!expendituresError` added to the result and the type (optional). Same query, filters, sums, nets, fallbacks |
+| `admin/FinanceSummary.tsx` | display only: order, labels, hints, when Net and Expenditures are drawn; `formatVND` inside `Money` (same function); `displayed`, `showingMode`, drift unchanged; closed date now `dayjs(iso).format("D MMM YYYY")` (a date, not money). Retry = the query's `refetch` |
+| `admin/AdminTuitionListEnhanced.tsx` | scroll and motion only; `stats`, filters, sort, selection, dialogs unchanged |
+| `admin/tuition/TuitionSummaryCards.tsx` | layout and labels; every figure the same `stats` field through `formatVND` |
+| `admin/tuition/TuitionStudentCard.tsx`, `TuitionStudentTable.tsx`, `admin/AdminTuitionList.tsx` | classes, button variant, one label mapping ("Settled" -> "Nothing owed" as text); `onRecordPay` and `canRecordPay` unchanged |
+| `admin/tabs/FinanceTab.tsx` | array order only |
+| `admin/CloseMonthDialog.tsx` | one label |
+| `pages/Tuition.tsx`, `family/tuition/TuitionStatement.tsx`, `lib/copy/familyTuition.ts` | where a sentence sits, a title key, a date format, one string |
+| `student/StudentTuitionTab.tsx` | figures wrapped in nowrap spans, the sign moved inside the span; expressions unchanged |
+
+No write, argument, filter or calculation changed in any of them.
+
+### Needs the lead (round 3)
+
+- Minor 13 (`src/components/Layout.tsx`, shell): bottom padding on `main` equal to the floating button so it stops covering the last figure on phone pages.
+- Minor 15: `useFinanceOverview` could return `netLive` (the same net over `live`) and `snapshotFailed: !!snapError` for the snapshot read (:194-200), additive; then the Summary can show the live net beside the closed one and say when a closed month's snapshot could not be read.
+- Fixtures to see round 3 (preview with the fake client):
+  - Summary, payroll failed: `functions.invoke("calculate-payroll")` -> `{ data: null, error: { message: "Edge Function returned a non-2xx status code" } }`, calculate-tuition-bulk normal -> Teacher Salary "—", hint "This is not zero.", Net "Cannot be worked out yet ... needs payroll".
+  - Summary, expenditures failed: `from("expenditures").select("amount, category, source_kind")` -> `{ data: null, error: { code: "42501", message: "permission denied for table expenditures" } }` -> Expenditures "—" + Retry, Net "needs the operating costs"; both failed -> "needs payroll and the operating costs".
+  - Summary, closed month: `monthly_finance_snapshots` rows for 2026-10 covering every billed student (for example three rows, `closed_at: "2026-10-31T17:00:00Z"`, `superseded_at: null`) -> press "Show live" -> the "As closed" line under Net.
+  - Tuition summary: one bill with `carry_in_debt: 600000`, one with `carry_in_credit: 200000` -> Carried over row; press View (scrolls to the toolbar); press Select (bar at the bottom, list padded).
+  - Family unresolved: calculate-tuition `siblingState: { status: "unresolved" }` with seven `sessionDetails` at `rate: 300000` -> panel holds the bill sentence, list titled "priced before the family discount".

@@ -99,3 +99,30 @@ Answers R1-FINANCE-PAYROLL-REPORTS (Majors 1, 2, 6; Minors 3, 4, 5, 6).
 - Minor 6: StudentAuditPanel `MonthCard` computes `countsDisagree` with MonthRow's exact expression and shows the session count in warn tone with the words "differs from the bill".
 - Craft: 44 px and full-width-on-phone for the dry-run and apply buttons in the attendance and bill checks.
 - `git diff 59204c4f -- <file>` read for ExecutiveReport, ProblemsList, AttendanceEvidenceCheck, TuitionBillCheck, ClosedMonthChanges, OperationalReports, StudentAuditPanel, ReportsTab, useFinanceSummary: no call, argument, dry-run flag, order of dry run and apply, sum, rounding or CSV changed.
+
+## Round 3 (FIN-R3, branch `aurelia/fin-r3`, base `d6a3f30e`; written, not run)
+
+| Finding | State | Where |
+|---|---|---|
+| M2 Executive operating costs 0 on a failed read | done | `ExecutiveReport.tsx` reads the new `expendituresFailed`: Operating costs "Unavailable" with "The month's expenditures could not be loaded. This is not zero.", no comparison; Net profit and margin withheld with the existing sentence, now naming every missing part ("the month's bills, payroll and the operating costs") and its Retry; the ops and net comparisons are also withheld when last month's expenditures failed |
+| Minor 1 red "Still owed" | done | via `MonthMoneyTiles.tsx` (see FIN-PAY): ink figure, warning word "Unpaid" |
+| Minor 5 Checks spinners | done | `motion-safe:animate-spin` in ProblemsList (2), AttendanceEvidenceCheck (3), TuitionBillCheck, ClosedMonthChanges, PendingChangeBills, SiblingSwaps (2) |
+| Minor 10 three primaries, double stop | partly | `ProblemsList.tsx`: only the first problem on the screen has a filled button (`primary` prop), every other card is outline. The double stop is in `src/lib/checkProblems.ts:258` (rule module, not mine): see Needs the lead |
+| Minor 14 dates | already | Checks use "D MMM YYYY" / month names; the family page and teacher payroll now match (FIN-TUITION, FIN-PAYROLL) |
+| M3 figures never wrap | done | OperationalReports (sentences, the profit description), ForensicPaymentTrail (receipts total, by-month lines), ClosedMonthChanges (what changed, confirm dialog), TuitionBillCheck and SiblingSwaps already nowrap where shown |
+
+### Money (from `git diff d6a3f30e -- src`, every hunk read)
+
+| File | State |
+|---|---|
+| `reports/ExecutiveReport.tsx` | `opsOut` / `prevOpsOut` from the hook's flag; `missing` joins up to three words; `dOps` / `dNet` are the same `deltaOf` calls, now also withheld on a failed expenditures read. `margin`, `collected`, `monthTotals`, the trend read unchanged |
+| `reports/ProblemsList.tsx` | a `primary` prop for the button variant; `run`, the confirm flow and the approve reason unchanged |
+| `AttendanceEvidenceCheck.tsx`, `TuitionBillCheck.tsx`, `ClosedMonthChanges.tsx`, `PendingChangeBills.tsx`, `SiblingSwaps.tsx` | spinner class; nowrap spans around existing expressions |
+| `reports/OperationalReports.tsx`, `reports/ForensicPaymentTrail.tsx` | nowrap spans around existing `formatVND` / `vnd` expressions |
+
+No call, argument, dry-run flag, order of dry run and apply, sum or rounding changed.
+
+### Needs the lead (round 3)
+
+- `src/lib/checkProblems.ts:258`: `${proof}` already ends in a stop, so the sentence reads "during the lesson.. Both cannot be true". Change `the record shows ${proof}. Both cannot be true.` to `the record shows ${proof.replace(/\.$/, "")}. Both cannot be true.` and check `scripts/checkProblems.test.ts` for the sentence.
+- Fixtures: Executive with `from("expenditures")` refused (`{ data: null, error: { code: "42501", message: "permission denied for table expenditures" } }`) -> Operating costs and Net Unavailable; the same refusal for the previous month only -> no "vs last month" on Operating costs and Net. Checks with three problems -> one filled button.

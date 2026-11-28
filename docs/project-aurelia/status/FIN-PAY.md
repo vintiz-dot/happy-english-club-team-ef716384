@@ -109,3 +109,30 @@ Needs the lead (round 2):
 - m8: `src/components/admin/TuitionMonthConfirmation.tsx:49` (not mine): the caption span `"text-hec-caption text-hec-ink-soft"` ("If so, switch the tuition month ...") sits beside the `min-w-0 flex-1` sentence and squeezes it to one word per line. Fix: `className="basis-full text-hec-caption text-hec-ink-soft"`.
 - `ConfirmDestructiveDialog`'s own `AlertDialogContent` lacks `grid-cols-[minmax(0,1fr)]`; its labels are short today, the class would make it unclippable too.
 - Ledger inspector reads still ignore `error` (no failed state); Batch family "Settle All Debts" fills a browser-summed debt and is not labelled a preview (round 1 note stands).
+
+## Round 3 (FIN-R3, branch `aurelia/fin-r3`, base `d6a3f30e`; written, not run)
+
+Corrections from `reviews/R2-FINANCE.md` for Payment dialogs and the recorded-payments register (75). Nothing was type-checked, rendered or tested.
+
+| Finding | State | Where |
+|---|---|---|
+| M3 Recorded table breaks figures | done | `RecordedPaymentManager.tsx`: the table is the Aurelia `Table / Thead / Tbody / Th (numeric) / Tr / Td / TdNum` with a caption; Charged, Payable and Left to pay in `TdNum` (right, tabular, nowrap); the Recorded cell is `Td` right-aligned because in edit mode it holds the month confirmation, whose words must wrap, and its figure sits in a nowrap span; name cell `min-w-[10rem]`; last column `pr-6`; headings bottom-aligned. The table shows from 1280 px (`useBelowXl`, a local width hook, not data); below it the round-2 RowList (unchanged rows, buttons and edit form). Only one of the two is mounted, as before, so the edit fields and the month confirmation exist once |
+| Minor 1 unpaid tone | done | Recorded's badge for "unpaid" (label `issued`) is the `warning` variant in table and list (`labelVariant`); `MonthMoneyTiles.tsx` "Still owed" is an ink figure with the warning word "Unpaid" and its icon (was red `Money tone="owed"`), used by Recorded and Executive. The non-Ivory `getTuitionStatusBadge` in `src/lib/tuitionStatus.tsx` still says `destructive` (lib, not mine) |
+| Minor 8 Recorded phone form | done | method select `min-h-hec-target w-full sm:w-56` (also the reverse dialog's); the list rows show the table's "base ..." and "+... debt / −... credit" lines under Charged and Payable; Change / Reverse / Save / Close buttons and Re-check 44 px; table icon buttons `min-h-hec-target min-w-hec-target` |
+| M3 elsewhere | done | figures in sentences wrapped in nowrap spans (the expression inside unchanged): RecordPaymentDialog (the typed amount), BatchPaymentDialog (New balance), SmartFamilyPaymentModal (leftover), BatchFamilyPaymentModal (extra credit, results, Record button), ExpendituresManager (delete consequence), ReconciliationRegister (table cells, sentences, legs), MonthMoneyTiles hints via `Money` |
+
+### Money (from `git diff d6a3f30e -- src`, every hunk read)
+
+| File | State |
+|---|---|
+| `admin/RecordedPaymentManager.tsx` | table parts, classes, badge variant, a width hook in place of `useIsMobile`; the RowList fields repeat the table's own expressions (`formatVND(invoice.total_amount)`, `base_amount`, `payable`, `carry_in_debt`, `carry_in_credit`). `loadInvoices`, `handleSaveEdit`, `handleReversePayment`, `recordPayment`, `expectedRecorded`, month guards, `editMonth` / `reverseMonth`, `methodField`'s value and onChange unchanged |
+| `admin/finance/MonthMoneyTiles.tsx` | `rate` and `receipts` unchanged; figures through `Money` (same `formatVND`); the tone word |
+| `admin/RecordPaymentDialog.tsx`, `BatchPaymentDialog.tsx`, `SmartFamilyPaymentModal.tsx`, `BatchFamilyPaymentModal.tsx`, `ExpendituresManager.tsx`, `ReconciliationRegister.tsx` | a `<span className="whitespace-nowrap">` around an existing `{formatVND(...)}` / `{vnd(...)}` / `{signed(...)}`; the expression inside is byte-for-byte the old one |
+
+No write, argument, filter, month confirmation, compare-and-set or calculation changed.
+
+### Needs the lead (round 3)
+
+- Look by eye at 1279 and 1280 px with the sidebar open: list below, table from 1280; at 1280 the eight columns must hold whole figures (if not, the breakpoint goes to 1440 in `XL_BREAKPOINT`).
+- Fixture: a Recorded month with "Hoàng Khánh Linh" `total_amount: 1800000`, `base_amount: 2000000`, `discount_amount: 200000`, `carry_in_debt: 600000`, `recorded_payment: 0` -> badge "unpaid" amber, "base 2.000.000 ₫" and "+600.000 ₫ debt" under the figures, Still owed with "Unpaid".
+- Ledger inspector reads still ignore `error` (round 1 note stands; not in this round's list).
