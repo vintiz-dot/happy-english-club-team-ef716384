@@ -1,4 +1,4 @@
-Where I am / next step: all planned work written and committed on `aurelia/stu-home` (written, not run: no tsc, vite or tests on this machine). Next: the lead type-checks, renders each band at 375 and 1280, and sends corrections.
+Where I am / next step: round 2 (corrections from R1-STUDENT-HOME) written and committed on `aurelia/stu-home-r2` (written, not run). Next: the lead type-checks and renders junior at 1024/1280, early and young at 375, teen at 1280 and dark.
 
 # STU-HOME (student home, onboarding and clean-up; A5 package S2 + the non-nav files of S1)
 
@@ -66,3 +66,39 @@ status.openOne "One thing is open." / "Còn một việc cần làm."; status.op
 ## Not touched (owned, no change needed this pass)
 
 `home/GrownUps.tsx`, `home/MeLinks.tsx`, `home/StarJar.tsx`, `home/WeekPath.tsx`, `band/LookChoice.tsx`: already on tokens and in the dictionary; GrownUps' "one line per link" and Look in Me/Grown-ups (A5 STU-005/006) left for a later pass.
+
+## Round 2 (R1-STUDENT-HOME corrections, branch `aurelia/stu-home-r2` from `560eee25`)
+
+| # | Finding | What I did |
+|---|---|---|
+| 1 Blocker | Junior 1280: Daily challenges card ~1,000 px too tall over the class block | Cause: `h-full` on the card (`DailyChallengesCard.tsx`) inside the Split's main column, a stretched grid item, so it took the whole column's height starting halfway down. Removed. Re-read the composition: no other `h-full`, `h-screen` or absolute layer in the home files; the "Up next / challenges" row is `items-start` so neither stretches; ClassBlocks and wallets are outside the Split, full width. |
+| Lead's eye | Junior main column a stack of full-width cards | Main: next thing, Also open (two-up from `sm`, as teen), then Up next and the challenges SIDE BY SIDE from `lg` (one column when only one exists); challenges are now a hairline section (`bare`), 36 px icons, tighter rows. Aside: ring, journey, week. Class podium and wallets full width below. |
+| 2 | Paused (offline) read showed the finish line; paused points read said "no points yet" | `StudentDashboard`: `homeworkReady = data !== undefined/null && !isError`; `homework.loading` = not answered and not failed (covers pending AND paused). `NextThing`: error first, then `loading || !ready` is the skeleton; the finish line only after a successful answer. Points: new `HomeData.levelAnswered` (`data !== undefined && !isError`); `ProgressRing` says "Your level appears here after your first points." only then, otherwise the skeleton. No query changed. |
+| 3 | Red "Missed" in My Classes / QuestLog "Missing" | Not mine (StudentScheduleCalendar, analytics: another package is fixing them now). |
+| 4 | Overdue hero hid its due date | `NextThing` `DueBadge`: past = neutral badge "Due Thu 26 Nov" (`shortDate` from homeworkLook, as the cards), every band including early; today/tomorrow keep warn. Never red, never "late". `dueWords.ts` doc updated. WeekPath already prints a plain date. |
+| 5 | Early phone: hero under the bar | Pip at 80 px BESIDE the greeting (one row for every band), his line portalled below the hero (as young), the speaker button at the end of the greeting row instead of its own row (`BandHome` no longer renders it; Early/Young pass it as `trailing`). Early heading h1 on phones. Estimated hero button bottom ~450 px at 375 x 812. Bottom padding: the shell's `<main>` already has `pb-[calc(9rem+safe-area)]` below `md` (Layout.tsx:207), so nothing is ever under the bar at the end of the page. Young: Pip goes under the card below 420 px (`flex-col-reverse`). |
+| 6 | Teen: kid titles | `ProgressPanel`: `band` prop. Teen ring has no title line; caption "Level 5 · 180 XP to go"; journey steps "Level 3 / 4 / 5 / 6" with no captions. Junior, young, early keep `getLevelTitle`. levelUtils untouched. |
+| 7 | Challenges promised XP no server awards; "Homework hero" done with no homework | Grep `src/` and `supabase/` (functions, migrations) for the awards: the ONLY award is the check-in, `src/hooks/useLoginChallenge.ts:126-136` (point_transactions insert, `points: 1`) and `:106-112` (`daily_login_rewards.xp_awarded: 1`). "+1 XP" kept for it alone; Homework hero and Class champion carry no XP figure (`xpReward` optional; the card prints it only when set). Homework hero is shown only when the read answered and there is open work or a hand-in today, and is "Done" only when a submission's `submitted_at` is today (Hanoi). Class champion appears only on a day with a lesson, shows its start time, and is never marked done (`tracked: false`: the page knows a lesson was held, not that this child came) and is not counted in "N of M done". Hook unchanged. |
+| 8 | Failed/loading points showed Level 1 / 0 XP / 0 stars | Achievements tab: badges and the profile card wait for an answered read (skeleton), failure = ErrorState + Retry, answered with no row = "after your first points". Young badges and the early star jar: same. Inactive landing: ring and "kept for you" line only from the server's `hero`; skeleton while reading; failure with Retry. |
+| 9 | Inactive landing: family name, tuition for all bands, English only, framer ignores Calm | `givenName`; the money tile goes to `?tab=grownups` for early/young/junior, `/tuition` for teens; every string through `Bi` (new `inactive.*` keys); entrance by `useMotionLevel` (full: rise, calm: fade, off: none). |
+| 10 | Welcome per account, not per child | `scope={"student-home:" + studentId}`, still once a Hanoi day per login and device. |
+| 11 | Page entrance replays on tab return and twice on first load | `useEnterOnce(key)` in `BandHome.tsx` (module memory per page load, decided once per mount); home and each tab (`TabPage`) play once per child and tab; skeleton Page has `enter={false}`. |
+| 12 | StarJar replays | Drops once per child per page load (module Set, decided at mount); accessible name "420 stars". |
+| 13 | Repeated "Supreme Scholar" above level 10 | Above level 10 the journey and ring use "Level N" (no repeated title, no caption). |
+| 14 | Repeated figures | Journey no longer repeats "XP to go" (said once under the ring); the hero's "N other things are open" only for young (junior/teen show Also open right below); finish line hides "Next class" for junior/teen (Up next shows it). |
+| 15 | Teen switch an incomplete tab pattern | Two buttons with `aria-pressed` in a labelled `role="group"`. |
+| 16, 17 | Nav More sheet, group names | Not mine (StudentNavBar). |
+| 18 | Unguarded localStorage; duplicated onFeatureBadge | One guarded `onFeatureBadge`; WelcomeTour guarded (blocked storage = tour not started, never a crash). Tour scrolls smoothly only at motion "full"; its words have Vietnamese beneath. |
+| 19 | Greeting on two forced lines | One line "Good morning, Anh" (Vietnamese beneath when the band shows it). |
+| Lead 10 | Up next rendered twice | Rendered once, in the main column, every width (junior and teen); no longer inside the "My progress" aside. |
+| Minor | Young "Your week" beside "This week" | `path.title` now "Lessons and homework this week" / "Buổi học và bài tập tuần này". |
+
+Not done, and why:
+- Performance: the second `get_student_homeworks` call (`achievementData`) runs on every home load; removing it is a query change, which my prompt does not allow.
+- Achievements tab: when the points read fails, the ErrorState stands where the h1 was (no h1 on that tab in that state).
+- Badge names and rules have no Vietnamese (the catalogue in `AchievementBadges.tsx` is data; left for the copy pass).
+- The progress ring and journey memory is per page load, not per day (unchanged; fx-owned).
+
+Strings added (draft): `inactive.welcomeBack`, `inactive.kept`, `inactive.keptTeen`, `inactive.welcome`, `inactive.welcome.body`, `inactive.benefit.{xp,badges,lessons}` (+ `.body`), `inactive.tile.{homework,money,grownups,journal}` (+ `.body`), `inactive.choose`, `inactive.available`, `inactive.request`; changed `path.title`. English and Vietnamese in `src/lib/copy/student.ts`.
+
+Needs the lead: preview fixtures for a paused homework read (offline), a paused points read, a points read returning null, an overdue next thing, a child with no homework (challenges without Homework hero), a lesson today (Class champion with its time), and the inactive landing for a teen and a junior.
