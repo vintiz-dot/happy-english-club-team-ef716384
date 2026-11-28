@@ -1,0 +1,634 @@
+/**
+ * The lesson workspace (Project Aurelia, package LI-WORKSPACE): one lesson's recording, transcript, who
+ * spoke, what the monitor noticed and how processing stands, composed from what the caller could read.
+ *
+ * Pure: imports nothing (scripts/pgtest/lesson-workspace.test.mjs transforms this file alone). It decides
+ * no rule of its own about the recorder: the recording's state is `recordedLessonState`'s output, passed
+ * in by the caller; the report body is read with the same rules as `toReportView` (lessonMonitor.ts) and
+ * the speaker of a line with the same precedence as `speakerOf` (lessonMonitorVoices.ts). The suite
+ * compares this file with both, so a change there shows up here.
+ *
+ * Truthfulness rules this file keeps:
+ * - every speaker KIND stays distinct: the teacher, a child the teacher named (answer), a child the
+ *   teacher tapped, the computer's suggestion (a question, never a name), a group the engine placed at a
+ *   mic (seated children are a hint, never a name), several voices (unresolved), and unknown;
+ * - per-mic "probably one of" seconds are never attributed to any child;
+ * - a body carrying a child-pointing key (the database's own "names nobody" list) is refused whole;
+ * - no figure is made here that the report does not carry: line time is the length of transcript lines,
+ *   labelled as such, never "speaking time".
+ */
+
+// ---------------------------------------------------------------- small readers
+
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const obj = (v: unknown): Record<string, unknown> =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+const isObj = (v: unknown): boolean => !!v && typeof v === "object" && !Array.isArray(v);
+const uuid = (v: unknown): string | null => (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+const groupKey = (v: unknown): string | null => (typeof v === "string" && /^G[0-9]{1,3}$/.test(v) ? v : null);
+const micKey = (v: unknown): string | null => (typeof v === "string" && /^mic[1-4]$/.test(v) ? v : null);
+const pair = (v: unknown): [number, number] | null => {
+  const a = arr(v);
+  return a.length === 2 && num(a[0]) !== null && num(a[1]) !== null ? [a[0] as number, a[1] as number] : null;
+};
+const round1 = (n: number): number => Math.round(n * 10) / 10;
+
+/** "mic2" -> "mic 2"; other track names as stored. */
+export function micLabel(track: string): string {
+  return /^mic[1-4]$/.test(track) ? `mic ${track.slice(3)}` : track;
+}
+
+// ---------------------------------------------------------------- 1. processing lifecycle
+
+/** What `recordedLessonState` (src/lib/recordedLessonState.ts) answered; only these fields are used. */
+export interface RecordingStateIn {
+  key: "recording" | "uploading" | "failed" | "queued" | "retry" | "refused" | "ready" | "gone";
+  canPaste: boolean;
+  lessonMin: number | null;
+}
+
+export interface LifecycleInput {
+  /** recordedLessonState(...) for the lesson's recording; null when the caller can read no recording. */
+  recording: RecordingStateIn | null;
+  /** The read of class_recordings: "ok" (a row), "none" (read, no row), "unreadable" (refused or failed). */
+  recordingRead: "ok" | "none" | "unreadable";
+  /** Seconds of confirmed teacher/room audio, or null when the chunks could not be read. */
+  recordedS: number | null;
+  /** Why the recorder abandoned it, as stored (class_recordings.abandon_reason). */
+  abandonReason?: string | null;
+  /** The refusal / failure reason code of the processing run, when the caller could read it (admin). */
+  runReason?: string | null;
+  /** Lark mic tracks of the recording (class_recording_tracks.import_state), when readable. */
+  lark: { importing: number; complete: number } | null;
+  /** lesson_report_drafts.status, or null when there is none or it is unreadable. */
+  draft: "building" | "ready" | "failed" | null;
+  /** lesson_reports.approved_at, or null. */
+  approvedAt: string | null;
+  /** The caller could read the processing runs (only an admin can): without them a refusal reads as waiting. */
+  runsVisible: boolean;
+}
+
+export type StepState = "done" | "current" | "blocked" | "failed" | "later" | "skipped";
+
+export interface LifecycleStep {
+  id: "record" | "upload" | "lark" | "transcribe" | "draft" | "approve";
+  title: string;
+  state: StepState;
+  /** The state in words, always shown beside the marker. */
+  stateWord: string;
+  /** One plain sentence: what is true now. */
+  detail: string;
+  /** What happens next, when something does. */
+  next: string | null;
+  /** Never a made-up figure: true only when a real percentage exists. None exists today. */
+  percent: number | null;
+}
+
+export interface Lifecycle {
+  steps: LifecycleStep[];
+  /** The step that needs attention or is under way; null when everything that can happen has happened. */
+  current: LifecycleStep | null;
+  /** One line for a header chip. */
+  headline: string;
+  tone: "success" | "warn" | "danger" | "neutral";
+  /** The teacher may paste a transcript for this lesson (recordedLessonState.canPaste). */
+  canPaste: boolean;
+  /** A sentence about what this account cannot see, or null. */
+  caveat: string | null;
+}
+
+const STATE_WORD: Record<StepState, string> = {
+  done: "Done",
+  current: "In progress",
+  blocked: "Will not happen",
+  failed: "Failed",
+  later: "Not yet",
+  skipped: "Not used",
+};
+
+/** Refusal codes of lesson_monitor_runs.reason, in plain words (no claim about where or how long). */
+const REFUSED_WORDS: Record<string, string> = {
+  audio_gone: "the audio had already been deleted",
+  consent_missing: "a child's recording consent is missing",
+  not_enabled: "recording is switched off for the class",
+  no_teacher: "the lesson has no teacher on record",
+};
+
+const minutes = (s: number | null): string | null => (s != null && s >= 60 ? `${Math.round(s / 60)} min` : null);
+
+export function lessonLifecycle(i: LifecycleInput): Lifecycle {
+  const step = (
+    id: LifecycleStep["id"], title: string, state: StepState, detail: string, next: string | null = null,
+  ): LifecycleStep => ({ id, title, state, stateWord: STATE_WORD[state], detail, next, percent: null });
+
+  const r = i.recording;
+  const saved = minutes(i.recordedS);
+  const steps: LifecycleStep[] = [];
+
+  // Nothing readable about a recording: say which of the two it is, and stop there.
+  if (!r) {
+    const detail = i.recordingRead === "unreadable"
+      ? "This account cannot read the recorder's rows for this lesson."
+      : "No recording was made for this lesson.";
+    steps.push(step("record", "Recorded in class", i.recordingRead === "unreadable" ? "blocked" : "skipped", detail,
+      i.recordingRead === "unreadable" ? null : "A transcript can still be pasted for this lesson."));
+  } else {
+    // 1. record
+    if (r.key === "recording") steps.push(step("record", "Recorded in class", "current", "Recording now.", "It is saved when the teacher stops the recorder."));
+    else if (r.key === "failed") {
+      steps.push(step("record", "Recorded in class", "failed",
+        `The recording failed${i.abandonReason ? ` (${String(i.abandonReason).slice(0, 80)})` : ""}.${saved ? ` ${saved} of audio were saved.` : i.recordedS === 0 ? " No audio was saved." : ""}`,
+        "No transcript is made from it. You can paste a transcript for this lesson."));
+    } else steps.push(step("record", "Recorded in class", "done", saved ? `${saved} of audio saved.` : "The recording finished."));
+
+    // 2. upload
+    if (r.key === "recording") steps.push(step("upload", "Uploaded", "later", "Starts when the recording stops."));
+    else if (r.key === "uploading") steps.push(step("upload", "Uploaded", "current", "Uploading the audio.", "Keep the recorder page open until it finishes."));
+    else if (r.key === "failed") steps.push(step("upload", "Uploaded", "blocked", "Nothing more is uploaded for a failed recording."));
+    else steps.push(step("upload", "Uploaded", "done", "The audio reached the server."));
+
+    // 3. Lark mics: only when the lesson has them
+    if (i.lark && i.lark.importing + i.lark.complete > 0) {
+      const n = i.lark.importing + i.lark.complete;
+      steps.push(i.lark.importing > 0
+        ? step("lark", "Lark mics added", "current", `${i.lark.complete} of ${n} mic track${n === 1 ? "" : "s"} imported.`, "The import finishes on the computer that started it.")
+        : step("lark", "Lark mics added", "done", `${n} mic track${n === 1 ? "" : "s"} imported.`));
+    }
+
+    // 4. transcribe
+    const before = r.key === "recording" || r.key === "uploading";
+    if (before) steps.push(step("transcribe", "Transcribed", "later", "Starts after the upload."));
+    else if (r.key === "failed") steps.push(step("transcribe", "Transcribed", "blocked", "A failed recording is not transcribed."));
+    else if (r.key === "ready") steps.push(step("transcribe", "Transcribed", "done", "The transcript was saved."));
+    else if (r.key === "gone") steps.push(step("transcribe", "Transcribed", "blocked", "The audio was deleted before a transcript was made.", "Paste a transcript if you have one."));
+    else if (r.key === "refused") {
+      const why = REFUSED_WORDS[i.runReason ?? ""] ?? "it was refused";
+      steps.push(step("transcribe", "Transcribed", "blocked", `It will not be transcribed: ${why}.`, "Paste a transcript if you have one."));
+    } else if (r.key === "retry") {
+      steps.push(step("transcribe", "Transcribed", "current", `The last attempt failed${i.runReason ? ` (${i.runReason})` : ""}.`, "It is tried again on the next processing run."));
+    } else {
+      steps.push(step("transcribe", "Transcribed", "current", "Waiting to be transcribed.", "The transcript appears here once it is saved."));
+    }
+  }
+
+  // 5. draft (independent of the recorder: a pasted transcript can feed it too)
+  if (i.draft === "building") steps.push(step("draft", "Lesson report draft", "current", "The draft is being written.", "It appears on this page when it is ready."));
+  else if (i.draft === "ready" || (i.approvedAt && i.draft !== "failed")) steps.push(step("draft", "Lesson report draft", "done", "A draft is ready to review."));
+  else if (i.draft === "failed") steps.push(step("draft", "Lesson report draft", "failed", "Writing the draft failed.", "Build it again from the lesson report."));
+  else steps.push(step("draft", "Lesson report draft", "later", "No draft yet."));
+
+  // 6. approve
+  steps.push(i.approvedAt
+    ? step("approve", "Approved for families", "done", "Approved. Families can see the class part and their own child's part.")
+    : step("approve", "Approved for families", "later", "Not approved. Families see nothing of this lesson's report yet."));
+
+  // The step that needs attention: a failure first, then work under way, then the first step not reached.
+  const current = steps.find((s) => s.state === "failed")
+    ?? steps.find((s) => s.state === "current")
+    ?? steps.find((s) => s.state === "blocked" && s.id === "transcribe")
+    ?? steps.find((s) => s.state === "later")
+    ?? null;
+
+  let tone: Lifecycle["tone"] = "neutral";
+  if (steps.some((s) => s.state === "failed")) tone = "danger";
+  else if (steps.some((s) => s.state === "blocked" && s.id === "transcribe")) tone = "warn";
+  else if (i.approvedAt) tone = "success";
+
+  const headline = current
+    ? `${current.title}: ${current.stateWord.toLowerCase()}`
+    : "Every step is done";
+
+  const caveat = !i.runsVisible && r?.key === "queued"
+    ? "This account cannot see the processing log, so a lesson that will not be transcribed still reads as waiting."
+    : null;
+
+  return { steps, current, headline, tone, canPaste: r?.canPaste ?? i.recordingRead !== "unreadable", caveat };
+}
+
+// ---------------------------------------------------------------- 2. the monitor view
+
+/** The database's "names nobody" list (lesson_monitor_save_report, 20261128180000): no such KEY anywhere. */
+const CHILD_KEY = /^(student_id|student_name|child_id|child_name|speaker_name|full_name)$/i;
+
+/** The first child-pointing key in the body, or null. Walks every object and array. */
+export function childPointingKey(body: unknown, depth = 0): string | null {
+  if (depth > 12) return null;
+  if (Array.isArray(body)) {
+    for (const x of body) {
+      const k = childPointingKey(x, depth + 1);
+      if (k) return k;
+    }
+    return null;
+  }
+  if (!isObj(body)) return null;
+  for (const [k, v] of Object.entries(body as Record<string, unknown>)) {
+    if (CHILD_KEY.test(k)) return k;
+    const inner = childPointingKey(v, depth + 1);
+    if (inner) return inner;
+  }
+  return null;
+}
+
+/** One voice group as lesson_monitor_voice_groups stores it (the same fields as lessonMonitorVoices.GroupRow). */
+export interface GroupRowIn {
+  group_key: string;
+  seconds: number;
+  line_count: number;
+  suggested_student: string | null;
+  suggested_score: number | null;
+  answer: "child" | "several" | "teacher" | "unknown" | null;
+  student_id: string | null;
+}
+
+export type SpeakerKind = "teacher" | "named" | "tapped" | "suggested" | "mic" | "several" | "unknown";
+
+/** The kinds in the order every legend lists them. */
+export const SPEAKER_KINDS: SpeakerKind[] = ["teacher", "named", "tapped", "suggested", "mic", "several", "unknown"];
+
+/** The word for each kind, said beside its icon and colour. */
+export const KIND_WORD: Record<SpeakerKind, string> = {
+  teacher: "Teacher",
+  named: "Named by you",
+  tapped: "Tapped by you",
+  suggested: "Computer's guess",
+  mic: "At a mic, not named",
+  several: "Several voices",
+  unknown: "Not known",
+};
+
+/** One sentence per kind, for a legend or a tooltip. */
+export const KIND_MEANING: Record<SpeakerKind, string> = {
+  teacher: "The teacher: answered as \"Me\", or carried by the teacher's own microphone.",
+  named: "A child you named for this voice group.",
+  tapped: "The child you tapped on \"Who's speaking\" at that moment.",
+  suggested: "The computer's guess from voiceprints. Not a name until you answer it.",
+  mic: "The computer grouped this voice at one mic. The children the mic board seated there are a hint, not a name.",
+  several: "More than one voice, or children talking over each other. Not resolved to one child.",
+  unknown: "Nobody knows yet whose voice this is.",
+};
+
+export interface LineSpeaker {
+  kind: SpeakerKind;
+  /** What the chip says: a name only for "named" and "tapped"; "Name?" for a guess; never a name otherwise. */
+  label: string;
+  /** Seated children of the line's mic group: a hint for "mic", never shown as the speaker. */
+  seated: string[];
+  /** The mic of the line's group or track, as "mic 2", when known. */
+  mic: string | null;
+  /** The line's voice group, when it has one. */
+  group: string | null;
+}
+
+export interface WorkspaceLine {
+  /** Index in the transcript (the same order and filter as toReportView's lines). */
+  i: number;
+  t: number;
+  e: number;
+  text: string;
+  /** u: words may be wrong or missing. */
+  uncertain: boolean;
+  /** f: no matching sound; may not be speech. */
+  faded: boolean;
+  /** The track the line was heard on (src), as stored. */
+  src: string | null;
+  speaker: LineSpeaker;
+}
+
+export interface WorkspaceBand { t: number; e: number; seconds: number }
+export interface WorkspaceFlag { kind: string; text: string; t: number | null; e: number | null }
+export interface WorkspaceWord { word: string; heard: boolean; times: number[]; teacherMic: number | null; room: number | null }
+export interface WorkspaceStructure { name: string; count: number; times: number[] }
+export interface WorkspaceTalk { teacherPct: [number, number]; othersPct: [number, number]; timeline: string; stepS: number }
+
+export interface MicTrackFit {
+  track: string;
+  ok: boolean | null;
+  method: string | null;
+  offsetS: number | null;
+  driftPpm: number | null;
+  residualMs: number | null;
+  windows: number | null;
+  inliers: number | null;
+  reason: string | null;
+}
+export interface MicSwap { mics: string[]; seconds: Record<string, number> }
+export interface MicsPart {
+  teacherWorn: boolean;
+  engine: string | null;
+  /** Mic tracks the engine kept (aligned). */
+  tracks: string[];
+  reference: string | null;
+  fits: MicTrackFit[];
+  /** Track -> reason it was left out, as stored. */
+  rejected: Record<string, string>;
+  swapsByVoice: MicSwap[];
+  swapsByDevice: MicSwap[];
+  /** Segments left unnamed because of a swap, when stored. */
+  unnamedSegments: number | null;
+  /** "Mic board" seat corrections the engine suggests: child id, mic, seconds, share, the board's mic. */
+  mapSuggestions: { childId: string; mic: string; seconds: number; share: number | null; boardMic: string | null; fromS: number | null }[];
+  enrolGroups: string[];
+}
+
+export interface MicBucket {
+  mic: string;
+  seconds: number;
+  /** The children the mic board seated at that mic. NEVER an attribution: these seconds belong to nobody. */
+  seatedHint: string[];
+}
+export interface SpeakingPart {
+  teacherS: number | null;
+  /** Child id -> seconds the ENGINE matched by voice (not checked by a person). */
+  childrenS: { childId: string; seconds: number }[];
+  namedS: number | null;
+  unknownS: number | null;
+  overlapS: number | null;
+  /** Unnamed seconds per mic: unattributed. */
+  byMic: MicBucket[];
+  shortS: number | null;
+  shortShare: number | null;
+}
+
+export interface StripSegment { t: number; e: number; kind: SpeakerKind }
+
+export interface MonitorView {
+  /** "ok"; "refused" (a child-pointing key: nothing is shown); "unknown_shape" (another schema: shown with a warning). */
+  status: "ok" | "refused" | "unknown_shape";
+  refusedKey: string | null;
+  durationS: number | null;
+  offsetS: number;
+  notes: string[];
+  lines: WorkspaceLine[];
+  bands: WorkspaceBand[];
+  unwrittenSeconds: number;
+  flags: WorkspaceFlag[];
+  talk: WorkspaceTalk | null;
+  targetSource: string;
+  words: WorkspaceWord[];
+  structures: WorkspaceStructure[];
+  patterns: { questions: number | null; canCant: number | null; pastEd: number | null };
+  coverage: { key: string; value: number | null }[];
+  mics: MicsPart | null;
+  speaking: SpeakingPart | null;
+  /** Contiguous runs of one kind, from line times (gaps are no line, not silence). */
+  strip: StripSegment[];
+  /** Seconds of LINE TIME per kind. Not speaking time. */
+  lineSeconds: Record<SpeakerKind, number>;
+  uncertainCount: number;
+  fadedCount: number;
+}
+
+export const MONITOR_SCHEMA = "hec-lesson-monitor/1";
+
+const emptyKinds = (): Record<SpeakerKind, number> =>
+  ({ teacher: 0, named: 0, tapped: 0, suggested: 0, mic: 0, several: 0, unknown: 0 });
+
+/**
+ * Who said a line. The same order as lessonMonitorVoices.speakerOf: the teacher's answer, then the
+ * teacher (answer or lapel), then a tap, then "several", then the computer's suggestion; after those,
+ * which speakerOf does not have: the engine's mic group (a hint), the teacher's "don't know", unknown.
+ */
+export function lineSpeaker(
+  v: { tapped: string | null; group: string | null; src: string | null },
+  teacherMic: boolean,
+  rows: Map<string, GroupRowIn>,
+  hints: Map<string, { mic: string | null; seated: string[] }>,
+  nameOf: (id: string) => string,
+): LineSpeaker {
+  const g = v.group ? rows.get(v.group) : undefined;
+  const hint = v.group ? hints.get(v.group) : undefined;
+  const trackMic = v.src && micKey(v.src) ? micLabel(v.src) : null;
+  const mic = hint?.mic ?? trackMic;
+  const base = { seated: [] as string[], mic, group: v.group };
+  if (g?.answer === "child" && g.student_id) return { ...base, kind: "named", label: nameOf(g.student_id) };
+  if (g?.answer === "teacher" || teacherMic) return { ...base, kind: "teacher", label: "Teacher" };
+  if (v.tapped) return { ...base, kind: "tapped", label: nameOf(v.tapped) };
+  if (g?.answer === "several") return { ...base, kind: "several", label: KIND_WORD.several };
+  if (g && !g.answer && g.suggested_student) return { ...base, kind: "suggested", label: `${nameOf(g.suggested_student)}?` };
+  if (g?.answer !== "unknown" && hint && hint.mic) {
+    return { ...base, kind: "mic", label: `A child at ${hint.mic}`, seated: hint.seated.map(nameOf) };
+  }
+  return { ...base, kind: "unknown", label: KIND_WORD.unknown };
+}
+
+function readFit(track: string, v: unknown): MicTrackFit {
+  const f = obj(v);
+  return {
+    track,
+    ok: typeof f.ok === "boolean" ? f.ok : null,
+    method: str(f.method) || null,
+    offsetS: num(f.offset_s),
+    driftPpm: num(f.drift_ppm),
+    residualMs: num(f.residual_ms),
+    windows: num(f.windows),
+    inliers: num(f.inliers),
+    reason: str(f.reason) || null,
+  };
+}
+
+function readSwaps(v: unknown): MicSwap[] {
+  return arr(v).flatMap((x) => {
+    const s = obj(x);
+    const mics = arr(s.mics).map(str).filter(Boolean);
+    if (!mics.length) return [];
+    const seconds: Record<string, number> = {};
+    for (const [k, n] of Object.entries(obj(s.seconds))) if (num(n) !== null) seconds[k] = n as number;
+    return [{ mics, seconds }];
+  });
+}
+
+function readMics(m: Record<string, unknown>): MicsPart {
+  const al = obj(m.alignment);
+  const fits = Object.entries(obj(al.tracks)).map(([k, v]) => readFit(k, v)).sort((a, b) => a.track.localeCompare(b.track));
+  const rejected: Record<string, string> = {};
+  for (const [k, v] of Object.entries(obj(al.rejected))) rejected[k] = str(v) || "left out";
+  const sw = obj(m.swaps);
+  return {
+    teacherWorn: m.teacher_worn === true,
+    engine: str(m.engine) || null,
+    tracks: arr(m.tracks).map(str).filter(Boolean),
+    reference: str(al.reference) || null,
+    fits,
+    rejected,
+    swapsByVoice: readSwaps(sw.by_voice),
+    swapsByDevice: readSwaps(sw.by_device),
+    unnamedSegments: num(sw.unnamed_segments) ?? (Array.isArray(sw.unnamed_segments) ? sw.unnamed_segments.length : null),
+    mapSuggestions: arr(m.map_suggestions).flatMap((x) => {
+      const s = obj(x);
+      const id = uuid(s.suggested);
+      const mic = str(s.mic);
+      const seconds = num(s.seconds);
+      return id && mic && seconds !== null
+        ? [{ childId: id, mic, seconds, share: num(s.share), boardMic: str(s.board_mic) || null, fromS: num(s.from_s) }]
+        : [];
+    }),
+    enrolGroups: arr(obj(m.enrol).groups).map(str).filter(Boolean),
+  };
+}
+
+function readSpeaking(s: Record<string, unknown>): SpeakingPart {
+  const childrenS = Object.entries(obj(s.children_s)).flatMap(([k, v]) => {
+    const id = uuid(k), n = num(v);
+    return id && n !== null ? [{ childId: id, seconds: n }] : [];
+  }).sort((a, b) => b.seconds - a.seconds);
+  const byMic = Object.entries(obj(s.by_mic)).flatMap(([mic, v]) => {
+    const b = obj(v);
+    const n = num(b.seconds);
+    return n === null ? [] : [{ mic, seconds: n, seatedHint: arr(b.probably).map(uuid).filter((x): x is string => x !== null) }];
+  }).sort((a, b) => a.mic.localeCompare(b.mic));
+  return {
+    teacherS: num(s.teacher_s),
+    childrenS,
+    namedS: num(s.named_s),
+    unknownS: num(s.unknown_s),
+    overlapS: num(s.overlap_s),
+    byMic,
+    shortS: num(s.short_s),
+    shortShare: num(s.short_share),
+  };
+}
+
+/** Join neighbouring lines of one kind into one band; a gap of more than `joinS` keeps them apart. */
+export function stripSegments(lines: { t: number; e: number; speaker: { kind: SpeakerKind } }[], joinS = 1.5): StripSegment[] {
+  const out: StripSegment[] = [];
+  const sorted = [...lines].sort((a, b) => a.t - b.t);
+  for (const l of sorted) {
+    const e = Math.max(l.e, l.t);
+    const last = out[out.length - 1];
+    if (last && last.kind === l.speaker.kind && l.t - last.e <= joinS) last.e = Math.max(last.e, e);
+    else out.push({ t: l.t, e, kind: l.speaker.kind });
+  }
+  return out;
+}
+
+export interface MonitorViewInput {
+  body: unknown;
+  groups: GroupRowIn[];
+  /** Child id -> display name (lesson_speaker_roster). An unknown id reads "a child". */
+  nameOf: (id: string) => string;
+}
+
+/** The report body, as the workspace panels render it. */
+export function monitorView({ body, groups, nameOf }: MonitorViewInput): MonitorView {
+  const b = obj(body);
+  const refusedKey = childPointingKey(body);
+  const blank: MonitorView = {
+    status: "refused", refusedKey, durationS: null, offsetS: 0, notes: [], lines: [], bands: [], unwrittenSeconds: 0,
+    flags: [], talk: null, targetSource: "none", words: [], structures: [],
+    patterns: { questions: null, canCant: null, pastEd: null }, coverage: [], mics: null, speaking: null,
+    strip: [], lineSeconds: emptyKinds(), uncertainCount: 0, fadedCount: 0,
+  };
+  if (refusedKey) return blank;
+
+  const lesson = obj(b.lesson);
+  const micsRaw = obj(b.mics);
+  const worn = micsRaw.teacher_worn === true; // lessonMonitor.micRolesKnown
+  const rows = new Map(groups.map((g) => [g.group_key, g]));
+  const hints = new Map<string, { mic: string | null; seated: string[] }>();
+  for (const x of arr(obj(b.voice).groups)) {
+    const g = obj(x);
+    const k = groupKey(g.key);
+    if (!k) continue;
+    const mic = micKey(g.mic) ? micLabel(g.mic as string) : null;
+    const seated = arr(g.seated).map(uuid).filter((v): v is string => v !== null);
+    if (mic || seated.length) hints.set(k, { mic, seated });
+  }
+
+  const lines: WorkspaceLine[] = [];
+  for (const x of arr(b.lines)) {
+    const l = obj(x);
+    const t = num(l.t), text = str(l.text);
+    if (t === null || !text) continue; // the same filter as toReportView and lineVoices
+    const src = str(l.src) || null;
+    const speaker = lineSpeaker(
+      { tapped: uuid(l.m), group: groupKey(l.g), src },
+      worn && l.who === "T", rows, hints, nameOf,
+    );
+    lines.push({ i: lines.length, t, e: num(l.e) ?? t, text, uncertain: l.u === true, faded: l.f === true, src, speaker });
+  }
+
+  const lineSeconds = emptyKinds();
+  for (const l of lines) lineSeconds[l.speaker.kind] = round1(lineSeconds[l.speaker.kind] + Math.max(0, l.e - l.t));
+
+  const targets = obj(b.targets);
+  const tt = obj(b.talk_time);
+  const tp = pair(tt.teacher_pct), op = pair(tt.others_pct);
+  const p = obj(b.patterns);
+  const times = (v: unknown) => arr(v).map(num).filter((n): n is number => n !== null);
+
+  return {
+    status: b.schema === MONITOR_SCHEMA ? "ok" : "unknown_shape",
+    refusedKey: null,
+    durationS: num(lesson.duration_s),
+    offsetS: num(lesson.offset_s) ?? 0,
+    notes: arr(b.notes).map(str).filter(Boolean),
+    lines,
+    bands: arr(b.unwritten).flatMap((x) => {
+      const u = obj(x);
+      const t = num(u.t), e = num(u.e);
+      return t === null || e === null ? [] : [{ t, e, seconds: num(u.seconds) ?? e - t }];
+    }),
+    unwrittenSeconds: num(lesson.unwritten_seconds) ?? 0,
+    flags: arr(b.flags).flatMap((x) => {
+      const f = obj(x);
+      return str(f.text) ? [{ kind: str(f.kind), text: str(f.text), t: num(f.t), e: num(f.e) }] : [];
+    }),
+    talk: worn && tp && op ? { teacherPct: tp, othersPct: op, timeline: str(tt.timeline), stepS: num(tt.step_s) ?? 10 } : null,
+    targetSource: str(targets.source) || "none",
+    words: arr(targets.words).flatMap((x) => {
+      const w = obj(x);
+      if (!str(w.word)) return [];
+      return [{ word: str(w.word), heard: w.heard === true, times: times(w.times),
+        teacherMic: worn ? num(w.teacher_mic) : null, room: worn ? num(w.room) : null }];
+    }),
+    structures: arr(targets.structures).flatMap((x) => {
+      const s = obj(x);
+      return str(s.name) ? [{ name: str(s.name), count: num(s.count) ?? 0, times: times(s.times) }] : [];
+    }),
+    patterns: { questions: num(p.questions), canCant: num(p.can_cant), pastEd: num(p.past_ed) },
+    coverage: Object.entries(obj(b.coverage)).map(([key, v]) => ({ key, value: num(v) })),
+    mics: isObj(b.mics) ? readMics(micsRaw) : null,
+    speaking: isObj(micsRaw.speaking) ? readSpeaking(obj(micsRaw.speaking)) : null,
+    strip: stripSegments(lines),
+    lineSeconds,
+    uncertainCount: lines.filter((l) => l.uncertain).length,
+    fadedCount: lines.filter((l) => l.faded).length,
+  };
+}
+
+// ---------------------------------------------------------------- 3. playback helpers
+
+/** The line being spoken at lesson time `t`: t <= now < e. -1 when none. Lines must be in time order. */
+export function activeLineIndex(lines: { t: number; e: number }[], now: number | null): number {
+  if (now === null || !lines.length) return -1;
+  let lo = 0, hi = lines.length - 1, at = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid].t <= now) { at = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  // Lines can overlap a little; walk back to the latest line that still covers `now`.
+  for (let k = at; k >= 0 && k > at - 4; k--) if (lines[k].t <= now && now < Math.max(lines[k].e, lines[k].t + 0.5)) return k;
+  return -1;
+}
+
+export interface RoomChunk { storage_path: string; t_start_ms: number; t_end_ms: number }
+
+/** Where lesson time `t` falls in the room chunks: the chunk's index and seconds into it. null when not kept. */
+export function chunkIndexAt(chunks: RoomChunk[], offsetS: number, t: number): { index: number; at: number } | null {
+  const ms = Math.round((offsetS + t) * 1000);
+  const index = chunks.findIndex((c) => c.t_start_ms <= ms && ms < c.t_end_ms);
+  return index < 0 ? null : { index, at: (ms - chunks[index].t_start_ms) / 1000 };
+}
+
+/** Lesson time from a position inside chunk `index`. */
+export function lessonTimeOf(chunks: RoomChunk[], offsetS: number, index: number, atS: number): number {
+  const c = chunks[index];
+  return c ? c.t_start_ms / 1000 + atS - offsetS : 0;
+}
+
+/** Who may see per-child speaking seconds: staff (the app's role check, useAuth().role). */
+export function isStaffRole(role: string | null | undefined): boolean {
+  return role === "admin" || role === "teacher";
+}
