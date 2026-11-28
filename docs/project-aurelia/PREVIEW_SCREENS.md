@@ -1,0 +1,109 @@
+# Preview screens (Project Aurelia QA harness)
+
+The preview harness (`preview/visual-ux/`) mounts the real pages over a fake Supabase client with made-up
+people: no sign-in, no real data, no network. Open `http://localhost:8091/?screen=<id>&<parameters>`.
+
+Every screen honours:
+
+- `&state=ok` (default) the made-up data; `&state=error` every read of the page fails the way a dropped
+  connection does (`TypeError: Failed to fetch`; an edge function answers `FunctionsFetchError`);
+  `&state=empty` every read succeeds with nothing; `&state=loading` every read is left unanswered (writes still
+  answer). The sign-in (`user_roles`), the profile name (`profiles`) and the bell (`notifications`) answer in every
+  state, so the page's own state is what shows. The original screens (first table) keep their own, narrower
+  error and empty lists; `loading` is new for them too.
+- `&theme=light|dark`.
+
+The fake fails loudly. Every line starts `[preview:<screen>]` and goes to `console.error` (also collected in
+`window.__errs` by `index.html`): a table, column, rpc or edge function the project does not have
+(`schema.generated.ts`, rebuilt with `node preview/visual-ux/build-schema.mjs` from `types.ts`, every migration and
+`supabase/functions`); a fixture row with a scalar key the real table lacks (`FIXTURE BUG`); a real name the
+screen has no fixture for (a table is answered empty, an rpc or function with an error; on an original screen
+an unfixtured rpc or function still answers `{ data: null }` as it always did). Any fetch to another host is
+refused and logged (ARASAAC lookups answer `[]`).
+
+## Added screens
+
+| Screen id | Role | Real path | Parameters | Page file | ok / error / empty / loading |
+|---|---|---|---|---|---|
+| `auth` | signed out | `/auth` | `&admins=1\|0`, `&login=ok\|bad` | `src/pages/Auth.tsx` | Sign-in form (`admins=0` adds "System setup required"); error: form without the notice; empty: same; loading: form, admin check pending |
+| `auth-reset` | signed out | `/auth/reset-password` | `&recovery=1\|0`, `&login=ok\|bad` | `src/pages/ResetPassword.tsx` | "Checking your link" for 0.6 s, then the new-password form (`recovery=0` stays on checking); `login=bad` makes Save fail in place |
+| `claim` | signed out | `/claim` | `&claim=ok\|bad\|locked` | `src/pages/ClaimAccess.tsx` | Code form; submit: ok signs in (returns to the form), bad = the uniform "code not valid" line, locked = the 429 rate-limit sentence |
+| `parent-videos` | signed out | `/watch/preview-token-not-real` | `&link=ok\|bad` | `src/pages/ParentVideos.tsx` | Two approved videos for Lê Minh Khôi; bad = "link wrong or expired"; error = ErrorState with Retry; empty = "no approved video yet"; loading = skeleton |
+| `feedback` | signed out | `/feedback` | none | `src/pages/ReceptionFeedback.tsx` | Feedback form; submit answers after 250 ms (stored nowhere) |
+| `not-found` | signed out | `/this-page-does-not-exist` | none | `src/pages/NotFound.tsx` | The app's not-found page |
+| `family-tuition` | family | `/tuition` | `&bill=paid\|part\|due\|overdue\|held\|unresolved\|none` (default due) | `src/pages/Tuition.tsx` | Lê Minh Khôi's month: paid (sibling discount, settled), part (1,000,000 paid), due, overdue (600,000 carried in), held (closed-month sentence), unresolved (UnresolvedPanel), none (EmptyState); error: ErrorState; loading: statement skeleton |
+| `admin-students` | admin | `/students` | none | `src/pages/Students.tsx` | Seven children incl. "Nguyễn Hoàng Phương Thảo Nguyên"; error / empty / skeleton |
+| `admin-student` | admin | `/students/stu-han` | `&tab=overview\|enrollments\|tuition\|attendance\|reports\|discounts\|account`, `&who=missing` | `src/pages/StudentDetail.tsx` | Nguyễn Gia Hân's profile; `who=missing` = not found; error = ProfileLoadFailed; loading = ProfileSkeleton |
+| `admin-teachers` | admin | `/teachers` | `&tab=teachers\|assistants\|transfer\|admins\|points\|leaderboard` | `src/pages/Teachers.tsx` | Two active teachers, one archived, one TA, three logins |
+| `admin-teacher` | admin | `/teachers/tch-ha` | `&tab=overview\|schedule\|classes\|payroll\|profile\|files\|audit\|diagnostics` | `src/pages/TeacherProfile.tsx` | Cô Trần Thu Hà; payroll from the existing calculate-payroll fixture |
+| `admin-families` | admin | `/families` | none | `src/pages/Families.tsx` | Two families |
+| `admin-family` | admin | `/families/fam-1` | none | `src/pages/FamilyDetail.tsx` | Nguyễn family, two children |
+| `admin-classes` | admin | `/admin?tab=classes` | none | `src/components/admin/tabs/ClassesTab.tsx` | Four active classes with counts |
+| `admin-class` | admin | `/admin/classes/cls-a1` | `&tab=calendar\|enrollments\|homework\|leaderboard\|settings` | `src/pages/ClassDetail.tsx` | Starters Stars: two weeks of lessons back, one forward |
+| `admin-schedule` | admin | `/schedule` | none | `src/pages/Schedule.tsx` | The school calendar |
+| `admin-finance` | admin | `/admin?tab=finance` | `&sub=summary\|overview\|quickpay\|bulk\|recorded\|audit\|expenditures\|discounts\|sibling`, `&month=` | `src/components/admin/tabs/FinanceTab.tsx` | The six bills of adminFixtures plus the long-named child's; error: the views' ErrorStates |
+| `admin-reports` | admin | `/admin?tab=reports` | `&view=checks` (else executive), `&problems=0` | `src/components/admin/tabs/ReportsTab.tsx` | Checks: three problems (a missing bill, a bill that differs, an Absent mark contradicted by proof); `problems=0` or empty = "nothing needs you" |
+| `admin-account` | admin | `/admin?tab=account` | none | `src/components/admin/tabs/AccountInfoTab.tsx` | Profile card, security card, made-up bank details |
+| `admin-data` | admin | `/admin?tab=data` | none | `src/components/admin/tabs/DataTab.tsx` | Export / import / scan tools (they act only on click) |
+| `admin-activity` | admin | `/admin?tab=activity` | none | `src/components/admin/tabs/ActivityTab.tsx` | Three audit rows by two people |
+| `admin-ai-actions` | admin | `/admin?tab=ai-actions` | none | `src/components/admin/tabs/AiActionsTab.tsx` | One applied, one undone action |
+| `admin-automation` | admin | `/admin?tab=automation` | none | `src/components/admin/tabs/AutomationTab.tsx` | Every tool, folded; their own reads mostly answer empty (see the console) |
+| `admin-reception` | admin | `/admin?tab=reception` | none | `src/components/admin/tabs/ReceptionTab.tsx` | One announcement, two feedback notes waiting, settings |
+| `admin-requests` | admin | `/admin/enrollment-requests` | none | `src/components/admin/EnrollmentRequestsManager.tsx` (page frame as in `src/App.tsx`) | Two pending requests; empty = nothing listed |
+| `admin-voices` | admin | `/admin?tab=voices` | none | `src/components/admin/tabs/VoicesTab.tsx` | Three consent records, accuracy of one model |
+| `admin-level-defence` | admin | `/admin?tab=level-defense` | none | `src/components/admin/tabs/LevelDefenseTab.tsx` | Seven children: one level set, one open to defend, one taking the test |
+| `teacher-assignments` | teacher | `/teacher/assignments` | `&tab=grade\|create\|calendar` (default create), `&waiting=N` (default 4, max 5; 0 = none) | `src/pages/TeacherAssignments.tsx` | Grade: work waiting, the oldest (3 weeks) first, one with a photo, one with extra instructions; two graded |
+| `teacher-class` | teacher | `/teacher/classes/cls-t1` | `&tab=calendar\|roster\|leaderboard\|materials\|settings` (pressed after load: the page keeps its tab out of the URL) | `src/pages/TeacherClassDetail.tsx` | Movers Sparks console, a lesson in progress now |
+| `teacher-lesson-report` | teacher (admin with `viewer=admin`) | `/teacher/lesson-report/ses-lr-1` | `&view=report\|recording\|noticed\|who\|processing` (`who` = the page's `speakers`), `&viewer=own\|admin\|other`, `&audio=present\|deleted`, `&draft=building` | `src/pages/TeacherLessonReportReview.tsx` | The LI-WORKSPACE monitor body (`preview/visual-ux/lessonMonitorSample.ts`) for the lesson's own teacher; admin and another teacher read no report row (the panels say so); a ready draft in the editor |
+| `teacher-class-reports` | teacher | `/teacher/class-reports` | none | `src/pages/TeacherClassReports.tsx` | The last two weeks' lessons; the lesson above with a report |
+| `teacher-resources` | teacher | `/teacher/resources` | none | `src/pages/TeacherResources.tsx` | A shared PDF and a private link |
+| `teacher-journal` | teacher | `/teacher/journal` | none | `src/pages/TeacherJournal.tsx` | Two notes |
+| `teacher-exam-reports` | teacher | `/teacher/exam-reports` | none | `src/pages/TeacherExamReports.tsx` | One report for the long-named child |
+| `teacher-language-support` | teacher | `/teacher/language-support` | none | `src/pages/TeacherLanguageSupport.tsx` | One set, on for Flyers Comets |
+| `teacher-vocab-audit` | teacher | `/teacher/vocabulary-audit` | none | `src/pages/TeacherVocabularyAudit.tsx` | Two activity rows, one word |
+| `teacher-leaderboards` | teacher | `/teacher/leaderboards` | none | `src/pages/TeacherLeaderboards.tsx` | Boards of the three classes, one lesson running now |
+| `student-achievements` | student | `/student/dashboard?tab=achievements` | `&points=ok\|null\|failed\|paused`, `&born=` | `src/pages/StudentDashboard.tsx` | Medallions and the profile card |
+| `student-schedule` | student | `/student/dashboard?tab=schedule` | `&born=` | `src/pages/StudentDashboard.tsx` | A month of Mon/Wed lessons, one Absent, a past homework never handed in |
+| `student-inactive` | student | `/student/dashboard` | `&born=` (teen and junior) | `src/pages/StudentDashboard.tsx` | InactiveStudentLanding with the class catalogue |
+| `student-demo` | student | `/student/dashboard` | `&born=` | `src/pages/StudentDashboard.tsx` | DemoDashboard with the class catalogue |
+
+## Parameters added to the original screens
+
+| Screen id | Parameters | What they show |
+|---|---|---|
+| `student-home` | `&hw=overdue\|today\|none\|failed\|paused` (and the older `late\|one\|empty\|grade1\|grade3`), `&points=ok\|null\|failed\|paused`, `&lesson=today` | overdue: the next thing is past due; today: one due today; none: no homework at all (no Homework hero); failed: the read fails; paused: never answered (offline). points null: answered with no row. lesson=today: a lesson later today (Class champion with its time) |
+| `teacher` | `&lessons=mix` | Today on the Hanoi clock: Held, Canceled, finished and still Scheduled with no marks, in progress, starting within the hour |
+| `teacher-drawer`, `teacher-attendance`, `teacher-attendance-page` | `&saved=0\|1` | The finished lesson's register with every child marked: 0 = not saved by a person (`marked_by` null), 1 = saved by this teacher |
+
+## Original screens
+
+`student-home`, `student-homework`, `student-srs`, `student-defend`, `student-lessons`, `student-lesson`,
+`student-reports`, `student-mywork`, `student-gallery`, `student-videos`, `student-record`, `student-resources`,
+`student-reader`, `family`, `teacher`, `teacher-grid`, `teacher-attendance`, `teacher-drawer`, `teacher-grading`,
+`teacher-video`, `teacher-smart`, `teacher-payroll`, `admin-overview`, `admin-tuition`, `admin-payroll`,
+`admin-dialogs`, `aurelia-kit`, `aurelia-motion`, `aurelia-lesson`, `teacher-attendance-page` (their parameters
+are listed at the top of `preview/visual-ux/main.tsx` and `fixtures.ts`).
+
+## How to take a screenshot
+
+Start the preview (`node ./node_modules/vite/bin/vite.js --config preview/visual-ux/vite.config.ts`), then use
+headless Chrome against it:
+
+```
+chrome --headless=new --disable-gpu --hide-scrollbars --window-size=1280,900 \
+  --virtual-time-budget=4000 --screenshot=admin-reports-checks.png \
+  "http://localhost:8091/?screen=admin-reports&view=checks"
+```
+
+At phone width (headless Chrome cannot narrow its window below about 500 px), frame the same query:
+
+```
+chrome --headless=new --disable-gpu --hide-scrollbars --window-size=375,812 \
+  --virtual-time-budget=4000 --screenshot=family-tuition-375.png \
+  "http://localhost:8091/phone.html?w=375&h=812&q=screen%3Dfamily-tuition%26bill%3Doverdue"
+```
+
+`q` is the preview's query, URL-encoded (`screen=family-tuition&bill=overdue` becomes
+`screen%3Dfamily-tuition%26bill%3Doverdue`). Read `window.__errs` (or the console) after each load: every
+`[preview:<screen>]` line names a fixture to extend or a name the project does not have. `&state=loading`
+never settles, so give it a fixed `--virtual-time-budget`.
