@@ -2,10 +2,11 @@
  * "The next thing": the hero of every band's home, the first thing after the greeting on a phone
  * (docs/EXPERIENCE_DESIGN_BRIEF.md G, shared rules; Aurelia STU-HOME).
  * The most urgent open homework; else today's next class; else the finish line. Overdue work is simply the next
- * thing: it never says "late", is never red and carries no date words (owner, brief G2). The due badge is read
- * from the item's own due date: warn for today and tomorrow, neutral otherwise, never danger.
- * Four states, each designed: loading (a skeleton shaped like the hero), failed (ErrorState with retry, never "all
- * done"), ready, and the finish line. The list order is the homework list's own (late first, then soonest).
+ * thing: it never says "late" and is never red (owner, brief G2), but it keeps its due date as plain neutral text
+ * ("Due Thu 26 Nov"), as every card does. The due badge: warn for today and tomorrow, neutral otherwise, never danger.
+ * Four states, each designed: loading (a skeleton shaped like the hero; also while the read is paused offline),
+ * failed (ErrorState with retry, never "all done"), ready, and the finish line, which is shown ONLY after the read
+ * succeeded with data. The list order is the homework list's own (late first, then soonest).
  */
 import { ChevronRight, Volume2 } from "lucide-react";
 import { ErrorState, SkeletonCard, StatusBadge, EYEBROW } from "@/components/aurelia";
@@ -18,7 +19,8 @@ import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { AgeBand } from "@/lib/ageBand";
-import { dueKind, shortDay } from "./dueWords";
+import { shortDate } from "@/components/student/homework/homeworkLook";
+import { dueKind } from "./dueWords";
 import type { HomeData } from "./types";
 
 function ListenButton({ text, wide }: { text: string; wide?: boolean }) {
@@ -44,10 +46,11 @@ function ListenButton({ text, wide }: { text: string; wide?: boolean }) {
 function DueBadge({ due }: { due: string | null | undefined }) {
   const { en } = useCopy();
   const kind = dueKind(due);
-  if (kind === "past") return null; // the next thing, with no date words
   if (kind === "today") return <StatusBadge tone="warn">{en("next.dueToday")}</StatusBadge>;
   if (kind === "tomorrow") return <StatusBadge tone="warn">{en("next.dueTomorrow")}</StatusBadge>;
-  if (kind === "later" && due) return <StatusBadge>{en("next.due", { date: shortDay(due) })}</StatusBadge>;
+  // later AND past: the plain date in the neutral badge ("Due Thu 26 Nov"), as the cards' dateLine prints it.
+  // Past work keeps its date: never red, never "late", never hidden (R1 finding 4, round 2).
+  if ((kind === "later" || kind === "past") && due) return <StatusBadge>{en("next.due", { date: shortDate(due) })}</StatusBadge>;
   return <StatusBadge>{en("next.noDue")}</StatusBadge>;
 }
 
@@ -57,9 +60,8 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
   const big = band === "early";
   const young = band === "early" || band === "young";
 
-  if (hw.loading) {
-    return <SkeletonCard lines={2} label={en("next.loading")} className="min-h-[12rem]" />;
-  }
+  // Failed first, then anything not yet answered (pending, or paused with no connection) is the loading shape: the
+  // finish line below is reached ONLY when the read succeeded with data (R1 finding 2, round 2).
   if (hw.error) {
     return (
       <ErrorState
@@ -71,6 +73,9 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
         retryingLabel={en("next.retrying")}
       />
     );
+  }
+  if (hw.loading || !hw.ready) {
+    return <SkeletonCard lines={2} label={en("next.loading")} className="min-h-[12rem]" />;
   }
 
   const next = hw.next;
@@ -94,9 +99,11 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
           </h2>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <p className="min-w-0 whitespace-normal break-words text-hec-body text-hec-ink-soft">{next.classes?.name || "Class"}</p>
-            {!big && <DueBadge due={next.due_date ? String(next.due_date) : null} />}
+            {/* every band, early included: the due date is a fact for the grown-up beside the child */}
+            <DueBadge due={next.due_date ? String(next.due_date) : null} />
           </div>
-          {!big && others > 0 && (
+          {/* junior and teen list the others under "Also open" right below, so the count is not said again there */}
+          {young && !big && others > 0 && (
             <p className="text-hec-small tabular-nums text-hec-ink-soft">
               <Bi k={others === 1 ? "next.moreOne" : "next.moreMany"} vars={{ n: others }} />
             </p>
@@ -142,5 +149,7 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
       </section>
     );
   }
-  return <FinishState band={band} nextSession={data.sessions[0]} />;
+  // junior and teen show the same lesson in "Up next" right below: the finish line does not repeat it (finding 14)
+  const showsUpNext = band === "junior" || band === "teen";
+  return <FinishState band={band} nextSession={showsUpNext ? undefined : data.sessions[0]} />;
 }

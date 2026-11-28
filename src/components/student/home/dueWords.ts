@@ -3,8 +3,8 @@
  * item's own `due_date` against today, the same day arithmetic as homeworkLook's dueText:
  *   today / tomorrow  -> a warn badge ("Due today", "Due tomorrow")
  *   later             -> a neutral badge with the date
- *   past              -> NO date words at all: overdue work is simply the next thing (owner, brief G2). Never red,
- *                        never "late".
+ *   past              -> the plain date in a neutral badge ("Due Thu 26 Nov"), like the cards (round 2). Never red,
+ *                        never "late", never hidden; the greeting's status sentence adds no due words for it.
  *   none              -> "No due date"
  */
 import { dayjs } from "@/lib/date";
