@@ -49,7 +49,9 @@ export function DailyChallengesCard({
   const allCompleted = challenges.length > 0 && completedCount === challenges.length;
 
   return (
-    <section aria-labelledby="daily-challenges" className={cn(CARD, "h-full")}>
+    // No h-full: inside the Split's main column (a stretched grid item) it resolved to the whole column's height
+    // and ran about 1,000 px past its content at 1280, over the class block (R1-STUDENT-HOME blocker).
+    <section aria-labelledby="daily-challenges" className={CARD}>
       <div className="space-y-4">
         <div className="flex min-w-0 items-center gap-3">
           <span
