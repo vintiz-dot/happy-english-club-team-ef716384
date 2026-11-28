@@ -24,6 +24,7 @@ import {
   isSameDay,
 } from "date-fns";
 import { formatVND } from "@/lib/money";
+import { ErrorState, SkeletonRows } from "@/components/aurelia";
 
 interface EnhancedClassCalendarProps {
   classId: string;
@@ -39,7 +40,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
   const [addSessionDate, setAddSessionDate] = useState<Date | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("cards");
 
-  const { data: sessions, refetch } = useQuery({
+  const { data: sessions, refetch, isLoading, isError, isFetching } = useQuery({
     queryKey: ["enhanced-class-sessions", classId, format(month, "yyyy-MM")],
     queryFn: async () => {
       const startDate = format(startOfMonth(month), "yyyy-MM-dd");
@@ -280,7 +281,18 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
           </div>
         </CardHeader>
         <CardContent>
-          {viewMode === "cards" ? (
+          {isError ? (
+            <ErrorState
+              title="This month's lessons could not be loaded"
+              body="This is not an empty month: the lessons did not arrive. Nothing was changed."
+              onRetry={() => {
+                void refetch();
+              }}
+              retrying={isFetching}
+            />
+          ) : isLoading ? (
+            <SkeletonRows rows={4} figure={false} label="Loading this month's lessons" />
+          ) : viewMode === "cards" ? (
             /* ── Cards View ── */
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">

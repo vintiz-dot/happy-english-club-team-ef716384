@@ -221,10 +221,10 @@ export function RenameClassDialog({
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="w-full sm:w-auto">
+              Keep the current name
             </Button>
-            <Button type="submit" disabled={rename.isPending || !name.trim()}>
+            <Button type="submit" disabled={rename.isPending || !name.trim()} className="w-full sm:w-auto">
               {rename.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Save name
             </Button>
@@ -395,7 +395,7 @@ export function DeleteClassDialog({
         )}
 
         <DialogFooter className="gap-2 sm:gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="outline" autoFocus onClick={() => onOpenChange(false)} disabled={busy} className="w-full sm:w-auto">
             Keep the class
           </Button>
           {canHardDelete ? (
