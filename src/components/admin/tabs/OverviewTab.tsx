@@ -1,13 +1,24 @@
-import { OverviewStats } from "@/components/admin/OverviewStats";
-import { TodayAgenda } from "@/components/admin/TodayAgenda";
-import { AdminAlerts } from "@/components/admin/AdminAlerts";
-import { LeaderboardResetControl } from "@/components/admin/LeaderboardResetControl";
-import { PointsResetControl } from "@/components/admin/PointsResetControl";
-import { PointsCentre } from "@/components/admin/PointsCentre";
-import { PageHero } from "@/components/quest/PageHero";
-import { SectionHeader } from "@/components/quest/SectionHeader";
-import { Trophy, Star } from "lucide-react";
+/**
+ * The admin home ("The Executive Pulse"): the calm first page that answers
+ * "what needs a decision today?".
+ *
+ *   header      date, greeting, one sentence from figures the page already holds
+ *   main        Needs a decision (AdminAlerts, grouped by kind)
+ *   aside       Today (TodayAgenda, time-ordered)
+ *   figures     one StatRow (OverviewStats)
+ *   points      the centre's boards, audit and terms (PointsCentre)
+ *   bottom      Points administration, closed by default (the two destructive tools)
+ *
+ * The header sentence reads the same react-query entries as the parts below
+ * (same keys, so no second request) and says nothing it does not know.
+ */
 import { useMemo } from "react";
+import { OverviewStats } from "@/components/admin/OverviewStats";
+import { TodayAgenda, useTodayAgenda } from "@/components/admin/TodayAgenda";
+import { AdminAlerts, decisionCount, useAdminAlerts, useAdminQueues } from "@/components/admin/AdminAlerts";
+import { PointsCentre } from "@/components/admin/PointsCentre";
+import { PointsAdministration } from "@/components/admin/home/PointsAdministration";
+import { Page, PageHeader, Section, Split, TextLink } from "@/components/aurelia";
 
 function useGreeting() {
   return useMemo(() => {
@@ -22,104 +33,87 @@ function useGreeting() {
   }, []);
 }
 
+const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+/** "One lesson", "12 lessons": a count at the start of a sentence. */
+function counted(n: number, one: string, many: string): string {
+  const head = n <= 10 ? NUMBER_WORDS[n] : String(n);
+  return `${head} ${n === 1 ? one : many}`;
+}
+
+/** The header's one sentence, built only from what has been read. null while nothing is known. */
+function usePulseSentence(): string | null {
+  const agenda = useTodayAgenda();
+  const alerts = useAdminAlerts();
+  const queues = useAdminQueues();
+
+  const parts: string[] = [];
+
+  if (agenda.isError) parts.push("today's lessons could not be read");
+  else if (agenda.data) parts.push(`${counted(agenda.data.sessions.length, "lesson", "lessons")} today`.toLowerCase());
+
+  if (alerts.isError) {
+    parts.push("the alerts could not be checked, so this is not an all-clear");
+  } else {
+    const n = decisionCount(alerts.data, alerts.isError, queues.data);
+    if (n !== null) {
+      const q = queues.data;
+      const partial = !!q && [q.review, q.recon, q.feedback, q.enrol].some((v) => v === null);
+      const head = n === 0 ? "nothing needs a decision" : `${counted(n, "item needs", "items need")} a decision`.toLowerCase();
+      parts.push(partial ? `${head}, though some review queues could not be read` : head);
+    }
+  }
+
+  if (parts.length === 0) return null;
+  const sentence = parts.join(", and ");
+  return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
+}
+
 const OverviewTab = () => {
   const { word, date } = useGreeting();
+  const sentence = usePulseSentence();
   return (
-    <div className="space-y-8">
-      <PageHero
+    <Page variant="workspace">
+      <PageHeader
         eyebrow={date}
-        title={`${word} — Command Center`}
-        subtitle="Real-time view of the club — stats, schedule, alerts. Press Ctrl+K to jump anywhere."
-        variant="aurora"
+        title={word}
+        description={sentence ?? <span className="text-hec-ink-faint">Reading today's lessons and alerts…</span>}
       />
 
-      <section>
-        <SectionHeader
-          title="Quick Stats"
-          subtitle="Live numbers, refreshed in the background."
-        />
+      <Split
+        phoneOrder="main-first"
+        asideLabel="Today"
+        main={
+          <Section title="Needs a decision" divided={false}>
+            <AdminAlerts />
+          </Section>
+        }
+        aside={
+          <Section
+            title="Today"
+            size="md"
+            divided={false}
+            action={<TextLink to="/schedule" arrow>Schedule</TextLink>}
+          >
+            <TodayAgenda />
+          </Section>
+        }
+      />
+
+      <Section title="The school's figures">
         <OverviewStats />
-      </section>
+      </Section>
 
-      <section className="grid gap-6 md:grid-cols-2">
-        <div>
-          <TodayAgenda />
-        </div>
-        <div>
-          <AdminAlerts />
-        </div>
-      </section>
+      <Section
+        title="Points and leaderboards"
+        description="The whole centre's board, every manual point change, and term dates."
+      >
+        <PointsCentre />
+      </Section>
 
-      <section>
-        <SectionHeader
-          title="Points and leaderboards"
-          subtitle="The whole centre's board, every manual point change, and term dates."
-        />
-        <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6">
-          <PointsCentre />
-        </div>
-      </section>
-
-      <section>
-        <SectionHeader
-          title="Quick Actions"
-          subtitle="Manage leaderboards and points."
-        />
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <ControlPanel
-            icon={Trophy}
-            title="Leaderboard Control"
-            description="Save a month's final standings."
-            tone="amber"
-            delay={0.05}
-          >
-            <LeaderboardResetControl />
-          </ControlPanel>
-
-          <ControlPanel
-            icon={Star}
-            title="Points Control"
-            description="Reset student points system."
-            tone="violet"
-            delay={0.1}
-          >
-            <PointsResetControl />
-          </ControlPanel>
-        </div>
-      </section>
-    </div>
+      <PointsAdministration />
+    </Page>
   );
 };
-
-interface ControlPanelProps {
-  icon: typeof Trophy;
-  title: string;
-  description: string;
-  tone: "amber" | "violet";
-  delay?: number;
-  children: React.ReactNode;
-}
-
-function ControlPanel({ icon: Icon, title, description, tone, delay = 0, children }: ControlPanelProps) {
-  // Trophy is a reward (brass); the points star is plain information.
-  const toneIcon = tone === "amber" ? "text-hec-brass" : "text-hec-ink-soft";
-  return (
-    <div className="min-w-0">
-      <div className="min-w-0 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6">
-        <div className="mb-4 flex items-center gap-3">
-          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken ${toneIcon}`}>
-            <Icon className="h-5 w-5" aria-hidden />
-          </div>
-          <div className="min-w-0">
-            <h3 className="font-display text-hec-h2 font-medium text-hec-ink">{title}</h3>
-            <p className="text-hec-small text-hec-ink-soft">{description}</p>
-          </div>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 export default OverviewTab;
