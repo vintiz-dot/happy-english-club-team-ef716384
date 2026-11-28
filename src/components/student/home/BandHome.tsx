@@ -13,7 +13,6 @@ import { TeenHome } from "@/components/student/home/TeenHome";
 import { MeLinks } from "@/components/student/home/MeLinks";
 import { LevelGate } from "@/components/student/home/LevelGate";
 import { BirthdayGate } from "@/components/student/home/BirthdayGate";
-import { SoundToggle } from "@/components/student/home/SoundToggle";
 import { MonitorStatusCard } from "@/components/student/MonitorStatusCard";
 import { BUTTON_QUIET } from "@/components/student/nova/ivory";
 import { Page } from "@/components/aurelia";
@@ -43,8 +42,8 @@ export function BandHome({ data, monitorClassNames }: { data: HomeData; monitorC
       {/* Moments (brief I3): each asks momentGate first, so at most one plays per visit */}
       <LevelGate studentId={data.studentId} level={data.level} ready={!!data.levelReady} title={data.levelTitle} />
       <BirthdayGate firstName={data.firstName} />
-      {/* a visible speaker button for the two youngest bands (brief J3) */}
-      {young && <SoundToggle />}
+      {/* the speaker button of the two youngest bands (brief J3) now sits at the end of their greeting row, not on a
+          row of its own above it (round 2: it pushed the early hero under the fold) */}
       {band === "early" ? (
         <EarlyHome data={data} />
       ) : band === "young" ? (

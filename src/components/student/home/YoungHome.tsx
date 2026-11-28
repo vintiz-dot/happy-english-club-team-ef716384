@@ -18,6 +18,8 @@ import { WeekStrip } from "@/components/student/home/WeekStrip";
 import { ClassBlocks } from "@/components/student/home/ClassBlocks";
 import { ClassWallets } from "@/components/student/home/ClassWallets";
 import { InkRing } from "@/components/fx/InkRing";
+import { ErrorState, SkeletonCard } from "@/components/aurelia";
+import { SoundToggle } from "@/components/student/home/SoundToggle";
 import { CARD } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
 import { HomeGreeting } from "./HomeGreeting";
@@ -39,15 +41,17 @@ function LevelRibbon({ data }: { data: HomeData }) {
 }
 
 export function YoungHome({ data }: { data: HomeData }) {
+  const { en } = useCopy();
   // Pip's line lands in a row under the two columns, so it can never squeeze the card beside him.
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   return (
     <>
-      <HomeGreeting data={data} band="young" below={<LevelRibbon data={data} />} />
+      <HomeGreeting data={data} band="young" below={<LevelRibbon data={data} />} trailing={<SoundToggle />} />
 
       <section className="space-y-3">
-        {/* Beside the card from a wider phone; stacked on the narrowest, where the card would be too narrow to read. */}
-        <div className="flex flex-col items-center gap-3 min-[420px]:flex-row min-[420px]:items-start">
+        {/* Beside the card from a wider phone; on the narrowest he goes UNDER the card (flex-col-reverse), so the
+            next thing stays on the first screen (round 2: stacked above, he pushed the button to the bar's edge). */}
+        <div className="flex flex-col-reverse items-center gap-3 min-[420px]:flex-row min-[420px]:items-start">
           <div className="shrink-0">
             <MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} messageSlot={slot} />
           </div>
@@ -60,19 +64,33 @@ export function YoungHome({ data }: { data: HomeData }) {
 
       <WeekPath data={data} />
 
-      <section className={CARD}>
-        <AchievementBadges
-          totalXp={data.totalXp}
-          homeworkCompleted={data.achievement.homeworkCompleted}
-          perfectAttendanceWeeks={data.achievement.perfectWeeks}
-          currentStreak={data.streak}
-          longestStreak={data.longestStreak}
-          classesAttended={data.achievement.classesAttended}
-          featuredBadgeId={data.featuredBadgeId ?? undefined}
-          onFeatureBadge={data.onFeatureBadge}
-          lockedLimit={3}
+      {/* The XP badges read the points: not before the read answered, never "not earned" on a failed read
+          (R1 finding 8). */}
+      {data.levelError ? (
+        <ErrorState
+          title={<Bi k="progress.error" />}
+          onRetry={data.onRetryLevel}
+          retrying={!!data.levelRetrying}
+          retryLabel={en("next.retry")}
+          retryingLabel={en("next.retrying")}
         />
-      </section>
+      ) : !data.levelAnswered ? (
+        <SkeletonCard lines={2} label={en("progress.loading")} />
+      ) : (
+        <section className={CARD}>
+          <AchievementBadges
+            totalXp={data.totalXp}
+            homeworkCompleted={data.achievement.homeworkCompleted}
+            perfectAttendanceWeeks={data.achievement.perfectWeeks}
+            currentStreak={data.streak}
+            longestStreak={data.longestStreak}
+            classesAttended={data.achievement.classesAttended}
+            featuredBadgeId={data.featuredBadgeId ?? undefined}
+            onFeatureBadge={data.onFeatureBadge}
+            lockedLimit={3}
+          />
+        </section>
+      )}
 
       <WeekStrip week={data.weekActivity} best={data.longestStreak} />
       <ClassBlocks band="young" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />

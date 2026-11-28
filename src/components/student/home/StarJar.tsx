@@ -4,7 +4,9 @@
  * level's own progress and the shelf is the number of levels already finished. Stars drop in with weight
  * (the `reward` spring) at motion level "full" only; no sound is played (sound is off by default).
  */
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
+import { useCopy } from "@/lib/copy/useCopy";
 import { Bi } from "@/components/student/band/Bi";
 import { CARD, CARD_TITLE } from "@/components/student/nova/ivory";
 import { reward, stagger, useMotionLevel } from "@/components/fx/motion";
@@ -18,8 +20,21 @@ const SLOTS: [number, number][] = [
 ];
 const STAR = "M0 -9 L2.6 -2.9 9 -2.9 3.9 1.1 5.6 7.6 0 3.8 -5.6 7.6 -3.9 1.1 -9 -2.9 -2.6 -2.9Z";
 
-export function StarJar({ progress, totalXp, level }: { progress: number; totalXp: number; level: number }) {
-  const full = useMotionLevel() === "full";
+/**
+ * Jars whose stars have already dropped in during this page load (per child): the drop plays once, not on every tab
+ * return or remount (R1 finding 12). A child switch is a new id, so the new child's jar fills once.
+ */
+const dropped = new Set<string>();
+
+export function StarJar({ progress, totalXp, level, id }: { progress: number; totalXp: number; level: number; id?: string }) {
+  const { en } = useCopy();
+  const motionFull = useMotionLevel() === "full";
+  // decided once per mount: a re-render never restarts the drop
+  const key = id ?? "";
+  const [full] = useState(() => motionFull && !dropped.has(key));
+  useEffect(() => {
+    dropped.add(key);
+  }, [key]);
   const count = Math.max(0, Math.min(SLOTS.length, Math.round((progress / 100) * SLOTS.length)));
   const sealed = Math.max(0, Math.min(8, level - 1));
   return (
@@ -28,7 +43,7 @@ export function StarJar({ progress, totalXp, level }: { progress: number; totalX
         <Bi k="door.stars" />
       </h2>
       <div className="mt-3 flex items-end gap-6">
-        <svg viewBox="0 0 120 150" width={120} height={150} role="img" aria-label={String(totalXp)} className="shrink-0">
+        <svg viewBox="0 0 120 150" width={120} height={150} role="img" aria-label={en("stars.count", { n: totalXp })} className="shrink-0">
           <rect x="30" y="8" width="60" height="14" rx="4" className="fill-hec-surface stroke-hec-ink" strokeWidth="2.5" />
           <path
             d="M34 22 C14 34 14 60 14 80 L14 128 C14 142 24 146 36 146 L84 146 C96 146 106 142 106 128 L106 80 C106 60 106 34 86 22Z"

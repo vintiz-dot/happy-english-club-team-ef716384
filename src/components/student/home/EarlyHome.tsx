@@ -6,9 +6,14 @@
  * A door with nothing behind it today is not drawn. Below them: this week's stickers and one line about the class.
  * Not here: countdowns, streak numbers, ranks, percentages, red, the word "late". Money is behind Grown-ups.
  * Aurelia STU-HOME: the same forms inside the centred reading column (BandHome), the greeting under the Welcome
- * (school mark, date, "Hello, {name}"), Pip above it; spacing and type tidied only.
+ * (school mark, date, "Hello, {name}"). Round 2: Pip (80 px) sits beside the greeting and the speaker button ends
+ * that row; Pip's line drops below the next thing, so "Open my homework" is on the first screen of a phone
+ * (R1 finding 5). The star jar waits for an answered points read (finding 8).
  */
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { ErrorState, SkeletonCard } from "@/components/aurelia";
+import { SoundToggle } from "@/components/student/home/SoundToggle";
 import { Video, Volume2 } from "lucide-react";
 import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
@@ -48,23 +53,46 @@ function VideoDoor() {
   );
 }
 
+/** "My stars" only from an answered points read: its shape while reading, a failure with Retry, never "0 stars". */
+function Stars({ data }: { data: HomeData }) {
+  const { en } = useCopy();
+  if (data.levelError) {
+    return (
+      <ErrorState
+        title={<Bi k="progress.error" />}
+        onRetry={data.onRetryLevel}
+        retrying={!!data.levelRetrying}
+        retryLabel={en("next.retry")}
+        retryingLabel={en("next.retrying")}
+      />
+    );
+  }
+  if (!data.levelAnswered) return <SkeletonCard figure lines={2} label={en("progress.loading")} />;
+  // answered: the server's figures (a child with no points row yet really has 0 stars)
+  return <StarJar id={data.studentId} progress={data.progress} totalXp={data.totalXp} level={data.level} />;
+}
+
 export function EarlyHome({ data }: { data: HomeData }) {
   // Nothing left to do today: Pip waves goodbye instead of cheering on the next thing.
   const finished = data.homework.ready && !data.homework.next && !data.sessions.some((x) => x.status === "Scheduled" && dayjs(x.date).isSame(dayjs(), "day"));
   const hasVideoHomework = data.homework.all.some((h) => h.submission_type === "video");
+  // Pip's line lands under the next thing, so "Open my homework" is on the first screen of a 375 x 812 phone.
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   return (
     <>
       <HomeGreeting
         data={data}
         band="early"
-        leading={<MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} wave={finished} />}
+        leading={<MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} wave={finished} size={80} messageSlot={slot} />}
+        trailing={<SoundToggle />}
       />
 
       <NextThing data={data} band="early" />
+      <div ref={setSlot} />
 
       {hasVideoHomework && <VideoDoor />}
 
-      <StarJar progress={data.progress} totalXp={data.totalXp} level={data.level} />
+      <Stars data={data} />
       <WeekStrip week={data.weekActivity} big />
       <ClassBlocks band="early" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
       <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} />
