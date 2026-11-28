@@ -19,11 +19,10 @@ import { shrinkPhoto } from "@/lib/shrinkPhoto";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchAccessibleClasses } from "@/lib/teacherAccess";
 import Layout from "@/components/Layout";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Page, PageHeader, Section, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 import { toast } from "sonner";
 import { showSeal } from "@/components/fx/showSeal";
 import { useMotionLevel } from "@/components/fx/motion";
-import { ScanText, BookMarked } from "lucide-react";
 import { ContextPickers } from "@/components/smart-upload/ContextPickers";
 import { StudentWorkPanel } from "@/components/smart-upload/StudentWorkPanel";
 import { VocabScanPanel } from "@/components/smart-upload/VocabScanPanel";
@@ -90,7 +89,7 @@ export default function TeacherSmartUpload() {
   const [linkUrl, setLinkUrl] = useState("");
   const [linkTitle, setLinkTitle] = useState("");
 
-  const { data: classes = [], isLoading: classesLoading } = useUploadClasses(user?.id, role);
+  const { data: classes = [], isLoading: classesLoading, isError: classesFailed, refetch: refetchClasses } = useUploadClasses(user?.id, role);
 
   const { data: students = [] } = useQuery<StudentOption[]>({
     queryKey: ["smart-upload-students", classId],
@@ -120,17 +119,19 @@ export default function TeacherSmartUpload() {
   });
 
   // ── Review queue: everything OCR'd and waiting on the teacher ──────────
-  const { data: reviewQueue = [], refetch: refetchQueue } = useQuery<any[]>({
+  const { data: reviewQueue = [], refetch: refetchQueue, isLoading: queueLoading, isError: queueFailed, isFetching: queueFetching } = useQuery<any[]>({
     queryKey: ["student-work-review", user?.id],
     enabled: !!user?.id,
     refetchInterval: 15_000, // pipeline results appear without a reload
     queryFn: async () => {
-      const { data } = await (supabase as any)
+      const { data, error: queueError } = await (supabase as any)
         .from("student_work")
         .select("*")
         .in("status", ["needs_review", "processing", "failed"])
         .order("created_at", { ascending: false })
         .limit(40);
+      // A failed read is an error state, not an empty queue (Aurelia TCH-MATERIALS).
+      if (queueError) throw queueError;
       const rows = data || [];
       // The AI's draft note is staff-only (student_work_ai_drafts, N-6): it
       // pre-fills the review box, and reaches the child only as the
@@ -522,18 +523,12 @@ export default function TeacherSmartUpload() {
 
   return (
     <Layout title="Smart Upload">
-      <div className="max-w-6xl mx-auto p-4 md:p-6 space-y-6">
-        <div className="flex items-center gap-3">
-          <div className="h-11 w-11 shrink-0 rounded-hec-lg bg-hec-sunken flex items-center justify-center">
-            <ScanText className="h-6 w-6 text-hec-ink-soft" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="font-display text-hec-h1 font-medium text-hec-ink">Smart Upload</h1>
-            <p className="text-hec-small text-hec-ink-soft">
-              Photograph student work — Cloud Vision reads it, routes it, and indexes it for reports.
-            </p>
-          </div>
-        </div>
+      <Page variant="workspace">
+        <PageHeader
+          eyebrow="Student work"
+          title="Smart Upload"
+          description="Photograph a child's work. The assistant reads the page and drafts what it finds; you check it and decide. Nothing reaches a child until you approve it."
+        />
 
         <ContextPickers
           classId={classId}
@@ -541,52 +536,62 @@ export default function TeacherSmartUpload() {
           studentId={studentId}
           setStudentId={setStudentId}
           classesLoading={classesLoading}
+          classesFailed={classesFailed}
+          onRetryClasses={() => void refetchClasses()}
           classes={classes}
           students={students}
         />
 
-        <Tabs defaultValue="general">
-          <TabsList className="grid grid-cols-2 w-full md:w-96">
-            <TabsTrigger value="general" className="gap-2">
-              <ScanText className="h-4 w-4" />Student Work
-            </TabsTrigger>
-            <TabsTrigger value="vocab" className="gap-2">
-              <BookMarked className="h-4 w-4" />Vocab Scan
-            </TabsTrigger>
-          </TabsList>
+        <Section
+          as="h2"
+          size="md"
+          title="2. Add the photos"
+          description="Choose what you are adding. Photos are made smaller on this device before they are uploaded."
+        >
+          <UnderlineTabs
+            label="What you are adding"
+            defaultValue="general"
+            items={[
+              { value: "general", label: "Student work" },
+              { value: "vocab", label: "A vocabulary page" },
+            ]}
+          >
+            {/* ── Student Work: individual (OCR auto-routes) or team ───────── */}
+            <UnderlineTabsContent value="general">
+              <StudentWorkPanel
+                workMode={workMode}
+                setWorkMode={setWorkMode}
+                classId={classId}
+                students={students}
+                teamIds={teamIds}
+                setTeamIds={setTeamIds}
+                linkTitle={linkTitle}
+                setLinkTitle={setLinkTitle}
+                linkUrl={linkUrl}
+                setLinkUrl={setLinkUrl}
+                submitLinkMutation={submitLinkMutation}
+                runTeamPhoto={runTeamPhoto}
+                runPipeline={runPipeline}
+              />
+            </UnderlineTabsContent>
 
-          {/* ── Student Work: individual (OCR auto-routes) or team ───────── */}
-          <TabsContent value="general" className="space-y-4">
-            <StudentWorkPanel
-              workMode={workMode}
-              setWorkMode={setWorkMode}
-              classId={classId}
-              students={students}
-              teamIds={teamIds}
-              setTeamIds={setTeamIds}
-              linkTitle={linkTitle}
-              setLinkTitle={setLinkTitle}
-              linkUrl={linkUrl}
-              setLinkUrl={setLinkUrl}
-              submitLinkMutation={submitLinkMutation}
-              runTeamPhoto={runTeamPhoto}
-              runPipeline={runPipeline}
-            />
-          </TabsContent>
-
-          {/* ── Vocab Scan ─────────────────────────────────────────────── */}
-          <TabsContent value="vocab">
-            <VocabScanPanel classId={classId} studentId={studentId} runPipeline={runPipeline} />
-          </TabsContent>
-        </Tabs>
+            {/* ── Vocab Scan ─────────────────────────────────────────────── */}
+            <UnderlineTabsContent value="vocab">
+              <VocabScanPanel classId={classId} studentId={studentId} runPipeline={runPipeline} />
+            </UnderlineTabsContent>
+          </UnderlineTabs>
+        </Section>
 
         {/* Live pipeline progress */}
-        <PipelineActivity activeJobs={activeJobs} level={level} rescanVocab={rescanVocab} />
+        <PipelineActivity activeJobs={activeJobs} rescanVocab={rescanVocab} />
 
         {/* Review & approve queue */}
         <ReviewQueue
           reviewQueue={reviewQueue}
-          level={level}
+          loading={queueLoading}
+          failed={queueFailed && reviewQueue.length === 0}
+          retrying={queueFetching}
+          onRetry={() => void refetchQueue()}
           signedUrls={signedUrls}
           retryMutation={retryMutation}
           approveVocabMutation={approveVocabMutation}
@@ -601,7 +606,7 @@ export default function TeacherSmartUpload() {
           reviewNotes={reviewNotes}
           setReviewNotes={setReviewNotes}
         />
-      </div>
+      </Page>
     </Layout>
   );
 }

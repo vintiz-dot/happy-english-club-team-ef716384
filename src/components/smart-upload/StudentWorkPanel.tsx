@@ -1,9 +1,10 @@
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { UploadCloud, Loader2, AlertTriangle, User, Users, Link2 } from "lucide-react";
+import { Loader2, User, Users, Link2 } from "lucide-react";
 import { TeamPicker } from "./pickers";
+import { Dropzone } from "./Dropzone";
 import type { StudentOption } from "./types";
 
 interface StudentWorkPanelProps {
@@ -22,129 +23,108 @@ interface StudentWorkPanelProps {
   runPipeline: (files: FileList, workflow: "general" | "vocab") => void;
 }
 
+const MODE_BUTTON =
+  "flex min-h-hec-target items-center gap-2 rounded-hec-sm px-4 text-hec-small font-medium transition-colors duration-hec-hover ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
+
 /** The Student Work tab: individual or team photos, or a link (presentational: the page owns the handlers). */
 export function StudentWorkPanel({
   workMode, setWorkMode, classId, students, teamIds, setTeamIds,
   linkTitle, setLinkTitle, linkUrl, setLinkUrl, submitLinkMutation, runTeamPhoto, runPipeline,
 }: StudentWorkPanelProps) {
+  const isTeam = workMode === "team";
+  const disabledReason = !classId
+    ? "Choose a class in step 1 first"
+    : isTeam && teamIds.length < 2
+      ? "Pick at least two team members above"
+      : null;
+
   return (
-    <>
-            {/* Individual / Team mode */}
-            <div className="mt-2 inline-flex rounded-hec-md bg-hec-sunken p-1">
-              <button
-                onClick={() => setWorkMode("individual")}
-                aria-pressed={workMode === "individual"}
-                className={cn(
-                  "flex min-h-hec-target items-center gap-2 rounded-hec-sm px-4 text-hec-small font-medium transition-colors duration-hec-1 ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                  workMode === "individual" ? "bg-hec-raised text-hec-ink shadow-hec-1" : "text-hec-ink-soft hover:text-hec-ink",
-                )}
-              >
-                <User className="h-4 w-4" />Individual
-              </button>
-              <button
-                onClick={() => setWorkMode("team")}
-                aria-pressed={workMode === "team"}
-                className={cn(
-                  "flex min-h-hec-target items-center gap-2 rounded-hec-sm px-4 text-hec-small font-medium transition-colors duration-hec-1 ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                  workMode === "team" ? "bg-hec-raised text-hec-ink shadow-hec-1" : "text-hec-ink-soft hover:text-hec-ink",
-                )}
-              >
-                <Users className="h-4 w-4" />Team
-              </button>
-            </div>
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <p className="text-hec-small font-medium text-hec-ink" id="smart-upload-mode-label">Whose work is it?</p>
+        <div role="group" aria-labelledby="smart-upload-mode-label" className="inline-flex flex-wrap rounded-hec-md bg-hec-sunken p-1">
+          <button
+            type="button"
+            onClick={() => setWorkMode("individual")}
+            aria-pressed={workMode === "individual"}
+            className={cn(MODE_BUTTON, workMode === "individual" ? "bg-hec-raised text-hec-ink shadow-hec-1" : "text-hec-ink-soft hover:text-hec-ink")}
+          >
+            <User className="h-4 w-4" aria-hidden={true} />One child
+          </button>
+          <button
+            type="button"
+            onClick={() => setWorkMode("team")}
+            aria-pressed={workMode === "team"}
+            className={cn(MODE_BUTTON, workMode === "team" ? "bg-hec-raised text-hec-ink shadow-hec-1" : "text-hec-ink-soft hover:text-hec-ink")}
+          >
+            <Users className="h-4 w-4" aria-hidden={true} />A team
+          </button>
+        </div>
+      </div>
 
-            {workMode === "team" && (
-              <div>
-                <p className="text-hec-small font-medium text-hec-ink mb-2">Team members (2 or more)</p>
-                <TeamPicker students={students} value={teamIds} onChange={setTeamIds} disabled={!classId} />
-              </div>
-            )}
+      {isTeam && (
+        <div className="space-y-2">
+          <p className="text-hec-small font-medium text-hec-ink">Team members (choose two or more)</p>
+          <TeamPicker students={students} value={teamIds} onChange={setTeamIds} disabled={!classId} />
+        </div>
+      )}
 
-            {(() => {
-              const isTeam = workMode === "team";
-              const disabledReason = !classId
-                ? "Select a class above first"
-                : isTeam && teamIds.length < 2
-                  ? "Pick at least two team members above"
-                  : null;
-              const isDisabled = !!disabledReason;
-              return (
-                <label
-                  className={cn(
-                    "flex flex-col items-center justify-center gap-3 rounded-hec-lg border border-dashed border-hec-line-strong bg-hec-surface p-8 transition-colors duration-hec-1 ease-hec sm:p-12",
-                    isDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:border-hec-brass hover:bg-hec-sunken",
-                  )}
-                  onClick={(e) => {
-                    if (isDisabled) { e.preventDefault(); toast.error(disabledReason!); }
-                  }}
-                >
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    capture="environment"
-                    className="hidden"
-                    disabled={isDisabled}
-                    onChange={(e) => {
-                      if (e.target.files?.length) {
-                        isTeam ? runTeamPhoto(e.target.files) : runPipeline(e.target.files, "general");
-                      }
-                      e.target.value = "";
-                    }}
-                  />
-                  <UploadCloud className={cn("h-10 w-10", isDisabled ? "text-hec-ink-faint" : "text-hec-brass")} />
-                  <div className="text-center">
-                    <p className="text-hec-body font-semibold text-hec-ink">
-                      {isTeam ? "Upload the team's work" : "Upload photos of student work"}
-                    </p>
-                    <p className="text-hec-small text-hec-ink-soft mt-1">
-                      {isTeam
-                        ? "The photo is attributed to every selected member and appears on each of their profiles once approved."
-                        : "The student's name is detected on the page and the file is routed to their folder for your approval."}
-                    </p>
-                    {disabledReason && (
-                      <p className="text-hec-small font-medium text-hec-warn mt-2 flex items-center justify-center gap-1">
-                        <AlertTriangle className="h-4 w-4 shrink-0" />{disabledReason}
-                      </p>
-                    )}
-                  </div>
-                </label>
-              );
-            })()}
+      <Dropzone
+        title={isTeam ? "Add photos of the team's work" : "Add photos of a child's work"}
+        description={
+          isTeam
+            ? "Each photo is attributed to every team member you chose. It appears on each of their profiles only after you approve it."
+            : "The assistant looks for the child's name on the page and suggests who it belongs to. You check the name before anything is published."
+        }
+        disabledReason={disabledReason}
+        onFiles={(files) => { isTeam ? runTeamPhoto(files) : runPipeline(files, "general"); }}
+      />
 
-            {/* Or add a link */}
-            <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 space-y-2">
-              <p className="text-hec-small font-semibold text-hec-ink flex items-center gap-2">
-                <Link2 className="h-4 w-4 shrink-0 text-hec-ink-soft" />
-                …or add a link {workMode === "team" ? "(the team's)" : "(a student's)"} work
-              </p>
-              <p className="text-hec-caption text-hec-ink-soft">
-                Google Doc/Slides, Canva, a shared photo — anything with a URL.
-                {workMode === "individual" && " Assign the student below or in the review queue."}
-              </p>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Input
-                  placeholder="Title (optional)"
-                  value={linkTitle}
-                  onChange={(e) => setLinkTitle(e.target.value)}
-                  className="sm:w-48"
-                />
-                <Input
-                  placeholder="https://…"
-                  value={linkUrl}
-                  onChange={(e) => setLinkUrl(e.target.value)}
-                  className="flex-1"
-                />
-                <Button
-                  className="w-full gap-2 sm:w-auto"
-                  disabled={submitLinkMutation.isPending || !classId || !linkUrl.trim()}
-                  onClick={() => submitLinkMutation.mutate()}
-                >
-                  {submitLinkMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
-                  Add link
-                </Button>
-              </div>
-            </div>
-    </>
+      <p className="text-hec-small text-hec-ink-soft">
+        What happens to a photo: it is made smaller on this device, uploaded, then {isTeam ? "placed in the review list below" : "read by the assistant and placed in the review list below"}. Nothing is published until you approve it.
+      </p>
+
+      {/* Or add a link */}
+      <div className="space-y-3 border-t border-hec-line pt-6">
+        <div className="space-y-1">
+          <p className="flex items-center gap-2 text-hec-body font-semibold text-hec-ink">
+            <Link2 className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden={true} />
+            Or add a link to {isTeam ? "the team's" : "a child's"} work
+          </p>
+          <p className="text-hec-small text-hec-ink-soft">
+            A Google Doc or Slides, Canva, a shared photo: anything with a web address.
+            {!isTeam && " Choose the child in step 1 or in the review list."}
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] sm:items-end">
+          <div className="space-y-2">
+            <Label htmlFor="smart-upload-link-title">Title (optional)</Label>
+            <Input
+              id="smart-upload-link-title"
+              value={linkTitle}
+              onChange={(e) => setLinkTitle(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="smart-upload-link-url">Web address</Label>
+            <Input
+              id="smart-upload-link-url"
+              placeholder="https://..."
+              value={linkUrl}
+              onChange={(e) => setLinkUrl(e.target.value)}
+            />
+          </div>
+          <Button
+            className="min-h-hec-target w-full gap-2 sm:w-auto"
+            disabled={submitLinkMutation.isPending || !classId || !linkUrl.trim()}
+            onClick={() => submitLinkMutation.mutate()}
+          >
+            {submitLinkMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden={true} /> : <Link2 className="h-4 w-4" aria-hidden={true} />}
+            {submitLinkMutation.isPending ? "Adding..." : "Add the link"}
+          </Button>
+        </div>
+        {!classId ? <p className="text-hec-small text-hec-ink-soft">Choose a class in step 1 to add a link.</p> : null}
+      </div>
+    </div>
   );
 }
