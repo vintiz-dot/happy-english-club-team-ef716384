@@ -25,7 +25,7 @@ export interface LessonState {
   word: string;
   /**
    * The lesson's status is Held: the "saved" rule of the register sheet (AttendanceDrawer). Worded
-   * HELD_WORD ("Register saved") on every screen that shows it: the home, the attendance page and the
+   * HELD_WORD ("Lesson held") on every screen that shows it: the home, the attendance page and the
    * register sheet say the same words for the same state (R3 review, Finding 4).
    */
   held: boolean;
@@ -41,8 +41,12 @@ export interface LessonState {
 
 const TZ = "Asia/Bangkok";
 
-/** The one word for a lesson whose stored status is Held (lead, round 4). */
-export const HELD_WORD = "Register saved";
+/**
+ * The one word for a lesson whose stored status is Held. It says what is stored and no more: a teacher's Save
+ * holds the lesson, but so can an admin or the Stars sync, so "Register saved" claimed something the page does
+ * not know (R4 review, Major 1; the lead's round-4 wording was wrong).
+ */
+export const HELD_WORD = "Lesson held";
 
 /**
  * A stored status as a person reads it. Display only: the database stores "Canceled" and every

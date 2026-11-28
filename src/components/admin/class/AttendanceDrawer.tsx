@@ -306,20 +306,6 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   useEffect(() => () => {
     if (refusedTimer.current !== null) window.clearTimeout(refusedTimer.current);
   }, []);
-  // Children the teacher has looked at: their row was on screen above the Save bar, or their marks were
-  // tapped or focused. Counted beside Save ("3 not looked at yet") so a long register is not saved with
-  // children nobody scrolled to. Without IntersectionObserver the count is not shown (it could not be true).
-  const [seen, setSeen] = useState<Set<string>>(() => new Set());
-  const canTellSeen = typeof window !== "undefined" && "IntersectionObserver" in window;
-  const markSeen = (ids: string[]) => {
-    if (ids.length === 0) return;
-    setSeen((prev) => {
-      if (ids.every((id) => prev.has(id))) return prev;
-      const next = new Set(prev);
-      ids.forEach((id) => next.add(id));
-      return next;
-    });
-  };
 
   // What is on screen but not yet saved: the honest line above Save.
   const unsavedCount = (students || []).filter(
@@ -346,27 +332,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     s.full_name.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  // Rows seen on screen (presentation only). The bottom margin leaves out the rows behind the Save bar.
-  useEffect(() => {
-    if (!canTellSeen || !listRef.current) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        markSeen(
-          entries
-            .filter((e) => e.isIntersecting)
-            .map((e) => (e.target as HTMLElement).dataset.studentId)
-            .filter((id): id is string => !!id),
-        );
-      },
-      { rootMargin: "0px 0px -160px 0px", threshold: 0.6 },
-    );
-    listRef.current.querySelectorAll<HTMLElement>("[data-student-id]").forEach((el) => io.observe(el));
-    return () => io.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [students, searchQuery, ivory, canTellSeen]);
-
   // The register in words, always beside Save: "14 present, 1 absent, 1 excused" (every child, not only
-  // those matching a search), and how many children nobody has looked at yet.
+  // those matching a search). It is counted from the marks Save will send.
   const tally = (() => {
     const counts: Record<string, number> = {};
     for (const s of (students || []) as any[]) {
@@ -380,7 +347,6 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       .map((m) => `${counts[m]} ${m ? m.toLowerCase() : "no mark"}`);
     return [...known, ...other].join(", ");
   })();
-  const notLookedAt = canTellSeen ? ((students || []) as any[]).filter((s) => !seen.has(s.id)).length : 0;
 
   const attendanceColor = (status: string) => {
     const colors: Record<string, string> = {
@@ -541,7 +507,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
         {/* The lesson's two other places, quiet (Save is the sheet's one primary). Short labels with the
             detail as a caption, so nothing is cut at 375 px: they stack on a phone, sit side by side from sm. */}
         {(role === "admin" || role === "teacher") && (
-          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-2 gap-2">
             {/* The lesson report (one page since 25 Nov 2026: /class-report/:id only redirects here): plan, talk
                 time, each child, transcript. The ONE link to it in this sheet (the photo part below no longer repeats it). */}
             <Button asChild variant="outline" className="h-auto min-h-hec-target w-full justify-start whitespace-normal py-3 text-left">
@@ -549,7 +515,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                 <FileText className="h-5 w-5 shrink-0" aria-hidden />
                 <span className="flex min-w-0 flex-col">
                   <span className="font-medium">Lesson report</span>
-                  <span className="text-hec-caption font-normal text-hec-ink-soft">Plan, talk time, each child, transcript</span>
+                  <span className="hidden text-hec-caption font-normal text-hec-ink-soft sm:block">Plan, talk time, each child, transcript</span>
                 </span>
               </Link>
             </Button>
@@ -562,7 +528,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                   <Mic className="h-5 w-5 shrink-0" aria-hidden />
                   <span className="flex min-w-0 flex-col">
                     <span className="font-medium">Who's speaking</span>
-                    <span className="text-hec-caption font-normal text-hec-ink-soft">Tap who talks during the recording</span>
+                    <span className="hidden text-hec-caption font-normal text-hec-ink-soft sm:block">Tap who talks during the recording</span>
                   </span>
                 </Link>
               </Button>
@@ -768,10 +734,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                           setMark(student.id, mark, student.full_name);
                         }}
                         onStep={moveFocus}
-                        onVisit={() => {
-                          setCurrentId(student.id);
-                          markSeen([student.id]);
-                        }}
+                        onVisit={() => setCurrentId(student.id)}
                       />
                     </div>
                     {refusedId === student.id && proof.reason(student.id) && (
@@ -827,9 +790,6 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                   <StatusBadge tone="success" icon={CircleCheck}>{HELD_WORD}</StatusBadge>
                 ) : null}
                 {tally && <span className="text-hec-small font-medium tabular-nums text-hec-ink">{tally}</span>}
-                {notLookedAt > 0 && (
-                  <span className="text-hec-small tabular-nums text-hec-ink-soft">{`${notLookedAt} not looked at yet`}</span>
-                )}
               </div>
               <p className="text-hec-small tabular-nums text-hec-ink-soft">
                 {saveAllMutation.isPending ? (

@@ -81,7 +81,7 @@ export default function TeacherAttendance() {
       : live === 0
         ? "Every lesson today was cancelled."
         : saved === live
-          ? "Every register today is saved."
+          ? "No register is waiting: every lesson today is held."
           : nextToOpen
             ? `No register is waiting. The next opens at ${nextToOpen.opensAt}.`
             : "No register is waiting.";

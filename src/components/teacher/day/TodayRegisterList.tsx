@@ -8,7 +8,7 @@
  *                Large rows; the first one's label is the page's one filled action.
  *   Later today  lessons whose register has not opened yet (and any status this
  *                page does not know). Calm rows, "View register".
- *   Done today   saved (the lesson is Held: "Register saved", the sheet's rule)
+ *   Done today   held (the lesson is Held: "Lesson held", the sheet's rule)
  *                and cancelled lessons, one line each.
  *
  * Every row shares one grid: time (tabular, the left edge) | class and state |

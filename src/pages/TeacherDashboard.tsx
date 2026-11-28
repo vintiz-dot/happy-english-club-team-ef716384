@@ -392,7 +392,7 @@ function TeacherDashboardInner() {
                 {lessons.length === 0 || allCancelled
                   ? "No registers today."
                   : allSaved
-                    ? "Every register today is saved."
+                    ? "No register is waiting: every lesson today is held."
                     : nextToOpen
                       ? `No register is waiting. The next opens at ${nextToOpen.state.opensAt}.`
                       : "No register is waiting."}
