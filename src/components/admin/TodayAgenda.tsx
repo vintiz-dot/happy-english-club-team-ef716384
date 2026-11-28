@@ -10,7 +10,9 @@
  * before its start "Upcoming"; between start and end "In progress"; after its
  * end with no marks "Register not taken" (warn); with marks "n of m marked";
  * Held as the status says. A lesson that has not started never shows
- * "0 of n marked". Each row opens that class's workspace.
+ * "0 of n marked". A row whose register was not taken opens that lesson's
+ * register (/teacher/attendance?session=<id>); every other row opens that
+ * class's workspace.
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -174,6 +176,11 @@ function stateWords(s: AgendaSession, phase: LessonPhase | null): string | null 
   return "Upcoming";
 }
 
+/** The one actionable state: the lesson has ended, it is not cancelled, and the register holds no marks. */
+function registerNotTaken(s: AgendaSession, phase: LessonPhase | null): boolean {
+  return phase === "after" && s.status !== "Cancelled" && !s.marksUnavailable && marksTaken(s) === 0;
+}
+
 function StateBadge({ s, phase }: { s: AgendaSession; phase: LessonPhase | null }) {
   if (s.status === "Cancelled") return <StatusBadge tone="neutral">Cancelled</StatusBadge>;
   if (phase === null) return s.status === "Held" ? <StatusBadge tone="success">Held</StatusBadge> : null;
@@ -264,12 +271,16 @@ function AgendaList({ sessions }: { sessions: AgendaSession[] }) {
           const words = stateWords(s, phase);
           const timeWords =
             s.startTime && s.endTime ? `${s.startTime}–${s.endTime}` : s.startTime ? `From ${s.startTime}` : "Time not set";
-          const name = `${s.className}, ${timeWords}, ${s.teacherName}.${words ? ` ${words}` : ""}${marks ? `, ${marks}` : ""}. Open the class`;
+          // A lesson whose register was not taken opens that lesson's register (the page opens its
+          // sheet from ?session=); every other row opens the class workspace.
+          const toRegister = registerNotTaken(s, phase);
+          const target = toRegister ? `/teacher/attendance?session=${s.id}` : `/admin/classes/${s.classId}`;
+          const name = `${s.className}, ${timeWords}, ${s.teacherName}.${words ? ` ${words}` : ""}${marks ? `, ${marks}` : ""}. ${toRegister ? "Open the register" : "Open the class"}`;
           // The state line only when there is something to say (a lesson without times may have nothing).
           const hasState = words !== null || marks !== null;
           return (
             <li key={s.id} className="min-w-0">
-              <Link to={`/admin/classes/${s.classId}`} aria-label={name} className={ROW_LINK}>
+              <Link to={target} aria-label={name} className={ROW_LINK}>
                 <span className="whitespace-nowrap text-hec-small tabular-nums text-hec-ink-soft">
                   {s.startTime && s.endTime ? (
                     <>
