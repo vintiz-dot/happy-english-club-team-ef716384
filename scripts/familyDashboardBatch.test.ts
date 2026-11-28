@@ -1,12 +1,22 @@
-// A3.3: the batched family dashboard query must return exactly what the old
-// per-child query returned. "Before" is the queryFn of FamilyDashboard.tsx at
-// commit 6f0af6e (read with git), "after" is fetchChildren in the working file.
+// The family home's reads (src/pages/FamilyDashboard.tsx, the fetchChildren region).
+//
+// A3.3: the batched read must return exactly what the per-child read returns. Until Aurelia FAM-HOME round 2 the
+// "before" was the original queryFn at commit 6f0af6e; that original filtered `attendance` on a `date` column the
+// table does not have, and this test's fake gave attendance rows a `date`, so the failure was never seen. The fake
+// rows now have the REAL shape (types.ts `attendance`: no date; the lesson's date and status come embedded through
+// `sessions!inner(date, status)`), and:
+//   - batched == per-child, byte for byte, symbol-carried extras included;
+//   - the fields the register fix did not touch (names, avatars, profile, points) still equal the original's;
+//   - a future lesson's mark and a cancelled lesson's mark are never counted;
+//   - a failed register read is reported as failed (null on the extras), never as 0 of 0;
+//   - a note from a class the child has left, or dated before they joined, is not "the latest lesson".
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const ORIGINAL_REF = "6f0af6e";
 const FILE = "src/pages/FamilyDashboard.tsx";
+const EXTRA = Symbol.for("hec.family.portraitExtra");
 const transpiler = new Bun.Transpiler({ loader: "ts" });
 
 function compile(code: string, param: string): any {
@@ -23,26 +33,43 @@ function loadBefore(): (supabase: any) => Promise<any> {
   return compile(src.slice(a, b), "supabase");
 }
 
-function loadAfter(): (client: any) => Promise<any> {
+type Region = {
+  fetchChildren: (client: any, now?: number) => Promise<any[]>;
+  fetchChildrenPerChild: (client: any, kids: any[], since: string, today: string) => Promise<any[]>;
+  fetchChildrenBatched: (client: any, kids: any[], since: string, today: string) => Promise<any[] | null>;
+  hanoiDay: (now: number, back: number) => string;
+};
+
+function loadRegion(): Region {
   const src = readFileSync(FILE, "utf8").replace(/\r\n/g, "\n");
   const a = src.indexOf("// BEGIN fetchChildren");
   const b = src.indexOf("// END fetchChildren");
   const body = src.slice(a, b).replace("export async function fetchChildren", "async function fetchChildren");
-  return (client: any) => new Function("client", `${transpiler.transformSync(body)}
-return fetchChildren(client);`)(client);
+  return new Function(`${transpiler.transformSync(body)}
+return { fetchChildren, fetchChildrenPerChild, fetchChildrenBatched, hanoiDay };`)();
+}
+
+function loadAfter(): (client: any) => Promise<any> {
+  const r = loadRegion();
+  return (client: any) => r.fetchChildren(client, NOW);
 }
 
 type Db = Record<string, any[]>;
 let requests: { table: string; filters: string }[] = [];
+
+/** "sessions.date" reads r.sessions.date, as PostgREST filters an embedded resource. */
+const pick = (r: any, c: string) => c.split(".").reduce((o, k) => (o == null ? undefined : o[k]), r);
 
 function fakeClient(db: Db, opts: { errorOn?: string } = {}) {
   class Q {
     f: any[] = []; one = false; lim: number | null = null; ord: any[] = [];
     constructor(public t: string) {}
     select() { return this; }
-    eq(c: string, v: any) { this.f.push((r: any) => r[c] === v); return this; }
-    in(c: string, v: any[]) { this.f.push((r: any) => v.includes(r[c])); return this; }
-    gte(c: string, v: any) { this.f.push((r: any) => r[c] >= v); return this; }
+    eq(c: string, v: any) { this.f.push((r: any) => pick(r, c) === v); return this; }
+    neq(c: string, v: any) { this.f.push((r: any) => pick(r, c) !== v); return this; }
+    in(c: string, v: any[]) { this.f.push((r: any) => v.includes(pick(r, c))); return this; }
+    gte(c: string, v: any) { this.f.push((r: any) => pick(r, c) >= v); return this; }
+    lte(c: string, v: any) { this.f.push((r: any) => pick(r, c) <= v); return this; }
     order(c: string, o?: any) { this.ord.push([c, o?.ascending !== false]); return this; }
     limit(n: number) { this.lim = n; return this; }
     maybeSingle() { this.one = true; return this; }
@@ -50,9 +77,10 @@ function fakeClient(db: Db, opts: { errorOn?: string } = {}) {
       return Promise.resolve().then(() => {
         requests.push({ table: this.t, filters: String(this.f.length) });
         if (opts.errorOn === this.t) return { data: null, error: { message: "boom" } };
-        let rows = (db[this.t] || []).filter((r) => this.f.every((p) => p(r)));
+        // `sessions!inner`: a mark without its lesson is not returned.
+        let rows = (db[this.t] || []).filter((r) => (this.t !== "attendance" || r.sessions != null) && this.f.every((p) => p(r)));
         for (const [c, asc] of [...this.ord].reverse())
-          rows = [...rows].sort((x, y) => (x[c] < y[c] ? -1 : x[c] > y[c] ? 1 : 0) * (asc ? 1 : -1));
+          rows = [...rows].sort((x, y) => (pick(x, c) < pick(y, c) ? -1 : pick(x, c) > pick(y, c) ? 1 : 0) * (asc ? 1 : -1));
         if (this.lim != null) rows = rows.slice(0, this.lim);
         rows = JSON.parse(JSON.stringify(rows));
         if (this.one) {
@@ -66,8 +94,17 @@ function fakeClient(db: Db, opts: { errorOn?: string } = {}) {
   return { from: (t: string) => new Q(t) };
 }
 
-const today = new Date();
-const dayStr = (back: number) => new Date(today.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+// A fixed clock: noon on the Hanoi clock, so the day boundary never moves under a test.
+const NOW = Date.parse("2026-11-26T05:00:00Z");
+/** A calendar day on the Hanoi clock, `back` days before NOW (negative = in the future). */
+const day = (back: number) => new Date(NOW + 7 * 3_600_000 - back * 86_400_000).toISOString().slice(0, 10);
+
+let sessionSeq = 0;
+/** One register mark in the real shape: no date of its own, the lesson embedded. */
+function mark(student_id: string, back: number, status: string, sessionStatus = "Held") {
+  const session_id = `sess${++sessionSeq}`;
+  return { id: `att${sessionSeq}`, session_id, student_id, status, notes: null, marked_at: null, marked_by: null, sessions: { date: day(back), status: sessionStatus } };
+}
 
 function family(n: number): Db {
   const db: Db = { students: [], student_learning_profiles: [], student_points: [], attendance: [], enrollments: [], lesson_overviews: [] };
@@ -77,16 +114,26 @@ function family(n: number): Db {
     db.students.push({ id, full_name: names[i], avatar_url: i % 2 ? null : `http://a/${i}`, is_active: true });
     if (i !== 1) db.student_learning_profiles.push({ student_id: id, summary: `journey ${i}`, cefr_estimate: i % 3 ? "A1" : null });
     if (i !== 2) db.student_points.push({ student_id: id, total_points: 10 + i });
-    if (i !== 3) db.enrollments.push({ student_id: id, class_id: i % 2 ? "cB" : "cA" }, { student_id: id, class_id: "cA" });
-    for (let d = 0; d < 6; d++) db.attendance.push({ student_id: id, date: dayStr(d * 7), status: ["Present", "Late", "Absent"][(d + i) % 3] });
+    if (i !== 3)
+      db.enrollments.push(
+        { student_id: id, class_id: i % 2 ? "cB" : "cA", start_date: day(200), end_date: null },
+        { student_id: id, class_id: "cA", start_date: day(200), end_date: null },
+      );
+    for (let d = 0; d < 4; d++) db.attendance.push(mark(id, d * 7, ["Present", "Late", "Absent"][(d + i) % 3]));
   }
   db.students.push({ id: "inactive", full_name: "Gone", avatar_url: null, is_active: false });
   for (let d = 0; d < 6; d++) {
-    db.lesson_overviews.push({ class_id: "cA", lesson_date: dayStr(d), title: `A${d}`, summary: `sa${d}`, homework: d % 2 ? null : "hw" });
-    db.lesson_overviews.push({ class_id: "cB", lesson_date: dayStr(d + 1), title: `B${d}`, summary: null, homework: null });
+    db.lesson_overviews.push({ class_id: "cA", lesson_date: day(d), title: `A${d}`, summary: `sa${d}`, homework: d % 2 ? null : "hw" });
+    db.lesson_overviews.push({ class_id: "cB", lesson_date: day(d + 1), title: `B${d}`, summary: null, homework: null });
   }
   return db;
 }
+
+const extraOf = (c: any) => c[EXTRA] as { attendance: { date: string; status: string }[] | null; lessonsFailed: boolean };
+/** Everything a child carries, the symbol-key extras included, as one string. */
+const full = (out: any[]) => JSON.stringify(out.map((c) => ({ ...c, extra: extraOf(c) })));
+const kidsOf = (db: Db) =>
+  db.students.filter((s) => s.is_active).sort((a, b) => (a.full_name < b.full_name ? -1 : 1)).map(({ id, full_name, avatar_url }) => ({ id, full_name, avatar_url }));
 
 for (const n of [1, 2, 6]) {
   test(`family of ${n}: batched output is byte-identical to the per-child output`, async () => {
@@ -97,19 +144,35 @@ for (const n of [1, 2, 6]) {
     expect(one.data.length).toBe(1);
     expect(JSON.stringify(one.data)).not.toContain("s1");
 
+    const r = loadRegion();
+    const since = day(30), today = day(0);
     requests = [];
-    const before = JSON.stringify(await loadBefore()(fakeClient(db)));
-    const nBefore = requests.length;
+    const perChild = full(await r.fetchChildrenPerChild(fakeClient(db), kidsOf(db), since, today));
+    const nPer = requests.length;
     requests = [];
-    const after = JSON.stringify(await loadAfter()(fakeClient(db)));
-    const nAfter = requests.length;
-    expect(after).toBe(before);
-    expect(JSON.parse(after).length).toBe(n);
-    console.log(`family=${n} requests before=${nBefore} after=${nAfter} bytes=${before.length}`);
-    expect(nAfter).toBeLessThanOrEqual(nBefore);
-    if (n >= 2) expect(nAfter).toBeLessThan(nBefore);
+    const batched = await r.fetchChildrenBatched(fakeClient(db), kidsOf(db), since, today);
+    const nBatched = requests.length;
+    expect(batched).not.toBeNull();
+    expect(full(batched as any[])).toBe(perChild);
+    expect(JSON.parse(perChild).length).toBe(n);
+    console.log(`family=${n} requests per-child=${nPer} batched=${nBatched} bytes=${perChild.length}`);
+    expect(nBatched).toBeLessThanOrEqual(nPer);
+    if (n >= 2) expect(nBatched).toBeLessThan(nPer);
+    // the register really was read (the fake is not silently empty)
+    for (const c of batched as any[]) expect(c.attendance.total).toBeGreaterThan(0);
   });
 }
+
+test("fields the register fix did not touch still equal the original read's", async () => {
+  const db = family(6);
+  const before = await loadBefore()(fakeClient(db));
+  const after = await loadAfter()(fakeClient(db));
+  const keep = (c: any) => ({ id: c.id, full_name: c.full_name, avatar_url: c.avatar_url, cefr: c.cefr, journey: c.journey, total_points: c.total_points });
+  expect(JSON.stringify(after.map(keep))).toBe(JSON.stringify(before.map(keep)));
+  // The original asked attendance for a `date` the rows do not have: on real-shaped rows it saw no marks at all.
+  for (const c of before) expect(c.attendance.total).toBe(0);
+  for (const c of after) expect(c.attendance.total).toBe(4);
+});
 
 test("edge rows: no profile (s1), no points (s2), no enrolment (s3) appear in the output", async () => {
   const out = JSON.parse(JSON.stringify(await loadAfter()(fakeClient(family(6)))));
@@ -123,30 +186,81 @@ test("a duplicate profile/points row gives null/0 exactly as maybeSingle did", a
   const db = family(2);
   db.student_points.push({ student_id: "s0", total_points: 99 });
   db.student_learning_profiles.push({ student_id: "s0", summary: "dup", cefr_estimate: "B2" });
-  const before = JSON.stringify(await loadBefore()(fakeClient(db)));
-  const after = JSON.stringify(await loadAfter()(fakeClient(db)));
-  expect(after).toBe(before);
-  expect(JSON.parse(after).find((c: any) => c.id === "s0").total_points).toBe(0);
+  const r = loadRegion();
+  const perChild = full(await r.fetchChildrenPerChild(fakeClient(db), kidsOf(db), day(30), day(0)));
+  const after = await loadAfter()(fakeClient(db));
+  expect(full(after)).toBe(perChild);
+  expect(after.find((c: any) => c.id === "s0").total_points).toBe(0);
+  expect(after.find((c: any) => c.id === "s0").cefr).toBeNull();
 });
 
-test("a batched result at the 1000-row cap, or an error, falls back to the per-child path", async () => {
-  const db = family(2);
-  const expected = JSON.stringify(await loadBefore()(fakeClient(db)));
+test("a batched result at the 1000-row cap falls back to the per-child path", async () => {
   const big = family(2);
-  for (let i = 0; i < 1000; i++) big.attendance.push({ student_id: "s0", date: dayStr(i % 20), status: "Absent" });
+  for (let i = 0; i < 1000; i++) big.attendance.push(mark("s0", i % 20, "Absent"));
+  const r = loadRegion();
   requests = [];
-  const bigBefore = JSON.stringify(await loadBefore()(fakeClient(big)));
-  const nBefore = requests.length;
+  const perChild = full(await r.fetchChildrenPerChild(fakeClient(big), kidsOf(big), day(30), day(0)));
+  const nPer = requests.length;
   requests = [];
-  const bigAfter = JSON.stringify(await loadAfter()(fakeClient(big)));
-  expect(bigAfter).toBe(bigBefore);
-  // 1 students + 4 batched + per-child (2 * 5 - lessons shared none): fell back
-  expect(requests.length).toBeGreaterThan(nBefore);
-  requests = [];
-  const errAfter = JSON.stringify(await loadAfter()(fakeClient(db, { errorOn: "attendance" })));
-  const errBefore = JSON.stringify(await loadBefore()(fakeClient(db, { errorOn: "attendance" })));
-  expect(errAfter).toBe(errBefore);
-  expect(expected.length).toBeGreaterThan(0);
+  const after = await loadAfter()(fakeClient(big));
+  expect(full(after)).toBe(perChild);
+  // students + 4 batched + the per-child requests: it fell back
+  expect(requests.length).toBeGreaterThan(nPer);
+});
+
+test("a failed register read is reported as failed, never as 0 of 0", async () => {
+  const db = family(2);
+  const after = await loadAfter()(fakeClient(db, { errorOn: "attendance" }));
+  expect(after.length).toBe(2);
+  for (const c of after) expect(extraOf(c).attendance).toBeNull();
+  // the other parts still arrive
+  expect(after.find((c: any) => c.id === "s0").lessons.length).toBeGreaterThan(0);
+  // and a good read is not null
+  const ok = await loadAfter()(fakeClient(db));
+  for (const c of ok) expect(Array.isArray(extraOf(c).attendance)).toBe(true);
+});
+
+test("a future lesson's mark and a cancelled lesson's mark are never counted", async () => {
+  const db = family(1);
+  db.attendance = [
+    mark("s0", 3, "Present"), // held, last week: counts
+    mark("s0", 0, "Late"), // today: counts
+    mark("s0", -2, "Present"), // the placeholder mark of a lesson not held yet
+    mark("s0", -10, "Present"),
+    mark("s0", 5, "Present", "Canceled"), // a cancelled lesson
+    mark("s0", 45, "Present"), // older than the 30-day window
+  ];
+  for (const path of ["batched", "per-child"] as const) {
+    const r = loadRegion();
+    const kids = kidsOf(db);
+    const out = path === "batched"
+      ? (await r.fetchChildrenBatched(fakeClient(db), kids, day(30), day(0))) as any[]
+      : await r.fetchChildrenPerChild(fakeClient(db), kids, day(30), day(0));
+    expect(out[0].attendance).toEqual({ present: 2, total: 2 });
+    expect(extraOf(out[0]).attendance).toEqual([
+      { date: day(3), status: "Present" },
+      { date: day(0), status: "Late" },
+    ]);
+  }
+});
+
+test("the latest lesson is never a note from a class the child has left, or from before they joined", async () => {
+  const db = family(0);
+  db.students.push({ id: "k", full_name: "Kim", avatar_url: null, is_active: true });
+  db.enrollments.push(
+    { student_id: "k", class_id: "cOld", start_date: day(120), end_date: day(10) }, // left ten days ago
+    { student_id: "k", class_id: "cNew", start_date: day(9), end_date: null }, // joined nine days ago
+  );
+  db.lesson_overviews.push(
+    { class_id: "cOld", lesson_date: day(1), title: "old after leaving", summary: null, homework: null },
+    { class_id: "cOld", lesson_date: day(2), title: "old after leaving 2", summary: null, homework: null },
+    { class_id: "cNew", lesson_date: day(5), title: "new", summary: "s", homework: null },
+    { class_id: "cNew", lesson_date: day(15), title: "new before joining", summary: null, homework: null },
+  );
+  const out = await loadAfter()(fakeClient(db));
+  expect(out[0].lessons.map((l: any) => l.title)).toEqual(["new"]);
+  // the note keeps its old shape: no class_id leaks into the portrait's data
+  expect(Object.keys(out[0].lessons[0]).sort()).toEqual(["homework", "lesson_date", "summary", "title"]);
 });
 
 // A failed first lookup of the children must reach the page as an error,
