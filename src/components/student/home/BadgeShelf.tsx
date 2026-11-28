@@ -11,7 +11,7 @@ import { createElement } from "react";
 import { ErrorState } from "@/components/aurelia";
 import { AchievementBadges } from "@/components/student/AchievementBadges";
 import { Bi } from "@/components/student/band/Bi";
-import { CARD_TITLE } from "@/components/student/nova/ivory";
+import { CARD_TITLE, FOCUS } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
 
@@ -34,15 +34,62 @@ export interface BadgeShelfProps {
   headingAs?: "h1" | "h2";
   /** how many placeholders the loading shelf draws (the young shelf is short) */
   placeholders?: number;
+  /**
+   * Round 5 (R4 finding 9): the streak read failed while the others answered. The shelf is drawn, with the three
+   * streak badges as "could not check" and one Retry for the streak at its foot, instead of hiding all eighteen.
+   * Pass `failed` only for the points and badge reads then; `ready` once those answered and the streak read is over.
+   */
+  streakFailed?: boolean;
+  streakRetrying?: boolean;
+  onRetryStreak?: () => void;
 }
 
 function ShelfHeading({ as }: { as: "h1" | "h2" }) {
   return createElement(as, { className: cn(CARD_TITLE, as === "h1" && "text-hec-display") }, <Bi k="nav.achievements" />);
 }
 
-export function BadgeShelf({ ready, failed, retrying, onRetry, headingAs = "h2", placeholders = 6, ...badges }: BadgeShelfProps) {
+export function BadgeShelf({
+  ready,
+  failed,
+  retrying,
+  onRetry,
+  headingAs = "h2",
+  placeholders = 6,
+  streakFailed = false,
+  streakRetrying = false,
+  onRetryStreak,
+  ...badges
+}: BadgeShelfProps) {
   const { en } = useCopy();
-  if (ready && !failed) return <AchievementBadges headingAs={headingAs} {...badges} />;
+  if (ready && !failed) {
+    return (
+      <AchievementBadges
+        headingAs={headingAs}
+        {...badges}
+        streakUnknown={streakFailed}
+        streakRetry={
+          streakFailed ? (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-hec-small text-hec-ink-soft">
+              <Bi k="badges.streakUnknown" />
+              {onRetryStreak ? (
+                <button
+                  type="button"
+                  onClick={onRetryStreak}
+                  disabled={streakRetrying}
+                  className={cn(
+                    "inline-flex min-h-hec-target items-center rounded-hec-sm font-medium text-hec-ink underline decoration-hec-line-strong underline-offset-4 hover:decoration-hec-ink disabled:opacity-60",
+                    FOCUS,
+                  )}
+                >
+                  {streakRetrying ? en("next.retrying") : en("next.retry")}
+                </button>
+              ) : null}
+            </p>
+          ) : null
+        }
+      />
+    );
+  }
   return (
     <div className="space-y-5">
       <ShelfHeading as={headingAs} />

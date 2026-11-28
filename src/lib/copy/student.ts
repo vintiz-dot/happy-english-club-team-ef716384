@@ -457,6 +457,16 @@ export const studentCopy = {
     vi: "Mỗi ngày con mở trang bài tập là thêm một nhãn dán vào tuần của con.",
     draft: true,
   },
+  "badges.unknown": { en: "Could not check", vi: "Chưa kiểm tra được", draft: true },
+  "badges.streakUnknown": {
+    en: "Your days in a row could not be loaded, so three badges could not be checked.",
+    vi: "Chưa tải được số ngày liên tiếp của con, nên chưa kiểm tra được ba huy hiệu.",
+    draft: true,
+  },
+  "card.badge": { en: "Badge on the card", vi: "Huy hiệu trên thẻ", draft: true },
+  "card.shared": { en: "Shared.", vi: "Đã chia sẻ.", draft: true },
+  "card.saved": { en: "Profile card saved.", vi: "Đã lưu thẻ hồ sơ.", draft: true },
+  "card.failed": { en: "The profile card could not be made. Try again.", vi: "Chưa tạo được thẻ hồ sơ. Hãy thử lại.", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */

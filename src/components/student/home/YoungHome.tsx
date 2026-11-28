@@ -8,7 +8,7 @@
  * thing, so homework is the first thing after it on a phone; the ribbon waits until the level is read (it showed
  * Level 1 while loading).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
 import { BadgeShelf } from "@/components/student/home/BadgeShelf";
@@ -23,6 +23,7 @@ import { CARD } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
 import { levelTitleFor, levelTitleViFor } from "@/components/student/levelTitle";
 import { HomeGreeting } from "./HomeGreeting";
+import { DrawOncePerDay } from "./DrawOncePerDay";
 import type { HomeData } from "./types";
 
 /**
@@ -36,9 +37,12 @@ function LevelRibbon({ data }: { data: HomeData }) {
   const titleVi = levelTitleViFor(data.level, "young");
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3">
-      <InkRing value={data.progress} max={100} size={56} strokeWidth={5} label={en("level.label", { n: data.level })}>
-        <span className="text-hec-body font-bold tabular-nums">{data.level}</span>
-      </InkRing>
+      {/* drawn on the day's first arrival only (round 5, R4 finding 7: it drew from 0 on every visit) */}
+      <DrawOncePerDay scope={`young-ribbon:${data.studentId}`} userId={data.userId}>
+        <InkRing value={data.progress} max={100} size={56} strokeWidth={5} label={en("level.label", { n: data.level })}>
+          <span className="text-hec-body font-bold tabular-nums">{data.level}</span>
+        </InkRing>
+      </DrawOncePerDay>
       <div className="min-w-0 space-y-1">
         {title && (
           <p className="inline-block min-w-0 whitespace-normal break-words rounded-hec-sm border border-hec-brass/40 px-3 py-1 text-hec-small font-medium text-hec-brass">
@@ -58,26 +62,64 @@ function LevelRibbon({ data }: { data: HomeData }) {
   );
 }
 
+/** Below 420 px (the narrow phone): Pip goes beside his line under the card, at 64 px (round 5, R4 finding 12). */
+const NARROW_QUERY = "(max-width: 419px)";
+function useNarrowPhone(): boolean {
+  const [narrow, setNarrow] = useState<boolean>(() =>
+    typeof window === "undefined" || !window.matchMedia ? false : window.matchMedia(NARROW_QUERY).matches,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mql = window.matchMedia(NARROW_QUERY);
+    const onChange = () => setNarrow(mql.matches);
+    onChange();
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return narrow;
+}
+
 export function YoungHome({ data }: { data: HomeData }) {
   const { en } = useCopy();
-  // Pip's line lands in a row under the two columns, so it can never squeeze the card beside him.
+  // Pip's line lands in a slot of its own, so it can never squeeze the card beside him.
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const narrow = useNarrowPhone();
+  const pip = (
+    <MascotCompanion
+      pendingHomework={data.homework.ready ? data.homework.todo : null}
+      messageSlot={slot}
+      size={narrow ? 64 : undefined}
+    />
+  );
   return (
     <>
       <HomeGreeting data={data} band="young" below={<LevelRibbon data={data} />} trailing={<SoundToggle />} />
 
       <section className="space-y-3">
-        {/* Beside the card from a wider phone; on the narrowest he goes UNDER the card (flex-col-reverse), so the
-            next thing stays on the first screen (round 2: stacked above, he pushed the button to the bar's edge). */}
-        <div className="flex flex-col-reverse items-center gap-3 min-[420px]:flex-row min-[420px]:items-start">
-          <div className="shrink-0">
-            <MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} messageSlot={slot} />
-          </div>
-          <div className="w-full min-w-0 flex-1">
-            <NextThing data={data} band="young" />
-          </div>
-        </div>
-        <div ref={setSlot} />
+        {narrow ? (
+          <>
+            {/* The narrowest phone: the next thing first (it stays on the first screen), then ONE row of Pip at 64 px
+                and his line beside him, not Pip alone on a row of his own above it (round 5, R4 finding 12). */}
+            <div className="w-full min-w-0">
+              <NextThing data={data} band="young" />
+            </div>
+            <div className="flex items-start gap-3">
+              <div className="shrink-0">{pip}</div>
+              <div ref={setSlot} className="min-w-0 flex-1" />
+            </div>
+          </>
+        ) : (
+          <>
+            {/* From 420 px: Pip beside the card, his line in a row under the two. */}
+            <div className="flex flex-row items-start gap-3">
+              <div className="shrink-0">{pip}</div>
+              <div className="w-full min-w-0 flex-1">
+                <NextThing data={data} band="young" />
+              </div>
+            </div>
+            <div ref={setSlot} />
+          </>
+        )}
       </section>
 
       <WeekPath data={data} />
@@ -85,15 +127,17 @@ export function YoungHome({ data }: { data: HomeData }) {
       {/* The medallions read the points AND the badges' own read: placeholders while either is out, the reason with
           Retry when either failed, "not earned" only after both answered (R1 finding 8; round 3, R2 finding 4). */}
       <section className={CARD}>
+        {/* Round 5 (R4 finding 9): a failed streak read leaves only its three badges "could not check"; the week
+            strip below carries the streak's Retry, so the shelf names the reason without a second button. */}
         <BadgeShelf
-          ready={!!data.levelAnswered && data.achievementAnswered && data.streakReady}
-          failed={data.classPointsFailed || data.achievementError || data.streakFailed}
-          retrying={!!data.levelRetrying || data.achievementRetrying || data.streakRetrying}
+          ready={!!data.levelAnswered && data.achievementAnswered && (data.streakReady || data.streakFailed)}
+          failed={data.classPointsFailed || data.achievementError}
+          retrying={!!data.levelRetrying || data.achievementRetrying}
           onRetry={() => {
             if (data.classPointsFailed) data.onRetryLevel?.();
             if (data.achievementError) data.onRetryAchievement();
-            if (data.streakFailed) data.onRetryStreak();
           }}
+          streakFailed={data.streakFailed}
           totalXp={data.totalXp}
           homeworkCompleted={data.achievement.homeworkCompleted}
           perfectAttendanceWeeks={data.achievement.perfectWeeks}
