@@ -100,15 +100,25 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
   // never compared with last month and never turned into a profit or margin.
   const billsOut = !!f?.billsFailed;
   const payrollOut = !!f?.payrollUnavailable;
-  const netOut = billsOut || payrollOut;
+  const opsOut = !!f?.expendituresFailed;
+  const netOut = billsOut || payrollOut || opsOut;
   const prevBillsOut = !!fp?.billsFailed;
   const prevPayrollOut = !!fp?.payrollUnavailable;
-  const missing = [billsOut ? "the month's bills" : null, payrollOut ? "payroll" : null].filter(Boolean).join(" and ");
+  const prevOpsOut = !!fp?.expendituresFailed;
+  const missingParts = [
+    billsOut ? "the month's bills" : null,
+    payrollOut ? "payroll" : null,
+    opsOut ? "the operating costs" : null,
+  ].filter(Boolean) as string[];
+  const missing =
+    missingParts.length > 1
+      ? `${missingParts.slice(0, -1).join(", ")} and ${missingParts[missingParts.length - 1]}`
+      : missingParts.join("");
 
   const dTuition = f && !billsOut && !prevBillsOut ? deltaOf(f.totalTuition, fp?.totalTuition) : null;
   const dPayroll = f && !payrollOut && !prevPayrollOut ? deltaOf(f.totalSalaryActual, fp?.totalSalaryActual) : null;
-  const dOps = f ? deltaOf(f.operatingExpenditures, fp?.operatingExpenditures) : null;
-  const dNet = f && !netOut && !prevBillsOut && !prevPayrollOut ? deltaOf(f.netActual, fp?.netActual) : null;
+  const dOps = f && !opsOut && !prevOpsOut ? deltaOf(f.operatingExpenditures, fp?.operatingExpenditures) : null;
+  const dNet = f && !netOut && !prevBillsOut && !prevPayrollOut && !prevOpsOut ? deltaOf(f.netActual, fp?.netActual) : null;
 
   return (
     <div className="space-y-8 lg:space-y-12">
@@ -188,7 +198,13 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
                 direction={payrollOut ? undefined : dPayroll?.direction}
                 hint={payrollOut ? "Payroll could not be read. This is not zero." : undefined}
               />
-              <Stat label="Operating costs" value={formatVND(f.operatingExpenditures)} comparison={dOps?.text} direction={dOps?.direction} />
+              <Stat
+                label="Operating costs"
+                value={opsOut ? "Unavailable" : formatVND(f.operatingExpenditures)}
+                comparison={opsOut ? undefined : dOps?.text}
+                direction={opsOut ? undefined : dOps?.direction}
+                hint={opsOut ? "The month's expenditures could not be loaded. This is not zero." : undefined}
+              />
             </StatRow>
             {netOut ? (
               <div className="max-w-md border-t-2 border-hec-ink pt-3">
