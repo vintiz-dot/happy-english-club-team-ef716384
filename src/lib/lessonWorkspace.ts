@@ -210,6 +210,7 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
 /** The recorder's side of a lesson, in the lifecycle's own words, for one row of a list (LI-INTEGRATION). */
 export interface RecordingRowState {
   step: LifecycleStep["id"];
+  state: StepState;
   title: string;
   stateWord: string;
   /** The step's own sentence (lessonLifecycle's `detail`). */
@@ -233,7 +234,7 @@ export function recordingRowState(l: Lifecycle): RecordingRowState | null {
     ?? rec.find((x) => x.state === "later")
     ?? rec[rec.length - 1];
   const tone: RecordingRowState["tone"] = s.state === "failed" ? "danger" : s.state === "blocked" ? "warn" : s.state === "done" ? "success" : "neutral";
-  return { step: s.id, title: s.title, stateWord: s.stateWord, detail: s.detail, tone };
+  return { step: s.id, state: s.state, title: s.title, stateWord: s.stateWord, detail: s.detail, tone };
 }
 
 // ---------------------------------------------------------------- 2. the monitor view
