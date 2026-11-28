@@ -1,0 +1,161 @@
+/**
+ * Small presentational pieces shared by the three administrator profile pages
+ * (student, teacher, family) and their tabs. Project Aurelia, package ADM-PROFILES.
+ * Nothing here fetches or writes.
+ */
+import * as React from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import {
+  EmptyState,
+  ErrorState,
+  Page,
+  SkeletonCard,
+  SkeletonRows,
+  SkeletonText,
+} from "@/components/aurelia";
+import { cn } from "@/lib/utils";
+
+/**
+ * The active tab, mirrored in the URL as `?tab=<id>`.
+ * Read on load; written with `replace` on change; an unknown or missing value
+ * falls back to `fallback`; every other query parameter is kept.
+ */
+export function useTabParam(ids: readonly string[], fallback: string): [string, (next: string) => void] {
+  const [params, setParams] = useSearchParams();
+  const raw = params.get("tab");
+  const tab = raw !== null && ids.includes(raw) ? raw : fallback;
+  const setTab = React.useCallback(
+    (next: string) => {
+      const copy = new URLSearchParams(params);
+      copy.set("tab", next);
+      setParams(copy, { replace: true });
+    },
+    [params, setParams],
+  );
+  return [tab, setTab];
+}
+
+/** True when a PostgREST `.single()` read found no row (or RLS hid it). */
+export function isNoRow(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  return code === "PGRST116";
+}
+
+/** Skeleton shaped like a profile: header, tab strip, a block of content. */
+export function ProfileSkeleton({ label }: { label: string }) {
+  return (
+    <Page variant="workspace" enter={false}>
+      <div className="flex items-start gap-4">
+        <div className="hec-skeleton h-14 w-14 shrink-0 rounded-full bg-hec-sunken" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <SkeletonText heading lines={2} label={label} />
+        </div>
+      </div>
+      <div className="space-y-6">
+        <SkeletonRows rows={1} label="Loading tabs" />
+        <SkeletonCard lines={4} label={label} />
+      </div>
+    </Page>
+  );
+}
+
+/** The read failed (not "this record does not exist"). */
+export function ProfileLoadFailed({
+  what,
+  onRetry,
+  retrying,
+}: {
+  what: string;
+  onRetry: () => void;
+  retrying: boolean;
+}) {
+  return (
+    <Page variant="reading">
+      <ErrorState
+        title={`The ${what} could not be loaded`}
+        body="Nothing was changed. Check the connection and try again."
+        onRetry={onRetry}
+        retrying={retrying}
+      />
+    </Page>
+  );
+}
+
+/** The record does not exist, or the signed-in person may not see it. */
+export function ProfileNotFound({
+  what,
+  listTo,
+  listLabel,
+}: {
+  what: string;
+  listTo: string;
+  listLabel: string;
+}) {
+  return (
+    <Page variant="reading">
+      <EmptyState
+        kind="none"
+        title={`This ${what} was not found`}
+        body={`It may have been removed, or you may not be allowed to see it.`}
+        action={
+          <Button asChild variant="outline">
+            <Link to={listTo}>{listLabel}</Link>
+          </Button>
+        }
+      />
+    </Page>
+  );
+}
+
+/** One term and its value inside a `<dl>`. Renders a dash when the value is empty. */
+export function Fact({
+  label,
+  children,
+  className,
+  numeric,
+}: {
+  label: string;
+  children?: React.ReactNode;
+  className?: string;
+  numeric?: boolean;
+}) {
+  const empty = children === undefined || children === null || children === "";
+  return (
+    <div className={cn("min-w-0 space-y-1 border-t border-hec-line pt-3", className)}>
+      <dt className="text-hec-caption font-medium text-hec-ink-soft">{label}</dt>
+      <dd
+        className={cn(
+          "min-w-0 whitespace-normal break-words text-hec-body text-hec-ink [overflow-wrap:anywhere]",
+          numeric && "tabular-nums",
+        )}
+      >
+        {empty ? <span className="text-hec-ink-faint">Not recorded</span> : children}
+      </dd>
+    </div>
+  );
+}
+
+/** A definition list laid out in two columns from `sm`. */
+export function FactList({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <dl className={cn("grid gap-x-8 gap-y-4 sm:grid-cols-2", className)}>{children}</dl>;
+}
+
+/** Initials for an avatar fallback. */
+export function initialsOf(fullName: string): string {
+  return fullName
+    .split(" ")
+    .filter(Boolean)
+    .map((n) => n[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+/** "12 Mar 2026" from an ISO date or timestamp, in a stable form; "" when missing or invalid. */
+export function shortDate(value: string | null | undefined): string {
+  if (!value) return "";
+  const d = new Date(value.length === 10 ? `${value}T00:00:00` : value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
