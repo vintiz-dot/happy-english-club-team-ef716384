@@ -492,8 +492,9 @@ function alertRow(a: Alert): DecisionRow {
       action: a.link ? alertAction(a) : undefined,
     };
   }
-  // A row standing for several things carries its number in the figure column, like the queues.
-  const several = a.type === "ungraded" || a.id === "low-attendance";
+  // Every Teaching row carries its number in the figure column, like the queues, including a
+  // single child's low-attendance row (1): the header's "N more" is then exactly the sum of the
+  // figures a reader can see (R3 minor). Only the balances, named apart in the header, have none.
   return {
     id: a.id,
     group: "teaching",
@@ -501,7 +502,7 @@ function alertRow(a: Alert): DecisionRow {
     iconClass: "text-hec-ink-soft",
     title: a.title,
     detail: a.detail,
-    figure: several ? a.count : undefined,
+    figure: a.count,
     count: a.count,
     link: a.link,
     action: a.link ? alertAction(a) : undefined,
