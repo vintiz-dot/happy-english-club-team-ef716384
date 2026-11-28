@@ -1,4 +1,4 @@
-import { Ban, CircleCheck, CircleDashed, CircleDot, CircleX, Hourglass, type LucideIcon } from "lucide-react";
+import { Ban, CircleCheck, CircleDashed, CircleDot, CircleX, EyeOff, Hourglass, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
@@ -7,8 +7,8 @@ import type { Lifecycle, StepState } from "@/lib/lessonWorkspace";
 /**
  * Where the lesson stands: recorded, uploaded, (Lark mics), transcribed, draft, approved. The steps and
  * their words come from lessonLifecycle (src/lib/lessonWorkspace.ts) over recordedLessonState; the
- * current step is named in words. No percentage exists anywhere in the data, so a step under way shows a
- * still, indeterminate marker, never a progress bar with a number. Nothing here animates.
+ * current step is named in words. No percentage exists anywhere in the data, so a step under way shows an
+ * hourglass and "No progress figure is recorded", never anything shaped like a bar. Nothing here animates.
  */
 export interface ProcessingLifecycleProps {
   lifecycle: Lifecycle;
@@ -21,6 +21,8 @@ export interface ProcessingLifecycleProps {
   headingAs?: HeadingLevel;
   divided?: boolean;
   className?: string;
+  /** The headline chip beside the title. Default true; off where the page header already shows it. */
+  showChip?: boolean;
 }
 
 const MARK: Record<StepState, { icon: LucideIcon; cls: string }> = {
@@ -30,6 +32,7 @@ const MARK: Record<StepState, { icon: LucideIcon; cls: string }> = {
   blocked: { icon: Ban, cls: "text-hec-warn" },
   later: { icon: CircleDashed, cls: "text-hec-ink-faint" },
   skipped: { icon: CircleDot, cls: "text-hec-ink-faint" },
+  hidden: { icon: EyeOff, cls: "text-hec-ink-soft" },
 };
 
 const AUDIO_WORD = {
@@ -38,7 +41,7 @@ const AUDIO_WORD = {
   none: "Audio: no recording for this lesson.",
 } as const;
 
-export function ProcessingLifecycle({ lifecycle, audio, onPaste, title = "Processing", headingAs = "h3", divided = true, className }: ProcessingLifecycleProps) {
+export function ProcessingLifecycle({ lifecycle, audio, onPaste, title = "Processing", headingAs = "h3", divided = true, className, showChip = true }: ProcessingLifecycleProps) {
   const cur = lifecycle.current;
   return (
     <Section
@@ -47,9 +50,12 @@ export function ProcessingLifecycle({ lifecycle, audio, onPaste, title = "Proces
       size="md"
       divided={divided}
       className={className}
-      action={<StatusBadge tone={lifecycle.tone}>{lifecycle.headline}</StatusBadge>}
+      action={showChip ? <StatusBadge tone={lifecycle.tone}>{lifecycle.headline}</StatusBadge> : undefined}
     >
-      {cur ? (
+      {cur && cur.state === "later" && lifecycle.nextWord ? (
+        // A step that has not started is the NEXT thing, not "now": never "Now: Approved for families. Not approved."
+        <p className="mb-4 text-hec-body font-semibold text-hec-ink" aria-live="polite">{lifecycle.nextWord}</p>
+      ) : cur ? (
         <p className="mb-4 text-hec-body text-hec-ink" aria-live="polite">
           <span className="font-semibold">Now: {cur.title}.</span> {cur.detail}{cur.next ? ` ${cur.next}` : ""}
         </p>
@@ -73,13 +79,11 @@ export function ProcessingLifecycle({ lifecycle, audio, onPaste, title = "Proces
                 </div>
                 <p className="text-hec-small text-hec-ink-soft">{s.detail}</p>
                 {s.state === "current" && s.percent === null ? (
-                  <div className="flex items-center gap-2">
-                    <span aria-hidden="true" className="relative block h-1.5 w-24 overflow-hidden rounded-full bg-hec-chart-track">
-                      <span className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-hec-brass/60" />
-                      <span className="absolute inset-y-0 left-1/2 w-1/6 rounded-full bg-hec-brass/30" />
-                    </span>
-                    <span className="text-hec-caption text-hec-ink-soft">No progress figure is recorded for this step.</span>
-                  </div>
+                  // Not a bar: nothing measures how far along a step is, so nothing looks like it does.
+                  <p className="flex items-center gap-1.5 text-hec-caption text-hec-ink-soft">
+                    <Hourglass aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    <span>No progress figure is recorded for this step.</span>
+                  </p>
                 ) : null}
                 {s.next && !isCur ? <p className="text-hec-caption text-hec-ink-soft">{s.next}</p> : null}
               </div>
