@@ -330,6 +330,8 @@ export interface ModelComparisonRow {
   wrongAmongNamed: Gate;
   /** the groups it would have named as a share of all answered */
   coverage: Gate;
+  /** modelRows' saferThreshold, passed through unchanged */
+  saferThreshold: number | null;
 }
 /** One row per model the snapshot reports, in modelRows' order, with the counts behind each rate. */
 export function modelComparison(o: Overview): ModelComparisonRow[] {
@@ -343,6 +345,7 @@ export function modelComparison(o: Overview): ModelComparisonRow[] {
       // the sample that must reach 30 is the answered groups; a model that names nothing has no wrong share at all
       wrongAmongNamed: !enough ? gatedRate(wrong, r.n) : named > 0 ? { kind: "rate", pct: pct(wrong, named) as number, num: wrong, n: named } : { kind: "none" },
       coverage: gatedRate(named, r.n),
+      saferThreshold: r.saferThreshold,
     };
   });
 }

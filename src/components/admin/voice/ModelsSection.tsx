@@ -126,6 +126,12 @@ function SweepCurve({ o }: { o: Overview }) {
   );
 }
 
+/** The existing hint: the lowest swept threshold at which wrong stays within the bar (modelRows' saferThreshold). */
+function saferLine(m: ModelComparisonRow): string | null {
+  if (m.verdict !== "too-many-wrong" || m.saferThreshold === null) return null;
+  return `Wrong stays within 1 in 50 of those named from threshold ${m.saferThreshold.toFixed(2)} (at least 5 named).`;
+}
+
 function ModelTable({ rows }: { rows: ModelComparisonRow[] }) {
   return (
     <>
@@ -159,6 +165,7 @@ function ModelTable({ rows }: { rows: ModelComparisonRow[] }) {
                 <TdNum>{m.threshold.toFixed(3)}</TdNum>
                 <Td>
                   <StatusBadge tone={VERDICT[m.verdict].tone}>{VERDICT[m.verdict].label}</StatusBadge>
+                  {saferLine(m) ? <span className="mt-1 block text-hec-caption text-hec-ink-soft">{saferLine(m)}</span> : null}
                 </Td>
               </Tr>
             ))}
@@ -177,6 +184,7 @@ function ModelTable({ rows }: { rows: ModelComparisonRow[] }) {
               { label: "Would name", value: `${gateText(m.coverage)} (${gateSample(m.coverage, "answers")})` },
               { label: "Wrong, of those named", value: `${gateText(m.wrongAmongNamed)} (${gateSample(m.wrongAmongNamed, "named")})` },
             ]}
+            actions={saferLine(m) ? <span className="text-hec-caption text-hec-ink-soft">{saferLine(m)}</span> : undefined}
           />
         ))}
       </RowList>

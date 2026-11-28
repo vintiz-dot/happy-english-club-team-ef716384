@@ -172,6 +172,7 @@ const base = () => ({
   eq("models: 6 wrong of 156 named is 3.8 % wrong among named, 78 % covered", [m.ecapa.wrongAmongNamed.pct, m.ecapa.wrongAmongNamed.n, m.ecapa.coverage.pct], [3.8, 156, 78]);
   eq("models: 20 answers give no rate at all", [m.campp.wrongAmongNamed.kind, m.campp.coverage.kind], ["too-few", "too-few"]);
   eq("models: a model that names nothing has no wrong share", [m.eres.wrongAmongNamed.kind, m.eres.coverage.pct], ["none", 0]);
+  eq("models: the safer threshold passes through (none within 1 in 50 with 5 named here)", m.ecapa.saferThreshold, M.modelRows(o).find((r) => r.model === "ecapa").saferThreshold);
   const s = M.sweepChart(o);
   eq("sweep: only models with 30+ answers and a sweep are drawn", s.models, ["ecapa"]);
   eq("sweep: wrong among named per threshold, nothing where fewer than 5 are named", s.points.map((p) => [p.threshold, p.ecapa]), [[0.6, 8.2], [0.7, 3.3], [0.8, null]]);
