@@ -90,3 +90,22 @@ Call sites that changed around (not inside) a write, each running the same funct
 - `RecordPaymentDialog`, `BatchPaymentDialog`, `SmartFamilyPaymentModal`, `BatchFamilyPaymentModal`, `CloseMonthDialog`: `onOpenChange` ignores a close while the request runs.
 
 `Money` was used only in `ExpendituresManager`, where the page already printed `formatVND(exp.amount)`; `Money` calls `formatVND(amount, { signed: false, fallback: undefined })`, which resolves to the same defaults, so the text is identical. Every other amount keeps its existing `formatVND(...)` call.
+
+## Round 2 (branch `aurelia/fin-tuition-pay-r2`, base `2c24c2d7`; written, not run)
+
+| Item | File | Before | After |
+|---|---|---|---|
+| M2 | `CloseMonthDialog.tsx` | label "Close tuition for November 2026" in a non-wrapping row widened the grid; counts and description clipped at 1280 | one shrinkable column (`grid-cols-[minmax(0,1fr)]`, `max-w-lg`); footer stacks full width below `sm` and wraps above; label "Close November 2026"; a sentence says what pressing it saves and for how many students; title and description wrap |
+| M2, every dialog | Record, Batch, Smart family, Batch family, Reconciliation, Expenditures, Sibling compute, Bulk download, Assign / Edit / Edit-enrollment discount, Discounts x3, StudentDiscountsTab x2, Ledger, Recorded | the same grid could be widened by a nowrap button | the one-column class on every `DialogContent` / `AlertDialogContent`; every footer `sm:flex-wrap` |
+| M3 | `RecordedPaymentManager.tsx` | a failed reload left the previous month's rows (with edit / reverse) under the error | the table and the phone list show only bills whose `month` is the selected one, and none while that month's read failed; the filter counts follow; `invoices`, `loadInvoices` and both handlers unchanged |
+| m3 | `RecordedPaymentManager.tsx`, `LedgerBalanceInspector.tsx` | reverse failure only a toast | the same failure inside the dialog (`role="alert"`, hec-danger panel): "It did not work." then the server's message beneath; cleared on open; the toasts stay |
+| m7 (lead's named edit) | `ConfirmDestructiveDialog.tsx` | shadcn `destructive` panel, "It did not work: <raw message>" | inside Ivory a `hec-danger` panel, "It did not work." first, the message beneath in `text-hec-ink-soft`; outside Ivory the old tokens; logic unchanged (the state now holds the message only) |
+| phone | `RecordedPaymentManager.tsx` | 8-column table only | below 768 px (`useIsMobile`; only one form is mounted) a `RowList`: name, label badge, Charged / Payable / Recorded / Left to pay, checks, Change / Reverse and the same edit form; the recorded amount on a flagged row is ink (was red with no word) |
+| minor | Batch family, Smart family, Recurring, Sibling compute | spinners always spinning; "Cancel" on the template drawer | `motion-safe:animate-spin`; "Close without saving" |
+
+The phone list repeats the table row's display expressions verbatim (`monthPayable(invoice)`, `payable - recordedPayment`, `invoicePaidLabel`); nothing new is priced.
+
+Needs the lead (round 2):
+- m8: `src/components/admin/TuitionMonthConfirmation.tsx:49` (not mine): the caption span `"text-hec-caption text-hec-ink-soft"` ("If so, switch the tuition month ...") sits beside the `min-w-0 flex-1` sentence and squeezes it to one word per line. Fix: `className="basis-full text-hec-caption text-hec-ink-soft"`.
+- `ConfirmDestructiveDialog`'s own `AlertDialogContent` lacks `grid-cols-[minmax(0,1fr)]`; its labels are short today, the class would make it unclippable too.
+- Ledger inspector reads still ignore `error` (no failed state); Batch family "Settle All Debts" fills a browser-summed debt and is not labelled a preview (round 1 note stands).
