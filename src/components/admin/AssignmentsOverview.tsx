@@ -49,14 +49,20 @@ interface OversightRow {
   oldestWaiting: string | null;
 }
 
-/** Reads only what the analytics already hold: handed in but not graded = status "submitted". */
+/**
+ * Reads only what the analytics already hold. "Waiting to be graded" and "oldest
+ * waiting" use ONE definition: a hand-in whose status is "submitted" (review R1
+ * minor 16; waiting used to be every hand-in minus the graded ones, so any other
+ * status counted as waiting while the oldest date ignored it).
+ */
 function oversightRow(cs: ClassStats): OversightRow {
   let oldest: string | null = null;
+  let waiting = 0;
   for (const a of cs.assignments) {
     for (const s of a.submissions) {
-      if (s.status === "submitted" && s.submitted_at) {
-        if (oldest === null || dayjs(s.submitted_at).isBefore(dayjs(oldest))) oldest = s.submitted_at;
-      }
+      if (s.status !== "submitted") continue;
+      waiting += 1;
+      if (s.submitted_at && (oldest === null || dayjs(s.submitted_at).isBefore(dayjs(oldest)))) oldest = s.submitted_at;
     }
   }
   return {
@@ -66,7 +72,7 @@ function oversightRow(cs: ClassStats): OversightRow {
     assignmentCount: cs.assignmentCount,
     handedIn: cs.actualSubmissions,
     expected: cs.expectedSubmissions,
-    waiting: cs.actualSubmissions - cs.gradedCount,
+    waiting,
     oldestWaiting: oldest,
   };
 }
@@ -89,6 +95,10 @@ export function AssignmentsOverview() {
       .map(oversightRow)
       .sort((a, b) => {
         if (b.waiting !== a.waiting) return b.waiting - a.waiting;
+        // Same count: the class whose work has waited longest first.
+        if (a.oldestWaiting && b.oldestWaiting && a.oldestWaiting !== b.oldestWaiting) {
+          return a.oldestWaiting < b.oldestWaiting ? -1 : 1;
+        }
         return a.className.localeCompare(b.className);
       });
   }, [data]);
@@ -98,6 +108,21 @@ export function AssignmentsOverview() {
     if (!q) return rows;
     return rows.filter((r) => r.className.toLowerCase().includes(q) || r.teacherName.toLowerCase().includes(q));
   }, [rows, query]);
+
+  /** The answer in one read: how many classes have work waiting, and which has waited longest. */
+  const summary = useMemo(() => {
+    const waitingRows = rows.filter((r) => r.waiting > 0);
+    if (waitingRows.length === 0) return "No hand-in is waiting to be graded.";
+    const total = waitingRows.reduce((n, r) => n + r.waiting, 0);
+    let longest: OversightRow | null = null;
+    for (const r of waitingRows) {
+      if (r.oldestWaiting && (!longest || !longest.oldestWaiting || r.oldestWaiting < longest.oldestWaiting)) longest = r;
+    }
+    const head = `${total} hand-in${total === 1 ? " is" : "s are"} waiting to be graded in ${waitingRows.length} class${waitingRows.length === 1 ? "" : "es"}.`;
+    if (!longest || !longest.oldestWaiting) return head;
+    const days = dayjs().diff(dayjs(longest.oldestWaiting), "day");
+    return `${head} The longest wait is in ${longest.className}: ${days <= 0 ? "since today" : `${days} ${days === 1 ? "day" : "days"}`}.`;
+  }, [rows]);
 
   const header = (
     <PageHeader
@@ -145,6 +170,7 @@ export function AssignmentsOverview() {
           <EmptyState kind="none" title="No homework has been set yet" body="Homework appears here once a teacher sets it for a class." />
         ) : (
           <div className="space-y-4">
+            <p className="max-w-prose text-hec-body text-hec-ink" aria-live="polite">{summary}</p>
             <FilterBar
               query={query}
               onQueryChange={setQuery}
@@ -223,6 +249,11 @@ export function AssignmentsOverview() {
                 </RowList>
               </>
             )}
+            <p className="max-w-prose text-hec-caption text-hec-ink-soft">
+              What this page can and cannot know: the figures come from one read of all homework, hand-ins and enrolments. A part of that read
+              that is refused comes back empty rather than as an error, so a class missing here, or a count of 0, may mean it could not be
+              read. Open the class to be sure.
+            </p>
           </div>
         )}
       </Section>
