@@ -1,79 +1,260 @@
+import { useMemo, useState } from "react";
 import { useAssignmentAnalytics } from "@/hooks/useAssignmentAnalytics";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BookOpen, School, GraduationCap, Users } from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
+import type { ClassStats } from "@/hooks/useAssignmentAnalytics";
+import { dayjs } from "@/lib/date";
+import {
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  Page,
+  PageHeader,
+  RowItem,
+  RowList,
+  Section,
+  SkeletonRows,
+  SkeletonText,
+  Table,
+  Tbody,
+  Td,
+  TdNum,
+  Th,
+  Thead,
+  Tr,
+  UnderlineTabs,
+  UnderlineTabsContent,
+} from "@/components/aurelia";
+import { NAME } from "@/components/aurelia/shared";
+import { Link } from "react-router-dom";
 import { AssignmentGlobalView } from "./assignments/AssignmentGlobalView";
 import { AssignmentByClassView } from "./assignments/AssignmentByClassView";
 import { AssignmentByTeacherView } from "./assignments/AssignmentByTeacherView";
 import { AssignmentByStudentView } from "./assignments/AssignmentByStudentView";
 
+const VIEWS = [
+  { value: "global", label: "Overall" },
+  { value: "class", label: "By class" },
+  { value: "teacher", label: "By teacher" },
+  { value: "student", label: "By student" },
+];
+
+interface OversightRow {
+  classId: string;
+  className: string;
+  teacherName: string;
+  assignmentCount: number;
+  handedIn: number;
+  expected: number;
+  waiting: number;
+  /** The oldest hand-in nobody has graded yet (ISO), or null. */
+  oldestWaiting: string | null;
+}
+
+/** Reads only what the analytics already hold: handed in but not graded = status "submitted". */
+function oversightRow(cs: ClassStats): OversightRow {
+  let oldest: string | null = null;
+  for (const a of cs.assignments) {
+    for (const s of a.submissions) {
+      if (s.status === "submitted" && s.submitted_at) {
+        if (oldest === null || dayjs(s.submitted_at).isBefore(dayjs(oldest))) oldest = s.submitted_at;
+      }
+    }
+  }
+  return {
+    classId: cs.classId,
+    className: cs.className,
+    teacherName: cs.teacherName,
+    assignmentCount: cs.assignmentCount,
+    handedIn: cs.actualSubmissions,
+    expected: cs.expectedSubmissions,
+    waiting: cs.actualSubmissions - cs.gradedCount,
+    oldestWaiting: oldest,
+  };
+}
+
+function waitingSince(iso: string | null): string {
+  if (!iso) return "Nothing waiting";
+  const days = dayjs().diff(dayjs(iso), "day");
+  const date = dayjs(iso).format("D MMM YYYY");
+  if (days <= 0) return `Since ${date} (today)`;
+  return `Since ${date} (${days} ${days === 1 ? "day" : "days"})`;
+}
+
 export function AssignmentsOverview() {
-  const { data, isLoading } = useAssignmentAnalytics();
+  const { data, isLoading, isError, refetch, isFetching } = useAssignmentAnalytics();
+  const [query, setQuery] = useState("");
+
+  const rows = useMemo<OversightRow[]>(() => {
+    if (!data) return [];
+    return [...data.byClass.values()]
+      .map(oversightRow)
+      .sort((a, b) => {
+        if (b.waiting !== a.waiting) return b.waiting - a.waiting;
+        return a.className.localeCompare(b.className);
+      });
+  }, [data]);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) => r.className.toLowerCase().includes(q) || r.teacherName.toLowerCase().includes(q));
+  }, [rows, query]);
+
+  const header = (
+    <PageHeader
+      title="Assignments"
+      description="Which classes have homework out, and what is waiting to be graded."
+    />
+  );
 
   if (isLoading) {
     return (
-      <div className="space-y-6">
-        <div>
-          <h2 className="flex items-center gap-2 font-display text-hec-h1 font-medium text-hec-ink">
-            <BookOpen className="h-6 w-6 shrink-0 text-hec-ink-soft" aria-hidden /> Assignments Overview
-          </h2>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-24 rounded-hec-lg" />)}
-        </div>
-        <Skeleton className="h-[400px] rounded-hec-lg" />
-      </div>
+      <Page variant="workspace" enter={false}>
+        {header}
+        <SkeletonText lines={2} label="Loading the assignments" />
+        <SkeletonRows rows={6} label="Loading the classes" />
+      </Page>
     );
   }
 
-  if (!data) return null;
+  if (isError || !data) {
+    return (
+      <Page variant="workspace" enter={false}>
+        {header}
+        <ErrorState
+          title="The assignments could not be loaded"
+          body="This is not an empty list: the homework did not arrive. Nothing was changed."
+          onRetry={() => {
+            void refetch();
+          }}
+          retrying={isFetching}
+        />
+      </Page>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="flex items-center gap-2 font-display text-hec-h1 font-medium text-hec-ink">
-          <BookOpen className="h-6 w-6 shrink-0 text-hec-ink-soft" aria-hidden /> Assignments Overview
-        </h2>
-        <p className="text-hec-small text-hec-ink-soft">Comprehensive assignment analytics across all classes</p>
-      </div>
+    <Page variant="workspace" enter={false}>
+      {header}
 
-      <Tabs defaultValue="global" className="w-full">
-        <TabsList className="h-auto w-full flex-wrap sm:w-auto">
-          <TabsTrigger value="global" className="gap-1.5">
-            <BookOpen className="h-4 w-4" /> Global
-          </TabsTrigger>
-          <TabsTrigger value="class" className="gap-1.5">
-            <School className="h-4 w-4" /> By Class
-          </TabsTrigger>
-          <TabsTrigger value="teacher" className="gap-1.5">
-            <GraduationCap className="h-4 w-4" /> By Teacher
-          </TabsTrigger>
-          <TabsTrigger value="student" className="gap-1.5">
-            <Users className="h-4 w-4" /> By Student
-          </TabsTrigger>
-        </TabsList>
+      <Section
+        title="Classes with homework"
+        description="Most pieces of work waiting for a grade first. Open a class to see its homework."
+        divided={false}
+      >
+        {rows.length === 0 ? (
+          <EmptyState kind="none" title="No homework has been set yet" body="Homework appears here once a teacher sets it for a class." />
+        ) : (
+          <div className="space-y-4">
+            <FilterBar
+              query={query}
+              onQueryChange={setQuery}
+              searchLabel="Search classes"
+              placeholder="Class or teacher"
+              resultCount={shown.length}
+              formatResultCount={(n) => (n === 1 ? "1 class" : `${n} classes`)}
+              onReset={query ? () => setQuery("") : undefined}
+            />
+            {shown.length === 0 ? (
+              <EmptyState
+                kind="filtered"
+                title="No class matches"
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    className="inline-flex min-h-hec-target items-center rounded-hec-md border border-hec-line-strong px-4 text-hec-small font-medium text-hec-ink hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                  >
+                    Clear the search
+                  </button>
+                }
+              />
+            ) : (
+              <>
+                <div className="hidden sm:block">
+                  <Table caption="Classes with homework, and the work waiting to be graded">
+                    <Thead>
+                      <tr>
+                        <Th>Class</Th>
+                        <Th>Teacher</Th>
+                        <Th numeric>Homework set</Th>
+                        <Th numeric>Handed in</Th>
+                        <Th numeric>Waiting to be graded</Th>
+                        <Th>Oldest waiting</Th>
+                      </tr>
+                    </Thead>
+                    <Tbody>
+                      {shown.map((r) => (
+                        <Tr key={r.classId}>
+                          <Td className={NAME}>
+                            <Link
+                              to={`/admin/classes/${r.classId}?tab=homework`}
+                              className="rounded-hec-sm font-medium text-hec-ink underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                            >
+                              {r.className}
+                            </Link>
+                          </Td>
+                          <Td className={NAME}>{r.teacherName}</Td>
+                          <TdNum>{r.assignmentCount}</TdNum>
+                          <TdNum>
+                            {r.handedIn} of {r.expected}
+                          </TdNum>
+                          <TdNum>{r.waiting}</TdNum>
+                          <Td>{waitingSince(r.oldestWaiting)}</Td>
+                        </Tr>
+                      ))}
+                    </Tbody>
+                  </Table>
+                </div>
+                <RowList className="sm:hidden">
+                  {shown.map((r) => (
+                    <RowItem
+                      key={r.classId}
+                      title={r.className}
+                      description={r.teacherName}
+                      to={`/admin/classes/${r.classId}?tab=homework`}
+                      fields={[
+                        { label: "Homework set", value: r.assignmentCount, numeric: true },
+                        { label: "Handed in", value: `${r.handedIn} of ${r.expected}`, numeric: true },
+                        { label: "Waiting to be graded", value: r.waiting, numeric: true },
+                        { label: "Oldest waiting", value: waitingSince(r.oldestWaiting) },
+                      ]}
+                    />
+                  ))}
+                </RowList>
+              </>
+            )}
+          </div>
+        )}
+      </Section>
 
-        <TabsContent value="global" className="mt-4">
-          <AssignmentGlobalView
-            global={data.global}
-            assignments={data.assignments}
-            pointBuckets={data.pointBuckets || []}
-            byClass={data.byClass}
-          />
-        </TabsContent>
+      <Section title="Details" description="Rates, grades and turnaround across the school.">
+        <UnderlineTabs label="Assignment views" items={VIEWS} defaultValue="global">
+          <UnderlineTabsContent value="global">
+            <AssignmentGlobalView
+              global={data.global}
+              assignments={data.assignments}
+              pointBuckets={data.pointBuckets || []}
+              byClass={data.byClass}
+            />
+          </UnderlineTabsContent>
 
-        <TabsContent value="class" className="mt-4">
-          <AssignmentByClassView byClass={data.byClass} enrolledPerClass={data.enrolledPerClass} />
-        </TabsContent>
+          <UnderlineTabsContent value="class">
+            <AssignmentByClassView byClass={data.byClass} enrolledPerClass={data.enrolledPerClass} />
+          </UnderlineTabsContent>
 
-        <TabsContent value="teacher" className="mt-4">
-          <AssignmentByTeacherView byTeacher={data.byTeacher} />
-        </TabsContent>
+          <UnderlineTabsContent value="teacher">
+            <AssignmentByTeacherView byTeacher={data.byTeacher} />
+          </UnderlineTabsContent>
 
-        <TabsContent value="student" className="mt-4">
-          <AssignmentByStudentView byStudent={data.byStudent} assignments={data.assignments} homeworkPointsMap={data.homeworkPointsMap || new Map()} />
-        </TabsContent>
-      </Tabs>
-    </div>
+          <UnderlineTabsContent value="student">
+            <AssignmentByStudentView
+              byStudent={data.byStudent}
+              assignments={data.assignments}
+              homeworkPointsMap={data.homeworkPointsMap || new Map()}
+            />
+          </UnderlineTabsContent>
+        </UnderlineTabs>
+      </Section>
+    </Page>
   );
 }
