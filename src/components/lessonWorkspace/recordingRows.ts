@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { recordedLessonState } from "@/lib/recordedLessonState";
 import {
-  canListenFor, lessonLifecycle, recordingRowState, reportReadableFor, type CallerTeacher, type RecordingRowState,
+  canListenFor, lessonLifecycle, recordingRowState, reportDaysOf, reportReadableFor, type CallerTeacher, type RecordingRowState,
 } from "@/lib/lessonWorkspace";
 
 /**
@@ -10,8 +10,8 @@ import {
  * lessons the signed-in person TEACHES (sessions.teacher_id is their teacher row). A TA's or an admin's
  * rows get nothing: the lesson monitor is the lesson's own teacher's.
  *
- * READS ONLY, as the caller, each one soft (a refused or missing read leaves the rows without a state,
- * never an error): the same tables and the same choice of recording as useLessonWorkspace (the recording
+ * READS ONLY, as the caller, each one soft (a refused or missing read leaves the rows without a state and
+ * sets `incomplete`, which the page says with Retry): the same tables and the same choice of recording as useLessonWorkspace (the recording
  * that has a monitor report wins, else the newest), read for all the lessons at once. The words are
  * lessonLifecycle's, through recordingRowState. Nothing is written.
  *
@@ -34,6 +34,12 @@ export interface RecordingRows {
   bySession: Record<string, RecordingRowState>;
   /** Monitor reports this person can read that have no lesson attached; null when the read failed. */
   withoutLesson: number | null;
+  /**
+   * A read this needs failed (the caller's teacher rows, their lessons, the recordings, the reports or the
+   * Lark tracks), so some rows may lack the recorder's line. The page says so with Retry; a missing line is
+   * then never read as "not recorded" (LI r3, ruling 4).
+   */
+  incomplete: boolean;
 }
 
 export function useRecordingRows(userId: string | null | undefined, sessionIds: string[], enabled: boolean) {
@@ -43,20 +49,28 @@ export function useRecordingRows(userId: string | null | undefined, sessionIds: 
     enabled: enabled && !!userId,
     staleTime: 60_000,
     queryFn: async (): Promise<RecordingRows> => {
-      const orphans = await soft<any[]>(db.from("lesson_monitor_reports").select("id", { count: "exact", head: true }).is("session_id", null));
+      // The report window (LI r3, ruling 3), readable by teachers (lesson_monitor_settings_read); a failed read
+      // leaves it unknown, never 30.
+      const [orphans, settings] = await Promise.all([
+        soft<any[]>(db.from("lesson_monitor_reports").select("id", { count: "exact", head: true }).is("session_id", null)),
+        soft<any>(db.from("lesson_monitor_settings").select("report_days").eq("id", 1).maybeSingle()),
+      ]);
       const withoutLesson = orphans.ok ? orphans.count ?? 0 : null;
-      if (!sessionIds.length) return { bySession: {}, withoutLesson };
+      const reportDays = reportDaysOf(settings);
+      if (!sessionIds.length) return { bySession: {}, withoutLesson, incomplete: false };
 
       const t = await soft<any[]>(db.from("teachers").select("id, is_active").eq("user_id", userId));
+      if (!t.ok) return { bySession: {}, withoutLesson, incomplete: true };
       const tIds = (t.data ?? []).map((r: any) => r.id);
-      if (!tIds.length) return { bySession: {}, withoutLesson };
+      if (!tIds.length) return { bySession: {}, withoutLesson, incomplete: false };
       const callerTeachers: CallerTeacher[] = (t.data ?? []).map((r: any) => ({ id: String(r.id), active: r.is_active !== false }));
       // teacher_id and date only to decide whether this login could read the lesson's monitor report (ruling 2).
       const own = await soft<any[]>(db.from("sessions").select("id, teacher_id, date").in("id", sessionIds).in("teacher_id", tIds));
+      if (!own.ok) return { bySession: {}, withoutLesson, incomplete: true };
       const ownRows = (own.data ?? []) as { id: string; teacher_id: string | null; date: string | null }[];
       const ownIds = ownRows.map((r) => r.id as string);
       const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-      if (!ownIds.length) return { bySession: {}, withoutLesson };
+      if (!ownIds.length) return { bySession: {}, withoutLesson, incomplete: false };
 
       const [recs, reports] = await Promise.all([
         soft<any[]>(db.from("class_recordings")
@@ -95,7 +109,7 @@ export function useRecordingRows(userId: string | null | undefined, sessionIds: 
         const sess = ownRows.find((r) => r.id === sid);
         const facts = {
           isAdmin: false, callerTeachers, sessionTeacherId: sess?.teacher_id ?? null,
-          classTeacherIds: null, classDefaultTeacherId: null, lessonDate: sess?.date ?? null, today,
+          classTeacherIds: null, classDefaultTeacherId: null, lessonDate: sess?.date ?? null, today, reportDays,
         };
         const life = lessonLifecycle({
           recording: state, recordingRead: "ok", recordedS: null, abandonReason: rec.abandon_reason ?? null, runReason: null,
@@ -103,11 +117,12 @@ export function useRecordingRows(userId: string | null | undefined, sessionIds: 
           canListen: canListenFor(facts),
           // A failed report read is not "no report": then the list cannot say a transcript was never made.
           reportReadable: reports.ok ? reportReadableFor(facts) : "unknown",
+          reportDays,
         });
         const row = recordingRowState(life);
         if (row) bySession[sid] = row;
       }
-      return { bySession, withoutLesson };
+      return { bySession, withoutLesson, incomplete: !recs.ok || !reports.ok || !tracks.ok };
     },
   });
 }
