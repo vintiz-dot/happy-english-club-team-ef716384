@@ -164,6 +164,15 @@ for (const role of ROLES) {
   }
 }
 
+// Round 2: the palettes' deep links (a page's own ?tab= / ?view= / ?sub=) open routes the role may open.
+for (const role of ["admin", "teacher"]) {
+  const bad = N.PALETTE_SHORTCUTS[role].filter((m) => {
+    const r = routeFor(m.path);
+    return !r || (r.allowed && !r.allowed.includes(role)) || !!NOT_FOR[role][r.path];
+  }).map((m) => m.path);
+  ok(`${role}: every palette shortcut opens a route it may open`, bad.length === 0, bad);
+}
+
 // ---- The owner's findings, one by one ---------------------------------------------------------------------
 const adminR = G.navRoutes("admin");
 for (const p of ["/classes", "/tuition", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/speakers", "/teacher/videos", "/admin/enrollment-requests"]) {
@@ -215,6 +224,10 @@ for (const band of ["early", "young", "junior", "teen"]) {
     ok(`${tag}: the desktop rail keeps every destination`, allIds.every((p) => desk.includes(p)), allIds.filter((p) => !desk.includes(p)));
     ok(`${tag}: the desktop rail has at most eight top-level items`, N.studentRail(N.studentAll(band, pictureReader)).length <= 8);
     ok(`${tag}: the phone bar has at most five buttons`, phone.bar.length <= 5, phone.bar);
+    // Round 2: the phone More sheet is drawn in the rail's groups; the parts hold exactly what More holds.
+    const moreIds = N.studentMore(band, N.studentAll(band, pictureReader)).map((e) => e.id).sort();
+    const partIds = N.studentMoreGroups(band, N.studentAll(band, pictureReader)).flatMap((p) => p.entries.map((e) => e.id)).sort();
+    ok(`${tag}: the More sheet's groups hold exactly More's places`, JSON.stringify(moreIds) === JSON.stringify(partIds), { moreIds, partIds });
     const phonePaths = phone.reachable.map((d) => d.path);
     ok(`${tag}: everything is reachable on the phone too`, allIds.every((p) => phonePaths.includes(p)), allIds.filter((p) => !phonePaths.includes(p)));
   }
@@ -223,6 +236,9 @@ ok("student: money is behind Grown-ups for the younger bands", ["early", "young"
 ok("student: Picture Reader only when a set is on", !N.studentAll("teen", false).some((i) => i.id === "picture-reader") && N.studentAll("teen", true).some((i) => i.id === "picture-reader"));
 ok("student: every nav label exists in the student copy", N.STUDENT_NAV.every((e) => S.studentCopy[e.copy]), N.STUDENT_NAV.filter((e) => !S.studentCopy[e.copy]).map((e) => e.copy));
 ok("student: every group label exists in the nav copy", N.STUDENT_RAIL.every((s) => s.kind === "link" || C.navCopy[s.copy]));
+ok("student: My Classes is under Me on the desktop as on the phone", N.STUDENT_RAIL.find((s) => s.id === "me")?.ids.includes("schedule") && N.STUDENT_UNDER_ME.includes("schedule"));
+ok("student: no group shares its name with an item inside it", N.STUDENT_RAIL.every((s) => s.kind === "link" ||
+  !s.ids.some((id) => { const e = N.STUDENT_NAV.find((x) => x.id === id); return e && S.studentCopy[e.copy]?.en.toLowerCase() === C.navCopy[s.copy].en.toLowerCase(); })));
 ok("StudentNavBar draws the shared definition", /studentRail\(/.test(src("src/components/student/StudentNavBar.tsx")) && /STUDENT_BAR/.test(src("src/components/student/StudentNavBar.tsx")));
 
 // ---- Links the audit found broken (each must stay gone) ---------------------------------------------------

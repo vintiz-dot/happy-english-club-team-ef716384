@@ -21,6 +21,11 @@ export interface NavMember {
    * ("Home" goes to /dashboard, which redirects to /teacher/dashboard, where it must still light up).
    */
   alsoOn?: string[];
+  /**
+   * Also current on its own path whatever the query, as long as this parameter is absent: admin Home is
+   * `/admin` and stays lit on `/admin?x=..` but not on `/admin?tab=finance` (R1-ADMIN-HOME minor, round 2).
+   */
+  currentWithout?: string;
 }
 export interface NavSection {
   id: string;
@@ -37,8 +42,9 @@ export interface NavGroup {
   sections: NavSection[];
 }
 
-const one = (label: string, path: string, icon: string, keywords?: string, alsoOn?: string[]): NavSection => ({
-  id: path, label, icon, members: [{ label, path, icon, keywords, ...(alsoOn ? { alsoOn } : {}) }],
+const one = (label: string, path: string, icon: string, keywords?: string, alsoOn?: string[], currentWithout?: string): NavSection => ({
+  id: path, label, icon,
+  members: [{ label, path, icon, keywords, ...(alsoOn ? { alsoOn } : {}), ...(currentWithout ? { currentWithout } : {}) }],
 });
 
 const OCR = "ocr scan photo vision bulk upload";
@@ -66,7 +72,8 @@ export const TEACHER_GROUPS: NavGroup[] = [{
     {
       id: "assignments", label: "Assignments", icon: "BookOpenCheck",
       members: [
-        { label: "Assignments", path: "/teacher/assignments", icon: "BookOpenCheck" },
+        // The page keeps its own Create / Calendar / Grade tabs in ?tab= (TCH-GRADING); any of them is this tab.
+        { label: "Assignments", path: "/teacher/assignments", icon: "BookOpenCheck", keywords: "homework grade grading create calendar", alsoOn: ["/teacher/assignments?*"] },
         { label: "Video homework", path: "/teacher/videos", icon: "Video", keywords: VIDEOS },
       ],
     },
@@ -76,18 +83,19 @@ export const TEACHER_GROUPS: NavGroup[] = [{
       entry: "/teacher/class-reports",
       members: [
         { label: "Journal", path: "/teacher/journal", icon: "NotebookPen" },
-        { label: "Lesson reports", path: "/teacher/class-reports", icon: "ClipboardList" },
+        // A lesson's own report page (/teacher/lesson-report/:id, any ?view=) is inside this tab.
+        { label: "Lesson reports", path: "/teacher/class-reports", icon: "ClipboardList", alsoOn: ["/teacher/lesson-report/*"] },
         // The lesson monitor's own reports: voice groups to name, transcript, talk time (owner, 27 Nov 2026: put it on a tab).
         { label: "Lesson monitor", path: "/teacher/lesson-reports", icon: "FileAudio", keywords: "voices voice groups monitor transcript", pilotOnly: true },
         { label: "Exam reports", path: "/teacher/exam-reports", icon: "FileBarChart2" },
-        { label: "Level Defence", path: "/teacher/level-defense", icon: "Scale", keywords: "cefr level defend standardized cambridge ielts" },
+        { label: "Level defence", path: "/teacher/level-defense", icon: "Scale", keywords: "cefr level defend standardized cambridge ielts" },
       ],
     },
     {
       id: "student-work", label: "Student work", icon: "Images",
       members: [
         { label: "My student works", path: "/teacher/my-student-works", icon: "Images" },
-        { label: "Smart Upload", path: "/teacher/smart-upload", icon: "ScanText", keywords: OCR },
+        { label: "Smart upload", path: "/teacher/smart-upload", icon: "ScanText", keywords: OCR },
         { label: "Vocabulary audit", path: "/teacher/vocabulary-audit", icon: "Sparkles" },
       ],
     },
@@ -100,49 +108,58 @@ export const TEACHER_GROUPS: NavGroup[] = [{
       ],
     },
     // Kept a single page: the recorder runs during lessons, so no tab strip is drawn above it.
-    one("Record & transcripts", "/teacher/recorder", "Mic", REC),
+    one("Record & transcripts", "/teacher/recorder", "Mic", REC, ["/teacher/recorder?*"]),
     one("Leaderboard", "/teacher/leaderboards", "Trophy", "points award"),
     one("Payroll", "/teacher/payroll", "PiggyBank"),
   ],
 }];
 
+// The admin menu (Aurelia T11 round 2, after R1-ADMIN-HOME Major 9): Home above seven headings, none over eight
+// entries, sentence case. The lesson-monitor tools sit together under "Classes & lessons" (lesson reports, record
+// & transcripts, who's speaking, voices, audit clips). "Classes" is the class list; "Move or end enrolments" is the
+// enrolment manager on /classes, named by what it does so the two are not confused. Every destination of round 1
+// is kept, once (36 entries). A detail page lights its list (Students on /students/:id, Classes on a class).
 export const ADMIN_GROUPS: NavGroup[] = [
-  { id: "overview", label: "Overview", sections: [one("Home", "/admin", "LayoutGrid", "dashboard overview")] },
+  { id: "home", sections: [one("Home", "/admin", "Home", "dashboard overview", ["/admin?tab=overview"], "tab")] },
   { id: "people", label: "People", sections: [
-    one("Students", "/students", "UsersRound"),
-    one("Teachers", "/teachers", "UserCog"),
-    one("Families", "/families", "Building2"),
-    one("Classes", "/admin?tab=classes", "School"),
-    // The Classes page with the enrolment manager (move a child between classes, end an enrolment).
-    one("Enrolments", "/classes", "UserCheck", "enrollment enrol enroll manager move class"),
+    one("Students", "/students", "UsersRound", undefined, ["/students?*", "/students/*"]),
+    one("Families", "/families", "Building2", undefined, ["/families?*", "/families/*"]),
+    one("Teachers", "/teachers", "UserCog", "teaching assistants admins schedule transfer", ["/teachers?*", "/teachers/*"]),
     // A family asking for a class (ClassCatalog); the admin alert opens this page.
     one("Enrolment requests", "/admin/enrollment-requests", "UserPlus", "enrollment request join class approve"),
   ] },
-  { id: "teaching", label: "Teaching", sections: [
-    one("Schedule", "/schedule", "CalendarDays"),
-    one("Assignments", "/admin?tab=assignments", "ListTodo"),
-    one("Video homework", "/teacher/videos", "Video", VIDEOS),
-    one("Journal", "/admin?tab=journal", "NotebookPen"),
-    one("Exam Reports", "/admin?tab=exam-reports", "FileBarChart2"),
-    one("Level Defence", "/admin?tab=level-defense", "Scale"),
-    one("Lesson reports", "/teacher/class-reports", "ClipboardList"),
-    one("Student Work", "/admin/student-work", "Images"),
-    one("Smart Upload", "/teacher/smart-upload", "ScanText", OCR),
-    one("Vocabulary audit", "/teacher/vocabulary-audit", "Sparkles", "words vocab check"),
-  ] },
-  { id: "lessons", label: "Lessons & materials", sections: [
-    one("Record & transcripts", "/teacher/recorder", "Mic", REC),
+  { id: "classes", label: "Classes & lessons", sections: [
+    one("Classes", "/admin?tab=classes", "School", "class list roster", ["/admin/classes/*"]),
+    // The enrolment manager: move a child between classes, end an enrolment.
+    one("Move or end enrolments", "/classes", "UserCheck", "enrolments enrollment enrol enroll manager move class transfer end", ["/classes?*"]),
+    one("Schedule", "/schedule", "CalendarDays", "calendar lessons timetable", ["/schedule?*"]),
+    one("Lesson reports", "/teacher/class-reports", "ClipboardList", "class report lesson report", ["/teacher/lesson-report/*"]),
+    one("Record & transcripts", "/teacher/recorder", "Mic", REC, ["/teacher/recorder?*"]),
     one("Who's speaking", "/teacher/speakers", "MessagesSquare", SPEAKERS, ["/teacher/speakers/*"]),
-    one("Flipbooks", "/teacher/books", "BookOpen"),
+    one("Voices", "/admin?tab=voices", "AudioLines", "voiceprints voice groups lesson monitor"),
+    one("Audit clips", "/admin?tab=audit-clips", "FileAudio", "lesson monitor audit clips"),
+  ] },
+  { id: "learning", label: "Learning", sections: [
+    one("Assignments", "/admin?tab=assignments", "ListTodo", "homework"),
+    one("Video homework", "/teacher/videos", "Video", VIDEOS),
+    one("Student work", "/admin/student-work", "Images"),
+    one("Smart upload", "/teacher/smart-upload", "ScanText", OCR),
+    one("Vocabulary audit", "/teacher/vocabulary-audit", "Sparkles", "words vocab check"),
+    one("Journal", "/admin?tab=journal", "NotebookPen"),
+    one("Exam reports", "/admin?tab=exam-reports", "FileBarChart2"),
+    one("Level defence", "/admin?tab=level-defense", "Scale", "cefr level defend standardized"),
+  ] },
+  { id: "materials", label: "Materials", sections: [
+    one("Flipbooks", "/teacher/books", "BookOpen", "lesson decks books"),
     one("Resources", "/teacher/resources", "FolderOpen", "materials files"),
-    one("Language Support", "/teacher/language-support", "Languages", LANG),
+    one("Language support", "/teacher/language-support", "Languages", LANG),
   ] },
   { id: "money", label: "Money", sections: [
     one("Finance", "/admin?tab=finance", "PiggyBank"),
     // The whole-school month list (month and filters kept in the address).
-    one("Tuition by month", "/tuition", "Wallet", "tuition bills invoices month list"),
+    one("Tuition by month", "/tuition", "Wallet", "tuition bills invoices month list", ["/tuition?*"]),
     one("Payroll", "/admin?tab=payroll", "Receipt"),
-    one("Reports", "/admin?tab=reports", "TrendingUp"),
+    one("Reports", "/admin?tab=reports", "TrendingUp", "checks problems"),
   ] },
   { id: "front-desk", label: "Front desk", sections: [
     one("Announcements", "/admin?tab=announcements", "Megaphone"),
@@ -153,13 +170,40 @@ export const ADMIN_GROUPS: NavGroup[] = [
     one("Activity", "/admin?tab=activity", "History"),
     one("AI actions", "/admin?tab=ai-actions", "Bot"),
     one("Data", "/admin?tab=data", "HardDrive"),
-    one("Stars Sync", "/admin?tab=stars-sync", "Plug"),
-    one("Audit clips", "/admin?tab=audit-clips", "AudioLines"),
-    one("Voices", "/admin?tab=voices", "Mic"),
+    one("Stars sync", "/admin?tab=stars-sync", "Plug", "pixel pal"),
     // The admin's own profile, passkeys and devices, and the school's bank details (also in the account menu).
     one("Account & security", "/admin?tab=account", "ShieldCheck", "profile passkey device bank vietqr password"),
   ] },
 ];
+
+/**
+ * Deep links the command palettes offer beside the menu's pages (round 2): a tab or view a page now keeps in its
+ * address (TCH-GRADING `?tab=grade`, Reports `?view=checks`, Finance `?sub=audit`, Teachers `?tab=assistants`,
+ * Record & transcripts `?tab=transcripts`). Each opens a route the role may open; the menu entry stays the way in.
+ */
+export const PALETTE_SHORTCUTS: Record<NavRole, NavMember[]> = {
+  teacher: [
+    { label: "Grade homework", path: "/teacher/assignments?tab=grade", icon: "BookOpenCheck", keywords: "grading submissions to grade marking" },
+    { label: "Homework calendar", path: "/teacher/assignments?tab=calendar", icon: "CalendarDays", keywords: "assignments due dates" },
+    { label: "Transcripts", path: "/teacher/recorder?tab=transcripts", icon: "FileAudio", keywords: "paste transcript meeting" },
+  ],
+  admin: [
+    { label: "Checks (Reports > Checks)", path: "/admin?tab=reports&view=checks", icon: "TrendingUp", keywords: "problems bills missing wrong" },
+    { label: "Tuition audit (Finance > Audit)", path: "/admin?tab=finance&sub=audit", icon: "PiggyBank", keywords: "reconciliation disputed" },
+    { label: "Teaching assistants", path: "/teachers?tab=assistants", icon: "UserCog", keywords: "ta assistants" },
+    { label: "Transcripts", path: "/teacher/recorder?tab=transcripts", icon: "FileAudio", keywords: "paste transcript meeting" },
+  ],
+};
+
+/** True on a Mac, iPhone or iPad, where the palette's key is the command key (round 2: no ⌘K on Windows). */
+export function isApplePlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const p = nav.userAgentData?.platform || nav.platform || nav.userAgent || "";
+  return /mac|iphone|ipad|ipod/i.test(p);
+}
+/** The palette's key as the person's own keyboard shows it. */
+export const shortcutLabel = (): string => (isApplePlatform() ? "⌘K" : "Ctrl K");
 
 /** The groups a role sees; a pilot-only member is dropped unless `pilot`, and a section left empty is dropped. */
 export function navGroupsFor(role: string | null | undefined, opts: { pilot?: boolean } = {}): NavGroup[] {
@@ -187,11 +231,20 @@ export const navPathActive = (itemPath: string, pathname: string, search: string
   return true;
 };
 
-/** navPathActive for a member, or one of its `alsoOn` pages ("/x/*" = any page beneath /x, any query). */
+/** An `alsoOn` pattern that is not one page ("/x/*", "/x?*"): never offered as a destination. */
+export const isAlsoOnPattern = (p: string) => p.endsWith("/*") || p.endsWith("?*");
+
+/**
+ * navPathActive for a member, or one of its `alsoOn` pages ("/x/*" = any page beneath /x, any query;
+ * "/x?*" = /x itself with any query), or its own path without its `currentWithout` parameter.
+ */
 export const memberActive = (m: NavMember, pathname: string, search: string) =>
   navPathActive(m.path, pathname, search) ||
+  (!!m.currentWithout && !m.path.includes("?") && pathname === m.path && !new URLSearchParams(search).has(m.currentWithout)) ||
   (m.alsoOn ?? []).some((p) =>
-    p.endsWith("/*") ? pathname.startsWith(p.slice(0, -1)) && pathname.length > p.length - 1 : navPathActive(p, pathname, search),
+    p.endsWith("/*") ? pathname.startsWith(p.slice(0, -1)) && pathname.length > p.length - 1
+      : p.endsWith("?*") ? pathname === p.slice(0, -2)
+      : navPathActive(p, pathname, search),
   );
 
 export const sectionIsActive = (s: NavSection, pathname: string, search: string) =>
@@ -227,7 +280,7 @@ export function sectionEntry(s: NavSection, remembered: Record<string, string> =
 // student dashboard's schedule tab, which reads the selected child.
 //
 // place: "bar" = phone bottom bar and the desktop row; "row" = the desktop row from md, phone More;
-//        "more" = the desktop row from xl (the row's More menu between md and xl), phone More.
+//        "more" = the desktop row's More menu (at every desktop width since round 2), phone More.
 
 export type FamilyNavPlace = "bar" | "row" | "more";
 export interface FamilyNavItem {
@@ -332,10 +385,12 @@ export type StudentRailSlot =
 export const STUDENT_RAIL: StudentRailSlot[] = [
   { kind: "link", id: "dashboard" },
   { kind: "link", id: "homework" },
-  { kind: "group", id: "learn", copy: "student.group.learn", ids: ["lessons", "class-reports", "vocabulary", "resources", "picture-reader", "defend"] },
+  // Round 2 (R1-STUDENT-HOME minor 17): My Classes (schedule) sits under Me on the desktop as it does on the phone
+  // (STUDENT_UNDER_ME); Class Reports joins the class's gallery under Class; the "My work" group is "Make".
+  { kind: "group", id: "learn", copy: "student.group.learn", ids: ["lessons", "vocabulary", "resources", "picture-reader", "defend"] },
   { kind: "group", id: "make", copy: "student.group.make", ids: ["record", "mywork", "videos", "journal"] },
-  { kind: "group", id: "class", copy: "student.group.class", ids: ["schedule", "class-gallery"] },
-  { kind: "group", id: "me", copy: "student.group.me", ids: ["achievements", "reports"] },
+  { kind: "group", id: "class", copy: "student.group.class", ids: ["class-reports", "class-gallery"] },
+  { kind: "group", id: "me", copy: "student.group.me", ids: ["achievements", "reports", "schedule"] },
   { kind: "link", id: "tuition" },
   { kind: "link", id: "grownups" },
 ];
@@ -354,6 +409,25 @@ export function studentMore(band: StudentNavBand, all: StudentNavEntry[]): Stude
     if (band !== "teen" && (STUDENT_UNDER_ME.includes(i.id) || i.id === "me")) return false;
     return true;
   });
+}
+
+/**
+ * The phone More sheet in parts, with the desktop rail's group headings (round 2: the teen sheet was a flat list of
+ * 13). Entries no group names (Grown-ups, Tuition, a leftover) come first, under no heading. Nothing is added or
+ * dropped: the union is exactly studentMore(band, all).
+ */
+export function studentMoreGroups(band: StudentNavBand, all: StudentNavEntry[]): { copy: NavCopyKey | null; entries: StudentNavEntry[] }[] {
+  const more = studentMore(band, all);
+  const grouped = new Set<string>();
+  const parts: { copy: NavCopyKey | null; entries: StudentNavEntry[] }[] = [];
+  for (const s of STUDENT_RAIL) {
+    if (s.kind !== "group") continue;
+    const entries = more.filter((e) => s.ids.includes(e.id));
+    entries.forEach((e) => grouped.add(e.id));
+    if (entries.length) parts.push({ copy: s.copy, entries });
+  }
+  const rest = more.filter((e) => !grouped.has(e.id));
+  return rest.length ? [{ copy: null, entries: rest }, ...parts] : parts;
 }
 
 /** The desktop rail's slots for this band, with each group holding only what the band can see. */

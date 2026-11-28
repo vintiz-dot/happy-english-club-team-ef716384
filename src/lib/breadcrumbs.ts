@@ -40,19 +40,75 @@ export const PARENT_PAGES: Record<string, string> = {
 
 export type Crumb = { label: string; href?: string };
 
+// Labels match the menu (navSections.ts), sentence case. `/admin` is the admin's Home (round 2: one name per page).
 const ROUTE_LABELS: Record<string, string> = {
-  admin: "Admin", students: "Students", teachers: "Teachers", families: "Families", schedule: "Schedule", classes: "Classes",
+  admin: "Home", students: "Students", teachers: "Teachers", families: "Families", schedule: "Schedule", classes: "Classes",
   dashboard: "Home", teacher: "Teacher", student: "Student", family: "Family", attendance: "Attendance",
   assignments: "Assignments", journal: "Journal", payroll: "Payroll", leaderboards: "Leaderboard", profile: "Profile",
-  "exam-reports": "Exam Reports", "lesson-report": "Lesson report", "lesson-reports": "Lesson monitor", "class-reports": "Lesson reports", recorder: "Record & transcripts",
+  "exam-reports": "Exam reports", "lesson-report": "Lesson report", "lesson-reports": "Lesson monitor", "class-reports": "Lesson reports", recorder: "Record & transcripts",
   speakers: "Who's speaking", tuition: "Tuition", "enrollment-requests": "Enrolment requests", videos: "Video homework",
+  "level-defense": "Level defence", resources: "Resources", "vocabulary-audit": "Vocabulary audit", books: "Flipbooks",
+  "language-support": "Language support", "smart-upload": "Smart upload", "student-work": "Student work",
+  "my-student-works": "My student works", "tuition-review": "Tuition review", "transcript-matching": "Transcript matching",
+  phone: "Phone microphone",
 };
 
-const TAB_LABELS: Record<string, string> = {
-  classes: "Classes", assignments: "Assignments", journal: "Journal", "exam-reports": "Exam Reports", finance: "Finance",
-  payroll: "Payroll", reports: "Reports", account: "Account", automation: "Automation", data: "Data",
-  announcements: "Announcements", overview: "Overview", "stars-sync": "Stars Sync",
+/** Pages that are a person's home: the menu, the breadcrumb, the header and the tab title all say "Home". */
+export const HOME_PAGES = ["/admin", "/teacher/dashboard", "/family/dashboard", "/student/dashboard"];
+
+/**
+ * The tabs a page keeps in its address, per page (route pattern), with the words its own tab strip uses. A value
+ * a page does not know adds no crumb. `?tab=` on these pages; the second level is `?sub=` / `?view=` (below).
+ */
+const TAB_LABELS_BY_PAGE: Record<string, Record<string, string>> = {
+  "/admin": {
+    classes: "Classes", assignments: "Assignments", journal: "Journal", "exam-reports": "Exam reports",
+    "level-defense": "Level defence", finance: "Finance", payroll: "Payroll", reports: "Reports",
+    account: "Account & security", automation: "Automation", activity: "Activity", "ai-actions": "AI actions", data: "Data",
+    announcements: "Announcements", reception: "Reception TV", "stars-sync": "Stars sync", "audit-clips": "Audit clips",
+    voices: "Voices",
+  },
+  "/students/:id": {
+    enrollments: "Enrolments", tuition: "Tuition", attendance: "Attendance", reports: "Reports", discounts: "Discounts", account: "Account",
+  },
+  "/teachers/:id": {
+    schedule: "Schedule", classes: "Classes", payroll: "Payroll", profile: "Profile", files: "Files", audit: "Audit", diagnostics: "Diagnostics",
+  },
+  "/teachers": {
+    assistants: "Teaching assistants", transfer: "Schedule transfer", admins: "Admins", points: "Points", leaderboard: "Leaderboard",
+  },
+  "/admin/classes/:id": {
+    enrollments: "Enrolments", homework: "Homework", leaderboard: "Leaderboard", settings: "Settings",
+  },
+  "/teacher/assignments": { calendar: "Calendar", grade: "Grade" },
+  "/teacher/recorder": { transcripts: "Transcripts" },
+  "/student/dashboard": { schedule: "Schedule", reports: "Exam reports", achievements: "Achievements", grownups: "Grown-ups" },
 };
+/** Second-level views: `/admin?tab=finance&sub=..`, `/admin?tab=reports&view=checks`, a lesson report's `?view=`. */
+const SUB_LABELS: Record<string, { param: string; labels: Record<string, string> }> = {
+  "/admin?tab=finance": {
+    param: "sub",
+    labels: { overview: "Tuition", quickpay: "Quick pay", bulk: "Bulk download", recorded: "Recorded", audit: "Audit", expenditures: "Expenditures", discounts: "Discounts", sibling: "Siblings" },
+  },
+  "/admin?tab=reports": { param: "view", labels: { checks: "Checks" } },
+  "/teacher/lesson-report/:sessionId": { param: "view", labels: { recording: "Recording", noticed: "Noticed", speakers: "Who spoke", processing: "Processing" } },
+};
+
+/** The route pattern of APP_ROUTES that a concrete path matches (null when none). */
+function patternOf(pathname: string): string | null {
+  const segs = pathname.split("/").filter(Boolean);
+  return APP_ROUTES.find((r) => {
+    const rs = r.split("/").filter(Boolean);
+    return rs.length === segs.length && rs.every((x, i) => (x.startsWith(":") ? segs[i].length > 0 : x === segs[i]));
+  }) ?? null;
+}
+
+/** Is this the person's home page (any of the four, on no tab, or on the admin's Overview tab)? */
+export function isHomePage(pathname: string, tab: string | null): boolean {
+  const here = pathname.replace(/\/+$/, "") || "/";
+  if (!HOME_PAGES.includes(here)) return false;
+  return !tab || (here === "/admin" && tab === "overview");
+}
 
 /** Does this href (path, optionally with ?query / #hash) open a page of the app? */
 export function isAppRoute(href: string, routes: string[] = APP_ROUTES): boolean {
@@ -70,8 +126,13 @@ function prettifySegment(seg: string): string {
   return seg.split("-").map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
 }
 
-/** The crumbs for a URL. Only the last has no href; a level with no page is plain text. */
-export function buildCrumbs(pathname: string, tab: string | null): Crumb[] {
+/**
+ * The crumbs for a URL. Only the last has no href; a level with no page is plain text. `search` (optional, the
+ * whole query) adds the second-level view of a tab (`sub` / `view`) as a further crumb.
+ */
+export function buildCrumbs(pathname: string, tab: string | null, search = ""): Crumb[] {
+  // A home page is one crumb, "Home" (it used to read "Admin", or "Teacher > Home").
+  if (isHomePage(pathname, tab)) return [{ label: "Home" }];
   const segments = pathname.split("/").filter(Boolean);
   const crumbs: Crumb[] = [];
   let acc = "";
@@ -81,9 +142,39 @@ export function buildCrumbs(pathname: string, tab: string | null): Crumb[] {
     const href = isAppRoute(acc) ? acc : PARENT_PAGES[acc];
     crumbs.push(href ? { label, href } : { label });
   }
-  // The tab as the leaf. The page itself then links to its first tab view.
-  if (tab && TAB_LABELS[tab]) crumbs.push({ label: TAB_LABELS[tab] });
+  // The tab as the leaf (only a tab this page knows). The page itself then links to its first tab view.
+  const pattern = patternOf(pathname.replace(/\/+$/, "") || "/");
+  const tabs = pattern ? TAB_LABELS_BY_PAGE[pattern] : undefined;
+  if (tab && tabs?.[tab]) {
+    crumbs.push({ label: tabs[tab], href: `${pathname}?tab=${encodeURIComponent(tab)}` });
+  }
+  // A view inside the tab (Finance > Audit, Reports > Checks) or inside a lesson report (Recording).
+  const params = new URLSearchParams(search);
+  const subKey = pattern === "/admin" && tab ? `/admin?tab=${tab}` : pattern ?? "";
+  const sub = SUB_LABELS[subKey];
+  const subValue = sub ? params.get(sub.param) : null;
+  if (sub && subValue && sub.labels[subValue]) crumbs.push({ label: sub.labels[subValue] });
   // The leaf is the page you are on: never a link.
   if (crumbs.length > 0) crumbs[crumbs.length - 1] = { label: crumbs[crumbs.length - 1].label };
   return crumbs;
+}
+
+/** Titles the landing pages still pass to the shell; the shell shows "Home" (or the tab's name) instead. */
+const OLD_HOME_TITLES = new Set(["Dashboard", "Family Dashboard", "Command Center", "Admin"]);
+
+/**
+ * The page's name as the shell prints it (phone header, breadcrumb fallback, the browser tab): "Home" on a home
+ * page, the tab's own name on a home page's tab (Finance, Schedule), else the title the page passed, else the
+ * last crumb. One name per page (R1-ADMIN-HOME minor; round 2 item 2).
+ */
+export function pageTitle(pathname: string, search: string, title?: string): string {
+  const tab = new URLSearchParams(search).get("tab");
+  if (isHomePage(pathname, tab)) return "Home";
+  const here = pathname.replace(/\/+$/, "") || "/";
+  // A home page's tab (Finance on /admin, Schedule on the student dashboard) is called by the tab's name.
+  const homeTabs = HOME_PAGES.includes(here) && tab ? TAB_LABELS_BY_PAGE[here] : undefined;
+  if (homeTabs && tab && homeTabs[tab]) return homeTabs[tab];
+  if (title && !OLD_HOME_TITLES.has(title)) return title;
+  const crumbs = buildCrumbs(pathname, tab, search);
+  return crumbs.length ? crumbs[crumbs.length - 1].label : "Happy English Club";
 }

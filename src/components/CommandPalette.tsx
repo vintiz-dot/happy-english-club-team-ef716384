@@ -17,9 +17,10 @@ import {
   CommandItem, CommandList, CommandSeparator, CommandShortcut,
 } from "@/components/ui/command";
 import { GraduationCap, School, Sparkles } from "lucide-react";
-import { allMembers, navGroupsFor } from "@/lib/navSections";
+import { allMembers, navGroupsFor, PALETTE_SHORTCUTS } from "@/lib/navSections";
 import { navIcon } from "@/components/navIcons";
 import { useMyPilotClasses } from "@/hooks/useLessonMonitor";
+import { shortcutLabel } from "@/lib/navSections";
 
 // ui/command has no ivory branch: on a listed route the palette's parts take the
 // system's menu recipe from here (DESIGN_SYSTEM s.15); elsewhere nothing is passed.
@@ -46,6 +47,7 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const ivory = useIvory();
   const pilotClasses = useMyPilotClasses(role === "teacher");
+  const shortcut = useMemo(() => shortcutLabel(), []);
 
   const enabled = role === "admin" || role === "teacher";
   // On an admin page an admin's Ctrl+K is AdminTopBar's; this bar answers it
@@ -84,7 +86,12 @@ export function CommandPalette() {
   // Every page by name, from the same definition as the sidebar: a page inside a section is still found here.
   const pilot = (pilotClasses.data ?? []).length > 0;
   const pages: JumpTarget[] = useMemo(
-    () => allMembers(navGroupsFor(role, { pilot })).map((m) => ({ ...m, icon: navIcon(m.icon) })),
+    () =>
+      [
+        ...allMembers(navGroupsFor(role, { pilot })),
+        // A page's own tab or view (Grade homework, Reports > Checks), each a route this role may open.
+        ...(role === "admin" || role === "teacher" ? PALETTE_SHORTCUTS[role] : []),
+      ].map((m) => ({ ...m, icon: navIcon(m.icon) })),
     [role, pilot],
   );
 
@@ -178,8 +185,8 @@ export function CommandPalette() {
         <CommandGroup heading="Tips" className={ivory ? GROUP_IVORY : undefined}>
           <CommandItem value="shortcut help keyboard" onSelect={() => setOpen(false)} className={ivory ? ITEM_IVORY : undefined}>
             <Sparkles className={ivory ? ICON_IVORY : "mr-2 h-4 w-4 text-violet-500"} />
-            Press Ctrl+K anywhere to open this bar
-            <CommandShortcut className={ivory ? "pl-2 text-hec-caption tracking-wider text-hec-ink-soft" : undefined}>Ctrl K</CommandShortcut>
+            {`Press ${shortcut === "⌘K" ? "⌘K" : "Ctrl+K"} anywhere to open this bar`}
+            <CommandShortcut className={ivory ? "pl-2 text-hec-caption tracking-wider text-hec-ink-soft" : undefined}>{shortcut}</CommandShortcut>
           </CommandItem>
         </CommandGroup>
       </CommandList>

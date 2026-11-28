@@ -40,8 +40,19 @@ ok('teacher: without the pilot flag everything else is still there', TEACHER_BEF
 const a = nav.navGroupsFor('admin');
 ok('admin: every old route is reachable', ADMIN_BEFORE.every((p) => paths(a).includes(p)), ADMIN_BEFORE.filter((p) => !paths(a).includes(p)));
 ok('admin: 36 entries (Aurelia, 29 Nov 2026: the eight features that had no visible entry were added), no route listed twice', nav.allMembers(a).length === 36 && dups(paths(a)).length === 0, dups(paths(a)));
-// Aurelia, 29 Nov 2026: Teaching was split so the new entries fit; 'Lessons & materials' is the seventh heading (owner to confirm).
-ok('admin: seven headings', JSON.stringify(a.map((g) => g.label)) === JSON.stringify(['Overview', 'People', 'Teaching', 'Lessons & materials', 'Money', 'Front desk', 'System']));
+// Aurelia T11 round 2 (R1-ADMIN-HOME Major 9): Home above the headings with no heading of its own, then seven
+// headings, none over eight entries; the lesson-monitor tools together under Classes & lessons.
+ok('admin: Home first, without a heading', a[0].label === undefined && a[0].sections.length === 1 && a[0].sections[0].label === 'Home');
+ok('admin: seven headings', JSON.stringify(a.filter((g) => g.label).map((g) => g.label)) === JSON.stringify(['People', 'Classes & lessons', 'Learning', 'Materials', 'Money', 'Front desk', 'System']));
+ok('admin: no heading holds more than eight entries', a.every((g) => g.sections.length <= 8), a.map((g) => [g.id, g.sections.length]));
+ok('admin: the lesson-monitor tools are under one heading', ['/teacher/class-reports', '/teacher/recorder', '/teacher/speakers', '/admin?tab=voices', '/admin?tab=audit-clips']
+  .every((p) => nav.groupOfPath(a, ...(p.includes('?') ? [p.split('?')[0], '?' + p.split('?')[1]] : [p]))?.id === 'classes'));
+ok('admin: labels in sentence case (no second capital word)', nav.allMembers(a).every((m) => !/\s(?!AI\b|TV\b)[A-Z]/.test(m.label)), nav.allMembers(a).map((m) => m.label).filter((l) => /\s(?!AI\b|TV\b)[A-Z]/.test(l)));
+ok('admin: Home stays lit on /admin with other parameters, not on another tab', nav.sectionOfPath(a, '/admin', '?x=1')?.label === 'Home' &&
+  nav.sectionOfPath(a, '/admin', '?tab=overview')?.label === 'Home' && nav.sectionOfPath(a, '/admin', '?tab=finance&x=1')?.label === 'Finance');
+ok('admin: a detail page lights its list', nav.sectionOfPath(a, '/students/abc')?.label === 'Students' && nav.sectionOfPath(a, '/admin/classes/abc')?.label === 'Classes' &&
+  nav.sectionOfPath(a, '/teachers', '?tab=assistants')?.label === 'Teachers');
+ok('teacher: every Assignments tab lights Assignments', nav.sectionOfPath(t, '/teacher/assignments', '?tab=grade')?.id === 'assignments');
 ok('admin: one page per entry (no tab strip)', a.every((g) => g.sections.every((s) => s.members.length === 1)));
 ok('other roles get no menu', nav.navGroupsFor('student').length === 0 && nav.navGroupsFor(null).length === 0);
 

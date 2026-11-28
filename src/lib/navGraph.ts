@@ -9,6 +9,7 @@
  */
 import {
   allMembers,
+  isAlsoOnPattern,
   navGroupsFor,
   FAMILY_NAV,
   STUDENT_BAR,
@@ -96,7 +97,7 @@ export function navDestinations(role: GraphRole, opts: GraphOptions = {}): Desti
           const via = s.members.length > 1 ? `sidebar ${s.label} > tab ${m.label}` : `sidebar ${m.label}`;
           out.push({ path: m.path, via });
           // A redirect entry ("Home" = /dashboard) also stands for the page it lands on.
-          for (const p of m.alsoOn ?? []) if (!p.endsWith("/*")) out.push({ path: p, via: `${via} (lands here)` });
+          for (const p of m.alsoOn ?? []) if (!isAlsoOnPattern(p)) out.push({ path: p, via: `${via} (lands here)` });
         }
       }
     }

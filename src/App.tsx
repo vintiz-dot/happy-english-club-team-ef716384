@@ -12,9 +12,9 @@ import OAuthConsent from "./pages/OAuthConsent";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { StartupGuard } from "./components/StartupGuard";
-import { useNetworkStatus } from "./hooks/useNetworkStatus";
 import { OfflineFallback } from "./components/OfflineFallback";
-import { Suspense, lazy, type ReactNode } from "react";
+import { OfflineNotice, useOnline } from "./components/OfflineNotice";
+import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
 import { lazyRetry } from "./lib/lazyRetry";
 import { hookPreloadErrors } from "./lib/chunkReload";
 import { AppLoader } from "./components/AppLoader";
@@ -92,8 +92,8 @@ const TuitionReviewQueue = lazy(() =>
   import("./components/admin/TuitionReviewQueue").then((m) => ({ default: m.TuitionReviewQueue }))
 );
 // Enrolment requests (a family asking for a class) were mounted only in an unimported StudentsTab, so the
-// admin alert "pending enrollment requests" led nowhere (Project Aurelia T11). The existing manager, unchanged,
-// on its own admin page. It draws nothing while no request is waiting, so the page says so.
+// admin alert "pending enrollment requests" led nowhere (Project Aurelia T11). The manager on its own admin page,
+// inside the shell only: it draws its own page header and its loading / empty / failed states (operations package).
 const EnrollmentRequestsPage = lazy(() =>
   Promise.all([import("./components/Layout"), import("./components/admin/EnrollmentRequestsManager")]).then(([layout, manager]) => {
     const PageLayout = layout.default;
@@ -101,15 +101,7 @@ const EnrollmentRequestsPage = lazy(() =>
     function EnrollmentRequests() {
       return (
         <PageLayout title="Enrolment requests">
-          <div className="space-y-6">
-            <div>
-              <h1 className="font-display text-hec-h1 font-medium text-hec-ink">Enrolment requests</h1>
-              <p className="text-hec-small text-hec-ink-soft">
-                Classes that families have asked to join, to approve or decline. When no request is waiting, nothing is listed below.
-              </p>
-            </div>
-            <Manager />
-          </div>
+          <Manager />
         </PageLayout>
       );
     }
@@ -138,14 +130,24 @@ function RouteErrorBoundary({ children }: { children: ReactNode }) {
 }
 
 function AppContent() {
-  const { isOnline } = useNetworkStatus();
+  // Going offline never unmounts the app (Aurelia T11 round 2): a lesson being recorded, homework being typed and
+  // an unsaved form stay on the page, under OfflineNotice; reads show their own failed states and react-query
+  // retries them when the browser is back online. Nothing reloads on reconnect (useNetworkStatus, which reloaded
+  // the page, is no longer used here). The full offline screen is only for a COLD start with no connection: the
+  // app was never mounted, so nothing is lost, and the page reloads at the same address once a connection returns.
+  const online = useOnline();
+  const [coldOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  useEffect(() => {
+    if (coldOffline && online) window.location.reload();
+  }, [coldOffline, online]);
 
-  if (!isOnline) {
+  if (coldOffline) {
     return <OfflineFallback />;
   }
 
   return (
     <StudentProfileProvider>
+      <OfflineNotice online={online} />
       <TooltipProvider>
         <Toaster />
         <Sonner />
