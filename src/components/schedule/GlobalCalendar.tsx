@@ -98,7 +98,7 @@ const LEGEND: { key: keyof typeof STATUS_META_IVORY; icon: typeof CalendarClock;
 ];
 
 const StatusLegend = () => (
-  <ul aria-label="What the lesson states mean" className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">
+  <ul aria-label="What the lesson states mean" className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">
     {LEGEND.map(({ key, icon: Icon, note }) => (
       <li key={key} className="flex items-center gap-2">
         <span aria-hidden="true" className={`h-4 w-1 shrink-0 rounded-full ${STATUS_META_IVORY[key].rail}`} />
@@ -387,6 +387,8 @@ const GlobalCalendar = ({
 
       {/* Kept mounted while a read fails, so the view, week and filters are still there after Retry. */}
       <div hidden={isError}>
+      {/* The key sits above the grid, where it is read before the lessons (review R1: it was under a 1,000 px grid). */}
+      <StatusLegend />
       <PremiumCalendar
         events={calendarEvents}
         isLoading={isLoading}
@@ -397,7 +399,6 @@ const GlobalCalendar = ({
         isAdmin={role === "admin"}
         initialDate={wantsDeepLink && linked?.date ? linked.date : undefined}
       />
-      <StatusLegend />
       </div>
 
       {moveDialog && (

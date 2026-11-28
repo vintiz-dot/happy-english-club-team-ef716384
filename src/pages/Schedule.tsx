@@ -31,7 +31,7 @@ const Schedule = () => {
               ? "View your class schedule and attendance"
               : role === "teacher"
               ? "View your teaching schedule and mark attendance"
-              : "View and manage class schedules"
+              : "Every class's lessons, week by week. Open a lesson to see who came, change its status, edit it or cancel it."
           }
         />
 
