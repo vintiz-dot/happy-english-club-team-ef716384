@@ -31,7 +31,7 @@
  * children's tabs (2+), then the selected child's portrait: an unread-messages alert only when there is one, the
  * portrait band (name, approved level, this week), the tuition row, then the lesson, the register and the rest.
  */
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
@@ -430,7 +430,7 @@ const CHECK_AGAIN_LABEL = `${familyCopy["home.checkAgain"].en} · ${familyCopy["
 
 export default function FamilyDashboard() {
   const { user } = useAuth();
-  const { studentId, setStudentId } = useStudentProfile();
+  const { studentId, setStudentId, isHydrated } = useStudentProfile();
   const { data: children = [], isLoading, isError, refetch, isFetching } = useChildren(user?.id);
   const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
   const motionLevel = useMotionLevel();
@@ -439,6 +439,24 @@ export default function FamilyDashboard() {
   // the switcher and the student pages a parent opens from here all name the same child.
   const selected = children.find((c) => c.id === studentId) ?? children[0] ?? null;
   const ready = !isLoading && !isError;
+
+  // Round 4 (R3 Major 2): the home SHOWS the first child when nothing is chosen; it now also SELECTS it, through the
+  // context's own setter (the one the tabs and the header switcher call; no new storage key), so the next tap to
+  // Homework, Schedule or Reports does not ask "Who is this for?" about the child the parent was just reading.
+  // Guards: only after the stored choice has been read (isHydrated), only once the family's children have loaded,
+  // only when NO child is selected (an existing choice is never overridden, valid or not: ProfilePicker clears a stale
+  // one itself, after which this may run), and at most once per visit (the ref), so it cannot loop with anything that
+  // clears the choice.
+  const firstChildId = ready && children.length > 0 ? children[0].id : null;
+  const autoSelected = useRef(false);
+  useEffect(() => {
+    if (autoSelected.current) return;
+    if (!isHydrated) return;
+    if (!firstChildId) return;
+    if (studentId) return;
+    autoSelected.current = true;
+    setStudentId(firstChildId);
+  }, [isHydrated, firstChildId, studentId, setStudentId]);
 
   const portraitOf = (kid: ChildSummary) => {
     const extra = portraitExtraOf(kid);
