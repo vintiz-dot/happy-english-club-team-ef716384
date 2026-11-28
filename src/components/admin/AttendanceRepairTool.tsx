@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { EmptyState, RowItem, RowList, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
+import { EmptyState, ErrorState, RowItem, RowList, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { moneyErrorText, needsMoneyDialog } from "@/lib/moneyGuard";
 import { useMoneyChange } from "@/components/admin/money-guard/useMoneyChange";
@@ -24,6 +24,13 @@ interface Enrollment {
   };
 }
 
+/** A YYYY-MM-DD day in the house short form ("27 Nov 2026"); anything else is shown as it is. */
+const dayLabel = (day: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(day)) return day;
+  const d = new Date(`${day.slice(0, 10)}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+};
+
 export function AttendanceRepairTool() {
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedStudent, setSelectedStudent] = useState("");
@@ -35,6 +42,7 @@ export function AttendanceRepairTool() {
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<any>(null);
   const [failure, setFailure] = useState<{ text: string; proof: boolean } | null>(null);
+  const [studentsFailed, setStudentsFailed] = useState(false);
 
   useEffect(() => {
     loadStudents();
@@ -50,12 +58,15 @@ export function AttendanceRepairTool() {
   }, [selectedStudent]);
 
   const loadStudents = async () => {
-    const { data } = await supabase
+    setStudentsFailed(false);
+    const { data, error } = await supabase
       .from("students")
       .select("id, full_name")
       .eq("is_active", true)
       .order("full_name");
-    
+
+    // A failed read must not look like "no students": it is said, with a retry.
+    if (error) setStudentsFailed(true);
     if (data) setStudents(data);
   };
 
@@ -138,8 +149,6 @@ export function AttendanceRepairTool() {
     }
   };
 
-  const handlePreview = () => callRepair(!preview);
-
   const handleReset = () => {
     setPreview(null);
     setSelectedStudent("");
@@ -165,10 +174,19 @@ export function AttendanceRepairTool() {
         It never changes a mark that already exists. Run the dry run first: it only reads and lists what would be written.
       </p>
 
+      {studentsFailed && (
+        <ErrorState
+          title="The list of children could not be loaded"
+          body="Nothing was changed. Try again before choosing a child."
+          onRetry={() => { void loadStudents(); }}
+        />
+      )}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="ar-student">Student</Label>
-          <Select value={selectedStudent} onValueChange={(v) => changed(() => setSelectedStudent(v))}>
+          {/* A new child means a new list of classes: the old class choice is dropped (R1 Minor 8). */}
+          <Select value={selectedStudent} onValueChange={(v) => changed(() => { setSelectedStudent(v); setSelectedClass(""); })}>
             <SelectTrigger id="ar-student">
               <SelectValue placeholder="Select student" />
             </SelectTrigger>
@@ -270,7 +288,7 @@ export function AttendanceRepairTool() {
                   <Tbody>
                     {sessions.map((s: any, i: number) => (
                       <Tr key={i}>
-                        <Td className="tabular-nums">{s.date}</Td>
+                        <Td className="whitespace-nowrap tabular-nums">{dayLabel(String(s.date))}</Td>
                         <Td>{s.status}</Td>
                       </Tr>
                     ))}
@@ -279,7 +297,7 @@ export function AttendanceRepairTool() {
               </div>
               <RowList className="sm:hidden">
                 {sessions.map((s: any, i: number) => (
-                  <RowItem key={i} title={String(s.date)} description={`Would be marked ${s.status}`} />
+                  <RowItem key={i} title={dayLabel(String(s.date))} description={`Would be marked ${s.status}`} />
                 ))}
               </RowList>
             </>
@@ -313,7 +331,7 @@ export function AttendanceRepairTool() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={`Write ${sessions.length} attendance mark${sessions.length === 1 ? "" : "s"}?`}
-        description={`${studentName}, ${className}, ${startDate} to ${endDate}: each missing lesson is marked ${defaultStatus}, exactly the ${sessions.length} listed in the dry run. Billed months may ask for a reason next. Marks that already exist are not changed.`}
+        description={`${studentName}, ${className}, ${dayLabel(startDate)} to ${dayLabel(endDate)}: each lesson with no mark is marked ${defaultStatus}. The dry run listed ${sessions.length}; the server checks again when you confirm, so if the register changed since, it writes what is missing then. Billed months may ask for a reason next. Marks that already exist are not changed.`}
         keepLabel="Do not write them"
         actionLabel={`Write ${sessions.length} mark${sessions.length === 1 ? "" : "s"}`}
         busyLabel="Writing..."

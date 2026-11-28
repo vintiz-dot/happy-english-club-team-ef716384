@@ -5,9 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { UserPlus } from "lucide-react";
+import { ChevronDown, UserPlus } from "lucide-react";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
-import { EmptyState, ErrorState, RowActions, RowItem, RowList, Section, SkeletonRows, StatusBadge, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EmptyState, ErrorState, FilterBar, RowActions, RowItem, RowList, Section, SkeletonRows, StatusBadge, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -30,6 +37,13 @@ import { ReasonField } from "@/components/admin/session-guard/Fields";
 import { requestApproval } from "@/components/admin/approvals/api";
 import { approvalErrorText, grantAdminParams } from "@/lib/approvals";
 import { checkReason, REASON_MIN } from "@/lib/sessionGuard";
+import { dayjs } from "@/lib/date";
+
+/** The house short date ("27 Nov 2026"); an unreadable date reads as a dash, never "Invalid Date". */
+const shortDate = (iso: string | null | undefined) => {
+  const d = iso ? dayjs(iso) : null;
+  return d && d.isValid() ? d.format("D MMM YYYY") : "-";
+};
 
 /** An error carrying the function's own answer (code, approval offer), not supabase-js's "non-2xx". */
 class FnError extends Error {
@@ -77,6 +91,8 @@ export function UsersManager() {
   const [isLinkOpen, setIsLinkOpen] = useState(false);
   const [isRoleOpen, setIsRoleOpen] = useState(false);
   const [deleteFor, setDeleteFor] = useState<{ userId: string; email: string } | null>(null);
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [query, setQuery] = useState("");
 
   const { data: users, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["admin-users"],
@@ -332,45 +348,94 @@ export function UsersManager() {
       <span className="text-hec-small text-hec-ink-soft">Not linked</span>
     );
 
+  // One visible action per row and the rest in a "More" menu, so a row fits at 375 px.
+  // Each item opens the same dialog, through the same handler, as the four buttons did.
   const actionsOf = (user: any) => (
     <RowActions>
-      <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => openEdit(user)}>
-        Change email<span className="sr-only"> for {user.email}</span>
-      </Button>
       <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => openRole(user)}>
         Change role<span className="sr-only"> for {user.email}</span>
       </Button>
-      <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => openLink(user)}>
-        Link<span className="sr-only"> {user.email} to a teacher or family</span>
-      </Button>
-      <Button
-        variant="destructive-quiet"
-        size="sm"
-        className="min-h-hec-target"
-        onClick={() => setDeleteFor({ userId: user.id, email: user.email })}
-      >
-        Delete<span className="sr-only"> {user.email}</span>
-      </Button>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" className="min-h-hec-target gap-1">
+            More<span className="sr-only"> actions for {user.email}</span>
+            <ChevronDown className="h-4 w-4" aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuItem className="min-h-hec-target" onSelect={() => openEdit(user)}>
+            Change email
+          </DropdownMenuItem>
+          <DropdownMenuItem className="min-h-hec-target" onSelect={() => openLink(user)}>
+            Link to a teacher or family
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="min-h-hec-target text-hec-danger focus:text-hec-danger"
+            onSelect={() => setDeleteFor({ userId: user.id, email: user.email })}
+          >
+            Delete account...
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </RowActions>
   );
+
+  // Role filter and search (the screen filters the rows it already has; the read is unchanged).
+  const shown = (users ?? []).filter((user: any) => {
+    const roles: string[] = Array.isArray(user.roles) ? user.roles : [];
+    if (roleFilter === "none" ? roles.length > 0 : roleFilter !== "all" && !roles.includes(roleFilter)) return false;
+    const q = query.trim().toLowerCase();
+    return !q || String(user.email ?? "").toLowerCase().includes(q);
+  });
+  const filtered = roleFilter !== "all" || query.trim() !== "";
 
   return (
     <Section
       divided={false}
       size="md"
-      title="Registered users"
+      title="Sign-in accounts"
       description={
         !isError && users
-          ? `${users.length} accounts. Change an account's email or role, link it to a teacher or family, or delete it.`
+          ? `${users.length} accounts that can sign in. A role decides what the account can open. Deleting removes the login; an account with history is refused and can be blocked instead.`
           : "Every account that can sign in."
       }
       action={
-        <Button onClick={() => setIsCreateOpen(true)}>
+        <Button onClick={() => setIsCreateOpen(true)} className="w-full sm:w-auto">
           <UserPlus className="mr-2 h-4 w-4" aria-hidden />
-          Create user
+          Create account
         </Button>
       }
     >
+      {!isLoading && !isError && users && users.length > 0 ? (
+        <FilterBar
+          className="mb-4"
+          query={query}
+          onQueryChange={setQuery}
+          searchLabel="Search by email"
+          placeholder="name@example.com"
+          resultCount={shown.length}
+          formatResultCount={(n) => (n === 1 ? "1 account" : `${n} accounts`)}
+          onReset={filtered ? () => { setQuery(""); setRoleFilter("all"); } : undefined}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="users-role-filter">Role</Label>
+            <Select value={roleFilter} onValueChange={setRoleFilter}>
+              <SelectTrigger id="users-role-filter" className="w-full sm:w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All roles</SelectItem>
+                <SelectItem value="admin">Administrators</SelectItem>
+                <SelectItem value="teacher">Teachers</SelectItem>
+                <SelectItem value="family">Families</SelectItem>
+                <SelectItem value="student">Students</SelectItem>
+                <SelectItem value="none">No role</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </FilterBar>
+      ) : null}
       {isLoading ? (
         <SkeletonRows rows={5} label="Loading users" />
       ) : isError ? (
@@ -382,10 +447,16 @@ export function UsersManager() {
           onRetry={() => refetch()}
           retrying={isFetching}
         />
+      ) : users && users.length > 0 && shown.length === 0 ? (
+        <EmptyState
+          kind="filtered"
+          title="No account matches"
+          body="Try another role or search, or reset the filters."
+        />
       ) : users && users.length > 0 ? (
         <>
           <div className="hidden sm:block">
-            <Table caption="Registered users">
+            <Table caption="Sign-in accounts">
               <Thead>
                 <tr>
                   <Th>Email</Th>
@@ -396,12 +467,12 @@ export function UsersManager() {
                 </tr>
               </Thead>
               <Tbody>
-                {users.map((user: any) => (
+                {shown.map((user: any) => (
                   <Tr key={user.id}>
                     <Td className="whitespace-normal break-all font-medium">{user.email}</Td>
                     <Td>{rolesOf(user)}</Td>
                     <Td>{linkedOf(user)}</Td>
-                    <Td className="whitespace-nowrap tabular-nums">{new Date(user.created_at).toLocaleDateString()}</Td>
+                    <Td className="whitespace-nowrap tabular-nums">{shortDate(user.created_at)}</Td>
                     <Td>{actionsOf(user)}</Td>
                   </Tr>
                 ))}
@@ -409,15 +480,14 @@ export function UsersManager() {
             </Table>
           </div>
           <RowList className="sm:hidden">
-            {users.map((user: any) => (
+            {shown.map((user: any) => (
               <RowItem
                 key={user.id}
-                title={user.email}
-                trailing={undefined}
+                title={<span className="break-all">{user.email}</span>}
                 description={rolesOf(user)}
                 fields={[
                   { label: "Linked to", value: linkedOf(user) },
-                  { label: "Created", value: new Date(user.created_at).toLocaleDateString(), numeric: true },
+                  { label: "Created", value: shortDate(user.created_at), numeric: true },
                 ]}
                 actions={actionsOf(user)}
               />
@@ -456,9 +526,9 @@ export function UsersManager() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Role</Label>
+              <Label htmlFor="new-user-role">Role</Label>
               <Select value={newUserRole} onValueChange={setNewUserRole}>
-                <SelectTrigger>
+                <SelectTrigger id="new-user-role">
                   <SelectValue placeholder="Select role" />
                 </SelectTrigger>
                 <SelectContent>
@@ -513,9 +583,9 @@ export function UsersManager() {
             <DialogDescription className="break-words">Account: {selectedLabel}</DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
-            <Label>Select role</Label>
+            <Label htmlFor="change-user-role">New role</Label>
             <Select value={selectedRole} onValueChange={setSelectedRole}>
-              <SelectTrigger>
+              <SelectTrigger id="change-user-role">
                 <SelectValue placeholder="Select role" />
               </SelectTrigger>
               <SelectContent>
@@ -544,9 +614,9 @@ export function UsersManager() {
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>Link to teacher</Label>
+              <Label htmlFor="link-teacher">Link to teacher</Label>
               <Select value={selectedTeacher} onValueChange={setSelectedTeacher}>
-                <SelectTrigger>
+                <SelectTrigger id="link-teacher">
                   <SelectValue placeholder="Select teacher" />
                 </SelectTrigger>
                 <SelectContent>
@@ -567,9 +637,9 @@ export function UsersManager() {
               </Button>
             </div>
             <div>
-              <Label>Link to family</Label>
+              <Label htmlFor="link-family">Link to family</Label>
               <Select value={selectedFamily} onValueChange={setSelectedFamily}>
-                <SelectTrigger>
+                <SelectTrigger id="link-family">
                   <SelectValue placeholder="Select family" />
                 </SelectTrigger>
                 <SelectContent>
@@ -618,7 +688,7 @@ export function UsersManager() {
           </AlertDialogHeader>
           <ReasonField label="Why this account needs the administrator role (required)" value={grantReason} onChange={setGrantReason} min={REASON_MIN} disabled={grantBusy} />
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={grantBusy}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={grantBusy}>Keep the current role</AlertDialogCancel>
             <Button onClick={() => sendGrant()} disabled={grantBusy || !checkReason(grantReason, REASON_MIN).ok}>
               Send for approval
             </Button>
@@ -635,7 +705,7 @@ export function UsersManager() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={blockMutation.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={blockMutation.isPending}>Keep the account as it is</AlertDialogCancel>
             <Button variant="destructive" onClick={() => blockFor && blockMutation.mutate(blockFor.userId)} disabled={blockMutation.isPending}>
               Block sign-in
             </Button>

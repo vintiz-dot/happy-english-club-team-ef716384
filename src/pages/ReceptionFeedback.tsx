@@ -61,7 +61,23 @@ export default function ReceptionFeedback() {
             <CheckCircle2 className="mx-auto h-12 w-12 text-hec-leaf" aria-hidden />
             <p className="text-hec-h3 text-hec-ink">Thank you. The centre has your message.</p>
             <p className="text-hec-small text-hec-ink-soft">Cảm ơn bạn. Trung tâm đã nhận được góp ý của bạn.</p>
-            <Button variant="outline" className="min-h-hec-target" onClick={() => { setSent(false); setMessage(""); setRating(0); }}>
+            {/* On a shared reception tablet the next person starts clean: nobody inherits a name, a phone number
+                or a ticked "you may show my words" (R1 Minor 12). */}
+            <Button
+              variant="outline"
+              className="min-h-hec-target"
+              onClick={() => {
+                setSent(false);
+                setMessage("");
+                setRating(0);
+                setName("");
+                setContact("");
+                setMayShow(false);
+                setRelation("parent");
+                setError(null);
+                setSendFailed(false);
+              }}
+            >
               Send another<span className="ml-2 text-hec-ink-soft">Gửi thêm</span>
             </Button>
           </div>
@@ -113,7 +129,10 @@ export default function ReceptionFeedback() {
               <Label htmlFor="fb-contact" className="text-hec-body">Phone or Zalo, if you want a reply (optional)</Label>
               <p className="text-hec-small text-hec-ink-soft">SĐT/Zalo nếu muốn được phản hồi</p>
               <Input id="fb-contact" className="h-12 text-hec-body" maxLength={120} value={contact} onChange={(e) => setContact(e.target.value)} />
-              <p className="text-hec-small text-hec-ink-soft">Your phone number is never shown. Số điện thoại sẽ không bao giờ được hiển thị.</p>
+              <p className="text-hec-small text-hec-ink-soft">
+                Your phone number is never shown.
+                <span className="block">Số điện thoại sẽ không bao giờ được hiển thị.</span>
+              </p>
             </div>
 
             <label className="flex min-h-hec-target items-start gap-3 rounded-hec-md border border-hec-line bg-hec-surface p-3 text-hec-small text-hec-ink">
@@ -131,11 +150,15 @@ export default function ReceptionFeedback() {
               </p>
             )}
 
-            <Button type="submit" className="h-12 w-full bg-hec-action text-base text-hec-on-action hover:bg-hec-action/90" disabled={busy}>
-              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
-              {busy ? "Sending..." : sendFailed ? "Try again" : "Send"}
-              <span className="ml-2 opacity-80">{busy ? "Đang gửi..." : sendFailed ? "Thử lại" : "Gửi"}</span>
-            </Button>
+            {/* The send button stays reachable on a phone: it sticks to the bottom of the visible area, so it sits
+                just above the on-screen keyboard while a field is being typed in. */}
+            <div className="sticky bottom-0 -mx-4 border-t border-hec-line bg-hec-paper px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+              <Button type="submit" className="h-12 w-full bg-hec-action text-base text-hec-on-action hover:bg-hec-action/90" disabled={busy}>
+                {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+                {busy ? "Sending..." : sendFailed ? "Try again" : "Send"}
+                <span lang="vi" className="ml-2 opacity-80">{busy ? "Đang gửi..." : sendFailed ? "Thử lại" : "Gửi"}</span>
+              </Button>
+            </div>
           </form>
         )}
       </div>

@@ -1,4 +1,4 @@
-Where I am / next step: Every file in the package is restyled and committed on aurelia/ops; nothing has been run (only a syntax parse of each file). Next: the lead type-checks and looks at /admin?tab=reception, /feedback at 375 px, /admin/enrollment-requests, Data > Student and parent logins and Demo access, Automation (five tabs), Stars Sync, and the class wallet on the student home.
+Where I am / next step: Round 2 (aurelia/adm-sys-ops-r2) committed, see "Round 2" at the end; written, not run. Round 1 note follows. Every file in the package is restyled and committed on aurelia/ops; nothing has been run (only a syntax parse of each file). Next: the lead type-checks and looks at /admin?tab=reception, /feedback at 375 px, /admin/enrollment-requests, Data > Student and parent logins and Demo access, Automation (five tabs), Stars Sync, and the class wallet on the student home.
 
 # OPS status (written, not run)
 
@@ -67,3 +67,30 @@ The staff screens are English only today. The public feedback form carries its o
 ## Files deleted
 
 - None.
+
+
+# Round 2 (aurelia/adm-sys-ops-r2, base 59204c4f; written, not run)
+
+Where I am / next step: round 2 committed; the lead looks at Reception (On the screen with items without pictures), /feedback at 375 px with the keyboard open, Automation > Schedule and > Tuition, Attendance repair, Demo access with its status read failing, Stars Sync.
+
+## Review items (R1-ADMIN-SYSTEM-OPS)
+
+| Item | Status | What changed |
+|---|---|---|
+| Minor 8, repair confirm overclaim | done | `AttendanceRepairTool.tsx` confirm: "The dry run listed N; the server checks again when you confirm, so if the register changed since, it writes what is missing then." Choosing another child also clears the class. |
+| Minor 9, enrolment requests page header | not mine | The header is `App.tsx` (shell): see "Needs the lead". |
+| Minor 11, reception thumbnail and buttons | done | `ReceptionTab.tsx`: an icon per kind (`KIND_ICON`) in the 64 px box, no word; a success figure's number moved into the line under the title; Delete is `destructive-quiet` on items and feedback; "Front desk" eyebrow on every header of the page (matches its menu group); dates in the house short form. |
+| Minor 12, feedback "Send another" | done | `ReceptionFeedback.tsx` resets name, contact, consent tick, relation, error and retry state as well. |
+| Minor 13, demo form hidden on failed read | done | `DemoAccessManager.tsx`: the error shows above the password form, which stays usable (it says a new password enables the demo). The suggestion comment and the help line no longer claim "unguessable" (8 x 8 x 9000 = 576,000 combinations: easy to type, not strong). |
+| Minor 18, serif card inside a sans card | done (my side) | `AutomationTab.tsx`: `ScheduleStatusCard` is no longer inside the "Schedule generation" collapsible; it sits beside the tools in its own bordered block. `ScheduleStatusCard.tsx` itself belongs to the other agent and was not touched. |
+| Minor 19, dead code | done | `handlePreview` removed (grep: no other use). |
+| Interface 2 self-review | done | Feedback form at 375: the Send button sticks to the bottom of the visible area (above the keyboard) with a hairline, static from `sm`; the phone-never-shown line has its Vietnamese on its own line. Access card: the one-time code shrinks to h2 on a phone and scrolls rather than overflowing (`overflow-x-auto`, never cut). Enrolment requests read child, class, asked-on date and two verb buttons; the requester is not in the query and no read was added. |
+| Interface 3 self-review | done | Automation: every tool's line says what it changes and when it runs; "Ledger balance inspector" no longer says only "inspect": it can reverse a payment (with reason and confirmation), and says so. Nothing claims a last run (Stars Sync's "Last run" comes from its cursor row). Attendance repair: dates in house form, a failed child list is an `ErrorState` with Retry instead of an empty picker. Stars Sync: eyebrow "System" (its menu group), header says it applies Pixel Pal's records when Run now is pressed or every five minutes while the schedule is on. Its inner tabs and the `stars/*` files are untouched. |
+
+## Calls untouched
+
+`git diff 59204c4f -- <file>` read for ReceptionTab, ReceptionFeedback, StudentAccessManager, DemoAccessManager, AutomationTab, AttendanceRepairTool, StarsSyncTab: no write, function call, argument, display-token or access-code call changed. The feedback insert payload is as it was; the new resets are local state. `callRepair(true/false)` and the `repair-attendance` body are unchanged; the only removed call line is the unused `handlePreview`.
+
+## Needs the lead
+
+- `src/App.tsx` `EnrollmentRequestsPage` (R1 Minor 9): use `Page` + `PageHeader eyebrow="People" title="Enrolment requests"` and drop "When no request is waiting, nothing is listed below".

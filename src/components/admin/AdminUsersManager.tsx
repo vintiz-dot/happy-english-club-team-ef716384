@@ -21,6 +21,7 @@ import { ReasonField } from "@/components/admin/session-guard/Fields";
 import { requestApproval } from "@/components/admin/approvals/api";
 import { approvalErrorText, grantAdminParams } from "@/lib/approvals";
 import { checkReason, REASON_MIN } from "@/lib/sessionGuard";
+import { dayjs } from "@/lib/date";
 
 /**
  * The function's own answer for a non-2xx: supabase-js hands back only
@@ -62,6 +63,7 @@ export function AdminUsersManager() {
   const [grantReason, setGrantReason] = useState("");
   const [grantBusy, setGrantBusy] = useState(false);
   const [grantMsg, setGrantMsg] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const { toast } = useToast();
 
   const loadUsers = async () => {
@@ -227,6 +229,14 @@ export function AdminUsersManager() {
 
 
   const selectedEmail = users.find((u) => u.id === selectedUser)?.email ?? "this account";
+  // R1 Minor 15: the full list of accounts lives in Sign-in accounts. Here the administrators come first;
+  // "Show every account" brings back the others, with Promote, for the same calls as before.
+  const shown = showAll ? users : users.filter((u) => u.isAdmin);
+  const adminCount = users.filter((u) => u.isAdmin).length;
+  const shortDate = (iso: string) => {
+    const d = dayjs(iso);
+    return d.isValid() ? d.format("D MMM YYYY") : "-";
+  };
 
   const roleBadge = (user: UserWithRole) =>
     user.isAdmin ? <StatusBadge tone="brass">Administrator</StatusBadge> : <StatusBadge tone="neutral">Not an administrator</StatusBadge>;
@@ -257,8 +267,12 @@ export function AdminUsersManager() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 max-w-prose text-hec-small text-hec-ink-soft">
-          Every account that can sign in, with its role. An administrator has full privileges.
+        <p className="min-w-0 max-w-prose text-hec-small text-hec-ink-soft" aria-live="polite">
+          {loading || loadFailed
+            ? "An administrator can open every part of the app, including money and other accounts."
+            : showAll
+              ? `Every account (${users.length}), with whether it is an administrator. An administrator can open every part of the app, including money and other accounts.`
+              : `${adminCount} ${adminCount === 1 ? "administrator" : "administrators"}. An administrator can open every part of the app, including money and other accounts.`}
         </p>
         <Button onClick={() => setCreateOpen(true)} className="w-full sm:w-auto">
           <UserPlus className="mr-2 h-4 w-4" aria-hidden />
@@ -279,8 +293,26 @@ export function AdminUsersManager() {
         <EmptyState kind="none" title="No accounts found" body="Create the first administrator with New administrator." />
       ) : (
         <>
-          <div className="hidden sm:block">
-            <Table caption="Accounts and their roles">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="min-h-hec-target"
+            aria-pressed={showAll}
+            onClick={() => setShowAll((v) => !v)}
+          >
+            {showAll ? "Show administrators only" : "Show every account, to promote one"}
+          </Button>
+          {shown.length === 0 ? (
+            <EmptyState
+              kind="filtered"
+              compact
+              title="No administrator is listed"
+              body="Show every account to promote one, or create a new administrator."
+            />
+          ) : null}
+          <div className={shown.length === 0 ? "hidden" : "hidden sm:block"}>
+            <Table caption={showAll ? "Every account and whether it is an administrator" : "Administrators"}>
               <Thead>
                 <tr>
                   <Th>Account</Th>
@@ -290,11 +322,11 @@ export function AdminUsersManager() {
                 </tr>
               </Thead>
               <Tbody>
-                {users.map((user) => (
+                {shown.map((user) => (
                   <Tr key={user.id}>
                     <Td className="whitespace-normal break-all font-medium">{user.email}</Td>
                     <Td>{roleBadge(user)}</Td>
-                    <Td className="whitespace-nowrap tabular-nums">{new Date(user.created_at).toLocaleDateString()}</Td>
+                    <Td className="whitespace-nowrap tabular-nums">{shortDate(user.created_at)}</Td>
                     <Td>
                       <RowActions>{rowButton(user)}</RowActions>
                     </Td>
@@ -303,13 +335,13 @@ export function AdminUsersManager() {
               </Tbody>
             </Table>
           </div>
-          <RowList className="sm:hidden">
-            {users.map((user) => (
+          <RowList className={shown.length === 0 ? "hidden" : "sm:hidden"}>
+            {shown.map((user) => (
               <RowItem
                 key={user.id}
-                title={user.email}
-                trailing={roleBadge(user)}
-                fields={[{ label: "Joined", value: new Date(user.created_at).toLocaleDateString(), numeric: true }]}
+                title={<span className="break-all">{user.email}</span>}
+                description={roleBadge(user)}
+                fields={[{ label: "Joined", value: shortDate(user.created_at), numeric: true }]}
                 actions={rowButton(user)}
               />
             ))}
@@ -379,7 +411,7 @@ export function AdminUsersManager() {
           </AlertDialogHeader>
           <ReasonField label="Why this account needs the administrator role (required)" value={grantReason} onChange={setGrantReason} min={REASON_MIN} disabled={grantBusy} />
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={grantBusy}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={grantBusy}>Keep the current role</AlertDialogCancel>
             <Button onClick={() => sendGrant()} disabled={grantBusy || !checkReason(grantReason, REASON_MIN).ok}>
               Send for approval
             </Button>

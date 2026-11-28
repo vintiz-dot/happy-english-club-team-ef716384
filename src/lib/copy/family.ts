@@ -158,6 +158,7 @@ export const familyCopy = {
   // ---- Aurelia FAM-SHELL (29 Nov 2026): child picker, switcher, assistant panel
   "picker.title": { en: "Who is this for?", vi: "Dành cho con nào?", draft: true },
   "picker.body": { en: "Choose a child to see their pages. You can change this at any time from the top of the page.", vi: "Chọn một con để xem các trang của con. Bạn có thể đổi bất cứ lúc nào ở đầu trang.", draft: true },
+  "picker.back": { en: "Back to the family home", vi: "Về trang chủ của gia đình", draft: true },
   "switcher.viewing": { en: "Viewing", vi: "Đang xem", draft: true },
   "switcher.label": { en: "Child being viewed", vi: "Con đang xem", draft: true },
   "assistant.panelTitle": { en: "AI assistant", vi: "Trợ lý AI", draft: true },
@@ -167,6 +168,13 @@ export const familyCopy = {
   "assistant.sendFailed": { en: "Your message was not sent. It is still in the box.", vi: "Tin nhắn chưa được gửi. Tin nhắn vẫn còn trong ô soạn.", draft: true },
   "assistant.messageLabel": { en: "Your message", vi: "Tin nhắn của bạn", draft: true },
   "assistant.thinking": { en: "The assistant is writing", vi: "Trợ lý đang soạn câu trả lời", draft: true },
-} as const satisfies Record<string, CopyEntry>;
+  // ---- Aurelia SYS-OPS round 2 (29 Nov 2026): the panel's opening words for a family, Vietnamese beneath.
+  // The suggestion buttons send the English line to the assistant, as before; the Vietnamese is for reading.
+  "assistant.hello": { en: "Hello. I'm the HEC assistant (AI).", vi: "Xin chào. Tôi là trợ lý HEC (AI).", draft: true },
+  "assistant.familyIntro": { en: "Ask me about your children's progress, lessons, homework or invoices. I can only see your own family, and I can't change anything.", vi: "Hãy hỏi tôi về tiến bộ, buổi học, bài tập về nhà hoặc hóa đơn của con. Tôi chỉ xem được hồ sơ của gia đình bạn và không thay đổi được gì.", draft: true },
+  "assistant.suggest.progress": { en: "How is my child doing this month?", vi: "Tháng này con tôi học thế nào?", draft: true },
+  "assistant.suggest.lastLesson": { en: "What did they learn in the last lesson?", vi: "Buổi học vừa rồi con học gì?", draft: true },
+  "assistant.suggest.homework": { en: "Is there any homework?", vi: "Con có bài tập về nhà không?", draft: true },
+  "assistant.suggest.invoice": { en: "Explain this month's invoice", vi: "Giải thích hóa đơn tháng này", draft: true },} as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;

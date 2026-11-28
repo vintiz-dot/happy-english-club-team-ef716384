@@ -9,6 +9,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { User, ChevronDown, Check } from "lucide-react";
@@ -73,7 +74,8 @@ export default function ProfileSwitcher() {
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          className="flex items-center gap-2"
+          // Ivory: a long name wraps onto a second line inside the button instead of overflowing a fixed height.
+          className={ivory ? "flex h-auto min-h-hec-target max-w-full items-center gap-2 whitespace-normal py-2" : "flex items-center gap-2"}
           aria-label={
             currentStudent
               ? `${familyCopy["switcher.label"].en}: ${currentStudent.full_name}`
@@ -88,6 +90,12 @@ export default function ProfileSwitcher() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className={ivory ? "w-72 max-w-[calc(100vw-2rem)]" : "w-56"}>
+        {ivory && (
+          <DropdownMenuLabel className="text-hec-caption font-medium text-hec-ink-soft">
+            {familyCopy["home.chooseChild"].en}
+            <span lang="vi" className="block font-normal text-hec-ink-faint">{familyCopy["home.chooseChild"].vi}</span>
+          </DropdownMenuLabel>
+        )}
         {students.map((student) => {
           const current = student.id === studentId;
           return (

@@ -22,9 +22,18 @@ import { familyCopy } from "@/lib/copy/family";
 
 export function AssistantLauncher() {
   const { user, role } = useAuth();
-  const { band, natural } = useAgeBand();
+  // `natural` is the child's real age band (from the date of birth alone);
+  // `band` is shifted one band up when the child picks the Classic look. The
+  // rule follows the child's age, not the look they chose.
+  const { natural } = useAgeBand();
   const [open, setOpen] = useState(false);
   const bubbleRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Opening moves focus into the panel, so a keyboard or screen-reader user lands in it.
+  useEffect(() => {
+    if (open) panelRef.current?.focus();
+  }, [open]);
 
   // Escape closes the panel, as the close button does.
   useEffect(() => {
@@ -41,8 +50,10 @@ export function AssistantLauncher() {
 
   if (!user) return null;
 
-  // The early band is the signed-in child's own (student role) and only counts once the date of birth is known.
-  if (role === "student" && natural.known && band === "early") return null;
+  // Not offered to a signed-in child (student role) whose NATURAL band is early,
+  // whatever look they chose; it counts only once the date of birth is known.
+  // A parent (family role) viewing an early-band child still gets it: the parent reads it.
+  if (role === "student" && natural.known && natural.band === "early") return null;
 
   const aboveBar = role === "student" || role === "family"; // both have a bottom bar on a phone (family: Aurelia T11)
   const bilingual = role === "family";
@@ -50,10 +61,12 @@ export function AssistantLauncher() {
     <>
       {open && (
         <div
+          ref={panelRef}
+          tabIndex={-1}
           role="dialog"
           aria-label="AI assistant"
           className={cn(
-            "fixed inset-x-4 z-50 mx-auto max-w-sm sm:left-auto sm:right-6 sm:mx-0 sm:w-[380px] sm:max-w-none",
+            "fixed inset-x-4 z-50 focus:outline-none mx-auto max-w-sm sm:left-auto sm:right-6 sm:mx-0 sm:w-[380px] sm:max-w-none",
             aboveBar
               ? "bottom-[calc(var(--hec-bottom-bar,3.75rem)+4.75rem)] md:bottom-24"
               : "bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-24",
