@@ -2,11 +2,10 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { format, isPast, parse, startOfMonth, endOfMonth } from "date-fns";
-import { CheckCircle, Clock, AlertTriangle, BookOpen, Calendar, Target, ChevronRight } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { CheckCircle, Clock, BookOpen, Calendar, Target, ChevronRight, NotebookPen } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import HomeworkDetailDialog from "@/components/student/HomeworkDetailDialog";
-import { useIvory } from "@/hooks/useIvory";
+import { ErrorState, SkeletonRows, StatusBadge } from "@/components/aurelia";
 
 interface QuestLogTabProps {
   studentId: string;
@@ -31,7 +30,7 @@ function getMissionStatus(
   if (submission.status === 'graded') {
     return "completed";
   }
-  
+
   if (submission.status === 'submitted') {
     return "pending";
   }
@@ -40,69 +39,37 @@ function getMissionStatus(
   return "pending";
 }
 
-function getStatusBadge(status: MissionStatus, ivory: boolean) {
-  const cls = ivory
-    ? {
-        completed: "border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf",
-        pending: "border-hec-warn/30 bg-hec-warn-tint text-hec-warn",
-        missing: "border-hec-danger/30 bg-hec-danger-tint text-hec-danger",
-        active: "border-hec-line bg-hec-sunken text-hec-ink",
-      }
-    : {
-        completed: "bg-green-500/20 text-green-500 border-green-500/30",
-        pending: "bg-yellow-500/20 text-yellow-500 border-yellow-500/30",
-        missing: "bg-red-500/20 text-red-500 border-red-500/30",
-        active: "bg-blue-500/20 text-blue-500 border-blue-500/30",
-      };
+/**
+ * The status, in an icon and a word. A homework that was not handed in is a plain fact, never red and never a
+ * blame word (owner's ruling): it reads "Not handed in" in neutral ink. The value of `status` is unchanged.
+ */
+function getStatusBadge(status: MissionStatus) {
   switch (status) {
     case "completed":
-      return (
-        <Badge className={cls.completed}>
-          <CheckCircle className="h-3 w-3 mr-1" />
-          Completed
-        </Badge>
-      );
+      return <StatusBadge tone="success" icon={CheckCircle}>Completed</StatusBadge>;
     case "pending":
-      return (
-        <Badge className={cls.pending}>
-          <Clock className="h-3 w-3 mr-1" />
-          Pending Grading
-        </Badge>
-      );
+      return <StatusBadge tone="neutral" icon={Clock}>Waiting for your teacher</StatusBadge>;
     case "missing":
-      return (
-        <Badge className={cls.missing}>
-          <AlertTriangle className="h-3 w-3 mr-1" />
-          Missing
-        </Badge>
-      );
+      return <StatusBadge tone="neutral" icon={NotebookPen}>Not handed in</StatusBadge>;
     case "active":
-      return (
-        <Badge className={cls.active}>
-          <Target className="h-3 w-3 mr-1" />
-          Active
-        </Badge>
-      );
+      return <StatusBadge tone="neutral" icon={Target}>Open</StatusBadge>;
   }
 }
 
 export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId }: QuestLogTabProps) {
-  // Opened from the teacher/admin class board too (not migrated yet): old classes there.
-  const ivory = useIvory();
-  const iv = (n: string, o: string) => (ivory ? n : o);
   const [selectedHomework, setSelectedHomework] = useState<any>(null);
-  
+
   // Calculate month date range
   const monthStart = startOfMonth(parse(selectedMonth, "yyyy-MM", new Date()));
   const monthEnd = endOfMonth(monthStart);
   const monthStartStr = format(monthStart, "yyyy-MM-dd");
   const monthEndStr = format(monthEnd, "yyyy-MM-dd");
-  
+
   // Determine if viewing own profile or a classmate's
   const isViewingOwn = !viewerStudentId || viewerStudentId === studentId;
 
   // Fetch homework assignments with submission status and class info (filtered by month)
-  const { data: missions } = useQuery({
+  const { data: missions, isLoading: loadingMissions, isError: missionsFailed, refetch: refetchMissions, isFetching: fetchingMissions } = useQuery({
     queryKey: ["student-quests", studentId, classId, selectedMonth],
     queryFn: async () => {
       // Use RPC to avoid RLS 500 errors
@@ -171,123 +138,106 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
   const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
 
   return (
-    <div className="space-y-6">
-      {/* Quest Progress Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Mission Completion */}
-        <div className={iv("p-4 rounded-hec-lg border border-hec-line bg-hec-surface shadow-hec-1", "glass-panel p-4 rounded-xl border border-border/50")}>
-          <div className="flex items-center gap-2 mb-3">
-            <BookOpen className={iv("h-5 w-5 text-hec-brass", "h-5 w-5 text-primary")} />
-            <h3 className={iv("font-display text-hec-h2 font-medium text-hec-ink", "font-bold text-foreground")}>Mission Progress</h3>
-          </div>
+    <div className="space-y-8">
+      {/* Mission progress and attendance, side by side: figures, not cards of cards */}
+      <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
+        <section aria-labelledby="quest-progress" className="space-y-3">
+          <h3 id="quest-progress" className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
+            <BookOpen className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />Mission Progress
+          </h3>
           <div className="space-y-2">
-            <div className={iv("flex justify-between text-hec-small", "flex justify-between text-sm")}>
-              <span className={iv("text-hec-ink-soft", "text-muted-foreground")}>Completed</span>
-              <span className={iv("font-semibold tabular-nums text-hec-ink", "font-bold text-foreground")}>{completed} / {total}</span>
+            <div className="flex justify-between text-hec-small">
+              <span className="text-hec-ink-soft">Completed</span>
+              <span className="font-semibold tabular-nums text-hec-ink">{completed} / {total}</span>
             </div>
             <Progress value={completionRate} className="h-3" />
-            <p className={iv("text-hec-caption text-hec-ink-soft text-right", "text-xs text-muted-foreground text-right")}>{completionRate}% completion rate</p>
+            <p className="text-right text-hec-caption tabular-nums text-hec-ink-soft">{completionRate}% completion rate</p>
           </div>
-        </div>
+        </section>
 
-        {/* Attendance Summary */}
-        <div className={iv("p-4 rounded-hec-lg border border-hec-line bg-hec-surface shadow-hec-1", "glass-panel p-4 rounded-xl border border-border/50")}>
-          <div className="flex items-center gap-2 mb-3">
-            <Calendar className={iv("h-5 w-5 text-hec-brass", "h-5 w-5 text-primary")} />
-            <h3 className={iv("font-display text-hec-h2 font-medium text-hec-ink", "font-bold text-foreground")}>Attendance Record</h3>
-          </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
+        {/* Attendance keeps its meaning: Absent is the one red, with its word */}
+        <section aria-labelledby="quest-attendance" className="space-y-3">
+          <h3 id="quest-attendance" className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
+            <Calendar className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />Attendance Record
+          </h3>
+          <dl className="grid grid-cols-3 gap-2 text-center">
             <div>
-              <div className={iv("text-hec-h1 font-semibold tabular-nums text-hec-leaf", "text-2xl font-black text-green-500")}>{attendance?.present ?? 0}</div>
-              <div className={iv("text-hec-caption text-hec-ink-soft", "text-xs text-muted-foreground")}>Present</div>
+              <dd className="text-hec-h1 font-semibold tabular-nums text-hec-leaf">{attendance?.present ?? 0}</dd>
+              <dt className="text-hec-caption text-hec-ink-soft">Present</dt>
             </div>
             <div>
-              <div className={iv("text-hec-h1 font-semibold tabular-nums text-hec-danger", "text-2xl font-black text-red-500")}>{attendance?.absent ?? 0}</div>
-              <div className={iv("text-hec-caption text-hec-ink-soft", "text-xs text-muted-foreground")}>Absent</div>
+              <dd className="text-hec-h1 font-semibold tabular-nums text-hec-danger">{attendance?.absent ?? 0}</dd>
+              <dt className="text-hec-caption text-hec-ink-soft">Absent</dt>
             </div>
             <div>
-              <div className={iv("text-hec-h1 font-semibold tabular-nums text-hec-warn", "text-2xl font-black text-yellow-500")}>{attendance?.excused ?? 0}</div>
-              <div className={iv("text-hec-caption text-hec-ink-soft", "text-xs text-muted-foreground")}>Excused</div>
+              <dd className="text-hec-h1 font-semibold tabular-nums text-hec-ink">{attendance?.excused ?? 0}</dd>
+              <dt className="text-hec-caption text-hec-ink-soft">Excused</dt>
             </div>
-          </div>
-        </div>
+          </dl>
+        </section>
       </div>
 
       {/* Mission List */}
-      <div className="space-y-3">
-        <h3 className={iv("font-display text-hec-h2 font-medium text-hec-ink flex items-center gap-2", "font-bold text-lg text-foreground flex items-center gap-2")}>
-          <Target className={iv("h-5 w-5 text-hec-brass", "h-5 w-5 text-primary")} />
-          Quest Log
+      <section aria-labelledby="quest-log" className="space-y-3 border-t border-hec-line pt-6">
+        <h3 id="quest-log" className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
+          <Target className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />Quest Log
         </h3>
 
-        {missions && missions.length > 0 ? (
-          <div className="space-y-2">
+        {loadingMissions ? (
+          <SkeletonRows rows={3} figure={false} label="Loading the quest log" />
+        ) : missionsFailed ? (
+          <ErrorState
+            title="The quest log could not be loaded."
+            body="Nothing was changed. Check the connection and try again."
+            onRetry={() => { void refetchMissions(); }}
+            retrying={fetchingMissions}
+          />
+        ) : missions && missions.length > 0 ? (
+          <ul className="divide-y divide-hec-line border-y border-hec-line">
             {missions.map((mission) => {
               const status = getMissionStatus(mission.submission, mission.due_date);
-              const isDueSoon = mission.due_date && !isPast(new Date(mission.due_date)) && 
+              const isDueSoon = mission.due_date && !isPast(new Date(mission.due_date)) &&
                 new Date(mission.due_date).getTime() - Date.now() < 3 * 24 * 60 * 60 * 1000;
 
               return (
-                <div
-                  key={mission.id}
-                  onClick={() => setSelectedHomework(mission)}
-                  // A keyboard path to the same action (the row holds a heading, so it stays a div).
-                  {...(ivory
-                    ? {
-                        role: "button",
-                        tabIndex: 0,
-                        onKeyDown: (e: React.KeyboardEvent) => {
-                          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedHomework(mission); }
-                        },
-                      }
-                    : {})}
-                  className={ivory
-                    ? `p-4 rounded-hec-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring border bg-hec-surface shadow-hec-1 transition-shadow duration-hec-1 cursor-pointer hover:shadow-hec-2 ${status === "missing" ? "border-hec-danger/30 bg-hec-danger-tint" : "border-hec-line"}`
-                    : `glass-panel p-4 rounded-xl border transition-all cursor-pointer hover:border-primary/50 hover:scale-[1.01] ${
-                    status === "missing" ? "border-red-500/30 bg-red-500/5" : "border-border/50"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <h4 className={iv("font-semibold text-hec-ink truncate", "font-semibold text-foreground truncate")}>{mission.title}</h4>
-                        {isDueSoon && status === "active" && (
-                          <Badge variant="outline" className={iv("text-hec-warn border-hec-warn/30", "text-orange-500 border-orange-500/30")}>
-                            Due Soon!
-                          </Badge>
-                        )}
-                      </div>
-                      <div className={iv("flex items-center gap-3 text-hec-caption text-hec-ink-soft", "flex items-center gap-3 text-xs text-muted-foreground")}>
+                <li key={mission.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedHomework(mission)}
+                    className="flex min-h-hec-target w-full items-start justify-between gap-3 rounded-hec-sm py-3 text-left hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                  >
+                    <span className="block min-w-0 flex-1 space-y-1">
+                      <span className="block whitespace-normal break-words font-semibold text-hec-ink">{mission.title}</span>
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-hec-caption text-hec-ink-soft">
                         {mission.due_date && (
-                          <span className="flex items-center gap-1">
-                            <Clock className="h-3 w-3" />
+                          <span className="flex items-center gap-1 tabular-nums">
+                            <Clock className="h-3 w-3" aria-hidden="true" />
                             Due: {format(new Date(mission.due_date), "MMM d, yyyy")}
                           </span>
                         )}
+                        {isDueSoon && status === "active" && <span className="font-medium text-hec-warn">Due soon</span>}
                         {mission.submission?.grade && (
-                          <span className={iv("flex items-center gap-1 text-hec-leaf font-semibold", "flex items-center gap-1 text-green-500 font-semibold")}>
-                            Grade: {mission.submission.grade}
-                          </span>
+                          <span className="font-semibold text-hec-leaf">Grade: {mission.submission.grade}</span>
                         )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      {getStatusBadge(status, ivory)}
-                      <ChevronRight className={iv("h-4 w-4 text-hec-ink-soft", "h-4 w-4 text-muted-foreground")} />
-                    </div>
-                  </div>
-                </div>
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      {getStatusBadge(status)}
+                      <ChevronRight className="h-4 w-4 text-hec-ink-soft" aria-hidden="true" />
+                    </span>
+                  </button>
+                </li>
               );
             })}
-          </div>
+          </ul>
         ) : (
-          <div className={iv("text-center py-8 text-hec-ink-soft", "text-center py-8 text-muted-foreground")}>
-            <BookOpen className="h-12 w-12 mx-auto mb-3 opacity-30" />
+          <div className="py-8 text-center text-hec-ink-soft">
+            <BookOpen className="mx-auto mb-3 h-10 w-10 opacity-40" aria-hidden="true" />
             <p className="font-medium">No quests assigned yet</p>
-            <p className={iv("text-hec-small", "text-sm")}>Check back later for new missions!</p>
+            <p className="text-hec-small">Check back later for new missions.</p>
           </div>
         )}
-      </div>
+      </section>
 
       {/* Homework Detail Dialog */}
       {selectedHomework && (
