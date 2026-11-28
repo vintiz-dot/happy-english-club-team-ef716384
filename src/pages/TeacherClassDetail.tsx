@@ -26,7 +26,7 @@ import { carry } from "@/components/fx/Carry";
 export default function TeacherClassDetail() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const [accessAsk, setAccessAsk] = useState<"idle" | "sending" | "sent">("idle");
 
   // "Contact Admin": one notification in every admin's bell, worded by the
@@ -210,7 +210,7 @@ export default function TeacherClassDetail() {
           <CardContent className="space-y-4">
             <div className="flex flex-wrap gap-3">
               <Button asChild variant="outline">
-                <Link to="/classes">
+                <Link to={role === "admin" ? "/classes" : "/teacher/dashboard"}>
                   <ArrowLeft className="h-4 w-4 mr-2" />
                   View My Classes
                 </Link>

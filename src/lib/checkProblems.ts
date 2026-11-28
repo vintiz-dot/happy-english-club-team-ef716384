@@ -155,7 +155,7 @@ export function keepKey(row: Pick<HeldBillRow, "studentId" | "month" | "savedTot
 
 const tuitionPage = (studentId: string, month: string): ProblemAction => ({
   kind: "open",
-  href: `/students/${studentId}/tuition?month=${month}`,
+  href: `/students/${studentId}`,
   label: "Open the bill",
 });
 

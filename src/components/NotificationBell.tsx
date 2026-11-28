@@ -124,7 +124,8 @@ export default function NotificationBell() {
       // A teacher's "Contact Admin" (request_class_access): open the class.
       navigate(`/admin/classes/${metadata.class_id}`);
     } else if (notification.type === 'economy_request' && metadata.class_id) {
-      navigate(`/classes/${metadata.class_id}`);
+      // There is no /classes/:id page (it was a 404): the class page of the person's own area.
+      navigate(role === "admin" ? `/admin/classes/${metadata.class_id}` : `/teacher/classes/${metadata.class_id}`);
     } else if (notification.type === 'homework_assigned' || notification.type === 'homework_graded') {
       navigate("/student/assignments");
     } else if (notification.type === 'homework_submitted') {
@@ -138,7 +139,8 @@ export default function NotificationBell() {
       } else if (metadata.journal_type === "class") {
         navigate("/teacher/journal");
       } else {
-        navigate("/journal");
+        // There is no /journal page (it was a 404): the journal of the person's own area.
+        navigate(role === "admin" ? "/admin?tab=journal" : role === "teacher" ? "/teacher/journal" : "/student/journal");
       }
     }
     

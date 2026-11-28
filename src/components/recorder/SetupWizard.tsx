@@ -215,7 +215,7 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
             <input id="phone-teacher" type="checkbox" className="mt-1 h-5 w-5" checked={phoneTeacher} onChange={(e) => setPhoneTeacher(e.target.checked)} />
             <span className="space-y-1">
               <span className="block text-base font-medium">My microphone is my phone</span>
-              <span className="block text-sm text-hec-ink-soft">This laptop records only the room microphone. During the lesson, open Class recorder, Phone microphone (/teacher/recorder/phone) on your phone, signed in as you, and press Join.</span>
+              <span className="block text-sm text-hec-ink-soft">This laptop records only the room microphone. During the lesson, open Class recorder, Phone microphone (<a href="/teacher/recorder/phone" target="_blank" rel="noopener" className="break-all text-hec-brass underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">/teacher/recorder/phone</a>) on your phone, signed in as you, and press Join.</span>
             </span>
           </Label>
           {(phoneTeacher ? ["room"] : ["teacher", "room"] as TrackRole[]).map((role) => (
