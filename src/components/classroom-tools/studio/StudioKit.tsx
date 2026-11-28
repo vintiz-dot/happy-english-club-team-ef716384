@@ -49,7 +49,7 @@ export interface ToolCardProps {
 /**
  * The one frame of every tool: a title in the serif, one line saying what it does, the tool's own action at the top
  * right (projector button, switch), then the control. Closing is the panel's visible "Close" button (every tool sits
- * on the one panel; closing it never stops the timer, the noise meter or the music, which live in their contexts).
+ * on the one panel; closing it does not stop the timer or the noise meter, which live in their contexts).
  * The frame is a labelled region so a screen reader can jump from tool to tool.
  */
 export function ToolCard({
