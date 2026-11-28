@@ -1,15 +1,15 @@
-import { useMemo, useState, useContext, useEffect, useRef } from "react";
+import { useMemo, useState, useContext, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { buildMonthGrid, todayKey, dayjs } from "@/lib/date";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Info } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { StudentProfileContext } from "@/contexts/StudentProfileContext";
-import { Loading } from "@/components/ui/loading";
+import { EmptyState, ErrorState, SkeletonRows, StatusBadge, FOCUS, NAME } from "@/components/aurelia";
+import { cn } from "@/lib/utils";
 
 type Assignment = {
   id: string;
@@ -40,12 +40,8 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
   const studentId = context?.studentId;
   const isHydrated = context?.isHydrated;
 
-  useEffect(() => {
-    console.log("[AssignmentCalendar] studentId changed:", studentId);
-  }, [studentId]);
-
   // Use the same logic as AssignmentsList - fetch enrollments, then homeworks with submissions
-  const { data: assignments, isLoading } = useQuery({
+  const { data: assignmentsData, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["assignment-calendar", currentMonth, studentId, classId, role],
     queryFn: async () => {
       if (role === "student" && studentId) {
@@ -54,10 +50,8 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
           p_student_id: studentId,
         });
 
-        if (error) {
-          console.error("AssignmentCalendar RPC error:", error);
-          return [];
-        }
+        // A failed read is an error on screen, never an empty month.
+        if (error) throw error;
 
         const result = data as any;
         const homeworks: any[] = result?.homeworks || [];
@@ -75,6 +69,7 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
     enabled: (role !== "student" || (!!studentId && isHydrated)),
     staleTime: 0,
   });
+  const assignments: any[] = assignmentsData ?? [];
 
   const cells = useMemo(() => buildMonthGrid(currentMonth), [currentMonth]);
   
@@ -90,17 +85,22 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
     return map;
   }, [assignments]);
 
+  if (isError) {
+    return (
+      <ErrorState
+        title="The homework calendar could not be loaded"
+        body="Nothing was changed."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    );
+  }
+
   // Early return for empty state
   if (!isLoading && assignments.length === 0 && studentId && role === "student") {
     return (
       <Card>
-        <div className="py-12 text-center px-4">
-          <CalendarIcon className="h-12 w-12 mx-auto text-hec-ink-soft mb-4" />
-          <p className="text-hec-ink-soft">No assignments for this month</p>
-          <p className="text-hec-small text-hec-ink-soft mt-1">
-            No assignments found for the selected student
-          </p>
-        </div>
+        <EmptyState kind="none" title="No assignments for this month" body="No assignments found for the selected student" />
       </Card>
     );
   }
@@ -184,8 +184,8 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <CalendarIcon className="h-5 w-5 shrink-0 text-hec-ink-soft" />
-            <h2 className="whitespace-nowrap text-base font-semibold sm:text-lg">
+            <CalendarIcon className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+            <h2 className="whitespace-nowrap text-hec-h3 font-semibold text-hec-ink">
               <span className="sm:hidden">{dayjs(currentMonth).format("MMM YYYY")}</span>
               <span className="hidden sm:inline">{dayjs(currentMonth).format("MMMM YYYY")}</span>
             </h2>
@@ -220,6 +220,18 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
           </div>
         </div>
 
+        {role !== "student" ? (
+          // The teacher read is not built: the query above returns nothing for staff (see the status file
+          // docs/project-aurelia/status/TCH-GRADING.md, "Needs the lead"). Say so instead of an empty month.
+          <p className="flex items-start gap-2 rounded-hec-md bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">
+              Your homework's due dates are not drawn on this calendar yet. Each homework and its due date is listed
+              under Create.
+            </span>
+          </p>
+        ) : null}
+
         {/* Legend */}
         <div className="flex flex-wrap gap-x-3 gap-y-2 text-hec-caption text-hec-ink-soft">
           <div className="flex items-center gap-1">
@@ -242,7 +254,7 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
 
         {/* Calendar Grid */}
         {isLoading ? (
-          <Loading message="Loading calendar" />
+          <SkeletonRows rows={5} figure={false} label="Loading the calendar" />
         ) : (
           <>
             <div className="-mx-2 grid grid-cols-7 gap-0.5 text-hec-caption font-medium text-hec-ink-soft sm:mx-0 sm:gap-1">
@@ -312,9 +324,13 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
                 const submissions = assignment.homework_submissions || [];
                 
                 return (
-                  <Card
+                  <button
+                    type="button"
                     key={assignment.id}
-                    className="cursor-pointer p-4 transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken"
+                    className={cn(
+                      "block w-full rounded-hec-lg border border-hec-line bg-hec-surface p-4 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
+                      FOCUS,
+                    )}
                     onClick={() => {
                       // Close this list first, or the homework opens underneath it.
                       setSelectedDate(null);
@@ -324,18 +340,20 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1">
-                          <h3 className="font-semibold break-words">{assignment.title}</h3>
-                          <p className="text-hec-small text-hec-ink-soft">
+                          <h3 className="break-words font-semibold text-hec-ink">{assignment.title}</h3>
+                          <p className={cn(NAME, "text-hec-small text-hec-ink-soft")}>
                             {assignment.classes?.name || "No class"}
                           </p>
                         </div>
-                        <Badge className="shrink-0"
-                          variant={
+                        <StatusBadge
+                          tone={
                             status === "graded" || status === "all-graded"
-                              ? "default"
+                              ? "success"
                               : status === "late"
-                              ? "destructive"
-                              : "secondary"
+                              ? "danger"
+                              : status === "due-today"
+                              ? "warn"
+                              : "neutral"
                           }
                         >
                           {status === "graded"
@@ -351,7 +369,7 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
                             : status === "has-submissions"
                             ? `${submissions.filter(s => s.status === "submitted").length} Submissions`
                             : "Pending"}
-                        </Badge>
+                        </StatusBadge>
                       </div>
                       {role !== "student" && submissions.length > 0 && (
                         <div className="text-hec-caption text-hec-ink-soft">
@@ -360,7 +378,7 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
                         </div>
                       )}
                     </div>
-                  </Card>
+                  </button>
                 );
               })}
             </div>
