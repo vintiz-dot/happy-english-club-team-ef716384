@@ -1,4 +1,4 @@
-Where I am / next step: round 3 committed (see "Round 3" at the end); round 2 (corrections from R1-FAMILY-HOME) committed on `aurelia/fam-home-r2` (base 15bcf479); waiting for the lead's type-check, `bun test scripts/familyDashboardBatch.test.ts`, render and review. Written, not run. Round 2 is at the end of this file.
+Where I am / next step: round 4 committed on `aurelia/fam-home-r4` (base 0167f576; see "Round 4" at the end); waiting for the lead's type-check, `bun test scripts/familyDashboardBatch.test.ts`, render (phone first, light and dark) and review. Written, not run. Earlier: round 3 committed (see "Round 3"); round 2 (corrections from R1-FAMILY-HOME) committed on `aurelia/fam-home-r2` (base 15bcf479); waiting for the lead's type-check, `bun test scripts/familyDashboardBatch.test.ts`, render and review. Written, not run. Round 2 is at the end of this file.
 
 # FAM-HOME status (package F1, "The Learning Portrait")
 
@@ -195,3 +195,77 @@ Not mine; untouched.
   - an ended enrolment: an `enrollments` row `{ student_id, class_id: "cOld", start_date: <~120 days ago>, end_date: <~10 days ago> }` and no open-ended `cOld` row (shows the "may be missing" line); a child whose only rows are of that class shows "No register marks to show for the last 30 days." plus the line.
   - The fake must apply `.eq("sessions.status", "Held")` on the embedded row (dotted filter), as it already does `.gte` / `.lte` on `sessions.date`. It no longer needs `student_learning_profiles`.
 - Look at by eye: family home at 375 (band surface, strip with Absent over "Vắng mặt", key under the strip), 1280 (columns level, sticky aside), the points dialog in a month with 2+ weeks of awards and in an empty week, the empty family.
+
+# Round 4 (corrective, design and copy; 29 Nov 2026; branch `aurelia/fam-home-r4`, base `0167f576`)
+
+Written, not run: nothing here was type-checked, tested or rendered. No query, filter, write or storage key changed; the result shape of `fetchChildren` is unchanged (the batch test needs no change). The home still calls no tuition function and shows nothing staff-only, AI-drafted or unapproved.
+
+## Functional items
+
+1. **A possibly short register is never presented as the whole week (R3 Major 1).** New pure module `src/components/family/weekSentence.ts`. `registerFraming(mayBeShort)` is the ONE rule, read by both `ThisWeek` (the band) and `AttendanceStrip` (the register): when the family's read may be missing lessons, every count says "shown" ("Châu attended 2 of the 3 lessons shown for this week.", "5 of the 7 marked lessons shown were attended") and the caveat ("Lessons of a class your child has left, or is due to leave, may be missing...") stands directly under the count, English with Vietnamese, in both places. Commit 0261952a.
+2. **The home selects the child it shows (R3 Major 2).** `FamilyDashboard.tsx`: an effect calls the context's own `setStudentId(children[0].id)` (the setter the tabs and the header switcher use; no new key, no context change). Guards: only after `isHydrated` (the stored choice has been read); only once the children query is ready with at least one child; only when `studentId` is unset (an existing choice, valid or stale, is never overridden; ProfilePicker clears a stale one itself, after which this may run); at most once per visit (`useRef`). The picker's effect depends only on `[user, role]`, so it does not re-run on this write: no loop. Commit 992e3c46.
+
+## The week sentence (`weekSentence`, every branch)
+
+Given name = last word of the full name. Attended = Present or Late. Day = "Fri 27 Nov" / "T6 27/11".
+
+| Register | Marks this week | Sentence (English; Vietnamese beneath) |
+|---|---|---|
+| read failed | - | none (the register part shows the failure) |
+| complete | 0 | "No lessons have been marked for {name} yet this week." |
+| may be short | 0 | "No lessons to show for {name} yet this week." + caveat |
+| complete | 1, attended | "This week {name} attended the lesson on {day}." |
+| complete | 1, not attended | "This week the register for {day} marks {name} as absent / excused." |
+| may be short | 1, attended | "{name} attended the one lesson shown for this week, on {day}." + caveat |
+| may be short | 1, not attended | "The one lesson shown for this week, on {day}, marks {name} as absent / excused." + caveat |
+| may be short | 2+ | "{name} attended {a} of the {n} lessons shown for this week." + caveat |
+| complete | 2, both attended | "{name} attended both lessons marked so far this week." |
+| complete | 3+, all attended | "{name} attended all {n} lessons marked so far this week." |
+| complete | 2+, none attended | "{name} attended none of the {n} lessons marked so far this week." |
+| complete | 2+, some | "{name} attended {a} of the {n} lessons marked so far this week." |
+| any | + latest note in this week | second sentence: "A class note from the lesson on {day} is below." |
+| failed, no note this week | | nothing (no week block in the band) |
+
+"marked" is kept: a lesson counts only once its register was saved (Held). Points are not in the sentence: the home holds no dated awards.
+
+## Design items
+
+| Item | Done | What |
+|---|---|---|
+| a band as the peak | done | Raised surface, one brass rule, more air; avatar and full name in the display serif side by side, the approved level under them; the week sentence at body size, Vietnamese beneath, smaller and quieter. From lg two columns (who 7 / this week 5, vertical hairline): no empty right half (R3 Minor 4). |
+| b reading order, weights | done | `Part` (portrait-local): eyebrow (English uppercase, Vietnamese not), one serif heading with its Vietnamese beneath in the sans, one fact sentence, content, at most one action. The latest lesson = h1 step, eyebrow "From the classroom", the lesson's title as heading, fact "A class note from the lesson on {day}, checked by the teacher." (badge pill gone), the note at reading width, "To do at home" set apart in a well with a brass edge. Attendance = h2 step, eyebrow "Last 30 days", its count sentence FIRST, then rows or strip and key. Points and the other pages = h3 step in the aside; Homework, Daily class reports and This month's tuition are one hairline list under "Homework, reports and tuition" (one form, R3 Minor 4). Removed: the repeated "Last 30 days" description, the tuition row under the band. The points part has no eyebrow (it would only repeat its heading). |
+| c first screen at 375 x 812 | done by arithmetic, not seen | greeting line (small), tabs, band (name, level, week sentence), then the lesson's eyebrow, title, fact and the start of the note; the unread alert, when there is one, above the band. |
+| d typographic craft | done | One ladder: display (name) > h1 (lesson title) > h2 (attendance) > h3 (aside) > body > small > caption; spacing on the 4-48 scale; hairlines between parts, no cards except the band and the practice well; bilingual pairs as pairs with `text-pretty`; tabular figures. Dates "Fri 27 Nov" / "T6 27/11" in sentences and rows; the level's approval date stays long ("9 November 2026" / "09/11/2026") because it may be in another year. |
+| e states | done | Loading: `PortraitSkeleton` shaped like the band and the first two parts. Failed part: what could not be read + "Nothing is wrong with {name}'s record: this page could not read it just now." with Retry; failed home: "Nothing is wrong with your children's records: ... Nothing was changed." No children unchanged (steps + Check again). One child: no tabs, aside filled. |
+| f desktop | done | Main = lesson, attendance, earlier notes; aside = points and rows, sticky from lg; both start on the same line (the aside's first part drops its hairline from lg). |
+| g dark mode | done in code | every colour an `hec-` token; not seen |
+| h motion | done | `Welcome` plays on the band only (avatar settles, name rises; once a day, scope "family-home"); the greeting is a plain h1; Page entrance off; the child cross-fade plays only after a tab switch; `Disclosure` for earlier notes; the one `DataReveal` stays in the points dialog. |
+
+Also: the level and points reads run together after fetchChildren (same two requests; R3 performance); the assistant section has one icon.
+
+## R3 Minors
+
+| Minor | Done | Why / what |
+|---|---|---|
+| 1 PeriodPicker English, 36 px radios | not mine | `leaderboard/PeriodPicker.tsx` is read-only to me. Needs the lead: optional `labels` (Vietnamese kinds, "tháng 11/2026", bilingual aria-labels) and `min-h-hec-target` radios. |
+| 2 week fact reads like a register | done | the week sentence |
+| 3 placeholder rows count as Present | not done | lead decision; no query change this round |
+| 4 craft | done in my files | band's empty half, one form for the rows, rows and strip both oldest first, band-shaped skeleton. Install control: shell. |
+| 5 note dated today, lesson not held | no change | as R3 says |
+| 6 picker initials, switcher fallback, "Home" title | not mine | ProfilePicker (another agent), ProfileSwitcher, shell |
+| 7 next lesson | not done | needs a new sessions read (not allowed this round) |
+| 8 class-notes policy | not mine | migration |
+
+## Strings (round 4, all `draft: true`)
+
+`week.s.one|oneMarked|both|all|some|none|empty|shownOne|shownOneMarked|shown|emptyShown|note`, `week.mark.Absent|Excused`, `att.summaryShown|summaryShownOne`, `sec.lesson|lessonFact|practice|attendance|points|pointsFact|pointsFactOne|pages|pagesTitle|pagesFact`, `err.recordSafe`, `home.failedSafe`. Not used now (kept): `week.attended*`, `week.nothing*`, `week.noMarks`, `att.period*`, `lesson.approved`, `sec.points*`. `TuitionRow` is no longer used by the home (still exported).
+
+## Needs the lead (round 4)
+
+- Type-check (`ChildPortrait.tsx` rewritten; `Welcome` renders the band's name with `as={headingLevel}`); render 375 first screen, 1280 two children and one child, dark 375, loading, a failed part, and a child with an ended enrolment (the "shown" wording and the caveat in BOTH the band and the register).
+- A test for `weekSentence` / `registerFraming` belongs in `scripts/` (read-only to me): one case per row of the table above.
+- Carried: PeriodPicker labels, picker initials, switcher Vietnamese, Install control, next lesson, placeholder rows, both policies.
+
+## Files deleted
+
+None. Added: `src/components/family/weekSentence.ts`, `src/components/family/portrait/PortraitSkeleton.tsx`.

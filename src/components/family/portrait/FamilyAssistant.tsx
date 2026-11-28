@@ -8,7 +8,7 @@
  * belongs to another package and is used unchanged.
  */
 import { useId, useState } from "react";
-import { MessageCircleQuestion, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { AssistantChat } from "@/components/chat/AssistantChat";
 import { Disclosure } from "@/components/fx/Disclosure";
 import { Surface } from "@/components/aurelia";
@@ -33,12 +33,10 @@ export function FamilyAssistant({ className }: { className?: string }) {
             <Sparkles className="mt-1 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
             <FamilyBi k="assistant.title" viClassName="font-sans text-hec-caption" />
           </h2>
-          <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
-            <MessageCircleQuestion className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span className="min-w-0">
-              {familyCopy["assistant.note"].en}
-              <span lang="vi" className="block text-hec-caption">{familyCopy["assistant.note"].vi}</span>
-            </span>
+          {/* Round 4: one icon per heading (the sparkle), the note aligned under the heading's text */}
+          <p className="max-w-prose pl-7 text-pretty text-hec-small text-hec-ink-soft">
+            {familyCopy["assistant.note"].en}
+            <span lang="vi" className="mt-0.5 block text-hec-caption text-hec-ink-faint">{familyCopy["assistant.note"].vi}</span>
           </p>
         </div>
         <button

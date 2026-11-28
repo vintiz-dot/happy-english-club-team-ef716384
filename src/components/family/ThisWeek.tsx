@@ -1,30 +1,24 @@
 /**
- * "This week" in a child's portrait band: one plain fact, ONLY if the page can read it truthfully from data it already
- * holds (docs/EXPERIENCE_DESIGN_BRIEF.md H1, I6). Never estimated; a fact that cannot be read is left out.
+ * "This week" in a child's portrait band: one warm, true sentence about the child's week (docs/EXPERIENCE_DESIGN_BRIEF.md
+ * H1, I6: "Minh attended both lessons this week."), built by `weekSentence` (./weekSentence.ts, pure, every branch
+ * listed there) from the register rows the page already holds and the latest approved note's date. Never estimated.
  *
- * What it states:
- *   - this week's register: lessons marked Present or Late out of every HELD lesson with a register mark this week
- *     (round 3: a scheduled lesson's seeded mark never counts; the week is Monday-Sunday on the Hanoi clock)
- * Round 3: the "note from the lesson on {date}" line is gone from here: "The latest lesson", right below, states that
- * date with the note itself, and the report says a fact once.
- * With no held lesson marked this week, and the register read having succeeded, it says so in one line, worded by
- * what was read: no marks and no note, no marks (a note this week is below), or, when the family's read may be missing
- * lessons, that the register may be incomplete. With the register read failed it says nothing (the register part
- * below shows the failure).
- * What it cannot, and so leaves out:
- *   - lessons HELD this week: a lesson nobody marked has no attendance row, so the sentence counts marked lessons
- *   - homework handed in out of set: the page reads no homework
+ * Round 4 (R3 Major 1): the band and the register below share ONE rule for "may the register be incomplete?"
+ * (`registerFraming`). When it may be, the sentence counts the lessons SHOWN and the caveat line stands right under it
+ * in both languages, as it does under the register; the band never presents a possibly short register as the week.
+ * The week is Monday-Sunday on the Hanoi clock (todayKey). With the register read failed it states only the note, or
+ * nothing (the register part below shows the failure).
  */
-import { CalendarCheck } from "lucide-react";
-import { FamilyBi } from "@/components/family/FamilyBi";
 import { dayjs, todayKey } from "@/lib/date";
 import { familyCopy } from "@/lib/copy/family";
+import { weekSentence } from "@/components/family/weekSentence";
+import { cn } from "@/lib/utils";
 
 /**
  * Is a calendar date ("2026-11-24") in this Monday-to-Sunday week on the Hanoi clock (R2 Minor 2: `dayjs()` alone is
  * the device's clock; a phone set to another zone could put Monday's lesson outside "this week" for hours).
  */
-function inHanoiWeek(d: string): boolean {
+export function inHanoiWeek(d: string): boolean {
   const monday = dayjs(todayKey()).startOf("isoWeek").format("YYYY-MM-DD");
   const sunday = dayjs(monday).add(6, "day").format("YYYY-MM-DD");
   const day = String(d).slice(0, 10);
@@ -32,59 +26,54 @@ function inHanoiWeek(d: string): boolean {
 }
 
 export function ThisWeek({
+  fullName,
   latestLessonDate,
   attendance,
   mayBeShort = false,
+  className,
 }: {
+  /** the child's full name (the sentence uses the given name) */
+  fullName: string;
   latestLessonDate: string | null;
   /** the register rows the page holds (held lessons only), with their dates; undefined when the register read failed */
   attendance?: Array<{ date: string; status: string }>;
-  /** some lessons may be hidden from the family's read: never say "no register marks" as if complete */
+  /** some lessons may be hidden from the family's read */
   mayBeShort?: boolean;
+  className?: string;
 }) {
-  const facts: { id: string; icon: typeof CalendarCheck; node: React.ReactNode }[] = [];
-  const week = (attendance ?? []).filter((r) => inHanoiWeek(r.date));
-  if (week.length > 0) {
-    const present = week.filter((r) => r.status === "Present" || r.status === "Late").length;
-    facts.push({
-      id: "att",
-      icon: CalendarCheck,
-      node:
-        week.length === 1 ? (
-          <FamilyBi k="week.attendedOne" vars={{ present }} viClassName="text-hec-caption" />
-        ) : (
-          <FamilyBi k="week.attended" vars={{ present, total: week.length }} viClassName="text-hec-caption" />
-        ),
-    });
-  }
-  if (facts.length === 0 && attendance === undefined) return null;
-  const noteThisWeek = !!latestLessonDate && inHanoiWeek(latestLessonDate);
-  const emptyKey = mayBeShort ? "week.nothingMaybe" : noteThisWeek ? "week.noMarks" : "week.nothing";
+  const sentence = weekSentence({
+    fullName,
+    marks: attendance ? attendance.filter((r) => inHanoiWeek(r.date)) : null,
+    mayBeShort,
+    noteDay: latestLessonDate && inHanoiWeek(latestLessonDate) ? String(latestLessonDate).slice(0, 10) : null,
+  });
+  if (!sentence) return null;
 
   return (
-    <div className="min-w-0">
-      <h3 className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+    <div className={cn("min-w-0", className)}>
+      <p className="text-hec-caption font-medium text-hec-ink-soft">
         {/* a short English label may be uppercase; the Vietnamese after it is not */}
-        <span>{familyCopy["week.title"].en}</span>
-        <span lang="vi" className="normal-case tracking-normal font-normal text-hec-ink-faint"> · {familyCopy["week.title"].vi}</span>
-      </h3>
-      {facts.length === 0 ? (
-        <p className="mt-2 text-hec-small text-hec-ink-soft">
-          <FamilyBi k={emptyKey} viClassName="text-hec-caption" />
-        </p>
-      ) : (
-        <ul className="mt-2 space-y-2 text-hec-body text-hec-ink">
-          {facts.map((f) => {
-            const Icon = f.icon;
-            return (
-              <li key={f.id} className="flex items-start gap-3">
-                <Icon className="mt-1 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-                <span className="min-w-0">{f.node}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+        <span className="uppercase tracking-wider">{familyCopy["week.title"].en}</span>
+        <span lang="vi" className="font-normal text-hec-ink-faint"> · {familyCopy["week.title"].vi}</span>
+      </p>
+      <div className="mt-3 max-w-prose space-y-3">
+        {sentence.lines.map((l, i) => (
+          <p key={i} className={cn("text-pretty", i === 0 ? "text-hec-body font-medium text-hec-ink" : "text-hec-body text-hec-ink")}>
+            {l.en}
+            <span lang="vi" className="mt-1 block text-hec-small font-normal text-hec-ink-soft">
+              {l.vi}
+            </span>
+          </p>
+        ))}
+        {sentence.caveat ? (
+          <p className="text-pretty text-hec-small text-hec-ink-soft">
+            {sentence.caveat.en}
+            <span lang="vi" className="mt-1 block text-hec-caption text-hec-ink-faint">
+              {sentence.caveat.vi}
+            </span>
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

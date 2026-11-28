@@ -35,7 +35,8 @@ export function ChildMore({ name, earlier }: { name: string; earlier: EarlierLes
   const panel = useId();
   if (earlier.length === 0) return null;
   return (
-    <div className="min-w-0 border-t border-hec-line pt-4">
+    // Round 4: the last part of the portrait's main column, on the same hairline rhythm as the parts above it
+    <div className="min-w-0 border-t border-hec-line pt-6">
       <button
         type="button"
         aria-expanded={open}
