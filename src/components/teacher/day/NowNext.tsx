@@ -1,8 +1,21 @@
 /**
- * NOW / NEXT: the one lesson that needs the teacher, with its one true primary
- * action (pickFocus decides which lesson; registerWindow decides whether the
- * register can be marked). Presentational: the page passes the lessons.
+ * NOW / NEXT: the answer to "what needs me now?", the hero of the teacher's
+ * home. One lesson (pickFocus decides which), its time, its state in words and
+ * its ONE filled action (registerWindow decides whether the register can be
+ * marked). Everything else on the page is quieter.
+ *
+ * Composition: the class name is the page's second serif (after the page
+ * title); the time is large sans tabular figures. On a phone the action is a
+ * full-width button under the lesson, within a thumb's reach; from `sm` it
+ * sits on the card's right edge, level with the time, so the card reads left
+ * to right: which lesson, when, what to do.
+ *
+ * Motion: none on arrival. When the lesson's state changes while the page is
+ * open (it starts, its register opens, it is saved) the state fades in once
+ * (StateChange, 200 ms, off at reduced motion) and a screen reader hears it.
+ * Presentational: the page passes the lessons.
  */
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { StatusBadge, Surface } from "@/components/aurelia";
 import { LiveDot } from "@/components/fx/LiveDot";
@@ -10,6 +23,7 @@ import { NowLine } from "@/components/fx/NowLine";
 import { dayjs } from "@/lib/date";
 import { LessonActions } from "./LessonActions";
 import { KIND_ICON, type DayTimelineLesson } from "./DayTimeline";
+import { StateChange } from "./StateChange";
 import { pickFocus } from "./lessonState";
 
 type Dayjs = ReturnType<typeof dayjs>;
@@ -26,6 +40,10 @@ function endOfDayLine(hour: number): string {
 
 export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: Dayjs }) {
   const focus = pickFocus(lessons, now);
+  // The state shown when the card mounted: a later, different state is announced once.
+  const stateKey = focus ? `${focus.lesson.id}:${focus.state.held ? "held" : focus.state.kind}:${focus.state.registerOpen ? "open" : "shut"}` : "none";
+  const firstKey = useRef(stateKey);
+  const changed = firstKey.current !== stateKey;
 
   if (!focus) {
     const allCancelled = lessons.length > 0 && lessons.every((l) => l.status === "Canceled");
@@ -52,35 +70,49 @@ export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: D
       ? `Starts in ${state.minutesToStart} minute${state.minutesToStart === 1 ? "" : "s"}`
       : null;
   const Icon = state.held ? KIND_ICON.held : KIND_ICON[state.kind];
+  const start = lesson.start_time.slice(0, 5);
+  const end = lesson.end_time.slice(0, 5);
+  const headingId = `now-${lesson.id}`;
 
   return (
-    <Surface tone="raised" padding="md" className="relative overflow-hidden" aria-label={`${label}: ${lesson.class_name}`}>
-      <div className="flex flex-col gap-4">
-        <div className="min-w-0 space-y-1">
+    <Surface tone="raised" padding="md" className="relative overflow-hidden" aria-labelledby={headingId}>
+      {/* Said once when the state changes while the page is open (never on arrival). */}
+      <span aria-live="polite" aria-atomic="true" className="sr-only">
+        {changed ? `${lesson.class_name}: ${state.word}` : ""}
+      </span>
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
+        <div className="min-w-0 flex-1 space-y-2">
           <p className="flex items-center gap-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
             {live && <LiveDot />}
             {label}
           </p>
-          <h2 className="min-w-0 whitespace-normal break-words text-balance font-display text-hec-h1 font-medium text-hec-ink [hyphens:none]">
+          <h2
+            id={headingId}
+            className="min-w-0 whitespace-normal break-words text-balance font-display text-hec-h1 font-medium text-hec-ink [hyphens:none]"
+          >
             {lesson.class_name}
           </h2>
-          <p className="text-hec-body tabular-nums text-hec-ink-soft">
-            {lesson.start_time.slice(0, 5)} – {lesson.end_time.slice(0, 5)}
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="text-hec-h2 font-semibold tabular-nums text-hec-ink">
+              <time dateTime={`${lesson.date}T${start}`}>{start}</time>
+              <span className="text-hec-ink-soft"> – </span>
+              <time dateTime={`${lesson.date}T${end}`}>{end}</time>
+            </span>
+            {countdown && <span className="text-hec-small tabular-nums text-hec-ink-soft">{countdown}</span>}
           </p>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <StateChange stateKey={stateKey}>
             <StatusBadge tone={state.tone} icon={Icon}>
               {state.word}
             </StatusBadge>
-            {countdown && <span className="text-hec-small text-hec-ink-soft">{countdown}</span>}
-          </div>
+          </StateChange>
           {!state.registerOpen && state.window.notYet && !state.held && (
-            <p className="pt-1 text-hec-small text-hec-ink-soft">
+            <p className="text-hec-small tabular-nums text-hec-ink-soft">
               The register opens at {state.opensAt}, 5 minutes after the lesson starts.
             </p>
           )}
         </div>
         {/* The page's one filled button lives here; the timeline below repeats this lesson without its buttons. */}
-        <LessonActions sessionId={lesson.id} state={state} emphasis="primary" stretch />
+        <LessonActions sessionId={lesson.id} state={state} emphasis="primary" stretch className="sm:shrink-0 sm:justify-end" />
       </div>
       {live && <NowLine start={lesson.start_time} end={lesson.end_time} />}
     </Surface>
