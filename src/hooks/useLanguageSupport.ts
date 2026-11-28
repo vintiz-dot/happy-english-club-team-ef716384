@@ -23,7 +23,12 @@ export interface LanguageSet {
   updated_at: string;
 }
 
-/** The classes a teacher may switch a set on for; an admin may use any active class. */
+/**
+ * The classes a teacher may switch a set on for; an admin may use any active class.
+ * A failed read THROWS (Aurelia R3, 29 Nov 2026): the same requests as before, but an error is no longer
+ * read as "no classes", so the screens can say "could not be loaded" with Retry instead of "You have no
+ * classes yet". An empty list means every read succeeded.
+ */
 export function useTeacherClasses() {
   const { user, role } = useAuth();
   return useQuery({
@@ -32,26 +37,36 @@ export function useTeacherClasses() {
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<ClassRef[]> => {
       if (role === "admin") {
-        const { data } = await supabase.from("classes").select("id, name").eq("is_active", true).order("name");
+        const { data, error } = await supabase.from("classes").select("id, name").eq("is_active", true).order("name");
+        if (error) throw error;
         return data ?? [];
       }
-      const { data: teacher } = await supabase.from("teachers").select("id").eq("user_id", user!.id).maybeSingle();
+      const { data: teacher, error: teacherError } = await supabase
+        .from("teachers").select("id").eq("user_id", user!.id).maybeSingle();
+      if (teacherError) throw teacherError;
       let classIds: string[] = [];
       if (teacher) {
-        const { data: sessions } = await supabase.from("sessions").select("class_id").eq("teacher_id", teacher.id);
+        const { data: sessions, error: sessionsError } = await supabase
+          .from("sessions").select("class_id").eq("teacher_id", teacher.id);
+        if (sessionsError) throw sessionsError;
         classIds = [...new Set((sessions ?? []).map((s) => s.class_id))];
       } else {
-        const { data: ta } = await supabase.from("teaching_assistants").select("id").eq("user_id", user!.id).maybeSingle();
+        const { data: ta, error: taError } = await supabase
+          .from("teaching_assistants").select("id").eq("user_id", user!.id).maybeSingle();
+        if (taError) throw taError;
         if (!ta) return [];
-        const { data: sp } = await supabase
+        const { data: sp, error: spError } = await supabase
           .from("session_participants")
           .select("sessions!inner(class_id)")
           .eq("teaching_assistant_id", ta.id)
           .eq("participant_type", "teaching_assistant");
+        if (spError) throw spError;
         classIds = [...new Set((sp ?? []).map((r: any) => r.sessions?.class_id).filter(Boolean))];
       }
       if (!classIds.length) return [];
-      const { data } = await supabase.from("classes").select("id, name").in("id", classIds).eq("is_active", true).order("name");
+      const { data, error } = await supabase
+        .from("classes").select("id, name").in("id", classIds).eq("is_active", true).order("name");
+      if (error) throw error;
       return data ?? [];
     },
   });

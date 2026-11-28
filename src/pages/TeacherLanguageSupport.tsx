@@ -23,7 +23,9 @@ import {
  */
 export default function TeacherLanguageSupport() {
   const { data: sets = [], isLoading, error, refetch, isFetching } = useMySets();
-  const { data: classes = [] } = useTeacherClasses();
+  // A failed read throws now (R3 N1): the badge still counts the classes a set is on for (that read is
+  // its own), but says the names could not be loaded instead of showing a count with no names.
+  const { data: classes = [], isError: classesFailed } = useTeacherClasses();
   const { data: activations = {}, isError: activationsFailed } = useActivations(sets.map((s) => s.id));
   // "new" is the blank editor; otherwise the id of the set being edited.
   const [selected, setSelected] = useState<string | "new" | null>(null);
@@ -39,7 +41,7 @@ export default function TeacherLanguageSupport() {
     listBody = (
       <ErrorState
         title="Your sets could not be loaded"
-        body="Language Support may not be switched on yet. Ask the school's admin to apply the latest database update, or try again. Nothing was changed."
+        body="Language support may not be switched on yet. Ask the school's admin to apply the latest database update, or try again. Nothing was changed."
         onRetry={() => void refetch()}
         retrying={isFetching}
       />
@@ -58,7 +60,8 @@ export default function TeacherLanguageSupport() {
     listBody = (
       <ul className="space-y-2">
         {sets.map((s) => {
-          const on = Object.entries(activations[s.id] ?? {}).filter(([, a]) => a).map(([id]) => className(id)).filter(Boolean);
+          const onIds = Object.entries(activations[s.id] ?? {}).filter(([, a]) => a).map(([id]) => id);
+          const on = classesFailed ? onIds : onIds.map((id) => className(id)).filter(Boolean);
           return (
             <li key={s.id}>
               <button
@@ -79,7 +82,9 @@ export default function TeacherLanguageSupport() {
                   ) : on.length ? (
                     <>
                       <StatusBadge tone="success">On for {on.length} class{on.length === 1 ? "" : "es"}</StatusBadge>
-                      <span className={cn(NAME, "block text-hec-small text-hec-ink-soft")}>{on.join(", ")}</span>
+                      <span className={cn(NAME, "block text-hec-small text-hec-ink-soft")}>
+                        {classesFailed ? "The class names could not be loaded." : on.join(", ")}
+                      </span>
                     </>
                   ) : (
                     <StatusBadge tone="neutral">Not switched on for any class</StatusBadge>
@@ -94,11 +99,11 @@ export default function TeacherLanguageSupport() {
   }
 
   return (
-    <Layout title="Language Support">
+    <Layout title="Language support">
       <Page variant="workspace">
         <PageHeader
           eyebrow="Teaching materials"
-          title="Language Support"
+          title="Language support"
           description="Turn sentences into pictures for Grade 1 to 3 readers, then choose which of your classes can read them."
           actions={
             <Button className="min-h-hec-target w-full sm:w-auto" onClick={() => setSelected("new")}>
@@ -125,7 +130,14 @@ export default function TeacherLanguageSupport() {
               </div>
             ) : (
               <div className="space-y-4">
-                <EmptyState kind="none" title="Choose a set, or make a new one" body="Pick a set on the left to edit it and to see which classes can read it." />
+                {/* Aligned with the top of the set list on the left (R2 craft), not floating mid-column. */}
+                <EmptyState
+                  kind="none"
+                  compact
+                  className="mx-0 max-w-prose items-start py-0 text-left"
+                  title="Choose a set, or make a new one"
+                  body="Pick a set on the left to edit it and to see which classes can read it."
+                />
                 <p className="text-hec-caption text-hec-ink-soft">{ATTRIBUTION}</p>
               </div>
             )}
