@@ -573,7 +573,7 @@ export default function StarsSyncTab() {
   if (loadError) {
     return (
       <Page variant="workspace">
-        <PageHeader eyebrow="Integrations" title="Stars Sync" />
+        <PageHeader eyebrow="System" title="Stars Sync" />
         <ErrorState
           title="Stars Sync could not be loaded"
           body={`${loadError instanceof Error ? loadError.message : "Something went wrong."} If a table is reported missing from the schema cache, migration 20261027100000 has not been applied yet. Nothing was changed.`}
@@ -594,9 +594,9 @@ export default function StarsSyncTab() {
   return (
     <Page variant="workspace">
       <PageHeader
-        eyebrow="Integrations"
+        eyebrow="System"
         title="Stars Sync"
-        description="What is recorded in Pixel Pal, applied to HEC as your teacher. Every link between a Pixel Pal child or class and HEC is made by an administrator; nothing is matched automatically."
+        description="Applies what is recorded in Pixel Pal to HEC as your teacher: when you press Run now, or every five minutes while the schedule is on. Every link between a Pixel Pal child or class and HEC is made by an administrator; nothing is matched automatically."
       />
 
       {loading ? (
