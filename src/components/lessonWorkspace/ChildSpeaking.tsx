@@ -1,7 +1,12 @@
-import { Lock } from "lucide-react";
+import { useId, useState } from "react";
+import { ChevronDown, Lock } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
-import { EmptyState, Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
-import { isStaffRole, micLabel, type MonitorView } from "@/lib/lessonWorkspace";
+import { EmptyState, FOCUS, Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
+import { Disclosure } from "@/components/fx";
+import {
+  childSpeakingRows, childSpeakingSummary, clock, isStaffRole, micLabel, type MonitorView,
+} from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
 import { MonitorNotice, seconds } from "./speakerKinds";
 
@@ -26,6 +31,8 @@ export interface ChildSpeakingProps {
   headingAs?: HeadingLevel;
   divided?: boolean;
   className?: string;
+  /** Closed by default behind a Show button, its figures summed up in the header (the workspace's Who spoke). */
+  collapsible?: boolean;
 }
 
 export const NOT_A_MEASURE = "Speaking time is not a measure of ability or effort.";
@@ -42,7 +49,9 @@ export function ChildSpeaking(props: ChildSpeakingProps) {
   return <ChildSpeakingForRole role={role} {...props} />;
 }
 
-function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by child", headingAs = "h3", divided = true, className }: ChildSpeakingProps) {
+function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by child", headingAs = "h3", divided = true, className, collapsible = false }: ChildSpeakingProps) {
+  const [open, setOpen] = useState(!collapsible);
+  const contentId = useId();
   const badge = <StatusBadge tone="neutral" icon={Lock}>Staff only</StatusBadge>;
   if (access !== "visible") {
     return (
@@ -60,22 +69,39 @@ function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by chi
       </Section>
     );
   }
-  const max = Math.max(1, ...s.childrenS.map((c) => c.seconds));
+  // In the register's order (by name), never by seconds; the only scale is the lesson's length, the same for
+  // every child, so no child is "the full bar" (ruling 5).
+  const rows = childSpeakingRows(s, nameOf, view?.durationS ?? null);
   const unattributed = s.byMic.reduce((n, b) => n + b.seconds, 0);
+  const summary = childSpeakingSummary(s);
 
-  return (
-    <Section title={title} as={headingAs} size="md" divided={divided} className={className} action={badge}
-      description={`${NOT_A_MEASURE} Seconds under a name are the computer's voice match, not checked by a person.`}>
+  const action = collapsible ? (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {badge}
+      <button type="button" aria-expanded={open} aria-controls={contentId} onClick={() => setOpen((o) => !o)}
+        className={cn("inline-flex min-h-hec-target items-center gap-1.5 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
+        {open ? "Hide" : "Show"}
+        <ChevronDown aria-hidden="true" className={cn("h-4 w-4 transition-transform duration-hec-tab ease-hec motion-reduce:transition-none", open && "rotate-180")} />
+      </button>
+    </div>
+  ) : badge;
+
+  const body = (
       <div className="space-y-5">
-        {s.childrenS.length ? (
-          <ul className="space-y-2" aria-label="Seconds matched to each child by voice">
-            {s.childrenS.map((c) => (
-              <li key={c.childId} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
-                <span className="min-w-0 break-words text-hec-small text-hec-ink">{nameOf(c.childId)}</span>
-                <span className="text-hec-small tabular-nums text-hec-ink">{seconds(c.seconds)}</span>
-                <span aria-hidden="true" className="col-span-2 block h-1.5 overflow-hidden rounded-full bg-hec-chart-track">
-                  <span className="block h-full rounded-full bg-hec-chart-3" style={{ width: `${(c.seconds / max) * 100}%` }} />
+        {rows.length ? (
+          <ul className="divide-y divide-hec-line" aria-label="Seconds matched to each child by voice, by name">
+            {rows.map((c) => (
+              <li key={c.childId} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2">
+                <span className="min-w-0 break-words text-hec-small text-hec-ink">{c.name}</span>
+                <span className="text-hec-small tabular-nums text-hec-ink" title={seconds(c.seconds)}>
+                  {clock(c.seconds)}<span className="sr-only"> ({seconds(c.seconds)})</span>
                 </span>
+                {c.ofLesson !== null ? (
+                  // One fixed scale for every child: the lesson's length. Thin and neutral; not a score.
+                  <span aria-hidden="true" className="col-span-2 block h-1 overflow-hidden rounded-full bg-hec-chart-track">
+                    <span className="block h-full rounded-full bg-hec-ink-faint" style={{ width: `${c.ofLesson * 100}%` }} />
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -102,8 +128,17 @@ function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by chi
           {s.shortShare !== null && s.shortS !== null ? (
             <li>{Math.round(s.shortShare * 100)} % of child speech came in pieces under {s.shortS} s, which a voice alone never names.</li>
           ) : null}
+          {rows.some((c) => c.ofLesson !== null) ? <li>The thin line under each name is that child's seconds against the whole lesson ({clock(view?.durationS ?? 0)}), the same scale for every child.</li> : null}
         </ul>
       </div>
+  );
+
+  return (
+    <Section title={title} as={headingAs} size="md" divided={divided} className={className} action={action}
+      description={collapsible
+        ? `${summary}. ${NOT_A_MEASURE} Seconds under a name are the computer's voice match, not checked by a person.`
+        : `${NOT_A_MEASURE} Seconds under a name are the computer's voice match, not checked by a person.`}>
+      {collapsible ? <Disclosure id={contentId} open={open}>{body}</Disclosure> : body}
     </Section>
   );
 }
