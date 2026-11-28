@@ -550,7 +550,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                           )}
                           {family.totalDebt > 0 && amount > family.totalDebt && (
                             <p className="text-hec-caption text-hec-ink tabular-nums">
-                              The extra {formatVND(amount - family.totalDebt)} will show as credit on{" "}
+                              The extra <span className="whitespace-nowrap">{formatVND(amount - family.totalDebt)}</span> will show as credit on{" "}
                               {family.siblings[0]?.name ?? "the first child"}'s next bill.
                             </p>
                           )}
@@ -640,7 +640,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                       <span className="whitespace-normal break-words hyphens-none text-hec-body font-medium text-hec-ink">{r.familyName}</span>
                       {r.success ? (
                         <p className="text-hec-caption text-hec-ink-soft tabular-nums">
-                          {formatVND(r.amount)} applied to {r.allocationsCount} students
+                          <span className="whitespace-nowrap">{formatVND(r.amount)}</span> applied to {r.allocationsCount} students
                         </p>
                       ) : (
                         <p className="text-hec-caption text-hec-danger">{r.error}</p>
@@ -680,7 +680,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                 disabled={loadingDebts || grandTotalPayment <= 0}
               >
                 <Wallet className="h-4 w-4 mr-1.5" />
-                <span className="tabular-nums">Record {formatVND(grandTotalPayment)}</span>
+                <span className="tabular-nums">Record <span className="whitespace-nowrap">{formatVND(grandTotalPayment)}</span></span>
               </Button>
             </>
           )}

@@ -460,7 +460,7 @@ const OperationalReports = () => {
       <div className="grid gap-4 md:grid-cols-3">
         <div>
           <p className="mb-2 text-hec-caption font-semibold text-hec-ink">
-            Pay — what the {vnd(cls.payroll)} is made of
+            Pay — what the <span className="whitespace-nowrap">{vnd(cls.payroll)}</span> is made of
           </p>
           {staff.length === 0 ? (
             <p className="text-hec-caption text-hec-ink-soft">
@@ -491,7 +491,7 @@ const OperationalReports = () => {
         </div>
         <div>
           <p className="mb-2 text-hec-caption font-semibold text-hec-ink">
-            Overhead — what the {formatVND(cls.overhead)} is made of
+            Overhead — what the <span className="whitespace-nowrap">{formatVND(cls.overhead)}</span> is made of
           </p>
           {lines.length === 0 ? (
             <p className="text-hec-caption text-hec-ink-soft">
@@ -511,7 +511,7 @@ const OperationalReports = () => {
                   <span className="tabular-nums whitespace-nowrap">
                     {formatVND(Number(l.share_vnd))}
                     {Number(l.share_vnd) < Number(l.cost_vnd) && (
-                      <span className="text-hec-ink-soft"> of {formatVND(Number(l.cost_vnd))}</span>
+                      <span className="text-hec-ink-soft"> of <span className="whitespace-nowrap">{formatVND(Number(l.cost_vnd))}</span></span>
                     )}
                   </span>
                 </li>
@@ -544,7 +544,7 @@ const OperationalReports = () => {
               <p>
                 It costs <span className="whitespace-nowrap font-medium tabular-nums">{formatVND(be.cost)}</span>
                 <span className="text-hec-ink-soft">
-                  {" "}— {vnd(cls.payroll)} of pay and {formatVND(cls.overhead)} of overhead.
+                  {" "}— <span className="whitespace-nowrap">{vnd(cls.payroll)}</span> of pay and <span className="whitespace-nowrap">{formatVND(cls.overhead)}</span> of overhead.
                 </span>
               </p>
               <p className="font-medium">
@@ -618,19 +618,19 @@ const OperationalReports = () => {
         )}
         {(classFinance?.unattributedTuition ?? 0) > 0 && (
           <p>
-            {formatVND(classFinance?.unattributedTuition ?? 0)} of tuition is on frozen bills saved without a
+            <span className="whitespace-nowrap">{formatVND(classFinance?.unattributedTuition ?? 0)}</span> of tuition is on frozen bills saved without a
             class breakdown and is not in the rows below.
           </p>
         )}
         {(classFinance?.unattributedPayroll ?? 0) !== 0 && (
           <p>
-            {formatVND(classFinance?.unattributedPayroll ?? 0)} of pay belongs to no class and is not
+            <span className="whitespace-nowrap">{formatVND(classFinance?.unattributedPayroll ?? 0)}</span> of pay belongs to no class and is not
             in the rows below.
           </p>
         )}
         {unallocatedOverhead > 0 && (
           <p>
-            {formatVND(unallocatedOverhead)} of standing costs is not in the Overhead column — either no
+            <span className="whitespace-nowrap">{formatVND(unallocatedOverhead)}</span> of standing costs is not in the Overhead column — either no
             class ran this month, or it belongs to a class not listed above.
           </p>
         )}
@@ -702,7 +702,7 @@ const OperationalReports = () => {
         title="Excused absences"
         description={
           excusedData
-            ? <>{monthLabel}, in VND. Students excused — tuition lost: {vnd(excusedData?.totalLoss ?? null)} ({excusedData?.count || 0} absences)</>
+            ? <>{monthLabel}, in VND. Students excused — tuition lost: <span className="whitespace-nowrap">{vnd(excusedData?.totalLoss ?? null)}</span> ({excusedData?.count || 0} absences)</>
             : `${monthLabel}, in VND.`
         }
       >
@@ -906,7 +906,7 @@ const OperationalReports = () => {
                               {!cls.isActive && <span className="ml-2 text-hec-caption font-normal text-hec-ink-soft">archived</span>}
                             </>
                           }
-                          description={<>Profit {vnd(cls.net)}{lossWord(cls.net)}</>}
+                          description={<>Profit <span className="whitespace-nowrap">{vnd(cls.net)}</span>{lossWord(cls.net)}</>}
                           fields={[
                             { label: "Sessions", value: cls.sessionCount, numeric: true },
                             { label: "Students", value: cls.studentCount ?? <Unavailable />, numeric: true },

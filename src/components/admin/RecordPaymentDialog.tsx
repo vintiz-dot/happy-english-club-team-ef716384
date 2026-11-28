@@ -195,7 +195,7 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
           {item && (
             <DialogDescription className="break-words">
               {mode === "correction" ? "Deduct" : "Record"}{" "}
-              <span className="tabular-nums">{enteredAmount > 0 && !isNaN(enteredAmount) ? formatVND(enteredAmount) : "an amount"}</span>{" "}
+              <span className="whitespace-nowrap tabular-nums">{enteredAmount > 0 && !isNaN(enteredAmount) ? formatVND(enteredAmount) : "an amount"}</span>{" "}
               {mode === "correction" ? "from" : "for"} {studentName}, {month} tuition. It is saved as soon as you confirm.
             </DialogDescription>
           )}

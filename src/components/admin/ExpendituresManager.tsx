@@ -440,7 +440,7 @@ export function ExpendituresManager({ selectedMonth }: { selectedMonth: string }
               <span className="block rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-ink">
                 <span className="block font-medium text-hec-danger">What will change</span>
                 <span className="block">
-                  {formatVND(pendingDelete.amount)} stops counting in this month's operating costs
+                  <span className="whitespace-nowrap">{formatVND(pendingDelete.amount)}</span> stops counting in this month's operating costs
                   {pendingDelete.allocation_mode && pendingDelete.allocation_mode !== "none"
                     ? " and in the class report it was allocated to"
                     : ""}

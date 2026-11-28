@@ -317,7 +317,7 @@ export const BatchPaymentDialog = ({ open, onClose, items, month, onSuccess }: B
 
                     {enteredAmount > 0 && (
                       <p className="text-hec-caption font-medium text-hec-ink tabular-nums">
-                        → New balance: {formatVND((item.finalPayable ?? 0) - (item.recorded_payment ?? 0) - enteredAmount)}
+                        → New balance: <span className="whitespace-nowrap">{formatVND((item.finalPayable ?? 0) - (item.recorded_payment ?? 0) - enteredAmount)}</span>
                       </p>
                     )}
                   </div>
