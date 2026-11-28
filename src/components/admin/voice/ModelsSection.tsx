@@ -126,6 +126,11 @@ function SweepCurve({ o }: { o: Overview }) {
   );
 }
 
+/** The sample under "wrong, of those named": groups named, or the answers still needed. */
+function namedSample(m: ModelComparisonRow): string {
+  return gateSample(m.wrongAmongNamed, m.wrongAmongNamed.kind === "too-few" ? "answers" : "named");
+}
+
 /** The existing hint: the lowest swept threshold at which wrong stays within the bar (modelRows' saferThreshold). */
 function saferLine(m: ModelComparisonRow): string | null {
   if (m.verdict !== "too-many-wrong" || m.saferThreshold === null) return null;
@@ -154,14 +159,15 @@ function ModelTable({ rows }: { rows: ModelComparisonRow[] }) {
                   <ModelName m={m} />
                 </Td>
                 <TdNum>{count(m.n)}</TdNum>
-                <TdNum>
+                {/* Td, not TdNum: a shortfall is words and must wrap rather than be clipped */}
+                <Td className="text-right tabular-nums">
                   <span className="block">{gateText(m.coverage)}</span>
                   <span className="block text-hec-caption text-hec-ink-faint">{gateSample(m.coverage, "answers")}</span>
-                </TdNum>
-                <TdNum>
+                </Td>
+                <Td className="text-right tabular-nums">
                   <span className="block">{gateText(m.wrongAmongNamed)}</span>
-                  <span className="block text-hec-caption text-hec-ink-faint">{gateSample(m.wrongAmongNamed, "named")}</span>
-                </TdNum>
+                  <span className="block text-hec-caption text-hec-ink-faint">{namedSample(m)}</span>
+                </Td>
                 <TdNum>{m.threshold.toFixed(3)}</TdNum>
                 <Td>
                   <StatusBadge tone={VERDICT[m.verdict].tone}>{VERDICT[m.verdict].label}</StatusBadge>
@@ -182,7 +188,7 @@ function ModelTable({ rows }: { rows: ModelComparisonRow[] }) {
               { label: "Answers", value: count(m.n), numeric: true },
               { label: "Threshold", value: m.threshold.toFixed(3), numeric: true },
               { label: "Would name", value: `${gateText(m.coverage)} (${gateSample(m.coverage, "answers")})` },
-              { label: "Wrong, of those named", value: `${gateText(m.wrongAmongNamed)} (${gateSample(m.wrongAmongNamed, "named")})` },
+              { label: "Wrong, of those named", value: `${gateText(m.wrongAmongNamed)} (${namedSample(m)})` },
             ]}
             actions={saferLine(m) ? <span className="text-hec-caption text-hec-ink-soft">{saferLine(m)}</span> : undefined}
           />

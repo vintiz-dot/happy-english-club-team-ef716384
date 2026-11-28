@@ -165,10 +165,10 @@ export function ReliabilitySection({ o }: { o: Overview }) {
           <StatRow columns={2} phoneColumns={1}>
             <Stat
               label="Wrong among named"
-              value="Not enough answers yet"
-              hint={`Fewer than ${VOICE_RULES.fewAnswers} blind groups have been answered by teachers. The exact number is not published.`}
+              value="Not enough yet"
+              hint={`Not enough answers yet: fewer than ${VOICE_RULES.fewAnswers} blind groups have been answered by teachers. The exact number is not published.`}
             />
-            <Stat label="Coverage" value="Not enough answers yet" hint="Shown once the bar can be judged on blind answers." />
+            <Stat label="Coverage" value="Not enough yet" hint="Shown once the bar can be judged on blind answers." />
           </StatRow>
           <Note>
             The engine also scores itself on all answers, shown and blind together. That figure is not shown here: a teacher who saw a guess may
@@ -182,10 +182,10 @@ export function ReliabilitySection({ o }: { o: Overview }) {
           <StatRow columns={2} phoneColumns={1}>
             <Stat
               label="Wrong among named"
-              value="No threshold within the bar"
+              value="Not met"
               hint={`On blind answers, no threshold kept wrong at or under ${r.limitPct}% with at least 60 seconds named.`}
             />
-            <Stat label="Coverage" value="None at the bar" hint="Nothing would be named to a teacher at this bar on the answers so far." />
+            <Stat label="Coverage" value="None" hint="Nothing would be named to a teacher at this bar on the answers so far." />
           </StatRow>
           <Note>
             This can mean the engine names the wrong child too often, or that too little has been named yet to reach 60 seconds: the published

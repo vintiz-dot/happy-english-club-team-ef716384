@@ -25,7 +25,7 @@ import {
 import { DataReveal } from "@/components/fx";
 import { dayjs } from "@/lib/date";
 import { verificationView, type Overview, type VerificationView } from "@/lib/voiceAdmin";
-import { Note, count, day, gateSample, gateText } from "./voiceKit";
+import { Note, count, day, gateFigure, gateSample } from "./voiceKit";
 
 function WeekChart({ v }: { v: VerificationView }) {
   const t = chartTheme();
@@ -160,8 +160,8 @@ export function VerificationSection({ o }: { o: Overview }) {
               />
               <Stat
                 label="Shown guess matched the answer"
-                value={gateText(v.shownAgreement)}
-                hint={gateSample(v.shownAgreement, "groups answered as one child")}
+                value={gateFigure(v.shownAgreement)}
+                hint={`${gateSample(v.shownAgreement, "answers")}, over groups answered as one child that carried a guess`}
               />
             </StatRow>
             <Note>

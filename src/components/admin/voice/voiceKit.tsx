@@ -14,6 +14,13 @@ export function gateText(g: Gate): string {
   return "No answers yet";
 }
 
+/** The same for a Stat, whose figure never wraps: short words, the full sentence goes in gateSample. */
+export function gateFigure(g: Gate): string {
+  if (g.kind === "rate") return `${g.pct.toFixed(1)}%`;
+  if (g.kind === "too-few") return "Not enough yet";
+  return "None yet";
+}
+
 /** The sample beside a rate: "6 of 156 groups named", "12 of the 30 answers needed", "no answers". */
 export function gateSample(g: Gate, noun: string): string {
   if (g.kind === "rate") return `${g.num.toLocaleString("en-US")} of ${g.n.toLocaleString("en-US")} ${noun}`;
