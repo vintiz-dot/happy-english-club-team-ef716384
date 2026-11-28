@@ -15,15 +15,15 @@
  *       <Pressable asChild><a href="/report">Open report</a></Pressable>
  *
  * Not for cards with a lifting shadow: those take PaperPress's `pressable`,
- * which also fades the shadow. `duration-[100ms]` mirrors motionDur.press
- * until the `duration-hec-press` token exists in tailwind.config.ts.
+ * which also fades the shadow. `duration-hec-press` is the press token
+ * (tailwind.config.ts; `duration-[100ms]` was ambiguous to Tailwind and produced no rule).
  */
 import { forwardRef, type ButtonHTMLAttributes } from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cn } from "@/lib/utils";
 
 export const pressClass = [
-  "transition-transform duration-[100ms] ease-hec",
+  "transition-transform duration-hec-press ease-hec",
   "active:scale-[0.98]",
   "motion-reduce:transform-none motion-reduce:transition-none",
   "[[data-hec-motion=off]_&]:active:scale-100 [[data-hec-motion=off]_&]:transition-none",
