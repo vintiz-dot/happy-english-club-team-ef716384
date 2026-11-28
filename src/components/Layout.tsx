@@ -426,10 +426,11 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
               </div>
             )}
             {/* Styled like the Sign out row below it (ghost, soft ink, 44 px): R1-ADMIN-HOME minor. */}
-            <PWAInstallButton className={cn("min-h-hec-target w-full gap-3 text-hec-ink-soft", sidebarOpen && "justify-start")} sidebarOpen={sidebarOpen} variant="ghost" />
+            {/* Both footer rows at the menu entries' size and spacing (text-hec-small, regular weight, px-3, gap-3). */}
+            <PWAInstallButton className={cn("min-h-hec-target w-full gap-3 px-3 text-hec-small font-normal text-hec-ink-soft", sidebarOpen && "justify-start")} sidebarOpen={sidebarOpen} variant="ghost" />
             <Button
               variant="ghost"
-              className={cn("min-h-hec-target w-full justify-start gap-3 text-hec-ink-soft", !sidebarOpen && "justify-center px-0")}
+              className={cn("min-h-hec-target w-full justify-start gap-3 px-3 text-hec-small font-normal text-hec-ink-soft", !sidebarOpen && "justify-center px-0")}
               onClick={signOut}
               aria-label={sidebarOpen ? undefined : "Sign out"}
             >
