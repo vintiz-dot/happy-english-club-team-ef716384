@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Shield, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
+import { SkeletonText } from "@/components/aurelia";
 import { toast } from "sonner";
 
 interface SetMonitorDialogProps {
@@ -69,50 +69,62 @@ export function SetMonitorControl({ classId, roster }: SetMonitorDialogProps) {
 
   const monitorName = (currentMonitor as any)?.students?.full_name;
 
+  // Presentation only: the reads and the two writes above are as they were.
   return (
-    <div className="flex flex-col gap-3 p-4 rounded-xl border border-border bg-muted/30">
-      <div className="flex items-center gap-2 text-sm font-medium">
-        <Shield className="h-4 w-4 text-warning" />
-        <span>Class Monitor</span>
+    <div className="flex flex-col gap-3 rounded-hec-lg border border-hec-line bg-hec-sunken p-4">
+      <div className="flex items-center gap-2 text-hec-small font-semibold text-hec-ink">
+        <Shield className="h-4 w-4 text-hec-brass" aria-hidden="true" />
+        <span>Class monitor</span>
       </div>
 
-      {currentMonitor ? (
-        <div className="flex items-center justify-between">
-          <Badge className="bg-warning/20 text-warning border-warning/30">
-            🛡️ {monitorName || "Unknown"}
-          </Badge>
+      {isLoading ? (
+        <SkeletonText lines={1} label="Loading the class monitor" />
+      ) : currentMonitor ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="min-w-0 whitespace-normal break-words text-hec-body font-semibold text-hec-ink">
+            {monitorName || "Name not available"}
+            <span className="ml-2 text-hec-small font-normal text-hec-ink-soft">is the monitor</span>
+          </p>
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
+            className="min-h-hec-target"
             onClick={() => removeMutation.mutate()}
             disabled={removeMutation.isPending}
           >
-            <X className="h-4 w-4 mr-1" /> Remove
+            <X className="mr-1 h-4 w-4" aria-hidden="true" />
+            {removeMutation.isPending ? "Removing..." : "Remove monitor"}
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">No monitor assigned</p>
+        <p className="text-hec-small text-hec-ink-soft">No monitor assigned yet.</p>
       )}
 
-      <div className="flex gap-2">
-        <Select value={selectedStudent} onValueChange={setSelectedStudent}>
-          <SelectTrigger className="flex-1 h-9 text-sm" aria-label="Class Monitor">
-            <SelectValue placeholder="Select student..." />
-          </SelectTrigger>
-          <SelectContent>
-            {roster.map((s) => (
-              <SelectItem key={s.id} value={s.id}>
-                {s.full_name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <div className="min-w-0 flex-1">
+          <label htmlFor={`monitor-pick-${classId}`} className="mb-1 block text-hec-small font-medium text-hec-ink">
+            {currentMonitor ? "Choose a different monitor" : "Choose a monitor"}
+          </label>
+          <Select value={selectedStudent} onValueChange={setSelectedStudent}>
+            <SelectTrigger id={`monitor-pick-${classId}`} className="min-h-hec-target text-hec-small" aria-label="Class monitor">
+              <SelectValue placeholder="Select a child" />
+            </SelectTrigger>
+            <SelectContent>
+              {roster.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.full_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <Button
           size="sm"
+          className="min-h-hec-target"
           disabled={!selectedStudent || assignMutation.isPending}
           onClick={() => selectedStudent && assignMutation.mutate(selectedStudent)}
         >
-          Assign
+          {assignMutation.isPending ? "Saving..." : "Make monitor"}
         </Button>
       </div>
     </div>

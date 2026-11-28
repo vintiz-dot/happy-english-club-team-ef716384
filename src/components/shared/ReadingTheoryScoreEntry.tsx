@@ -22,6 +22,7 @@ import { awardPoints } from "@/lib/pointsHelper";
 import { READING_THEORY_CONFIG } from "@/lib/skillConfig";
 import { soundManager } from "@/lib/soundManager";
 import { useIvory } from "@/hooks/useIvory";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
 
 // Ivory: below sm the name takes its own line above the three figures, so it is never cut.
 const RT_GRID_IVORY = "grid grid-cols-[3.5rem,5.5rem,3rem] sm:grid-cols-[minmax(0,1fr),5rem,6.25rem,3.75rem] gap-2 px-3";
@@ -64,7 +65,7 @@ export function ReadingTheoryScoreEntry({
   const currentMonth = dayjs().format("YYYY-MM");
 
   // Fetch enrolled students
-  const { data: students, isLoading: studentsLoading, refetch: refetchStudents } = useQuery({
+  const { data: students, isLoading: studentsLoading, isError: studentsError, refetch: refetchStudents, isFetching: studentsFetching } = useQuery({
     queryKey: ["reading-theory-students", classId],
     queryFn: async () => {
       const today = dayjs().format("YYYY-MM-DD");
@@ -102,7 +103,7 @@ export function ReadingTheoryScoreEntry({
   });
 
   // Fetch current reading theory points for all students
-  const { data: currentPoints, isLoading: pointsLoading } = useQuery({
+  const { data: currentPoints, isLoading: pointsLoading, isError: pointsError, refetch: refetchPoints, isFetching: pointsFetching } = useQuery({
     queryKey: ["reading-theory-current-scores", classId, currentMonth],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -231,6 +232,15 @@ export function ReadingTheoryScoreEntry({
   const getDifference = (currentScore: number, typed: string) => changeOf(currentScore, typed);
 
   const isLoading = studentsLoading || pointsLoading;
+  const loadFailed = studentsError || pointsError;
+  const retryLoad = () => {
+    if (studentsError) void refetchStudents();
+    if (pointsError) void refetchPoints();
+  };
+  const changeWords = (st: StudentScore) => {
+    const d = changeOf(st.currentScore, st.newScore) ?? 0;
+    return `${st.name} ${d > 0 ? "+" : ""}${d}`;
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -286,19 +296,26 @@ export function ReadingTheoryScoreEntry({
               : "grid grid-cols-[1fr,80px,100px,60px] gap-2 px-2 py-2 bg-muted/50 rounded-t-lg text-sm font-medium text-muted-foreground"}>
               <span className={ivory ? "col-span-3 sm:col-span-1" : undefined}>Student</span>
               <span className="text-center">Current</span>
-              <span className="text-center">{mode === "add" ? "Add" : "New total"}</span>
+              <span className="text-center">{mode === "add" ? "Add (points)" : "New total (points)"}</span>
               <span className="text-center">{mode === "add" ? "New total" : "Diff"}</span>
             </div>
 
             <ScrollArea className={ivory ? "h-[45dvh] border border-hec-line rounded-b-hec-md" : "h-[60vh] border rounded-b-lg"}>
               {isLoading ? (
-                <div className="flex items-center justify-center py-8">
-                  <Loader2 className={ivory ? "h-6 w-6 animate-spin text-hec-ink-faint" : "h-6 w-6 animate-spin text-muted-foreground"} />
+                <div className="p-3">
+                  <SkeletonRows rows={5} avatar label="Loading the children and their scores" />
+                </div>
+              ) : loadFailed ? (
+                <div className="p-3">
+                  <ErrorState
+                    title="The scores could not be loaded"
+                    body="Nothing was changed."
+                    onRetry={retryLoad}
+                    retrying={studentsFetching || pointsFetching}
+                  />
                 </div>
               ) : studentsWithScores.length === 0 ? (
-                <div className={ivory ? "flex items-center justify-center py-8 text-hec-ink-soft" : "flex items-center justify-center py-8 text-muted-foreground"}>
-                  No students enrolled in this class
-                </div>
+                <EmptyState compact kind="none" title="No children in this class" body="Children appear here when they are enrolled." />
               ) : (
                 <div className={ivory ? "divide-y divide-hec-line" : "divide-y"}>
                   {studentsWithScores.map((student) => {
@@ -367,11 +384,19 @@ export function ReadingTheoryScoreEntry({
 
           {/* Summary */}
           {changedStudents.length > 0 && (
-            <div className={ivory ? "p-3 rounded-hec-md border border-hec-line bg-hec-sunken" : "p-3 rounded-hec-md border border-hec-line bg-hec-sunken"}>
-              <span className={ivory ? "text-hec-small text-hec-ink tabular-nums" : "text-hec-small text-hec-ink tabular-nums"}>
-                {changedStudents.length} student{changedStudents.length !== 1 ? "s" : ""} will be updated
-              </span>
+            <div role="status" className="p-3 rounded-hec-md border border-hec-line bg-hec-sunken">
+              <p className="text-hec-small font-semibold text-hec-ink tabular-nums">
+                {changedStudents.length} {changedStudents.length === 1 ? "child" : "children"} will be updated (points)
+              </p>
+              <p className="mt-1 whitespace-normal break-words text-hec-small text-hec-ink-soft tabular-nums">
+                {changedStudents.map(changeWords).join(", ")}
+              </p>
             </div>
+          )}
+          {submitMutation.isError && (
+            <p role="alert" className="text-hec-small font-medium text-hec-danger">
+              Not saved: {(submitMutation.error as Error)?.message || "the scores were not sent"}.
+            </p>
           )}
 
           {/* Submit Button */}
@@ -381,11 +406,15 @@ export function ReadingTheoryScoreEntry({
             className={ivory ? "w-full h-12" : "w-full h-12"}
           >
             {submitMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none mr-2" />
             ) : (
               <Save className="h-4 w-4 mr-2" />
             )}
-            Save Changes
+            {submitMutation.isPending
+              ? "Saving..."
+              : changedStudents.length > 0
+                ? `Save scores for ${changedStudents.length} ${changedStudents.length === 1 ? "child" : "children"}`
+                : "Save scores"}
           </Button>
         </div>
       </DialogContent>

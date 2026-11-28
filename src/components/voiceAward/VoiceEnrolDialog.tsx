@@ -244,8 +244,8 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
   };
 
   const meter = (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
-      <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
+    <div className="h-2 w-full overflow-hidden rounded-full bg-hec-sunken" aria-hidden>
+      <div className="h-full rounded-full bg-hec-leaf transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
     </div>
   );
 
@@ -266,7 +266,7 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
               value={deviceId}
               onChange={(e) => setDeviceId(e.target.value)}
               disabled={recording || step === "building"}
-              className="w-full rounded-md border bg-background px-3 py-2"
+              className="w-full rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 py-2 min-h-hec-target"
             >
               {devices.length === 0 && <option value="">Default microphone</option>}
               {devices.map((d, i) => (
@@ -275,7 +275,7 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
                 </option>
               ))}
             </select>
-            <span className="mt-1 block text-xs text-muted-foreground">Use the microphone you will use in class.</span>
+            <span className="mt-1 block text-hec-caption text-hec-ink-soft">Use the microphone you will use in class.</span>
           </label>
 
           {(step === "intro" || step === "reading" || step === "wake") && meter}
@@ -283,10 +283,10 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
           {step === "intro" && (
             <div className="space-y-3">
               {profileState === "ready" && (
-                <p className="rounded-md bg-muted px-3 py-2">A voiceprint is already saved on this computer. Recording again replaces it.</p>
+                <p className="rounded-hec-md bg-hec-sunken px-3 py-2">A voiceprint is already saved on this computer. Recording again replaces it.</p>
               )}
               <p>Step 1 of 2: read this aloud in your normal teacher voice, for about 30 seconds.</p>
-              <p className="rounded-md border bg-muted/40 p-3 text-base leading-relaxed">{ENROL_PASSAGE}</p>
+              <p className="rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-base leading-relaxed">{ENROL_PASSAGE}</p>
               <div className="flex flex-wrap gap-2">
                 <Button onClick={startReading} disabled={!mod || busy}>
                   <Mic className="mr-2 h-4 w-4" aria-hidden /> Start reading
@@ -302,7 +302,7 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
 
           {step === "reading" && (
             <div className="space-y-3">
-              <p className="rounded-md border bg-muted/40 p-3 text-base leading-relaxed">{ENROL_PASSAGE}</p>
+              <p className="rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-base leading-relaxed">{ENROL_PASSAGE}</p>
               <p className="tabular-nums">
                 Recording {Math.floor(elapsed)} s{elapsed < READ_MIN_S ? ` (keep going to ${READ_MIN_S} s)` : ""}
               </p>
@@ -342,16 +342,16 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
               <p className="flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Building your voiceprint on this computer…
               </p>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-hec-sunken">
                 <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(progress * 100)}%` }} />
               </div>
-              <p className="text-xs text-muted-foreground">The first time, a voice model is downloaded once and kept on this computer.</p>
+              <p className="text-hec-caption text-hec-ink-soft">The first time, a voice model is downloaded once and kept on this computer.</p>
             </div>
           )}
 
           {step === "done" && quality && (
             <div className="space-y-3">
-              <p className={quality.ok ? "rounded-md bg-emerald-50 px-3 py-2 text-emerald-900" : "rounded-md bg-amber-50 px-3 py-2 text-amber-900"}>
+              <p className={quality.ok ? "rounded-hec-md bg-hec-leaf-tint px-3 py-2 text-hec-ink" : "rounded-hec-md bg-hec-warn-tint px-3 py-2 text-hec-ink"}>
                 {quality.message}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -363,9 +363,9 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
             </div>
           )}
 
-          {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-destructive">{error}</p>}
+          {error && <p role="alert" className="rounded-hec-md bg-hec-danger-tint px-3 py-2 text-hec-danger">{error}</p>}
 
-          <p className="border-t pt-3 text-xs text-muted-foreground">{VOICEPRINT_MODEL_CREDIT}</p>
+          <p className="border-t border-hec-line pt-3 text-hec-caption text-hec-ink-soft">{VOICEPRINT_MODEL_CREDIT}</p>
         </div>
       </DialogContent>
     </Dialog>

@@ -3,7 +3,6 @@ import { SkillButton } from "./SkillButton";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { useIvory } from "@/hooks/useIvory";
 import { SKILL_CONFIG, BEHAVIOR_CONFIG, CORRECTION_OPTIONS, DEDUCTION_OPTIONS } from "@/lib/skillConfig";
 import { motion } from "framer-motion";
 import { dur, ease, useMotionLevel } from "@/components/fx/motion";
@@ -37,13 +36,11 @@ interface RadialSkillMenuProps {
 export function RadialSkillMenu({ onSkillTap, onClose, onReadingTheoryClick }: RadialSkillMenuProps) {
   const [stage, setStage] = useState<"main" | "correction-reasons" | "correction-points">("main");
   const [selectedReason, setSelectedReason] = useState<string | null>(null);
-  const ivory = useIvory();
-  // ivory: a solid raised panel (no glass) and tiles that match SkillButton's
-  const PANEL = ivory
-    ? "mx-auto w-[min(22rem,calc(100vw-2rem))] max-w-full rounded-hec-lg border border-hec-line bg-hec-raised p-3 text-hec-ink shadow-hec-2"
-    : "mx-auto w-[min(22rem,calc(100vw-2rem))] max-w-full rounded-hec-lg border border-hec-line bg-hec-raised p-3 text-hec-ink shadow-hec-2";
+  // A solid raised panel (no glass) and tiles that match SkillButton's. Ivory only: the old branch is unreachable.
+  const PANEL =
+    "mx-auto w-[min(22rem,calc(100vw-2rem))] max-w-full rounded-hec-lg border border-hec-line bg-hec-raised p-3 text-hec-ink shadow-hec-2";
   const TILE =
-    "flex w-full min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 rounded-hec-md border min-h-[56px] transition-colors duration-hec-1 ease-hec touch-manipulation select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
+    "flex w-full min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 rounded-hec-md border min-h-[56px] transition-colors duration-hec-press ease-hec touch-manipulation select-none active:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
 
   const handleSkillTap = (skill: string, points: number) => {
     onSkillTap(skill, points);
@@ -94,20 +91,18 @@ export function RadialSkillMenu({ onSkillTap, onClose, onReadingTheoryClick }: R
     return (
       <div className={PANEL}>
         <div className="flex items-center gap-2 mb-2">
-          <Button variant="ghost" size="sm" onClick={handleBack} className={ivory ? "min-h-hec-target px-3" : "h-8 px-2"}>
+          <Button variant="ghost" size="sm" onClick={handleBack} className="min-h-hec-target px-3">
             ← Back
           </Button>
-          <span className={ivory ? "text-hec-small font-medium text-hec-ink-soft" : "text-sm font-medium text-muted-foreground"}>Select Reason</span>
+          <span className="text-hec-small font-medium text-hec-ink-soft">Select Reason</span>
         </div>
-        <div className={ivory ? "grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3" : "grid grid-cols-2 gap-2"}>
+        <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
           {CORRECTION_OPTIONS.map((option) => (
             <Button
               key={option.value}
               variant="outline"
               size="sm"
-              className={ivory
-                ? "h-auto min-h-hec-target whitespace-normal py-2 px-3 text-hec-small text-hec-danger border-hec-danger/30 hover:bg-hec-danger-tint hover:text-hec-danger"
-                : "h-auto min-h-hec-target whitespace-normal py-2 px-3 text-hec-small text-hec-danger border-hec-danger/30 hover:bg-hec-danger-tint hover:text-hec-danger"}
+              className="h-auto min-h-hec-target whitespace-normal py-2 px-3 text-hec-small text-hec-danger border-hec-danger/30 hover:bg-hec-danger-tint hover:text-hec-danger"
               onClick={() => handleReasonSelect(option.value)}
             >
               {option.label}
@@ -124,20 +119,18 @@ export function RadialSkillMenu({ onSkillTap, onClose, onReadingTheoryClick }: R
     return (
       <div className={PANEL}>
         <div className="flex items-center gap-2 mb-2">
-          <Button variant="ghost" size="sm" onClick={handleBack} className={ivory ? "min-h-hec-target px-3" : "h-8 px-2"}>
+          <Button variant="ghost" size="sm" onClick={handleBack} className="min-h-hec-target px-3">
             ← Back
           </Button>
-          <span className={ivory ? "min-w-0 break-words text-hec-small font-medium text-hec-ink-soft" : "text-sm font-medium text-muted-foreground truncate"}>{reasonLabel}</span>
+          <span className="min-w-0 break-words text-hec-small font-medium text-hec-ink-soft">{reasonLabel}</span>
         </div>
-        <div className={ivory ? "flex flex-wrap gap-2 justify-center" : "flex gap-2 justify-center"}>
+        <div className="flex flex-wrap gap-2 justify-center">
           {DEDUCTION_OPTIONS.map((pts) => (
             <Button
               key={pts}
               variant="outline"
               size="sm"
-              className={ivory
-                ? "min-h-[56px] min-w-[56px] p-0 text-hec-h3 font-semibold tabular-nums text-hec-danger border-hec-danger/30 hover:bg-hec-danger-tint hover:text-hec-danger"
-                : "min-h-[56px] min-w-[56px] p-0 text-hec-h3 font-semibold tabular-nums text-hec-danger border-hec-danger/30 hover:bg-hec-danger-tint hover:text-hec-danger"}
+              className="min-h-[56px] min-w-[56px] p-0 text-hec-h3 font-semibold tabular-nums text-hec-danger border-hec-danger/30 hover:bg-hec-danger-tint hover:text-hec-danger"
               onClick={() => handleDeductionSelect(pts)}
             >
               {pts}
@@ -152,7 +145,7 @@ export function RadialSkillMenu({ onSkillTap, onClose, onReadingTheoryClick }: R
   return (
     <div className={PANEL}>
       {/* Skills Row */}
-      <div className={ivory ? "grid grid-cols-4 gap-2 mb-2" : "flex gap-2 mb-2"}>
+      <div className="grid grid-cols-4 gap-2 mb-2">
         {Object.entries(SKILL_CONFIG).map(([key, config], i) => {
           const tile = (
             <SkillButton
@@ -164,12 +157,12 @@ export function RadialSkillMenu({ onSkillTap, onClose, onReadingTheoryClick }: R
               onTap={handleSkillTap}
             />
           );
-          return ivory ? <Fan key={key} index={i}>{tile}</Fan> : tile;
+          return <Fan key={key} index={i}>{tile}</Fan>;
         })}
       </div>
 
       {/* Behaviors Row + Reading Theory + Correction */}
-      <div className={ivory ? "grid grid-cols-4 gap-2" : "flex gap-2 justify-center"}>
+      <div className="grid grid-cols-4 gap-2">
         {Object.entries(BEHAVIOR_CONFIG).map(([key, config], i) => {
           const tile = (
             <SkillButton
@@ -181,32 +174,28 @@ export function RadialSkillMenu({ onSkillTap, onClose, onReadingTheoryClick }: R
               onTap={handleBehaviorTap}
             />
           );
-          return ivory ? <Fan key={key} index={Object.keys(SKILL_CONFIG).length + i}>{tile}</Fan> : tile;
+          return <Fan key={key} index={Object.keys(SKILL_CONFIG).length + i}>{tile}</Fan>;
         })}
         
         {/* Reading Theory Button - Opens cumulative score entry */}
         {onReadingTheoryClick && (
           <button
-            className={ivory
-              ? cn(TILE, "border-hec-line-strong bg-hec-sunken text-hec-ink hover:bg-hec-raised")
-              : cn(TILE, "border-hec-line-strong bg-hec-sunken text-hec-ink hover:bg-hec-raised")}
+            className={cn(TILE, "border-hec-line-strong bg-hec-sunken text-hec-ink hover:bg-hec-raised")}
             onClick={handleReadingTheoryButtonClick}
-            aria-label={ivory ? "RT, reading theory scores" : undefined}
+            aria-label="RT, reading theory scores"
           >
             <GraduationCap className="h-6 w-6" />
-            <span className={ivory ? "text-hec-caption font-medium" : "text-[10px] font-medium leading-tight"}>RT</span>
+            <span className="text-hec-caption font-medium">RT</span>
           </button>
         )}
 
         {/* Correction Button */}
         <button
-          className={ivory
-            ? cn(TILE, "border-hec-danger/30 bg-hec-danger-tint text-hec-danger hover:border-hec-danger")
-            : cn(TILE, "border-hec-danger/30 bg-hec-danger-tint text-hec-danger hover:border-hec-danger")}
+          className={cn(TILE, "border-hec-danger/30 bg-hec-danger-tint text-hec-danger hover:border-hec-danger")}
           onClick={handleCorrectionClick}
         >
           <AlertTriangle className="h-6 w-6" />
-          <span className={ivory ? "text-hec-caption font-medium" : "text-[10px] font-medium leading-tight"}>Correction</span>
+          <span className="text-hec-caption font-medium">Correction</span>
         </button>
       </div>
     </div>
