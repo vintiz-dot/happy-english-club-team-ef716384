@@ -101,3 +101,34 @@ Where I am / next step: committed; the lead renders /students/:id, /teachers/:id
 - `UnderlineTabs` (aurelia): the strip is cut mid-word at 375 with no scroll cue (`admin-student-375.png`); a fade edge, or the active tab scrolled into view.
 - The student Overview still has no attendance, bill or "needs a decision" line: that needs a read the page does not make.
 - `breadcrumbs.ts` prettifies ids as "Detail"; naming the person or class there needs data the shell does not hold.
+
+# Round 3 (ADM-PC-R3, branch aurelia/adm-pc-r3, base d6a3f30e; written, not run)
+
+Where I am / next step: committed; the lead renders /students/:id (Overview), /teachers/:id (Overview), /families/:id at 375 and 1280.
+
+| Finding | State | Where |
+|---|---|---|
+| M4 Overview repeats the header | done: no second avatar, no "Full name", no "Status" in the Overview; the aside is "Details" (email, phone, date of birth, notes) and "Family" (siblings only; the family's name is in the header; "Not in a family yet" when none). Each enrolment is said once: open enrolments inside their class under "In class now" (Enrolled since, Session rate, Discount added to that class's facts), enrolments with an end date under "Ended or ending" (only when there are any). The class names remain as the headings of their own facts (they are the detail the header's list links to) | `student/StudentOverviewTab.tsx` |
+| M4 one filled action | done: "Edit details" (filled, small) on the Details section. Why: every fact the Overview shows that an admin can change (contact, date of birth, notes, family) is changed in that drawer, and the page's other two buttons ("Edit", "Change family") opened the same drawer; "Change family" stays outline | `StudentOverviewTab.tsx` |
+| M4 "Edit profile picture" | done: a quiet "Change photo" button under the header's avatar (`ProfilePictureUpload variant="quiet"`, same upload to `update-student-avatar`); the header re-reads the student after a save (`onUploaded` -> `refetch`). The full variant is unchanged for `StudentProfileEdit` | `pages/StudentDetail.tsx`, `student/ProfilePictureUpload.tsx` |
+| M4 columns start and end together | done: the aside's first section has no top rule (like the main's), and "Points and rankings" moved into the main column | `StudentOverviewTab.tsx` |
+| Finding 9 / R1 #14 padding | done: `pb-24 sm:pb-16` on all three profiles (the student's `sm:pb-0` removed the page padding) | `StudentDetail.tsx`, `TeacherProfile.tsx`, `FamilyDetail.tsx` |
+| Finding 12 family page | done: e-mail and phone said once (Family information); the header's Login only when it is a different address (else "Login: The same address" in the facts); description "Contact details"; children table "Status" | `pages/FamilyDetail.tsx` |
+| Finding 13 candidates | done: when the 20-row cap is reached the count line says "Showing the first N - type a name to narrow"; a child in another family gets "Move to this family..." with a confirm "Move {child} from {family}?" / "Keep {child} in {family}" / "Moving...", then the same `family_link / set_family` write (and its reason dialog when the server asks) | `admin/FamilyMembersManager.tsx` |
+| Finding 19 teacher Overview | done: one line "Figures for {month}, from the payroll calculation." beside the month picker; no per-figure period; the six figures in one StatRow (3 columns, 2 on a phone); "Figure unavailable" kept | `admin/teacher/TeacherProfileOverview.tsx` |
+| Consistency: header-action weight | done: teacher's "Edit teacher" is outline (no filled button in any profile header); teacher Login shown only when it differs from the e-mail | `pages/TeacherProfile.tsx` |
+| Tab strip cut at 375, scroll cue | not done: `UnderlineTabs` (foundation) | Needs the lead |
+| A "needs a decision" line, `listUsers` for one e-mail | not done (needs backend) | - |
+| Disclosure on long aside sections | not done (the aside is now two short sections) | - |
+
+## Reads changed (before -> after)
+- `FamilyMembersManager` candidates: the same `students` select, filters, order and `.limit(20)`; the query function now returns `{ rows, capped }` (rows filtered as before; `capped` = 20 rows came back) instead of the bare array. Key unchanged (`["family-candidates", familyId, search]`); its only other user is an invalidation.
+- No other read changed.
+
+## Writes
+`git diff d6a3f30e -- src` read: the avatar upload is the same `fetch(.../update-student-avatar)` with the same form data, now also from the header; the family link is the same `money.run(family_link, set_family, {student_id, family_id})`, behind a confirm when the child is in another family. Nothing else.
+
+## Needs the lead
+- Fixtures: a student with one open enrolment (with a percent discount) and one ended enrolment; a student with no family; a family whose `linkedUserEmail` equals its `email` and one where it differs; a teacher whose calculate-payroll response lacks `totalHoursActual`; a family-candidates answer of exactly 20 rows with one child in "Tran family".
+- Student Tuition tab (finance's, not edited): the review asked whether "Tuition by Class" subtracts the sibling discount twice. From the code it does not: `classBreakdown[].amount_vnd` is the class's base (`calculate-tuition/index.ts:611` "lessons x price"), and `StudentTuitionTab.tsx:408` shows base - sibling. But "= final" ignores the enrolment's own discounts (`net_amount_vnd`, `:612`), so it can disagree with the statement total when a child has both. Finance's call.
+- `UnderlineTabs` at 375: the active tab should be scrolled into view, or a fade edge shown (foundation).

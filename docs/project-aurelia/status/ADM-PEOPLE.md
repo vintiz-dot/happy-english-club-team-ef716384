@@ -62,3 +62,29 @@ Where I am / next step: rulings 1-6 and the directory craft pass are committed; 
 - Other `["classes"]` readers with other shapes: `PointsResetControl.tsx:46` (active id,name), `TuitionBulkDownload.tsx:54` (ALL classes, inactive included), `session-guard/CancelOverridesReview.tsx:124`. Give each its own key (TuitionBulkDownload first: it is the one whose rows differ in which classes).
 - `DataTable.tsx:229` missing space before `focus-visible:after:outline-hec-ring` (review minor 19).
 - Concurrency note: Reactivate on two rows within one preview's latency shares one money guard; the dialog always names the request it confirms, so no wrong row, but the first preview is dropped.
+
+# Round 3 (ADM-PC-R3, branch aurelia/adm-pc-r3, base d6a3f30e; written, not run)
+
+Where I am / next step: committed; the lead renders /students, /students?inactive (Show inactive), /admin?tab=classes, /families, /teachers (staff and archived) and the assistants tab at 375 and 1280.
+
+| Finding | State | Where |
+|---|---|---|
+| Check (b) / finding 10 assistants deactivate with no confirm | done: "Deactivate..." in the More menu opens `ConfirmDestructiveDialog` "Deactivate {name}?" / "Keep {name} active" / "Deactivating...", target captured at open, `toggleActive.mutateAsync({id, isActive})` (the same write as before) | `TeachingAssistantsList.tsx` |
+| Finding 11 "Active" on every row | done: students list shows the Status column only with "Show inactive" (phone: "Inactive" only on an inactive row); teachers only on the archived list; families mark only an inactive family ("Inactive" under the name); assistants keep their column (that list mixes both states) | `StudentsList.tsx`, `TeachersList.tsx`, `FamiliesList.tsx` |
+| M1c classes count label | done: "Open enrolments" | `people/ClassesDirectory.tsx`, `tabs/ClassesTab.tsx` |
+| Finding 16 locked create dialog silent | done: a close pressed while locked is answered in the header's live line ("This form is saving, or waiting for a reason. It can be closed when that has finished.") | `people/CreateDialog.tsx` |
+| Finding 17 focus after a More-menu dialog | done: `RowMoreMenu` takes `rowId` (`data-row-more`), `focusRowMore(id)` puts focus back on the visible row button two frames after the dialog closes; used by students, families, assistants | `people/RowMoreMenu.tsx` and the three lists |
+| Finding 18 reason dialog loses the child's name | done: the list keeps every name it has been given (a ref, display only) and the reason dialog reads its subject from that | `StudentsList.tsx` |
+| Check (h) students' class filter | done: failed read is said under the picker, with Try again | `StudentsPageFilters.tsx` |
+| Phone: lone "..." under the fields | not done: `RowItem` places actions; moving them to the trailing slot changes the shared primitive (foundation) | - |
+| Filters push the first child down at 375 | not done (no named change) | - |
+
+## Reads changed
+None in this package (the students' class filter query is the same; only its `isError` / `refetch` are now read).
+
+## Writes
+`git diff d6a3f30e -- src` read: assistants' toggle now runs from the confirm with `mutateAsync` and the same `{id, isActive}`; students and families unchanged. No table, argument or order changed.
+
+## Needs the lead
+- Fixtures: assistants list with one active assistant (open More > Deactivate..., then Keep: focus must land on that row's More button); students list with Show inactive on and off; families list with one inactive family; teachers with Show archived; a create dialog held locked (StudentForm with `money.guard.request` set) and Escape pressed.
+- The phone row's actions placement (review "what it would take": More beside the name) is `aurelia/DataTable.tsx` `RowItem` (foundation).
