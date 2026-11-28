@@ -252,7 +252,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
       {!locked && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <p className="max-w-prose text-hec-small tabular-nums text-hec-ink-soft">
-            Closing records {vnd(earned)} against {live.filter((s) => s.totalEarned > 0).length} member(s) of staff,
+            Closing records <span className="whitespace-nowrap">{vnd(earned)}</span> against {live.filter((s) => s.totalEarned > 0).length} member(s) of staff,
             books it to expenditures once, and stops these figures changing. Sessions and attendance stay editable.
           </p>
           <Button
@@ -327,11 +327,11 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
           <div className="space-y-0.5">
             {drift.map((d) => (
               <p key={d.id} className="text-hec-small tabular-nums text-hec-ink">
-                <span className="font-medium">{d.name}</span> — paid at the close {vnd(d.paid)}, worked out today {vnd(d.totalEarned)}
+                <span className="font-medium">{d.name}</span> — paid at the close <span className="whitespace-nowrap">{vnd(d.paid)}</span>, worked out today <span className="whitespace-nowrap">{vnd(d.totalEarned)}</span>
                 {d.carriedOnly
                   ? " (no line and no lessons in this month; only a carried correction remains)"
                   : d.noLongerEarns ? " (no longer earns in this month)" : ""}
-                {" "}(<span className="font-medium">{signed(d.delta)}</span>)
+                {" "}(<span className="font-medium"><span className="whitespace-nowrap">{signed(d.delta)}</span></span>)
               </p>
             ))}
           </div>

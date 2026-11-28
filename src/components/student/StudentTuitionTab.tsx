@@ -311,7 +311,7 @@ export function StudentTuitionTab({ studentId }: { studentId: string }) {
                 <span className="mt-1 block space-y-1">
                   {tuitionData.discounts.map((d: any, i) => (
                     <span key={i} className="block text-hec-caption tabular-nums text-hec-ink">
-                      {d.name}: -{formatVND(d.amount)}
+                      {d.name}: <span className="whitespace-nowrap">-{formatVND(d.amount)}</span>
                       {d.appliedToClass && (
                         <span className="ml-1 text-hec-caption text-hec-ink-soft">
                           ({d.appliedToClass})
@@ -319,7 +319,7 @@ export function StudentTuitionTab({ studentId }: { studentId: string }) {
                       )}
                       {d.isRateAdjustment && d.overrideRate && d.defaultRate && (
                         <span className="block text-hec-caption text-hec-ink">
-                          Custom: {formatVND(d.overrideRate)}/session (saves {formatVND(d.savingsPerSession || 0)}/session from {formatVND(d.defaultRate)})
+                          Custom: <span className="whitespace-nowrap">{formatVND(d.overrideRate)}</span>/session (saves <span className="whitespace-nowrap">{formatVND(d.savingsPerSession || 0)}</span>/session from <span className="whitespace-nowrap">{formatVND(d.defaultRate)}</span>)
                         </span>
                       )}
                       {d.isSiblingWinner && d.appliedToClass && (
@@ -426,7 +426,7 @@ export function StudentTuitionTab({ studentId }: { studentId: string }) {
                         )}
                       </div>
                       <p className={cn(ivory ? "text-hec-caption tabular-nums text-hec-ink" : "text-xs text-muted-foreground")}>
-                        {classItem.sessions_count} sessions × {formatVND(classItem.session_rate_vnd)}
+                        {classItem.sessions_count} sessions × <span className="whitespace-nowrap">{formatVND(classItem.session_rate_vnd)}</span>
                       </p>
                     </div>
                     <div className={cn(ivory ? "shrink-0 text-right tabular-nums text-hec-ink" : "text-right")}>
