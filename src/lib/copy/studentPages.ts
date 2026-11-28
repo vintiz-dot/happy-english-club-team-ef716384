@@ -13,7 +13,6 @@ export const studentPagesCopy = {
   "sched.classes": { en: "Classes", vi: "Buổi học", draft: true },
   "sched.upcoming": { en: "Upcoming classes", vi: "Buổi học sắp tới", draft: true },
   "sched.inClass": { en: "In class", vi: "Có mặt", draft: true },
-  "sched.notMarked": { en: "Not marked present", vi: "Chưa được điểm danh có mặt", draft: true },
   "sched.classComing": { en: "Class coming", vi: "Sắp có buổi học", draft: true },
   "sched.hwDue": { en: "Homework due", vi: "Bài tập đến hạn", draft: true },
   "sched.xp": { en: "XP earned", vi: "Điểm XP", draft: true },
@@ -24,6 +23,23 @@ export const studentPagesCopy = {
   "sched.hw.waiting": { en: "Waiting", vi: "Đang chờ", draft: true },
   "sched.hw.graded": { en: "Graded", vi: "Đã chấm", draft: true },
   "sched.runs": { en: "Classes in a row", vi: "Số buổi đi học liên tiếp", draft: true },
+  // STU-PAGES-R3 (M3): what the register says for the child's own past lessons. Present reuses "sched.inClass".
+  // The same words as the class report's attendance chip (lessonReportView attendanceLabel). No mark = no word.
+  "sched.mark.late": { en: "Came a little late", vi: "Đến muộn một chút", draft: true },
+  "sched.mark.absent": { en: "Absent", vi: "Vắng mặt", draft: true },
+  "sched.mark.excused": { en: "Absent (excused)", vi: "Vắng có phép", draft: true },
+  // the short word inside a day of the month (the popover and the legend carry the full words)
+  "sched.cell.late": { en: "Late", vi: "Muộn", draft: true },
+  "sched.cell.excused": { en: "Excused", vi: "Có phép", draft: true },
+  // STU-PAGES-R3 (M4, m15): the tab's own header, and the family's words about the chosen child.
+  "sched.title": { en: "My classes", vi: "Lớp học của con", draft: true },
+  "sched.sub": { en: "Your lessons, attendance and homework in one place.", vi: "Buổi học, điểm danh và bài tập của con ở cùng một chỗ.", draft: true },
+  "sched.titleFamily": { en: "{name}'s classes", vi: "Lớp học của {name}", draft: true },
+  "sched.titleFamilyNoName": { en: "Classes", vi: "Lớp học", draft: true },
+  "sched.subFamily": { en: "Lessons, attendance and homework in one place.", vi: "Buổi học, điểm danh và bài tập ở cùng một chỗ.", draft: true },
+  "sched.nextFamily": { en: "{name}'s next class", vi: "Buổi học tiếp theo của {name}", draft: true },
+  "sched.nextNoName": { en: "Next class", vi: "Buổi học tiếp theo", draft: true },
+  "sched.monthLabel": { en: "Classes in the month", vi: "Các buổi học trong tháng", draft: true },
 
   // Analytics pop-up (StudentAnalyticsModal) and the class board line (StudentClassLeaderboard)
   "an.points": { en: "{n} points", vi: "{n} điểm", draft: true },

@@ -1,3 +1,21 @@
+/**
+ * The schedule tab: the child's classes for a month, what the register says for each past lesson, homework due and
+ * the points recorded that day.
+ *
+ * Aurelia STU-PAGES-R3:
+ *   M3  the register is shown as it stands. ONE read of the child's own attendance rows (same table, same columns,
+ *       the child's rows only, WITHOUT the old `status = 'Present'` filter; it replaces two identical Present-only
+ *       reads, m11). Each past lesson draws its mark with its word and icon: In class, Came a little late, Absent
+ *       (danger, with its word, the one red), Absent (excused). A lesson with no mark shows no mark. Nothing counts
+ *       absences, nothing says a run was broken; the "classes in a row" figures are counted exactly as before (Present
+ *       only).
+ *   M4  no box: an optional `withHeader` draws the tab's own PageHeader (the dashboard wraps the tab in a card with
+ *       its own heading today; that wrapper is the lead's to remove, see the status file). The next class comes
+ *       first; from `sm` a day is a fixed 64 px tall instead of a square that grew to 150 px, so the month fits a
+ *       laptop screen; from `lg` the class runs and the points chart sit beside the month (Split 8 + 4).
+ *   m11 homework submissions are read for this month's homework only (`.in("homework_id", ...)`), not for all time.
+ *   m15 a family sign-in reads about the chosen child ("Châu's classes", "Châu's next class").
+ */
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,11 +24,24 @@ import { buildMonthGrid, monthKey } from "@/lib/date";
 import { MonthPicker } from "@/components/MonthPicker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { Award, CalendarDays, CircleCheck, Clock, Flame, NotebookPen, Send, Star, type LucideIcon } from "lucide-react";
-import { ChartFrame, ErrorState, SkeletonText, StatusBadge, chartTheme } from "@/components/aurelia";
+import {
+  Award,
+  CalendarDays,
+  CircleAlert,
+  CircleCheck,
+  CircleDot,
+  Clock,
+  Flame,
+  NotebookPen,
+  Send,
+  Star,
+  type LucideIcon,
+} from "lucide-react";
+import { ChartFrame, ErrorState, PageHeader, SkeletonText, Split, StatusBadge, chartTheme, type Tone } from "@/components/aurelia";
 import { DataReveal } from "@/components/fx";
 import { LkText } from "@/components/student/looking/LkText";
 import { BiText } from "@/components/student/walls/BiText";
+import { useChildAudience } from "@/components/student/familyAudience";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { CopyEntry } from "@/lib/copy/student";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
@@ -19,11 +50,29 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 
 interface StudentScheduleCalendarProps {
   studentId: string;
+  /** Draw the tab's own page header (title and one sentence). For a caller that no longer frames the tab itself. */
+  withHeader?: boolean;
 }
 
-export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarProps) {
+/** A register mark as the attendance row stores it; anything else is treated as no mark. */
+type Mark = "Present" | "Late" | "Absent" | "Excused";
+const MARKS: Mark[] = ["Present", "Late", "Absent", "Excused"];
+const asMark = (s: string | null | undefined): Mark | null => (s && (MARKS as string[]).includes(s) ? (s as Mark) : null);
+
+/** Word, short word, icon and tone of each mark. Absent is the one red; Late is calm (the child was in class). */
+const MARK_LOOK: Record<Mark, { entry: CopyEntry; short: CopyEntry; Icon: LucideIcon; tone: Tone }> = {
+  Present: { entry: P["sched.inClass"], short: P["sched.inClass"], Icon: CircleCheck, tone: "success" },
+  Late: { entry: P["sched.mark.late"], short: P["sched.cell.late"], Icon: Clock, tone: "neutral" },
+  Absent: { entry: P["sched.mark.absent"], short: P["sched.mark.absent"], Icon: CircleAlert, tone: "danger" },
+  Excused: { entry: P["sched.mark.excused"], short: P["sched.cell.excused"], Icon: CircleDot, tone: "neutral" },
+};
+/** The order a day's marks are drawn in when it had more than one lesson. */
+const MARK_ORDER: Mark[] = ["Absent", "Late", "Excused", "Present"];
+
+export function StudentScheduleCalendar({ studentId, withHeader = false }: StudentScheduleCalendarProps) {
   const { en } = useCopy();
   const { band } = useAgeBand();
+  const { family, childName } = useChildAudience();
   // G2: the early band sees no streak numbers (R1-STUDENT-PAGES minor 11).
   const early = band === "early";
   const [selectedMonth, setSelectedMonth] = useState(() => monthKey());
@@ -36,7 +85,7 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
     queryKey: ["student-schedule-calendar", studentId, selectedMonth],
     queryFn: async () => {
       // STU-PAGES-R2 (ruling 3): the enrolment read and every sub-read stop on their error, so a failed read is the
-      // ErrorState with Retry, never an empty month or a streak of 0. Same tables, filters and columns.
+      // ErrorState with Retry, never an empty month or a streak of 0.
       const { data: enrollments, error: enrollmentsError } = await supabase
         .from("enrollments")
         .select("class_id, start_date, end_date")
@@ -57,7 +106,7 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
       const from = startDate.format("YYYY-MM-DD");
       const to = endDate.format("YYYY-MM-DD");
 
-      const [sessionsRes, attendanceRes, pointsRes, homeworksRes, submissionsRes, streakSessionsRes, streakAttendanceRes] = await Promise.all([
+      const [sessionsRes, attendanceRes, pointsRes, homeworksRes, streakSessionsRes] = await Promise.all([
         supabase
           .from("sessions")
           .select("id, date, start_time, end_time, status, class_id, class:classes(name), teacher:teachers(full_name, avatar_url)")
@@ -65,11 +114,12 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
           .gte("date", from)
           .lte("date", to)
           .in("status", ["Held", "Scheduled"]),
+        // STU-PAGES-R3 (M3, m11): ONE read of the child's own marks, every status (was two identical reads filtered
+        // to status = 'Present'). The month's lessons and the 90-day run both use it.
         supabase
           .from("attendance")
           .select("session_id, status")
-          .eq("student_id", studentId)
-          .eq("status", "Present"),
+          .eq("student_id", studentId),
         supabase
           .from("point_transactions")
           .select("points, type, date")
@@ -82,10 +132,6 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
           .in("class_id", classIds)
           .gte("due_date", from)
           .lte("due_date", to),
-        supabase
-          .from("homework_submissions")
-          .select("id, homework_id, status, grade, submitted_at")
-          .eq("student_id", studentId),
         // Streak: last 90 days
         supabase
           .from("sessions")
@@ -94,14 +140,23 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
           .gte("date", dayjs().subtract(90, "day").format("YYYY-MM-DD"))
           .lte("date", dayjs().format("YYYY-MM-DD"))
           .in("status", ["Held", "Scheduled"]),
-        supabase
-          .from("attendance")
-          .select("session_id, status")
-          .eq("student_id", studentId)
-          .eq("status", "Present"),
       ]);
-      for (const res of [sessionsRes, attendanceRes, pointsRes, homeworksRes, submissionsRes, streakSessionsRes, streakAttendanceRes]) {
+      for (const res of [sessionsRes, attendanceRes, pointsRes, homeworksRes, streakSessionsRes]) {
         if (res.error) throw res.error;
+      }
+
+      // STU-PAGES-R3 (m11): the child's hand-ins for THIS month's homework only (was every submission ever made).
+      // Same table, columns and student filter; only the homework ids the month needs.
+      const monthHomeworkIds = (homeworksRes.data || []).map((hw) => hw.id);
+      let submissions: any[] = [];
+      if (monthHomeworkIds.length > 0) {
+        const { data: subs, error: subsError } = await supabase
+          .from("homework_submissions")
+          .select("id, homework_id, status, grade, submitted_at")
+          .eq("student_id", studentId)
+          .in("homework_id", monthHomeworkIds);
+        if (subsError) throw subsError;
+        submissions = subs || [];
       }
 
       // Post-filter sessions and homeworks by enrollment dates
@@ -109,8 +164,14 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
       const filteredHomeworks = (homeworksRes.data || []).filter(hw => hw.due_date && wasEnrolled(hw.class_id, hw.due_date));
       const filteredStreakSessions = (streakSessionsRes.data || []).filter(s => wasEnrolled(s.class_id, s.date));
 
-      const presentSet = new Set(attendanceRes.data?.map((a) => a.session_id) || []);
-      const submissionMap = new Map((submissionsRes.data || []).map(s => [s.homework_id, s]));
+      // The register as it stands, per lesson. `presentSet` keeps the old meaning (Present only) for the runs.
+      const markBySession = new Map<string, Mark>();
+      for (const a of attendanceRes.data || []) {
+        const m = asMark(a.status);
+        if (m) markBySession.set(a.session_id, m);
+      }
+      const presentSet = new Set((attendanceRes.data || []).filter((a) => a.status === "Present").map((a) => a.session_id));
+      const submissionMap = new Map(submissions.map((s) => [s.homework_id, s]));
 
       // Points by date
       const pointsByDate: Record<string, Array<{ points: number; category: string }>> = {};
@@ -135,42 +196,44 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
 
       // Build byDate
       type DayInfo = {
-        sessions: Array<{ name: string; time: string; endTime: string; present: boolean; teacherName: string; teacherAvatar: string | null }>;
+        sessions: Array<{ name: string; time: string; endTime: string; mark: Mark | null; teacherName: string; teacherAvatar: string | null }>;
         points: Array<{ points: number; category: string }>;
         totalPoints: number;
-        attendedCount: number;
+        marks: Mark[];
         homeworks: Array<{ id: string; title: string; className: string; submission: any }>;
       };
       const byDate: Record<string, DayInfo> = {};
 
       for (const s of filteredSessions) {
-        if (!byDate[s.date]) byDate[s.date] = { sessions: [], points: pointsByDate[s.date] || [], totalPoints: 0, attendedCount: 0, homeworks: homeworksByDate[s.date] || [] };
-        const present = presentSet.has(s.id);
-        if (present) byDate[s.date].attendedCount++;
+        if (!byDate[s.date]) byDate[s.date] = { sessions: [], points: pointsByDate[s.date] || [], totalPoints: 0, marks: [], homeworks: homeworksByDate[s.date] || [] };
+        const mark = markBySession.get(s.id) ?? null;
+        if (mark && !byDate[s.date].marks.includes(mark)) byDate[s.date].marks.push(mark);
         byDate[s.date].sessions.push({
           name: (s.class as any)?.name || "Class",
           time: s.start_time?.slice(0, 5) || "",
           endTime: s.end_time?.slice(0, 5) || "",
-          present,
+          mark,
           teacherName: (s.teacher as any)?.full_name || "Teacher",
           teacherAvatar: (s.teacher as any)?.avatar_url || null,
         });
         byDate[s.date].totalPoints = (pointsByDate[s.date] || []).reduce((sum, p) => sum + p.points, 0);
       }
+      for (const info of Object.values(byDate)) {
+        info.marks.sort((a, b) => MARK_ORDER.indexOf(a) - MARK_ORDER.indexOf(b));
+      }
 
       // Also add homework-only days
       for (const [d, hws] of Object.entries(homeworksByDate)) {
-        if (!byDate[d]) byDate[d] = { sessions: [], points: pointsByDate[d] || [], totalPoints: 0, attendedCount: 0, homeworks: hws };
+        if (!byDate[d]) byDate[d] = { sessions: [], points: pointsByDate[d] || [], totalPoints: 0, marks: [], homeworks: hws };
         else if (byDate[d].homeworks.length === 0) byDate[d].homeworks = hws;
       }
 
-      // Streak
-      const streakPresentSet = new Set(streakAttendanceRes.data?.map((a) => a.session_id) || []);
+      // Streak (counted exactly as before: a day counts when every lesson that day is marked Present)
       const streakByDate: Record<string, { total: number; present: number }> = {};
       for (const s of filteredStreakSessions) {
         if (!streakByDate[s.date]) streakByDate[s.date] = { total: 0, present: 0 };
         streakByDate[s.date].total++;
-        if (streakPresentSet.has(s.id)) streakByDate[s.date].present++;
+        if (presentSet.has(s.id)) streakByDate[s.date].present++;
       }
 
       let streak = 0;
@@ -208,6 +271,9 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
 
   const weekDayHeaders = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+  // Has the lesson's day begun? A mark can be made on the day itself, so today's marks are drawn too.
+  const markShown = (day: string) => !dayjs(day).isAfter(dayjs(), "day");
+
   const getDayBg = (day: string) => {
     const info = data?.byDate[day];
     const isFuture = dayjs(day).isAfter(dayjs(), "day");
@@ -215,14 +281,19 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
 
     if (!info || (!info.sessions.length && !info.homeworks.length)) return "bg-hec-sunken/50";
 
+    // The register first, on the day itself and after: Absent is the one red; in class (or a little late) is leaf.
+    if (!isFuture && info.marks.length > 0) {
+      if (info.marks.includes("Absent")) return "bg-hec-danger-tint border-hec-danger/30";
+      if (info.marks.includes("Present") || info.marks.includes("Late")) return "bg-hec-leaf-tint border-hec-leaf/30";
+      return "bg-hec-sunken border-hec-line";
+    }
+
     if (isFuture || isToday) {
       if (info.homeworks.length > 0) return "bg-hec-warn-tint border-hec-warn/30";
       return "bg-hec-sunken border-hec-line";
     }
 
-    // Past
-    if (info.sessions.length > 0 && info.attendedCount === info.sessions.length) return "bg-hec-leaf-tint border-hec-leaf/30";
-    if (info.sessions.length > 0 && info.attendedCount > 0) return "bg-hec-leaf-tint border-hec-leaf/30";
+    // Past, with no mark: no mark is shown
     if (info.sessions.length > 0) return "bg-hec-sunken";
     if (info.homeworks.length > 0) return "bg-hec-warn-tint border-hec-warn/30";
     return "bg-hec-sunken/50";
@@ -238,7 +309,7 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
     const icons: Array<{ Icon: LucideIcon; word: string }> = [];
     if (!info) return icons;
     const isFuture = dayjs(day).isAfter(dayjs(), "day");
-    if (!isFuture && info.attendedCount > 0) icons.push({ Icon: CircleCheck, word: P["sched.inClass"].en });
+    if (markShown(day)) for (const m of info.marks) icons.push({ Icon: MARK_LOOK[m].Icon, word: MARK_LOOK[m].entry.en });
     if (!isFuture && info.totalPoints > 0) icons.push({ Icon: Star, word: P["sched.xp"].en });
     if (info.homeworks.length > 0) icons.push({ Icon: NotebookPen, word: P["sched.hwDue"].en });
     if (isFuture && info.sessions.length > 0) icons.push({ Icon: CalendarDays, word: P["sched.classComing"].en });
@@ -270,13 +341,28 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
   })();
   const isThisMonth = selectedMonth === monthKey();
 
+  // m15: a family sign-in reads about the chosen child, by name when the shell's list has it.
+  const nextEntry: CopyEntry = !family ? P["sched.next"] : childName ? P["sched.nextFamily"] : P["sched.nextNoName"];
+  const titleEntry: CopyEntry = !family ? P["sched.title"] : childName ? P["sched.titleFamily"] : P["sched.titleFamilyNoName"];
+  const subEntry: CopyEntry = family ? P["sched.subFamily"] : P["sched.sub"];
+  const nameVars = childName ? { name: childName } : undefined;
+
+  // M4: the tab's own header, when the caller asks for it (no card, no icon heading).
+  const header = withHeader ? (
+    <PageHeader
+      title={<BiText entry={titleEntry} vars={nameVars} always={family} />}
+      description={<BiText entry={subEntry} always={family} />}
+    />
+  ) : null;
+
   if (isLoading) {
     return (
       <div className="space-y-6">
+        {header}
         <SkeletonText heading lines={1} label={en("lk.loading")} />
-        <div className="grid grid-cols-7 gap-1" aria-hidden="true">
+        <div className="grid max-w-3xl grid-cols-7 gap-1" aria-hidden="true">
           {Array.from({ length: 35 }, (_, i) => (
-            <span key={i} className="hec-skeleton block aspect-square min-h-hec-target rounded-hec-md bg-hec-sunken" />
+            <span key={i} className="hec-skeleton block aspect-square min-h-hec-target rounded-hec-md bg-hec-sunken sm:aspect-auto sm:h-16" />
           ))}
         </div>
       </div>
@@ -284,63 +370,55 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
   }
   if (isError) {
     return (
-      <ErrorState
-        title={<LkText k="lk.schedule.errorTitle" />}
-        body={<LkText k="lk.loadFailedBody" />}
-        onRetry={() => { void refetch(); }}
-        retrying={isFetching}
-      />
+      <div className="space-y-6">
+        {header}
+        <ErrorState
+          title={<LkText k="lk.schedule.errorTitle" />}
+          body={<LkText k="lk.loadFailedBody" />}
+          onRetry={() => { void refetch(); }}
+          retrying={isFetching}
+        />
+      </div>
     );
   }
 
-  return (
-    <div className="space-y-8">
-      {/* Header (STU-PAGES-R2): the next class first, the month picker beside it. The class runs are small and
-          secondary, and the early band sees no streak numbers at all (G2). */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-1">
-          {isThisMonth ? (
-            <>
-              <p className="text-hec-caption font-medium text-hec-ink-soft"><BiText entry={P["sched.next"]} viClassName="text-hec-caption" /></p>
-              {nextClass ? (
-                <>
-                  <p className="break-words font-display text-hec-h2 font-medium text-hec-ink">{nextClass.session.name}</p>
-                  <p className="flex flex-wrap items-center gap-x-2 text-hec-small tabular-nums text-hec-ink-soft">
-                    <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{dayjs(nextClass.day).format("dddd D MMMM")}</span>
-                    {nextClass.session.time ? <span>· {nextClass.session.time}{nextClass.session.endTime ? ` – ${nextClass.session.endTime}` : ""}</span> : null}
-                  </p>
-                </>
-              ) : (
-                <p className="text-hec-body text-hec-ink-soft"><BiText entry={P["sched.noNext"]} /></p>
-              )}
-            </>
-          ) : (
-            <p className="font-display text-hec-h2 font-medium text-hec-ink">{monthLabel}</p>
-          )}
-        </div>
-        <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
+  // The next class (or the month's name for another month), with the month picker beside it.
+  const nextRow = (
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0 space-y-1">
+        {isThisMonth ? (
+          <>
+            <p className="text-hec-caption font-medium text-hec-ink-soft">
+              <BiText entry={nextEntry} vars={nameVars} always={family} viClassName="text-hec-caption" />
+            </p>
+            {nextClass ? (
+              <>
+                <h2 className="break-words font-display text-hec-h2 font-medium text-hec-ink">{nextClass.session.name}</h2>
+                <p className="flex flex-wrap items-center gap-x-2 text-hec-small tabular-nums text-hec-ink-soft">
+                  <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{dayjs(nextClass.day).format("dddd D MMMM")}</span>
+                  {nextClass.session.time ? <span>· {nextClass.session.time}{nextClass.session.endTime ? ` – ${nextClass.session.endTime}` : ""}</span> : null}
+                </p>
+              </>
+            ) : (
+              <p className="text-hec-body text-hec-ink-soft"><BiText entry={P["sched.noNext"]} always={family} /></p>
+            )}
+          </>
+        ) : (
+          <h2 className="font-display text-hec-h2 font-medium text-hec-ink">{monthLabel}</h2>
+        )}
       </div>
+      <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
+    </div>
+  );
 
-      {!early && (
-        <dl className="flex flex-wrap items-center gap-x-8 gap-y-2 border-t border-hec-line pt-4">
-          <div className="flex items-center gap-2">
-            <Flame className="h-4 w-4 text-hec-ink-soft" aria-hidden="true" />
-            <dt className="text-hec-small text-hec-ink-soft">{en("lk.schedule.streak")}</dt>
-            <dd className="text-hec-body font-semibold tabular-nums text-hec-ink">{data?.streak || 0}</dd>
-          </div>
-          <div className="flex items-center gap-2">
-            <Award className="h-4 w-4 text-hec-ink-soft" aria-hidden="true" />
-            <dt className="text-hec-small text-hec-ink-soft">{en("lk.schedule.best")}</dt>
-            <dd className="text-hec-body font-semibold tabular-nums text-hec-ink">{data?.longestStreak || 0}</dd>
-          </div>
-        </dl>
-      )}
-
-      {/* Calendar Grid */}
-      <div className="grid grid-cols-7 gap-0">
+  const month = (
+    <div className="space-y-4">
+      {/* Calendar Grid. On a phone a day is a square of at least 44 px; from sm a fixed 64 px tall, so the month is
+          read at a glance instead of filling the screen (M4). */}
+      <div className="grid grid-cols-7 gap-0" aria-label={`${P["sched.monthLabel"].en}, ${monthLabel}`} role="group">
         {weekDayHeaders.map((d) => (
-          <div key={d} className="py-1.5 text-center text-hec-caption font-medium text-hec-ink-soft">
+          <div key={d} className="py-1.5 text-center text-hec-caption font-medium text-hec-ink-soft" aria-hidden="true">
             {d}
           </div>
         ))}
@@ -352,11 +430,14 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
           const info = data?.byDate[day];
           const hasContent = info && (info.sessions.length > 0 || info.homeworks.length > 0);
           const icons = dayIcons(day);
+          // One mark that day: its short word is printed in the day. Absent always (the red carries its word), the
+          // others from sm, where there is room.
+          const oneMark = isCurrentMonth && info && markShown(day) && info.marks.length === 1 ? info.marks[0] : null;
 
           const cellContent = (
             <div
               className={cn(
-                "relative flex aspect-square min-h-hec-target flex-col items-center justify-center rounded-hec-md border border-transparent text-hec-caption transition-colors duration-hec-hover ease-hec",
+                "relative flex aspect-square min-h-hec-target flex-col items-center justify-center rounded-hec-md border border-transparent text-hec-caption transition-colors duration-hec-hover ease-hec sm:aspect-auto sm:h-16",
                 isCurrentMonth && getDayBg(day),
                 isToday && "ring-2 ring-hec-brass ring-offset-1 ring-offset-hec-paper",
                 hasContent && isCurrentMonth && "cursor-pointer hover:shadow-hec-2",
@@ -371,10 +452,21 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
                 {djDay.date()}
               </span>
               {icons.length > 0 && isCurrentMonth && (
-                <span className="mt-0.5 flex gap-0.5 text-hec-ink-soft">
+                <span className={cn("mt-0.5 flex gap-0.5", oneMark === "Absent" ? "text-hec-danger" : "text-hec-ink-soft")}>
                   {icons.slice(0, 3).map(({ Icon, word }, i) => (
                     <span key={i}><Icon className="h-3 w-3" aria-hidden="true" /><span className="sr-only">{word}. </span></span>
                   ))}
+                </span>
+              )}
+              {oneMark && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "max-w-full break-words px-0.5 text-center text-hec-caption leading-tight",
+                    oneMark === "Absent" ? "font-medium text-hec-danger" : "hidden text-hec-ink-soft sm:block",
+                  )}
+                >
+                  {MARK_LOOK[oneMark].short.en}
                 </span>
               )}
             </div>
@@ -398,43 +490,43 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
               <PopoverContent className="pointer-events-auto w-72 space-y-3 p-4 text-hec-small">
                 <p className="font-display text-hec-h3 font-semibold text-hec-ink">{djDay.format("ddd, MMM D")}{isToday ? ` · ${P["sched.today"].en}` : ""}</p>
 
-                {/* Sessions */}
+                {/* Sessions, each with what the register says (no mark: nothing is said) */}
                 {info!.sessions.length > 0 && (
                   <div className="space-y-2">
                     <p className="text-hec-caption font-medium text-hec-ink-soft">
-                      <BiText entry={isFuture ? P["sched.upcoming"] : P["sched.classes"]} viClassName="text-hec-caption" />
+                      <BiText entry={isFuture ? P["sched.upcoming"] : P["sched.classes"]} always={family} viClassName="text-hec-caption" />
                     </p>
-                    {info!.sessions.map((s, i) => (
-                      <div key={i} className="space-y-1 rounded-hec-md border border-hec-line bg-hec-raised p-2.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="min-w-0 whitespace-normal break-words font-semibold text-hec-ink">{s.name}</span>
-                          {!isFuture && (
-                            s.present ? (
-                              <StatusBadge tone="success" icon={CircleCheck}><BiText entry={P["sched.inClass"]} viClassName="text-hec-caption" /></StatusBadge>
-                            ) : (
-                              <span className="shrink-0 text-hec-caption text-hec-ink-soft"><BiText entry={P["sched.notMarked"]} viClassName="text-hec-caption" /></span>
-                            )
+                    {info!.sessions.map((s, i) => {
+                      const look = s.mark && markShown(day) ? MARK_LOOK[s.mark] : null;
+                      return (
+                        <div key={i} className="space-y-1 rounded-hec-md border border-hec-line bg-hec-raised p-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="min-w-0 whitespace-normal break-words font-semibold text-hec-ink">{s.name}</span>
+                            {look && (
+                              <StatusBadge tone={look.tone} icon={look.Icon}>
+                                <BiText entry={look.entry} always={family} viClassName="text-hec-caption" />
+                              </StatusBadge>
+                            )}
+                          </div>
+                          <p className="flex items-center gap-1.5 text-hec-caption tabular-nums text-hec-ink-soft">
+                            <Clock className="h-3 w-3" aria-hidden="true" />{s.time} – {s.endTime}
+                          </p>
+                          {isFuture && (
+                            <div className="flex flex-wrap items-center gap-2 text-hec-caption text-hec-ink">
+                              <span>{s.teacherName}</span>
+                              {djDay.diff(dayjs(), "day") === 1 && <StatusBadge tone="neutral" icon={CalendarDays}>{P["sched.tomorrow"].en}</StatusBadge>}
+                            </div>
                           )}
                         </div>
-                        <p className="flex items-center gap-1.5 text-hec-caption tabular-nums text-hec-ink-soft">
-                          <Clock className="h-3 w-3" aria-hidden="true" />{s.time} – {s.endTime}
-                        </p>
-                        {isFuture && (
-                          <div className="flex flex-wrap items-center gap-2 text-hec-caption text-hec-ink">
-                            <span>{s.teacherName}</span>
-                            {isToday && <StatusBadge tone="neutral" icon={CalendarDays}>{P["sched.today"].en}</StatusBadge>}
-                            {djDay.diff(dayjs(), "day") === 1 && <StatusBadge tone="neutral" icon={CalendarDays}>{P["sched.tomorrow"].en}</StatusBadge>}
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
-                {/* XP (past only) */}
+                {/* Points recorded that day (past only): the sum of the child's point_transactions rows */}
                 {!isFuture && info!.totalPoints > 0 && (
                   <div className="space-y-1.5">
-                    <p className="text-hec-caption font-medium text-hec-ink-soft"><BiText entry={P["sched.xp"]} viClassName="text-hec-caption" /></p>
+                    <p className="text-hec-caption font-medium text-hec-ink-soft"><BiText entry={P["sched.xp"]} always={family} viClassName="text-hec-caption" /></p>
                     <div className="rounded-hec-md border border-hec-line bg-hec-raised p-2.5">
                       <p className="text-hec-h3 font-semibold tabular-nums text-hec-brass">+{info!.totalPoints} XP</p>
                       <div className="mt-1 space-y-0.5">
@@ -452,7 +544,7 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
                 {/* Homework */}
                 {info!.homeworks.length > 0 && (
                   <div className="space-y-1.5">
-                    <p className="text-hec-caption font-medium text-hec-ink-soft"><BiText entry={P["sched.hwDue"]} viClassName="text-hec-caption" /></p>
+                    <p className="text-hec-caption font-medium text-hec-ink-soft"><BiText entry={P["sched.hwDue"]} always={family} viClassName="text-hec-caption" /></p>
                     {info!.homeworks.map((hw) => {
                       const l = hwLabel(hw);
                       return (
@@ -463,7 +555,7 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
                           </div>
                           <span className={cn("inline-flex shrink-0 items-center gap-1 text-hec-caption font-medium", l.good ? "text-hec-leaf" : "text-hec-ink-soft")}>
                             <l.Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                            <BiText entry={l.entry} viClassName="text-hec-caption" />
+                            <BiText entry={l.entry} always={family} viClassName="text-hec-caption" />
                             {l.extra ? <span className="tabular-nums">{l.extra}</span> : null}
                           </span>
                         </div>
@@ -477,39 +569,79 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
         })}
       </div>
 
-      {/* Legend: icon and word */}
-      <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">
-        <li className="flex items-start gap-1.5"><CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><BiText entry={P["sched.inClass"]} viClassName="text-hec-caption" /></li>
-        <li className="flex items-start gap-1.5"><CalendarDays className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><BiText entry={P["sched.classComing"]} viClassName="text-hec-caption" /></li>
-        <li className="flex items-start gap-1.5"><NotebookPen className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><BiText entry={P["sched.hwDue"]} viClassName="text-hec-caption" /></li>
-        <li className="flex items-start gap-1.5"><Star className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><BiText entry={P["sched.xp"]} viClassName="text-hec-caption" /></li>
+      {/* Legend: icon and word for everything a day can show. Absent is red here too, with its word. */}
+      <ul className="flex flex-wrap items-start gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">
+        {(["Present", "Late", "Absent", "Excused"] as Mark[]).map((m) => {
+          const look = MARK_LOOK[m];
+          return (
+            <li key={m} className="flex items-start gap-1.5">
+              <look.Icon className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", m === "Absent" && "text-hec-danger")} aria-hidden="true" />
+              <BiText entry={look.entry} always={family} viClassName="text-hec-caption" />
+            </li>
+          );
+        })}
+        <li className="flex items-start gap-1.5"><CalendarDays className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><BiText entry={P["sched.classComing"]} always={family} viClassName="text-hec-caption" /></li>
+        <li className="flex items-start gap-1.5"><NotebookPen className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><BiText entry={P["sched.hwDue"]} always={family} viClassName="text-hec-caption" /></li>
+        <li className="flex items-start gap-1.5"><Star className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><BiText entry={P["sched.xp"]} always={family} viClassName="text-hec-caption" /></li>
       </ul>
+    </div>
+  );
 
-      {/* XP Trend Chart */}
-      {data?.xpTrend && data.xpTrend.some((d) => d.xp > 0) && (
-        <DataReveal id={`schedule-xp-${studentId}-${selectedMonth}`}>
-          <ChartFrame
-            title={en("lk.schedule.xpTitle")}
-            unit="XP per day"
-            period={monthLabel}
-            height={192}
-            summary={`${xpTotal} XP earned on ${xpDays} ${xpDays === 1 ? "day" : "days"} in ${monthLabel}.`}
-            legend={[{ label: "XP earned that day", series: 1 }]}
-          >
-            {/* One bar per day (R1-STUDENT-PAGES minor 12): a smoothed line drew values between days that had none. */}
-            <BarChart data={data.xpTrend} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
-              <CartesianGrid {...t.gridProps} />
-              <XAxis dataKey="day" {...t.axisProps} />
-              <YAxis {...t.axisProps} width={30} allowDecimals={false} />
-              <Tooltip
-                {...t.tooltipProps}
-                formatter={(value: number) => [`${value} XP`, "Points"]}
-                labelFormatter={(day) => `Day ${day}`}
-              />
-              <Bar dataKey="xp" fill={t.series[0]} radius={[3, 3, 0, 0]} {...t.animationProps} />
-            </BarChart>
-          </ChartFrame>
-        </DataReveal>
+  // Beside the month from lg: the class runs (not for the early band, G2) and the points chart.
+  const runs = !early ? (
+    <dl className="grid grid-cols-2 gap-4 border-t border-hec-line pt-4 lg:border-t-0 lg:pt-0">
+      <div className="space-y-1">
+        <dt className="flex items-center gap-1.5 text-hec-small text-hec-ink-soft">
+          <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <LkText k="lk.schedule.streak" always={family} viClassName="text-hec-caption" />
+        </dt>
+        <dd className="text-hec-h3 font-semibold tabular-nums text-hec-ink">{data?.streak || 0}</dd>
+      </div>
+      <div className="space-y-1">
+        <dt className="flex items-center gap-1.5 text-hec-small text-hec-ink-soft">
+          <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <LkText k="lk.schedule.best" always={family} viClassName="text-hec-caption" />
+        </dt>
+        <dd className="text-hec-h3 font-semibold tabular-nums text-hec-ink">{data?.longestStreak || 0}</dd>
+      </div>
+    </dl>
+  ) : null;
+
+  const chart = data?.xpTrend && data.xpTrend.some((d) => d.xp > 0) ? (
+    <DataReveal id={`schedule-xp-${studentId}-${selectedMonth}`}>
+      <ChartFrame
+        title={<LkText k="lk.schedule.xpTitle" always={family} viClassName="text-hec-caption" />}
+        unit="XP per day"
+        period={monthLabel}
+        height={192}
+        summary={`${xpTotal} XP earned on ${xpDays} ${xpDays === 1 ? "day" : "days"} in ${monthLabel}.`}
+        legend={[{ label: "XP earned that day", series: 1 }]}
+      >
+        {/* One bar per day (R1-STUDENT-PAGES minor 12): a smoothed line drew values between days that had none. */}
+        <BarChart data={data.xpTrend} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+          <CartesianGrid {...t.gridProps} />
+          <XAxis dataKey="day" {...t.axisProps} />
+          <YAxis {...t.axisProps} width={30} allowDecimals={false} />
+          <Tooltip
+            {...t.tooltipProps}
+            formatter={(value: number) => [`${value} XP`, "Points"]}
+            labelFormatter={(day) => `Day ${day}`}
+          />
+          <Bar dataKey="xp" fill={t.series[0]} radius={[3, 3, 0, 0]} {...t.animationProps} />
+        </BarChart>
+      </ChartFrame>
+    </DataReveal>
+  ) : null;
+
+  return (
+    <div className="space-y-8">
+      {header}
+      {/* The next class first, in every width */}
+      {nextRow}
+      {runs || chart ? (
+        <Split phoneOrder="main-first" ratio="8-4" main={month} aside={<>{runs}{chart}</>} />
+      ) : (
+        <div className="max-w-3xl">{month}</div>
       )}
     </div>
   );
