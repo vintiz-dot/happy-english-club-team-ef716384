@@ -72,3 +72,24 @@ Admin-only English page; no Vietnamese (the Admin tab has none). Main new senten
 
 ## 7. Files deleted
 None.
+
+---
+
+# Round 2 (LI-R2, branch `aurelia/li-r2` from `90c3af78`)
+
+Run: `node scripts/pgtest/voice-admin.test.mjs`, 102 passed, 0 failed (86 before; 16 added). Not run: tsc, vite, the pgtest runner, a preview.
+
+| Ruling / finding | State | Where |
+|---|---|---|
+| 9: enough answers, no sweep | done | `ModelsSection.tsx` `SweepCurve`: when the most answers >= 30 and nothing is drawn, "The lesson monitor published no threshold sweep for these models, so no curve is drawn." (title "No threshold sweep was published for these models") |
+| 17: rates over small denominators | done | `voiceAdmin.ts` `modelComparison`: `wrongAmongNamed` = `gatedRate(wrong, named)` once the answers reach 30 (a shortfall on the named below 30 named); `reliabilityView` bands: a wrong share only with `named_s >= BUCKET_MIN_NAMED_S` (60, new export). `ModelsSection` sample words follow the denominator ("n of the 30 groups named needed"); `ReliabilitySection` says "under 60 s named" instead of "nothing named" for such a band |
+| 18: empty weeks | done | `voiceAdmin.ts` `mondayOf`, `fillWeeks`, `verificationView(o, now?)` (+ `weeksWithGroups`); `VerificationSection` passes `new Date()`; period "a week with no voice groups shows as zero" |
+| Hierarchy note | done | `ReliabilitySection.tsx`: when Region 1 has no verdict (not reported / too few blind) and models are scored: "The Models part below gives each model its own verdict, on every answer so far with shown and blind together; this bar is judged on blind answers only, so the two can differ." No verdict added |
+
+Sentences changed (before -> after): sweep summary "No model has 30 answers yet (the most is 48 of 30), so no curve is drawn." -> the no-sweep sentence above (only when >= 30); band cell "nothing named" -> "under 60 s named" where something was named; band chart empty "Nothing named in any length band yet" -> "No length band has 60 s named yet"; week chart "In N weeks with voice groups, ... The latest, the week of D, ..." -> "Over the last 12 weeks, N had voice groups: ... The latest with any, the week of D, ..."; period "...is left out" -> "...shows as zero".
+
+Reads and writes: unchanged. `lesson_monitor_voice_overview()` stays the only read; nothing writes. No threshold, rule or model choice touched (`VOICE_RULES` unchanged; `BUCKET_MIN_NAMED_S` is display gating only).
+
+Needs the lead (fixtures for `lesson_monitor_voice_overview`): (a) `accuracy: { ecapa: { n: 48, ..., sweep: [] } }` for the no-sweep sentence; (b) a model with n 100 and 10 named for the named shortfall; (c) `health.precision.basis "blind"` with a band `named_s: 40` and one `named_s: 400`; (d) `by_week` with two weeks a month apart (the chart shows 12 bars, zeros between); (e) no health part plus a scored `accuracy` for the Region 1 pointer.
+
+Privacy sentences untouched: `EnrolmentSection.tsx` :91, :123; `VoiceObservatory.tsx` :98; `voiceAdmin.ts` `nextSteps` (the laptop lines); `PrivacySection.tsx` :21-31.
