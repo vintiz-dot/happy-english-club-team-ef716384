@@ -384,6 +384,11 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
 
       if (markError) throw new Error(`The bonus could not be marked as reversed (${markError.message}). Nothing was changed.`);
 
+      // Take the 5 points off only if they were ever given. The child's hand-in writes the reward row and then
+      // tries to add the points; a student's login may not write a points row, so in practice the reward row has
+      // no point transaction (live, 30 Nov 2026: 12 of 12). Taking 5 off then would remove points never added.
+      if (!reward.point_transaction_id) return { pointsTaken: false };
+
       // Add negative point transaction to cancel the bonus
       const effectiveDate = reward.homeworks?.due_date || dayjs().format("YYYY-MM-DD");
       const month = effectiveDate.slice(0, 7);
@@ -409,11 +414,16 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
           `The bonus was marked as reversed, but the 5 points were not taken off (${pointsError.message}). Ask an admin to check this child's points.`,
         );
       }
+      return { pointsTaken: true };
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       setReverseError(null);
       setReverseDone(true);
-      toast.success("Early bonus reversed: 5 points taken off");
+      toast.success(
+        result?.pointsTaken
+          ? "Early bonus reversed: 5 points taken off"
+          : "Early bonus marked as reversed. No points were taken off: the bonus points had never been added.",
+      );
       invalidateLists();
       queryClient.invalidateQueries({ queryKey: ["class-board"] });
     },

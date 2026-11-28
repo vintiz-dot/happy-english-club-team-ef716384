@@ -50,7 +50,7 @@ export const studentPagesCopy = {
   "streak.none": { en: "Hand in your next homework to start a run.", vi: "Nộp bài tập tiếp theo để bắt đầu một chuỗi nhé.", draft: true },
   "streak.current": { en: "{n} in a row", vi: "{n} bài liên tiếp", draft: true },
   "streak.best": { en: "Best: {n} in a row", vi: "Nhiều nhất: {n} bài liên tiếp", draft: true },
-  "streak.earlyBird": { en: "Handed in early: +5 XP", vi: "Nộp sớm: +5 XP", draft: true },
+  "streak.earlyBird": { en: "Handed in early", vi: "Nộp sớm", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 export type StudentPagesKey = keyof typeof studentPagesCopy;

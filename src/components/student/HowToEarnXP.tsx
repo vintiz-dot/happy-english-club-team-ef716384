@@ -25,7 +25,8 @@ const xpCategories = [
     icon: "📚",
     items: [
       { name: "Complete Homework", description: "Turn in your assignments (max 100 pts)", xp: "+1-100 XP", icon: "📝" },
-      { name: "Early Submission", description: "Submit before due date", xp: "+5 XP bonus", icon: "⏰" },
+      // "Early Submission +5 XP bonus" is not listed: the bonus has never been recorded for any child (a student's
+      // login may not write a points row), so the page must not promise it (docs/project-aurelia/KNOWN_ISSUES.md A24).
     ]
   },
   {

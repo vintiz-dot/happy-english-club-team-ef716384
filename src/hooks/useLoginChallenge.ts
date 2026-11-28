@@ -57,7 +57,8 @@ export function useLoginChallenge(studentId: string | undefined) {
         .maybeSingle();
 
       // Get week activity (last 7 days of rewards)
-      const weekStart = dayjs().startOf("week").add(1, "day"); // Monday
+      // Monday of THIS week. (startOf("week") is Sunday, so the old "+1 day" showed next week every Sunday.)
+      const weekStart = dayjs().startOf("isoWeek");
       const weekDates = Array.from({ length: 7 }, (_, i) => 
         weekStart.add(i, "day").format("YYYY-MM-DD")
       );
