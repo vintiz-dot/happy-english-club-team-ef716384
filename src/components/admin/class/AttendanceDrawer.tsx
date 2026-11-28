@@ -30,6 +30,7 @@ import { showSeal } from "@/components/fx/showSeal";
 import { useAttendanceProof } from "@/hooks/useAttendanceProof";
 import { ProofLock } from "@/components/attendance/ProofLock";
 import { nextStatus, refusedBatchText, refusedStudentIds } from "@/lib/attendanceProof";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
@@ -64,12 +65,19 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   // classroom tools, which are not on a listed route yet: old look there.
   const ivory = useIvory();
 
-  const { data: students, refetch: refetchStudents } = useQuery({
+  const {
+    data: students,
+    refetch: refetchStudents,
+    isLoading: studentsLoading,
+    isError: studentsFailed,
+    isFetching: studentsFetching,
+  } = useQuery({
     queryKey: ["session-students", session?.id],
     queryFn: async () => {
       if (!session?.class_id) return [];
 
-      const { data: enrollments } = await supabase
+      // A failed read is an error, never "no children" (and never everyone Present).
+      const { data: enrollments, error: enrollmentsError } = await supabase
         .from("enrollments")
         .select(`
           student_id,
@@ -80,28 +88,42 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
         .eq("class_id", session.class_id)
         .lte("start_date", session.date) // enrolled on or before session
         .or(`end_date.is.null,end_date.gte.${session.date}`); // still enrolled on session
+      if (enrollmentsError) throw enrollmentsError;
 
       // Filter again to ensure enrollment dates are valid
-      const validEnrollments = (enrollments || []).filter((e: any) => 
+      const validEnrollments = (enrollments || []).filter((e: any) =>
         e.start_date <= session.date && (!e.end_date || e.end_date >= session.date)
       );
 
-      const studentsWithAttendance = await Promise.all(
-        validEnrollments.map(async (enrollment: any) => {
-          const { data: attendanceRecord } = await supabase
-            .from("attendance")
-            .select("status")
-            .eq("session_id", session.id)
-            .eq("student_id", enrollment.student_id)
-            .maybeSingle();
+      // ONE read of this lesson's marks for every enrolled child (was one
+      // .maybeSingle() read per child). Same session, same column. To keep the
+      // rows identical: .maybeSingle() answered null when a child had more
+      // than one row, so a child with !== 1 row here falls back the same way.
+      const ids = validEnrollments.map((e: any) => e.student_id as string);
+      const rowsByStudent = new Map<string, Array<{ status: string | null }>>();
+      if (ids.length > 0) {
+        const { data: marks, error: marksError } = await supabase
+          .from("attendance")
+          .select("student_id, status")
+          .eq("session_id", session.id)
+          .in("student_id", ids);
+        if (marksError) throw marksError;
+        for (const m of marks || []) {
+          const list = rowsByStudent.get(m.student_id) ?? [];
+          list.push({ status: m.status });
+          rowsByStudent.set(m.student_id, list);
+        }
+      }
 
-          return {
-            id: enrollment.student_id,
-            full_name: enrollment.students.full_name,
-            status: session.status === 'Canceled' ? 'Excused' : attendanceRecord?.status || "Present",
-          };
-        })
-      );
+      const studentsWithAttendance = validEnrollments.map((enrollment: any) => {
+        const rows = rowsByStudent.get(enrollment.student_id) ?? [];
+        const attendanceRecord = rows.length === 1 ? rows[0] : null;
+        return {
+          id: enrollment.student_id,
+          full_name: enrollment.students.full_name,
+          status: session.status === 'Canceled' ? 'Excused' : attendanceRecord?.status || "Present",
+        };
+      });
 
       return studentsWithAttendance;
     },
@@ -456,8 +478,28 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
             />
           </div>
 
+          {studentsLoading && <SkeletonRows rows={6} label="Loading the register" />}
+          {studentsFailed && (
+            <ErrorState
+              title="The register could not be loaded"
+              body="Nothing was changed. Try again before marking."
+              onRetry={() => void refetchStudents()}
+              retrying={studentsFetching}
+            />
+          )}
+          {!studentsLoading && !studentsFailed && students && students.length === 0 && (
+            <EmptyState
+              compact
+              title="No children enrolled on this date"
+              body="Nobody's enrolment in this class covers the lesson's date, so there is nobody to mark."
+            />
+          )}
+          {!studentsLoading && !studentsFailed && students && students.length > 0 && filteredStudents && filteredStudents.length === 0 && (
+            <EmptyState compact kind="filtered" title="No child matches that search" />
+          )}
+
           <div className="space-y-2">
-            {filteredStudents?.map((student: any) => (
+            {!studentsFailed && filteredStudents?.map((student: any) => (
               <div
                 key={student.id}
                 className={ivory
@@ -499,7 +541,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
             ))}
           </div>
 
-          {canEdit && (
+          {/* No Save while the register is loading or failed: there are no marks on screen to save. */}
+          {canEdit && !studentsLoading && !studentsFailed && (
             <>
               <Button
                 onClick={async () => {
