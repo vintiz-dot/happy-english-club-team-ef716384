@@ -1,52 +1,71 @@
 # Quality scorecard
 
-Scores are structured judgments by independent reviewer agents (never the builder), from rendered screenshots of the preview (made-up data, reduced motion forced) and from the code, on the owner's rubric (`REVIEW_BRIEF.md`). They are not measurements. Bars: homes and flagship areas 95, navigation and other interfaces 90 (auth 92), no rubric category under 4 of 5. Every review file is in `reviews/`. "Verified in code" sections of those files carry the technical findings.
+Scores are structured judgments by independent reviewer agents (never the builder), from rendered screenshots of the preview (made-up data, reduced motion forced) and from the code, on the owner's rubric (`REVIEW_BRIEF.md`). They are not measurements, and two reviewers can differ by a few points on the same screen. Bars: homes and flagship areas 95, navigation and other interfaces 90, sign-in 92, and no rubric category under 4 of 5. Every review file is in `reviews/`; their "Verified in code" sections carry the technical findings.
 
-Status words: PASS, NEEDS REFINEMENT, NOT YET REVIEWED, BLOCKED (cannot pass without an owner decision or a backend change; the item is named).
+**No interface has reached its bar.** That is the honest headline. What the numbers do show is in the last section.
 
-## Reviewed so far (30 Nov 2026)
+## Every interface, as last reviewed (30 Nov 2026)
 
-| Interface | R1 | R2 | R3 | Status | Latest corrective round |
+"Rounds" is how many build-and-correct rounds the area has had. A dash means not reviewed in that pass.
+
+| Interface | Bar | First review | Latest review | Rounds | State of the latest findings |
 |---|---|---|---|---|---|
-| Administrator home | 63 | 75 | 81 | NEEDS REFINEMENT; performance capped at 3 by the browser-side overdue read (backend) | round 4 merged, not yet re-reviewed |
-| Admin navigation | 64 | - | 83 | NEEDS REFINEMENT | round 4 (labels, footer) merged, not yet re-reviewed |
-| Teacher home | 67 | 79 | running | - | round 3 merged |
-| Attendance page | 64 | 70 | running | - | round 3 merged |
-| Register sheet | 62 | 77 | running | - | round 3 merged, plus a lead fix (name column) |
-| Family home | 57 | 77 | 80 | NEEDS REFINEMENT | round 4 running |
-| Child's learning portrait | 59 | 74 | 78 | NEEDS REFINEMENT | round 4 running |
-| Family navigation | 75 | - | 77 | NEEDS REFINEMENT; 3 points wait on the owner's homework-point decision | - |
-| Student home, teen and junior | 70 | 76 | 76 | NEEDS REFINEMENT | round 4 running |
-| Student home, young and early | 67 | 76 | 77 | NEEDS REFINEMENT | round 4 running |
-| Learning journey and progress ring | 74 | 77 | 81 | NEEDS REFINEMENT | round 4 running |
-| Student navigation | 73 | - | 80 | NEEDS REFINEMENT | - |
-| Sign-in and sign-up | 72 | | | NEEDS REFINEMENT | round 2 running |
-| Password reset and claim access | 63 | | | NEEDS REFINEMENT | round 2 running |
-| System screens (loader, offline, error, not found) | 77 | | | NEEDS REFINEMENT | round 2 running |
-| Family tuition statement | 80 | | | NEEDS REFINEMENT | round 2 running |
-| Finance overview and tuition lists | 68 | | | NEEDS REFINEMENT | round 2 running |
-| Payment dialogs and registers | 70 | | | NEEDS REFINEMENT | round 2 running |
-| Admin payroll and month lock | 77 | | | NEEDS REFINEMENT | round 2 merged, not yet re-reviewed |
-| Teacher's own payroll page | 77 | | | NEEDS REFINEMENT | round 2 merged, not yet re-reviewed |
-| Reports > Checks | 73 | | | NEEDS REFINEMENT | round 2 merged, not yet re-reviewed |
-| Reports (executive, operational, forensic, audits) | 76 | | | NEEDS REFINEMENT | round 2 merged, not yet re-reviewed |
-| Admin directories | 64 | | | NEEDS REFINEMENT | round 2 running |
-| Admin profiles | 62 | | | NEEDS REFINEMENT | round 2 running |
-| Class workspace | 61 | | | NEEDS REFINEMENT | round 2 running |
-| Schedule and session dialogs | 62 | | | NEEDS REFINEMENT; the shared guard dialog is excluded by an earlier owner ruling | round 2 running |
-| Account, admin users, data tools | 75 | | | NEEDS REFINEMENT | round 2 running |
-| Reception, feedback form, enrolment requests, access cards | 70 | | | NEEDS REFINEMENT | round 2 running |
-| Automation, attendance repair, Stars Sync | 70 | | | NEEDS REFINEMENT | round 2 running |
-| Assignments overview, journal, Level Defence, student-work gallery | 55 | | | NEEDS REFINEMENT | round 2 running |
-| Child picker, announcements, assistant panel | 70 | | | NEEDS REFINEMENT | round 2 running |
+| Administrator home | 95 | 63 | 81 (R4) | 4 | lead fixed two Majors (register link, page names); round 5 running for the rest; the overdue figure needs a server read |
+| Admin navigation | 90 | 64 | 81 (R4) | 2 + lead | page names fixed by the lead after R4 |
+| Teacher home | 95 | 67 | 83 (R3) | 4 + lead | R4 review running |
+| Attendance page | 95 | 64 | 70 (R3) | 4 | R4 review running |
+| Register sheet | 95 | 62 | 80 (R3) | 4 + lead | R4 review running |
+| Teacher navigation | 90 | - | 80 (R3) | 2 + lead | R4 review running |
+| Family home | 95 | 57 | 80 (R4) | 4 | round 5 running; two categories wait on the owner's homework-point decision |
+| Child's learning portrait | 95 | 59 | 79 (R4) | 4 | round 5 running |
+| Family navigation | 90 | 75 | 77 (R4) | 2 | waits on the same owner decision |
+| Student home, teen and junior | 95 | 70 | 77 (R4) | 4 | lead fixed two Majors (the week on a Sunday, an unrecorded bonus promised); round 5 running |
+| Student home, young and early | 95 | 67 | 77 (R4) | 4 | round 5 running |
+| Learning journey and progress ring | 95 | 74 | 84 (R4) | 4 | round 5 running |
+| Student navigation | 90 | 73 | 80 (R4) | 2 | - |
+| Sign-in and sign-up | 92 | 72 | 82 (R2) | 2 | every category 4 or better; lead fixed the one new Major (text from the link's address); round 3 running for Minors |
+| Password reset and claim access | 92 | 63 | 80 (R2) | 2 | as above |
+| System screens (loader, offline, error, not found) | 92 | 77 | 80 (R2) | 2 | as above |
+| Family tuition statement | 90 | 80 | 86 (R2) | 2 | round 3 running |
+| Finance overview and tuition lists | 90 | 68 | 68 (R2) | 2 | round 3 running (two truth Majors on the Summary) |
+| Payment dialogs and recorded payments | 90 | 70 | 75 (R2) | 2 | round 3 running |
+| Admin payroll and month lock | 90 | 77 | 83 (R2) | 2 | round 3 running |
+| Teacher's own payroll page | 90 | 77 | 83 (R2) | 2 | round 3 running |
+| Reports > Checks | 90 | 73 | 79 (R2) | 2 | round 3 running |
+| Reports (executive, operational, forensic, audits) | 90 | 76 | 76 (R2) | 2 | round 3 running |
+| Admin directories and create dialogs | 90 | 64 | 80 (R2) | 2 | round 3 running |
+| Admin profiles | 90 | 62 | 66 (R2) | 2 | round 3 running |
+| Class workspace | 90 | 61 | 70 (R2) | 2 | round 3 running |
+| Schedule and session dialogs | 90 | 62 | 66 (R2) | 2 | round 3 running; the shared guard dialogs are excluded by an earlier owner ruling |
+| Account, admin users, data tools | 90 | 65 (*) | 74 (R2) | 2 | round 3 running |
+| Reception, feedback form, enrolment requests, access cards | 90 | 70 | 71 (R2) | 2 | round 3 running |
+| Automation, attendance repair, Stars Sync | 90 | 70 | 71 (R2) | 2 | round 3 running |
+| Assignments overview, journal, Level Defence, student-work gallery | 90 | 55 | 72 (R2) | 2 | round 3 running |
+| Child picker, announcements, assistant panel | 90 | 70 | 71 (R2) | 2 | round 3 running |
+| Teacher assignments and grading | 90 | 69 | 69 (R1) | 2 | R2 review running |
+| Teacher class page and in-lesson tools | 90 | 67 | 67 (R1) | 2 | R2 review running |
+| Teacher materials and records | 90 | 68 | 68 (R1) | 2 | R2 review running |
+| Student homework | 90 | 71 | 71 (R1) | 2 | R2 review running |
+| Defend My Level, record, vocabulary review | 90 | 69 | 69 (R1) | 2 | R2 review running |
+| Student lessons, a lesson, class reports | 90 | 69 | 69 (R1) | 2 + lead | R2 review running |
+| Student work, gallery, videos, resources, journal, schedule, analytics | 90 | 58 | 58 (R1) | 2 | R2 review running |
+| Not in a class (inactive landing, demo) | 90 | 73 | 73 (R1) | 2 | R2 review running |
+| Lesson workspace (flagship) | 95 | 67 | 67 (R1) | 2 | R2 review running |
+| Lesson reports list | 90 | 62 | 62 (R1) | 2 | R2 review running |
+| Voice recognition administration | 90 | 77 | 77 (R1) | 2 | R2 review running |
 
-## Not yet reviewed (reviews running)
+(*) The first review of this interface printed 75; its own category ratings add up to 65 (found by the second reviewer).
 
-Teacher: assignments and grading; class page and in-lesson tools; materials and records. Student: homework; Defend My Level, record, vocabulary; lessons and class reports; work, gallery, videos, resources, journal, schedule, analytics; the not-in-a-class states. Lesson Intelligence: the lesson workspace; the lesson reports list; voice recognition administration. Shared design system and motion system (judged by the lead from the two showcases; no independent review yet). The whole change: engineering review `QA-ENGINEERING-1`.
+Not reviewed by an independent agent: the shared design system and motion system as such (judged by the lead from the two showcase pages), and motion in a browser on any page.
 
-## What the scores say, honestly
+## What the numbers say
 
-- No interface has passed. First drafts scored 55 to 80; each corrective round has added between 3 and 20 points; third rounds added 3 to 6. The reviewers are strict by design ("3 means ordinary").
-- Every review so far has confirmed that no write, guard, security-sensitive call or money calculation changed, with the changes named in `IMPLEMENTATION_LEDGER.md` as the only read changes.
-- The reviews have also found defects that predate this project and are live today (see `KNOWN_ISSUES.md`): the family attendance read, the claim page's wrong message on a failed connection, the daily check-in point that is never recorded, the test-admin shortcut.
-- Items that cap a score and are not the builders' to resolve are listed as owner decisions in `HANDOFF.md`.
+- **Every area improved, none passed.** First reviews ran 55 to 80. After corrective rounds the range is 66 to 86, with the areas still at their first score waiting for their second review.
+- **The homes have levelled off around 80.** Four rounds each: admin 63, 75, 81, 81; family 57, 77, 80, 80; student 70, 76, 76, 77; teacher 67, 79, 83. The third and fourth rounds added 0 to 5 points. More rounds of the same kind will not reach 95.
+- **What separates 80 from 95, in the reviewers' words:** the screens are now correct, calm and consistent, and rated "excellent but not exceptional" on craft, hierarchy and motion. Motion in particular cannot score high: it has only ever been judged from code, never watched. Several categories are held under 4 by things outside a redesign: an owner decision (what a parent's visit to Homework records; where an admin lands after sign-in), or a figure that needs a server function (overdue balances).
+- **The reviews earned their keep on truth, not on polish.** Each one found real defects, several of them live today and older than this project: a parent seeing 0 of 0 lessons, a failed read drawn as zeros or "all present", a profit shown without payroll, an "Import successful" after a failed import, a model's words shown to a child as the teacher's, bonuses promised that have never once been recorded, a password in the shipped site. Those are fixed on the branch or listed in `KNOWN_ISSUES.md`.
+- **No review found a changed write, price, permission or auth call** beyond the ones the lead approved and listed in `IMPLEMENTATION_LEDGER.md` and `SECURITY_REVIEW.md`.
+
+## The lead's stopping rule
+
+One more corrective round is running, limited to the defects the latest reviews named (truth, safety, accessibility, layout breaks), not open-ended polish. After it merges and the four outstanding reviews are filed, the work stops for the owner's review. Reaching the 95 and 90 bars would need things this loop cannot supply by itself: the owner's decisions listed in `HANDOFF.md`, a few small server changes (`KNOWN_ISSUES.md`), a person watching the motion on a real phone, and a native reader for the Vietnamese.
