@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { CefrDefensePanel } from "@/components/cefr/CefrDefensePanel";
 import { CefrDraftsCard } from "@/components/cefr/CefrDraftsCard";
 import { useAuth } from "@/hooks/useAuth";
@@ -239,7 +240,7 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
         rowMutation.mutate({ row: r, open: !!r.claim?.defense_open, level: v });
       }}
     >
-      <SelectTrigger aria-label={`Level ${r.name} defends`} className="min-h-hec-target w-36"><SelectValue placeholder="Set a level" /></SelectTrigger>
+      <SelectTrigger aria-label={`Level ${r.name} defends`} className="min-h-hec-target w-28"><SelectValue placeholder="Set a level" /></SelectTrigger>
       <SelectContent>{LEVELS.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent>
     </Select>
   );
@@ -249,8 +250,9 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
     return pending ? (
       <Loader2 className="h-5 w-5 animate-spin text-hec-ink-soft" aria-label="Saving" />
     ) : (
-      <label className="inline-flex min-h-hec-target items-center gap-2 text-hec-small text-hec-ink">
+      <label className="inline-flex min-h-hec-target items-center gap-2 whitespace-nowrap text-hec-small text-hec-ink">
         <Switch
+          className="data-[state=unchecked]:border-hec-ink-soft data-[state=unchecked]:bg-hec-line"
           checked={!!r.claim?.defense_open}
           disabled={!r.claim || r.testRunning}
           onCheckedChange={(v) => rowMutation.mutate({ row: r, open: v })}
@@ -261,18 +263,29 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
     );
   };
 
+  /** The phone / tablet form: the latest result in full, and how many are recorded. */
   const standardizedCell = (r: Row) =>
     r.standardized ? (
       <>
         <span className="font-semibold text-hec-ink">{r.standardized.cefr_level}</span>{" "}
         <span className="text-hec-caption text-hec-ink-soft">
-          {r.standardized.test_name} · {r.standardized.test_date}
+          {r.standardized.test_name} · <span className="whitespace-nowrap">{dayLabel(r.standardized.test_date)}</span>
           {r.standardizedCount > 1 ? ` · ${r.standardizedCount} results recorded` : ""}
         </span>
       </>
     ) : (
       <span className="text-hec-ink-soft">None recorded</span>
     );
+
+  /** The table form: the count as a figure, the latest level under it (the full result is in Manage). */
+  const standardizedCount = (r: Row) => (
+    <span className="flex flex-col items-end" title={r.standardized ? `${r.standardized.test_name}, ${dayLabel(r.standardized.test_date)}` : undefined}>
+      <span className="text-hec-body font-semibold tabular-nums text-hec-ink">{r.standardizedCount}</span>
+      {r.standardized ? (
+        <span className="whitespace-nowrap text-hec-caption text-hec-ink-soft">latest {r.standardized.cefr_level}</span>
+      ) : null}
+    </span>
+  );
 
   const chartCell = (r: Row) =>
     r.chartLevel ? (
@@ -284,13 +297,15 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
       <span className="text-hec-ink-soft">None yet</span>
     );
 
-  const stateBadge = (r: Row) => {
+  /** `wrap`: in the narrow RowList column the label may wrap; in the table it stays on one line. */
+  const stateBadge = (r: Row, wrap = false) => {
     const key = stateOf(r);
     const st = STATUS[key];
     const meaning = <span className="sr-only">{`: ${st.meaning}`}</span>;
-    if (st.kind === "assistant") return <AssistantBadge><span title={st.meaning}>{st.label}</span>{meaning}</AssistantBadge>;
-    if (st.kind === "case") return <CaseBadge defended={key === "defended"}><span title={st.meaning}>{st.label}</span>{meaning}</CaseBadge>;
-    return <StatusBadge tone={st.tone} className="whitespace-nowrap"><span title={st.meaning}>{st.label}</span>{meaning}</StatusBadge>;
+    const space = wrap ? "whitespace-normal" : "whitespace-nowrap";
+    if (st.kind === "assistant") return <AssistantBadge className={space}><span title={st.meaning}>{st.label}</span>{meaning}</AssistantBadge>;
+    if (st.kind === "case") return <CaseBadge className={space} defended={key === "defended"}><span title={st.meaning}>{st.label}</span>{meaning}</CaseBadge>;
+    return <StatusBadge tone={st.tone} className={space}><span title={st.meaning}>{st.label}</span>{meaning}</StatusBadge>;
   };
 
   const checkbox = (r: Row) => (
@@ -401,11 +416,18 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
           />
         ) : (
           <>
-            <div className="hidden sm:block">
+            <LevelKindsKey className="max-w-3xl" />
+            {/*
+              The table needs about 910 px: checkbox 60, child at least 12rem + 24, level 136, test
+              results 84, approved level 138, defence 181, Manage 111. With the sidebar open the
+              content is 672 px at 1024, 928 px at 1280 and 1,088 px at 1440, so the table starts at
+              xl and the RowList form serves everything narrower (review R1 finding 4).
+            */}
+            <div className="hidden xl:block">
               <Table caption="Children, the level each defends and where the defence stands">
                 <Thead>
                   <tr>
-                    <Th className="w-12">
+                    <Th className="w-12 px-2">
                       <label className="inline-flex min-h-hec-target min-w-hec-target items-center justify-center">
                         <Checkbox
                           checked={allShownSelected}
@@ -414,50 +436,60 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
                         />
                       </label>
                     </Th>
-                    <Th>Child</Th>
-                    <Th>Level to defend</Th>
-                    <Th>Latest standardized result</Th>
-                    <Th>Growth chart (approved)</Th>
-                    <Th>Defence state</Th>
-                    <Th>Defence</Th>
-                    <Th><span className="sr-only">Manage</span></Th>
+                    <Th className="min-w-[12rem] px-3">Child</Th>
+                    <Th className="px-3">Level to defend</Th>
+                    <Th numeric className="px-3">Test results</Th>
+                    <Th className="px-3">Growth chart (approved)</Th>
+                    <Th className="px-3">Defence</Th>
+                    <Th className="px-3"><span className="sr-only">Manage</span></Th>
                   </tr>
                 </Thead>
                 <Tbody>
                   {shown.map((r) => (
                     <Tr key={r.studentId} selected={selected.has(r.studentId)}>
-                      <Td>{checkbox(r)}</Td>
-                      <Td className={NAME}>
-                        <p className="text-hec-small font-semibold text-hec-ink">{r.name}</p>
+                      <Td className="px-2">{checkbox(r)}</Td>
+                      <Td className="min-w-[12rem] px-3">
+                        <p className={cn(NAME, "text-hec-small font-semibold text-hec-ink")}>{r.name}</p>
                         <p className="text-hec-caption text-hec-ink-soft">{r.classes.map((c) => c.name).join(", ")}</p>
                       </Td>
-                      <Td>{levelSelect(r)}</Td>
-                      <Td className="text-hec-small">{standardizedCell(r)}</Td>
-                      <Td className="text-hec-small">{chartCell(r)}</Td>
-                      <Td>{stateBadge(r)}</Td>
-                      <Td>{openSwitch(r)}</Td>
-                      <Td>
-                        <Button className="min-h-hec-target" variant="outline" onClick={() => setManage(r)} aria-label={`Manage ${r.name}`}>Manage</Button>
+                      <Td className="px-3">{levelSelect(r)}</Td>
+                      <Td className="px-3 text-right">{standardizedCount(r)}</Td>
+                      <Td className="px-3 text-hec-small">{chartCell(r)}</Td>
+                      <Td className="px-3">
+                        <div className="flex flex-col items-start gap-1">
+                          {openSwitch(r)}
+                          {stateBadge(r)}
+                        </div>
+                      </Td>
+                      <Td className="px-3 text-right">
+                        <Button className="min-h-hec-target whitespace-nowrap" variant="outline" onClick={() => setManage(r)} aria-label={`Manage ${r.name}`}>Manage</Button>
                       </Td>
                     </Tr>
                   ))}
                 </Tbody>
               </Table>
             </div>
-            <RowList className="sm:hidden">
+            <RowList className="xl:hidden">
               {shown.map((r) => (
                 <RowItem
                   key={r.studentId}
                   title={r.name}
                   description={r.classes.map((c) => c.name).join(", ")}
                   leading={checkbox(r)}
-                  trailing={stateBadge(r)}
                   selected={selected.has(r.studentId)}
                   fields={[
+                    {
+                      label: "Defence",
+                      value: (
+                        <span className="flex flex-col items-start gap-1">
+                          {openSwitch(r)}
+                          {stateBadge(r, true)}
+                        </span>
+                      ),
+                    },
                     { label: "Level to defend", value: levelSelect(r) },
-                    { label: "Latest standardized result", value: standardizedCell(r) },
                     { label: "Growth chart (approved)", value: chartCell(r) },
-                    { label: "Defence", value: openSwitch(r) },
+                    { label: "Standardised test results", value: standardizedCell(r) },
                   ]}
                   actions={<Button className="min-h-hec-target w-full" variant="outline" onClick={() => setManage(r)} aria-label={`Manage ${r.name}`}>Manage</Button>}
                 />
