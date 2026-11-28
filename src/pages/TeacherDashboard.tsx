@@ -349,7 +349,7 @@ function TeacherDashboardInner() {
           size="md"
           action={<TextLink to="/teacher/attendance" arrow>Open attendance</TextLink>}
         >
-          <DayTimeline lessons={lessons} now={now} focusId={focus?.lesson.id ?? null} focusLabel={focus?.label} />
+          <DayTimeline lessons={lessons} now={now} focusId={focus?.lesson.id ?? null} />
         </Section>
       )}
     </div>
@@ -470,7 +470,7 @@ function TeacherDashboardInner() {
   );
 
   return (
-    <Layout title="Dashboard">
+    <Layout title="Home">
       <Page variant="workspace">
         <PageHeader
           eyebrow={dayjs().tz().format("dddd D MMMM YYYY")}
