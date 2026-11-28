@@ -8,15 +8,18 @@
  *
  * So the row is built around the actor and the diff, not the table name.
  * Expanding an entry shows every field that moved, old value beside new.
+ *
+ * Aurelia: a table from `sm`, a RowList on phones; the record's own name
+ * (read from the diff, when the row has one) beside its short id; the search
+ * waits 300 ms after the last keystroke before asking the server. The request
+ * itself is unchanged.
  */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { dayjs } from "@/lib/date";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -24,17 +27,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  ChevronDown,
-  ChevronRight,
-  History,
-  Plus,
-  Pencil,
-  Trash2,
-  Search,
-  ShieldAlert,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, History, Pencil, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  NAME,
+  Page,
+  PageHeader,
+  RowItem,
+  RowList,
+  SkeletonRows,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
 
 interface AuditRow {
   id: string;
@@ -76,138 +87,167 @@ function show(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function initials(name: string) {
-  const parts = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
+/** The record's own name, when the row the diff carries has one (a child, a class, a family). */
+function recordName(row: AuditRow): string | null {
+  for (const side of [row.diff?.new, row.diff?.old]) {
+    if (!side) continue;
+    for (const key of ["full_name", "name", "title"]) {
+      const v = side[key];
+      if (typeof v === "string" && v.trim() !== "") return v;
+    }
+  }
+  return null;
 }
 
-function Entry({
-  row,
-  actorName,
-}: {
-  row: AuditRow;
-  actorName: string;
-}) {
-  const [open, setOpen] = useState(false);
+function headlineOf(row: AuditRow): string {
   const op = row.operation ? OPERATION[row.operation] : null;
-  const Icon = op?.icon ?? History;
-
   // A trigger row describes itself through operation + changed_fields; a
   // hand-written one (an edge function, an older screen) carries a verb.
-  const headline = op
-    ? `${op.label} ${row.entity.replace(/_/g, " ")}`
-    : row.action.replace(/_/g, " ");
+  const text = op ? `${op.label} ${row.entity.replace(/_/g, " ")}` : row.action.replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
+function fieldsLine(fields: string[]): string | null {
+  if (fields.length === 0) return null;
+  return `${fields.slice(0, 4).map((f) => f.replace(/_/g, " ")).join(", ")}${fields.length > 4 ? ` +${fields.length - 4} more` : ""}`;
+}
+
+function canExpandRow(row: AuditRow) {
   const fields = row.changed_fields ?? [];
-  const canExpand = !!row.diff && (fields.length > 0 || !!row.diff.old || !!row.diff.new);
+  return !!row.diff && (fields.length > 0 || !!row.diff.old || !!row.diff.new);
+}
 
+function OpIcon({ row }: { row: AuditRow }) {
+  const op = row.operation ? OPERATION[row.operation] : null;
+  const Icon = op?.icon ?? History;
   return (
-    <li className="border-b border-hec-line last:border-0">
-      <button
-        type="button"
-        onClick={() => canExpand && setOpen((v) => !v)}
-        aria-expanded={canExpand ? open : undefined}
-        className={cn(
-          "flex min-h-hec-target w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-hec-1 ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hec-ring",
-          canExpand && "hover:bg-hec-sunken/60",
-        )}
-      >
-        <span
-          className={cn(
-            "mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-hec-md",
-            op?.tone ?? "bg-hec-sunken text-hec-ink-soft",
-          )}
-        >
-          <Icon className="h-4 w-4" aria-hidden />
-        </span>
+    <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-hec-md", op?.tone ?? "bg-hec-sunken text-hec-ink-soft")}>
+      <Icon className="h-4 w-4" aria-hidden />
+    </span>
+  );
+}
 
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className="break-words text-hec-small font-semibold capitalize text-hec-ink">{headline}</span>
-            {fields.length > 0 && (
-              <span className="break-words text-hec-caption text-hec-ink-soft">
-                {fields.slice(0, 4).join(", ")}
-                {fields.length > 4 ? ` +${fields.length - 4} more` : ""}
-              </span>
-            )}
-          </span>
-          <span className="mt-1 flex flex-wrap items-center gap-x-2 text-hec-caption text-hec-ink-soft">
-            <span className="whitespace-normal break-words font-medium text-hec-ink">{actorName}</span>
-            <span aria-hidden>·</span>
-            <time className="tabular-nums" dateTime={row.occurred_at} title={dayjs(row.occurred_at).format("D MMM YYYY, HH:mm:ss")}>
-              {dayjs(row.occurred_at).format("D MMM, HH:mm")}
-            </time>
-            {row.entity_id && (
-              <>
-                <span aria-hidden>·</span>
-                <code className="rounded-hec-sm bg-hec-sunken px-1 text-hec-caption text-hec-ink-soft">
-                  {row.entity_id.slice(0, 8)}
-                </code>
-              </>
-            )}
-          </span>
-        </span>
+function RecordCell({ row }: { row: AuditRow }) {
+  const name = recordName(row);
+  return (
+    <span className="block min-w-0">
+      {name ? <span className={cn(NAME, "block text-hec-small font-medium text-hec-ink")}>{name}</span> : null}
+      <span className="block text-hec-caption text-hec-ink-soft">
+        {row.entity.replace(/_/g, " ")}
+        {row.entity_id ? (
+          <>
+            {" "}
+            <code className="rounded-hec-sm bg-hec-sunken px-1 text-hec-caption text-hec-ink-soft">{row.entity_id.slice(0, 8)}</code>
+          </>
+        ) : null}
+      </span>
+    </span>
+  );
+}
 
-        {canExpand &&
-          (open ? (
-            <ChevronDown className="mt-1 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
-          ) : (
-            <ChevronRight className="mt-1 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
-          ))}
-      </button>
+function When({ iso }: { iso: string }) {
+  return (
+    <time className="whitespace-nowrap tabular-nums" dateTime={iso} title={dayjs(iso).format("D MMM YYYY, HH:mm:ss")}>
+      {dayjs(iso).format("D MMM, HH:mm")}
+    </time>
+  );
+}
 
-      {open && row.diff && (
-        <div className="px-4 pb-3 sm:pl-14">
-          <div className="overflow-hidden rounded-hec-md border border-hec-line">
-            <table className="w-full text-hec-caption text-hec-ink">
-              <thead className="bg-hec-sunken">
-                <tr>
-                  <th className="px-2 py-2 text-left text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">Field</th>
-                  <th className="px-2 py-2 text-left text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">Before</th>
-                  <th className="px-2 py-2 text-left text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">After</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(fields.length > 0
-                  ? fields
-                  : [...new Set([
-                      ...Object.keys(row.diff.old ?? {}),
-                      ...Object.keys(row.diff.new ?? {}),
-                    ])]
-                ).map((field) => (
-                  <tr key={field} className="border-t border-hec-line">
-                    <td className="break-words px-2 py-2 align-top font-medium">{field.replace(/_/g, " ")}</td>
-                    <td className="max-w-[18rem] whitespace-normal break-words px-2 py-2 align-top tabular-nums text-hec-ink-soft">
-                      {show(row.diff?.old?.[field])}
-                    </td>
-                    <td className="max-w-[18rem] whitespace-normal break-words px-2 py-2 align-top tabular-nums">
-                      {show(row.diff?.new?.[field])}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {(row.client_ip || row.user_agent) && (
-            <p className="mt-2 truncate text-hec-caption text-hec-ink-soft">
-              {row.client_ip ?? "unknown IP"}
-              {row.user_agent ? ` · ${row.user_agent}` : ""}
-            </p>
-          )}
+/** Every field that moved, old value beside new. Stacks on a phone. */
+function DiffList({ row, id }: { row: AuditRow; id: string }) {
+  if (!row.diff) return null;
+  const fields = row.changed_fields ?? [];
+  const keys = fields.length > 0
+    ? fields
+    : [...new Set([...Object.keys(row.diff.old ?? {}), ...Object.keys(row.diff.new ?? {})])];
+  return (
+    <div id={id} className="min-w-0 space-y-2">
+      <div className="rounded-hec-md border border-hec-line bg-hec-surface">
+        <div aria-hidden="true" className="hidden grid-cols-[minmax(8rem,1fr)_2fr_2fr] gap-4 border-b border-hec-line bg-hec-sunken px-3 py-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft sm:grid">
+          <span>Field</span>
+          <span>Before</span>
+          <span>After</span>
         </div>
+        <dl className="divide-y divide-hec-line">
+          {keys.map((field) => (
+            <div key={field} className="grid min-w-0 gap-1 px-3 py-2 text-hec-small sm:grid-cols-[minmax(8rem,1fr)_2fr_2fr] sm:gap-4">
+              <dt className="break-words font-medium text-hec-ink">{field.replace(/_/g, " ")}</dt>
+              <dd className="min-w-0 whitespace-normal break-words tabular-nums text-hec-ink-soft">
+                <span className="text-hec-caption font-medium sm:sr-only">Before: </span>
+                {show(row.diff?.old?.[field])}
+              </dd>
+              <dd className="min-w-0 whitespace-normal break-words tabular-nums text-hec-ink">
+                <span className="text-hec-caption font-medium text-hec-ink-soft sm:sr-only">After: </span>
+                {show(row.diff?.new?.[field])}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      {(row.client_ip || row.user_agent) && (
+        <p className="break-all text-hec-caption text-hec-ink-soft">
+          {row.client_ip ?? "unknown IP"}
+          {row.user_agent ? ` · ${row.user_agent}` : ""}
+        </p>
       )}
-    </li>
+    </div>
+  );
+}
+
+function ToggleButton({ open, controls, onClick }: { open: boolean; controls: string; onClick: () => void }) {
+  return (
+    <Button variant="quiet" size="sm" aria-expanded={open} aria-controls={controls} onClick={onClick}>
+      {open ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+      {open ? "Hide the changes" : "Show the changes"}
+    </Button>
+  );
+}
+
+function SelectField({
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="min-w-0 space-y-2 sm:w-52">
+      <Label htmlFor={id} className="block text-hec-small font-medium text-hec-ink">{label}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>{children}</SelectContent>
+      </Select>
+    </div>
   );
 }
 
 export default function ActivityTab() {
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [actorId, setActorId] = useState("all");
   const [entity, setEntity] = useState("all");
   const [operation, setOperation] = useState("all");
   const [page, setPage] = useState(0);
+  const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
+  const baseId = useId();
 
-  const { data, isLoading, isError, error } = useQuery<Response>({
+  // Ask the server once typing pauses, not on every keystroke.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setSearch(searchInput);
+      setPage(0);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
+
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery<Response>({
     queryKey: ["admin-activity", search, actorId, entity, operation, page],
     queryFn: async () => {
       const params = new URLSearchParams({
@@ -252,136 +292,191 @@ export default function ActivityTab() {
     setPage(0);
   };
 
+  const filtered = searchInput !== "" || actorId !== "all" || entity !== "all" || operation !== "all";
+  const resetAll = () => {
+    setSearchInput("");
+    setSearch("");
+    setActorId("all");
+    setEntity("all");
+    setOperation("all");
+    setPage(0);
+  };
+
   const total = data?.total ?? 0;
   const lastPage = Math.max(0, Math.ceil(total / PAGE) - 1);
+  const logs = data?.logs ?? [];
+  const actorName = (row: AuditRow) =>
+    row.actor_user_id ? data?.actors[row.actor_user_id]?.name ?? "Unknown admin" : "System";
+  const toggle = (id: string) => setOpenIds((o) => ({ ...o, [id]: !o[id] }));
+
+  let body: ReactNode;
+  if (isLoading) {
+    body = <SkeletonRows rows={8} label="Loading the activity log" />;
+  } else if (isError) {
+    body = (
+      <ErrorState
+        title="The activity log could not be loaded"
+        body={(error as Error)?.message ? `The server said: ${(error as Error).message}` : "Nothing was changed. Try again in a moment."}
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
+    );
+  } else if (logs.length === 0) {
+    body = filtered ? (
+      <EmptyState
+        kind="filtered"
+        title="No entry matches"
+        body="Nothing in the log matches this search and these filters."
+        action={<Button variant="outline" onClick={resetAll}>Clear the filters</Button>}
+      />
+    ) : (
+      <EmptyState title="No activity yet" body="When anyone changes money, records or access, the change appears here." />
+    );
+  } else {
+    body = (
+      <>
+        <div className="hidden sm:block">
+          <Table caption="Activity log, newest first">
+            <Thead>
+              <tr>
+                <Th>Change</Th>
+                <Th>Record</Th>
+                <Th>Who</Th>
+                <Th>When</Th>
+                <Th><span className="sr-only">Details</span></Th>
+              </tr>
+            </Thead>
+            <Tbody>
+              {logs.map((row) => {
+                const expandable = canExpandRow(row);
+                const open = !!openIds[row.id];
+                const panelId = `${baseId}-t-${row.id}`;
+                const line = fieldsLine(row.changed_fields ?? []);
+                return (
+                  <Fragment key={row.id}>
+                    <Tr>
+                      <Td>
+                        <span className="flex min-w-0 items-start gap-3">
+                          <OpIcon row={row} />
+                          <span className="min-w-0">
+                            <span className="block break-words font-medium text-hec-ink">{headlineOf(row)}</span>
+                            {line ? <span className="block break-words text-hec-caption text-hec-ink-soft">{line}</span> : null}
+                          </span>
+                        </span>
+                      </Td>
+                      <Td><RecordCell row={row} /></Td>
+                      <Td><span className={cn(NAME, "block font-medium text-hec-ink")}>{actorName(row)}</span></Td>
+                      <Td><When iso={row.occurred_at} /></Td>
+                      <Td className="text-right">
+                        {expandable ? <ToggleButton open={open} controls={panelId} onClick={() => toggle(row.id)} /> : null}
+                      </Td>
+                    </Tr>
+                    {expandable && open ? (
+                      <Tr>
+                        <Td colSpan={5} className="bg-hec-sunken/40">
+                          <DiffList row={row} id={panelId} />
+                        </Td>
+                      </Tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </Tbody>
+          </Table>
+        </div>
+        <RowList className="sm:hidden" aria-label="Activity log, newest first">
+          {logs.map((row) => {
+            const expandable = canExpandRow(row);
+            const open = !!openIds[row.id];
+            const panelId = `${baseId}-l-${row.id}`;
+            return (
+              <RowItem
+                key={row.id}
+                leading={<OpIcon row={row} />}
+                title={headlineOf(row)}
+                description={fieldsLine(row.changed_fields ?? []) ?? undefined}
+                fields={[
+                  { label: "Record", value: <RecordCell row={row} /> },
+                  { label: "Who", value: <span className={NAME}>{actorName(row)}</span> },
+                  { label: "When", value: <When iso={row.occurred_at} />, numeric: true },
+                ]}
+                actions={
+                  expandable ? (
+                    <>
+                      <ToggleButton open={open} controls={panelId} onClick={() => toggle(row.id)} />
+                      {open ? <div className="basis-full"><DiffList row={row} id={panelId} /></div> : null}
+                    </>
+                  ) : undefined
+                }
+              />
+            );
+          })}
+        </RowList>
+      </>
+    );
+  }
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <History className="h-5 w-5" aria-hidden />
-            Activity
-          </CardTitle>
-          <CardDescription>
-            Every change to money, records and access — who made it, when, and what it
-            was before. Written by the database itself, so nothing can be done without
-            leaving an entry.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-hec-ink-faint" aria-hidden />
-              <Input
-                value={search}
-                onChange={(e) => resetTo(() => setSearch(e.target.value))}
-                placeholder="Search action or record id"
-                className="pl-9"
-                aria-label="Search the activity log"
-              />
-            </div>
+    <Page variant="wide">
+      <PageHeader
+        eyebrow="System"
+        title="Activity"
+        description="Every change to money, records and access: who made it, when, and what it was before. Written by the database itself, so nothing can be done without leaving an entry."
+      />
 
-            <Select value={actorId} onValueChange={(v) => resetTo(() => setActorId(v))}>
-              <SelectTrigger aria-label="Filter by person">
-                <SelectValue placeholder="Anyone" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Anyone</SelectItem>
-                <SelectItem value="system">System / edge functions</SelectItem>
-                {Object.entries(knownActors).map(([id, name]) => (
-                  <SelectItem key={id} value={id}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+      <section aria-label="Activity log" className="space-y-6">
+        <FilterBar
+          query={searchInput}
+          onQueryChange={setSearchInput}
+          searchLabel="Search the activity log"
+          placeholder="Action or record id"
+          resultCount={isLoading || isError ? undefined : total}
+          formatResultCount={(n) => (n === 1 ? "1 entry" : `${n.toLocaleString("en-US")} entries`)}
+          onReset={filtered ? resetAll : undefined}
+        >
+          <SelectField label="Who" value={actorId} onChange={(v) => resetTo(() => setActorId(v))}>
+            <SelectItem value="all">Anyone</SelectItem>
+            <SelectItem value="system">System / edge functions</SelectItem>
+            {Object.entries(knownActors).map(([id, name]) => (
+              <SelectItem key={id} value={id}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectField>
+          <SelectField label="Record type" value={entity} onChange={(v) => resetTo(() => setEntity(v))}>
+            <SelectItem value="all">Anything</SelectItem>
+            {(data?.entities ?? []).map((e) => (
+              <SelectItem key={e} value={e}>
+                {e.replace(/_/g, " ")}
+              </SelectItem>
+            ))}
+          </SelectField>
+          <SelectField label="Kind of change" value={operation} onChange={(v) => resetTo(() => setOperation(v))}>
+            <SelectItem value="all">Any change</SelectItem>
+            <SelectItem value="INSERT">Created</SelectItem>
+            <SelectItem value="UPDATE">Changed</SelectItem>
+            <SelectItem value="DELETE">Deleted</SelectItem>
+          </SelectField>
+        </FilterBar>
 
-            <Select value={entity} onValueChange={(v) => resetTo(() => setEntity(v))}>
-              <SelectTrigger aria-label="Filter by record type">
-                <SelectValue placeholder="Anything" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Anything</SelectItem>
-                {(data?.entities ?? []).map((e) => (
-                  <SelectItem key={e} value={e}>
-                    {e.replace(/_/g, " ")}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        {body}
 
-            <Select value={operation} onValueChange={(v) => resetTo(() => setOperation(v))}>
-              <SelectTrigger aria-label="Filter by kind of change">
-                <SelectValue placeholder="Any change" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Any change</SelectItem>
-                <SelectItem value="INSERT">Created</SelectItem>
-                <SelectItem value="UPDATE">Changed</SelectItem>
-                <SelectItem value="DELETE">Deleted</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {isError && (
-            <div className="flex items-start gap-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-ink">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-hec-danger" aria-hidden />
-              <span>{(error as Error)?.message ?? "Could not load the activity log."}</span>
-            </div>
-          )}
-
-          <div className="rounded-hec-lg border border-hec-line bg-hec-surface">
-            {isLoading ? (
-              <p className="p-8 text-center text-hec-small text-hec-ink-soft">Loading activity…</p>
-            ) : (data?.logs.length ?? 0) === 0 ? (
-              <p className="p-8 text-center text-hec-small text-hec-ink-soft">
-                Nothing matches those filters.
-              </p>
-            ) : (
-              <ul>
-                {data!.logs.map((row) => (
-                  <Entry
-                    key={row.id}
-                    row={row}
-                    actorName={
-                      row.actor_user_id
-                        ? data!.actors[row.actor_user_id]?.name ?? "Unknown admin"
-                        : "System"
-                    }
-                  />
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-hec-caption tabular-nums text-hec-ink-soft">
-              {total > 0
-                ? `${page * PAGE + 1}–${Math.min((page + 1) * PAGE, total)} of ${total.toLocaleString()}`
-                : "No entries"}
+        {!isLoading && !isError && total > 0 ? (
+          <nav aria-label="Pages of the activity log" className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-hec-small tabular-nums text-hec-ink-soft">
+              {`${page * PAGE + 1}–${Math.min((page + 1) * PAGE, total)} of ${total.toLocaleString("en-US")}`}
             </span>
             <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page === 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-              >
-                Previous
+              <Button variant="outline" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+                Previous page
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= lastPage}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
+              <Button variant="outline" disabled={page >= lastPage} onClick={() => setPage((p) => p + 1)}>
+                Next page
               </Button>
             </div>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+          </nav>
+        ) : null}
+      </section>
+    </Page>
   );
 }
