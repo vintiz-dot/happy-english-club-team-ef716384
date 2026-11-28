@@ -286,6 +286,8 @@ export const studentCopy = {
   "hwd.markedNoDate": { en: "Your teacher marked this", vi: "Cô giáo đã chấm bài này", draft: true },
   "hwd.classmateNone": { en: "This classmate has not handed it in yet.", vi: "Bạn này chưa nộp bài.", draft: true },
   "hwd.notHanded": { en: "Not handed in yet", vi: "Chưa nộp", draft: true },
+  "hwd.show": { en: "Show", vi: "Xem", draft: true },
+  "hwd.hide": { en: "Hide", vi: "Ẩn", draft: true },
   "rec.error": { en: "We couldn't load your videos.", vi: "Không tải được video của con.", draft: true },
   "rec.errorBody": { en: "Nothing was changed. Check the internet and try again.", vi: "Không có gì bị thay đổi. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
   "rec.pick": { en: "Choose a child at the top of the page to see their videos.", vi: "Chọn một bạn nhỏ ở đầu trang để xem video của bạn ấy.", draft: true },
