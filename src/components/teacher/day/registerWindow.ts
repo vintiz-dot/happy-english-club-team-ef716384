@@ -11,7 +11,8 @@
  * that from the role, as before).
  */
 import { dayjs } from "@/lib/date";
-import type { Dayjs } from "dayjs";
+
+type Dayjs = ReturnType<typeof dayjs>;
 
 const TZ = "Asia/Bangkok";
 
