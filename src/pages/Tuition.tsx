@@ -243,7 +243,12 @@ export default function Tuition() {
       {unresolved ? (
         // The family discount is still being worked out (the hook asks again by itself, lib/siblingRetry):
         // words, never a total that may change silently (DS s.14).
-        <UnresolvedPanel monthLabel={monthLabel} viMonthLabel={viMonthLabel} />
+        <UnresolvedPanel monthLabel={monthLabel} viMonthLabel={viMonthLabel}>
+          {/* The bill sentence lives in the panel, not a section of its own (R2 m9). */}
+          <p className="text-hec-small text-hec-ink-soft">
+            <TuitionBi k="tuition.documents.later" />
+          </p>
+        </UnresolvedPanel>
       ) : (
         <section aria-labelledby="tuition-total" className="space-y-6">
           {/* The total: the largest figure on the screen and the only one under the 2 px ink rule (DS s.14). */}
@@ -337,15 +342,27 @@ export default function Tuition() {
       {/* Not while the discount is unresolved: nothing may read as a settled figure then. */}
       {tuitionData.monthPayments > 0 && !unresolved && <ReceivedWithThanks />}
 
-      {documents}
+      {/* While the discount is open the bill sentence is inside the panel above. */}
+      {!unresolved && documents}
 
       {tuitionData.sessionDetails && tuitionData.sessionDetails.length > 0 && (
-        <Section title={<TuitionBi k="tuition.lessonsTitle" vars={{ month: monthLabel }} viVars={viMonth} />} size="md">
+        <Section
+          title={
+            // While the family discount is open, each lesson's price is the one
+            // before that discount: said in the title, so nobody adds them up as the bill (R2 m9).
+            <TuitionBi
+              k={unresolved ? "tuition.lessonsTitle.beforeDiscount" : "tuition.lessonsTitle"}
+              vars={{ month: monthLabel }}
+              viVars={viMonth}
+            />
+          }
+          size="md"
+        >
           <ul className="divide-y divide-hec-line border-y border-hec-line">
             {tuitionData.sessionDetails.map((session, idx) => (
               <li key={idx} className="flex min-h-hec-target items-center justify-between gap-3 py-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="text-hec-body tabular-nums text-hec-ink">{dayjs(session.date).format("MMM D, YYYY")}</span>
+                  <span className="text-hec-body tabular-nums text-hec-ink">{dayjs(session.date).format("D MMM YYYY")}</span>
                   <StatusBadge tone={session.status === "Held" ? "success" : "neutral"}>{session.status}</StatusBadge>
                 </div>
                 <span className="shrink-0 whitespace-nowrap text-hec-body tabular-nums text-hec-ink">{formatVND(session.rate)}</span>

@@ -64,6 +64,13 @@ export const familyTuitionCopy = {
   },
   "tuition.none.credit": { en: "{amount} credit goes to next month.", vi: "{amount} số dư được chuyển sang tháng sau.", draft: true },
 
+  // ---- Aurelia FIN-R3
+  "tuition.lessonsTitle.beforeDiscount": {
+    en: "Lessons in {month}, priced before the family discount",
+    vi: "Các buổi học tháng {month}, giá trước ưu đãi anh chị em",
+    draft: true,
+  },
+
   // The bill's state, Vietnamese under the existing English word (lib/tuitionStatus getIvoryTuitionStatusBadge decides it).
   "tuition.state.settled": { en: "Settled", vi: "Đã thanh toán", draft: true },
   "tuition.state.overpaid": { en: "Overpaid", vi: "Trả dư", draft: true },
