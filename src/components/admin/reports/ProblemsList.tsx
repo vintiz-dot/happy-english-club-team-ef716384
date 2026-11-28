@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Info, Loader2 } from "lucide-react";
+import { CircleCheck, Clock, FileText, Info, Loader2, UserCheck, type LucideIcon } from "lucide-react";
+import { Section, SkeletonRows } from "@/components/aurelia";
+import { ConfirmApply, Notice } from "@/components/admin/reports/checkParts";
 import { formatVND } from "@/lib/money";
 import { functionErrorMessage } from "@/lib/functionError";
 import { functionRefusalText } from "@/lib/moneyGuard";
@@ -19,15 +20,23 @@ import { monthName, type Problem, type ProblemAction } from "@/lib/checkProblems
  * The top of Reports > Checks: every problem the red badge counts, each with what is wrong,
  * why it matters, the figures that show it and the buttons that fix it. The badge is the
  * length of this list (useCheckProblems), so a number in the menu always has its rows here.
+ * The list is shown in the order buildProblems gives it and is never counted or filtered here.
  * The cards under it stay as the full detail of each check.
  */
-const AREA: Record<Problem["area"], string> = { bill: "Bill", change: "Change not finished", attendance: "Attendance" };
+const AREA: Record<Problem["area"], { word: string; icon: LucideIcon }> = {
+  bill: { word: "Bill", icon: FileText },
+  change: { word: "Change not finished", icon: Clock },
+  attendance: { word: "Attendance", icon: UserCheck },
+};
 
 function ProblemCard({ p, busy, run }: { p: Problem; busy: string | null; run: (p: Problem, a: ProblemAction, reason?: string) => Promise<void> }) {
   const [reason, setReason] = useState("");
   const [approving, setApproving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const mine = busy?.startsWith(p.key + "#");
   const approve = p.actions.find((a) => a.kind === "approve_closed");
+  const area = AREA[p.area];
+  const AreaIcon = area.icon;
 
   const label = (a: ProblemAction): string => {
     switch (a.kind) {
@@ -41,28 +50,31 @@ function ProblemCard({ p, busy, run }: { p: Problem; busy: string | null; run: (
   };
 
   return (
-    <li className="space-y-3 rounded-hec-md border border-hec-line bg-hec-surface p-4">
+    <li className="space-y-4 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6">
       <div className="space-y-1">
-        <div className="text-hec-caption font-semibold uppercase tracking-wide text-hec-ink-soft">{AREA[p.area]}</div>
-        <div className="font-semibold">{p.title}</div>
+        <div className="flex items-center gap-2 text-hec-caption font-semibold uppercase tracking-wider text-hec-ink-soft">
+          <AreaIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
+          {area.word}
+        </div>
+        <h3 className="min-w-0 whitespace-normal break-words text-hec-body font-semibold text-hec-ink">{p.title}</h3>
       </div>
 
-      <div className="text-hec-small">
+      <p className="text-hec-small text-hec-ink">
         <span className="font-medium">Why it matters: </span>
         {p.why}
-      </div>
+      </p>
 
       <dl className="grid gap-x-4 gap-y-1 rounded-hec-md bg-hec-sunken p-3 text-hec-small sm:grid-cols-[max-content_1fr]">
         {p.evidence.map((e) => (
           <div key={e.label} className="contents">
             <dt className="text-hec-ink-soft">{e.label}</dt>
-            <dd className="tabular-nums">{e.value}</dd>
+            <dd className="tabular-nums text-hec-ink sm:text-right">{e.value}</dd>
           </div>
         ))}
       </dl>
 
       {p.reasons.length > 0 && (
-        <div className="text-hec-small">
+        <div className="text-hec-small text-hec-ink">
           <div className="font-medium">What changed since it was charged</div>
           <ul className="mt-1 list-disc space-y-1 pl-5">
             {p.reasons.map((r, i) => <li key={i}>{r}</li>)}
@@ -70,43 +82,60 @@ function ProblemCard({ p, busy, run }: { p: Problem; busy: string | null; run: (
         </div>
       )}
 
-      <div className="text-hec-small">
+      <p className="text-hec-small text-hec-ink">
         <span className="font-medium">What to do: </span>
         {p.fix}
-      </div>
+      </p>
 
-      {approving && approve && (
-        <div className="space-y-2">
-          <label htmlFor={`reason-${p.key}`} className="text-hec-small font-medium">Why should the bill change? (recorded on the bill)</label>
+      {approving && approve && approve.kind === "approve_closed" && (
+        <div className="space-y-3">
+          <label htmlFor={`reason-${p.key}`} className="block text-hec-small font-medium text-hec-ink">Why should the bill change? (recorded on the bill)</label>
           <Textarea id={`reason-${p.key}`} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Write the reason" />
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={!!busy || reason.trim().length < 3} onClick={() => run(p, approve, reason.trim())}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <Button className="min-h-hec-target" disabled={!!busy || reason.trim().length < 3} onClick={() => setConfirming(true)}>
               {mine ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : null}
-              Approve with this reason
+              {mine ? "Working..." : "Approve with this reason"}
             </Button>
-            <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setApproving(false)}>Cancel</Button>
+            <Button className="min-h-hec-target" variant="ghost" disabled={!!busy} onClick={() => setApproving(false)}>Close without approving</Button>
           </div>
+          <ConfirmApply
+            open={confirming}
+            onOpenChange={setConfirming}
+            title={`Charge ${formatVND(approve.row.newTotal)} for ${monthName(approve.row.month)}?`}
+            description={
+              <>
+                <p>
+                  {approve.row.name}'s closed bill changes from {formatVND(approve.row.savedTotal)} to {formatVND(approve.row.newTotal)}.
+                  The {formatVND(approve.row.paid)} already recorded stays; the difference becomes credit or a balance owed.
+                </p>
+                <p>Your reason is recorded on the bill with your name: "{reason.trim()}".</p>
+              </>
+            }
+            keepLabel="Keep the bill as charged"
+            actionLabel="Change the bill"
+            busyLabel="Working..."
+            onConfirm={() => run(p, approve, reason.trim())}
+          />
         </div>
       )}
 
       {!approving && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {p.actions.map((a, i) =>
             a.kind === "open" ? (
-              <Button key={i} size="sm" variant="ghost" asChild>
+              <Button key={i} variant="ghost" asChild className="min-h-hec-target">
                 <Link to={a.href}>{a.label}</Link>
               </Button>
             ) : (
               <Button
                 key={i}
-                size="sm"
                 variant={i === 0 ? "default" : "outline"}
                 disabled={!!busy}
                 onClick={() => (a.kind === "approve_closed" ? setApproving(true) : run(p, a))}
-                className="gap-2"
+                className="min-h-hec-target gap-2"
               >
                 {busy === `${p.key}#${a.kind}` && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
-                {label(a)}
+                {busy === `${p.key}#${a.kind}` ? "Working..." : label(a)}
               </Button>
             ),
           )}
@@ -120,6 +149,14 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [shown, setShown] = useState(20);
+  // The last answer a fix button got, in words, beside the toast that carries it.
+  const [answer, setAnswer] = useState<{ tone: "success" | "info" | "warning" | "error"; text: string } | null>(null);
+  const say = {
+    success: (text: string) => { toast.success(text); setAnswer({ tone: "success", text }); },
+    info: (text: string) => { toast.info(text); setAnswer({ tone: "info", text }); },
+    warning: (text: string) => { toast.warning(text); setAnswer({ tone: "warning", text }); },
+    error: (text: string) => { toast.error(text); setAnswer({ tone: "error", text }); },
+  };
 
   const refresh = () =>
     Promise.all(
@@ -135,15 +172,15 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
         const { data, error } = await supabase.functions.invoke("calculate-tuition", { body: { studentId: a.studentId, month: a.month } });
         if (error) throw new Error(await functionErrorMessage(error, "The bill was not saved"));
         if (data?.error) throw new Error(data.error);
-        if (data?.held) toast.info(data.held.message ?? "The bill is held as charged; it was not changed.");
-        else toast.success(`Saved: ${formatVND(Number(data?.totalAmount ?? 0))} to pay for ${monthName(a.month)}.`);
+        if (data?.held) say.info(data.held.message ?? "The bill is held as charged; it was not changed.");
+        else say.success(`Saved: ${formatVND(Number(data?.totalAmount ?? 0))} to pay for ${monthName(a.month)}.`);
       } else if (a.kind === "approve_closed") {
         const r = await approveClosedBill(a.row, reason ?? "");
-        if (r.changed) toast.success(`${a.row.name}, ${monthName(a.row.month)}: now ${formatVND(r.total)}`);
-        else toast.info(r.message);
+        if (r.changed) say.success(`${a.row.name}, ${monthName(a.row.month)}: now ${formatVND(r.total)}`);
+        else say.info(r.message);
       } else if (a.kind === "keep_closed") {
         keepAsCharged(a.keepKey);
-        toast.success("Kept as charged. It comes back here only if the figures change again.");
+        say.success("Kept as charged. It comes back here only if the figures change again.");
       } else if (a.kind === "finish_change") {
         let status: string | undefined;
         if (a.changeKind === "money") {
@@ -155,8 +192,8 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
           if (!res.ok) throw new Error(res.error.message);
           status = res.data.tuition?.status;
         }
-        if (status === "refreshed" || status === "none") toast.success("Finished: every bill it touches is worked out again.");
-        else toast.warning(`Not finished: ${status ?? "no answer"}`);
+        if (status === "refreshed" || status === "none") say.success("Finished: every bill it touches is worked out again.");
+        else say.warning(`Not finished: ${status ?? "no answer"}`);
       } else if (a.kind === "mark_present") {
         const { data, error } = await supabase.functions.invoke("mark-attendance", {
           body: { sessionId: a.sessionId, studentId: a.studentId, status: "Present" },
@@ -166,29 +203,29 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
         if (a.currentStatus === "Excused") {
           // Excused was not billed; Present is. Work the bill out again, as this admin.
           const { data: bill, error: billError } = await supabase.functions.invoke("calculate-tuition", { body: { studentId: a.studentId, month: a.month } });
-          if (billError || bill?.error) toast.warning(`${a.studentName} marked present; the ${monthName(a.month)} bill could not be refreshed. Use "Save the bill" when it shows here.`);
-          else if (bill?.held || bill?.tuitionFrozen) toast.info(`${a.studentName} marked present. The ${monthName(a.month)} bill is closed or frozen, so it stays as charged.`);
-          else toast.success(`${a.studentName} marked present, and the ${monthName(a.month)} bill worked out again.`);
+          if (billError || bill?.error) say.warning(`${a.studentName} marked present; the ${monthName(a.month)} bill could not be refreshed. Use "Save the bill" when it shows here.`);
+          else if (bill?.held || bill?.tuitionFrozen) say.info(`${a.studentName} marked present. The ${monthName(a.month)} bill is closed or frozen, so it stays as charged.`);
+          else say.success(`${a.studentName} marked present, and the ${monthName(a.month)} bill worked out again.`);
         } else {
-          toast.success(`${a.studentName} marked present.`);
+          say.success(`${a.studentName} marked present.`);
         }
       }
     } catch (e: any) {
-      toast.error(e?.message || "That did not work");
+      say.error(e?.message || "That did not work");
     } finally {
       setBusy(null);
       await refresh();
     }
   };
 
+  const section = (title: ReactNode, description: ReactNode, body: ReactNode) => (
+    <Section title={title} description={description} divided={false}>
+      {body}
+    </Section>
+  );
+
   if (checks.isLoading && checks.total === 0) {
-    return (
-      <Card>
-        <CardContent className="flex items-center gap-2 py-4 text-hec-small text-hec-ink-soft">
-          <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> Checking {checks.scope}...
-        </CardContent>
-      </Card>
-    );
+    return section("Problems", `Checking ${checks.scope}...`, <SkeletonRows rows={3} figure={false} label={`Checking ${checks.scope}`} />);
   }
 
   const notes = checks.notes.length > 0 && (
@@ -202,47 +239,50 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
     </ul>
   );
 
+  const answerLine = answer && (
+    <Notice tone={answer.tone === "success" ? "success" : answer.tone === "info" ? "neutral" : "warn"} alert={answer.tone === "error"}>
+      <p>{answer.text}</p>
+    </Notice>
+  );
+
   if (checks.total === 0) {
-    return (
-      <Card>
-        <CardContent className="space-y-2 py-4 text-hec-small">
-          <div className="flex items-start gap-2">
-            <CheckCircle2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" />
-            <span>
-              <span className="font-semibold">Nothing needs you.</span> Checked {checks.scope}.
-            </span>
+    // A check that could not run is a note, never a number, and never a clean bill of health.
+    const incomplete = checks.notes.length > 0;
+    return section(
+      incomplete ? "No problems are listed" : "No problems",
+      undefined,
+      <div className="space-y-4">
+        <div className="flex items-start gap-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4 sm:p-6">
+          <CircleCheck aria-hidden className="mt-0.5 h-6 w-6 shrink-0 text-hec-leaf" />
+          <div className="min-w-0 space-y-1">
+            <p className="font-display text-hec-h2 font-medium text-hec-ink">Nothing needs you</p>
+            <p className="text-hec-small text-hec-ink-soft">
+              Checked {checks.scope}.{incomplete ? " Some checks could not run, so this list may be incomplete:" : " Every bill, change and mark in that range is as it should be."}
+            </p>
           </div>
-          {notes}
-        </CardContent>
-      </Card>
+        </div>
+        {answerLine}
+        {notes}
+      </div>,
     );
   }
 
-  return (
-    <Card role="alert" className="border-hec-danger/40">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <AlertTriangle aria-hidden className="h-5 w-5 text-hec-danger" />
-          {checks.total === 1 ? "1 problem needs you" : `${checks.total} problems need you`}
-        </CardTitle>
-        <CardDescription>
-          This is everything the red count in the menu stands for. Each problem says why it matters, shows the figures,
-          and has the button that fixes it. Checked {checks.scope}.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <ol className="space-y-3">
-          {checks.problems.slice(0, shown).map((p) => (
-            <ProblemCard key={p.key} p={p} busy={busy} run={run} />
-          ))}
-        </ol>
-        {checks.problems.length > shown && (
-          <Button variant="ghost" size="sm" onClick={() => setShown((n) => n + 20)}>
-            Show more ({checks.problems.length - shown} left)
-          </Button>
-        )}
-        {notes}
-      </CardContent>
-    </Card>
+  return section(
+    <span role="alert">{checks.total === 1 ? "1 problem needs you" : `${checks.total} problems need you`}</span>,
+    `This is everything the red count in the menu stands for. Each problem says why it matters, shows the figures, and has the button that fixes it. Checked ${checks.scope}.`,
+    <div className="space-y-4">
+      {answerLine}
+      <ol className="space-y-4">
+        {checks.problems.slice(0, shown).map((p) => (
+          <ProblemCard key={p.key} p={p} busy={busy} run={run} />
+        ))}
+      </ol>
+      {checks.problems.length > shown && (
+        <Button variant="ghost" className="min-h-hec-target" onClick={() => setShown((n) => n + 20)}>
+          Show more ({checks.problems.length - shown} left)
+        </Button>
+      )}
+      {notes}
+    </div>,
   );
 }
