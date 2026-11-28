@@ -4,6 +4,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ErrorState, Section, SkeletonRows, Stat, StatRow } from "@/components/aurelia";
 import { Fact, FactList } from "@/components/admin/profile/profileKit";
 
+/** The figure as the payroll calculation sent it, or null when it did not send one (never NaN, never a silent 0). */
+const figure = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+const UNAVAILABLE = "Figure unavailable";
+/** The same words in a tile: body size, so it wraps in a phone's two columns instead of running out of the tile. */
+const unavailableTile = <span className="whitespace-normal text-hec-body font-normal text-hec-ink-soft">{UNAVAILABLE}</span>;
+
 interface TeacherProfileOverviewProps {
   teacherId: string;
   selectedMonth: string;
@@ -38,6 +46,22 @@ export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange
 
   const monthName = new Date(selectedMonth + "-01").toLocaleDateString("en-US", { year: "numeric", month: "long" });
 
+  // Ruling 7 (Aurelia ADM r2): a field the response lacks reads "Figure
+  // unavailable", as on the teacher's own page. Presentation only: the same
+  // two divisions as before, made only when both of their figures arrived.
+  const projected = figure(payrollData?.sessionsCountProjected);
+  const actual = figure(payrollData?.sessionsCountActual);
+  const hoursProjected = figure(payrollData?.totalHoursProjected);
+  const hoursActual = figure(payrollData?.totalHoursActual);
+  const completion =
+    projected !== null && actual !== null ? (projected ? ((actual / projected) * 100).toFixed(1) + "%" : "0%") : UNAVAILABLE;
+  const averageMinutes =
+    actual !== null && hoursActual !== null
+      ? actual
+        ? ((hoursActual / actual) * 60).toFixed(0) + " min"
+        : "0 min"
+      : UNAVAILABLE;
+
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
@@ -69,25 +93,25 @@ export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange
           <StatRow columns={4} phoneColumns={2}>
             <Stat
               label="Scheduled sessions"
-              value={payrollData?.sessionsCountProjected || 0}
+              value={projected ?? unavailableTile}
               period={monthName}
               hint="Total sessions planned"
             />
             <Stat
               label="Held sessions"
-              value={payrollData?.sessionsCountActual || 0}
+              value={actual ?? unavailableTile}
               period={monthName}
               hint="Sessions completed"
             />
             <Stat
               label="Scheduled hours"
-              value={payrollData?.totalHoursProjected?.toFixed(1) || 0}
+              value={hoursProjected !== null ? hoursProjected.toFixed(1) : unavailableTile}
               period={monthName}
               hint="Total hours planned"
             />
             <Stat
               label="Held hours"
-              value={payrollData?.totalHoursActual?.toFixed(1) || 0}
+              value={hoursActual !== null ? hoursActual.toFixed(1) : unavailableTile}
               period={monthName}
               hint="Hours completed"
             />
@@ -96,16 +120,10 @@ export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange
           <Section title="Monthly summary" description={monthName} size="md">
             <FactList>
               <Fact label="Completion rate" numeric>
-                {payrollData?.sessionsCountProjected
-                  ? ((payrollData.sessionsCountActual / payrollData.sessionsCountProjected) * 100).toFixed(1)
-                  : 0}
-                %
+                {completion}
               </Fact>
               <Fact label="Average session duration" numeric>
-                {payrollData?.sessionsCountActual
-                  ? ((payrollData.totalHoursActual / payrollData.sessionsCountActual) * 60).toFixed(0)
-                  : 0}{" "}
-                min
+                {averageMinutes}
               </Fact>
             </FactList>
           </Section>
