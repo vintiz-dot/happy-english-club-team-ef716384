@@ -26,21 +26,7 @@ import {
   Tr,
 } from "@/components/aurelia";
 import { FOCUS, NAME } from "@/components/aurelia/shared";
-
-/** True below Tailwind's `sm` (640 px): the phone form of a table is a list. */
-function useIsPhone(): boolean {
-  const [phone, setPhone] = useState<boolean>(() =>
-    typeof window === "undefined" ? false : window.matchMedia("(max-width: 639px)").matches,
-  );
-  useEffect(() => {
-    const mql = window.matchMedia("(max-width: 639px)");
-    const onChange = () => setPhone(mql.matches);
-    mql.addEventListener("change", onChange);
-    onChange();
-    return () => mql.removeEventListener("change", onChange);
-  }, []);
-  return phone;
-}
+import { useIsPhone } from "./useIsPhone";
 
 const DATE_INPUT =
   "min-h-hec-target rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-body tabular-nums text-hec-ink";
