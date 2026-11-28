@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertCircle } from "lucide-react";
+import { SchoolName } from "@/components/auth/AuthFrame";
 
 type OAuthResult = { data: any; error: { message: string } | null };
 type OAuthApi = {
@@ -68,27 +68,35 @@ export default function OAuthConsent() {
   const scopeLabel = (s: string) =>
     s === "openid" ? "Confirm who you are" : s === "email" ? "Share your email address" : s === "profile" ? "Share your basic profile" : `Additional permission requested: ${s}`;
 
+  // Presentation (Aurelia AUTH): the front door's paper, the school mark, a serif heading and the request
+  // in one quiet panel. The request, its scopes text and the two decisions are exactly as before.
   return (
-    <main className="min-h-screen flex items-center justify-center bg-hec-paper px-4 py-8 text-hec-ink">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="break-words">{details ? `Connect ${clientName} to Happy English Club` : "Connection request"}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4 text-hec-small text-hec-ink">
+    <main className="min-h-screen bg-hec-paper px-4 py-6 text-hec-ink sm:px-8 sm:py-12">
+      <div className="mx-auto w-full max-w-md space-y-8">
+        <SchoolName size="sm" />
+        <h1 className="break-words font-display text-hec-h1 font-medium text-hec-ink sm:text-hec-display">
+          {details ? `Connect ${clientName} to Happy English Club` : "Connection request"}
+        </h1>
+        <div className="space-y-4 rounded-hec-lg border border-hec-line bg-hec-surface p-4 text-hec-small text-hec-ink shadow-hec-1 sm:p-6">
           {error ? (
               <p role="alert" className="flex items-start gap-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-danger">
-                <AlertCircle className="mt-1 h-4 w-4 shrink-0" />
+                <AlertCircle aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
                 <span className="min-w-0 break-words">Could not complete this request: {error}</span>
               </p>
             ) : !details ? (
-            <p className="text-hec-ink-soft">Loading…</p>
+            <div role="status" aria-live="polite" className="space-y-3">
+              <span className="sr-only">Loading…</span>
+              <span aria-hidden="true" className="hec-skeleton block h-4 w-2/3 rounded-hec-sm bg-hec-sunken" />
+              <span aria-hidden="true" className="hec-skeleton block h-4 w-full rounded-hec-sm bg-hec-sunken" />
+              <span aria-hidden="true" className="hec-skeleton block h-4 w-4/5 rounded-hec-sm bg-hec-sunken" />
+            </div>
           ) : (
             <>
-              {email && <p>Signed in as <strong>{email}</strong></p>}
+              {email && <p>Signed in as <strong className="break-all font-semibold">{email}</strong></p>}
               <p>{clientName} will be able to use this app's read-only tools as you, while you stay signed in.</p>
               {redirect && <p className="text-hec-ink-soft break-all">Returns to: {redirect}</p>}
               {scopes.length > 0 && (
-                <ul className="list-disc space-y-1 pl-6">{scopes.map((s) => <li key={s}>{scopeLabel(s)}</li>)}</ul>
+                <ul className="list-disc space-y-1 border-t border-hec-line pl-6 pt-4">{scopes.map((s) => <li key={s}>{scopeLabel(s)}</li>)}</ul>
               )}
               <p className="text-hec-ink-soft">This does not bypass this app's permissions — it only sees what your account can already see.</p>
               <div className={"flex flex-col gap-3 pt-2 sm:flex-row [&>button]:w-full sm:[&>button]:w-auto"}>
@@ -97,8 +105,8 @@ export default function OAuthConsent() {
               </div>
             </>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </main>
   );
 }

@@ -1,23 +1,21 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
+import { motion } from "framer-motion";
 import { oauthReturnPath } from "@/lib/oauth-return-path";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import {
-  Sparkles,
-  Lock,
-  Mail,
-  Trophy,
-  Flame,
-  Star,
-  ArrowRight,
-  KeyRound,
-} from "lucide-react";
+import { Lock, ArrowRight, KeyRound } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { cn } from "@/lib/utils";
+import { FOCUS } from "@/components/student/nova/ivory";
+import { UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia/UnderlineTabs";
+import { motionDur, useMotionLevel } from "@/components/fx/motion";
+import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
+import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
+import { BiLine, authEn, authText, type BiText } from "@/components/auth/BiLine";
+import { describeAuthError } from "@/components/auth/authErrors";
 
 // What a visitor may say they are when they join. It is a note for the school
 // and nothing more: the database gives every self-made account the student
@@ -45,6 +43,14 @@ function isSchoolIssuedHandle(email: string): boolean {
   return m[1].toLowerCase().replace(/\d+$/, "") === m[2].toLowerCase();
 }
 
+/** An error said in place: tied to one field (`aria-describedby`) or to the whole form (`role="alert"`). */
+type FormError = { text: BiText; field?: "email" };
+
+const LINK_BUTTON = cn(
+  "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-left text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline",
+  FOCUS,
+);
+
 const Auth = () => {
   const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
   const [email, setEmail] = useState("");
@@ -55,6 +61,8 @@ const Auth = () => {
   const [showBootstrap, setShowBootstrap] = useState(false);
   const [checkingAdmins, setCheckingAdmins] = useState(true);
   const [bootstrapping, setBootstrapping] = useState(false);
+  const [formError, setFormError] = useState<FormError | null>(null);
+  const [notice, setNotice] = useState<BiText | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
@@ -144,6 +152,8 @@ const Auth = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+    setNotice(null);
     setLoading(true);
     try {
       if (mode === "login") {
@@ -160,10 +170,8 @@ const Auth = () => {
         // This is a pure string check on what the user typed: it performs no
         // lookup and so cannot be used to probe which accounts exist.
         if (isSchoolIssuedHandle(email)) {
-          toast.error("This is a school login", {
-            description:
-              "There's no mailbox for this address, so we can't email you a reset. Ask the school for a new access card.",
-          });
+          // Said under the email field, in both languages (it used to be a toast only).
+          setFormError({ text: authText("error.schoolHandle"), field: "email" });
           return;
         }
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -172,6 +180,7 @@ const Auth = () => {
         if (error) throw error;
         toast.success("Reset email sent! Check your inbox.");
         setMode("login");
+        setNotice(authText("notice.resetSent"));
       } else {
         const redirectUrl = oauthNext ? new URL(oauthNext, window.location.origin).href : `${window.location.origin}/`;
         const { error } = await supabase.auth.signUp({
@@ -184,344 +193,288 @@ const Auth = () => {
         navigate(afterAuth());
       }
     } catch (error: any) {
-      toast.error(error.message || "Authentication failed");
+      // Said in place, beside the form, with the same information the toast carried.
+      setFormError({ text: describeAuthError(error.message || "Authentication failed") });
     } finally {
       setLoading(false);
     }
   };
 
-  if (checkingAdmins) {
-    return (
-      <div className="min-h-screen bg-hec-paper flex items-center justify-center px-4">
-        <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-8 shadow-hec-1">
-          <div className="flex items-center gap-3 text-hec-ink">
-            <div className="animate-spin rounded-full h-6 w-6 border-2 border-hec-line border-t-hec-ink" />
-            <span className="text-hec-body font-medium">Loading…</span>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // ---------------------------------------------------------------- presentation
+  // The form paints at once. The admin check above runs in the background and
+  // only adds the "System setup required" notice if it answers that none exists;
+  // nothing else on the page depends on it.
 
-  const headline =
-    mode === "login" ? "Welcome back" : mode === "signup" ? "Join the club" : "Reset password";
-  const subhead =
-    mode === "login"
-      ? "Sign in with your school account."
-      : mode === "signup"
-      ? "Start your learning quest today."
-      : "We'll send a reset link to your inbox.";
+  const level = useMotionLevel();
+  const emailRef = useRef<HTMLInputElement>(null);
+  const switched = useRef(false);
+  const firstRender = useRef(true);
 
-  return (
-    <div className="min-h-screen bg-hec-paper text-hec-ink grid lg:grid-cols-2 overflow-x-clip">
-      {/* ───── LEFT — brand panel (desktop only) ───── */}
-      <aside className="relative hidden lg:flex flex-col justify-between gap-8 border-r border-hec-line bg-hec-surface p-12">
-        <div className="relative">
-          <div className="flex items-center gap-3">
-            <div className="h-12 w-12 shrink-0 rounded-hec-lg border border-hec-line bg-hec-raised flex items-center justify-center overflow-hidden p-1">
-              <img src="/favicon.jpg" alt="HEC Logo" className="h-full w-full object-contain rounded-hec-md" />
+  // A change of state (sign in, create account, reset) moves focus to its first field.
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    emailRef.current?.focus();
+  }, [mode]);
+
+  /** A change of state chosen by the person: the old message no longer applies. */
+  const switchMode = (next: "login" | "signup" | "forgot") => {
+    switched.current = true;
+    setFormError(null);
+    setNotice(null);
+    setMode(next);
+  };
+
+  // Opacity only, the tab duration, and not on the first paint or under motion "off".
+  const fade = switched.current && level !== "off";
+  const fadeProps = {
+    initial: fade ? { opacity: 0 } : (false as const),
+    animate: { opacity: 1 },
+    transition: { duration: fade ? motionDur.tab : 0 },
+  };
+
+  const titleKey = mode === "login" ? "login.title" : mode === "signup" ? "signup.title" : "forgot.title";
+  const subKey = mode === "login" ? "login.sub" : mode === "signup" ? "signup.sub" : "forgot.sub";
+  const submitKey = mode === "login" ? "submit.login" : mode === "signup" ? "submit.signup" : "submit.forgot";
+  const busyKey = mode === "login" ? "submit.loginBusy" : mode === "signup" ? "submit.signupBusy" : "submit.forgotBusy";
+  const emailError = formError?.field === "email" ? formError.text : null;
+  const formLevelError = formError && formError.field !== "email" ? formError.text : null;
+
+  const form = (
+    <motion.form key={mode} onSubmit={handleSubmit} className="space-y-6" {...fadeProps}>
+      <AuthField id="email" label={<BiLine k="field.email" viClassName="text-hec-caption" />} error={emailError}>
+        {(describedBy, invalid) => (
+          <Input
+            ref={emailRef}
+            id="email"
+            type="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            autoComplete="email"
+            inputMode="email"
+            aria-describedby={describedBy}
+            aria-invalid={invalid || undefined}
+          />
+        )}
+      </AuthField>
+
+      {mode !== "forgot" && (
+        <div className="space-y-1">
+          <AuthField
+            id="password"
+            label={<BiLine k="field.password" viClassName="text-hec-caption" />}
+            helper={mode === "signup" ? <BiLine k="field.passwordRule6" viClassName="text-hec-caption" /> : undefined}
+          >
+            {(describedBy) => (
+              <PasswordInput
+                id="password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={6}
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                aria-describedby={describedBy}
+              />
+            )}
+          </AuthField>
+          {mode === "login" && (
+            <div className="flex justify-end">
+              <button type="button" className={LINK_BUTTON} onClick={() => switchMode("forgot")}>
+                <BiLine k="forgot.link" className="text-right" viClassName="text-hec-caption font-normal" />
+              </button>
             </div>
-            <div className="min-w-0">
-              <p className="font-display text-hec-h2 font-medium text-hec-ink">Happy English Club</p>
-            </div>
-          </div>
+          )}
         </div>
+      )}
 
-        <div className="relative space-y-8 max-w-md">
-          <div>
-            <h2 className="font-display text-hec-display font-medium text-hec-ink">
-              Your school day starts here.
-            </h2>
-            <p className="mt-4 text-hec-body text-hec-ink-soft">
-              Lessons, progress and school news for students, families and staff.
+      {mode === "signup" && (
+        <fieldset className="space-y-2" aria-describedby="signup-role-help">
+          <legend className="mb-2 block text-hec-small font-medium text-hec-ink">
+            <BiLine k="role.legend" viClassName="text-hec-caption" />
+          </legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(["student", "family"] as const).map((value) => (
+              <label key={value} className="relative block min-w-0 cursor-pointer">
+                <input
+                  type="radio"
+                  name="signup-role"
+                  value={value}
+                  checked={role === value}
+                  onChange={() => setRole(value)}
+                  className="peer sr-only"
+                />
+                <span
+                  className={cn(
+                    "flex min-h-hec-target w-full items-center justify-center rounded-hec-md border px-3 py-2 text-center text-hec-small font-medium transition-colors duration-hec-hover ease-hec",
+                    "border-hec-line-strong bg-hec-raised text-hec-ink-soft hover:bg-hec-sunken",
+                    "peer-checked:border-hec-ink peer-checked:bg-hec-surface peer-checked:text-hec-ink peer-checked:shadow-hec-1",
+                    "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-hec-ring",
+                  )}
+                >
+                  <BiLine k={value === "student" ? "role.student" : "role.family"} viClassName="text-hec-caption" />
+                </span>
+              </label>
+            ))}
+          </div>
+          <div id="signup-role-help" className="space-y-2 text-hec-caption text-hec-ink-soft">
+            <p>
+              <BiLine k={role === "student" ? "role.studentHelp" : "role.familyHelp"} viClassName="text-hec-caption" />
+            </p>
+            <p>
+              <BiLine k="role.staffHelp" viClassName="text-hec-caption" />
             </p>
           </div>
+        </fieldset>
+      )}
 
-          {/* Three quiet tiles: what the school offers */}
-          <div className="grid grid-cols-3 gap-3">
-            <FeatureTile icon={Trophy} label="Lessons and homework" tone="amber" />
-            <FeatureTile icon={Flame} label="Progress for families" tone="rose" />
-            <FeatureTile icon={Star} label="Class schedule" tone="violet" />
-          </div>
+      {formLevelError && <FormAlert tone="error" text={formLevelError} />}
+
+      <Button type="submit" disabled={loading} className="h-auto w-full whitespace-normal py-3">
+        <BiLine
+          k={loading ? busyKey : submitKey}
+          className="text-center"
+          viClassName="text-hec-caption text-current font-normal"
+        />
+      </Button>
+
+      {mode === "forgot" && (
+        <div className="flex justify-center">
+          <button type="button" className={LINK_BUTTON} onClick={() => switchMode("login")}>
+            <BiLine k="back.toSignIn" className="text-center" viClassName="text-hec-caption font-normal" />
+          </button>
         </div>
+      )}
+    </motion.form>
+  );
 
-        <div className="relative text-hec-caption text-hec-ink-faint">
-          © {new Date().getFullYear()} Happy English Club · Crafted with care.
-        </div>
-      </aside>
+  return (
+    <AuthFrame>
+      <motion.div key={`heading-${mode}`} {...fadeProps}>
+        <AuthHeading
+          title={<BiLine k={titleKey} viClassName="mt-2 font-sans text-hec-body" />}
+          sub={<BiLine k={subKey} viClassName="text-hec-small" />}
+        />
+      </motion.div>
 
-      {/* ───── RIGHT — form panel ───── */}
-      <main className="relative flex items-center justify-center px-4 py-8 sm:p-8 lg:p-12 bg-hec-paper text-hec-ink min-h-screen lg:min-h-0">
-        <div className="relative w-full max-w-sm">
-          {/* Mobile brand */}
-          <div className="lg:hidden mb-8 flex items-center gap-3">
-            <div className="h-11 w-11 shrink-0 rounded-hec-lg border border-hec-line bg-hec-raised flex items-center justify-center overflow-hidden p-1">
-              <img src="/favicon.jpg" alt="HEC Logo" className="h-full w-full object-contain rounded-hec-md" />
-            </div>
-            <div className="min-w-0">
-              <p className="font-display text-hec-h3 font-medium text-hec-ink">Happy English Club</p>
-            </div>
-          </div>
-
-          {/* Headline */}
-          <div className="mb-8">
-            <h1 className="font-display text-hec-display font-medium text-hec-ink">{headline}</h1>
-            <p className="mt-2 text-hec-body text-hec-ink-soft">{subhead}</p>
-          </div>
-
-          {/* Bootstrap notice */}
-          {showBootstrap && (
-            <div className="mb-6 rounded-hec-lg border border-hec-warn/30 bg-hec-warn-tint p-4">
-              <div className="flex items-start gap-3">
-                <Lock className="h-5 w-5 shrink-0 text-hec-warn mt-1" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-hec-small font-semibold text-hec-ink mb-1">System setup required</p>
-                  <p className="text-hec-caption text-hec-ink-soft mb-3">
-                    No admin account exists yet. Create the first one to get started.
-                  </p>
-                  <Button
-                    onClick={handleBootstrap}
-                    disabled={bootstrapping}
-                    className="w-full"
-                  >
-                    {bootstrapping ? "Setting up…" : "Create First Admin"}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="space-y-2">
-              <Label
-                htmlFor="email"
-                className="text-hec-small font-medium text-hec-ink"
-              >
-                Email
-              </Label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-hec-ink-faint" />
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="pl-10"
-                />
-              </div>
-            </div>
-
-            {mode !== "forgot" && (
-              <div className="space-y-2">
-                <Label
-                  htmlFor="password"
-                  className="text-hec-small font-medium text-hec-ink"
-                >
-                  Password
-                </Label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-hec-ink-faint" />
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    minLength={6}
-                    className="pl-10"
-                  />
-                </div>
-              </div>
-            )}
-
-            {mode === "signup" && (
-              <div className="space-y-2">
-                <Label htmlFor="signup-role" className="text-hec-small font-medium text-hec-ink">
-                  I am a
-                </Label>
-                <Select value={role} onValueChange={(v: UserRole) => setRole(v)}>
-                  <SelectTrigger id="signup-role">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="student">Student</SelectItem>
-                    <SelectItem value="family">Family</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-hec-caption text-hec-ink-soft">
-                  {role === "student"
-                    ? "Choose this if you are learning at HEC."
-                    : "The school will link your account to your child."}
-                </p>
-                <p className="text-hec-caption text-hec-ink-soft">
-                  Teachers and staff: the school creates your login.
-                </p>
-              </div>
-            )}
-
-            {mode === "login" && (
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="link"
-                  className="text-hec-small font-semibold"
-                  onClick={() => setMode("forgot")}
-                >
-                  Forgot password?
-                </Button>
-              </div>
-            )}
-
-            <Button
-              type="submit"
-              disabled={loading}
-              className="w-full"
-            >
-              {loading ? (
-                <span className="flex items-center gap-2">
-                  <div className="animate-spin h-4 w-4 rounded-full border-2 border-hec-on-action/40 border-t-hec-on-action" />
-                  Processing…
-                </span>
-              ) : (
-                <span className="flex items-center gap-2">
-                  {mode === "login" ? "Sign In" : mode === "signup" ? "Create Account" : "Send Reset Link"}
-                  <ArrowRight className="h-4 w-4" />
-                </span>
-              )}
-            </Button>
-          </form>
-
-          {/* Mode toggle */}
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-1 text-center text-hec-small">
-            {mode === "login" ? (
-              <>
-                <span className="text-hec-ink-soft">New to the club?</span>{" "}
-                <button
-                  type="button"
-                  onClick={() => setMode("signup")}
-                  className="inline-flex min-h-hec-target items-center rounded-hec-sm px-2 font-semibold text-hec-brass underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                >
-                  Sign up
-                </button>
-              </>
-            ) : (
-              <>
-                <span className="text-hec-ink-soft">Already have an account?</span>{" "}
-                <button
-                  type="button"
-                  onClick={() => setMode("login")}
-                  className="inline-flex min-h-hec-target items-center rounded-hec-sm px-2 font-semibold text-hec-brass underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                >
-                  Sign in
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Access card redemption.
-              The whole point of the front-desk card is that the family has
-              lost BOTH their password and the email they signed up with — so
-              every other route on this page is closed to them. The card was
-              printed with a web address but nothing here pointed at /claim,
-              which left the holder of a valid code with no way in. In "forgot"
-              mode this is the likeliest answer, so it is stated plainly. */}
-          {mode !== "signup" && (
-            <div className="mt-6 pt-6 border-t border-hec-line">
-              <Link
-                to="/claim"
-                className="flex min-h-hec-target items-center gap-3 rounded-hec-lg border border-hec-line bg-hec-surface px-4 py-3 shadow-hec-1 transition-shadow duration-hec-1 ease-hec hover:shadow-hec-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-              >
-                <KeyRound className="h-5 w-5 shrink-0 text-hec-brass" />
-                <span className="min-w-0">
-                  <span className="block text-hec-small font-semibold text-hec-ink">
-                    Have a school access card?
-                  </span>
-                  <span className="block text-hec-caption text-hec-ink-soft">
-                    {mode === "forgot"
-                      ? "Forgot your email too? Use the code on your access card instead."
-                      : "Use the code on your card to set a new password."}
-                  </span>
-                  <span className="mt-1 block text-hec-small font-semibold text-hec-brass">
-                    Use my access code
-                  </span>
-                </span>
-                <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-hec-ink-soft" />
-              </Link>
-            </div>
-          )}
-
-          {/* Demo access — STUDENT ONLY, and only with the password an admin
-              set. This is a live app holding real student and family data:
-              there is deliberately no admin/teacher/family demo, and no
-              password is published here or anywhere in the source. */}
-          <details className="group mt-8 pt-6 border-t border-hec-line">
-            <summary className="flex min-h-hec-target cursor-pointer list-none items-center justify-center rounded-hec-sm text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring [&::-webkit-details-marker]:hidden">
-              Explore the student demo
-            </summary>
-            <div className="mt-3">
-              <p className="text-hec-caption text-center text-hec-ink-soft mb-3">
-                Ask us for the demo password — the demo is a sample student account with fictional data.
+      {/* Bootstrap notice: appears only when the background admin check answers that none exists. */}
+      {!checkingAdmins && showBootstrap && (
+        <div className="mb-6 rounded-hec-lg border border-hec-warn/30 bg-hec-warn-tint p-4">
+          <div className="flex items-start gap-3">
+            <Lock aria-hidden="true" className="mt-1 h-5 w-5 shrink-0 text-hec-warn" />
+            <div className="min-w-0 flex-1">
+              <p className="mb-1 text-hec-small font-semibold text-hec-ink">
+                <BiLine k="bootstrap.title" viClassName="text-hec-caption font-normal" />
               </p>
-              <div className="space-y-2">
-                <Input
-                  type="password"
-                  placeholder="Demo password"
-                  aria-label="Demo password"
-                  value={demoPassword}
-                  onChange={(e) => setDemoPassword(e.target.value)}
-                  autoComplete="off"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => handleDemoLogin(demoPassword)}
-                  disabled={loading || demoPassword.length < 4}
-                >
-                  Enter student demo
-                </Button>
-              </div>
+              <p className="mb-3 text-hec-caption text-hec-ink-soft">
+                <BiLine k="bootstrap.body" viClassName="text-hec-caption" />
+              </p>
+              <Button onClick={handleBootstrap} disabled={bootstrapping} className="w-full">
+                {bootstrapping ? authEn("bootstrap.busy") : authEn("bootstrap.action")}
+              </Button>
             </div>
-          </details>
-
-          {/* Trust marker */}
-          <div className="mt-6 flex items-center justify-center gap-2 text-hec-caption text-hec-ink-faint">
-            <Sparkles className="h-4 w-4 shrink-0" />
-            <span>Secure authentication powered by Supabase</span>
           </div>
         </div>
-      </main>
-    </div>
+      )}
+
+      {notice && <FormAlert tone="notice" text={notice} className="mb-6" />}
+
+      {mode === "forgot" ? (
+        form
+      ) : (
+        <UnderlineTabs
+          label={authEn("tabs.label")}
+          value={mode}
+          onValueChange={(v) => switchMode(v === "signup" ? "signup" : "login")}
+          activationMode="manual"
+          items={[
+            { value: "login", label: <BiLine k="tab.login" viClassName="text-hec-caption" /> },
+            { value: "signup", label: <BiLine k="tab.signup" viClassName="text-hec-caption" /> },
+          ]}
+          listClassName="gap-x-8"
+        >
+          <UnderlineTabsContent value="login">{mode === "login" ? form : null}</UnderlineTabsContent>
+          <UnderlineTabsContent value="signup">{mode === "signup" ? form : null}</UnderlineTabsContent>
+        </UnderlineTabs>
+      )}
+
+      {/* Access card redemption.
+          The whole point of the front-desk card is that the family has
+          lost BOTH their password and the email they signed up with — so
+          every other route on this page is closed to them. The card was
+          printed with a web address but nothing here pointed at /claim,
+          which left the holder of a valid code with no way in. In "forgot"
+          mode this is the likeliest answer, so it is stated plainly. */}
+      {mode !== "signup" && (
+        <div className="mt-8 border-t border-hec-line pt-6">
+          <Link
+            to="/claim"
+            className={cn(
+              "flex min-h-hec-target items-center gap-3 rounded-hec-lg border border-hec-line bg-hec-surface px-4 py-3 shadow-hec-1 transition-shadow duration-hec-hover ease-hec hover:shadow-hec-2",
+              FOCUS,
+            )}
+          >
+            <KeyRound aria-hidden="true" className="h-5 w-5 shrink-0 text-hec-brass" />
+            <span className="min-w-0 space-y-1">
+              <span className="block text-hec-small font-semibold text-hec-ink">
+                <BiLine k="card.title" viClassName="text-hec-caption font-normal" />
+              </span>
+              <span className="block text-hec-caption text-hec-ink-soft">
+                <BiLine k={mode === "forgot" ? "card.bodyForgot" : "card.bodyLogin"} viClassName="text-hec-caption" />
+              </span>
+              <span className="block text-hec-small font-semibold text-hec-brass">
+                <BiLine k="card.action" viClassName="text-hec-caption font-normal text-hec-brass" />
+              </span>
+            </span>
+            <ArrowRight aria-hidden="true" className="ml-auto h-4 w-4 shrink-0 text-hec-ink-soft" />
+          </Link>
+        </div>
+      )}
+
+      {/* Demo access — STUDENT ONLY, and only with the password an admin
+          set. This is a live app holding real student and family data:
+          there is deliberately no admin/teacher/family demo, and no
+          password is published here or anywhere in the source. */}
+      <details className="group mt-8 border-t border-hec-line pt-6">
+        <summary
+          className={cn(
+            "flex min-h-hec-target cursor-pointer list-none items-center justify-center rounded-hec-sm text-center text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden",
+            FOCUS,
+          )}
+        >
+          <BiLine k="demo.summary" viClassName="text-hec-caption font-normal" />
+        </summary>
+        <div className="mt-3">
+          <p className="mb-3 text-center text-hec-caption text-hec-ink-soft">
+            <BiLine k="demo.body" viClassName="text-hec-caption" />
+          </p>
+          <div className="space-y-2">
+            <Input
+              type="password"
+              placeholder={authEn("demo.password")}
+              aria-label={authEn("demo.password")}
+              value={demoPassword}
+              onChange={(e) => setDemoPassword(e.target.value)}
+              autoComplete="off"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => handleDemoLogin(demoPassword)}
+              disabled={loading || demoPassword.length < 4}
+            >
+              {authEn("demo.enter")}
+            </Button>
+          </div>
+        </div>
+      </details>
+    </AuthFrame>
   );
 };
-
-function FeatureTile({
-  icon: Icon,
-  label,
-  tone,
-}: {
-  icon: any;
-  label: string;
-  tone: "amber" | "rose" | "violet";
-}) {
-  // One quiet look for all three: brass marks the reward icons (DESIGN_SYSTEM s.18); the tone names stay.
-  const map = {
-    amber: "text-hec-brass",
-    rose: "text-hec-brass",
-    violet: "text-hec-brass",
-  } as const;
-  return (
-    <div
-      className="rounded-hec-lg border border-hec-line bg-hec-sunken p-3 text-center"
-    >
-      <Icon className={`h-5 w-5 mx-auto mb-2 ${map[tone]}`} />
-      <p className="text-hec-caption font-medium text-hec-ink-soft">{label}</p>
-    </div>
-  );
-}
 
 export default Auth;

@@ -1,32 +1,81 @@
+/**
+ * What the app shows while the browser reports no connection (App.tsx swaps it in).
+ *
+ * Aurelia (AUTH): it says what is true, in English with the Vietnamese beneath: the device is offline, and
+ * when the connection returns the page reloads by itself at the same address (useNetworkStatus does that).
+ * "Try again" never leaves the address: while the device is still offline it only says so, instead of
+ * reloading into the browser's own offline page; once a connection is reported it reloads the same URL.
+ *
+ * It renders outside the router and the theme scope, so it carries the theme attribute itself and uses
+ * plain elements (no router, no auth, no theme-aware primitives).
+ */
+import { useState } from "react";
 import { WifiOff, RefreshCw } from "lucide-react";
-import { Button } from "./ui/button";
+import { authCopy } from "@/lib/copy/auth";
+
+const FOCUS =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
 
 export function OfflineFallback() {
+  const [stillOffline, setStillOffline] = useState(false);
+
   const handleRetry = () => {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setStillOffline(true);
+      return;
+    }
     window.location.reload();
   };
 
+  const title = authCopy["offline.title"];
+  const body = authCopy["offline.body"];
+  const retry = authCopy["offline.retry"];
+  const still = authCopy["offline.still"];
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
-      <div className="text-center space-y-6 max-w-md px-4">
-        <div className="flex justify-center">
-          <div className="h-20 w-20 rounded-full bg-muted flex items-center justify-center">
-            <WifiOff className="h-12 w-12 text-muted-foreground" />
-          </div>
-        </div>
-        <div className="space-y-2">
-          <h2 className="text-xl font-semibold text-foreground">
-            No Internet Connection
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Please check your internet connection and try again.
+    <div data-hec-theme="ivory" className="grid min-h-screen place-items-center bg-hec-paper px-4 py-8 text-hec-ink">
+      <main className="w-full max-w-md space-y-6">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full border border-hec-line bg-hec-sunken">
+          <WifiOff aria-hidden="true" className="h-6 w-6 text-hec-ink-soft" />
+        </span>
+        <div className="space-y-3">
+          <h1 className="font-display text-hec-h1 font-medium text-hec-ink">
+            <span className="block">{title.en}</span>
+            <span lang="vi" className="mt-1 block font-sans text-hec-body font-normal text-hec-ink-soft">
+              {title.vi}
+            </span>
+          </h1>
+          <p className="text-hec-body text-hec-ink-soft">
+            <span className="block">{body.en}</span>
+            <span lang="vi" className="mt-1 block text-hec-small">
+              {body.vi}
+            </span>
           </p>
         </div>
-        <Button onClick={handleRetry} className="gap-2">
-          <RefreshCw className="h-4 w-4" />
-          Retry
-        </Button>
-      </div>
+        <button
+          type="button"
+          onClick={handleRetry}
+          className={`inline-flex min-h-hec-target w-full items-center justify-center gap-2 rounded-hec-md bg-hec-action px-6 py-2 text-hec-body font-medium text-hec-on-action transition-colors duration-hec-hover ease-hec hover:bg-hec-action/90 sm:w-auto ${FOCUS}`}
+        >
+          <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="text-left">
+            <span className="block">{retry.en}</span>
+            <span lang="vi" className="block text-hec-caption font-normal">
+              {retry.vi}
+            </span>
+          </span>
+        </button>
+        <p role="status" aria-live="polite" className="text-hec-small text-hec-ink-soft">
+          {stillOffline ? (
+            <>
+              <span className="block">{still.en}</span>
+              <span lang="vi" className="block text-hec-caption">
+                {still.vi}
+              </span>
+            </>
+          ) : null}
+        </p>
+      </main>
     </div>
   );
 }

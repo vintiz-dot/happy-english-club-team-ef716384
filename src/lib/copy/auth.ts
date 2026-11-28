@@ -1,0 +1,302 @@
+/**
+ * Words for the front door: sign-in, sign-up, password reset, the access-card claim, and the app's
+ * loading, offline, error and not-found screens (Project Aurelia package AUTH). Same shape as student.ts:
+ * every entry is { en, vi }. These are the screens parents meet first, so every label, helper, error
+ * and button carries the Vietnamese beneath the English.
+ *
+ * `draft: true` marks Vietnamese drafted by the developer and not yet read by a Vietnamese speaker.
+ * Voice: plain, calm, short, no exclamation marks, no game talk (XP, quests, ranks) at the door, and
+ * every failure says what to do next.
+ */
+import type { CopyEntry } from "@/lib/copy/student";
+
+export const authCopy = {
+  // ---------------------------------------------------------------- brand panel
+  "brand.line": { en: "Your school day starts here.", vi: "Một ngày học của bạn bắt đầu từ đây.", draft: true },
+  "brand.body": {
+    en: "Lessons, progress and school news for students, families and staff.",
+    vi: "Bài học, sự tiến bộ và tin tức của trường dành cho học sinh, gia đình và giáo viên.",
+    draft: true,
+  },
+  "brand.offer.lessons": { en: "Lessons and homework", vi: "Bài học và bài tập về nhà", draft: true },
+  "brand.offer.progress": { en: "Progress for families", vi: "Sự tiến bộ của con, cho gia đình", draft: true },
+  "brand.offer.schedule": { en: "Class schedule", vi: "Lịch học", draft: true },
+
+  // ---------------------------------------------------------------- sign-in page
+  "tabs.label": { en: "Sign in or create an account", vi: "Đăng nhập hoặc tạo tài khoản", draft: true },
+  "tab.login": { en: "Sign in", vi: "Đăng nhập", draft: true },
+  "tab.signup": { en: "Create account", vi: "Tạo tài khoản", draft: true },
+
+  "login.title": { en: "Welcome back", vi: "Chào mừng bạn quay lại", draft: true },
+  "login.sub": { en: "Sign in with your school account.", vi: "Đăng nhập bằng tài khoản của trường.", draft: true },
+  "signup.title": { en: "Join Happy English Club", vi: "Tham gia Happy English Club", draft: true },
+  "signup.sub": {
+    en: "Create an account for a student or a family.",
+    vi: "Tạo tài khoản cho học sinh hoặc cho gia đình.",
+    draft: true,
+  },
+  "forgot.title": { en: "Reset your password", vi: "Đặt lại mật khẩu", draft: true },
+  "forgot.sub": {
+    en: "We will email you a link to choose a new password.",
+    vi: "Chúng tôi sẽ gửi email kèm đường dẫn để bạn chọn mật khẩu mới.",
+    draft: true,
+  },
+
+  "field.email": { en: "Email", vi: "Địa chỉ email", draft: true },
+  "field.password": { en: "Password", vi: "Mật khẩu", draft: true },
+  "field.passwordRule6": { en: "At least 6 characters.", vi: "Ít nhất 6 ký tự.", draft: true },
+  "field.showPassword": { en: "Show password", vi: "Hiện mật khẩu", draft: true },
+  "field.hidePassword": { en: "Hide password", vi: "Ẩn mật khẩu", draft: true },
+
+  "role.legend": { en: "I am", vi: "Tôi là", draft: true },
+  "role.student": { en: "A student", vi: "Học sinh", draft: true },
+  "role.family": { en: "A family", vi: "Phụ huynh / gia đình", draft: true },
+  "role.studentHelp": {
+    en: "Choose this if you are learning at HEC.",
+    vi: "Chọn mục này nếu bạn đang học tại HEC.",
+    draft: true,
+  },
+  "role.familyHelp": {
+    en: "The school will link your account to your child.",
+    vi: "Nhà trường sẽ liên kết tài khoản của bạn với con.",
+    draft: true,
+  },
+  "role.staffHelp": {
+    en: "Teachers and staff: the school creates your login.",
+    vi: "Giáo viên và nhân viên: nhà trường sẽ tạo tài khoản cho bạn.",
+    draft: true,
+  },
+
+  "forgot.link": { en: "Forgot password?", vi: "Quên mật khẩu?", draft: true },
+  "back.toSignIn": { en: "Back to sign in", vi: "Quay lại đăng nhập", draft: true },
+
+  "submit.login": { en: "Sign in", vi: "Đăng nhập", draft: true },
+  "submit.loginBusy": { en: "Signing in...", vi: "Đang đăng nhập...", draft: true },
+  "submit.signup": { en: "Create account", vi: "Tạo tài khoản", draft: true },
+  "submit.signupBusy": { en: "Creating account...", vi: "Đang tạo tài khoản...", draft: true },
+  "submit.forgot": { en: "Send reset link", vi: "Gửi đường dẫn đặt lại", draft: true },
+  "submit.forgotBusy": { en: "Sending...", vi: "Đang gửi...", draft: true },
+
+  "notice.resetSent": {
+    en: "Reset email sent. Check your inbox, and the spam folder if it is not there.",
+    vi: "Đã gửi email đặt lại. Hãy kiểm tra hộp thư, và cả thư mục spam nếu không thấy.",
+    draft: true,
+  },
+
+  "card.title": { en: "Have a school access card?", vi: "Bạn có thẻ truy cập của trường?", draft: true },
+  "card.bodyLogin": {
+    en: "Use the code on your card to set a new password.",
+    vi: "Dùng mã trên thẻ để đặt mật khẩu mới.",
+    draft: true,
+  },
+  "card.bodyForgot": {
+    en: "Forgot your email too? Use the code on your access card instead.",
+    vi: "Quên cả email? Hãy dùng mã trên thẻ truy cập.",
+    draft: true,
+  },
+  "card.action": { en: "Use my access code", vi: "Dùng mã truy cập", draft: true },
+
+  "demo.summary": { en: "Explore the student demo", vi: "Xem bản thử dành cho học sinh", draft: true },
+  "demo.body": {
+    en: "Ask us for the demo password. The demo is a sample student account with fictional data.",
+    vi: "Hãy hỏi chúng tôi mật khẩu bản thử. Bản thử là một tài khoản học sinh mẫu với dữ liệu không có thật.",
+    draft: true,
+  },
+  "demo.password": { en: "Demo password", vi: "Mật khẩu bản thử", draft: true },
+  "demo.enter": { en: "Enter student demo", vi: "Vào bản thử", draft: true },
+
+  "bootstrap.title": { en: "System setup required", vi: "Cần thiết lập hệ thống", draft: true },
+  "bootstrap.body": {
+    en: "No admin account exists yet. Create the first one to get started.",
+    vi: "Chưa có tài khoản quản trị nào. Hãy tạo tài khoản đầu tiên để bắt đầu.",
+    draft: true,
+  },
+  "bootstrap.action": { en: "Create first admin", vi: "Tạo quản trị viên đầu tiên", draft: true },
+  "bootstrap.busy": { en: "Setting up...", vi: "Đang thiết lập...", draft: true },
+
+  // ---------------------------------------------------------------- sign-in errors (said in place, never only a toast)
+  "error.schoolHandle": {
+    en: "This is a school login. There is no mailbox for this address, so we cannot email you a reset. Ask the school for a new access card.",
+    vi: "Đây là tài khoản do trường cấp. Địa chỉ này không có hộp thư nên chúng tôi không thể gửi email đặt lại. Hãy xin nhà trường một thẻ truy cập mới.",
+    draft: true,
+  },
+  "error.invalidCredentials": {
+    en: "That email and password do not match an account. Check both and try again, or reset your password.",
+    vi: "Email và mật khẩu không khớp với tài khoản nào. Hãy kiểm tra lại cả hai rồi thử lại, hoặc đặt lại mật khẩu.",
+    draft: true,
+  },
+  "error.notConfirmed": {
+    en: "This email address has not been confirmed yet. Open the link in the email we sent you, then sign in.",
+    vi: "Địa chỉ email này chưa được xác nhận. Hãy mở đường dẫn trong email chúng tôi đã gửi, rồi đăng nhập.",
+    draft: true,
+  },
+  "error.alreadyRegistered": {
+    en: "An account with this email already exists. Sign in instead, or reset the password.",
+    vi: "Đã có tài khoản dùng email này. Hãy đăng nhập, hoặc đặt lại mật khẩu.",
+    draft: true,
+  },
+  "error.rateLimited": {
+    en: "Too many tries in a short time. Wait a few minutes, then try again.",
+    vi: "Bạn đã thử quá nhiều lần trong thời gian ngắn. Hãy đợi vài phút rồi thử lại.",
+    draft: true,
+  },
+  "error.network": {
+    en: "We could not reach the school's server. Check your internet connection and try again.",
+    vi: "Không kết nối được tới máy chủ của trường. Hãy kiểm tra kết nối mạng rồi thử lại.",
+    draft: true,
+  },
+  "error.genericNext": {
+    en: "Try again. If it keeps happening, contact the school.",
+    vi: "Đã có lỗi. Hãy thử lại; nếu lỗi vẫn còn, hãy liên hệ nhà trường.",
+    draft: true,
+  },
+
+  // ---------------------------------------------------------------- in-app browsers (Zalo, Facebook)
+  "inApp.note": {
+    en: "Opened inside Zalo or Facebook? If sign-in or the camera misbehaves, open this page in Chrome or Safari: tap the menu (three dots) and choose Open in browser.",
+    vi: "Đang mở trong Zalo hoặc Facebook? Nếu đăng nhập hoặc camera gặp lỗi, hãy mở trang này bằng Chrome hoặc Safari: bấm menu (ba chấm) rồi chọn Mở bằng trình duyệt.",
+    draft: true,
+  },
+
+  // ---------------------------------------------------------------- reset password page
+  "reset.checking": { en: "Checking your reset link...", vi: "Đang kiểm tra đường dẫn đặt lại...", draft: true },
+  "reset.checkingHelp": {
+    en: "If this takes more than a few seconds, the link may have expired.",
+    vi: "Nếu việc này mất hơn vài giây, đường dẫn có thể đã hết hạn.",
+    draft: true,
+  },
+  "reset.requestNew": { en: "Request a new link", vi: "Yêu cầu đường dẫn mới", draft: true },
+  "reset.title": { en: "Choose a new password", vi: "Chọn mật khẩu mới", draft: true },
+  "reset.sub": {
+    en: "Pick a password you will remember and others will not guess.",
+    vi: "Chọn mật khẩu bạn dễ nhớ nhưng người khác khó đoán.",
+    draft: true,
+  },
+  "reset.new": { en: "New password", vi: "Mật khẩu mới", draft: true },
+  "reset.confirm": { en: "Type the new password again", vi: "Nhập lại mật khẩu mới", draft: true },
+  "reset.strength.short": { en: "Too short", vi: "Quá ngắn", draft: true },
+  "reset.strength.fair": { en: "Fair", vi: "Tạm được", draft: true },
+  "reset.strength.good": { en: "Good", vi: "Tốt", draft: true },
+  "reset.strength.strong": { en: "Strong", vi: "Mạnh", draft: true },
+  "reset.strengthLabel": { en: "Password strength", vi: "Độ mạnh của mật khẩu", draft: true },
+  "reset.mismatch": { en: "The two passwords do not match yet.", vi: "Hai mật khẩu chưa khớp.", draft: true },
+  "reset.match": { en: "The passwords match.", vi: "Hai mật khẩu đã khớp.", draft: true },
+  "reset.submit": { en: "Update password", vi: "Cập nhật mật khẩu", draft: true },
+  "reset.busy": { en: "Updating...", vi: "Đang cập nhật...", draft: true },
+  "reset.doneTitle": { en: "Password updated", vi: "Đã cập nhật mật khẩu", draft: true },
+  "reset.doneBody": {
+    en: "Your password has been changed. Taking you to your home page...",
+    vi: "Mật khẩu của bạn đã được đổi. Đang đưa bạn về trang chính...",
+    draft: true,
+  },
+  "reset.failed": {
+    en: "The password could not be updated.",
+    vi: "Chưa cập nhật được mật khẩu.",
+    draft: true,
+  },
+  "reset.failedNext": {
+    en: "Try again. If the link has expired, request a new one from the sign-in page.",
+    vi: "Hãy thử lại. Nếu đường dẫn đã hết hạn, hãy yêu cầu đường dẫn mới ở trang đăng nhập.",
+    draft: true,
+  },
+
+  // ---------------------------------------------------------------- claim access (printed card)
+  "claim.title": { en: "Set up your account", vi: "Thiết lập tài khoản", draft: true },
+  "claim.sub": {
+    en: "Enter the one-time code from the card the school gave you, then choose your own password.",
+    vi: "Nhập mã một lần trên thẻ nhà trường đã cấp, rồi tự đặt mật khẩu.",
+    draft: true,
+  },
+  "claim.code": { en: "1. The code on your card", vi: "1. Mã trên thẻ của bạn", draft: true },
+  "claim.codeHelp": {
+    en: "Type it as it is printed. Letters become capitals by themselves.",
+    vi: "Nhập đúng như in trên thẻ. Chữ cái sẽ tự chuyển thành chữ in hoa.",
+    draft: true,
+  },
+  "claim.password": { en: "2. Choose a password", vi: "2. Chọn mật khẩu", draft: true },
+  "claim.passwordRule8": { en: "At least 8 characters.", vi: "Ít nhất 8 ký tự.", draft: true },
+  "claim.confirm": { en: "3. Type the password again", vi: "3. Nhập lại mật khẩu", draft: true },
+  "claim.submit": { en: "Set my password", vi: "Đặt mật khẩu", draft: true },
+  "claim.busy": { en: "Setting up...", vi: "Đang thiết lập...", draft: true },
+  "claim.private": {
+    en: "Only you will know this password. The school cannot see it. The code works once.",
+    vi: "Chỉ bạn biết mật khẩu này, nhà trường không xem được. Mã chỉ dùng được một lần.",
+    draft: true,
+  },
+  "claim.lostCard": {
+    en: "Lost the card, or the code no longer works? The school can print you a new one.",
+    vi: "Mất thẻ, hoặc mã không còn dùng được? Nhà trường có thể in cho bạn thẻ mới.",
+    draft: true,
+  },
+  "claim.already": { en: "Already set up?", vi: "Đã thiết lập rồi?", draft: true },
+  "claim.signIn": { en: "Sign in", vi: "Đăng nhập", draft: true },
+  // The two local checks. `en` is EXACTLY the sentence ClaimAccess sets, so the screen can find the Vietnamese.
+  "claim.error.short": {
+    en: "Please choose a password of at least 8 characters.",
+    vi: "Hãy chọn mật khẩu có ít nhất 8 ký tự.",
+    draft: true,
+  },
+  "claim.error.mismatch": { en: "The two passwords do not match.", vi: "Hai mật khẩu không khớp.", draft: true },
+  "claim.error.code": {
+    en: "That code is not valid. It may have been used already or expired — ask the school for a new one.",
+    vi: "Mã này không hợp lệ. Có thể mã đã được dùng hoặc đã hết hạn — hãy xin nhà trường mã mới.",
+    draft: true,
+  },
+  "claim.error.next": {
+    en: "Check the code on the card and try again. If it still does not work, ask the school for a new card.",
+    vi: "Hãy kiểm tra lại mã trên thẻ rồi thử lại. Nếu vẫn không được, hãy xin nhà trường thẻ mới.",
+    draft: true,
+  },
+
+  // ---------------------------------------------------------------- loading, offline, error, not found
+  "load.default": { en: "Loading", vi: "Đang tải", draft: true },
+  "load.starting": { en: "Opening the app", vi: "Đang mở ứng dụng", draft: true },
+  "load.access": { en: "Checking your access", vi: "Đang kiểm tra quyền truy cập", draft: true },
+
+  "offline.title": { en: "You are offline", vi: "Bạn đang mất kết nối mạng", draft: true },
+  "offline.body": {
+    en: "This device has lost its internet connection. When it comes back, this page reloads by itself at the same address.",
+    vi: "Thiết bị này đã mất kết nối internet. Khi có mạng trở lại, trang sẽ tự tải lại đúng địa chỉ này.",
+    draft: true,
+  },
+  "offline.retry": { en: "Try again", vi: "Thử lại", draft: true },
+  "offline.still": {
+    en: "Still offline. Check the Wi-Fi or mobile data, then try again.",
+    vi: "Vẫn chưa có mạng. Hãy kiểm tra Wi-Fi hoặc dữ liệu di động rồi thử lại.",
+    draft: true,
+  },
+
+  "error.title": { en: "Something went wrong on this page", vi: "Trang này gặp lỗi", draft: true },
+  "error.body": {
+    en: "Try again, or reload the page. You stay on this page.",
+    vi: "Hãy thử lại, hoặc tải lại trang. Bạn vẫn ở trang này.",
+    draft: true,
+  },
+  "error.chunkTitle": {
+    en: "The app was updated: this page needs a reload",
+    vi: "Ứng dụng vừa được cập nhật: cần tải lại trang này",
+    draft: true,
+  },
+  "error.chunkBody": { en: "Reload to open it.", vi: "Hãy tải lại để mở trang.", draft: true },
+  "error.reloading": {
+    en: "Loading the new version of this page...",
+    vi: "Đang tải phiên bản mới của trang...",
+    draft: true,
+  },
+  "error.tryAgain": { en: "Try again", vi: "Thử lại", draft: true },
+  "error.back": { en: "Back", vi: "Quay lại", draft: true },
+  "error.reload": { en: "Reload this page", vi: "Tải lại trang", draft: true },
+  "error.home": { en: "Go to my home page", vi: "Về trang chính", draft: true },
+
+  "notFound.title": { en: "This page does not exist", vi: "Trang này không tồn tại", draft: true },
+  "notFound.body": {
+    en: "The link may be old or mistyped. Nothing has been changed.",
+    vi: "Đường dẫn có thể đã cũ hoặc gõ sai. Không có gì bị thay đổi.",
+    draft: true,
+  },
+  "notFound.address": { en: "Address", vi: "Địa chỉ", draft: true },
+  "notFound.home": { en: "Go to my home page", vi: "Về trang chính", draft: true },
+  "notFound.back": { en: "Go back", vi: "Quay lại", draft: true },
+} as const satisfies Record<string, CopyEntry>;
+
+export type AuthCopyKey = keyof typeof authCopy;

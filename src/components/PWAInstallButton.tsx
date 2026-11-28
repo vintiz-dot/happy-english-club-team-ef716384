@@ -109,8 +109,8 @@ export function PWAInstallButton({ className, variant = "outline", sidebarOpen =
       // Ivory: the collapsed sidebar shows the icon only, so the button needs a name of its own.
       aria-label={ivory && !sidebarOpen ? "Install App" : undefined}
     >
-      {/* Ivory: a still brass icon (no bounce, no blue). */}
-      <Download className={ivory ? "h-4 w-4 text-hec-brass" : "h-4 w-4 text-blue-600 dark:text-blue-400 animate-bounce"} />
+      {/* A still brass icon everywhere (Aurelia AUTH): no bounce, no blue, no raw palette even outside the scope. */}
+      <Download aria-hidden="true" className="h-4 w-4 text-hec-brass" />
       {sidebarOpen && <span>Install App</span>}
     </Button>
   );
