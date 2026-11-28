@@ -64,6 +64,8 @@ export function RecordedPaymentManager() {
   const [editingInvoice, setEditingInvoice] = useState<EditingInvoice | null>(null);
   const [reversingInvoice, setReversingInvoice] = useState<{ id: string; currentValue: number } | null>(null);
   const [reversalReason, setReversalReason] = useState("");
+  // Why the last reversal did not go through, shown inside the dialog (R1 m3). Display only.
+  const [reverseError, setReverseError] = useState<{ lead: string; detail?: string } | null>(null);
   // Both suggest the oldest month this child still owes when it is earlier
   // than the one shown (pattern D: a February debt booked on March). "Use"
   // closes the row and opens that month; nothing is moved, and the admin
@@ -232,12 +234,15 @@ export function RecordedPaymentManager() {
   };
 
   const handleReversePayment = async () => {
-    if (!reverseMonth.confirmed) { toast.error("Confirm the tuition month before reversing a payment"); return; }
+    // Display only: the same words as each toast below, kept inside the dialog (DS s.14).
+    setReverseError(null);
+    if (!reverseMonth.confirmed) { toast.error("Confirm the tuition month before reversing a payment"); setReverseError({ lead: "Confirm the tuition month before reversing a payment." }); return; }
     if (!reversingInvoice || !reversalReason.trim()) {
       toast.error("Please provide a reason for this reversal");
+      setReverseError({ lead: "Write a reason for this reversal." });
       return;
     }
-    if (!reverseMethod) { toast.error(METHOD_REQUIRED); return; }
+    if (!reverseMethod) { toast.error(METHOD_REQUIRED); setReverseError({ lead: `${METHOD_REQUIRED}.` }); return; }
 
     setLoading(true);
     try {
@@ -277,6 +282,12 @@ export function RecordedPaymentManager() {
         } else {
           toast.error(saved.message);
         }
+        setReverseError({
+          lead: "It did not work.",
+          detail: saved.duplicate && waiting
+            ? waitingDuplicateMessage(attempt, invoice.students?.full_name)
+            : saved.message,
+        });
         loadInvoices();
         return;
       }
@@ -293,6 +304,7 @@ export function RecordedPaymentManager() {
       loadInvoices();
     } catch (error: any) {
       toast.error(error.message);
+      setReverseError({ lead: "It did not work.", detail: error?.message });
     } finally {
       setLoading(false);
     }
@@ -590,6 +602,7 @@ export function RecordedPaymentManager() {
                                   variant="ghost"
                                   onClick={() => {
                                     setReverseMethod("");
+                                    setReverseError(null);
                                     setReversingInvoice({
                                       id: invoice.id,
                                       currentValue: recordedPayment
@@ -662,6 +675,12 @@ export function RecordedPaymentManager() {
               </p>
             </div>
           </div>
+          {reverseError && !loading && (
+            <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
+              <p className="font-medium text-hec-danger">{reverseError.lead}</p>
+              {reverseError.detail ? <p className="mt-1 text-hec-ink-soft">{reverseError.detail}</p> : null}
+            </div>
+          )}
           <AlertDialogFooter className="sm:flex-wrap">
             <AlertDialogCancel autoFocus disabled={loading} onClick={() => setReversalReason("")}>Keep the payment</AlertDialogCancel>
             <Button
