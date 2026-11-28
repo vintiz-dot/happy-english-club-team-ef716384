@@ -158,7 +158,9 @@ const StudentDetail = () => {
   return (
     <Layout title={student.full_name}>
       {/* Room under the last control for the shell's floating tools button on a phone (review R1 minor 14). */}
-      <Page variant="workspace" className="pb-24 sm:pb-0">
+      {/* Round 3 (review finding 9): room for the floating tools button on a phone, and the page's own
+          bottom padding kept from 640 px up (sm:pb-0 had removed it). */}
+      <Page variant="workspace" className="pb-24 sm:pb-16">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <Avatar className="h-14 w-14 shrink-0 ring-1 ring-hec-line sm:mt-2">
             <AvatarImage src={getAvatarUrl(student.avatar_url) || undefined} alt="" className="object-cover" />

@@ -136,7 +136,8 @@ const TeacherProfile = () => {
 
   return (
     <Layout title={teacher.full_name}>
-      <Page variant="workspace">
+      {/* Round 3 (review finding 9): room for the floating tools button on a phone. */}
+      <Page variant="workspace" className="pb-24 sm:pb-16">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <Avatar className="h-14 w-14 shrink-0 ring-1 ring-hec-line sm:mt-2">
             <AvatarImage src={getAvatarUrl(teacher.avatar_url) || undefined} alt="" className="object-cover" />
@@ -182,7 +183,10 @@ const TeacherProfile = () => {
                   <span className="text-hec-ink-faint">Pay rate </span>
                   <span className="text-hec-ink">{describeRate(teacher)}</span>
                 </span>
-                {teacher.user_id && teacher.linkedUserEmail ? (
+                {/* The login only when it is a different address from the e-mail above (as on the family page). */}
+                {teacher.user_id &&
+                teacher.linkedUserEmail &&
+                String(teacher.linkedUserEmail).trim().toLowerCase() !== String(teacher.email ?? "").trim().toLowerCase() ? (
                   <span className="min-w-0 break-all">
                     <span className="text-hec-ink-faint">Login </span>
                     <span className="text-hec-ink">{teacher.linkedUserEmail}</span>
@@ -198,7 +202,9 @@ const TeacherProfile = () => {
             }
             actions={
               <>
-                <Button onClick={() => setShowEditDrawer(true)}>
+                {/* Round 3 (profiles consistency): one header-action weight on all three profiles,
+                    outline secondaries and no filled button in the header. */}
+                <Button variant="outline" onClick={() => setShowEditDrawer(true)}>
                   <Edit className="h-4 w-4" aria-hidden="true" />
                   Edit teacher
                 </Button>
