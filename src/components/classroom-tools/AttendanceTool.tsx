@@ -60,23 +60,20 @@ export function AttendanceTool() {
   const sessionIds = sessions.map((s) => s.id);
 
   const { data: counts = {}, isError: countsFailed } = useQuery<
-    Record<string, { present: number; absent: number; saved: boolean }>
+    Record<string, { present: number; absent: number }>
   >({
     queryKey: ["attendance-tool-counts", sessionIds.join(",")],
     enabled: sessionIds.length > 0,
     queryFn: async () => {
-      // marked_by (one more column, same rows): the database seeds every new lesson's rows as
-      // 'Present' with no marked_by, so a count of those would read "8 in" on a register nobody saved.
       const { data, error } = await supabase
         .from("attendance")
-        .select("session_id, status, marked_by")
+        .select("session_id, status")
         .in("session_id", sessionIds);
       if (error) throw error;
 
-      const out: Record<string, { present: number; absent: number; saved: boolean }> = {};
+      const out: Record<string, { present: number; absent: number }> = {};
       for (const row of data || []) {
-        const bucket = (out[row.session_id] ??= { present: 0, absent: 0, saved: false });
-        if (row.marked_by) bucket.saved = true;
+        const bucket = (out[row.session_id] ??= { present: 0, absent: 0 });
         const status = String(row.status).toLowerCase();
         if (status === "present" || status === "late") bucket.present += 1;
         else if (status === "absent" || status === "excused") bucket.absent += 1;
@@ -139,9 +136,11 @@ export function AttendanceTool() {
           <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {sessions.map((session) => {
               const cancelled = session.status === "Canceled";
-              // Counts only for a register someone saved (or a Held lesson); seeded rows are not marks.
+              // Counts only for a saved register, and "saved" is the lesson's own status (Held), the one rule
+              // the register sheet uses: seeded 'Present' rows and an admin's pause rows on a future lesson
+              // carry no proof that anyone marked this register.
               const counted = counts[session.id];
-              const tally = counted && !cancelled && (counted.saved || session.status === "Held") ? counted : undefined;
+              const tally = counted && !cancelled && session.status === "Held" ? counted : undefined;
               const live = isLive(session);
               return (
                 <li key={session.id}>
@@ -154,7 +153,8 @@ export function AttendanceTool() {
                             // A list row a teacher taps: raised, 44 px, brass edge on the lesson in progress.
                             "min-h-hec-target w-full rounded-hec-md border border-hec-line bg-hec-raised p-3 text-left text-hec-ink transition-shadow duration-hec-1 ease-hec hover:shadow-hec-2",
                             "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                            cancelled && "opacity-60",
+                            // Cancelled: said in words ("Cancelled"), a sunken surface; never faded by opacity.
+                            cancelled && "bg-hec-sunken",
                             live && "border-hec-brass shadow-hec-2",
                           )
                         : cn(

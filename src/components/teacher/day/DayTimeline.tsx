@@ -1,14 +1,20 @@
 /**
- * The teacher's day as a vertical timeline: every lesson today, its time, its
- * class, its state as an icon and a word (a cancelled lesson stays visibly
- * cancelled and has no action), and its actions as quiet buttons.
+ * The teacher's day: every lesson today in start order, each on ONE row grid
+ * so the columns line up down the page: the time (fixed width, tabular), then
+ * the class (never cut), its state as an icon and a word, and its actions as
+ * quiet buttons. A cancelled lesson stays visibly cancelled and has no action.
  *
- * The lesson the NOW / NEXT card is about (`focusId`) is marked as that lesson
- * here, in words, WITHOUT its buttons: they are in the card above, and the page
- * keeps one filled primary (R1 review, Major 6). Presentational.
+ * The lesson the NOW / NEXT card is about (`focusId`) is marked here with its
+ * state and "Shown in the card above", WITHOUT its buttons: they are in the
+ * card, and the page keeps one filled primary (R1 review, Major 6; R2 Minor 9:
+ * "now" is said once, by the badge).
+ *
+ * A plain ordered list rather than the aurelia Timeline: the Timeline puts the
+ * time above the title, and the lead asked for a fixed time column with the
+ * class, state and actions aligned beside it (round 3). Presentational.
  */
 import { Ban, CircleCheck, CircleDot, Clock, TriangleAlert, type LucideIcon } from "lucide-react";
-import { StatusBadge, Timeline, TimelineItem } from "@/components/aurelia";
+import { StatusBadge } from "@/components/aurelia";
 import { dayjs } from "@/lib/date";
 import { LessonActions } from "./LessonActions";
 import { lessonState, type DayLessonLike, type LessonKind } from "./lessonState";
@@ -32,58 +38,55 @@ export function DayTimeline({
   lessons,
   now,
   focusId,
-  focusLabel,
 }: {
   lessons: DayTimelineLesson[];
   now: Dayjs;
   /** The lesson shown in the NOW / NEXT card: its row has no buttons. */
   focusId?: string | null;
-  /** The card's label ("Now", "Next", "Still to mark", "Last lesson"), said on the row. */
+  /** Kept for callers; the row no longer repeats the card's label (the badge already says it). */
   focusLabel?: string;
 }) {
   return (
-    <Timeline aria-label="Today's lessons">
+    <ol aria-label="Today's lessons" className="divide-y divide-hec-line border-y border-hec-line">
       {lessons.map((lesson) => {
         const state = lessonState(lesson, now);
         const isFocus = !!focusId && lesson.id === focusId;
-        // A held lesson that is still running reads "Lesson held" but its marker shows it is now.
+        const cancelled = state.kind === "cancelled";
+        // A held lesson that is still running reads "Lesson held".
         const icon = state.held ? CircleCheck : KIND_ICON[state.kind];
         return (
-          <TimelineItem
+          <li
             key={lesson.id}
-            date={`${lesson.start_time.slice(0, 5)} – ${lesson.end_time.slice(0, 5)}`}
-            dateTime={`${lesson.date}T${lesson.start_time.slice(0, 5)}`}
-            title={lesson.class_name}
-            tone={state.kind === "in_progress" ? "brass" : state.tone}
             aria-current={isFocus ? "true" : undefined}
-            body={
-              <div className="space-y-1 pt-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge tone={state.tone} icon={icon}>
-                    {state.word}
-                  </StatusBadge>
-                  {state.kind === "in_progress" && !state.held && (
-                    <span className="text-hec-small text-hec-ink-soft">Happening now</span>
-                  )}
-                  {isFocus && (
-                    <span className="text-hec-small font-medium text-hec-ink">
-                      {focusLabel ? `${focusLabel} · ` : ""}shown in the card above
-                    </span>
-                  )}
-                </div>
-                {state.kind === "cancelled" && (
-                  <p>This lesson was cancelled, so there is no register to mark.</p>
-                )}
+            className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-4 py-4 sm:grid-cols-[5.5rem_minmax(0,1fr)]"
+          >
+            <p className="pt-0.5 tabular-nums">
+              <time dateTime={`${lesson.date}T${lesson.start_time.slice(0, 5)}`} className="block text-hec-body font-semibold text-hec-ink">
+                {lesson.start_time.slice(0, 5)}
+              </time>
+              <span className="block text-hec-small text-hec-ink-soft">to {lesson.end_time.slice(0, 5)}</span>
+            </p>
+            <div className="min-w-0 space-y-2">
+              <h3 className="min-w-0 whitespace-normal break-words text-balance text-hec-body font-semibold text-hec-ink [hyphens:none]">
+                {lesson.class_name}
+              </h3>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <StatusBadge tone={state.tone} icon={icon}>
+                  {state.word}
+                </StatusBadge>
+                {isFocus ? (
+                  <span className="text-hec-small text-hec-ink-soft">Shown in the card above</span>
+                ) : cancelled ? (
+                  <span className="text-hec-small text-hec-ink-soft">No register to mark.</span>
+                ) : null}
               </div>
-            }
-            action={
-              state.kind === "cancelled" || isFocus ? undefined : (
-                <LessonActions sessionId={lesson.id} state={state} emphasis="secondary" className="pt-2" />
-              )
-            }
-          />
+              {!cancelled && !isFocus && (
+                <LessonActions sessionId={lesson.id} state={state} emphasis="secondary" />
+              )}
+            </div>
+          </li>
         );
       })}
-    </Timeline>
+    </ol>
   );
 }

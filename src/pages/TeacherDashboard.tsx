@@ -55,7 +55,8 @@ import { useTeacherClasses } from "@/hooks/useTeacherClasses";
 import { DAY_LESSONS_KEY, useTodayLessons } from "@/hooks/useTodayLessons";
 import { NowNext } from "@/components/teacher/day/NowNext";
 import { DayTimeline } from "@/components/teacher/day/DayTimeline";
-import { lessonState, pickFocus } from "@/components/teacher/day/lessonState";
+import { lessonState, pickFocus, registerWaiting } from "@/components/teacher/day/lessonState";
+import { registerHref } from "@/components/teacher/day/LessonActions";
 
 export default function TeacherDashboard() {
   return (
@@ -274,19 +275,25 @@ function TeacherDashboardInner() {
     ? Math.round((payrollView?.heldSessions ?? 0) / projectedCount * 100)
     : 0;
 
-  // Registers still to mark today: finished lessons still "Scheduled" (from today's lessons, no new read).
-  const unmarkedToday = lessons.filter((l) => lessonState(l, now).kind === "unmarked");
-  // Lessons of today that have ended (held, or still to mark). Cancelled ones never count.
-  const finishedToday = lessons.filter((l) => {
-    const s = lessonState(l, now);
-    return s.kind === "unmarked" || (s.kind === "held" && s.minutesToStart === null);
-  }).length;
+  // Registers waiting today (from today's lessons, no new read): open by the one rule and not saved
+  // (the lesson is not Held). The lesson in progress counts as soon as its register opens, so "Needs you"
+  // never says nothing is waiting while the card above offers "Mark attendance".
+  const withState = lessons.map((l) => ({ lesson: l, state: lessonState(l, now) }));
+  // Finished ones first (they are late), then the one running now.
+  const waiting = [
+    ...withState.filter((x) => registerWaiting(x.state) && x.state.kind === "unmarked"),
+    ...withState.filter((x) => registerWaiting(x.state) && x.state.kind !== "unmarked"),
+  ];
+  // The next register to open today, for the "nothing waiting yet" line.
+  const nextToOpen = withState.find((x) => x.state.kind === "upcoming" || (x.state.kind === "in_progress" && !x.state.held && !x.state.registerOpen));
+  const allCancelled = withState.length > 0 && withState.every((x) => x.state.kind === "cancelled");
+  const allSaved = !allCancelled && withState.length > 0 && withState.every((x) => x.state.held || x.state.kind === "cancelled");
   const cancelledCount = lessons.filter((l) => l.status === "Canceled").length;
   const videoCount = videoQueue.data?.length ?? 0;
 
   const needsYouSummary: string[] = [];
-  if (today.isSuccess && unmarkedToday.length > 0) {
-    needsYouSummary.push(`${unmarkedToday.length} register${unmarkedToday.length === 1 ? "" : "s"} to mark`);
+  if (today.isSuccess && waiting.length > 0) {
+    needsYouSummary.push(`${waiting.length} register${waiting.length === 1 ? "" : "s"} waiting`);
   }
   if (pendingQuery.isSuccess && (pendingGrading ?? 0) > 0) {
     needsYouSummary.push(`${pendingGrading} to grade`);
@@ -297,6 +304,14 @@ function TeacherDashboardInner() {
 
   const name: string | undefined = teacherProfile?.full_name || undefined;
   const hour = now.tz().hour();
+
+  // "See them" (phones): scroll to Needs you AND move focus there, so a keyboard or screen reader follows.
+  const goToNeedsYou = () => {
+    const el = document.getElementById("needs-you");
+    if (!el) return;
+    el.scrollIntoView({ block: "start" });
+    el.focus({ preventScroll: true });
+  };
 
   /* ------------------------------------------------------------ regions */
 
@@ -315,6 +330,17 @@ function TeacherDashboardInner() {
   ) : (
     <div className="space-y-8">
       <NowNext lessons={lessons} now={now} />
+      {/* Phones: "Needs you" comes after the whole day, so its counts are said here, in one line, right
+          after the card (the order stays now, the day, needs you). Only counts from reads that succeeded;
+          nothing when there is nothing to report. The link moves focus to the list, not only the view. */}
+      {needsYouSummary.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-2 border-l-2 border-hec-brass pl-3 text-hec-small text-hec-ink lg:hidden">
+          <span className="tabular-nums">{`Needs you: ${needsYouSummary.join(" · ")}`}</span>
+          <TextLink onClick={goToNeedsYou} arrow>
+            See them
+          </TextLink>
+        </p>
+      )}
       {/* The whole day. Left out when its only lesson is the one in the card above (it would be the same lesson twice).
           No date line: the page's eyebrow already says the date. */}
       {lessons.length > 0 && !(lessons.length === 1 && focus) && (
@@ -338,21 +364,38 @@ function TeacherDashboardInner() {
             <SkeletonText lines={1} label="Checking today's registers" />
           ) : today.isError ? (
             <p className="text-hec-small text-hec-danger">Registers: could not be checked (today's lessons did not load).</p>
-          ) : unmarkedToday.length > 0 ? (
-            <div className="space-y-1">
+          ) : waiting.length > 0 ? (
+            <div className="space-y-2">
               <p className="text-hec-body font-medium text-hec-ink tabular-nums">
-                {unmarkedToday.length} register{unmarkedToday.length === 1 ? "" : "s"} not marked today
+                {waiting.length} register{waiting.length === 1 ? "" : "s"} waiting
               </p>
-              <TextLink to="/teacher/attendance" arrow>Mark attendance</TextLink>
+              {/* Each one by name, with its one action (the same link as the card and the timeline). */}
+              <ul className="space-y-2">
+                {waiting.map(({ lesson, state }) => (
+                  <li key={lesson.id} className="space-y-0.5">
+                    <p className="text-hec-small text-hec-ink">
+                      <span className="font-semibold [hyphens:none]">{lesson.class_name}</span>
+                      <span className="text-hec-ink-soft">
+                        {state.kind === "unmarked"
+                          ? `, finished ${lesson.end_time.slice(0, 5)}, not saved`
+                          : ", in progress, open now, not saved"}
+                      </span>
+                    </p>
+                    <TextLink to={registerHref(lesson.id)} arrow>Mark attendance</TextLink>
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : (
             <div className="space-y-1">
               <p className="text-hec-small text-hec-ink-soft">
-                {lessons.length === 0
+                {lessons.length === 0 || allCancelled
                   ? "No registers today."
-                  : finishedToday === 0
-                    ? "No lesson has finished yet today, so no register is waiting."
-                    : "Every finished lesson today is held."}
+                  : allSaved
+                    ? "Every register today is saved."
+                    : nextToOpen
+                      ? `No register is waiting. The next opens at ${nextToOpen.state.opensAt}.`
+                      : "No register is waiting."}
               </p>
               <TextLink to="/teacher/attendance" arrow>Open attendance</TextLink>
             </div>
@@ -384,7 +427,7 @@ function TeacherDashboardInner() {
                 {pendingGrading} homework submission{pendingGrading === 1 ? "" : "s"} to grade
               </p>
               {classListIncomplete && (
-                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; your full class list could not be confirmed.</p>
+                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; the list may be incomplete.</p>
               )}
               {/* TeacherAssignments reads ?tab=grade: this lands on its Grade tab. */}
               <TextLink to="/teacher/assignments?tab=grade" arrow>Grade homework</TextLink>
@@ -397,7 +440,7 @@ function TeacherDashboardInner() {
                 <Seal show={sealed && !classListIncomplete} label="All graded" size={28} visibleLabel />
               </div>
               {classListIncomplete && (
-                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; your full class list could not be confirmed.</p>
+                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; the list may be incomplete.</p>
               )}
             </div>
           )}
@@ -443,7 +486,8 @@ function TeacherDashboardInner() {
           }
           actions={
             teacherProfile ? (
-              <Button variant="outline" onClick={() => setShowEditProfile(true)}>
+              // Quiet: the page's one filled button is the lesson's, and this is not a task of the day.
+              <Button variant="ghost" onClick={() => setShowEditProfile(true)}>
                 <Edit aria-hidden="true" />
                 Edit profile
               </Button>
@@ -451,21 +495,7 @@ function TeacherDashboardInner() {
           }
         />
 
-        {/* Phones: "Needs you" comes after the whole day, so its counts are said here first, in one line
-            (only counts from reads that succeeded; nothing when there is nothing to report). */}
-        {needsYouSummary.length > 0 && (
-          <p className="flex flex-wrap items-center gap-x-2 text-hec-small text-hec-ink lg:hidden">
-            <span className="tabular-nums">{needsYouSummary.join(" · ")}</span>{" "}
-            <TextLink
-              onClick={() => document.getElementById("needs-you")?.scrollIntoView({ block: "start" })}
-              arrow
-            >
-              See what needs you
-            </TextLink>
-          </p>
-        )}
-
-        <Split phoneOrder="main-first" asideLabel="Needs you" main={dayRegion} aside={<div id="needs-you">{needsYou}</div>} />
+        <Split phoneOrder="main-first" asideLabel="Needs you" main={dayRegion} aside={<div id="needs-you" tabIndex={-1} className="scroll-mt-4 outline-none">{needsYou}</div>} />
 
         {/* My classes: compact rows, the class name never cut. */}
         <Section title="My classes" size="md">
@@ -487,11 +517,9 @@ function TeacherDashboardInner() {
           ) : (
             <div className="space-y-3">
             {classListIncomplete && (
-              <p role="status" className="text-hec-small text-hec-ink-soft">
-                Your full class list could not be confirmed: today's lessons name{" "}
-                {missingToday.length === 1 ? "a class" : `${missingToday.length} classes`} it did not return
-                ({missingToday.map((c) => c.name).join(", ")}), so a read may have failed (or the class was archived).
-                Today's classes are shown; others may be missing.{" "}
+              // One short honest line, not an error box: the list loaded, but it missed a class of today.
+              <p className="text-hec-small text-hec-ink-soft">
+                This list may be incomplete: it missed a class you teach today.{" "}
                 <TextLink onClick={() => void classesQuery.refetch()}>
                   {classesQuery.isFetching ? "Checking again…" : "Check again"}
                 </TextLink>
@@ -528,7 +556,7 @@ function TeacherDashboardInner() {
         <Section
           title="Earnings"
           size="md"
-          description="This month, as calculate-payroll reports them for you."
+          description="This month, from payroll."
           action={<FinancialPrivacyToggle />}
         >
           {payrollLoading && !!teacherId ? (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
@@ -7,28 +7,26 @@ import { EmptyState, ErrorState, Page, PageHeader, Section, SkeletonRows } from 
 import { dayjs } from "@/lib/date";
 import { useTodayLessons, type DayLesson } from "@/hooks/useTodayLessons";
 import { TodayRegisterList } from "@/components/teacher/day/TodayRegisterList";
-import { lessonState } from "@/components/teacher/day/lessonState";
+import { lessonState, registerWaiting } from "@/components/teacher/day/lessonState";
 
 /**
- * Attendance, the same task every day: TODAY'S registers first, as a list,
- * then every other day in the shared calendar.
+ * Attendance, the same task every day: TODAY'S registers first, as large rows
+ * in the order they need the teacher; then the calendar for every other day,
+ * a second region below.
  *
- * The calendar part is unchanged: it opens the register sheet itself for any
- * non-student role, and "Mark attendance" on the dashboard still links here
- * with ?session=<id>, which the calendar opens once (initialSessionId). It
- * also pages past the current month, because attendance is sometimes entered
- * late.
- *
- * The list reads today's lessons through useTodayLessons (one read; a failed
- * read says so) and opens the same register sheet.
+ * "Mark attendance" on the home links here with ?session=<id>. When that lesson
+ * is one of today's, THIS page opens it from today's list (one register sheet,
+ * and today's list rereads when it closes); otherwise the calendar opens it as
+ * before (initialSessionId), for a lesson of another day. Either way the
+ * parameter is dropped when the sheet closes. The contract (?session opens that
+ * register once) is unchanged.
  *
  * Motion: none. No page entrance, nothing between two marks (teacher budget:
  * nothing above 200 ms on this page).
  */
 export default function TeacherAttendance() {
-  // "Mark attendance" on the dashboard links here with ?session=<id>.
-  const [searchParams] = useSearchParams();
-  const sessionId = searchParams.get("session") || undefined;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sessionParam = searchParams.get("session") || undefined;
 
   const today = useTodayLessons();
   const [open, setOpen] = useState<DayLesson | null>(null);
@@ -40,21 +38,53 @@ export default function TeacherAttendance() {
     return () => window.clearInterval(id);
   }, []);
 
-  // The answer first: how many of today's registers still need the teacher (from the list itself, no new read).
-  // Only when the read succeeded; a failed read says so below and is never "nothing to mark".
   const todayLessons = today.data ?? [];
-  const stillToMark = todayLessons.filter((l) => lessonState(l, now).kind === "unmarked").length;
-  const openNow = todayLessons.filter((l) => {
-    const s = lessonState(l, now);
-    return s.registerOpen && !s.held && s.kind !== "unmarked";
-  }).length;
+
+  // ?session=<id> for a lesson of today (not cancelled): opened here, once.
+  const linkedToday = sessionParam && today.isSuccess
+    ? todayLessons.find((l) => l.id === sessionParam && l.status !== "Canceled")
+    : undefined;
+  const openedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedToday || openedFor.current === linkedToday.id) return;
+    openedFor.current = linkedToday.id;
+    setOpen(linkedToday);
+  }, [linkedToday]);
+  // The calendar takes the link only once today's read has answered and the lesson is not one of today's
+  // (or today's read failed): never both opening the same register.
+  const calendarSessionId = !sessionParam || today.isPending || linkedToday || openedFor.current === sessionParam
+    ? undefined
+    : sessionParam;
+
+  const dropSessionParam = () => {
+    if (!searchParams.has("session")) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("session");
+    setSearchParams(next, { replace: true });
+  };
+
+  // The answer first: what of today still needs the teacher (from the list itself, no new read).
+  // Only when the read succeeded; a failed read says so below and is never "nothing to mark".
+  const states = todayLessons.map((l) => lessonState(l, now));
+  const late = states.filter((s) => registerWaiting(s) && s.kind === "unmarked").length;
+  const openNow = states.filter((s) => registerWaiting(s) && s.kind !== "unmarked").length;
+  const saved = states.filter((s) => s.held).length;
+  const live = states.filter((s) => s.kind !== "cancelled").length;
+  const nextToOpen = states.find((s) => !s.held && (s.kind === "upcoming" || (s.kind === "in_progress" && !s.registerOpen)));
   const todaySummary = !today.isSuccess || todayLessons.length === 0
     ? undefined
-    : stillToMark > 0
-      ? `${stillToMark} finished lesson${stillToMark === 1 ? "" : "s"} still to mark${openNow > 0 ? ` · ${openNow} open now` : ""}`
-      : openNow > 0
-        ? `${openNow} register${openNow === 1 ? "" : "s"} open now`
-        : "No register is waiting for you right now";
+    : late + openNow > 0
+      ? [
+          late > 0 ? `${late} finished lesson${late === 1 ? "" : "s"} not saved` : null,
+          openNow > 0 ? `${openNow} register${openNow === 1 ? "" : "s"} open now` : null,
+        ].filter(Boolean).join(" · ")
+      : live === 0
+        ? "Every lesson today was cancelled."
+        : saved === live
+          ? "Every register today is saved."
+          : nextToOpen
+            ? `No register is waiting. The next opens at ${nextToOpen.opensAt}.`
+            : "No register is waiting.";
 
   return (
     <Layout title="Attendance">
@@ -62,7 +92,7 @@ export default function TeacherAttendance() {
         <PageHeader
           eyebrow={dayjs().tz().format("dddd D MMMM YYYY")}
           title="Attendance"
-          description="Today's registers first. Tap a lesson to mark it; earlier and later days are in the calendar below."
+          description="Today's registers come first, in the order they need you."
         />
 
         <Section title="Today" size="md" divided={false} description={todaySummary}>
@@ -71,19 +101,33 @@ export default function TeacherAttendance() {
           ) : today.isError ? (
             <ErrorState
               title="Today's lessons could not be loaded"
-              body="This is not an empty day: the read failed. The calendar below may still open a register."
+              body="This is not an empty day: the read failed. The calendar below can still open a register."
               onRetry={() => void today.refetch()}
               retrying={today.isFetching}
             />
-          ) : (today.data ?? []).length === 0 ? (
-            <EmptyState compact title="No lessons today" body="Registers for other days are in the calendar below." />
+          ) : todayLessons.length === 0 ? (
+            <EmptyState
+              compact
+              title="No lessons today"
+              body="There is no register to mark today. Registers for other days are in the calendar below."
+            />
           ) : (
-            <TodayRegisterList lessons={today.data ?? []} now={now} onOpen={(lesson) => setOpen((today.data ?? []).find((l) => l.id === lesson.id) ?? null)} />
+            <TodayRegisterList
+              lessons={todayLessons}
+              now={now}
+              onOpen={(lesson) => setOpen(todayLessons.find((l) => l.id === lesson.id) ?? null)}
+            />
           )}
         </Section>
 
-        <Section title="Other days" size="md">
-          <GlobalCalendar role="teacher" initialSessionId={sessionId} />
+        {/* A second region, clearly apart: other days, to look back or catch up. */}
+        <Section
+          title="Calendar"
+          size="md"
+          className="mt-4"
+          description="Earlier and later lessons. Tap one to open its register; a register can be marked up to 24 hours after its lesson ends."
+        >
+          <GlobalCalendar role="teacher" initialSessionId={calendarSessionId} />
         </Section>
       </Page>
 
@@ -92,6 +136,7 @@ export default function TeacherAttendance() {
           session={open}
           onClose={() => {
             setOpen(null);
+            dropSessionParam();
             // The register may have flipped the lesson to Held: reread today's list.
             void today.refetch();
           }}
