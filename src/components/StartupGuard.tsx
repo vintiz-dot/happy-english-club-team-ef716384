@@ -16,7 +16,8 @@ interface StartupGuardProps {
  * redirecting them to the sign-in page they cannot use makes the printed
  * access card useless. Same reasoning for the password-reset landing page.
  */
-const PUBLIC_PATHS = ["/", "/auth", "/auth/reset-password", "/claim"];
+// /feedback: the reception QR code; parents AND visitors send feedback without a session (migration 20261116090000).
+const PUBLIC_PATHS = ["/", "/auth", "/auth/reset-password", "/claim", "/feedback"];
 
 // /watch/:token is a parent's secret link to approved videos - no sign-in.
 const isPublicPath = (path: string) =>

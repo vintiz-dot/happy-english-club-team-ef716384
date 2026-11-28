@@ -79,12 +79,12 @@ export default function TeacherPayrollCalendar({
       setSelectedDate(date);
       setShowClassSelector(true);
     } else if (dateSessions.length === 1) {
-      window.location.href = `/schedule?date=${format(date, "yyyy-MM-dd")}`;
+      window.location.href = `/teacher/attendance?session=${dateSessions[0].id}`;
     }
   };
 
   const handleSelectSession = (session: Session) => {
-    window.location.href = `/schedule?date=${session.date}`;
+    window.location.href = `/teacher/attendance?session=${session.id}`;
   };
 
   return (

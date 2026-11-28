@@ -91,6 +91,31 @@ const FamilyDashboard = lazy(() => import("./pages/FamilyDashboard"));
 const TuitionReviewQueue = lazy(() =>
   import("./components/admin/TuitionReviewQueue").then((m) => ({ default: m.TuitionReviewQueue }))
 );
+// Enrolment requests (a family asking for a class) were mounted only in an unimported StudentsTab, so the
+// admin alert "pending enrollment requests" led nowhere (Project Aurelia T11). The existing manager, unchanged,
+// on its own admin page. It draws nothing while no request is waiting, so the page says so.
+const EnrollmentRequestsPage = lazy(() =>
+  Promise.all([import("./components/Layout"), import("./components/admin/EnrollmentRequestsManager")]).then(([layout, manager]) => {
+    const PageLayout = layout.default;
+    const Manager = manager.EnrollmentRequestsManager;
+    function EnrollmentRequests() {
+      return (
+        <PageLayout title="Enrolment requests">
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-display text-hec-h1 font-medium text-hec-ink">Enrolment requests</h1>
+              <p className="text-hec-small text-hec-ink-soft">
+                Classes that families have asked to join, to approve or decline. When no request is waiting, nothing is listed below.
+              </p>
+            </div>
+            <Manager />
+          </div>
+        </PageLayout>
+      );
+    }
+    return { default: EnrollmentRequests };
+  })
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -166,6 +191,7 @@ function AppContent() {
                   <Route path="/admin" element={<ProtectedRoute allowedRole="admin"><Admin /></ProtectedRoute>} />
                   <Route path="/admin/classes/:id" element={<ProtectedRoute allowedRole="admin"><ClassDetail /></ProtectedRoute>} />
                   <Route path="/admin/tuition-review" element={<ProtectedRoute allowedRole="admin"><TuitionReviewQueue /></ProtectedRoute>} />
+                  <Route path="/admin/enrollment-requests" element={<ProtectedRoute allowedRole="admin"><EnrollmentRequestsPage /></ProtectedRoute>} />
                   <Route path="/students/:id/tuition" element={<ProtectedRoute allowedRole="admin"><Tuition /></ProtectedRoute>} />
 
                   {/* Teacher routes */}

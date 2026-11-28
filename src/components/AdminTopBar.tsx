@@ -63,7 +63,7 @@ import {
 const SHOWN_ABOVE = new Set([
   "/students", "/teachers", "/admin?tab=classes", "/schedule", "/admin?tab=assignments", "/admin?tab=journal",
   "/admin?tab=exam-reports", "/admin?tab=finance", "/admin?tab=payroll", "/admin?tab=reports", "/admin?tab=automation",
-  "/admin?tab=data", "/admin?tab=stars-sync", "/admin?tab=announcements",
+  "/admin?tab=data", "/admin?tab=stars-sync", "/admin?tab=announcements", "/tuition",
 ]);
 
 // 23 Nov 2026: the trail is built in src/lib/breadcrumbs.ts, where each crumb links only to a real route (no more 404s).
@@ -194,7 +194,7 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
 
           <CommandGroup heading="Admin" className={ivory ? PALETTE_GROUP_IVORY : undefined}>
             <PaletteItem icon={DollarSign} label="Finance" onSelect={() => go("/admin?tab=finance")} />
-            <PaletteItem icon={Wallet} label="Tuition" onSelect={() => go("/admin?tab=finance")} />
+            <PaletteItem icon={Wallet} label="Tuition by month" onSelect={() => go("/tuition")} />
             <PaletteItem icon={Users} label="Students" onSelect={() => go("/students")} />
             <PaletteItem icon={GraduationCap} label="Teachers" onSelect={() => go("/teachers")} />
             <PaletteItem icon={School} label="Classes" onSelect={() => go("/admin?tab=classes")} />
@@ -219,8 +219,9 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
 
           <CommandGroup heading="Quick actions" className={ivory ? PALETTE_GROUP_IVORY : undefined}>
             <PaletteItem icon={Lock} label="Close current month (Finance → Close Month)" onSelect={() => go("/admin?tab=finance")} />
-            <PaletteItem icon={Plus} label="New student" onSelect={() => go("/students?new=1")} />
-            <PaletteItem icon={UserPlus} label="New family" onSelect={() => go("/families?new=1")} />
+            {/* The add forms sit on the list pages themselves; no page read the old "new" parameter. */}
+            <PaletteItem icon={Plus} label="Add a student (Students page)" onSelect={() => go("/students")} />
+            <PaletteItem icon={UserPlus} label="Add a family (Families page)" onSelect={() => go("/families")} />
           </CommandGroup>
         </CommandList>
       </CommandDialog>

@@ -258,7 +258,7 @@ export function AdminAlerts() {
         { id: "q-review", label: `bills needing review (${dayjs(queues.month + "-01").format("MMMM")})`, count: queues.review, icon: ClipboardCheck, link: `/admin/tuition-review?month=${queues.month}` },
         { id: "q-recon", label: "open audit items (Finance > Audit)", count: queues.recon, icon: Scale, link: "/admin?tab=finance&sub=audit" },
         { id: "q-feedback", label: "unread reception feedback", count: queues.feedback, icon: MessageSquare, link: "/admin?tab=reception" },
-        { id: "q-enrol", label: "pending enrollment requests", count: queues.enrol, icon: UserPlus, link: "/admin?tab=students" },
+        { id: "q-enrol", label: "pending enrollment requests", count: queues.enrol, icon: UserPlus, link: "/admin/enrollment-requests" },
       ]
     : [];
   const queueUnavailable = queueRows.filter((r) => r.count === null);

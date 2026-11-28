@@ -16,7 +16,7 @@
 export const APP_ROUTES: string[] = [
   "/", "/auth", "/.lovable/oauth/consent", "/auth/reset-password", "/claim", "/dashboard", "/watch/:token", "/feedback",
   "/teacher/videos", "/students", "/students/:id", "/teachers", "/teachers/:id", "/classes", "/families", "/families/:id",
-  "/admin", "/admin/classes/:id", "/admin/tuition-review", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId",
+  "/admin", "/admin/classes/:id", "/admin/tuition-review", "/admin/enrollment-requests", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId",
   "/teacher/classes/:id", "/teacher/payroll", "/teacher/attendance", "/teacher/assignments", "/teacher/journal",
   "/teacher/exam-reports", "/teacher/level-defense", "/teacher/leaderboards", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/books",
   "/teacher/language-support", "/teacher/lesson-reports", "/teacher/class-reports", "/teacher/lesson-report/:sessionId", "/class-report/:sessionId", "/transcript-matching",
@@ -31,7 +31,8 @@ export const APP_ROUTES: string[] = [
 export const PARENT_PAGES: Record<string, string> = {
   "/teacher": "/teacher/dashboard",
   "/teacher/classes": "/teacher/dashboard",
-  "/teacher/lesson-report": "/teacher/lesson-reports",
+  // The list of lesson reports every staff role can open (was the pilot reader, which admins cannot open).
+  "/teacher/lesson-report": "/teacher/class-reports",
   "/student": "/student/dashboard",
   "/family": "/family/dashboard",
   "/admin/classes": "/admin?tab=classes",
@@ -41,10 +42,10 @@ export type Crumb = { label: string; href?: string };
 
 const ROUTE_LABELS: Record<string, string> = {
   admin: "Admin", students: "Students", teachers: "Teachers", families: "Families", schedule: "Schedule", classes: "Classes",
-  dashboard: "Dashboard", teacher: "Teacher", student: "Student", family: "Family", attendance: "Attendance",
-  assignments: "Assignments", journal: "Journal", payroll: "Payroll", leaderboards: "Leaderboards", profile: "Profile",
-  "exam-reports": "Exam Reports", "lesson-report": "Lesson report", "lesson-reports": "Lesson reports", recorder: "Recorder",
-  speakers: "Speakers", tuition: "Tuition",
+  dashboard: "Home", teacher: "Teacher", student: "Student", family: "Family", attendance: "Attendance",
+  assignments: "Assignments", journal: "Journal", payroll: "Payroll", leaderboards: "Leaderboard", profile: "Profile",
+  "exam-reports": "Exam Reports", "lesson-report": "Lesson report", "lesson-reports": "Lesson monitor", "class-reports": "Lesson reports", recorder: "Record & transcripts",
+  speakers: "Who's speaking", tuition: "Tuition", "enrollment-requests": "Enrolment requests", videos: "Video homework",
 };
 
 const TAB_LABELS: Record<string, string> = {

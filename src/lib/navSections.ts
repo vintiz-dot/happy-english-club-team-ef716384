@@ -1,7 +1,11 @@
-// The sidebar's one definition (pure, no React). A SECTION is one sidebar entry; its member
+// The navigation's one definition (pure, no React). A SECTION is one sidebar entry; its member
 // pages show a shared tab strip (SectionTabs), so every page keeps its own URL. Icons are
 // names here and become components in components/navIcons.ts. Used by Layout (sidebar and
-// mobile menu), SectionTabs and CommandPalette.
+// mobile menu), SectionTabs, CommandPalette, the family navigation (FAMILY_NAV) and the
+// reachability graph (src/lib/navGraph.ts, held by scripts/pgtest/navigation-reachability.test.mjs).
+
+import type { NavCopyKey } from "@/lib/copy/navigation";
+import type { StudentCopyKey } from "@/lib/copy/student";
 
 export type NavRole = "admin" | "teacher";
 
@@ -12,12 +16,19 @@ export interface NavMember {
   keywords?: string;
   /** Shown only to a teacher of a lesson-monitor pilot class. */
   pilotOnly?: boolean;
+  /**
+   * Other pages on which this member is the current one: an exact path, or a prefix ending in "/*"
+   * ("Home" goes to /dashboard, which redirects to /teacher/dashboard, where it must still light up).
+   */
+  alsoOn?: string[];
 }
 export interface NavSection {
   id: string;
   label: string;
   icon: string;
   members: NavMember[];
+  /** The member the sidebar entry opens when the person has no remembered tab (default: the first). */
+  entry?: string;
 }
 export interface NavGroup {
   id: string;
@@ -26,28 +37,43 @@ export interface NavGroup {
   sections: NavSection[];
 }
 
-const one = (label: string, path: string, icon: string, keywords?: string): NavSection => ({
-  id: path, label, icon, members: [{ label, path, icon, keywords }],
+const one = (label: string, path: string, icon: string, keywords?: string, alsoOn?: string[]): NavSection => ({
+  id: path, label, icon, members: [{ label, path, icon, keywords, ...(alsoOn ? { alsoOn } : {}) }],
 });
 
 const OCR = "ocr scan photo vision bulk upload";
 const REC = "record recording microphone lapel s500 audio lesson transcript analysis engagement";
 const LANG = "picture pictures sentence esl symbols arasaac widgit reader";
+const SPEAKERS = "who's speaking speaker tap talk time teaching assistant";
+const VIDEOS = "video homework progress recordings talk";
 
 export const TEACHER_GROUPS: NavGroup[] = [{
   id: "teacher",
   sections: [
-    one("Dashboard", "/dashboard", "TrendingUp"),
+    // "Home" in every role (was "Dashboard"); /dashboard sends a teacher to /teacher/dashboard.
+    one("Home", "/dashboard", "Home", "dashboard", ["/teacher/dashboard"]),
     {
       id: "schedule-attendance", label: "Schedule & attendance", icon: "CalendarDays",
+      // The register is what a teacher opens this section for (inventory A4 P3).
+      entry: "/teacher/attendance",
       members: [
         { label: "Schedule", path: "/schedule", icon: "CalendarDays" },
         { label: "Attendance", path: "/teacher/attendance", icon: "ListTodo" },
+        // Today's lessons to tap who is speaking; the per-lesson page lights the same tab.
+        { label: "Who's speaking", path: "/teacher/speakers", icon: "MessagesSquare", keywords: SPEAKERS, alsoOn: ["/teacher/speakers/*"] },
       ],
     },
-    one("Assignments", "/teacher/assignments", "BookOpenCheck"),
+    {
+      id: "assignments", label: "Assignments", icon: "BookOpenCheck",
+      members: [
+        { label: "Assignments", path: "/teacher/assignments", icon: "BookOpenCheck" },
+        { label: "Video homework", path: "/teacher/videos", icon: "Video", keywords: VIDEOS },
+      ],
+    },
     {
       id: "class-notes", label: "Class notes & reports", icon: "NotebookPen",
+      // Lesson reports are what this section is opened for (inventory A4 P3).
+      entry: "/teacher/class-reports",
       members: [
         { label: "Journal", path: "/teacher/journal", icon: "NotebookPen" },
         { label: "Lesson reports", path: "/teacher/class-reports", icon: "ClipboardList" },
@@ -73,6 +99,7 @@ export const TEACHER_GROUPS: NavGroup[] = [{
         { label: "Language support", path: "/teacher/language-support", icon: "Languages", keywords: LANG },
       ],
     },
+    // Kept a single page: the recorder runs during lessons, so no tab strip is drawn above it.
     one("Record & transcripts", "/teacher/recorder", "Mic", REC),
     one("Leaderboard", "/teacher/leaderboards", "Trophy", "points award"),
     one("Payroll", "/teacher/payroll", "PiggyBank"),
@@ -80,28 +107,40 @@ export const TEACHER_GROUPS: NavGroup[] = [{
 }];
 
 export const ADMIN_GROUPS: NavGroup[] = [
-  { id: "overview", label: "Overview", sections: [one("Dashboard", "/admin", "LayoutGrid")] },
+  { id: "overview", label: "Overview", sections: [one("Home", "/admin", "LayoutGrid", "dashboard overview")] },
   { id: "people", label: "People", sections: [
     one("Students", "/students", "UsersRound"),
     one("Teachers", "/teachers", "UserCog"),
     one("Families", "/families", "Building2"),
     one("Classes", "/admin?tab=classes", "School"),
+    // The Classes page with the enrolment manager (move a child between classes, end an enrolment).
+    one("Enrolments", "/classes", "UserCheck", "enrollment enrol enroll manager move class"),
+    // A family asking for a class (ClassCatalog); the admin alert opens this page.
+    one("Enrolment requests", "/admin/enrollment-requests", "UserPlus", "enrollment request join class approve"),
   ] },
   { id: "teaching", label: "Teaching", sections: [
     one("Schedule", "/schedule", "CalendarDays"),
     one("Assignments", "/admin?tab=assignments", "ListTodo"),
+    one("Video homework", "/teacher/videos", "Video", VIDEOS),
     one("Journal", "/admin?tab=journal", "NotebookPen"),
     one("Exam Reports", "/admin?tab=exam-reports", "FileBarChart2"),
     one("Level Defence", "/admin?tab=level-defense", "Scale"),
     one("Lesson reports", "/teacher/class-reports", "ClipboardList"),
     one("Student Work", "/admin/student-work", "Images"),
     one("Smart Upload", "/teacher/smart-upload", "ScanText", OCR),
+    one("Vocabulary audit", "/teacher/vocabulary-audit", "Sparkles", "words vocab check"),
+  ] },
+  { id: "lessons", label: "Lessons & materials", sections: [
     one("Record & transcripts", "/teacher/recorder", "Mic", REC),
+    one("Who's speaking", "/teacher/speakers", "MessagesSquare", SPEAKERS, ["/teacher/speakers/*"]),
     one("Flipbooks", "/teacher/books", "BookOpen"),
+    one("Resources", "/teacher/resources", "FolderOpen", "materials files"),
     one("Language Support", "/teacher/language-support", "Languages", LANG),
   ] },
   { id: "money", label: "Money", sections: [
     one("Finance", "/admin?tab=finance", "PiggyBank"),
+    // The whole-school month list (month and filters kept in the address).
+    one("Tuition by month", "/tuition", "Wallet", "tuition bills invoices month list"),
     one("Payroll", "/admin?tab=payroll", "Receipt"),
     one("Reports", "/admin?tab=reports", "TrendingUp"),
   ] },
@@ -117,6 +156,8 @@ export const ADMIN_GROUPS: NavGroup[] = [
     one("Stars Sync", "/admin?tab=stars-sync", "Plug"),
     one("Audit clips", "/admin?tab=audit-clips", "AudioLines"),
     one("Voices", "/admin?tab=voices", "Mic"),
+    // The admin's own profile, passkeys and devices, and the school's bank details (also in the account menu).
+    one("Account & security", "/admin?tab=account", "ShieldCheck", "profile passkey device bank vietqr password"),
   ] },
 ];
 
@@ -146,8 +187,15 @@ export const navPathActive = (itemPath: string, pathname: string, search: string
   return true;
 };
 
+/** navPathActive for a member, or one of its `alsoOn` pages ("/x/*" = any page beneath /x, any query). */
+export const memberActive = (m: NavMember, pathname: string, search: string) =>
+  navPathActive(m.path, pathname, search) ||
+  (m.alsoOn ?? []).some((p) =>
+    p.endsWith("/*") ? pathname.startsWith(p.slice(0, -1)) && pathname.length > p.length - 1 : navPathActive(p, pathname, search),
+  );
+
 export const sectionIsActive = (s: NavSection, pathname: string, search: string) =>
-  s.members.some((m) => navPathActive(m.path, pathname, search));
+  s.members.some((m) => memberActive(m, pathname, search));
 
 export const sectionOfPath = (groups: NavGroup[], pathname: string, search = ""): NavSection | undefined =>
   groups.flatMap((g) => g.sections).find((s) => sectionIsActive(s, pathname, search));
@@ -157,3 +205,173 @@ export const groupOfPath = (groups: NavGroup[], pathname: string, search = ""): 
 
 /** Every page a role can reach by name (the command palette's list). */
 export const allMembers = (groups: NavGroup[]): NavMember[] => groups.flatMap((g) => g.sections.flatMap((s) => s.members));
+
+/**
+ * Where a sidebar entry goes: the tab the person last used in that section (`remembered`, section id ->
+ * member path, kept in this browser by Layout), when it is still one of the section's members; else the
+ * section's `entry`; else its first member.
+ */
+export function sectionEntry(s: NavSection, remembered: Record<string, string> = {}): string {
+  const last = remembered[s.id];
+  if (last && s.members.some((m) => m.path === last)) return last;
+  if (s.entry && s.members.some((m) => m.path === s.entry)) return s.entry;
+  return s.members[0].path;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Family navigation (Project Aurelia T11, 29 Nov 2026). A parent had no navigation: 3 of 14 destinations were
+// reachable. Every child page here reads the child chosen in the header switcher (StudentProfileContext);
+// pages that find the child only through `students.linked_user_id` (Lessons, Lesson detail, My work,
+// Vocabulary) show nothing to a parent's login and are deliberately NOT listed (NAVIGATION_STATUS.md).
+// `/schedule` is not listed either: its calendar has no family branch; the child's own timetable is the
+// student dashboard's schedule tab, which reads the selected child.
+//
+// place: "bar" = phone bottom bar and the desktop row; "row" = the desktop row from md, phone More;
+//        "more" = the desktop row from xl (the row's More menu between md and xl), phone More.
+
+export type FamilyNavPlace = "bar" | "row" | "more";
+export interface FamilyNavItem {
+  id: string;
+  /** Key in src/lib/copy/navigation.ts (English with the Vietnamese beneath). */
+  copy: NavCopyKey;
+  path: string;
+  icon: string;
+  place: FamilyNavPlace;
+}
+
+export const FAMILY_NAV: FamilyNavItem[] = [
+  { id: "home", copy: "family.home", path: "/family/dashboard", icon: "Home", place: "bar" },
+  { id: "schedule", copy: "family.schedule", path: "/student/dashboard?tab=schedule", icon: "CalendarDays", place: "bar" },
+  { id: "homework", copy: "family.homework", path: "/student/assignments", icon: "BookOpenCheck", place: "bar" },
+  { id: "reports", copy: "family.reports", path: "/student/lesson-reports", icon: "ClipboardList", place: "bar" },
+  { id: "tuition", copy: "family.tuition", path: "/tuition", icon: "Wallet", place: "row" },
+  { id: "exam-reports", copy: "family.examReports", path: "/student/dashboard?tab=reports", icon: "FileBarChart2", place: "more" },
+  { id: "journal", copy: "family.journal", path: "/student/journal", icon: "NotebookPen", place: "more" },
+  { id: "videos", copy: "family.videos", path: "/student/videos", icon: "Video", place: "more" },
+  { id: "class-gallery", copy: "family.classGallery", path: "/student/class-gallery", icon: "Images", place: "more" },
+  { id: "resources", copy: "family.resources", path: "/student/resources", icon: "FolderOpen", place: "more" },
+];
+
+/**
+ * Is a nav item (path, optionally with a query) the page being shown? With a query, the page and every
+ * parameter of the item's query must match (the page may carry more); without one, the page or a page
+ * beneath it matches whatever its query (`/student/lesson-reports?student=..` is still Reports).
+ */
+export function linkActive(itemPath: string, pathname: string, search: string): boolean {
+  const [path, query] = itemPath.split("?");
+  const here = pathname.replace(/\/+$/, "") || "/";
+  if (query) {
+    if (here !== path) return false;
+    const have = new URLSearchParams(search);
+    for (const [k, v] of new URLSearchParams(query)) if (have.get(k) !== v) return false;
+    return true;
+  }
+  return here === path || here.startsWith(path + "/");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Student navigation (pure part; StudentNavBar adds the icons and draws it). The routes are the same for every
+// age band; the band decides the form (docs/EXPERIENCE_DESIGN_BRIEF.md G1-G5):
+//   phone: a bottom bar of at most five buttons per band, the rest in More (money behind Grown-ups for the
+//          three younger bands; what lives under Me stays there);
+//   desktop (md+): Home and Homework, then four groups (Learn, My work, Class, Me), then Tuition (teen) or
+//          Grown-ups (younger bands). Until 29 Nov 2026 the desktop rail was 16-17 flat labels, which did not fit
+//          1280 px; every destination is kept, only grouped (Project Aurelia T11).
+
+export type StudentNavBand = "early" | "young" | "junior" | "teen";
+export interface StudentNavEntry {
+  id: string;
+  copy: StudentCopyKey;
+  path: string;
+}
+
+/** Every destination, in the order the Grown-ups page lists them. */
+export const STUDENT_NAV: StudentNavEntry[] = [
+  { id: "dashboard", copy: "nav.home", path: "/student/dashboard" },
+  { id: "homework", copy: "nav.homework", path: "/student/assignments" },
+  { id: "lessons", copy: "nav.lessons", path: "/student/lessons" },
+  { id: "class-reports", copy: "nav.classReports", path: "/student/lesson-reports" },
+  { id: "record", copy: "nav.record", path: "/student/record" },
+  { id: "schedule", copy: "nav.schedule", path: "/student/dashboard?tab=schedule" },
+  { id: "reports", copy: "nav.reports", path: "/student/dashboard?tab=reports" },
+  { id: "journal", copy: "nav.journal", path: "/student/journal" },
+  { id: "tuition", copy: "nav.tuition", path: "/tuition" },
+  { id: "achievements", copy: "nav.achievements", path: "/student/dashboard?tab=achievements" },
+  { id: "resources", copy: "nav.resources", path: "/student/resources" },
+  { id: "vocabulary", copy: "nav.vocabulary", path: "/student/vocabulary" },
+  { id: "mywork", copy: "nav.myWork", path: "/student/my-work" },
+  { id: "class-gallery", copy: "nav.classGallery", path: "/student/class-gallery" },
+  { id: "videos", copy: "nav.videos", path: "/student/videos" },
+  { id: "picture-reader", copy: "nav.pictureReader", path: "/student/language-support" },
+  { id: "defend", copy: "nav.defend", path: "/student/defend-level" },
+];
+
+// Two entries that exist only for the younger bands.
+export const STUDENT_ME: StudentNavEntry = { id: "me", copy: "nav.me", path: "/student/dashboard?tab=achievements" };
+export const STUDENT_GROWNUPS: StudentNavEntry = { id: "grownups", copy: "nav.grownups", path: "/student/dashboard?tab=grownups" };
+
+/** The destinations that live under "Me" for the younger bands (their URLs keep working). */
+export const STUDENT_UNDER_ME = ["achievements", "reports", "schedule"];
+
+/**
+ * The phone's bottom bar per band, in order; "more" is the More button. At most five (DESIGN_SYSTEM s.15):
+ * junior had six (Lessons as well) and moved Lessons into More on 29 Nov 2026.
+ */
+export const STUDENT_BAR: Record<StudentNavBand, string[]> = {
+  early: ["dashboard", "homework", "record", "grownups"],
+  young: ["dashboard", "homework", "record", "me", "more"],
+  junior: ["dashboard", "homework", "record", "me", "more"],
+  teen: ["dashboard", "homework", "lessons", "record", "more"],
+};
+
+export type StudentRailSlot =
+  | { kind: "link"; id: string }
+  | { kind: "group"; id: string; copy: NavCopyKey; ids: string[] };
+
+/** The desktop rail: two links, four groups, the money link. Slots whose destinations are absent drop out. */
+export const STUDENT_RAIL: StudentRailSlot[] = [
+  { kind: "link", id: "dashboard" },
+  { kind: "link", id: "homework" },
+  { kind: "group", id: "learn", copy: "student.group.learn", ids: ["lessons", "class-reports", "vocabulary", "resources", "picture-reader", "defend"] },
+  { kind: "group", id: "make", copy: "student.group.make", ids: ["record", "mywork", "videos", "journal"] },
+  { kind: "group", id: "class", copy: "student.group.class", ids: ["schedule", "class-gallery"] },
+  { kind: "group", id: "me", copy: "student.group.me", ids: ["achievements", "reports"] },
+  { kind: "link", id: "tuition" },
+  { kind: "link", id: "grownups" },
+];
+
+/** Every destination this band can see (Picture Reader only once a teacher has switched a set on). */
+export function studentAll(band: StudentNavBand, pictureReader: boolean): StudentNavEntry[] {
+  const visible = STUDENT_NAV.filter((i) => i.id !== "picture-reader" || pictureReader);
+  return band !== "teen" ? [...visible.filter((i) => i.id !== "tuition"), STUDENT_ME, STUDENT_GROWNUPS] : visible;
+}
+
+/** What the phone's More sheet holds: everything not on the bar; for the younger bands, not what lives under Me. */
+export function studentMore(band: StudentNavBand, all: StudentNavEntry[]): StudentNavEntry[] {
+  const bar = STUDENT_BAR[band];
+  return all.filter((i) => {
+    if (bar.includes(i.id)) return false;
+    if (band !== "teen" && (STUDENT_UNDER_ME.includes(i.id) || i.id === "me")) return false;
+    return true;
+  });
+}
+
+/** The desktop rail's slots for this band, with each group holding only what the band can see. */
+export function studentRail(all: StudentNavEntry[]): StudentRailSlot[] {
+  // "Me" itself is a phone button; on the desktop its destinations are the Me group.
+  const ids = all.filter((i) => i.id !== "me").map((i) => i.id);
+  const placed = new Set<string>();
+  const slots: StudentRailSlot[] = [];
+  for (const s of STUDENT_RAIL) {
+    if (s.kind === "link") {
+      if (ids.includes(s.id)) { slots.push(s); placed.add(s.id); }
+    } else {
+      const inside = s.ids.filter((id) => ids.includes(id));
+      inside.forEach((id) => placed.add(id));
+      if (inside.length) slots.push({ ...s, ids: inside });
+    }
+  }
+  // Nothing may be lost: a destination no slot names is listed on its own.
+  for (const id of ids) if (!placed.has(id)) slots.push({ kind: "link", id });
+  return slots;
+}

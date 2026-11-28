@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { Ban, LogOut, Monitor, Moon, Sparkles, Sun, UserRound, Volume2, VolumeX, Wind } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Ban, LogOut, Monitor, Moon, ShieldCheck, Sparkles, Sun, UserRound, Volume2, VolumeX, Wind } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,6 +48,7 @@ export function UserMenu({
   avatarUrl: string | null;
   onSignOut: () => void;
 }) {
+  const navigate = useNavigate();
   const [choice, setChoice] = useThemeChoice();
   // Motion level (DESIGN_SYSTEM s.9b): what is in force, and whether the device itself asked for none.
   const motion = useMotionLevel();
@@ -141,6 +143,13 @@ export function UserMenu({
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
+        {/* An admin's profile, passkeys and devices, and the school's bank details (Admin > Account). */}
+        {role === "admin" && (
+          <DropdownMenuItem onSelect={() => navigate("/admin?tab=account")}>
+            <ShieldCheck className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+            Account &amp; security
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={onSignOut}>
           <LogOut className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
           Sign out

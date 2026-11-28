@@ -26,6 +26,8 @@ export default function Dashboard() {
       // Parents used to fall through to a blank page — they now have a home.
       navigate("/family/dashboard");
     }
+    // No role: nothing yet. Right after sign-in the role arrives a moment after the user (useAuth), so a
+    // role-less redirect here would flash a wrong page; a truly role-less account is an open item (A1).
   }, [user, role, loading, navigate]);
 
   if (loading) {

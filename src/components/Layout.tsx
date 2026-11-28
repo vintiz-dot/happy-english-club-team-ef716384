@@ -12,6 +12,7 @@ import { useIdentity, initialsOf } from "@/hooks/useIdentity";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipProvider, TooltipTrigger, RichTooltipContent } from "@/components/ui/tooltip";
 import { StudentNavBar } from "@/components/student/StudentNavBar";
+import { FamilyNav } from "@/components/family/FamilyNav";
 import { AdminTopBar } from "@/components/AdminTopBar";
 import { ClassroomToolsLauncher } from "@/components/classroom-tools/ClassroomToolsLauncher";
 import { PWAInstallButton } from "./PWAInstallButton";
@@ -28,7 +29,7 @@ import { navProgress } from "@/lib/navProgress";
 import { dur, ease, snappy, useMotionLevel, useSyncMotionLevel } from "@/components/fx/motion";
 import { carriedRecently } from "@/components/fx/Carry";
 import { AgeBandProvider } from "@/hooks/useAgeBand";
-import { navGroupsFor, sectionIsActive, groupOfPath, type NavSection } from "@/lib/navSections";
+import { navGroupsFor, sectionIsActive, groupOfPath, sectionOfPath, memberActive, sectionEntry, type NavSection } from "@/lib/navSections";
 import { navIcon } from "@/components/navIcons";
 import { SectionTabs } from "@/components/SectionTabs";
 import { CheckBadge } from "@/components/admin/CheckBadge";
@@ -52,6 +53,27 @@ const readClosedGroups = (): string[] => {
   } catch {
     return [];
   }
+};
+
+// The last tab used in each several-page section: { section id: member path }. Fixed menu paths only, no names.
+const LAST_TAB_KEY = "hec-nav-last-tab";
+const readLastTabs = (): Record<string, string> => {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST_TAB_KEY) || "{}");
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, p] of Object.entries(v)) if (typeof p === "string" && p.startsWith("/")) out[k] = p;
+    return out;
+  } catch {
+    return {};
+  }
+};
+const rememberLastTab = (sectionId: string, path: string) => {
+  try {
+    const all = readLastTabs();
+    if (all[sectionId] === path) return;
+    localStorage.setItem(LAST_TAB_KEY, JSON.stringify({ ...all, [sectionId]: path }));
+  } catch { /* storage unavailable: the section opens its usual tab */ }
 };
 
 // Every page renders its own <Layout>, so the sidebar is built again on each navigation.
@@ -101,6 +123,16 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
     localStorage.setItem(SIDEBAR_KEY, (!sidebarOpen).toString());
   }, [sidebarOpen]);
 
+  // The tab of a several-page section the person is on, so the sidebar entry reopens it next time.
+  useEffect(() => {
+    if (role !== "admin" && role !== "teacher") return;
+    const groups = navGroupsFor(role, { pilot: (pilotClasses.data ?? []).length > 0 });
+    const section = sectionOfPath(groups, location.pathname, location.search);
+    if (!section || section.members.length < 2) return;
+    const member = section.members.find((m) => memberActive(m, location.pathname, location.search));
+    if (member) rememberLastTab(section.id, member.path);
+  }, [role, pilotClasses.data, location.pathname, location.search]);
+
 
   if (!user) {
     return <>{children}</>;
@@ -115,12 +147,14 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
   }
 
   const navGroups = navGroupsFor(role, { pilot: (pilotClasses.data ?? []).length > 0 });
+  const lastTabs = readLastTabs();
   // One sidebar entry per section; it opens the section's first page and is current on any member page.
   const entryOf = (section: NavSection) => ({
     key: section.id,
     label: section.label,
-    // With problems waiting, the Reports entry opens straight on them.
-    path: section.id === "/admin?tab=reports" && checks.total > 0 ? "/admin?tab=reports&view=checks" : section.members[0].path,
+    // With problems waiting, the Reports entry opens straight on them. A section of several pages opens the
+    // tab the person last used there, else its most-used one (navSections `entry`).
+    path: section.id === "/admin?tab=reports" && checks.total > 0 ? "/admin?tab=reports&view=checks" : sectionEntry(section, lastTabs),
     icon: navIcon(section.icon),
     section,
     // Only the Reports entry carries the checks' count.
@@ -163,9 +197,11 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
             </div>
           </header>
           {role === "student" && <StudentNavBar />}
+          {/* A parent's navigation (Project Aurelia T11): a bottom bar on a phone, a row under the header from md. */}
+          {role === "family" && <FamilyNav />}
           <main
             className={
-              role === "student"
+              role === "student" || role === "family"
                 ? // Room below for the fixed bottom bar, the assistant button above it and the home indicator.
                   // lg:pb-24 too: lg:py-8 otherwise wins at 1024+ and the assistant button sat on the last card (R08).
                   "container mx-auto overflow-x-clip px-4 py-4 md:py-6 lg:py-8 pb-[calc(9rem+env(safe-area-inset-bottom))] md:pb-24 lg:pb-24"
