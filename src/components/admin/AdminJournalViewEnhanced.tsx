@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { JournalEditor } from "@/components/journal/JournalEditor";
@@ -8,6 +7,16 @@ import { JournalList } from "@/components/journal/JournalList";
 import { JournalViewer } from "@/components/journal/JournalViewer";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
+import {
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  Page,
+  PageHeader,
+  SkeletonRows,
+  UnderlineTabs,
+  UnderlineTabsContent,
+} from "@/components/aurelia";
 
 interface Student {
   id: string;
@@ -32,6 +41,14 @@ interface JournalEntry {
   is_deleted: boolean;
 }
 
+type ReadState = "loading" | "ready" | "failed";
+
+const TAB_ITEMS = [
+  { value: "student", label: "Student journals" },
+  { value: "class", label: "Class journals" },
+  { value: "private", label: "Private journals" },
+];
+
 export function AdminJournalViewEnhanced() {
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<Class[]>([]);
@@ -42,6 +59,10 @@ export function AdminJournalViewEnhanced() {
   const [viewingEntry, setViewingEntry] = useState<JournalEntry | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [activeTab, setActiveTab] = useState<"student" | "class" | "private">("student");
+  const [studentSearch, setStudentSearch] = useState("");
+  const [classSearch, setClassSearch] = useState("");
+  const [studentsState, setStudentsState] = useState<ReadState>("loading");
+  const [classesState, setClassesState] = useState<ReadState>("loading");
   const { toast } = useToast();
 
   useEffect(() => {
@@ -50,6 +71,7 @@ export function AdminJournalViewEnhanced() {
   }, []);
 
   const loadStudents = async () => {
+    setStudentsState("loading");
     const { data, error } = await supabase
       .from("students")
       .select("id, full_name")
@@ -57,6 +79,7 @@ export function AdminJournalViewEnhanced() {
       .order("full_name");
 
     if (error) {
+      setStudentsState("failed");
       toast({
         title: "Error loading students",
         description: error.message,
@@ -64,10 +87,12 @@ export function AdminJournalViewEnhanced() {
       });
     } else {
       setStudents(data || []);
+      setStudentsState("ready");
     }
   };
 
   const loadClasses = async () => {
+    setClassesState("loading");
     const { data, error } = await supabase
       .from("classes")
       .select("id, name")
@@ -75,6 +100,7 @@ export function AdminJournalViewEnhanced() {
       .order("name");
 
     if (error) {
+      setClassesState("failed");
       toast({
         title: "Error loading classes",
         description: error.message,
@@ -82,6 +108,7 @@ export function AdminJournalViewEnhanced() {
       });
     } else {
       setClasses(data || []);
+      setClassesState("ready");
     }
   };
 
@@ -93,104 +120,178 @@ export function AdminJournalViewEnhanced() {
 
   if (isCreating || editingId) {
     return (
-      <JournalEditor
-        type={activeTab === "private" ? "personal" : activeTab === "student" ? "student" : "class"}
-        studentId={activeTab === "student" ? selectedStudentId : undefined}
-        classId={activeTab === "class" ? selectedClassId : undefined}
-        entryId={editingId || undefined}
-        onSave={handleSave}
-        onCancel={() => {
-          setIsCreating(false);
-          setEditingId(null);
-        }}
-      />
+      <Page variant="reading" enter={false}>
+        <JournalEditor
+          type={activeTab === "private" ? "personal" : activeTab === "student" ? "student" : "class"}
+          studentId={activeTab === "student" ? selectedStudentId : undefined}
+          classId={activeTab === "class" ? selectedClassId : undefined}
+          entryId={editingId || undefined}
+          onSave={handleSave}
+          onCancel={() => {
+            setIsCreating(false);
+            setEditingId(null);
+          }}
+        />
+      </Page>
     );
   }
 
+  // The search only narrows the choices; a chosen child or class always stays in the list.
+  const studentQuery = studentSearch.trim().toLowerCase();
+  const visibleStudents = students.filter(
+    (s) => !studentQuery || s.id === selectedStudentId || s.full_name.toLowerCase().includes(studentQuery),
+  );
+  const classQuery = classSearch.trim().toLowerCase();
+  const visibleClasses = classes.filter(
+    (c) => !classQuery || c.id === selectedClassId || c.name.toLowerCase().includes(classQuery),
+  );
+
   return (
-    <div className="space-y-4">
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)}>
-        <TabsList className="h-auto w-full flex-wrap sm:w-auto">
-          <TabsTrigger value="student">Student Journals</TabsTrigger>
-          <TabsTrigger value="class">Class Journals</TabsTrigger>
-          <TabsTrigger value="private">Private Journals</TabsTrigger>
-        </TabsList>
+    <Page variant="reading" enter={false}>
+      <PageHeader
+        title="Journal"
+        description="Entries about a child, entries for a class, and your own private notes."
+      />
 
-        <TabsContent value="student" className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
-                <SelectTrigger aria-label="Student">
-                  <SelectValue placeholder="Select a student" />
-                </SelectTrigger>
-                <SelectContent>
-                  {students.map((student) => (
-                    <SelectItem key={student.id} value={student.id}>
-                      {student.full_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {selectedStudentId && (
-              <Button onClick={() => setIsCreating(true)}>
-                <Plus className="h-4 w-4 mr-2" />
-                New Entry
-              </Button>
-            )}
-          </div>
-
-          {selectedStudentId && (
+      <UnderlineTabs
+        label="Journal views"
+        items={TAB_ITEMS}
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as "student" | "class" | "private")}
+      >
+        <UnderlineTabsContent value="student" className="space-y-6">
+          {studentsState === "loading" ? (
+            <SkeletonRows rows={2} figure={false} label="Loading the children" />
+          ) : studentsState === "failed" ? (
+            <ErrorState
+              title="The children could not be loaded"
+              body="This is not an empty list: the names did not arrive. Nothing was changed."
+              onRetry={() => {
+                void loadStudents();
+              }}
+            />
+          ) : (
             <>
-              <JournalList
-                key={refreshKey}
-                studentId={selectedStudentId}
-                onEdit={setEditingId}
-                onView={setViewingEntry}
-              />
-              <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
+              <FilterBar
+                query={studentSearch}
+                onQueryChange={setStudentSearch}
+                searchLabel="Find a child"
+                placeholder="Part of a name"
+                resultCount={visibleStudents.length}
+                formatResultCount={(n) => (n === 1 ? "1 child" : `${n} children`)}
+                onReset={studentSearch ? () => setStudentSearch("") : undefined}
+              >
+                <div className="min-w-0 space-y-2 sm:w-72 sm:max-w-full">
+                  <span className="block text-hec-small font-medium text-hec-ink">Child</span>
+                  <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
+                    <SelectTrigger aria-label="Student">
+                      <SelectValue placeholder="Select a student" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {visibleStudents.map((student) => (
+                        <SelectItem key={student.id} value={student.id}>
+                          {student.full_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </FilterBar>
+
+              {selectedStudentId ? (
+                <>
+                  <div className="flex justify-end">
+                    <Button onClick={() => setIsCreating(true)}>
+                      <Plus className="h-4 w-4 mr-2" />
+                      New Entry
+                    </Button>
+                  </div>
+                  <JournalList
+                    key={refreshKey}
+                    studentId={selectedStudentId}
+                    onEdit={setEditingId}
+                    onView={setViewingEntry}
+                  />
+                  <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
+                </>
+              ) : (
+                <EmptyState
+                  kind="none"
+                  title="Choose a child to read their journal"
+                  body="Their entries appear here, newest first."
+                />
+              )}
             </>
           )}
-        </TabsContent>
+        </UnderlineTabsContent>
 
-        <TabsContent value="class" className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <Select value={selectedClassId} onValueChange={setSelectedClassId}>
-                <SelectTrigger aria-label="Class">
-                  <SelectValue placeholder="Select a class" />
-                </SelectTrigger>
-                <SelectContent>
-                  {classes.map((cls) => (
-                    <SelectItem key={cls.id} value={cls.id}>
-                      {cls.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {selectedClassId && (
-              <Button onClick={() => setIsCreating(true)}>
-                <Plus className="h-4 w-4 mr-2" />
-                New Class Entry
-              </Button>
-            )}
-          </div>
-
-          {selectedClassId && (
+        <UnderlineTabsContent value="class" className="space-y-6">
+          {classesState === "loading" ? (
+            <SkeletonRows rows={2} figure={false} label="Loading the classes" />
+          ) : classesState === "failed" ? (
+            <ErrorState
+              title="The classes could not be loaded"
+              body="This is not an empty list: the classes did not arrive. Nothing was changed."
+              onRetry={() => {
+                void loadClasses();
+              }}
+            />
+          ) : (
             <>
-              <JournalList
-                key={refreshKey}
-                classId={selectedClassId}
-                onEdit={setEditingId}
-                onView={setViewingEntry}
-              />
-              <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
+              <FilterBar
+                query={classSearch}
+                onQueryChange={setClassSearch}
+                searchLabel="Find a class"
+                placeholder="Part of a class name"
+                resultCount={visibleClasses.length}
+                formatResultCount={(n) => (n === 1 ? "1 class" : `${n} classes`)}
+                onReset={classSearch ? () => setClassSearch("") : undefined}
+              >
+                <div className="min-w-0 space-y-2 sm:w-72 sm:max-w-full">
+                  <span className="block text-hec-small font-medium text-hec-ink">Class</span>
+                  <Select value={selectedClassId} onValueChange={setSelectedClassId}>
+                    <SelectTrigger aria-label="Class">
+                      <SelectValue placeholder="Select a class" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {visibleClasses.map((cls) => (
+                        <SelectItem key={cls.id} value={cls.id}>
+                          {cls.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </FilterBar>
+
+              {selectedClassId ? (
+                <>
+                  <div className="flex justify-end">
+                    <Button onClick={() => setIsCreating(true)}>
+                      <Plus className="h-4 w-4 mr-2" />
+                      New Class Entry
+                    </Button>
+                  </div>
+                  <JournalList
+                    key={refreshKey}
+                    classId={selectedClassId}
+                    onEdit={setEditingId}
+                    onView={setViewingEntry}
+                  />
+                  <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
+                </>
+              ) : (
+                <EmptyState
+                  kind="none"
+                  title="Choose a class to read its journal"
+                  body="Its entries appear here, newest first."
+                />
+              )}
             </>
           )}
-        </TabsContent>
+        </UnderlineTabsContent>
 
-        <TabsContent value="private" className="space-y-4">
+        <UnderlineTabsContent value="private" className="space-y-6">
           <div className="flex justify-end">
             <Button onClick={() => setIsCreating(true)}>
               <Plus className="h-4 w-4 mr-2" />
@@ -204,8 +305,8 @@ export function AdminJournalViewEnhanced() {
             onView={setViewingEntry}
           />
           <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
-        </TabsContent>
-      </Tabs>
-    </div>
+        </UnderlineTabsContent>
+      </UnderlineTabs>
+    </Page>
   );
 }

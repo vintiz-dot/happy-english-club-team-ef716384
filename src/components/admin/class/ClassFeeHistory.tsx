@@ -23,6 +23,23 @@ import {
 import { confirmMoneyChange, previewMoneyChange, refreshMoneyChange } from "@/components/admin/money-guard/api";
 import { useMoneyChange, type MoneyRequest } from "@/components/admin/money-guard/useMoneyChange";
 import { MoneyGuardDialog } from "@/components/admin/money-guard/MoneyGuardDialog";
+import {
+  ErrorState,
+  RowItem,
+  RowList,
+  Section,
+  SkeletonRows,
+  StatusBadge,
+  Surface,
+  Table,
+  Tbody,
+  Td,
+  TdNum,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
+import { useIsPhone } from "./useIsPhone";
 
 /**
  * A class's fee as a HISTORY (D4 step 2): one fee per month it changed, plus
@@ -167,72 +184,148 @@ export default function ClassFeeHistory({ classId }: { classId: string }) {
   };
 
   const rows = feeRowsForList(history.data?.rows ?? [], today);
+  const phone = useIsPhone();
+
+  const removeButton = (r: (typeof rows)[number]) =>
+    r.baseline ? null : (
+      <Button
+        variant="outline"
+        className="min-h-hec-target"
+        disabled={busy}
+        onClick={() => remove(r.effective_from)}
+        aria-label={`Remove the fee from ${r.from}`}
+      >
+        Remove this fee
+      </Button>
+    );
+
+  const stateBadges = (r: (typeof rows)[number]) =>
+    r.now || r.upcoming ? (
+      <span className="inline-flex flex-wrap gap-2">
+        {r.now ? <StatusBadge tone="success">In force now</StatusBadge> : null}
+        {r.upcoming ? <StatusBadge tone="neutral">Not in force yet</StatusBadge> : null}
+      </span>
+    ) : null;
 
   return (
-    <div className="space-y-3">
-      <div>
-        <Label>{CLASS_FEE_COPY.heading}</Label>
-        <p className="text-xs text-muted-foreground">{CLASS_FEE_COPY.explain}</p>
-      </div>
+    <Section title={CLASS_FEE_COPY.heading} description={CLASS_FEE_COPY.explain} size="md" as="h3" divided={false}>
+      <div className="space-y-6">
+        {history.isLoading && <SkeletonRows rows={3} avatar={false} figure={false} label="Loading the fee history" />}
+        {history.data?.missing && <p className="text-hec-small text-hec-ink-soft">{CLASS_FEE_COPY.notInstalled}</p>}
+        {history.data?.failed && (
+          <ErrorState
+            title={CLASS_FEE_COPY.loadFailed}
+            body="This is not an empty history: the fees did not arrive. Nothing was changed."
+            onRetry={() => { void history.refetch(); }}
+            retrying={history.isFetching}
+          />
+        )}
 
-      {history.data?.missing && <p className="text-sm text-muted-foreground">{CLASS_FEE_COPY.notInstalled}</p>}
-      {history.data?.failed && <p role="alert" className="text-sm text-destructive">{CLASS_FEE_COPY.loadFailed}</p>}
-
-      {rows.length > 0 && (
-        <ul className="space-y-1.5" aria-label="Fee history">
-          {rows.map((r) => (
-            <li key={r.effective_from} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2 text-sm">
-              <span className="min-w-0 break-words">
-                <span className="font-medium">From {r.from}</span>
-                {r.untilNext ? <span className="text-muted-foreground"> (until {r.untilNext})</span> : null}
-                {": "}
-                <span className="tabular-nums">{formatVnd(r.session_rate_vnd)}</span> a lesson
-                {r.now ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs">now</span> : null}
-                {r.upcoming ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs">not in force yet</span> : null}
-                {r.note ? <span className="block text-xs text-muted-foreground">{r.note}</span> : null}
-              </span>
-              {!r.baseline && (
-                <Button variant="outline" size="sm" disabled={busy} onClick={() => remove(r.effective_from)}>
-                  Remove
-                </Button>
-              )}
-            </li>
+        {rows.length > 0 &&
+          (phone ? (
+            <RowList aria-label="Fee history">
+              {rows.map((r) => (
+                <RowItem
+                  key={r.effective_from}
+                  title={`From ${r.from}`}
+                  description={r.untilNext ? `Until ${r.untilNext}` : "No end date"}
+                  trailing={stateBadges(r)}
+                  fields={[
+                    { label: "Fee per lesson", value: <span>{formatVnd(r.session_rate_vnd)}</span>, numeric: true },
+                    ...(r.note ? [{ label: "Note", value: r.note }] : []),
+                  ]}
+                  actions={removeButton(r)}
+                />
+              ))}
+            </RowList>
+          ) : (
+            <Table caption="Fee history: one fee per month it changed">
+              <Thead>
+                <tr>
+                  <Th>From</Th>
+                  <Th>Until</Th>
+                  <Th numeric>Fee per lesson</Th>
+                  <Th>Status</Th>
+                  <Th>Note</Th>
+                  <Th><span className="sr-only">Actions</span></Th>
+                </tr>
+              </Thead>
+              <Tbody>
+                {rows.map((r) => (
+                  <Tr key={r.effective_from}>
+                    <Td className="tabular-nums">{r.from}</Td>
+                    <Td className="tabular-nums">{r.untilNext ?? "No end date"}</Td>
+                    <TdNum>{formatVnd(r.session_rate_vnd)}</TdNum>
+                    <Td>{stateBadges(r)}</Td>
+                    <Td className="whitespace-normal break-words">{r.note ?? ""}</Td>
+                    <Td>
+                      <div className="flex justify-end">{removeButton(r)}</div>
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
           ))}
-        </ul>
-      )}
 
-      {!history.data?.missing && (
-        <div className="space-y-2 rounded-xl border border-border p-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor={`fee-month-${classId}`}>From the month</Label>
-              <Input id={`fee-month-${classId}`} type="month" min={minMonth} value={month} onChange={(e) => setMonth(e.target.value || nextMonth(today))} />
+        {!history.data?.missing && (
+          <div className="space-y-4">
+            <h4 className="font-display text-hec-h3 font-medium text-hec-ink">Set a new fee</h4>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor={`fee-month-${classId}`}>From the month</Label>
+                <Input
+                  id={`fee-month-${classId}`}
+                  type="month"
+                  min={minMonth}
+                  value={month}
+                  onChange={(e) => setMonth(e.target.value || nextMonth(today))}
+                  className="min-h-hec-target tabular-nums"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor={`fee-amount-${classId}`}>Fee per lesson (VND)</Label>
+                <Input
+                  id={`fee-amount-${classId}`}
+                  inputMode="numeric"
+                  value={feeText}
+                  onChange={(e) => setFeeText(e.target.value)}
+                  placeholder="e.g. 220000"
+                  className="min-h-hec-target tabular-nums"
+                />
+              </div>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor={`fee-amount-${classId}`}>Fee per lesson (VND)</Label>
-              <Input id={`fee-amount-${classId}`} inputMode="numeric" value={feeText} onChange={(e) => setFeeText(e.target.value)} placeholder="e.g. 220000" />
+            <div className="space-y-2">
+              <Label htmlFor={`fee-note-${classId}`}>Note <span className="font-normal text-hec-ink-soft">(optional)</span></Label>
+              <Input
+                id={`fee-note-${classId}`}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="New term"
+                maxLength={500}
+                className="min-h-hec-target"
+              />
             </div>
+            <p className="text-hec-small text-hec-ink-soft">{CLASS_FEE_COPY.checkedFirst}</p>
+            <Button onClick={save} disabled={!canSave} className="min-h-hec-target w-full sm:w-auto">
+              {busy ? "Checking..." : CLASS_FEE_COPY.newFee(firstOfMonth(month))}
+            </Button>
           </div>
-          <div className="space-y-1">
-            <Label htmlFor={`fee-note-${classId}`}>Note <span className="font-normal text-muted-foreground">(optional)</span></Label>
-            <Input id={`fee-note-${classId}`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="New term" maxLength={500} />
-          </div>
-          <p className="text-xs text-muted-foreground">{CLASS_FEE_COPY.checkedFirst}</p>
-          <Button onClick={save} disabled={!canSave} className="w-full">
-            {busy ? "Checking..." : CLASS_FEE_COPY.newFee(firstOfMonth(month))}
-          </Button>
-        </div>
-      )}
+        )}
 
-      {message && <p role="status" className="rounded-xl border border-border p-3 text-sm break-words">{message}</p>}
+        {message && (
+          <Surface tone="sunken" padding="sm" role="status" className="whitespace-normal break-words text-hec-small text-hec-ink">
+            {message}
+          </Surface>
+        )}
 
-      <MoneyGuardDialog
-        guard={guard}
-        names={names}
-        title={dialogText?.title}
-        intro={dialogText?.intro}
-        submitLabel={dialogText?.submit}
-      />
-    </div>
+        <MoneyGuardDialog
+          guard={guard}
+          names={names}
+          title={dialogText?.title}
+          intro={dialogText?.intro}
+          submitLabel={dialogText?.submit}
+        />
+      </div>
+    </Section>
   );
 }

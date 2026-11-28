@@ -3,28 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { files } from "@/lib/files";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar, Clock, User, Users, FileText, Download, Settings } from "lucide-react";
+import { Calendar, Clock, User, FileText, Download, Settings } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { SessionActionsModal } from "@/components/admin/SessionActionsModal";
-
-// Ivory chips (DESIGN_SYSTEM s.14). Same statuses; the word says which.
-const IVORY_STATUS: Record<string, string> = {
-  Scheduled: "border-hec-line bg-hec-sunken text-hec-ink-soft",
-  Held: "border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf",
-  Canceled: "border-hec-danger/30 bg-hec-danger-tint text-hec-danger",
-  Holiday: "border-hec-line bg-hec-sunken text-hec-ink-soft",
-};
-const IVORY_ATTENDANCE: Record<string, string> = {
-  Present: "border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf",
-  Absent: "border-hec-danger/30 bg-hec-danger-tint text-hec-danger",
-  Excused: "border-hec-line bg-hec-sunken text-hec-ink-soft",
-};
-const IVORY_NEUTRAL = "border-hec-line bg-hec-sunken text-hec-ink-soft";
+import { SkeletonRows, StatusBadge } from "@/components/aurelia";
+import type { Tone } from "@/components/aurelia/shared";
 
 interface SessionDrawerProps {
   session: any;
@@ -66,7 +52,7 @@ const SessionDrawer = ({ session, onClose, onEdit, onRefresh }: SessionDrawerPro
     enabled: !!session?.id,
   });
 
-  const { data: homework } = useQuery({
+  const { data: homework, isLoading: homeworkLoading } = useQuery({
     queryKey: ["session-homework", session?.class_id],
     queryFn: async () => {
       if (!session?.class_id) return [];
@@ -91,14 +77,6 @@ const SessionDrawer = ({ session, onClose, onEdit, onRefresh }: SessionDrawerPro
   });
 
 
-  const statusColor = (status: string) => {
-    return IVORY_STATUS[status] || IVORY_NEUTRAL;
-  };
-
-  const attendanceColor = (status: string) => {
-    return IVORY_ATTENDANCE[status] || IVORY_NEUTRAL;
-  };
-
   const downloadFile = async (storageKey: string, fileName: string) => {
     let data: Blob;
     try { data = await files.download("homework", storageKey); }
@@ -112,123 +90,132 @@ const SessionDrawer = ({ session, onClose, onEdit, onRefresh }: SessionDrawerPro
     URL.revokeObjectURL(url);
   };
 
+  const className: string | undefined = session?.classes?.name ?? session?.class?.name ?? undefined;
+  const tone = (status: string): Tone => (status === "Held" ? "success" : status === "Canceled" ? "danger" : "neutral");
+  const attendanceTone = (status: string): Tone => (status === "Present" ? "success" : status === "Absent" ? "danger" : "neutral");
+
   return (
     <>
       <Sheet open={true} onOpenChange={onClose}>
         <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
-          <SheetHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SheetTitle>Session Details</SheetTitle>
-              <div className="flex gap-2">
-                {role === "admin" && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowActions(true)}
-                  >
-                    <Settings className="h-4 w-4 mr-1" />
-                    Actions
-                  </Button>
-                )}
-                {onEdit && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onEdit(session)}
-                  >
-                    Edit
-                  </Button>
-                )}
-              </div>
-            </div>
+          <SheetHeader className="space-y-1 text-left">
+            <SheetTitle className="whitespace-normal break-words font-display text-hec-h2 font-medium">
+              {className ? className : "Lesson details"}
+            </SheetTitle>
+            <p className="text-hec-small tabular-nums text-hec-ink-soft">
+              {format(new Date(session.date), "EEEE, MMMM d, yyyy")}
+            </p>
           </SheetHeader>
 
-        <div className="space-y-6 mt-6">
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 text-hec-small text-hec-ink">
-              <Calendar className="h-4 w-4 shrink-0 text-hec-ink-soft" />
-              <span className="font-medium">
-                {format(new Date(session.date), "EEEE, MMMM d, yyyy")}
-              </span>
-            </div>
+          <div className="mt-6 space-y-8">
+            {/* The lesson's facts first. */}
+            <dl className="space-y-4">
+              <div className="flex items-start gap-3">
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+                <div className="min-w-0">
+                  <dt className="text-hec-caption font-medium text-hec-ink-soft">Time</dt>
+                  <dd className="text-hec-body tabular-nums text-hec-ink">
+                    {session.start_time?.slice(0, 5)} - {session.end_time?.slice(0, 5)}
+                  </dd>
+                </div>
+              </div>
 
-            <div className="flex items-center gap-2 text-hec-small text-hec-ink">
-              <Clock className="h-4 w-4 shrink-0 text-hec-ink-soft" />
-              <span className="tabular-nums">
-                {session.start_time?.slice(0, 5)} - {session.end_time?.slice(0, 5)}
-              </span>
-            </div>
+              {session.teacher && (
+                <div className="flex items-start gap-3">
+                  <User className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <dt className="text-hec-caption font-medium text-hec-ink-soft">Teacher</dt>
+                    <dd className="whitespace-normal break-words text-hec-body text-hec-ink">{session.teacher.full_name}</dd>
+                  </div>
+                </div>
+              )}
 
-            {session.teacher && (
-              <div className="flex items-start gap-2 text-hec-small text-hec-ink">
-                <User className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
-                <span className="min-w-0 whitespace-normal break-words">{session.teacher.full_name}</span>
+              <div className="flex items-start gap-3">
+                <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+                <div className="min-w-0 space-y-2">
+                  <dt className="text-hec-caption font-medium text-hec-ink-soft">Status</dt>
+                  <dd className="flex flex-wrap items-center gap-2">
+                    <StatusBadge tone={tone(session.status)}>{session.status}</StatusBadge>
+                    {studentAttendance && (
+                      <StatusBadge tone={attendanceTone(studentAttendance.status)}>
+                        Attendance: {studentAttendance.status}
+                      </StatusBadge>
+                    )}
+                  </dd>
+                </div>
+              </div>
+            </dl>
+
+            {/* Actions, grouped. The destructive ones (cancel, delete) are inside the Actions dialog, behind their own guard. */}
+            {(role === "admin" || onEdit) && (
+              <div className="flex flex-col gap-2 border-t border-hec-line pt-6 sm:flex-row">
+                {onEdit && (
+                  <Button variant="outline" className="min-h-hec-target" onClick={() => onEdit(session)}>
+                    Edit the lesson
+                  </Button>
+                )}
+                {role === "admin" && (
+                  <Button variant="outline" className="min-h-hec-target" onClick={() => setShowActions(true)}>
+                    <Settings className="mr-2 h-4 w-4" aria-hidden="true" />
+                    More actions
+                  </Button>
+                )}
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge className={statusColor(session.status)}>
-                {session.status}
-              </Badge>
-              {studentAttendance && (
-                <Badge className={attendanceColor(studentAttendance.status)}>
-                  {studentAttendance.status}
-                </Badge>
-              )}
-            </div>
+            {homeworkLoading ? (
+              <SkeletonRows rows={2} avatar={false} figure={false} label="Loading the homework" />
+            ) : homework && homework.length > 0 ? (
+              <section className="border-t border-hec-line pt-6" aria-labelledby="session-drawer-homework">
+                <h3 id="session-drawer-homework" className="mb-3 flex items-center gap-2 text-hec-h3 text-hec-ink">
+                  <FileText className="h-4 w-4 text-hec-ink-soft" aria-hidden="true" />
+                  Recent homework ({homework.length})
+                </h3>
+                <ul className="divide-y divide-hec-line">
+                  {homework.map((hw: any) => (
+                    <li key={hw.id} className="py-3 first:pt-0">
+                      <p className="whitespace-normal break-words text-hec-body font-medium text-hec-ink">{hw.title}</p>
+                      {hw.due_date && (
+                        <p className="mt-1 text-hec-caption tabular-nums text-hec-ink-soft">
+                          Due {format(new Date(hw.due_date), "MMM d, yyyy")}
+                        </p>
+                      )}
+                      {hw.homework_files && hw.homework_files.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {hw.homework_files.map((file: any) => (
+                            <Button
+                              key={file.id}
+                              variant="outline"
+                              size="sm"
+                              className="h-auto min-h-hec-target max-w-full whitespace-normal break-all py-2 text-left"
+                              onClick={() => downloadFile(file.storage_key, file.file_name)}
+                            >
+                              <Download className="mr-1 h-4 w-4 shrink-0" aria-hidden="true" />
+                              {file.file_name}
+                            </Button>
+                          ))}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
           </div>
+        </SheetContent>
+      </Sheet>
 
-          {homework && homework.length > 0 && (
-            <div className="border-t border-hec-line pt-4">
-              <h3 className="mb-3 flex items-center gap-2 text-hec-h3 text-hec-ink">
-                <FileText className="h-4 w-4 text-hec-ink-soft" />
-                Recent Homework ({homework.length})
-              </h3>
-              <div className="space-y-2 max-h-[200px] overflow-y-auto">
-                {homework.map((hw: any) => (
-                  <div key={hw.id} className="rounded-hec-md border border-hec-line bg-hec-surface p-4">
-                    <div className="whitespace-normal break-words text-hec-body font-medium text-hec-ink">{hw.title}</div>
-                    {hw.due_date && (
-                      <div className="mt-1 text-hec-caption text-hec-ink-soft">
-                        Due: {format(new Date(hw.due_date), "MMM d, yyyy")}
-                      </div>
-                    )}
-                    {hw.homework_files && hw.homework_files.length > 0 && (
-                      <div className="flex flex-wrap gap-2 mt-2">
-                        {hw.homework_files.map((file: any) => (
-                          <Button
-                            key={file.id}
-                            variant="outline"
-                            size="sm"
-                            className="h-auto max-w-full whitespace-normal break-all py-2 text-left"
-                            onClick={() => downloadFile(file.storage_key, file.file_name)}
-                          >
-                            <Download className="h-4 w-4 mr-1" />
-                            {file.file_name}
-                          </Button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </SheetContent>
-    </Sheet>
-
-    {showActions && (
-      <SessionActionsModal
-        session={session}
-        onClose={() => setShowActions(false)}
-        onSuccess={() => {
-          onRefresh?.();
-          onClose();
-        }}
-      />
-    )}
-  </>
+      {showActions && (
+        <SessionActionsModal
+          session={session}
+          onClose={() => setShowActions(false)}
+          onSuccess={() => {
+            onRefresh?.();
+            onClose();
+          }}
+        />
+      )}
+    </>
   );
 };
 

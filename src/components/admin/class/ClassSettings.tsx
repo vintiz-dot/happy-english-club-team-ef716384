@@ -1,15 +1,12 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { PastAttendanceEditor } from "@/components/admin/PastAttendanceEditor";
 import { assertClassNameAvailable } from "@/components/admin/class/ClassAdminActions";
@@ -17,6 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { describePattern, parseWeeklySlots } from "@/lib/classSchedule";
 import ClassFeeHistory from "@/components/admin/class/ClassFeeHistory";
 import { BOOKS, bookLabel, classBook } from "@/lib/lessonDecks/views";
+import { ErrorState, Section, SkeletonRows, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 
 const ClassSettings = ({ classId }: { classId: string }) => {
   const queryClient = useQueryClient();
@@ -40,7 +38,7 @@ const ClassSettings = ({ classId }: { classId: string }) => {
   });
   const [saving, setSaving] = useState(false);
 
-  const { data: classData } = useQuery({
+  const { data: classData, isLoading: classLoading, isError: classError, refetch: refetchClass, isFetching: classFetching } = useQuery({
     queryKey: ["class", classId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -202,191 +200,219 @@ const ClassSettings = ({ classId }: { classId: string }) => {
     }
   };
 
+  if (classLoading) {
+    return <SkeletonRows rows={6} avatar={false} figure={false} label="Loading the class settings" />;
+  }
+
+  if (classError || !classData) {
+    return (
+      <ErrorState
+        title="The class settings could not be loaded"
+        body="Nothing is shown to edit, so nothing can be overwritten by mistake. Nothing was changed."
+        onRetry={() => { void refetchClass(); }}
+        retrying={classFetching}
+      />
+    );
+  }
+
+  const FIELD = "min-h-hec-target";
+
   return (
     <div className="space-y-6">
-      <Tabs defaultValue="settings" className="w-full">
-        <TabsList>
-          <TabsTrigger value="settings">Settings</TabsTrigger>
-          <TabsTrigger value="attendance">Past Attendance</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="settings">
-          <Card className="max-w-2xl">
-            <CardHeader>
-              <CardTitle>Class Settings</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label>Class Name</Label>
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Class A1 — Morning"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Shown everywhere: schedules, reports, invoices and the student app.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Default Teacher</Label>
-                <Select value={defaultTeacherId} onValueChange={setDefaultTeacherId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select default teacher" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {teachers?.filter(t => t.id).map((teacher) => (
-                      <SelectItem key={teacher.id} value={teacher.id}>
-                        {teacher.full_name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <ClassFeeHistory classId={classId} />
-
-              <div className="grid grid-cols-2 gap-4">
+      <UnderlineTabs
+        label="Class settings views"
+        items={[
+          { value: "settings", label: "Settings" },
+          { value: "attendance", label: "Past attendance" },
+        ]}
+        defaultValue="settings"
+      >
+        <UnderlineTabsContent value="settings">
+          <div className="max-w-2xl space-y-8">
+            <Section title="Class settings" divided={false}>
+              <div className="space-y-6">
                 <div className="space-y-2">
-                  <Label>Fallback Session Length (minutes)</Label>
+                  <Label htmlFor="class-settings-name">Class name</Label>
                   <Input
-                    type="number"
-                    value={defaultSessionLength}
-                    onChange={(e) => setDefaultSessionLength(Number(e.target.value) || 90)}
-                    placeholder="90"
+                    id="class-settings-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Class A1 — Morning"
+                    className={FIELD}
                   />
-                  {/* This used to be what every session was checked against,
-                      which flagged a correct day every week for any class
-                      running two lengths. The weekly schedule now decides. */}
-                  <p className="text-xs text-muted-foreground">
-                    {weeklyPattern
-                      ? `Each day is checked against its own slot — this class runs ${weeklyPattern}. Used only for a one-off on a day the class doesn't normally run.`
-                      : "Used for sessions on days this class has no weekly slot for. Set the weekly schedule to have each day checked against its own length."}
+                  <p className="text-hec-small text-hec-ink-soft">
+                    Shown everywhere: schedules, reports, invoices and the student app.
                   </p>
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Default Start Time</Label>
-                  <Input
-                    type="time"
-                    value={defaultStartTime}
-                    onChange={(e) => setDefaultStartTime(e.target.value)}
-                    placeholder="17:30"
-                  />
-                </div>
-              </div>
-
-              <Button onClick={handleSave} disabled={saving} className="w-full">
-                {saving ? "Saving..." : "Save Settings"}
-              </Button>
-
-              <Separator className="my-4" />
-
-              {/* Class Metadata */}
-              <h3 className="text-lg font-semibold">Class Information</h3>
-
-              <div className="space-y-2">
-                <Label>Description</Label>
-                <Textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Brief description of the class..."
-                  rows={3}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Course book</Label>
-                  {/* A book chosen here sets the class's lesson decks and its flipbook pages
-                      (Flipbooks > Lesson Decks); older free text is kept until replaced. */}
-                  <Select
-                    value={classBook(curriculum) ? curriculum : curriculum || otherBook ? "__other" : "__none"}
-                    onValueChange={(v) => { setOtherBook(v === "__other"); setCurriculum(v === "__none" ? "" : v === "__other" ? (classBook(curriculum) ? "" : curriculum) : v); }}
-                  >
-                    <SelectTrigger><SelectValue placeholder="Choose the book" /></SelectTrigger>
+                  <Label htmlFor="class-settings-teacher">Default teacher</Label>
+                  <Select value={defaultTeacherId} onValueChange={setDefaultTeacherId}>
+                    <SelectTrigger id="class-settings-teacher" className={FIELD}>
+                      <SelectValue placeholder="Select default teacher" />
+                    </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__none">No course book</SelectItem>
-                      {BOOKS.flatMap((b) => b.levels.map((level) => {
-                        const label = bookLabel({ curriculum: b.curriculum, level });
-                        return <SelectItem key={label} value={label}>{label}</SelectItem>;
-                      }))}
-                      <SelectItem value="__other">Other (type it below)</SelectItem>
+                      {teachers?.filter(t => t.id).map((teacher) => (
+                        <SelectItem key={teacher.id} value={teacher.id}>
+                          {teacher.full_name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
-                  {!classBook(curriculum) && (curriculum !== "" || otherBook) && (
-                    <Input value={curriculum} onChange={(e) => setCurriculum(e.target.value)} placeholder="e.g. Family and Friends 3" />
-                  )}
                 </div>
+
+                <ClassFeeHistory classId={classId} />
+
+                <div className="grid gap-6 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="class-settings-length">Fallback session length (minutes)</Label>
+                    <Input
+                      id="class-settings-length"
+                      type="number"
+                      value={defaultSessionLength}
+                      onChange={(e) => setDefaultSessionLength(Number(e.target.value) || 90)}
+                      placeholder="90"
+                      className={`${FIELD} tabular-nums`}
+                    />
+                    {/* This used to be what every session was checked against,
+                        which flagged a correct day every week for any class
+                        running two lengths. The weekly schedule now decides. */}
+                    <p className="text-hec-small text-hec-ink-soft">
+                      {weeklyPattern
+                        ? `Each day is checked against its own slot — this class runs ${weeklyPattern}. Used only for a one-off on a day the class doesn't normally run.`
+                        : "Used for sessions on days this class has no weekly slot for. Set the weekly schedule to have each day checked against its own length."}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="class-settings-start">Default start time</Label>
+                    <Input
+                      id="class-settings-start"
+                      type="time"
+                      value={defaultStartTime}
+                      onChange={(e) => setDefaultStartTime(e.target.value)}
+                      placeholder="17:30"
+                      className={`${FIELD} tabular-nums`}
+                    />
+                  </div>
+                </div>
+              </div>
+            </Section>
+
+            <Section title="Class information">
+              <div className="space-y-6">
                 <div className="space-y-2">
-                  <Label>Age Range</Label>
-                  <Input
-                    value={ageRange}
-                    onChange={(e) => setAgeRange(e.target.value)}
-                    placeholder="e.g. 9-12"
+                  <Label htmlFor="class-settings-description">Description</Label>
+                  <Textarea
+                    id="class-settings-description"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Brief description of the class..."
+                    rows={3}
                   />
                 </div>
-              </div>
 
-              <div className="space-y-2">
-                <Label>Max Students</Label>
-                <Input
-                  type="number"
-                  value={maxStudents}
-                  onChange={(e) => setMaxStudents(e.target.value ? Number(e.target.value) : "")}
-                  placeholder="No limit"
-                />
-              </div>
-
-              <Separator className="my-4" />
-
-              {/* Economy Mode */}
-              <h3 className="text-lg font-semibold">🏦 Classroom Economy</h3>
-              <p className="text-sm text-muted-foreground">Enable banking and currency system for this class</p>
-
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Economy Mode</Label>
-                  <p className="text-xs text-muted-foreground">Points accumulate indefinitely (no monthly reset)</p>
+                <div className="grid gap-6 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="class-settings-book">Course book</Label>
+                    {/* A book chosen here sets the class's lesson decks and its flipbook pages
+                        (Flipbooks > Lesson Decks); older free text is kept until replaced. */}
+                    <Select
+                      value={classBook(curriculum) ? curriculum : curriculum || otherBook ? "__other" : "__none"}
+                      onValueChange={(v) => { setOtherBook(v === "__other"); setCurriculum(v === "__none" ? "" : v === "__other" ? (classBook(curriculum) ? "" : curriculum) : v); }}
+                    >
+                      <SelectTrigger id="class-settings-book" className={FIELD}><SelectValue placeholder="Choose the book" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none">No course book</SelectItem>
+                        {BOOKS.flatMap((b) => b.levels.map((level) => {
+                          const label = bookLabel({ curriculum: b.curriculum, level });
+                          return <SelectItem key={label} value={label}>{label}</SelectItem>;
+                        }))}
+                        <SelectItem value="__other">Other (type it below)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {!classBook(curriculum) && (curriculum !== "" || otherBook) && (
+                      <Input
+                        aria-label="Course book, typed"
+                        value={curriculum}
+                        onChange={(e) => setCurriculum(e.target.value)}
+                        placeholder="e.g. Family and Friends 3"
+                        className={FIELD}
+                      />
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="class-settings-age">Age range</Label>
+                    <Input
+                      id="class-settings-age"
+                      value={ageRange}
+                      onChange={(e) => setAgeRange(e.target.value)}
+                      placeholder="e.g. 9-12"
+                      className={FIELD}
+                    />
+                  </div>
                 </div>
-                <Switch
-                  checked={economyMode}
-                  onCheckedChange={setEconomyMode}
-                />
-              </div>
 
-              {economyMode && (
                 <div className="space-y-2">
-                  <Label>Points to Cash Rate</Label>
+                  <Label htmlFor="class-settings-max">Maximum children</Label>
                   <Input
+                    id="class-settings-max"
                     type="number"
-                    min={1}
-                    value={pointsToCashRate}
-                    onChange={(e) => setPointsToCashRate(Number(e.target.value) || 50)}
-                    placeholder="50"
+                    value={maxStudents}
+                    onChange={(e) => setMaxStudents(e.target.value ? Number(e.target.value) : "")}
+                    placeholder="No limit"
+                    className={`${FIELD} w-full tabular-nums sm:w-56`}
                   />
-                  <p className="text-xs text-muted-foreground">
-                    How many points = 1 physical cash unit (e.g., 50 pts = 1 unit)
-                  </p>
                 </div>
-              )}
+              </div>
+            </Section>
 
-              <Separator className="my-4" />
+            <Section title="Classroom economy" description="Banking and a currency system for this class.">
+              <div className="space-y-6">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <Label htmlFor="class-settings-economy">Economy mode</Label>
+                    <p className="text-hec-small text-hec-ink-soft">Points accumulate indefinitely (no monthly reset)</p>
+                  </div>
+                  <Switch
+                    id="class-settings-economy"
+                    checked={economyMode}
+                    onCheckedChange={setEconomyMode}
+                  />
+                </div>
 
-              {/* Visibility Toggles */}
-              <h3 className="text-lg font-semibold">Public Visibility</h3>
-              <p className="text-sm text-muted-foreground">Control what prospective students can see</p>
+                {economyMode && (
+                  <div className="space-y-2">
+                    <Label htmlFor="class-settings-rate">Points to cash rate</Label>
+                    <Input
+                      id="class-settings-rate"
+                      type="number"
+                      min={1}
+                      value={pointsToCashRate}
+                      onChange={(e) => setPointsToCashRate(Number(e.target.value) || 50)}
+                      placeholder="50"
+                      className={`${FIELD} w-full tabular-nums sm:w-56`}
+                    />
+                    <p className="text-hec-small text-hec-ink-soft">
+                      How many points = 1 physical cash unit (e.g., 50 pts = 1 unit)
+                    </p>
+                  </div>
+                )}
+              </div>
+            </Section>
 
-              <div className="space-y-3">
+            <Section title="Public visibility" description="Control what prospective students can see.">
+              <div className="space-y-2">
                 {[
                   { key: "curriculum" as const, label: "Curriculum" },
-                  { key: "age_range" as const, label: "Age Range" },
+                  { key: "age_range" as const, label: "Age range" },
                   { key: "description" as const, label: "Description" },
-                  { key: "teacher_info" as const, label: "Teacher Info" },
+                  { key: "teacher_info" as const, label: "Teacher info" },
                 ].map(({ key, label }) => (
-                  <div key={key} className="flex items-center justify-between">
-                    <Label>{label}</Label>
+                  <div key={key} className="flex min-h-hec-target items-center justify-between gap-4">
+                    <Label htmlFor={`class-settings-vis-${key}`}>{label}</Label>
                     <Switch
+                      id={`class-settings-vis-${key}`}
                       checked={visibilitySettings[key]}
                       onCheckedChange={(checked) =>
                         setVisibilitySettings((prev) => ({ ...prev, [key]: checked }))
@@ -395,18 +421,25 @@ const ClassSettings = ({ classId }: { classId: string }) => {
                   </div>
                 ))}
               </div>
+            </Section>
 
-              <Button onClick={handleSave} disabled={saving} className="w-full">
-                {saving ? "Saving..." : "Save All Settings"}
-              </Button>
-            </CardContent>
-          </Card>
-        </TabsContent>
+            <Section title="Save">
+              <div className="space-y-4">
+                <p className="text-hec-small text-hec-ink-soft">
+                  Saving writes every setting on this page, then recalculates this month&apos;s tuition for each child enrolled in the class and payroll for the teachers who have lessons in it this month.
+                </p>
+                <Button onClick={handleSave} disabled={saving} className="min-h-hec-target w-full sm:w-auto">
+                  {saving ? "Saving..." : "Save settings"}
+                </Button>
+              </div>
+            </Section>
+          </div>
+        </UnderlineTabsContent>
 
-        <TabsContent value="attendance">
+        <UnderlineTabsContent value="attendance">
           <PastAttendanceEditor classId={classId} />
-        </TabsContent>
-      </Tabs>
+        </UnderlineTabsContent>
+      </UnderlineTabs>
     </div>
   );
 };
