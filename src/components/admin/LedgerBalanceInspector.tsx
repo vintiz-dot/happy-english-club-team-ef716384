@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { FileText, Undo2 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { formatVND } from "@/lib/money";
 
 interface Student {
@@ -57,6 +57,10 @@ export function LedgerBalanceInspector() {
   const [reversingPayment, setReversingPayment] = useState<string | null>(null);
   const [deleteReason, setDeleteReason] = useState("");
   const [contributions, setContributions] = useState<Contribution[]>([]);
+  // Display only: the ledger line the reverse dialog was opened from (to
+  // name its date and amount), and whether delete-payment is still running.
+  const [reversingEntry, setReversingEntry] = useState<LedgerEntry | null>(null);
+  const [reversing, setReversing] = useState(false);
 
   useEffect(() => {
     loadStudents();
@@ -258,11 +262,11 @@ export function LedgerBalanceInspector() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label>Student</Label>
+            <Label htmlFor="ledger-student">Student</Label>
             <Select value={selectedStudent} onValueChange={setSelectedStudent}>
-              <SelectTrigger>
+              <SelectTrigger id="ledger-student">
                 <SelectValue placeholder="Select student" />
               </SelectTrigger>
               <SelectContent>
@@ -276,13 +280,13 @@ export function LedgerBalanceInspector() {
           </div>
 
           <div className="space-y-2">
-            <Label>Account</Label>
+            <Label htmlFor="ledger-account">Account</Label>
             <Select
               value={selectedAccount}
               onValueChange={setSelectedAccount}
               disabled={!selectedStudent}
             >
-              <SelectTrigger>
+              <SelectTrigger id="ledger-account">
                 <SelectValue placeholder="Select account" />
               </SelectTrigger>
               <SelectContent>
@@ -298,11 +302,14 @@ export function LedgerBalanceInspector() {
 
         {selectedAccount && (
           <>
-            <div className="flex items-center justify-between p-4 border rounded-lg bg-muted">
-              <span className="font-semibold">Current Balance:</span>
-              <Badge variant={balance > 0 ? "default" : balance < 0 ? "destructive" : "secondary"} className="text-lg">
+            {/* Ink, not a coloured badge: a sign on a ledger balance is not "overdue" or "paid". */}
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-hec-md border border-hec-line bg-hec-sunken p-4">
+              <span className="min-w-0 font-semibold text-hec-ink">
+                Balance of the last {entries.length} entries shown (debits less credits)
+              </span>
+              <span className="shrink-0 whitespace-nowrap text-hec-h3 font-semibold tabular-nums text-hec-ink">
                 {formatVND(balance)}
-              </Badge>
+              </span>
             </div>
 
             <div className="border rounded-lg">
@@ -329,13 +336,13 @@ export function LedgerBalanceInspector() {
                       <TableRow key={entry.id}>
                         <TableCell>{new Date(entry.occurred_at).toLocaleDateString()}</TableCell>
                         <TableCell>{entry.month}</TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="whitespace-nowrap text-right tabular-nums">
                           {entry.debit > 0 ? formatVND(entry.debit) : "—"}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="whitespace-nowrap text-right tabular-nums">
                           {entry.credit > 0 ? formatVND(entry.credit) : "—"}
                         </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
+                        <TableCell className="text-hec-small text-hec-ink-soft">
                           {entry.memo || "—"}
                         </TableCell>
                         <TableCell className="text-right">
@@ -343,9 +350,10 @@ export function LedgerBalanceInspector() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              onClick={() => setReversingPayment(entry.payment_id!)}
+                              onClick={() => { setReversingEntry(entry); setReversingPayment(entry.payment_id!); }}
+                              aria-label={`Reverse the payment of ${formatVND(entry.debit > 0 ? entry.debit : entry.credit)} from ${new Date(entry.occurred_at).toLocaleDateString()}`}
                             >
-                              <Undo2 className="h-4 w-4" />
+                              <Undo2 className="h-4 w-4" aria-hidden="true" />
                             </Button>
                           )}
                         </TableCell>
@@ -356,31 +364,69 @@ export function LedgerBalanceInspector() {
               </Table>
             </div>
 
-            <AlertDialog open={!!reversingPayment} onOpenChange={() => setReversingPayment(null)}>
+            {/* Stays open until delete-payment answers (a plain Button, not an
+                AlertDialogAction, which closed it on click). The handler closes
+                it on success, as before; a failure keeps it open with the toast. */}
+            <AlertDialog
+              open={!!reversingPayment}
+              onOpenChange={(open) => { if (!open && !reversing) { setReversingPayment(null); setReversingEntry(null); } }}
+            >
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Reverse Payment</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This will reverse the payment and all related ledger entries. Invoice statuses will be updated accordingly.
+                  <AlertDialogTitle className="break-words">
+                    {reversingEntry
+                      ? `Reverse the payment of ${formatVND(reversingEntry.debit > 0 ? reversingEntry.debit : reversingEntry.credit)} from ${new Date(reversingEntry.occurred_at).toLocaleDateString()}?`
+                      : "Reverse this payment?"}
+                  </AlertDialogTitle>
+                  <AlertDialogDescription className="break-words">
+                    {students.find((s) => s.id === selectedStudent)?.full_name ?? "This student"}
+                    {reversingEntry?.month ? `, ${reversingEntry.month}` : ""}
+                    {reversingEntry?.memo ? ` · ${reversingEntry.memo}` : ""}.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
-                <div className="space-y-2 py-4">
-                  <Label>Reason for reversal (required)</Label>
+                <div className="rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-ink">
+                  <p className="font-medium text-hec-danger">What will change</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                    <li>The payment is reversed with all its ledger entries, and comes off the bill it was put on.</li>
+                    <li>The bill's paid / partial / unpaid label is worked out again.</li>
+                    <li>If the bill now holds less than this payment, delete-payment refuses and nothing changes.</li>
+                  </ul>
+                </div>
+                <div className="space-y-2 py-2">
+                  <Label htmlFor="ledger-reverse-reason">Reason for reversal (required)</Label>
                   <Textarea
+                    id="ledger-reverse-reason"
                     value={deleteReason}
                     onChange={(e) => setDeleteReason(e.target.value)}
                     placeholder="Explain why this payment is being reversed..."
                     rows={3}
+                    className="text-hec-body"
+                    aria-describedby="ledger-reverse-reason-help"
                   />
+                  <p id="ledger-reverse-reason-help" className="text-hec-caption text-hec-ink-soft">
+                    The reverse button stays off until a reason is written.
+                  </p>
                 </div>
                 <AlertDialogFooter>
-                  <AlertDialogCancel onClick={() => setDeleteReason("")}>Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={() => reversingPayment && handleReversePayment(reversingPayment)}
-                    disabled={!deleteReason.trim()}
+                  <AlertDialogCancel autoFocus disabled={reversing} onClick={() => setDeleteReason("")}>
+                    Keep the payment
+                  </AlertDialogCancel>
+                  <Button
+                    variant="destructive"
+                    className="w-full sm:w-auto"
+                    onClick={async () => {
+                      if (!reversingPayment) return;
+                      setReversing(true);
+                      try {
+                        await handleReversePayment(reversingPayment);
+                      } finally {
+                        setReversing(false);
+                      }
+                    }}
+                    disabled={!deleteReason.trim() || reversing}
                   >
-                    Reverse Payment
-                  </AlertDialogAction>
+                    {reversing ? "Reversing..." : "Reverse the payment"}
+                  </Button>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
