@@ -11,27 +11,36 @@
  *
  * Rendering only: lessonReportView.ts reads the row and tolerates anything
  * missing, so an older or partial report loses a section, never the page.
+ *
+ * Project Aurelia (STU-LOOKING): each report is an article (date and class, the title, the attendance chip with its
+ * icon and word, the approved text), separated by hairlines instead of boxed cards. Child and parent read the same
+ * page: it is not banded beyond type and motion, and the attendance chip is drawn for every band (Absent stays red,
+ * with its word). The rows carry no per-child speaking figures (staff only) and none is drawn here. The rows carry
+ * no teacher name, so none is shown: the page line says only that a teacher checked the report.
  */
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
-  BookOpen, CalendarDays, Camera, ChevronDown, HelpCircle, Home, Lightbulb, Loader2, NotebookPen,
-  Sparkles, Star, Target, ArrowRight,
+  BookOpen, Camera, ChevronDown, HelpCircle, Home, Lightbulb, Loader2, NotebookPen,
+  Sparkles, Star, Target, ArrowRight, CircleCheck, Clock, CircleAlert, CircleDot,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { useAgeBand } from "@/hooks/useAgeBand";
-import { pressable } from "@/components/fx/PaperPress";
+import { EmptyState, ErrorState, SkeletonRows, StatusBadge, Surface } from "@/components/aurelia";
+import { FOCUS } from "@/components/aurelia/shared";
 import { BiText } from "@/components/student/lessons/BiText";
-import { Rise } from "@/components/student/lessons/Rise";
+import { LkText } from "@/components/student/looking/LkText";
+import { FadeImage, TILE_RATIO } from "@/components/student/looking/Media";
+import { MediaLightbox } from "@/components/student/looking/Lightbox";
+import { useStudentProfile } from "@/contexts/StudentProfileContext";
+import { useCopy } from "@/lib/copy/useCopy";
+import { dayjs } from "@/lib/date";
 import {
   attendanceLabel, hasLearned, metChip, toLessonReportViews,
   type Bilingual, type LessonReportView,
 } from "@/lib/lessonReportView";
-import {
-  BADGE_BRASS, BADGE_NEUTRAL, BADGE_SUCCESS, BADGE_WARN, BUTTON_SECONDARY, CARD, LABEL,
-} from "@/components/student/nova/ivory";
+import { BUTTON_SECONDARY, LABEL } from "@/components/student/nova/ivory";
 
 const PAGE = 10;
 
@@ -72,7 +81,7 @@ function Bi({ text, className, viClassName }: { text: Bilingual | null; classNam
 function SectionTitle({ icon: Icon, en, vi }: { icon: typeof BookOpen; en: string; vi: string }) {
   return (
     <h3 className="flex items-start gap-2">
-      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
       <span className="min-w-0">
         <span className={cn(LABEL, "block")}>{en}</span>
         <span lang="vi" className="block text-hec-caption text-hec-ink-faint">{vi}</span>
@@ -81,14 +90,26 @@ function SectionTitle({ icon: Icon, en, vi }: { icon: typeof BookOpen; en: strin
   );
 }
 
-/** A picture fetched through the function only when it scrolls near (img loading=lazy cannot defer a fetch). */
-function ReportPicture({ kind, id, studentId, alt, className }: {
-  kind: "photo" | "work"; id: string; studentId: string; alt: string; className?: string;
+/**
+ * A picture fetched through the function only when it scrolls near (img loading=lazy cannot defer a fetch). The box
+ * keeps its shape while it loads; a click opens the lightbox (a single picture, Escape or Close returns focus here).
+ */
+function ReportPicture({ kind, id, studentId, alt, ratio, onOpenBig }: {
+  kind: "photo" | "work"; id: string; studentId: string; alt: string; ratio: string;
+  onOpenBig: (url: string) => void;
 }) {
+  const { en } = useCopy();
   const [visible, setVisible] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const { data: url, isError } = useQuery({
+    queryKey: ["lesson-report-file", kind, id, studentId],
+    enabled: visible,
+    staleTime: 10 * 60_000,
+    retry: 1,
+    queryFn: async () => URL.createObjectURL(await fetchReportFile(kind, id, studentId)),
+  });
+  const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = ref.current;
+    const el = boxRef.current;
     if (!el || visible) return;
     if (typeof IntersectionObserver === "undefined") { setVisible(true); return; }
     const io = new IntersectionObserver((entries) => {
@@ -97,25 +118,24 @@ function ReportPicture({ kind, id, studentId, alt, className }: {
     io.observe(el);
     return () => io.disconnect();
   }, [visible]);
-  const { data: url, isError } = useQuery({
-    queryKey: ["lesson-report-file", kind, id, studentId],
-    enabled: visible,
-    staleTime: 10 * 60_000,
-    retry: 1,
-    queryFn: async () => URL.createObjectURL(await fetchReportFile(kind, id, studentId)),
-  });
   return (
-    <div ref={ref} className={cn("overflow-hidden rounded-hec-md border border-hec-line bg-hec-sunken", className)}>
+    <div ref={boxRef} className={cn("relative w-full overflow-hidden rounded-hec-md border border-hec-line bg-hec-sunken", ratio)}>
       {url ? (
-        <a href={url} target="_blank" rel="noreferrer" className="block h-full w-full">
-          <img src={url} alt={alt} loading="lazy" className="h-full w-full object-cover" />
-        </a>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          title={en("lk.openPicture")}
+          onClick={() => onOpenBig(url)}
+          className={cn("absolute inset-0 block h-full w-full", FOCUS, "focus-visible:outline-offset-[-2px]")}
+        >
+          <FadeImage src={url} alt={alt} missing={en("lk.pictureMissing")} />
+        </button>
+      ) : isError ? (
+        <span className="absolute inset-0 flex items-center justify-center px-2 text-center text-hec-caption text-hec-ink-soft">
+          <Camera className="mr-1 h-4 w-4" aria-hidden="true" />{en("lk.pictureMissing")}
+        </span>
       ) : (
-        <div className="flex h-full w-full items-center justify-center">
-          {isError
-            ? <Camera className="h-5 w-5 text-hec-ink-faint" aria-label="Picture unavailable" />
-            : <Loader2 className="h-5 w-5 animate-spin text-hec-ink-faint" aria-label="Loading picture" />}
-        </div>
+        <span className="hec-skeleton absolute inset-0 bg-hec-sunken" role="status"><span className="sr-only">{en("lk.loading")}</span></span>
       )}
     </div>
   );
@@ -123,37 +143,68 @@ function ReportPicture({ kind, id, studentId, alt, className }: {
 
 function MetChip({ met }: { met: LessonReportView["objectives"][number]["met"] }) {
   const chip = metChip(met);
-  const cls = chip.tone === "good" ? BADGE_SUCCESS : chip.tone === "partly" ? BADGE_BRASS : chip.tone === "next" ? BADGE_WARN : BADGE_NEUTRAL;
-  return <span className={cn(cls, "shrink-0 whitespace-nowrap")} title={chip.label.vi ?? undefined}>{chip.label.en}</span>;
+  const tone = chip.tone === "good" ? "success" : chip.tone === "partly" ? "brass" : "neutral";
+  return (
+    <StatusBadge tone={tone} className="shrink-0">
+      {chip.label.en}{chip.label.vi ? <> · <span lang="vi">{chip.label.vi}</span></> : null}
+    </StatusBadge>
+  );
 }
 
-function LessonReportCard({ v, studentId, open, onToggle }: {
-  v: LessonReportView; studentId: string; open: boolean; onToggle: () => void;
+/** The attendance chip: icon and word, English with the Vietnamese, for every band. Absent is the one red. */
+function AttendanceChip({ attendance }: { attendance: NonNullable<NonNullable<LessonReportView["child"]>["attendance"]> }) {
+  const label = attendanceLabel(attendance);
+  const tone = attendance === "Present" ? "success" : attendance === "Late" ? "warn" : attendance === "Absent" ? "danger" : "neutral";
+  const icon = attendance === "Present" ? CircleCheck : attendance === "Late" ? Clock : attendance === "Absent" ? CircleAlert : CircleDot;
+  return (
+    <StatusBadge tone={tone} icon={icon}>
+      {label.en}{label.vi ? <> · <span lang="vi">{label.vi}</span></> : null}
+    </StatusBadge>
+  );
+}
+
+function LessonReportCard({ v, studentId, open, onToggle, onOpenBig }: {
+  v: LessonReportView; studentId: string; open: boolean; onToggle: () => void; onOpenBig: (url: string, alt: string) => void;
 }) {
   const c = v.child;
+  const bodyId = `report-${v.reportId}`;
+  const when = v.date ? dayjs(v.date).format("ddd D MMM YYYY") : "";
   return (
-    <article className={cn(CARD, "p-0")}>
-      <button type="button" onClick={onToggle} aria-expanded={open}
-        className={cn("flex min-h-hec-target w-full items-start gap-3 rounded-hec-lg p-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring sm:p-5", pressable)}>
-        <div className="min-w-0 flex-1 space-y-1">
-          <p className="flex flex-wrap items-center gap-x-1.5 text-hec-caption text-hec-ink-soft tabular-nums">
-            <CalendarDays className="h-3.5 w-3.5" aria-hidden />{v.className} · {v.date}{v.startTime ? ` · ${v.startTime}` : ""}
-          </p>
-          <Bi text={v.title} className="font-display text-hec-h3 font-medium text-hec-ink" />
-          {v.summary && <Bi text={v.summary} className={cn("text-hec-small text-hec-ink", !open && "line-clamp-2")}
-            viClassName={cn("text-hec-small", !open && "line-clamp-2")} />}
-        </div>
-        <ChevronDown className={cn("mt-1 h-5 w-5 shrink-0 text-hec-ink-faint transition-transform duration-hec-2 ease-hec", open && "rotate-180")} aria-hidden />
-      </button>
+    <article className="min-w-0 border-t border-hec-line py-6 first:border-t-0 first:pt-0">
+      <h2>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          className={cn("flex min-h-hec-target w-full items-start gap-3 rounded-hec-md text-left", FOCUS)}
+        >
+          <span className="block min-w-0 flex-1 space-y-2">
+            <span className="block text-hec-caption font-medium tabular-nums text-hec-ink-soft">
+              <time dateTime={v.date}>{when}</time>{v.startTime ? ` · ${v.startTime}` : ""} · {v.className}
+            </span>
+            <Bi text={v.title} className="font-display text-hec-h2 font-medium text-hec-ink" />
+            {c?.attendance ? <span className="block"><AttendanceChip attendance={c.attendance} /></span> : null}
+            {v.summary && (
+              <Bi
+                text={v.summary}
+                className={cn("text-hec-body text-hec-ink", !open && "line-clamp-2")}
+                viClassName={cn("text-hec-small", !open && "line-clamp-2")}
+              />
+            )}
+          </span>
+          <ChevronDown className={cn("mt-1 h-5 w-5 shrink-0 text-hec-ink-faint transition-transform duration-hec-tab ease-hec", open && "rotate-180")} aria-hidden="true" />
+        </button>
+      </h2>
 
       {open && (
-        <div className="space-y-6 border-t border-hec-line p-4 sm:p-5">
+        <div id={bodyId} className="mt-6 space-y-8">
           {v.objectives.length > 0 && (
-            <section className="space-y-2">
+            <section className="space-y-3">
               <SectionTitle icon={Target} en="Today's goals" vi="Mục tiêu hôm nay" />
-              <ul className="space-y-2">
+              <ul className="divide-y divide-hec-line">
                 {v.objectives.map((o, i) => (
-                  <li key={i} className="flex items-start justify-between gap-3 rounded-hec-md border border-hec-line px-3 py-2">
+                  <li key={i} className="flex items-start justify-between gap-3 py-2">
                     <Bi text={o.text} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" />
                     <MetChip met={o.met} />
                   </li>
@@ -163,10 +214,10 @@ function LessonReportCard({ v, studentId, open, onToggle }: {
           )}
 
           {hasLearned(v) && (
-            <section className="space-y-3">
+            <section className="space-y-4">
               <SectionTitle icon={BookOpen} en="What we learned" vi="Chúng con đã học" />
               {v.taught.length > 0 && (
-                <ul className="space-y-1.5">
+                <ul className="space-y-2">
                   {v.taught.map((t, i) => (
                     <li key={i} className="text-hec-small text-hec-ink">
                       <span className="font-medium">{t.topic}</span>
@@ -176,19 +227,19 @@ function LessonReportCard({ v, studentId, open, onToggle }: {
                 </ul>
               )}
               {v.words.length > 0 && (
-                <div className="flex flex-wrap gap-2">
+                <ul className="flex flex-wrap gap-2">
                   {v.words.map((w, i) => (
-                    <span key={i} className="rounded-hec-md border border-hec-line bg-hec-sunken px-3 py-1.5" title={w.example ?? undefined}>
+                    <li key={i} className="rounded-hec-md border border-hec-line bg-hec-sunken px-3 py-1.5" title={w.example ?? undefined}>
                       <span className="block text-hec-small font-medium text-hec-ink">{w.en}</span>
                       {w.vi && <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{w.vi}</span>}
-                    </span>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
               {v.structures.length > 0 && (
-                <ul className="space-y-1.5">
+                <ul className="space-y-2">
                   {v.structures.map((s, i) => (
-                    <li key={i} className="rounded-hec-md border border-hec-line px-3 py-2">
+                    <li key={i} className="border-l-2 border-hec-line pl-3">
                       <span className="block text-hec-small font-medium text-hec-ink">{s.pattern}</span>
                       {s.example && <span className="block text-hec-small italic text-hec-ink-soft">“{s.example}”</span>}
                     </li>
@@ -196,7 +247,7 @@ function LessonReportCard({ v, studentId, open, onToggle }: {
                 </ul>
               )}
               {v.activities.length > 0 && (
-                <ul className="space-y-1.5">
+                <ul className="space-y-2">
                   {v.activities.map((a, i) => (
                     <li key={i} className="text-hec-small text-hec-ink">
                       <span className="font-medium">{a.name}</span>
@@ -209,46 +260,48 @@ function LessonReportCard({ v, studentId, open, onToggle }: {
           )}
 
           {v.photos.length > 0 && (
-            <section className="space-y-2">
+            <section className="space-y-3">
               <SectionTitle icon={Camera} en="Photos from class" vi="Hình ảnh buổi học" />
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {v.photos.map((p) => (
-                  <figure key={p.id} className="space-y-1">
-                    <ReportPicture kind="photo" id={p.id} studentId={studentId} alt={p.caption?.en ?? "Class photo"} className="aspect-[4/3]" />
-                    {p.caption && <figcaption><Bi text={p.caption} className="text-hec-caption text-hec-ink" viClassName="text-hec-caption" /></figcaption>}
-                  </figure>
+                  <li key={p.id} className="min-w-0 space-y-1">
+                    <ReportPicture
+                      kind="photo" id={p.id} studentId={studentId} ratio={TILE_RATIO}
+                      alt={p.caption?.en ?? "Class photo"}
+                      onOpenBig={(url) => onOpenBig(url, p.caption?.en ?? "Class photo")}
+                    />
+                    {p.caption && <Bi text={p.caption} className="text-hec-caption text-hec-ink" viClassName="text-hec-caption" />}
+                  </li>
                 ))}
-              </div>
+              </ul>
             </section>
           )}
 
           {c && (
-            <section className="space-y-3 rounded-hec-lg border border-hec-brass/40 bg-hec-sunken p-4">
+            <Surface tone="sunken" padding="md" className="space-y-4">
               <SectionTitle icon={Star} en="Your child today" vi="Con hôm nay" />
-              <div className="flex flex-wrap gap-2">
-                {c.attendance && (
-                  <span className={c.attendance === "Present" ? BADGE_SUCCESS : c.attendance === "Late" ? BADGE_WARN : BADGE_NEUTRAL}>
-                    {attendanceLabel(c.attendance).en} · <span lang="vi">{attendanceLabel(c.attendance).vi}</span>
-                  </span>
-                )}
-                {c.points !== null && c.points !== 0 && (
-                  <span className={cn(BADGE_BRASS, "tabular-nums")}>
-                    <Star className="h-3.5 w-3.5" aria-hidden />{c.points > 0 ? `+${c.points}` : c.points} points · <span lang="vi">điểm</span>
-                  </span>
-                )}
-              </div>
+              {c.points !== null && c.points !== 0 && (
+                <StatusBadge tone="brass" icon={Star} className="tabular-nums">
+                  {c.points > 0 ? `+${c.points}` : c.points} points · <span lang="vi">điểm</span>
+                </StatusBadge>
+              )}
               {c.highlight && <Bi text={c.highlight} className="text-hec-body text-hec-ink" />}
               {c.workIds.length > 0 && (
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {c.workIds.map((id) => (
-                    <ReportPicture key={id} kind="work" id={id} studentId={studentId} alt="Your child's work" className="aspect-square" />
+                    <li key={id} className="min-w-0">
+                      <ReportPicture
+                        kind="work" id={id} studentId={studentId} ratio="aspect-square" alt="Your child's work"
+                        onOpenBig={(url) => onOpenBig(url, "Your child's work")}
+                      />
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
               {c.teacherComment && (
-                <div className="rounded-hec-md border border-hec-line bg-hec-surface px-3 py-2">
+                <div className="border-l-2 border-hec-brass pl-3">
                   <p className={LABEL}>From the teacher · <span lang="vi" className="normal-case">Lời cô/thầy</span></p>
-                  <Bi text={c.teacherComment} className="text-hec-small text-hec-ink" />
+                  <Bi text={c.teacherComment} className="text-hec-body text-hec-ink" />
                 </div>
               )}
               {c.focusNext && (
@@ -257,11 +310,11 @@ function LessonReportCard({ v, studentId, open, onToggle }: {
                   <Bi text={c.focusNext} className="text-hec-small text-hec-ink" />
                 </div>
               )}
-            </section>
+            </Surface>
           )}
 
           {v.classFocus.length > 0 && (
-            <section className="space-y-2">
+            <section className="space-y-3">
               <SectionTitle icon={Sparkles} en="What the class is working on" vi="Cả lớp đang luyện" />
               <ul className="list-disc space-y-1 pl-5">
                 {v.classFocus.map((f, i) => <li key={i}><Bi text={f} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" /></li>)}
@@ -270,7 +323,7 @@ function LessonReportCard({ v, studentId, open, onToggle }: {
           )}
 
           {v.tips.length > 0 && (
-            <section className="space-y-2">
+            <section className="space-y-3">
               <SectionTitle icon={Home} en="Tips for home" vi="Gợi ý ở nhà" />
               <ul className="list-disc space-y-1 pl-5">
                 {v.tips.map((t, i) => <li key={i}><Bi text={t} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" /></li>)}
@@ -279,11 +332,11 @@ function LessonReportCard({ v, studentId, open, onToggle }: {
           )}
 
           {v.askYourChild.length > 0 && (
-            <section className="space-y-2">
+            <section className="space-y-3">
               <SectionTitle icon={HelpCircle} en="Ask your child" vi="Hỏi con" />
-              <ul className="space-y-1.5">
+              <ul className="space-y-2">
                 {v.askYourChild.map((t, i) => (
-                  <li key={i} className="rounded-hec-md border border-hec-line px-3 py-2">
+                  <li key={i} className="border-l-2 border-hec-line pl-3">
                     <Bi text={t} className="text-hec-small font-medium text-hec-ink" viClassName="text-hec-caption" />
                   </li>
                 ))}
@@ -292,29 +345,29 @@ function LessonReportCard({ v, studentId, open, onToggle }: {
           )}
 
           {(v.homework.length > 0 || v.reviewHomeworkId) && (
-            <section className="space-y-2">
+            <section className="space-y-3">
               <SectionTitle icon={NotebookPen} en="Homework" vi="Bài tập về nhà" />
               {v.homework.length > 0 && (
                 <ul className="space-y-1">
                   {v.homework.map((h, i) => (
                     <li key={i} className="text-hec-small text-hec-ink">
-                      {h.title}{h.dueDate && <span className="text-hec-ink-soft tabular-nums"> · due {h.dueDate}</span>}
+                      {h.title}{h.dueDate && <span className="tabular-nums text-hec-ink-soft"> · due {h.dueDate}</span>}
                     </li>
                   ))}
                 </ul>
               )}
               {v.reviewHomeworkId && (
                 <Link to={`/student/assignments?homework=${v.reviewHomeworkId}`} className={cn(BUTTON_SECONDARY, "gap-2")}>
-                  <Lightbulb className="h-4 w-4" aria-hidden />
+                  <Lightbulb className="h-4 w-4" aria-hidden="true" />
                   <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>
-                  <ArrowRight className="h-4 w-4" aria-hidden />
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               )}
             </section>
           )}
 
           {v.nextLesson && (
-            <section className="space-y-2">
+            <section className="space-y-3">
               <SectionTitle icon={ArrowRight} en="Next lesson" vi="Buổi học tới" />
               <Bi text={v.nextLesson} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" />
             </section>
@@ -326,9 +379,10 @@ function LessonReportCard({ v, studentId, open, onToggle }: {
 }
 
 export function LessonReports({ studentId }: { studentId?: string }) {
-  const { band } = useAgeBand();
-  const little = band === "early" || band === "young";
+  const { en } = useCopy();
+  const { isHydrated } = useStudentProfile();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [big, setBig] = useState<{ url: string; alt: string } | null>(null);
   const q = useInfiniteQuery({
     queryKey: ["lesson-reports-for-student", studentId],
     enabled: !!studentId,
@@ -352,45 +406,65 @@ export function LessonReports({ studentId }: { studentId?: string }) {
     },
   });
 
-  if (!studentId || q.isLoading) {
-    return <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-hec-ink-faint" /></div>;
+  if (!studentId) {
+    // Before the saved choice of child has been read, wait; after it, ask for a child.
+    return isHydrated
+      ? <EmptyState kind="none" title={<LkText k="lk.reports.pickChild" always />} />
+      : <SkeletonRows rows={3} figure={false} label={en("lk.loading")} />;
   }
+  if (q.isLoading) return <SkeletonRows rows={3} figure={false} label={en("lk.loading")} />;
   if (q.error) {
     return (
-      <div className={cn(CARD, "py-10 text-center")}>
-        <p className="mx-auto max-w-sm text-hec-body text-hec-ink-soft"><BiText k="reports.error" always /></p>
-      </div>
+      <ErrorState
+        title={<BiText k="reports.error" always />}
+        body={<LkText k="lk.loadFailedBody" always />}
+        onRetry={() => { void q.refetch(); }}
+        retrying={q.isFetching}
+      />
     );
   }
   const seen = new Set<string>();
   const reports = (q.data?.pages ?? []).flat().filter((v) => (seen.has(v.reportId) ? false : (seen.add(v.reportId), true)));
   if (!reports.length) {
     return (
-      <Rise index={0} className={cn(CARD, "space-y-2 py-12 text-center")}>
-        {band !== "teen" && <BookOpen className="mx-auto h-10 w-10 text-hec-ink-faint" aria-hidden />}
-        <p className="text-hec-body font-medium text-hec-ink"><BiText k="reports.empty" always /></p>
-        <p className="mx-auto max-w-sm text-hec-small text-hec-ink-soft">
-          {little ? <BiText k="reports.emptyShort" always /> : <BiText k="reports.emptyHelp" always />}
-        </p>
-      </Rise>
+      <EmptyState
+        kind="none"
+        title={<BiText k="reports.empty" always />}
+        body={<BiText k="reports.emptyHelp" always />}
+      />
     );
   }
   const first = openId ?? reports[0].reportId;
   return (
-    <div className="space-y-3">
-      {reports.map((v, i) => (
-        <Rise key={v.reportId} index={i}>
-          <LessonReportCard v={v} studentId={studentId}
-            open={first === v.reportId} onToggle={() => setOpenId(first === v.reportId ? "" : v.reportId)} />
-        </Rise>
+    <div className="min-w-0">
+      {reports.map((v) => (
+        <LessonReportCard
+          key={v.reportId}
+          v={v}
+          studentId={studentId}
+          open={first === v.reportId}
+          onToggle={() => setOpenId(first === v.reportId ? "" : v.reportId)}
+          onOpenBig={(url, alt) => setBig({ url, alt })}
+        />
       ))}
       {q.hasNextPage && (
-        <div className="flex justify-center pt-2">
+        <div className="flex justify-center border-t border-hec-line pt-6">
           <button type="button" className={BUTTON_SECONDARY} disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
-            {q.isFetchingNextPage ? <Loader2 className="h-4 w-4 animate-spin" /> : <BiText k="reports.older" always />}
+            {q.isFetchingNextPage ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-label={en("lk.loading")} /> : <BiText k="reports.older" always />}
           </button>
         </div>
       )}
+      <MediaLightbox
+        items={big ? [{ id: big.url, src: big.url, alt: big.alt }] : []}
+        index={big ? 0 : null}
+        onIndexChange={() => {}}
+        onClose={() => setBig(null)}
+        title={big?.alt ?? ""}
+        closeLabel={en("lk.close")}
+        prevLabel={en("lk.prevPicture")}
+        nextLabel={en("lk.nextPicture")}
+        countLabel={() => ""}
+      />
     </div>
   );
 }

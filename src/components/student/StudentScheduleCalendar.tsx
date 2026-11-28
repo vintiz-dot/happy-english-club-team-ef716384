@@ -6,31 +6,26 @@ import { buildMonthGrid, monthKey } from "@/lib/date";
 import { MonthPicker } from "@/components/MonthPicker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { Flame } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Badge } from "@/components/ui/badge";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
+import { Award, CalendarDays, CircleCheck, Clock, Flame, NotebookPen, Send, Star, type LucideIcon } from "lucide-react";
+import { ChartFrame, ErrorState, SkeletonCard, StatusBadge, chartTheme } from "@/components/aurelia";
+import { DataReveal } from "@/components/fx";
+import { LkText } from "@/components/student/looking/LkText";
+import { useCopy } from "@/lib/copy/useCopy";
+import { LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 
 interface StudentScheduleCalendarProps {
   studentId: string;
 }
 
 export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarProps) {
+  const { en } = useCopy();
   const [selectedMonth, setSelectedMonth] = useState(() => monthKey());
 
   const startDate = dayjs(`${selectedMonth}-01`).startOf("month");
   const endDate = startDate.endOf("month");
   const today = dayjs().format("YYYY-MM-DD");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["student-schedule-calendar", studentId, selectedMonth],
     queryFn: async () => {
       const { data: enrollments } = await supabase
@@ -220,50 +215,70 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
     return "bg-hec-sunken/50";
   };
 
-  const getDayEmojis = (day: string) => {
+  const monthLabel = startDate.format("MMMM YYYY");
+  const xpTotal = (data?.xpTrend ?? []).reduce((s, d) => s + d.xp, 0);
+  const xpDays = (data?.xpTrend ?? []).filter((d) => d.xp > 0).length;
+  const t = chartTheme();
+
+  const dayIcons = (day: string) => {
     const info = data?.byDate[day];
-    if (!info) return null;
+    const icons: Array<{ Icon: LucideIcon; word: string }> = [];
+    if (!info) return icons;
     const isFuture = dayjs(day).isAfter(dayjs(), "day");
-    const emojis: string[] = [];
-
-    if (!isFuture && info.attendedCount > 0) emojis.push("✅");
-    if (!isFuture && info.totalPoints > 0) emojis.push("⭐");
-    if (info.homeworks.length > 0) emojis.push("📝");
-    if (isFuture && info.sessions.length > 0) emojis.push("📅");
-
-    return emojis.length > 0 ? emojis : null;
+    if (!isFuture && info.attendedCount > 0) icons.push({ Icon: CircleCheck, word: "In class" });
+    if (!isFuture && info.totalPoints > 0) icons.push({ Icon: Star, word: "XP earned" });
+    if (info.homeworks.length > 0) icons.push({ Icon: NotebookPen, word: "Homework due" });
+    if (isFuture && info.sessions.length > 0) icons.push({ Icon: CalendarDays, word: "Class coming" });
+    return icons;
   };
 
+  // Homework state in words, in ink: a homework not handed in is a plain fact, never red (owner's ruling).
+  const hwLabel = (hw: { submission: any }, isFuture: boolean): { text: string; Icon: LucideIcon; good: boolean } => {
+    if (hw.submission?.status === "graded") return { text: `Graded ${hw.submission.grade ?? ""}`.trim(), Icon: CircleCheck, good: true };
+    if (hw.submission?.status === "submitted") return { text: "Handed in", Icon: Send, good: false };
+    if (hw.submission) return { text: "Waiting", Icon: Clock, good: false };
+    return { text: isFuture ? "To do" : "Not handed in", Icon: NotebookPen, good: false };
+  };
+
+  if (isLoading) return <SkeletonCard lines={4} label={en("lk.loading")} />;
+  if (isError) {
+    return (
+      <ErrorState
+        title={<LkText k="lk.schedule.errorTitle" />}
+        body={<LkText k="lk.loadFailedBody" />}
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
+    );
+  }
+
   return (
-    <div className="space-y-6">
-      {/* Header: Streak + Month Picker */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
-        <div className="flex items-center gap-5">
-          <div className="flex items-center gap-2 rounded-hec-lg border border-hec-line bg-hec-surface shadow-hec-1 px-4 py-2">
-            <Flame className="h-6 w-6 text-hec-brass" />
-            <div className="text-center">
-              <span className="text-2xl font-semibold tabular-nums text-hec-ink">{data?.streak || 0}</span>
-              <p className="text-hec-caption text-hec-ink-soft">streak 🔥</p>
+    <div className="space-y-8">
+      {/* Header: the two runs + month picker */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <dl className="flex flex-wrap items-center gap-x-8 gap-y-3">
+          <div className="flex items-center gap-3">
+            <Flame className="h-6 w-6 text-hec-brass" aria-hidden="true" />
+            <div>
+              <dd className="text-hec-figure font-semibold tabular-nums text-hec-ink">{data?.streak || 0}</dd>
+              <dt className="text-hec-caption text-hec-ink-soft">{en("lk.schedule.streak")}</dt>
             </div>
           </div>
-          <div className="flex items-center gap-2 rounded-hec-lg border border-hec-line bg-hec-surface shadow-hec-1 px-4 py-2">
-            <span className="text-xl">🏆</span>
-            <div className="text-center">
-              <span className="text-2xl font-semibold tabular-nums text-hec-ink">{data?.longestStreak || 0}</span>
-              <p className="text-hec-caption text-hec-ink-soft">best!</p>
+          <div className="flex items-center gap-3">
+            <Award className="h-6 w-6 text-hec-ink-soft" aria-hidden="true" />
+            <div>
+              <dd className="text-hec-figure font-semibold tabular-nums text-hec-ink">{data?.longestStreak || 0}</dd>
+              <dt className="text-hec-caption text-hec-ink-soft">{en("lk.schedule.best")}</dt>
             </div>
           </div>
-          {(data?.streak || 0) >= 5 && (
-            <span className="text-2xl" aria-hidden>🔥</span>
-          )}
-        </div>
+        </dl>
         <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
       </div>
 
       {/* Calendar Grid */}
       <div className="grid grid-cols-7 gap-0">
         {weekDayHeaders.map((d) => (
-          <div key={d} className="text-hec-caption font-medium text-hec-ink-soft text-center py-1.5">
+          <div key={d} className="py-1.5 text-center text-hec-caption font-medium text-hec-ink-soft">
             {d}
           </div>
         ))}
@@ -274,37 +289,33 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
           const isFuture = djDay.isAfter(dayjs(), "day");
           const info = data?.byDate[day];
           const hasContent = info && (info.sessions.length > 0 || info.homeworks.length > 0);
-          const emojis = getDayEmojis(day);
+          const icons = dayIcons(day);
 
           const cellContent = (
-            <motion.div
+            <div
               className={cn(
-                "aspect-square rounded-hec-md flex flex-col items-center justify-center text-hec-caption transition-colors duration-hec-1 ease-hec relative border border-transparent min-h-hec-target",
+                "relative flex aspect-square min-h-hec-target flex-col items-center justify-center rounded-hec-md border border-transparent text-hec-caption transition-colors duration-hec-hover ease-hec",
                 isCurrentMonth && getDayBg(day),
                 isToday && "ring-2 ring-hec-brass ring-offset-1 ring-offset-hec-paper",
-                hasContent && isCurrentMonth && "cursor-pointer hover:shadow-hec-2"
+                hasContent && isCurrentMonth && "cursor-pointer hover:shadow-hec-2",
               )}
-              whileTap={hasContent && isCurrentMonth ? { scale: 0.98 } : undefined}
             >
               {isToday && (
-                <span className="absolute -top-2 left-1/2 -translate-x-1/2 text-hec-caption font-medium text-hec-brass bg-hec-paper px-1 rounded-hec-sm">
-                  TODAY
+                <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-hec-sm bg-hec-paper px-1 text-hec-caption font-medium text-hec-brass">
+                  Today
                 </span>
               )}
-              <span className={cn(
-                "font-semibold text-hec-small tabular-nums",
-                isCurrentMonth ? "text-hec-ink" : "text-hec-ink-faint"
-              )}>
+              <span className={cn("text-hec-small font-semibold tabular-nums", isCurrentMonth ? "text-hec-ink" : "text-hec-ink-faint")}>
                 {djDay.date()}
               </span>
-              {emojis && isCurrentMonth && (
-                <div className="flex gap-0.5 mt-0.5">
-                  {emojis.slice(0, 3).map((e, i) => (
-                    <span key={i} className="text-hec-caption leading-none">{e}</span>
+              {icons.length > 0 && isCurrentMonth && (
+                <span className="mt-0.5 flex gap-0.5 text-hec-ink-soft">
+                  {icons.slice(0, 3).map(({ Icon, word }, i) => (
+                    <span key={i}><Icon className="h-3 w-3" aria-hidden="true" /><span className="sr-only">{word}. </span></span>
                   ))}
-                </div>
+                </span>
               )}
-            </motion.div>
+            </div>
           );
 
           if (!hasContent || !isCurrentMonth) {
@@ -314,38 +325,43 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
           return (
             <Popover key={day}>
               <PopoverTrigger asChild>
-                <button className="w-full rounded-hec-md p-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">{cellContent}</button>
+                <button
+                  type="button"
+                  aria-label={djDay.format("dddd D MMMM")}
+                  className="w-full rounded-hec-md p-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                >
+                  {cellContent}
+                </button>
               </PopoverTrigger>
-              <PopoverContent className="w-72 p-4 text-hec-small space-y-3 pointer-events-auto">
-                <p className="font-display text-hec-h3 font-semibold text-hec-ink">{djDay.format("ddd, MMM D")} {isToday ? "⭐" : ""}</p>
+              <PopoverContent className="pointer-events-auto w-72 space-y-3 p-4 text-hec-small">
+                <p className="font-display text-hec-h3 font-semibold text-hec-ink">{djDay.format("ddd, MMM D")}{isToday ? " · Today" : ""}</p>
 
                 {/* Sessions */}
                 {info!.sessions.length > 0 && (
                   <div className="space-y-2">
                     <p className="text-hec-caption uppercase tracking-wider text-hec-ink-soft">
-                      {isFuture ? "📅 Upcoming Classes" : "📋 Classes"}
+                      {isFuture ? "Upcoming classes" : "Classes"}
                     </p>
                     {info!.sessions.map((s, i) => (
-                      <div key={i} className="rounded-hec-md border border-hec-line bg-hec-raised p-2.5 space-y-1">
+                      <div key={i} className="space-y-1 rounded-hec-md border border-hec-line bg-hec-raised p-2.5">
                         <div className="flex items-start justify-between gap-2">
                           <span className="min-w-0 whitespace-normal break-words font-semibold text-hec-ink">{s.name}</span>
                           {!isFuture && (
-                            <span className={cn(
-                              "shrink-0 text-hec-caption px-2 py-0.5 rounded-full font-medium",
-                              s.present ? "bg-hec-leaf-tint text-hec-leaf" : "bg-hec-sunken text-hec-ink-soft"
-                            )}>
-                              {s.present ? "✅ There!" : "—"}
-                            </span>
+                            s.present ? (
+                              <StatusBadge tone="success" icon={CircleCheck}>In class</StatusBadge>
+                            ) : (
+                              <span className="shrink-0 text-hec-caption text-hec-ink-soft">Not marked present</span>
+                            )
                           )}
                         </div>
-                        <div className="flex items-center gap-2 text-hec-caption text-hec-ink-soft">
-                          <span>🕐 {s.time} – {s.endTime}</span>
-                        </div>
+                        <p className="flex items-center gap-1.5 text-hec-caption tabular-nums text-hec-ink-soft">
+                          <Clock className="h-3 w-3" aria-hidden="true" />{s.time} – {s.endTime}
+                        </p>
                         {isFuture && (
                           <div className="flex flex-wrap items-center gap-2 text-hec-caption text-hec-ink">
-                            <span>👩‍🏫 {s.teacherName}</span>
-                            {isToday && <Badge className="bg-hec-leaf text-hec-paper text-hec-caption px-1.5 py-0">Today!</Badge>}
-                            {djDay.diff(dayjs(), "day") === 1 && <Badge variant="secondary" className="text-hec-caption px-1.5 py-0">Tomorrow!</Badge>}
+                            <span>{s.teacherName}</span>
+                            {isToday && <StatusBadge tone="success">Today</StatusBadge>}
+                            {djDay.diff(dayjs(), "day") === 1 && <StatusBadge tone="neutral">Tomorrow</StatusBadge>}
                           </div>
                         )}
                       </div>
@@ -356,14 +372,14 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
                 {/* XP (past only) */}
                 {!isFuture && info!.totalPoints > 0 && (
                   <div className="space-y-1.5">
-                    <p className="text-hec-caption uppercase tracking-wider text-hec-ink-soft">⚡ XP Earned</p>
+                    <p className="text-hec-caption uppercase tracking-wider text-hec-ink-soft">XP earned</p>
                     <div className="rounded-hec-md border border-hec-line bg-hec-raised p-2.5">
-                      <p className="font-semibold text-hec-brass text-hec-h3 tabular-nums">+{info!.totalPoints} XP</p>
-                      <div className="space-y-0.5 mt-1">
+                      <p className="text-hec-h3 font-semibold tabular-nums text-hec-brass">+{info!.totalPoints} XP</p>
+                      <div className="mt-1 space-y-0.5">
                         {info!.points.map((p, i) => (
                           <div key={i} className="flex justify-between text-hec-caption">
                             <span className="capitalize text-hec-ink-soft">{p.category.replace(/_/g, " ")}</span>
-                            <span className="text-hec-leaf font-medium tabular-nums">+{p.points}</span>
+                            <span className="font-medium tabular-nums text-hec-ink">+{p.points}</span>
                           </div>
                         ))}
                       </div>
@@ -374,38 +390,21 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
                 {/* Homework */}
                 {info!.homeworks.length > 0 && (
                   <div className="space-y-1.5">
-                    <p className="text-hec-caption uppercase tracking-wider text-hec-ink-soft">📝 Homework Due</p>
-                    {info!.homeworks.map((hw) => (
-                      <div key={hw.id} className="rounded-hec-md border border-hec-line bg-hec-raised p-2.5 flex justify-between items-start gap-2">
-                        <div className="min-w-0">
-                          <p className="font-medium text-hec-caption text-hec-ink whitespace-normal break-words">{hw.title}</p>
-                          <p className="text-hec-caption text-hec-ink-soft whitespace-normal break-words">{hw.className}</p>
+                    <p className="text-hec-caption uppercase tracking-wider text-hec-ink-soft">Homework due</p>
+                    {info!.homeworks.map((hw) => {
+                      const l = hwLabel(hw, isFuture);
+                      return (
+                        <div key={hw.id} className="flex items-start justify-between gap-2 rounded-hec-md border border-hec-line bg-hec-raised p-2.5">
+                          <div className="min-w-0">
+                            <p className="whitespace-normal break-words text-hec-caption font-medium text-hec-ink">{hw.title}</p>
+                            <p className="whitespace-normal break-words text-hec-caption text-hec-ink-soft">{hw.className}</p>
+                          </div>
+                          <span className={cn("inline-flex shrink-0 items-center gap-1 text-hec-caption font-medium", l.good ? "text-hec-leaf" : "text-hec-ink-soft")}>
+                            <l.Icon className="h-3.5 w-3.5" aria-hidden="true" />{l.text}
+                          </span>
                         </div>
-                        {hw.submission ? (
-                          <span className={cn(
-                            "shrink-0 text-hec-caption px-2 py-0.5 rounded-full font-medium",
-                            hw.submission.status === "graded" ? "bg-hec-leaf-tint text-hec-leaf" :
-                            hw.submission.status === "submitted" ? "bg-hec-sunken text-hec-ink" :
-                            "bg-hec-warn-tint text-hec-warn"
-                          )}>
-                            {hw.submission.status === "graded" ? `✅ ${hw.submission.grade}` :
-                             hw.submission.status === "submitted" ? "📤 Sent!" : "⏳ Pending"}
-                          </span>
-                        ) : (
-                          <span className="shrink-0 text-hec-caption px-2 py-0.5 rounded-full bg-hec-danger-tint text-hec-danger font-medium">
-                            {isFuture ? "📝 Do it!" : "❌ Missed"}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Empty day */}
-                {info!.sessions.length === 0 && info!.homeworks.length === 0 && (
-                  <div className="text-center py-2">
-                    <span className="text-3xl">🎮</span>
-                    <p className="text-hec-caption text-hec-ink-soft mt-1">No classes! Time to play!</p>
+                      );
+                    })}
                   </div>
                 )}
               </PopoverContent>
@@ -414,59 +413,46 @@ export function StudentScheduleCalendar({ studentId }: StudentScheduleCalendarPr
         })}
       </div>
 
-      {/* Legend */}
-      <div className="flex flex-wrap items-center gap-3 text-hec-caption text-hec-ink-soft justify-center">
-        <span className="flex items-center gap-1"><span>✅</span> I was there!</span>
-        <span className="flex items-center gap-1"><span>📅</span> Class coming!</span>
-        <span className="flex items-center gap-1"><span>📝</span> Homework due</span>
-        <span className="flex items-center gap-1"><span>⭐</span> XP earned!</span>
-      </div>
+      {/* Legend: icon and word */}
+      <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">
+        <li className="flex items-center gap-1.5"><CircleCheck className="h-3.5 w-3.5" aria-hidden="true" />In class</li>
+        <li className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />Class coming</li>
+        <li className="flex items-center gap-1.5"><NotebookPen className="h-3.5 w-3.5" aria-hidden="true" />Homework due</li>
+        <li className="flex items-center gap-1.5"><Star className="h-3.5 w-3.5" aria-hidden="true" />XP earned</li>
+      </ul>
 
       {/* XP Trend Chart */}
       {data?.xpTrend && data.xpTrend.some((d) => d.xp > 0) && (
-        <div className="space-y-3">
-          <h4 className="text-hec-h3 font-semibold text-hec-ink flex items-center gap-2">⚡ XP This Month</h4>
-          <div className="h-48 w-full rounded-hec-lg border border-hec-line bg-hec-surface shadow-hec-1 p-3">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data.xpTrend} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-hec-line" />
-                <XAxis
-                  dataKey="day"
-                  tick={{ fontSize: 10 }}
-                  className="fill-hec-ink-soft"
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 10 }}
-                  className="fill-hec-ink-soft"
-                  tickLine={false}
-                  axisLine={false}
-                  width={30}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--popover))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "12px",
-                    fontSize: "12px",
-                    color: "hsl(var(--foreground))",
-                  }}
-                  formatter={(value: number) => [`${value} XP ⚡`, "Points"]}
-                  labelFormatter={(day) => `Day ${day}`}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="xp"
-                  stroke="hsl(var(--primary))"
-                  strokeWidth={3}
-                  dot={false}
-                  activeDot={{ r: 5, fill: "hsl(var(--primary))" }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+        <DataReveal id={`schedule-xp-${studentId}-${selectedMonth}`}>
+          <ChartFrame
+            title={en("lk.schedule.xpTitle")}
+            unit="XP per day"
+            period={monthLabel}
+            height={192}
+            summary={`${xpTotal} XP earned on ${xpDays} ${xpDays === 1 ? "day" : "days"} in ${monthLabel}.`}
+            legend={[{ label: "XP earned that day", series: 1 }]}
+          >
+            <LineChart data={data.xpTrend} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+              <CartesianGrid {...t.gridProps} />
+              <XAxis dataKey="day" {...t.axisProps} />
+              <YAxis {...t.axisProps} width={30} />
+              <Tooltip
+                {...t.tooltipProps}
+                formatter={(value: number) => [`${value} XP`, "Points"]}
+                labelFormatter={(day) => `Day ${day}`}
+              />
+              <Line
+                type="monotone"
+                dataKey="xp"
+                stroke={t.series[0]}
+                strokeWidth={2.5}
+                dot={false}
+                activeDot={{ r: 5, fill: t.series[0] }}
+                {...t.animationProps}
+              />
+            </LineChart>
+          </ChartFrame>
+        </DataReveal>
       )}
     </div>
   );

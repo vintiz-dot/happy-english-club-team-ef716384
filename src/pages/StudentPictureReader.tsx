@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BookOpen, ChevronLeft, ChevronRight, Languages, Volume2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Volume2 } from "lucide-react";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
@@ -7,53 +7,53 @@ import { useSetsForStudent, type ChildSet } from "@/hooks/useLanguageSupport";
 import { PictureStrip } from "@/components/language-support/PictureStrip";
 import { ATTRIBUTION } from "@/lib/languageSupport/strip";
 import { speak } from "@/lib/video/kidVideo";
-import { Arrive, ArriveItem } from "@/components/fx/Arrive";
 import { pressable } from "@/components/fx/PaperPress";
-import { useAuth } from "@/hooks/useAuth";
+import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows, Surface } from "@/components/aurelia";
+import { LkText } from "@/components/student/looking/LkText";
+import { LOOK_FIT } from "@/components/student/looking/frame";
 import { readingLine, useReadingCopy } from "@/lib/copy/studentReading";
 
 /**
  * "Picture Reader": the sets a teacher has switched on for the child's
  * classes, read one sentence at a time. Read only. Big pictures, big words,
  * a Listen button, and a tap on any picture says its word.
+ *
+ * Project Aurelia (STU-LOOKING): the frame only (Page + PageHeader, a reading-width column, the four states). The
+ * strips render exactly as before through PictureStrip, and the ARASAAC attribution line stays visible on both the
+ * list and the reader (CC BY-NC-SA: AGENTS.md, "Language Support").
  */
 export default function StudentPictureReader() {
   const { studentId } = useStudentProfile();
-  const { user } = useAuth();
   const t = useReadingCopy();
-  const { data: sets = [], isLoading } = useSetsForStudent(studentId);
+  const { data: sets = [], isLoading, isError, refetch, isFetching } = useSetsForStudent(studentId);
   const [open, setOpen] = useState<ChildSet | null>(null);
 
   return (
     <Layout title="Picture Reader">
-      <Arrive scope="student-picture-reader" userId={user?.id} className="max-w-3xl mx-auto space-y-5">
-        <ArriveItem index={0} className="flex items-center gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-hec-md border border-hec-line bg-hec-sunken">
-            <Languages className="h-7 w-7 text-hec-ink-soft" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="font-display text-hec-h1 font-medium text-hec-ink">
-              {readingLine(t.en("pr.title"), t.vi("pr.title"), t.beneath)}
-            </h1>
-            <p className="text-hec-small text-hec-ink-soft">
-              {t.beneath
-                ? readingLine(t.en("pr.sub"), t.vi("pr.sub"), true)
-                : `${t.en("pr.sub")} · ${t.vi("pr.sub")}`}
-            </p>
-          </div>
-        </ArriveItem>
+      <Page variant="reading" className={LOOK_FIT}>
+        <PageHeader
+          title={readingLine(t.en("pr.title"), t.vi("pr.title"), t.beneath)}
+          description={
+            t.beneath
+              ? readingLine(t.en("pr.sub"), t.vi("pr.sub"), true)
+              : `${t.en("pr.sub")} · ${t.vi("pr.sub")}`
+          }
+        />
 
         {open ? (
           <Reader set={open} onBack={() => setOpen(null)} />
         ) : isLoading ? (
-          <p className="text-hec-body text-hec-ink-soft">{readingLine(`${t.en("pr.loading")}…`, t.vi("pr.loading"), t.beneath)}</p>
+          <SkeletonRows rows={3} figure={false} label={`${t.en("pr.loading")}…`} />
+        ) : isError ? (
+          <ErrorState
+            title={<LkText k="lk.loadFailed" />}
+            body={<LkText k="lk.loadFailedBody" />}
+            onRetry={() => { void refetch(); }}
+            retrying={isFetching}
+          />
         ) : sets.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-hec-lg border border-dashed border-hec-line-strong bg-hec-surface px-6 py-10 text-center text-hec-body text-hec-ink-soft">
-            <BookOpen className="h-10 w-10" aria-hidden />
-            {readingLine(t.en("pr.empty"), t.vi("pr.empty"), t.beneath)}
-          </div>
+          <EmptyState kind="none" title={readingLine(t.en("pr.empty"), t.vi("pr.empty"), t.beneath)} />
         ) : (
-          <ArriveItem index={1}>
           <ul className="grid gap-3 sm:grid-cols-2">
             {sets.map((s) => (
               <li key={s.id}>
@@ -74,10 +74,9 @@ export default function StudentPictureReader() {
               </li>
             ))}
           </ul>
-          </ArriveItem>
         )}
         <p className="text-center text-hec-caption text-hec-ink-soft">{ATTRIBUTION}</p>
-      </Arrive>
+      </Page>
     </Layout>
   );
 }
@@ -95,22 +94,23 @@ function Reader({ set, onBack }: { set: ChildSet; onBack: () => void }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <Button variant="quiet" className="h-auto whitespace-normal py-2 text-left" onClick={onBack}>← {readingLine(t.en("pr.allStories"), t.vi("pr.allStories"), t.beneath)}</Button>
+        <Button variant="quiet" className="h-auto min-h-hec-target whitespace-normal py-2 text-left" onClick={onBack}>← {readingLine(t.en("pr.allStories"), t.vi("pr.allStories"), t.beneath)}</Button>
         <span className="text-hec-small tabular-nums text-hec-ink-soft">{i + 1} / {total}</span>
       </div>
       {set.description && <p className="text-hec-body text-hec-ink-soft">{set.description}</p>}
-      <div className="flex min-h-[14rem] items-center rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6 md:p-8">
+      <Surface tone="plain" padding="lg" className="flex min-h-[14rem] items-center">
         <PictureStrip cells={sentence.cells} mode="reader" onCellClick={(cell) => speak(cell.text)} />
-      </div>
+      </Surface>
+      <p className="text-center text-hec-caption text-hec-ink-soft"><LkText k="lk.reader.safe" /></p>
       <div className="flex gap-2">
         <Button size="lg" variant="secondary" className="h-auto min-h-[3.5rem] flex-1 whitespace-normal py-2 text-base" disabled={i === 0} onClick={() => setI(i - 1)}>
-          <ChevronLeft className="mr-1 h-5 w-5" /> {readingLine(t.en("pr.back"), t.vi("pr.back"), t.beneath)}
+          <ChevronLeft className="mr-1 h-5 w-5" aria-hidden="true" /> {readingLine(t.en("pr.back"), t.vi("pr.back"), t.beneath)}
         </Button>
         <Button size="lg" variant="secondary" className="h-auto min-h-[3.5rem] flex-1 whitespace-normal py-2 text-base" onClick={() => speak(sentence.text)}>
-          <Volume2 className="mr-1.5 h-5 w-5" /> {readingLine(t.en("pr.listen"), t.vi("pr.listen"), t.beneath)}
+          <Volume2 className="mr-1.5 h-5 w-5" aria-hidden="true" /> {readingLine(t.en("pr.listen"), t.vi("pr.listen"), t.beneath)}
         </Button>
         <Button size="lg" className="h-auto min-h-[3.5rem] flex-1 whitespace-normal py-2 text-base" disabled={i >= total - 1} onClick={() => setI(i + 1)}>
-          {readingLine(t.en("pr.next"), t.vi("pr.next"), t.beneath)} <ChevronRight className="ml-1 h-5 w-5" />
+          {readingLine(t.en("pr.next"), t.vi("pr.next"), t.beneath)} <ChevronRight className="ml-1 h-5 w-5" aria-hidden="true" />
         </Button>
       </div>
       {i >= total - 1 && <p className="text-center text-hec-h3 text-hec-ink">{readingLine(t.en("pr.end"), t.vi("pr.end"), t.beneath)}</p>}

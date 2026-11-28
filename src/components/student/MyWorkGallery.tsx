@@ -8,23 +8,31 @@
  *
  * Presentation by age band (brief G4-G6): early and young get 56 px targets and short words with the Vietnamese
  * beneath; a teenager reads it as a portfolio, newest first, grouped by month with the date up front.
+ *
+ * Project Aurelia (STU-LOOKING): every picture sits in a box of a fixed shape (no layout shift while it loads), opens
+ * in the lightbox (keyboard, focus returns to the tile), the list loads as skeleton tiles, a failed read is an
+ * ErrorState with Retry (it used to read as "nothing here yet") and an empty wall says why and what to do.
+ * The queries and the share / withdraw writes are unchanged.
  */
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { files as fileStore } from "@/lib/files";
 import { useAuth } from "@/hooks/useAuth";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, FileImage, MessageSquareHeart, Link2, Users, ExternalLink, Share2, Check, Clock } from "lucide-react";
+import { FileImage, MessageSquareHeart, Link2, Users, ExternalLink, Share2, Check, Clock } from "lucide-react";
+import { EmptyState, ErrorState, Section, StatusBadge } from "@/components/aurelia";
 import { safeHttpUrl } from "@/lib/safeUrl";
 import { dayjs } from "@/lib/date";
 import { cn } from "@/lib/utils";
-import { ArriveItem } from "@/components/fx/Arrive";
 import { PaperCard, PaperMedia } from "@/components/student/walls/PaperCard";
-import { WallNote } from "@/components/student/walls/WallHeader";
 import { BiText } from "@/components/student/walls/BiText";
 import { useWallBand } from "@/components/student/walls/useWallBand";
+import { LkText } from "@/components/student/looking/LkText";
+import { FadeImage, MediaBox, MediaGridSkeleton, TILE_BUTTON } from "@/components/student/looking/Media";
+import { MediaLightbox, type LightboxItem } from "@/components/student/looking/Lightbox";
+import { useCopy } from "@/lib/copy/useCopy";
 import { wallsCopy } from "@/lib/copy/studentWalls";
 
 type Share = { id: string; source: string; source_id: string; status: "pending" | "approved" | "declined" };
@@ -55,7 +63,7 @@ function ShareControl({ source, sourceId, share }: { source: "student_work" | "h
   if (share?.status === "approved") {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex min-w-0 items-start gap-1 text-hec-caption text-hec-ink-soft"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0" /><BiText entry={wallsCopy["card.shared"]} viClassName="text-hec-caption" /></span>
+        <span className="flex min-w-0 items-start gap-1 text-hec-caption text-hec-ink-soft"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><BiText entry={wallsCopy["card.shared"]} viClassName="text-hec-caption" /></span>
         <Button size="sm" variant="ghost" className={btn} disabled={withdraw.isPending} onClick={() => withdraw.mutate()}><BiText entry={wallsCopy["card.stopSharing"]} /></Button>
       </div>
     );
@@ -63,7 +71,7 @@ function ShareControl({ source, sourceId, share }: { source: "student_work" | "h
   if (share?.status === "pending") {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex min-w-0 items-start gap-1 text-hec-caption text-hec-ink-soft"><Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" /><BiText entry={wallsCopy["card.waiting"]} viClassName="text-hec-caption" /></span>
+        <span className="flex min-w-0 items-start gap-1 text-hec-caption text-hec-ink-soft"><Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><BiText entry={wallsCopy["card.waiting"]} viClassName="text-hec-caption" /></span>
         <Button size="sm" variant="ghost" className={btn} disabled={withdraw.isPending} onClick={() => withdraw.mutate()}><BiText entry={wallsCopy["card.cancel"]} /></Button>
       </div>
     );
@@ -72,7 +80,7 @@ function ShareControl({ source, sourceId, share }: { source: "student_work" | "h
     <div className="flex flex-wrap items-center justify-between gap-2">
       {share?.status === "declined" && <span className="text-hec-caption text-hec-ink-soft"><BiText entry={wallsCopy["card.declined"]} viClassName="text-hec-caption" /></span>}
       <Button size="sm" variant="outline" className={cn(btn, "ml-auto")} disabled={ask.isPending} onClick={() => ask.mutate()}>
-        <Share2 className="mr-1 h-3.5 w-3.5 shrink-0" /><BiText entry={wallsCopy["card.share"]} />
+        <Share2 className="mr-1 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><BiText entry={wallsCopy["card.share"]} />
       </Button>
     </div>
   );
@@ -81,50 +89,63 @@ function ShareControl({ source, sourceId, share }: { source: "student_work" | "h
 /** The date of a card: small on the right for children, the lead line of a portfolio entry for a teenager. */
 const dateOf = (iso: string) => dayjs(iso).format("D MMM YYYY");
 
-function WorkCard({ w, share }: { w: any; share?: Share }) {
+/** One thing on the wall, in the order it is drawn (the lightbox follows the same order). */
+interface WallEntry {
+  key: string;
+  at: string;
+  kind: "work" | "homework";
+  row: any;
+  url: string | null;
+  alt: string;
+}
+
+function WorkCard({ w, share, onOpen }: { w: any; share?: Share; onOpen?: () => void }) {
   const { teen } = useWallBand();
+  const { en } = useCopy();
   const when = w.approved_at || w.created_at;
+  const link = safeHttpUrl(w.external_url);
   return (
     <PaperCard className="flex h-full flex-col">
       <PaperMedia>
         {w.url ? (
-          <a href={w.url} target="_blank" rel="noreferrer" className="block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-hec-ring">
-            <img src={w.url} alt="My work" loading="lazy" className="h-44 w-full object-cover" />
-          </a>
-        ) : w.external_url ? (
+          <button type="button" className={TILE_BUTTON} aria-haspopup="dialog" title={en("lk.openPicture")} onClick={onOpen}>
+            <MediaBox><FadeImage src={w.url} alt={`My work, ${dateOf(when)}`} missing={en("lk.pictureMissing")} /></MediaBox>
+          </button>
+        ) : link ? (
           <a
-            href={safeHttpUrl(w.external_url)}
+            href={link}
             target="_blank"
             rel="noreferrer"
-            className="flex h-44 min-h-hec-target w-full flex-col items-center justify-center gap-2 bg-hec-sunken hover:bg-hec-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-hec-ring"
+            className="block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-hec-ring"
           >
-            <Link2 className="h-9 w-9 text-hec-ink-soft" />
-            <span className="flex items-center gap-1 text-hec-small font-medium text-hec-brass">
-              <BiText entry={wallsCopy["card.openLink"]} className="text-center" /> <ExternalLink className="h-3 w-3 shrink-0" />
-            </span>
+            <MediaBox className="flex flex-col items-center justify-center gap-2 hover:bg-hec-line">
+              <Link2 className="h-9 w-9 text-hec-ink-soft" aria-hidden="true" />
+              <span className="flex items-center gap-1 text-hec-small font-medium text-hec-brass">
+                <BiText entry={wallsCopy["card.openLink"]} className="text-center" /> <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </span>
+            </MediaBox>
           </a>
         ) : (
-          <div className="flex h-44 w-full items-center justify-center bg-hec-sunken">
-            <FileImage className="h-8 w-8 text-hec-ink-faint" />
-          </div>
+          <MediaBox className="flex items-center justify-center">
+            <FileImage className="h-8 w-8 text-hec-ink-faint" aria-hidden="true" />
+            <span className="sr-only">{en("lk.pictureMissing")}</span>
+          </MediaBox>
         )}
       </PaperMedia>
       <div className="space-y-2 p-3">
         {teen && <p className="text-hec-body font-medium tabular-nums text-hec-ink">{dateOf(when)}</p>}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="outline" className="uppercase">{w.workflow}</Badge>
+            {w.workflow ? <StatusBadge tone="neutral" icon={null} className="uppercase">{w.workflow}</StatusBadge> : null}
             {w.is_teamwork && (
-              <Badge variant="secondary">
-                <Users className="h-3 w-3" /><BiText entry={wallsCopy["card.team"]} viClassName="text-hec-caption" />
-              </Badge>
+              <StatusBadge tone="neutral" icon={Users}><BiText entry={wallsCopy["card.team"]} viClassName="text-hec-caption" /></StatusBadge>
             )}
           </div>
           {!teen && <span className="shrink-0 text-hec-caption tabular-nums text-hec-ink-soft">{dateOf(when)}</span>}
         </div>
         {w.teacher_notes && (
           <p className="flex gap-1.5 break-words text-hec-small text-hec-ink-soft">
-            <MessageSquareHeart className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-ink-soft" />
+            <MessageSquareHeart className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-ink-soft" aria-hidden="true" />
             <span className="min-w-0">{w.teacher_notes}</span>
           </p>
         )}
@@ -136,22 +157,28 @@ function WorkCard({ w, share }: { w: any; share?: Share }) {
   );
 }
 
-function HomeworkCard({ h, share }: { h: any; share?: Share }) {
+function HomeworkCard({ h, share, onOpen }: { h: any; share?: Share; onOpen?: () => void }) {
   const { teen } = useWallBand();
+  const { en } = useCopy();
   const when = h.submitted_at || h.created_at;
   return (
     <PaperCard className="flex h-full flex-col">
       <PaperMedia>
         {h.url ? (
-          <img src={h.url} alt={h.homeworks?.title ?? "Homework"} loading="lazy" className="h-44 w-full object-cover" />
+          <button type="button" className={TILE_BUTTON} aria-haspopup="dialog" title={en("lk.openPicture")} onClick={onOpen}>
+            <MediaBox><FadeImage src={h.url} alt={h.homeworks?.title ?? "Homework"} missing={en("lk.pictureMissing")} /></MediaBox>
+          </button>
         ) : (
-          <div className="flex h-44 w-full items-center justify-center bg-hec-sunken"><FileImage className="h-8 w-8 text-hec-ink-faint" /></div>
+          <MediaBox className="flex items-center justify-center">
+            <FileImage className="h-8 w-8 text-hec-ink-faint" aria-hidden="true" />
+            <span className="sr-only">{en("lk.pictureMissing")}</span>
+          </MediaBox>
         )}
       </PaperMedia>
       <div className="space-y-2 p-3">
         {teen && <p className="text-hec-body font-medium tabular-nums text-hec-ink">{dateOf(when)}</p>}
         <div className="flex items-center justify-between gap-2">
-          <Badge variant="outline"><BiText entry={wallsCopy["card.homework"]} viClassName="text-hec-caption" /></Badge>
+          <StatusBadge tone="neutral" icon={null}><BiText entry={wallsCopy["card.homework"]} viClassName="text-hec-caption" /></StatusBadge>
           {!teen && <span className="text-hec-caption tabular-nums text-hec-ink-soft">{dateOf(when)}</span>}
         </div>
         <p className="break-words text-hec-small text-hec-ink">{h.homeworks?.title ?? h.file_name}</p>
@@ -164,8 +191,10 @@ function HomeworkCard({ h, share }: { h: any; share?: Share }) {
 export function MyWorkGallery() {
   const { user } = useAuth();
   const { teen } = useWallBand();
+  const { en } = useCopy();
+  const [open, setOpen] = useState<number | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["my-work", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
@@ -211,60 +240,101 @@ export function MyWorkGallery() {
   });
   const shareOf = (source: string, id: string) => data?.shares.find((x) => x.source === source && x.source_id === id);
 
-  if (isLoading) {
+  // The order things are drawn in; the lightbox steps through the pictures in the same order.
+  const entries: WallEntry[] = useMemo(() => {
+    if (!data) return [];
+    const list: WallEntry[] = [
+      ...data.work.map((w: any): WallEntry => ({
+        key: `w-${w.id}`, at: w.approved_at || w.created_at, kind: "work", row: w, url: w.url ?? null,
+        alt: `My work, ${dateOf(w.approved_at || w.created_at)}`,
+      })),
+      ...data.homework.map((h: any): WallEntry => ({
+        key: `h-${h.id}`, at: h.submitted_at || h.created_at, kind: "homework", row: h, url: h.url ?? null,
+        alt: h.homeworks?.title ?? "Homework",
+      })),
+    ];
+    // A portfolio for a teenager: newest first. Same items, same data; only the order and the grouping differ.
+    return teen ? [...list].sort((a, b) => String(b.at).localeCompare(String(a.at))) : list;
+  }, [data, teen]);
+  const pictures: LightboxItem[] = useMemo(
+    () => entries.filter((e) => !!e.url).map((e) => ({ id: e.key, src: e.url as string, alt: e.alt })),
+    [entries],
+  );
+  const openEntry = (key: string) => {
+    const at = pictures.findIndex((p) => p.id === key);
+    if (at >= 0) setOpen(at);
+  };
+  const card = (e: WallEntry) =>
+    e.kind === "work"
+      ? <WorkCard w={e.row} share={shareOf("student_work", e.row.id)} onOpen={() => openEntry(e.key)} />
+      : <HomeworkCard h={e.row} share={shareOf("homework", e.row.id)} onOpen={() => openEntry(e.key)} />;
+
+  if (isLoading) return <MediaGridSkeleton label={en("lk.loading")} />;
+
+  if (isError) {
     return (
-      <div className="flex justify-center py-10">
-        <Loader2 className="h-5 w-5 animate-spin text-hec-ink-faint" />
-      </div>
+      <ErrorState
+        title={<LkText k="lk.myWork.errorTitle" />}
+        body={<LkText k="lk.loadFailedBody" />}
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
     );
   }
 
-  if (!data?.work.length && !data?.homework.length) {
+  if (!entries.length) {
     return (
-      <ArriveItem index={1}>
-        <WallNote><BiText entry={wallsCopy["myWork.empty"]} /></WallNote>
-      </ArriveItem>
+      <EmptyState
+        kind="none"
+        title={<LkText k="lk.emptyTitle" />}
+        body={<LkText k="lk.myWork.emptyBody" />}
+      />
     );
   }
 
   const grid = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3";
+  const lightbox = (
+    <MediaLightbox
+      items={pictures}
+      index={open}
+      onIndexChange={setOpen}
+      onClose={() => setOpen(null)}
+      title={en("nav.myWork")}
+      closeLabel={en("lk.close")}
+      prevLabel={en("lk.prevPicture")}
+      nextLabel={en("lk.nextPicture")}
+      countLabel={(n, total) => en("lk.pictureOf", { n, total })}
+    />
+  );
 
   if (teen) {
-    // A portfolio: newest first, a month at a time. Same items, same data; only the order and the grouping differ.
-    const entries = [
-      ...data!.work.map((w: any) => ({ key: `w-${w.id}`, at: w.approved_at || w.created_at, node: <WorkCard w={w} share={shareOf("student_work", w.id)} /> })),
-      ...data!.homework.map((h: any) => ({ key: `h-${h.id}`, at: h.submitted_at || h.created_at, node: <HomeworkCard h={h} share={shareOf("homework", h.id)} /> })),
-    ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    const months: { label: string; items: typeof entries }[] = [];
+    const months: { label: string; items: WallEntry[] }[] = [];
     for (const e of entries) {
       const label = dayjs(e.at).format("MMMM YYYY");
       const last = months[months.length - 1];
       if (last && last.label === label) last.items.push(e);
       else months.push({ label, items: [e] });
     }
-    let n = 0;
     return (
       <div className="space-y-8">
-        {months.map((m) => (
-          <section key={m.label} aria-label={m.label} className="space-y-3">
-            <h2 className="border-b border-hec-line pb-2 font-display text-hec-h3 font-medium text-hec-ink">{m.label}</h2>
+        {months.map((m, i) => (
+          <Section key={m.label} title={m.label} as="h2" size="md" divided={i > 0}>
             <div className={grid}>
-              {m.items.map((e) => <ArriveItem key={e.key} index={n++} className="h-full">{e.node}</ArriveItem>)}
+              {m.items.map((e) => <div key={e.key} className="h-full">{card(e)}</div>)}
             </div>
-          </section>
+          </Section>
         ))}
+        {lightbox}
       </div>
     );
   }
 
   return (
-    <div className={grid}>
-      {data!.work.map((w: any, i: number) => (
-        <ArriveItem key={w.id} index={i} className="h-full"><WorkCard w={w} share={shareOf("student_work", w.id)} /></ArriveItem>
-      ))}
-      {data!.homework.map((h: any, i: number) => (
-        <ArriveItem key={h.id} index={data!.work.length + i} className="h-full"><HomeworkCard h={h} share={shareOf("homework", h.id)} /></ArriveItem>
-      ))}
-    </div>
+    <>
+      <div className={grid}>
+        {entries.map((e) => <div key={e.key} className="h-full">{card(e)}</div>)}
+      </div>
+      {lightbox}
+    </>
   );
 }
