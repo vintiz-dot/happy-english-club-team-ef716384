@@ -23,3 +23,19 @@ export function dueKind(dueDate: string | null | undefined): DueKind {
 
 /** "Thu 26 Nov", as the home has always shown a date. */
 export const shortDay = (date: string) => dayjs(date).format("ddd D MMM");
+
+// Vietnamese weekday names, Sunday first (dayjs .day()); no dayjs locale is loaded in the app, so the home writes them.
+const VI_DAY = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+const VI_DAY_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+
+/** The Vietnamese of shortDay / shortDate: "T6 27/11" (with the year when it is not this year). Round 3. */
+export function viShortDate(value: string | dayjs.Dayjs): string {
+  const d = dayjs(value);
+  const base = `${VI_DAY_SHORT[d.day()]} ${d.date()}/${d.month() + 1}`;
+  return d.year() === dayjs().year() ? base : `${base}/${d.year()}`;
+}
+
+/** The Vietnamese of the greeting's date line: "Thứ Sáu, 27 tháng 11". Round 3 (R2 finding 7). */
+export function viLongDate(d: dayjs.Dayjs): string {
+  return `${VI_DAY[d.day()]}, ${d.date()} tháng ${d.month() + 1}`;
+}

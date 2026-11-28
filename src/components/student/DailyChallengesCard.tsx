@@ -14,11 +14,12 @@
  * about 1,000 px past its content at 1280, over the class block (round 1 blocker). `bare` draws it as a section with a
  * hairline (like the `Section` beside it) instead of a card.
  */
-import { BookOpen, CheckCircle2, ClipboardCheck, GraduationCap, Target, type LucideIcon } from "lucide-react";
+import { Link } from "react-router-dom";
+import { BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, GraduationCap, Target, type LucideIcon } from "lucide-react";
 import { Bi } from "@/components/student/band/Bi";
 import type { StudentCopyKey } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
-import { CARD, CARD_TITLE } from "@/components/student/nova/ivory";
+import { CARD, CARD_TITLE, FOCUS } from "@/components/student/nova/ivory";
 
 export interface Challenge {
   id: string;
@@ -100,7 +101,24 @@ export function DailyChallengesCard({ challenges, onChallengeClick, bare = false
 
                 <div className="min-w-0 flex-1">
                   <p className="break-words font-medium text-hec-ink">
-                    {known ? <Bi k={known.title} /> : challenge.title}
+                    {/* the check-in says "open your homework page": while it is not done, it IS the way there
+                        (R2 finding 5; that visit is what records the check-in, StudentAssignments) */}
+                    {challenge.id === "1" && !done ? (
+                      <Link
+                        to="/student/assignments"
+                        className={cn(
+                          "inline-flex min-h-hec-target items-center gap-1 rounded-hec-sm underline decoration-hec-line-strong underline-offset-4 hover:decoration-hec-ink",
+                          FOCUS,
+                        )}
+                      >
+                        {known ? <Bi k={known.title} /> : challenge.title}
+                        <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+                      </Link>
+                    ) : known ? (
+                      <Bi k={known.title} />
+                    ) : (
+                      challenge.title
+                    )}
                   </p>
                   <p className="break-words text-hec-small text-hec-ink-soft">
                     {known ? <Bi k={known.body} /> : challenge.description}

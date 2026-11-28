@@ -74,7 +74,7 @@ export function JuniorHome({ data }: { data: HomeData }) {
       />
 
       <ClassBlocks band="junior" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
-      <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} />
+      <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
     </>
   );
 }

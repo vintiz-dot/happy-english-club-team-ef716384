@@ -3,7 +3,8 @@
  * so the figures match the wall), through the hook the home already used
  * (useClassBoard, audience "family"). A classmate is a name, an avatar and points; ranks and ties are the server's.
  * Nothing is ranked or summed beyond what the server returned except the class total for the youngest band,
- * which is the sum of the all-time points of the rows the board returned.
+ * which is the sum of THIS MONTH's points of the rows the board returned (round 3, R2 finding 9: this line said
+ * all-time; the early class line now says "this month" too).
  */
 import { useMemo } from "react";
 import { useClassBoard } from "@/hooks/useClassBoard";

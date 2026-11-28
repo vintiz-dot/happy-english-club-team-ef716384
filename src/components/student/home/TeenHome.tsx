@@ -118,6 +118,7 @@ export function TeenHome({ data }: { data: HomeData }) {
                   classId={e.classes.id}
                   className={e.classes.name}
                   totalPoints={data.classPoints(e.classes.id)}
+                  pointsFailed={data.classPointsFailed}
                   economyMode={e.classes.economy_mode}
                   pointsToCashRate={e.classes.points_to_cash_rate || 50}
                 />

@@ -2,7 +2,8 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarUrl } from "@/lib/avatars";
 import { Star, Zap } from "lucide-react";
-import { getLevelTitle } from "@/lib/levelUtils";
+import { levelTitleFor } from "@/components/student/levelTitle";
+import { useAgeBand } from "@/hooks/useAgeBand";
 import { reducedMotion } from "@/components/student/nova/ivory";
 import { LivingRing } from "@/components/fx/LivingRing";
 
@@ -36,6 +37,9 @@ export function LevelProgressRing({
   ivory = true,
 }: LevelProgressRingProps) {
   const reduceMotion = reducedMotion(useReducedMotion());
+  // the one rule (levelTitle.ts): no child title for a teen viewer (R2 finding 3; only the old look prints one)
+  const { band } = useAgeBand();
+  const levelTitle = levelTitleFor(level, band);
   const dimensions = {
     sm: { ring: 80, avatar: 60, stroke: 3, badge: "text-xs px-2 py-0.5" },
     md: { ring: 110, avatar: 84, stroke: 4, badge: "text-sm px-3 py-1" },
@@ -205,7 +209,7 @@ export function LevelProgressRing({
         transition={{ delay: 1.2 }}
       >
         <span className="text-xs font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
-          {getLevelTitle(level)}
+          {levelTitle}
         </span>
       </motion.div>
 

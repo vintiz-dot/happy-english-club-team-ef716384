@@ -58,7 +58,7 @@ export function BandHome({ data, monitorClassNames }: { data: HomeData; monitorC
   return (
     <Page variant={young ? "reading" : "workspace"} enter={enter} className={cn(HOME_PAGE_FIT, young && "space-y-6 lg:space-y-8")}>
       {/* Moments (brief I3): each asks momentGate first, so at most one plays per visit */}
-      <LevelGate studentId={data.studentId} level={data.level} ready={!!data.levelReady} title={data.levelTitle} />
+      <LevelGate studentId={data.studentId} level={data.level} ready={!!data.levelReady} />
       <BirthdayGate firstName={data.firstName} />
       {/* the speaker button of the two youngest bands (brief J3) now sits at the end of their greeting row, not on a
           row of its own above it (round 2: it pushed the early hero under the fold) */}

@@ -11,31 +11,43 @@
 import { useState } from "react";
 import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
-import { AchievementBadges } from "@/components/student/AchievementBadges";
+import { BadgeShelf } from "@/components/student/home/BadgeShelf";
 import { NextThing } from "@/components/student/home/NextThing";
 import { WeekPath } from "@/components/student/home/WeekPath";
 import { WeekStrip } from "@/components/student/home/WeekStrip";
 import { ClassBlocks } from "@/components/student/home/ClassBlocks";
 import { ClassWallets } from "@/components/student/home/ClassWallets";
 import { InkRing } from "@/components/fx/InkRing";
-import { ErrorState, SkeletonCard } from "@/components/aurelia";
 import { SoundToggle } from "@/components/student/home/SoundToggle";
 import { CARD } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
+import { levelTitleFor } from "@/components/student/levelTitle";
 import { HomeGreeting } from "./HomeGreeting";
 import type { HomeData } from "./types";
 
+/**
+ * The level under the greeting: the number in the ring, the title on the ribbon (the one rule in levelTitle.ts; above
+ * level 10 the ribbon says "Level N"), and "Level N" with the Vietnamese beneath it (round 3: it was English only).
+ */
 function LevelRibbon({ data }: { data: HomeData }) {
   const { en } = useCopy();
   if (!data.levelReady) return null;
+  const title = levelTitleFor(data.level, "young");
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3">
       <InkRing value={data.progress} max={100} size={56} strokeWidth={5} label={en("level.label", { n: data.level })}>
         <span className="text-hec-body font-bold tabular-nums">{data.level}</span>
       </InkRing>
-      <p className="inline-block min-w-0 whitespace-normal break-words rounded-hec-sm border border-hec-brass/40 px-3 py-1 text-hec-small font-medium text-hec-brass">
-        {data.levelTitle} · <Bi k="level.label" vars={{ n: data.level }} className="align-baseline" viClassName="hidden" />
-      </p>
+      <div className="min-w-0 space-y-1">
+        {title && (
+          <p className="inline-block min-w-0 whitespace-normal break-words rounded-hec-sm border border-hec-brass/40 px-3 py-1 text-hec-small font-medium text-hec-brass">
+            {title}
+          </p>
+        )}
+        <p className="text-hec-small font-medium tabular-nums text-hec-ink-soft">
+          <Bi k="level.label" vars={{ n: data.level }} viClassName="text-hec-caption" />
+        </p>
+      </div>
     </div>
   );
 }
@@ -64,37 +76,33 @@ export function YoungHome({ data }: { data: HomeData }) {
 
       <WeekPath data={data} />
 
-      {/* The XP badges read the points: not before the read answered, never "not earned" on a failed read
-          (R1 finding 8). */}
-      {data.levelError ? (
-        <ErrorState
-          title={<Bi k="progress.error" />}
-          onRetry={data.onRetryLevel}
-          retrying={!!data.levelRetrying}
-          retryLabel={en("next.retry")}
-          retryingLabel={en("next.retrying")}
+      {/* The medallions read the points AND the badges' own read: placeholders while either is out, the reason with
+          Retry when either failed, "not earned" only after both answered (R1 finding 8; round 3, R2 finding 4). */}
+      <section className={CARD}>
+        <BadgeShelf
+          ready={!!data.levelAnswered && data.achievementAnswered}
+          failed={data.classPointsFailed || data.achievementError}
+          retrying={!!data.levelRetrying || data.achievementRetrying}
+          onRetry={() => {
+            if (data.classPointsFailed) data.onRetryLevel?.();
+            if (data.achievementError) data.onRetryAchievement();
+          }}
+          totalXp={data.totalXp}
+          homeworkCompleted={data.achievement.homeworkCompleted}
+          perfectAttendanceWeeks={data.achievement.perfectWeeks}
+          currentStreak={data.streak}
+          longestStreak={data.longestStreak}
+          classesAttended={data.achievement.classesAttended}
+          featuredBadgeId={data.featuredBadgeId ?? undefined}
+          onFeatureBadge={data.onFeatureBadge}
+          lockedLimit={3}
+          placeholders={4}
         />
-      ) : !data.levelAnswered ? (
-        <SkeletonCard lines={2} label={en("progress.loading")} />
-      ) : (
-        <section className={CARD}>
-          <AchievementBadges
-            totalXp={data.totalXp}
-            homeworkCompleted={data.achievement.homeworkCompleted}
-            perfectAttendanceWeeks={data.achievement.perfectWeeks}
-            currentStreak={data.streak}
-            longestStreak={data.longestStreak}
-            classesAttended={data.achievement.classesAttended}
-            featuredBadgeId={data.featuredBadgeId ?? undefined}
-            onFeatureBadge={data.onFeatureBadge}
-            lockedLimit={3}
-          />
-        </section>
-      )}
+      </section>
 
       <WeekStrip week={data.weekActivity} best={data.longestStreak} />
       <ClassBlocks band="young" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
-      <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} />
+      <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
     </>
   );
 }

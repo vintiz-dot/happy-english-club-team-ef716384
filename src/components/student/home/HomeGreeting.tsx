@@ -20,7 +20,7 @@ import type { StudentCopyKey } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
 import type { AgeBand } from "@/lib/ageBand";
-import { dueKind, shortDay } from "./dueWords";
+import { dueKind, shortDay, viLongDate, viShortDate } from "./dueWords";
 import type { HomeData } from "./types";
 
 function greetingKey(hour: number): StudentCopyKey {
@@ -38,7 +38,14 @@ function useStatusLine(data: HomeData): Pair | null {
   const hw = data.homework;
   if (hw.loading || hw.error || !hw.ready) return null;
   const pair = (k: StudentCopyKey, vars?: Record<string, string | number>): Pair => ({ en: en(k, vars), vi: vi(k, vars) });
-  if (hw.todo === 0) return pair("status.allDone");
+  if (hw.todo === 0) {
+    // When the hero below is the finish line, IT is the sentence ("You're up to date."): saying "Everything is handed
+    // in." 160 px above it was the same thing twice (R2 finding 8). Only on a day with a lesson still to come (the hero
+    // is then that lesson) does the status say the homework is all in. Same condition as NextThing's.
+    const lessonToday = data.sessions.some((s) => dayjs(s.date).isSame(dayjs(), "day") && s.status === "Scheduled");
+    if (!hw.next && !lessonToday) return null;
+    return pair("status.allDone");
+  }
   const open = hw.todo === 1 ? pair("status.openOne") : pair("status.openMany", { n: hw.todo });
   const kind = dueKind(hw.next?.due_date);
   const due =
@@ -47,7 +54,10 @@ function useStatusLine(data: HomeData): Pair | null {
       : kind === "tomorrow"
         ? pair("status.dueTomorrow")
         : kind === "later" && hw.next?.due_date
-          ? pair("status.dueOn", { date: shortDay(String(hw.next.due_date)) })
+          ? {
+              en: en("status.dueOn", { date: shortDay(String(hw.next.due_date)) }),
+              vi: vi("status.dueOn", { date: viShortDate(String(hw.next.due_date)) }),
+            }
           : null;
   return due ? { en: `${open.en} ${due.en}`, vi: `${open.vi} ${due.vi}` } : open;
 }
@@ -116,7 +126,15 @@ export function HomeGreeting({
           band === "early" ? "text-hec-h1 font-bold sm:text-hec-display" : young ? "text-hec-display font-bold" : "text-hec-display font-medium",
         )}
       >
-        <p className={cn(EYEBROW, "order-1 min-w-0")}>{date}</p>
+        <p className={cn(EYEBROW, "order-1 min-w-0")}>
+          {date}
+          {/* the date in Vietnamese beneath for the bands that read it (round 3, R2 finding 7) */}
+          {beneath && (
+            <span lang="vi" className="block normal-case tracking-normal">
+              {viLongDate(dayjs().tz())}
+            </span>
+          )}
+        </p>
         {status && (
           <p className="order-3 basis-full text-hec-body text-hec-ink-soft">
             {status.en}

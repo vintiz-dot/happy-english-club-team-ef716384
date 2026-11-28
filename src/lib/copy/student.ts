@@ -81,7 +81,7 @@ export const studentCopy = {
   "stars.shelf": { en: "Full jars", vi: "Những lọ đã đầy", draft: true },
   "week.title": { en: "This week", vi: "Tuần này", draft: true },
   "week.best": { en: "Best: {n} days", vi: "Tốt nhất: {n} ngày", draft: true },
-  "class.stars": { en: "Our class has {n} stars", vi: "Lớp mình có {n} ngôi sao", draft: true },
+  "class.stars": { en: "Our class has {n} stars this month", vi: "Tháng này lớp mình có {n} ngôi sao", draft: true },
   "class.title": { en: "Our class", vi: "Lớp của mình", draft: true },
   "class.you": { en: "You: {n} points", vi: "Con: {n} điểm", draft: true },
   "class.points": { en: "{n} points", vi: "{n} điểm", draft: true },
@@ -397,6 +397,34 @@ export const studentCopy = {
   "inactive.choose": { en: "Choose a class", vi: "Chọn một lớp", draft: true },
   "inactive.available": { en: "Available classes", vi: "Các lớp đang mở", draft: true },
   "inactive.request": { en: "Send a request to join. The school will confirm it.", vi: "Gửi yêu cầu tham gia. Trường sẽ xác nhận.", draft: true },
+  // ---- Aurelia STU-HOME round 3 (29 Nov 2026): the class wallet (bank), in both languages for the younger bands
+  "wallet.title": { en: "My bank: {name}", vi: "Ngân hàng của con: {name}", draft: true },
+  "wallet.note": { en: "Class play money. It is not tuition and it has nothing to do with school fees.", vi: "Tiền chơi của lớp. Đây không phải học phí và không liên quan đến tiền học.", draft: true },
+  "wallet.loading": { en: "Opening your bank", vi: "Đang mở ngân hàng của con", draft: true },
+  "wallet.error": { en: "Your bank could not be loaded.", vi: "Không tải được ngân hàng của con.", draft: true },
+  "wallet.errorBody": { en: "Your points and cash are safe. Nothing was changed.", vi: "Điểm và tiền của con vẫn an toàn. Không có gì bị thay đổi.", draft: true },
+  "wallet.points": { en: "Points", vi: "Điểm", draft: true },
+  "wallet.pointsEarned": { en: "points earned", vi: "điểm đã nhận", draft: true },
+  "wallet.pointsFailed": { en: "could not be loaded", vi: "không tải được", draft: true },
+  "wallet.cash": { en: "Cash on hand", vi: "Tiền đang có", draft: true },
+  "wallet.cashUnits": { en: "cash units", vi: "đơn vị tiền", draft: true },
+  "wallet.rate": { en: "Rate: {n} points = 1 cash unit.", vi: "Tỉ lệ: {n} điểm = 1 đơn vị tiền.", draft: true },
+  "wallet.canWithdraw": { en: "You can withdraw up to {n} cash units.", vi: "Con có thể đổi tối đa {n} đơn vị tiền.", draft: true },
+  "wallet.withdrawOpens": { en: "Withdraw opens when you have at least {n} points.", vi: "Con có thể đổi khi có ít nhất {n} điểm.", draft: true },
+  "wallet.pendingOne": { en: "1 request waiting for your teacher", vi: "1 yêu cầu đang chờ thầy cô", draft: true },
+  "wallet.pendingMany": { en: "{n} requests waiting for your teacher", vi: "{n} yêu cầu đang chờ thầy cô", draft: true },
+  "wallet.withdraw": { en: "Withdraw", vi: "Đổi tiền", draft: true },
+  "wallet.deposit": { en: "Deposit", vi: "Gửi tiền", draft: true },
+  "wallet.history": { en: "History", vi: "Lịch sử", draft: true },
+  // ---- Aurelia STU-HOME round 3: the level journey's words (on screen and what a screen reader hears per step)
+  "journey.here": { en: "You are here", vi: "Con đang ở đây", draft: true },
+  "journey.stateDone": { en: "Done", vi: "Đã qua", draft: true },
+  "journey.stateNext": { en: "Next", vi: "Tiếp theo", draft: true },
+  "journey.stateLater": { en: "Later", vi: "Sau đó", draft: true },
+  // ---- Aurelia STU-HOME round 3: the badge shelf's states
+  "badges.loading": { en: "Looking at your badges", vi: "Đang xem huy hiệu của con", draft: true },
+  "badges.error": { en: "We couldn't load your badges.", vi: "Không tải được huy hiệu của con.", draft: true },
+  "badges.errorBody": { en: "Your badges are safe. Nothing was changed. Try again.", vi: "Huy hiệu của con vẫn an toàn. Không có gì bị thay đổi. Hãy thử lại.", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */

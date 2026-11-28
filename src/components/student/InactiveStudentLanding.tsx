@@ -19,7 +19,7 @@ import { ErrorState, SkeletonCard } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { ClassCatalog } from "./ClassCatalog";
 import { LevelProgressRing } from "./LevelProgressRing";
-import { getLevelTitle } from "@/lib/levelUtils";
+import { levelTitleFor } from "@/components/student/levelTitle";
 import { givenName } from "@/lib/givenName";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { StudentCopyKey } from "@/lib/copy/student";
@@ -60,6 +60,8 @@ export function InactiveStudentLanding({ student, isReturning, studentId }: Inac
   const hero = !pointsError ? pointsSummary?.hero : undefined;
   const answered = pointsSummary !== undefined && !pointsError;
   const name = givenName(student.full_name) || student.full_name;
+  // the one rule (levelTitle.ts): teens (and any level above 10) get "Level N" without a title
+  const heroTitle = hero ? levelTitleFor(hero.level, band) : null;
 
   const tiles: { to: string; icon: LucideIcon; title: StudentCopyKey; body: StudentCopyKey }[] = [
     { to: "/student/assignments", icon: BookOpen, title: "inactive.tile.homework", body: "inactive.tile.homework.body" },
@@ -103,9 +105,9 @@ export function InactiveStudentLanding({ student, isReturning, studentId }: Inac
                 {hero ? (
                   <p className="text-hec-body text-hec-ink-soft">
                     <Bi
-                      k={teen ? "inactive.keptTeen" : "inactive.kept"}
+                      k={heroTitle ? "inactive.kept" : "inactive.keptTeen"}
                       vars={{
-                        title: getLevelTitle(hero.level),
+                        title: heroTitle ?? "",
                         level: hero.level,
                         n: Number(pointsSummary?.all_time ?? 0).toLocaleString(),
                       }}

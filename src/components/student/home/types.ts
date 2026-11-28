@@ -24,7 +24,6 @@ export interface HomeData {
   levelLoading?: boolean;
   /** the points read SUCCEEDED (data !== undefined, no error): only then may "no points yet" be said */
   levelAnswered?: boolean;
-  levelTitle: string;
   currentXp: number;
   nextLevelXp: number;
   progress: number;
@@ -66,5 +65,19 @@ export interface HomeData {
   onEditProfile: () => void;
   /** the signed-in account, for the once-a-day Welcome record (per person and device) */
   userId?: string | null;
-  classPoints: (classId: string) => number;
+  /**
+   * this class's all-time points from the points summary, or null while that read has not answered or has failed
+   * (round 3: the class wallet printed "Points 0" for a loading or failed read)
+   */
+  classPoints: (classId: string) => number | null;
+  /** the points summary read failed (the wallet then says its points could not be loaded) */
+  classPointsFailed: boolean;
+  /**
+   * The badges' own read (homework marked, classes attended): answered = it succeeded; failed = its isError. The
+   * shelf says "not earned" only after it AND the points read answered (round 3, R2 finding 4).
+   */
+  achievementAnswered: boolean;
+  achievementError: boolean;
+  achievementRetrying: boolean;
+  onRetryAchievement: () => void;
 }

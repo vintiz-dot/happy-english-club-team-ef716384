@@ -14,7 +14,7 @@ import { useLoginChallenge } from "@/hooks/useLoginChallenge";
 // New kid-friendly components
 import HomeworkDetailDialog from "@/components/student/HomeworkDetailDialog";
 import { HowToEarnXP } from "@/components/student/HowToEarnXP";
-import { AchievementBadges } from "@/components/student/AchievementBadges";
+import { BadgeShelf } from "@/components/student/home/BadgeShelf";
 import { StudentScheduleCalendar } from "@/components/student/StudentScheduleCalendar";
 import { ProfileShareCard } from "@/components/student/ProfileShareCard";
 import { InactiveStudentLanding } from "@/components/student/InactiveStudentLanding";
@@ -58,7 +58,6 @@ function TabPage({ tab, studentId, ...props }: { tab: string; studentId: string 
   return <Page {...props} enter={enter} />;
 }
 
-import { getLevelTitle } from "@/lib/levelUtils";
 import { useStudentPointsSummary } from "@/hooks/useClassBoard";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -230,25 +229,36 @@ export default function StudentDashboard() {
     enabled: !!studentId,
   });
 
-  // Fetch achievement data
-  const { data: achievementData, isLoading: achievementLoading } = useQuery({
+  // The badges' figures. Same two requests as before; round 3 (R2 finding 4): a failed request is a FAILURE (thrown),
+  // not 0, so the badge shelf shows its error with Retry instead of "not earned". The homework figure counts every
+  // GRADED submission of this child, from every class they were ever in; the badge words say "marked" to match.
+  // (Not derived from the page's homework list: that list holds only current-class homework set for this child, one
+  // submission per homework, so it would count fewer. See docs/project-aurelia/status/STU-HOME.md, round 3, item 5.)
+  const {
+    data: achievementData,
+    isError: achievementError,
+    refetch: refetchAchievement,
+    isFetching: achievementFetching,
+  } = useQuery({
     queryKey: ["student-achievement-data", studentId],
     queryFn: async () => {
       if (!studentId) return { homeworkCompleted: 0, classesAttended: 0, perfectWeeks: 0 };
 
       // Count completed homework submissions using RPC
-      const { data } = await supabase.rpc("get_student_homeworks", {
+      const { data, error: homeworkReadError } = await supabase.rpc("get_student_homeworks", {
         p_student_id: studentId,
       });
+      if (homeworkReadError) throw homeworkReadError;
       const submissions = (data as any)?.submissions || [];
       const homeworkCount = submissions.filter((s: any) => s.status === "graded").length;
 
       // Count attended classes
-      const { count: attendanceCount } = await supabase
+      const { count: attendanceCount, error: attendanceReadError } = await supabase
         .from("attendance")
         .select("id", { count: "exact", head: true })
         .eq("student_id", studentId)
         .eq("status", "Present");
+      if (attendanceReadError) throw attendanceReadError;
 
       return {
         homeworkCompleted: homeworkCount || 0,
@@ -264,6 +274,7 @@ export default function StudentDashboard() {
   const levelInfo = pointsSummary?.hero ?? { level: 1, currentXp: 0, nextLevelXp: 100, progress: 0 };
   const pointsAnswered = pointsSummary !== undefined && !pointsError;
   const levelReady = !!pointsSummary?.hero && !pointsError;
+  const achievementAnswered = achievementData !== undefined && !achievementError;
 
   // The day's challenges, each only as true as the page can know it (R1 finding 7, round 2):
   //  1 check-in: the one award that exists in code: useLoginChallenge.ts inserts point_transactions with points: 1
@@ -431,7 +442,6 @@ export default function StudentDashboard() {
     levelLoading: pointsLoading,
     levelAnswered: pointsAnswered,
     userId: user?.id ?? null,
-    levelTitle: getLevelTitle(levelInfo.level),
     currentXp: levelInfo.currentXp,
     nextLevelXp: levelInfo.nextLevelXp,
     progress: levelInfo.progress,
@@ -464,7 +474,24 @@ export default function StudentDashboard() {
     onOpenHomework: (hw) => setOpenHomework(hw),
     onRetryHomework: () => refetchHomework(),
     onEditProfile: () => setShowEditProfile(true),
-    classPoints: (classId) => Number(pointsSummary?.classes?.find((c) => c.class_id === classId)?.all_time ?? 0),
+    // Only from an answered points read (round 3, R2 finding 1): null while it is out or after it failed, so the class
+    // wallet shows the figure's shape or "could not be loaded", never "Points 0". Answered with no row for the class
+    // is a true 0 (the server has no points for it).
+    classPoints: (classId) =>
+      pointsAnswered ? Number(pointsSummary?.classes?.find((c) => c.class_id === classId)?.all_time ?? 0) : null,
+    classPointsFailed: !!pointsError,
+    achievementAnswered,
+    achievementError: !!achievementError,
+    achievementRetrying: achievementFetching,
+    onRetryAchievement: () => {
+      void refetchAchievement();
+    },
+  };
+
+  // The badge shelf's one retry: whichever of its two reads failed (both when both did).
+  const retryBadges = () => {
+    if (pointsError) void refetchPoints();
+    if (achievementError) void refetchAchievement();
   };
 
   /** The points read for the Achievements tab: a skeleton while it is not answered, a failure with Retry, never 0. */
@@ -504,14 +531,15 @@ export default function StudentDashboard() {
             <TabPage tab="achievements" studentId={studentId} variant="workspace" className={HOME_PAGE_FIT}>
               <MeLinksGate tab={activeTab} />
               <div className="space-y-3">
-                {/* the XP badges read the points: not before they are answered, never as 0 on a failed read */}
-                {pointsError ? (
-                  pointsFailed
-                ) : achievementLoading || !pointsAnswered ? (
-                  <SkeletonCard lines={2} label={studentCopy["nav.achievements"].en} />
-                ) : (
-                <AchievementBadges
+                {/* The medallions read the points AND the badges' own read: "not earned" only after both answered;
+                    loading = medallion placeholders; failed = the reason with Retry; the h1 stays in every state
+                    (round 3, R2 findings 4 and 10). */}
+                <BadgeShelf
                   headingAs="h1"
+                  ready={pointsAnswered && achievementAnswered}
+                  failed={!!pointsError || !!achievementError}
+                  retrying={pointsFetching || achievementFetching}
+                  onRetry={retryBadges}
                   totalXp={totalPoints || 0}
                   homeworkCompleted={achievementData?.homeworkCompleted || 0}
                   perfectAttendanceWeeks={achievementData?.perfectWeeks || 0}
@@ -521,10 +549,12 @@ export default function StudentDashboard() {
                   featuredBadgeId={featuredBadgeId ?? undefined}
                   onFeatureBadge={onFeatureBadge}
                 />
+                {/* the tip is about earned badges: shown once the shelf is real */}
+                {pointsAnswered && achievementAnswered && (
+                  <p className="text-hec-small text-hec-ink-soft">
+                    <Bi k="badges.featureHelp" />
+                  </p>
                 )}
-                <p className="text-hec-small text-hec-ink-soft">
-                  <Bi k="badges.featureHelp" />
-                </p>
               </div>
 
               <Split
