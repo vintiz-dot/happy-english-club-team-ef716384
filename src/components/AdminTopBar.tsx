@@ -219,7 +219,7 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
 
           <CommandGroup heading="Quick actions" className={ivory ? PALETTE_GROUP_IVORY : undefined}>
             <PaletteItem icon={Lock} label="Close current month (Finance → Close Month)" onSelect={() => go("/admin?tab=finance")} />
-            {/* The add forms sit on the list pages themselves; no page read the old ?new=1. */}
+            {/* The add forms sit on the list pages themselves; no page read the old "new" parameter. */}
             <PaletteItem icon={Plus} label="Add a student (Students page)" onSelect={() => go("/students")} />
             <PaletteItem icon={UserPlus} label="Add a family (Families page)" onSelect={() => go("/families")} />
           </CommandGroup>
