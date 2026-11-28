@@ -11,25 +11,45 @@
  * no student name, no email, no hint about whether a code exists. On
  * success it signs the family straight in, because asking a locked-out
  * parent to now go and log in manually is where they would give up.
+ *
+ * Aurelia (AUTH): the plainest wording on the front door, three numbered
+ * steps, a big code field, English with the Vietnamese beneath everywhere,
+ * and every failure said in words with what to do next. The redemption call,
+ * its checks and its limits are exactly as they were.
  */
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { KeyRound, Loader2, Eye, EyeOff, ShieldCheck, AlertCircle } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { FOCUS } from "@/components/student/nova/ivory";
+import { authCopy } from "@/lib/copy/auth";
+import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
+import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
+import { BiLine, authText, type BiText } from "@/components/auth/BiLine";
 
 const MIN_PASSWORD = 8;
+
+/**
+ * The words for an error the page set, in both languages, and what to do next. The two local checks and
+ * the uniform "code not valid" sentence are matched exactly; any other message from the server is shown
+ * as it came, with the plain next step beneath.
+ */
+function claimErrorWords(error: string): { text: BiText; next: BiText | null; field: "code" | "password" | null } {
+  if (error === authCopy["claim.error.short"].en) return { text: authText("claim.error.short"), next: null, field: "password" };
+  if (error === authCopy["claim.error.mismatch"].en) return { text: authText("claim.error.mismatch"), next: null, field: "password" };
+  if (error === authCopy["claim.error.code"].en) return { text: authText("claim.error.code"), next: authText("claim.error.next"), field: "code" };
+  return { text: { en: error, vi: "" }, next: authText("claim.error.next"), field: null };
+}
 
 export default function ClaimAccess() {
   const navigate = useNavigate();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,102 +105,116 @@ export default function ClaimAccess() {
     }
   };
 
+  const words = error ? claimErrorWords(error) : null;
+  const codeError = words?.field === "code";
+  const passwordError = words?.field === "password";
+
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8 bg-hec-paper text-hec-ink">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <div className="mx-auto h-14 w-14 rounded-hec-lg border border-hec-line bg-hec-sunken flex items-center justify-center mb-2">
-            <KeyRound className="h-7 w-7 text-hec-brass" />
-          </div>
-          <CardTitle>Set up your account</CardTitle>
-          <CardDescription>
-            Enter the one-time code from the card the school gave you, then choose your own
-            password.
-            <span className="block mt-2 text-hec-caption">
-              Nhập mã một lần trên thẻ nhà trường đã cấp, rồi tự đặt mật khẩu.
-            </span>
-          </CardDescription>
-        </CardHeader>
+    <AuthFrame width="md">
+      <span
+        aria-hidden="true"
+        className="mb-4 flex h-12 w-12 items-center justify-center rounded-hec-lg border border-hec-line bg-hec-sunken"
+      >
+        <KeyRound className="h-6 w-6 text-hec-brass" />
+      </span>
+      <AuthHeading
+        title={<BiLine k="claim.title" viClassName="mt-2 font-sans text-hec-body" />}
+        sub={<BiLine k="claim.sub" viClassName="text-hec-small" />}
+      />
 
-        <CardContent>
-          <form onSubmit={submit} className="space-y-4">
-            <div>
-              <Label htmlFor="code">One-time code</Label>
-              <Input
-                id="code"
-                autoFocus
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="XXXXX-XXXXX"
-                className="mt-2 font-mono tracking-widest text-center text-hec-h3"
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
+      <form onSubmit={submit} className="space-y-6">
+        <AuthField
+          id="code"
+          label={<BiLine k="claim.code" className="text-hec-body" viClassName="text-hec-small" />}
+          helper={<BiLine k="claim.codeHelp" viClassName="text-hec-caption" />}
+        >
+          {(describedBy) => (
+            <Input
+              id="code"
+              autoFocus
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="XXXXX-XXXXX"
+              className="min-h-14 text-center font-mono text-hec-h2 tracking-widest"
+              autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="characters"
+              aria-describedby={describedBy}
+              aria-invalid={codeError || undefined}
+            />
+          )}
+        </AuthField>
 
-            <div>
-              <Label htmlFor="password">Choose a password</Label>
-              <div className="relative mt-2">
-                <Input
-                  id="password"
-                  type={show ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={`At least ${MIN_PASSWORD} characters`}
-                  autoComplete="new-password"
-                  className="pr-12"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShow((s) => !s)}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex min-h-hec-target min-w-hec-target items-center justify-center rounded-hec-md text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                  aria-label={show ? "Hide password" : "Show password"}
-                >
-                  {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
+        <AuthField
+          id="password"
+          label={<BiLine k="claim.password" className="text-hec-body" viClassName="text-hec-small" />}
+          helper={<BiLine k="claim.passwordRule8" viClassName="text-hec-caption" />}
+        >
+          {(describedBy) => (
+            <PasswordInput
+              id="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={`At least ${MIN_PASSWORD} characters`}
+              autoComplete="new-password"
+              className="min-h-12"
+              aria-describedby={describedBy}
+              aria-invalid={passwordError || undefined}
+            />
+          )}
+        </AuthField>
 
-            <div>
-              <Label htmlFor="confirm">Type it again</Label>
-              <Input
-                id="confirm"
-                type={show ? "text" : "password"}
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                className="mt-2"
-                autoComplete="new-password"
-              />
-            </div>
+        <AuthField id="confirm" label={<BiLine k="claim.confirm" className="text-hec-body" viClassName="text-hec-small" />}>
+          {(describedBy) => (
+            <PasswordInput
+              id="confirm"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              autoComplete="new-password"
+              className="min-h-12"
+              aria-describedby={describedBy}
+              aria-invalid={passwordError || undefined}
+            />
+          )}
+        </AuthField>
 
-            {error && (
-              <p role="alert" className="flex items-start gap-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-1" />
-                <span className="min-w-0">{error}</span>
-              </p>
+        {words && <FormAlert tone="error" text={words.text} next={words.next} />}
+
+        <Button
+          type="submit"
+          disabled={busy || !code.trim() || !password || !confirm}
+          className="h-auto min-h-12 w-full whitespace-normal py-3"
+        >
+          <BiLine
+            k={busy ? "claim.busy" : "claim.submit"}
+            className="text-center"
+            viClassName="text-hec-caption text-current font-normal"
+          />
+        </Button>
+
+        <p className="flex items-start gap-2 text-hec-caption text-hec-ink-soft">
+          <ShieldCheck aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
+          <BiLine k="claim.private" viClassName="text-hec-caption" />
+        </p>
+      </form>
+
+      <div className="mt-8 space-y-4 border-t border-hec-line pt-6 text-hec-small text-hec-ink-soft">
+        <p>
+          <BiLine k="claim.lostCard" viClassName="text-hec-caption" />
+        </p>
+        <p className="flex flex-wrap items-center gap-x-2">
+          <BiLine k="claim.already" viClassName="text-hec-caption" />
+          <Link
+            to="/auth"
+            className={cn(
+              "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 font-semibold text-hec-brass underline underline-offset-4",
+              FOCUS,
             )}
-
-            <Button
-              type="submit"
-              disabled={busy || !code.trim() || !password || !confirm}
-              className="w-full gap-2"
-            >
-              {busy
-                ? <><Loader2 className="h-4 w-4 animate-spin" />Setting up…</>
-                : <>Set my password</>}
-            </Button>
-
-            <p className="text-hec-caption text-hec-ink-soft flex items-start gap-2">
-              <ShieldCheck className="h-4 w-4 shrink-0" />
-              Only you will know this password — the school cannot see it. The code works once.
-            </p>
-
-            <p className="text-hec-small text-center text-hec-ink-soft">
-              Already set up? <Link to="/auth" className="inline-flex min-h-hec-target items-center rounded-hec-sm px-1 font-medium text-hec-brass underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">Sign in</Link>
-            </p>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+          >
+            <BiLine k="claim.signIn" viClassName="text-hec-caption font-normal text-hec-brass" />
+          </Link>
+        </p>
+      </div>
+    </AuthFrame>
   );
 }
