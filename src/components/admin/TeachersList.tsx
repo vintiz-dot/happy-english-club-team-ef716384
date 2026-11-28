@@ -131,7 +131,9 @@ export function TeachersList({ onCreate }: TeachersListProps) {
                 <Th>Teacher</Th>
                 <Th>Phone</Th>
                 <Th>Pay rate</Th>
-                <Th>Status</Th>
+                {/* Round 3 (review finding 11): each list holds one state (staff or archived), so the
+                    word is shown only on the archived list, where it is the exception. */}
+                {showArchived ? <Th>Status</Th> : null}
               </tr>
             </Thead>
             <Tbody>
@@ -150,11 +152,13 @@ export function TeachersList({ onCreate }: TeachersListProps) {
                   </Td>
                   <Td className="tabular-nums">{teacher.phone || <span className="text-hec-ink-soft">No phone</span>}</Td>
                   <Td className="tabular-nums">{describeRate(teacher)}</Td>
-                  <Td>
-                    <StatusBadge tone={teacher.is_active ? "success" : "neutral"}>
-                      {teacher.is_active ? "Active" : "Archived"}
-                    </StatusBadge>
-                  </Td>
+                  {showArchived ? (
+                    <Td>
+                      <StatusBadge tone={teacher.is_active ? "success" : "neutral"}>
+                        {teacher.is_active ? "Active" : "Archived"}
+                      </StatusBadge>
+                    </Td>
+                  ) : null}
                 </Tr>
               ))}
             </Tbody>
@@ -168,9 +172,7 @@ export function TeachersList({ onCreate }: TeachersListProps) {
               title={teacher.full_name}
               description={teacher.email}
               trailing={
-                <StatusBadge tone={teacher.is_active ? "success" : "neutral"}>
-                  {teacher.is_active ? "Active" : "Archived"}
-                </StatusBadge>
+                !teacher.is_active ? <StatusBadge tone="neutral">Archived</StatusBadge> : undefined
               }
               fields={[
                 { label: "Phone", value: teacher.phone || "No phone", numeric: true },
