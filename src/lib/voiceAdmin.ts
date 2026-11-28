@@ -236,6 +236,8 @@ export interface ReliabilityView {
   buckets: ReliabilityBucket[];
 }
 const round1 = (x: number): number => Math.round(10 * x) / 10;
+/** Named seconds a length band needs before its wrong share is a figure: the engine's own minimum (precision_report, 60 s). */
+export const BUCKET_MIN_NAMED_S = 60;
 
 export function reliabilityView(o: Overview): ReliabilityView {
   const h = o.snapshot?.stats.health;
@@ -254,7 +256,8 @@ export function reliabilityView(o: Overview): ReliabilityView {
   const meets = (100 * c.wrong_s) / c.named_s <= VOICE_RULES.wrongPctLimit;
   const buckets = Object.entries(p.buckets ?? {}).map(([label, b]): ReliabilityBucket => ({
     label, seconds: b.seconds, namedS: b.named_s, wrongS: b.wrong_s,
-    wrongPct: b.named_s > 0 ? round1((100 * b.wrong_s) / b.named_s) : null,
+    // A share of wrong seconds only over at least BUCKET_MIN_NAMED_S named (the engine's own 60 s), R1 finding 17.
+    wrongPct: b.named_s >= BUCKET_MIN_NAMED_S ? round1((100 * b.wrong_s) / b.named_s) : null,
     coveragePct: b.seconds > 0 ? round1((100 * b.named_s) / b.seconds) : null,
   }));
   return {
@@ -275,17 +278,50 @@ export interface VerificationView {
   withoutSuggestion: number;
   /** the shown guess against the teacher's answer, over groups answered as one child that had a guess */
   shownAgreement: Gate;
+  /** One entry per week; with `now` given, every one of the last 12 weeks, a week with no groups as 0 (R1 finding 18). */
   weeks: { week: string; groups: number; answered: number }[];
+  /** How many of those weeks had any voice group. */
+  weeksWithGroups: number;
 }
-export function verificationView(o: Overview): VerificationView {
+
+const isoDay = (d: Date): string => d.toISOString().slice(0, 10);
+/** The Monday (UTC) of the week holding `d`: the overview's date_trunc('week', session_date). */
+export function mondayOf(d: Date): string {
+  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7));
+  return isoDay(x);
+}
+/**
+ * The overview's weeks with the empty ones filled in as zero, so a chart's x-axis is time: the `count` weeks
+ * ending with the week holding `now`, plus any reported week outside them (kept, never dropped). Adds no figure:
+ * a week the database did not report had no voice group (by_week groups by the lessons' weeks).
+ */
+export function fillWeeks(weeks: { week: string; groups: number; answered: number }[], now: Date, count = 12): { week: string; groups: number; answered: number }[] {
+  const by = new Map(weeks.map((w) => [String(w.week).slice(0, 10), w]));
+  const last = new Date(`${mondayOf(now)}T00:00:00Z`);
+  const out = new Map<string, { week: string; groups: number; answered: number }>();
+  for (let k = count - 1; k >= 0; k--) {
+    const d = new Date(last.getTime() - k * 7 * 86400000);
+    const key = isoDay(d);
+    const w = by.get(key);
+    out.set(key, { week: key, groups: w?.groups ?? 0, answered: w?.answered ?? 0 });
+  }
+  for (const [key, w] of by) if (!out.has(key)) out.set(key, { week: key, groups: w.groups, answered: w.answered });
+  return [...out.values()].sort((a, b) => a.week.localeCompare(b.week));
+}
+
+export function verificationView(o: Overview, now?: Date): VerificationView {
   const g = o.groups;
+  const raw = (o.by_week ?? []).map((w) => ({ week: w.week, groups: w.groups, answered: w.answered }));
+  const weeks = now ? fillWeeks(raw, now) : raw;
   return {
     total: g.total, answered: g.answered, waiting: Math.max(0, g.total - g.answered),
     child: g.child, several: g.several, teacher: g.teacher, unknown: g.unknown,
     learned: g.learned, waitingToLearn: g.waiting_to_learn,
     withSuggestion: g.suggested, withoutSuggestion: Math.max(0, g.total - g.suggested),
     shownAgreement: gatedRate(g.suggested_right, g.suggested_answered_child),
-    weeks: (o.by_week ?? []).map((w) => ({ week: w.week, groups: w.groups, answered: w.answered })),
+    weeks,
+    weeksWithGroups: weeks.filter((w) => w.groups > 0).length,
   };
 }
 
@@ -342,8 +378,9 @@ export function modelComparison(o: Overview): ModelComparisonRow[] {
     const enough = r.n >= VOICE_RULES.fewAnswers;
     return {
       model: r.model, shown: r.shown, n: r.n, threshold: r.threshold, verdict: r.verdict, named, namedWrong: wrong,
-      // the sample that must reach 30 is the answered groups; a model that names nothing has no wrong share at all
-      wrongAmongNamed: !enough ? gatedRate(wrong, r.n) : named > 0 ? { kind: "rate", pct: pct(wrong, named) as number, num: wrong, n: named } : { kind: "none" },
+      // Two samples must each reach 30: the answered groups, and the groups it would name (the rate's own
+      // denominator, R1 finding 17). A model that names nothing has no wrong share at all.
+      wrongAmongNamed: !enough ? gatedRate(wrong, r.n) : gatedRate(wrong, named),
       coverage: gatedRate(named, r.n),
       saferThreshold: r.saferThreshold,
     };
