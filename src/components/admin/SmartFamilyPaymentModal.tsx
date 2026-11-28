@@ -357,7 +357,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <Label>Sibling Balances (Sorted by Debt)</Label>
-                {loadingBalances && <Loader2 className="h-4 w-4 animate-spin" />}
+                {loadingBalances && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
               </div>
               
               {loadingBalances ? (

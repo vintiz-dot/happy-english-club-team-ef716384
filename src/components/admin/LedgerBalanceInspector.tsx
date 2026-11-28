@@ -232,7 +232,7 @@ export function LedgerBalanceInspector() {
               <TableBody>
                 {contributions.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center text-muted-foreground">
+                    <TableCell colSpan={5} className="text-center text-hec-ink-soft">
                       No contributions found
                     </TableCell>
                   </TableRow>
@@ -245,7 +245,7 @@ export function LedgerBalanceInspector() {
                       <TableCell className="text-right">
                         {formatVND(contribution.amount)}
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
+                      <TableCell className="text-sm text-hec-ink-soft">
                         {contribution.memo || "—"}
                       </TableCell>
                     </TableRow>
@@ -333,7 +333,7 @@ export function LedgerBalanceInspector() {
                 <TableBody>
                   {entries.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center text-muted-foreground">
+                      <TableCell colSpan={6} className="text-center text-hec-ink-soft">
                         No entries found
                       </TableCell>
                     </TableRow>

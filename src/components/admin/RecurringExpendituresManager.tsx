@@ -586,7 +586,7 @@ export function RecurringExpendituresManager({ selectedMonth }: RecurringExpendi
           className="flex-1 h-11"
         >
           {saveMutation.isPending ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
           ) : editing ? (
             "Save changes"
           ) : (
@@ -594,7 +594,7 @@ export function RecurringExpendituresManager({ selectedMonth }: RecurringExpendi
           )}
         </Button>
         <Button variant="outline" onClick={() => setDrawerOpen(false)} className="h-11">
-          Cancel
+          Close without saving
         </Button>
       </div>
     </div>
