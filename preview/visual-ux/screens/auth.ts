@@ -4,7 +4,9 @@
 //               &login=ok|bad (every sign-in, sign-up and reset answer)
 //   auth-reset  &recovery=1|0 (0: the recovery event never arrives, the "checking your link" state stays)
 //               &login=ok|bad (the password change)
-//   claim       &claim=ok|bad|locked (redeem-access-code's answer: 200, 400 uniform failure, 429 rate limit)
+//   claim       &claim=ok|bad|locked|refused|unknown|nonet|down (redeem-access-code's answer: 200, 400 uniform failure, 429 rate
+//               limit, password refused, an unknown sentence, no connection, a 503 with no readable body); &login=bad with
+//               claim=ok is "saved but not signed in"
 //   parent-videos  &link=ok|bad (bad: parent-video-page answers 404); state=empty: no approved video yet
 //   feedback    the insert answers like any write
 //   not-found   /this-page-does-not-exist
@@ -39,6 +41,12 @@ export const AUTH_SCREENS: Record<string, ScreenDef> = {
           const c = param("claim") ?? "ok";
           if (c === "bad") return { httpError: [400, { success: false, error: GENERIC }] };
           if (c === "locked") return { httpError: [429, { error: "Rate limit exceeded. Please try again later.", retryAfter: 540 }] };
+          if (c === "refused") return { httpError: [400, { success: false, error: "Could not set that password. Please try another." }] };
+          if (c === "unknown") return { httpError: [400, { error: "Something new" }] };
+          // the request never completed (offline, dropped connection)
+          if (c === "nonet") return { rawError: { name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function" } };
+          // the gateway answered with a page that is not JSON
+          if (c === "down") return { rawError: { name: "FunctionsHttpError", message: "Edge Function returned a non-2xx status code", context: { status: 503, json: async () => { throw new Error("not json"); } } } };
           return { data: { success: true, email: "family-preview@example.invalid" }, error: null, delay: 400 };
         },
       },

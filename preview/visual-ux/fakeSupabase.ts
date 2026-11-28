@@ -525,6 +525,8 @@ const invoke = async (name: string, opts?: { body?: any }) => {
   const out: any = fn(opts?.body);
   // { httpError: [status, body] } becomes a real-looking FunctionsHttpError (its context is a Response)
   if (out && out.httpError) return { data: null, error: httpError(out.httpError[0], out.httpError[1]) };
+  // { rawError } is handed back as it is: a request that never completed, or an answer with no readable body
+  if (out && out.rawError) return { data: null, error: out.rawError };
   const r = copy(out);
   return out?.delay ? new Promise((res) => setTimeout(() => res({ data: r.data, error: r.error }), out.delay)) : r;
 };
