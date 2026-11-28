@@ -325,3 +325,40 @@ test("the attendance select names only real columns, with the lesson embedded th
     }
   }
 });
+
+// Round 3: a family reads a lesson only through an enrolment with NO end date, and a hidden lesson is no error. So
+// when the child has an enrolment with an end date reaching into the window (and no open one in that class), the
+// portrait is told the register may be short, in both paths; otherwise not.
+const shortOf = (c: any) => (c[EXTRA] as { registerMayBeShort: boolean }).registerMayBeShort;
+test("the register is flagged as possibly short only when an enrolment with an end date reaches into the window", async () => {
+  const cases: { name: string; enr: any[]; want: boolean }[] = [
+    { name: "open-ended only", enr: [{ class_id: "cA", start_date: day(200), end_date: null }], want: false },
+    { name: "left ten days ago", enr: [{ class_id: "cA", start_date: day(200), end_date: day(10) }], want: true },
+    { name: "due to end next week", enr: [{ class_id: "cA", start_date: day(200), end_date: day(-7) }], want: true },
+    { name: "ended long before the window", enr: [{ class_id: "cA", start_date: day(200), end_date: day(60) }], want: false },
+    {
+      name: "ended, but an open enrolment in the same class",
+      enr: [{ class_id: "cA", start_date: day(200), end_date: day(10) }, { class_id: "cA", start_date: day(9), end_date: null }],
+      want: false,
+    },
+    { name: "an enrolment that starts later", enr: [{ class_id: "cA", start_date: day(-5), end_date: day(-60) }], want: false },
+  ];
+  for (const c of cases) {
+    const db = family(0);
+    db.students.push({ id: "k", full_name: "Kim", avatar_url: null, is_active: true });
+    db.enrollments.push(...c.enr.map((e) => ({ student_id: "k", ...e })));
+    db.attendance.push(mark("k", 2, "Present"));
+    const r = loadRegion();
+    const kids = kidsOf(db);
+    const batched = (await r.fetchChildrenBatched(fakeClient(db), kids, day(30), day(0))) as any[];
+    const per = await r.fetchChildrenPerChild(fakeClient(db), kids, day(30), day(0));
+    expect([c.name, shortOf(batched[0])]).toEqual([c.name, c.want]);
+    expect([c.name, shortOf(per[0])]).toEqual([c.name, c.want]);
+  }
+  // the enrolments could not be read: nobody can tell, so never complete
+  const db = family(1);
+  const out = await loadAfter()(fakeClient(db, { errorOn: "enrollments" }));
+  expect(shortOf(out[0])).toBe(true);
+  // the ordinary family (open-ended enrolments) is not flagged
+  for (const c of await loadAfter()(fakeClient(family(2)))) expect(shortOf(c)).toBe(false);
+});

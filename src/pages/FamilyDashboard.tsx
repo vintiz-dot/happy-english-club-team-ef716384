@@ -89,10 +89,16 @@ interface ChildSummary {
  */
 const PORTRAIT_EXTRA = Symbol.for("hec.family.portraitExtra");
 type AttRow = { date: string; status: string };
-function withPortraitExtra(c: ChildSummary, attendance: AttRow[] | null, lessonsFailed: boolean): ChildSummary {
+function withPortraitExtra(
+  c: ChildSummary,
+  attendance: AttRow[] | null,
+  lessonsFailed: boolean,
+  registerMayBeShort: boolean,
+): ChildSummary {
   (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] = {
     attendance: attendance ? attendance.map((r) => ({ date: r.date, status: r.status })) : null,
     lessonsFailed,
+    registerMayBeShort,
   };
   return c;
 }
@@ -144,6 +150,25 @@ function covers(e: Enr, day: string): boolean {
 /** The classes the child is enrolled in today: only their notes are asked for. */
 function currentClassIds(enr: Enr[], today: string): string[] {
   return [...new Set(enr.filter((e) => covers(e, today)).map((e) => e.class_id))];
+}
+/**
+ * Aurelia FAM-HOME round 3: can the register be short? A family reads a lesson (sessions) only through
+ * `is_student_enrolled_in_class`, which requires an enrolment in that class with NO end_date
+ * (migrations 20260515144649, 20260711235255). A lesson the family cannot read is dropped by `sessions!inner` with no
+ * error. So when the child has an enrolment with an end date that reaches into the window (it ended, or is due to end,
+ * on or after `since`; it started by today) and no open-ended enrolment in the same class, that class's lessons may be
+ * missing. Then the page never presents the register as complete. When the enrolments could not be read, nobody can
+ * tell, so it says the same. Conservative on purpose: a sibling's open enrolment can make the lessons readable anyway.
+ */
+function registerMayBeShort(enr: Enr[] | null, since: string, today: string): boolean {
+  if (!enr) return true;
+  return enr.some(
+    (e) =>
+      !!e.end_date &&
+      e.end_date >= since &&
+      (!e.start_date || e.start_date <= today) &&
+      !enr.some((o) => o.class_id === e.class_id && !o.end_date),
+  );
 }
 type NoteRow = { class_id: string; lesson_date: string; title: string | null; summary: string | null; homework: string | null };
 /** A note is the child's only when its lesson date falls inside one of the child's enrolments of that class. */
@@ -207,7 +232,7 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string,
           total: attRows.length,
         },
         lessons,
-      }, att.error ? null : attRows, lessonsFailed);
+      }, att.error ? null : attRows, lessonsFailed, registerMayBeShort(enr.error ? null : enrolments, since, today));
     }),
   );
 }
@@ -299,7 +324,7 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string, 
           total: attRows.length,
         },
         lessons,
-      }, attRows, lessonsFailed);
+      }, attRows, lessonsFailed, registerMayBeShort(enrolments, since, today));
     }),
   );
 }
@@ -385,12 +410,12 @@ function useChildren(userId?: string) {
 }
 
 /** The register rows and read failures fetchChildren carried on its symbol key (see PORTRAIT_EXTRA). */
-function portraitExtraOf(c: ChildSummary): { attendance: AttendanceMark[] | null; lessonsFailed: boolean } {
-  const raw = (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] as
-    | { attendance: AttendanceMark[] | null; lessonsFailed: boolean }
-    | undefined;
-  if (!raw) return { attendance: [], lessonsFailed: false };
-  return { attendance: raw.attendance, lessonsFailed: raw.lessonsFailed };
+type PortraitExtra = { attendance: AttendanceMark[] | null; lessonsFailed: boolean; registerMayBeShort: boolean };
+function portraitExtraOf(c: ChildSummary): PortraitExtra {
+  const raw = (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] as PortraitExtra | undefined;
+  // No extras at all: nothing was read about the register, so it is never presented as complete.
+  if (!raw) return { attendance: [], lessonsFailed: false, registerMayBeShort: true };
+  return { attendance: raw.attendance, lessonsFailed: raw.lessonsFailed, registerMayBeShort: raw.registerMayBeShort === true };
 }
 
 function Loading() {
@@ -428,6 +453,7 @@ export default function FamilyDashboard() {
         marks={extra.attendance ?? []}
         attendanceFailed={extra.attendance === null}
         lessonsFailed={extra.lessonsFailed}
+        registerMayBeShort={extra.registerMayBeShort}
         onOpenPoints={() => setHistoryFor({ id: kid.id, name: kid.full_name })}
         onRetry={() => refetch()}
         retrying={isFetching}

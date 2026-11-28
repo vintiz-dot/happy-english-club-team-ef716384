@@ -47,25 +47,36 @@ export function AttendanceStrip({
   marks,
   present,
   total,
+  mayBeShort = false,
   className,
 }: {
   marks: AttendanceMark[];
   /** Present + Late, as the page counts it */
   present: number;
-  /** every marked lesson in the window, as the page counts it */
+  /** every held lesson with a mark in the window, as the page counts it */
   total: number;
+  /** some lessons may be hidden from the family's read (an enrolment with an end date): never claim the list is complete */
+  mayBeShort?: boolean;
   className?: string;
 }) {
   const sorted = [...marks].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const shown = sorted.slice(-MAX_MARKS);
   const used = new Set(shown.map((m) => (isKnown(m.status) ? m.status : "other")));
   const asRows = shown.length > 0 && shown.length <= ROWS_UP_TO;
+  const shortNote = mayBeShort ? (
+    <p className="text-hec-caption text-hec-ink-soft">
+      <FamilyBi k="att.mayBeShort" viClassName="text-hec-caption text-hec-ink-faint" />
+    </p>
+  ) : null;
 
   if (total === 0 && shown.length === 0) {
     return (
-      <p className={cn("text-hec-small text-hec-ink-soft", className)}>
-        <FamilyBi k="att.none" viClassName="text-hec-caption" />
-      </p>
+      <div className={cn("min-w-0 space-y-2", className)}>
+        <p className="text-hec-small text-hec-ink-soft">
+          <FamilyBi k={mayBeShort ? "att.noneMaybe" : "att.none"} viClassName="text-hec-caption" />
+        </p>
+        {shortNote}
+      </div>
     );
   }
 
@@ -161,6 +172,8 @@ export function AttendanceStrip({
           })}
         </ul>
       )}
+
+      {shortNote}
     </div>
   );
 }

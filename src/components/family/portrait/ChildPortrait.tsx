@@ -135,6 +135,7 @@ export function ChildPortrait({
   marks,
   attendanceFailed,
   lessonsFailed,
+  registerMayBeShort = false,
   onOpenPoints,
   onRetry,
   retrying,
@@ -147,6 +148,8 @@ export function ChildPortrait({
   marks: AttendanceMark[];
   /** the register read failed for this child (not "no marks") */
   attendanceFailed?: boolean;
+  /** some of the child's lessons may be hidden from the family's read: the register is never presented as complete */
+  registerMayBeShort?: boolean;
   /** the lesson-note read failed for this child (not "no note") */
   lessonsFailed?: boolean;
   onOpenPoints: () => void;
@@ -211,7 +214,11 @@ export function ChildPortrait({
           {levelLine}
         </div>
       </div>
-      <ThisWeek latestLessonDate={latest?.lesson_date ?? null} attendance={attendanceFailed ? undefined : marks} />
+      <ThisWeek
+        latestLessonDate={latest?.lesson_date ?? null}
+        attendance={attendanceFailed ? undefined : marks}
+        mayBeShort={registerMayBeShort}
+      />
     </header>
   );
 
@@ -266,7 +273,12 @@ export function ChildPortrait({
       {attendanceFailed ? (
         <ErrorState title={<FamilyBi k="err.register" viClassName="text-hec-caption" />} body={<FamilyBi k="err.nothingChanged" viClassName="text-hec-caption" />} retryLabel={retryLabel} retryingLabel={retryingLabel} onRetry={onRetry} retrying={retrying} />
       ) : (
-        <AttendanceStrip marks={marks} present={child.attendance.present} total={child.attendance.total} />
+        <AttendanceStrip
+          marks={marks}
+          present={child.attendance.present}
+          total={child.attendance.total}
+          mayBeShort={registerMayBeShort}
+        />
       )}
     </Section>
   );

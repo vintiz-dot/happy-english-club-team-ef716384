@@ -130,6 +130,12 @@ export const familyCopy = {
   "att.summaryOne": { en: "{present} of 1 marked lesson attended (present or late).", vi: "Có mặt {present} trên 1 buổi đã điểm danh (đúng giờ hoặc đến muộn).", draft: true },
   "att.periodRows": { en: "Last 30 days", vi: "30 ngày qua", draft: true },
 
+  // ---- Aurelia FAM-HOME round 3 (29 Nov 2026)
+  // The register can be short when an enrolment has an end date (the lesson read needs an open enrolment). Calm, plain.
+  "att.mayBeShort": { en: "Lessons of a class your child has left, or is due to leave, may be missing from this list.", vi: "Danh sách này có thể thiếu các buổi học của lớp mà con đã nghỉ hoặc sắp nghỉ.", draft: true },
+  "att.noneMaybe": { en: "No register marks to show for the last 30 days.", vi: "Không có điểm danh nào để hiển thị trong 30 ngày qua.", draft: true },
+  "week.nothingMaybe": { en: "No lesson notes yet this week. The register below may be incomplete.", vi: "Tuần này chưa có ghi chú buổi học. Phần điểm danh bên dưới có thể chưa đầy đủ.", draft: true },
+
   // ---- Aurelia FAM-SHELL (29 Nov 2026): child picker, switcher, assistant panel
   "picker.title": { en: "Who is this for?", vi: "Dành cho con nào?", draft: true },
   "picker.body": { en: "Choose a child to see their pages. You can change this at any time from the top of the page.", vi: "Chọn một con để xem các trang của con. Bạn có thể đổi bất cứ lúc nào ở đầu trang.", draft: true },
