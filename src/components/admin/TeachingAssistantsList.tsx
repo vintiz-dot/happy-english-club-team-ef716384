@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { TAProfileDrawer } from "./ta/TAProfileDrawer";
 import { describeRate } from "@/lib/payRate";
-import { RowMoreMenu } from "@/components/admin/people/RowMoreMenu";
+import { RowMoreMenu, focusRowMore } from "@/components/admin/people/RowMoreMenu";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { DIRECTORY_ACTIONS_CELL, DIRECTORY_NAME_LINK } from "@/components/admin/people/directoryStyles";
 import {
   EmptyState,
@@ -73,8 +74,11 @@ export function TeachingAssistantsList({ onCreate }: TeachingAssistantsListProps
 
   // Ruling 5 (Aurelia ADM r2): the safe action (Activate) is the one visible
   // button; Deactivate sits in the row's "More" menu. Both come from the row's
-  // own `is_active`, run the same write as before (no confirmation, as before),
-  // and only the row being saved is disabled.
+  // own `is_active`, run the same write as before, and only the row being saved
+  // is disabled. Round 3 (review check b / finding 10): Deactivate now asks
+  // first, with the same confirm the other directories use; the target is
+  // captured when the menu item is chosen, and the write is unchanged.
+  const [confirmDeactivate, setConfirmDeactivate] = useState<{ id: string; name: string; isActive: boolean } | null>(null);
   const savingId: string | null = toggleActive.isPending ? toggleActive.variables?.id ?? null : null;
   const toggleButton = (ta: any) => {
     const saving = savingId === ta.id;
@@ -94,12 +98,13 @@ export function TeachingAssistantsList({ onCreate }: TeachingAssistantsListProps
     return (
       <RowMoreMenu
         name={ta.full_name}
+        rowId={ta.id}
         disabled={saving}
         items={[
           {
-            label: saving ? "Saving..." : "Deactivate",
+            label: saving ? "Saving..." : "Deactivate...",
             destructive: true,
-            onSelect: () => toggleActive.mutate({ id: ta.id, isActive: ta.is_active }),
+            onSelect: () => setConfirmDeactivate({ id: ta.id, name: ta.full_name, isActive: ta.is_active }),
           },
         ]}
       />
@@ -224,6 +229,31 @@ export function TeachingAssistantsList({ onCreate }: TeachingAssistantsListProps
       />
       {body}
       {selectedTA && <TAProfileDrawer ta={selectedTA} onClose={() => setSelectedTA(null)} />}
+      <ConfirmDestructiveDialog
+        open={confirmDeactivate !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            const id = confirmDeactivate?.id;
+            setConfirmDeactivate(null);
+            focusRowMore(id);
+          }
+        }}
+        title={confirmDeactivate ? `Deactivate ${confirmDeactivate.name}?` : "Deactivate this assistant?"}
+        description={
+          <>
+            {confirmDeactivate?.name ?? "This assistant"} is marked inactive. Their record and history stay, and
+            they can be activated again from this list.
+          </>
+        }
+        keepLabel={confirmDeactivate ? `Keep ${confirmDeactivate.name} active` : "Keep them active"}
+        actionLabel="Deactivate"
+        busyLabel="Deactivating..."
+        onConfirm={() =>
+          confirmDeactivate
+            ? toggleActive.mutateAsync({ id: confirmDeactivate.id, isActive: confirmDeactivate.isActive })
+            : undefined
+        }
+      />
     </div>
   );
 }
