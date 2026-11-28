@@ -210,14 +210,23 @@ export function buildDb() {
     const kid1 = { id: "kid-khoi", full_name: "Lê Minh Khôi", avatar_url: null, is_active: true };
     const kid2 = { id: "kid-chau", full_name: "Lê Bảo Châu", avatar_url: null, is_active: true };
     tables.students = ONE_KID ? [kid1] : [kid1, kid2];
-    tables.enrollments = [{ student_id: kid1.id, class_id: "cls-f1", end_date: null }];
+    tables.enrollments = [
+      { student_id: kid1.id, class_id: "cls-f1", start_date: day(-200), end_date: null },
+      { student_id: kid2.id, class_id: "cls-f1", start_date: day(-120), end_date: null },
+    ];
     tables.lesson_overviews = [
       { class_id: "cls-f1", lesson_date: day(0), title: "Animals on the farm", summary: "We learned farm animal names and the sentence pattern 'It has got ...'. Khôi spoke clearly and helped a partner with spelling. Next lesson we will start a short farm story.", homework: "Draw your favourite farm animal and write two sentences: 'It is a ... It has got ...'." },
       { class_id: "cls-f1", lesson_date: day(-8), title: "Fruit and colours", summary: "Reviewed fruit words and colours.", homework: null },
     ];
+    // The real shape: a mark has no date of its own; the date is the lesson's (attendance -> sessions).
+    const mark = (n: number, student_id: string, status: string, back: number, sessionStatus = "Held") =>
+      ({ id: `att-f-${n}`, session_id: `ses-f-${n}`, student_id, status, sessions: { date: day(-back), status: sessionStatus } });
     tables.attendance = [
-      { student_id: kid1.id, status: "Present", date: day(-1) }, { student_id: kid1.id, status: "Present", date: day(-8) },
-      { student_id: kid1.id, status: "Late", date: day(-15) }, { student_id: kid2.id, status: "Present", date: day(-2) },
+      mark(1, kid1.id, "Present", 1), mark(2, kid1.id, "Present", 4), mark(3, kid1.id, "Absent", 8), mark(4, kid1.id, "Present", 11),
+      mark(5, kid1.id, "Late", 15), mark(6, kid1.id, "Present", 18), mark(7, kid1.id, "Excused", 22),
+      mark(8, kid2.id, "Present", 2), mark(9, kid2.id, "Present", 9),
+      // a cancelled lesson's mark must not be counted
+      mark(10, kid1.id, "Present", 25, "Canceled"),
     ];
     tables.student_points = [];
     tables.student_learning_profiles = [];
