@@ -325,7 +325,7 @@ export default function TeacherPayroll() {
         ) : (
           <>
             <Section title="Statement" description={`What payroll has for you in ${monthLabel}.`} divided={false}>
-              <Surface className="max-w-2xl">
+              <Surface className="max-w-3xl">
                 <dl className="space-y-3 text-hec-body text-hec-ink">
                   <div className="flex items-baseline justify-between gap-4">
                     <dt className="min-w-0 text-hec-ink-soft">Held Sessions</dt>
@@ -346,7 +346,7 @@ export default function TeacherPayroll() {
                     <dt className="min-w-0 text-hec-ink-soft">
                       Projected Total
                       <span className="block text-hec-small tabular-nums text-hec-ink-soft">
-                        +{formatVND(projectedEarnings)} from {scheduledSessionsCount} scheduled
+                        <span className="whitespace-nowrap">+{formatVND(projectedEarnings)}</span> from {scheduledSessionsCount} scheduled
                       </span>
                     </dt>
                     <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(totalProjected)}</dd>

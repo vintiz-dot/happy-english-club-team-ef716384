@@ -167,7 +167,8 @@ export default function TeacherPayrollCalendar({
           })}
         </ul>
 
-        <div className="hidden rounded-hec-lg border border-hec-line bg-hec-surface p-2 shadow-hec-1 sm:block sm:p-4">
+        {/* No grid of empty days when payroll sent no lesson list (R2 m7): the note above says why. */}
+        <div className={`hidden rounded-hec-lg border border-hec-line bg-hec-surface p-2 shadow-hec-1 sm:p-4 ${listMissing ? "" : "sm:block"}`}>
           <div className="grid grid-cols-7 gap-0.5 sm:gap-2">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
               <div key={day} className="py-2 text-center text-hec-caption font-medium text-hec-ink-soft">
@@ -230,7 +231,7 @@ export default function TeacherPayrollCalendar({
                         </div>
                       )}
                       {typeof totalEarned === "number" && totalEarned > 0 && (
-                        <div className="mt-1 text-hec-caption font-semibold tabular-nums text-hec-ink">
+                        <div className="mt-1 whitespace-nowrap text-hec-caption font-semibold tabular-nums text-hec-ink">
                           {formatVND(totalEarned)}
                         </div>
                       )}
