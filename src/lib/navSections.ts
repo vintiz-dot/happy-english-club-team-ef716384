@@ -261,7 +261,7 @@ export function sectionEntry(s: NavSection, remembered: Record<string, string> =
 // student dashboard's schedule tab, which reads the selected child.
 //
 // place: "bar" = phone bottom bar and the desktop row; "row" = the desktop row from md, phone More;
-//        "more" = the desktop row from xl (the row's More menu between md and xl), phone More.
+//        "more" = the desktop row's More menu (at every desktop width since round 2), phone More.
 
 export type FamilyNavPlace = "bar" | "row" | "more";
 export interface FamilyNavItem {

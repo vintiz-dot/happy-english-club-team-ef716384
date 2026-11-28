@@ -12,10 +12,12 @@
  * ("Viewing: ..."), and the switcher stays the way to change it. Both forms are drawn with CSS breakpoints, not
  * a width check in JS, so nothing jumps when the page mounts.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal, X } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { useBottomBarHeight } from "@/components/bottomBar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -83,8 +85,8 @@ export function FamilyNav() {
   const navigate = useNavigate();
   const viewing = useViewingName();
   const [moreOpen, setMoreOpen] = useState(false);
-  const moreButton = useRef<HTMLButtonElement>(null);
-  const sheet = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLElement>(null);
+  useBottomBarHeight(barRef);
 
   const active = (item: FamilyNavItem) => linkActive(item.path, location.pathname, location.search);
   const bar = FAMILY_NAV.filter((i) => i.place === "bar");
@@ -97,36 +99,24 @@ export function FamilyNav() {
     if (item.path !== location.pathname + location.search) navProgress.start();
   };
 
-  // The sheet closes when the page changes, and takes focus when it opens.
+  // The sheet closes when the page changes.
   useEffect(() => { setMoreOpen(false); }, [location.pathname, location.search]);
-  useEffect(() => {
-    if (moreOpen) sheet.current?.querySelector<HTMLElement>("a,button")?.focus();
-  }, [moreOpen]);
-
-  const closeSheet = () => {
-    setMoreOpen(false);
-    moreButton.current?.focus();
-  };
-  const onSheetKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      closeSheet();
-    }
-  };
 
   return (
     <>
       {/* From md: a calm row under the header. */}
+      {/* Round 2: the row holds the five everyday places and More at every desktop width (it used to unfold all ten
+          two-line items from xl, which read as a wall). It sits inside the shell's sticky header block (Layout). */}
       <nav
         aria-label={navCopy["family.nav"].en}
-        className="sticky top-[57px] z-40 hidden border-b border-hec-line bg-hec-paper md:top-[65px] md:block"
+        className="hidden border-b border-hec-line bg-hec-paper md:block"
       >
         <div className="container mx-auto flex flex-wrap items-center gap-x-6 px-4">
           <ul className="flex min-w-0 flex-wrap items-stretch gap-1">
-            {FAMILY_NAV.map((item) => {
+            {FAMILY_NAV.filter((i) => i.place !== "more").map((item) => {
               const current = active(item);
               return (
-                <li key={item.id} className={item.place === "more" ? "hidden xl:block" : undefined}>
+                <li key={item.id}>
                   <Link
                     to={item.path}
                     onClick={() => start(item)}
@@ -143,7 +133,7 @@ export function FamilyNav() {
                 </li>
               );
             })}
-            <li className="xl:hidden">
+            <li>
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger
                   aria-current={rowMoreActive ? "page" : undefined}
@@ -181,38 +171,28 @@ export function FamilyNav() {
         </div>
       </nav>
 
-      {/* Phone: the More sheet over a scrim, above the bar. */}
-      {moreOpen && (
-        <div className="fixed inset-0 z-[44] bg-hec-scrim/60 md:hidden" onClick={() => setMoreOpen(false)}>
-          <div
-            ref={sheet}
-            id="family-nav-more"
-            role="dialog"
-            aria-label={navCopy["family.more"].en}
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={onSheetKey}
-            className="absolute inset-x-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] max-h-[70dvh] overflow-y-auto rounded-hec-lg border border-hec-line bg-hec-raised p-2 shadow-hec-3"
-          >
-            <div className="flex items-start justify-between gap-3 px-3 pb-2 pt-1">
-              {viewing ? (
-                <div className="min-w-0">
+      {/* Phone: the More sheet (round 2: a real modal dialog: focus moves in and stays, Escape and the scrim close
+          it, focus returns to More; R1-FAMILY-HOME minor 14). Radix draws the 44 px close button. */}
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+        <SheetContent
+          side="bottom"
+          id="family-nav-more"
+          aria-describedby={undefined}
+          className="max-h-[80dvh] overflow-y-auto rounded-t-hec-lg p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden"
+        >
+            <div className="px-3 pb-2 pr-14 pt-2">
+              <SheetTitle className="font-sans text-hec-body font-medium text-hec-ink">
+                <NavText k="family.more" />
+              </SheetTitle>
+              {viewing && (
+                <div className="mt-2 min-w-0">
                   <Viewing name={viewing} />
                   <p className="mt-1 text-hec-caption text-hec-ink-soft">
                     {navCopy["family.switchHint"].en}
                     <span lang="vi" className="block">{navCopy["family.switchHint"].vi}</span>
                   </p>
                 </div>
-              ) : (
-                <span />
               )}
-              <button
-                type="button"
-                onClick={closeSheet}
-                aria-label={navCopy["family.close"].en}
-                className={cn("inline-flex min-h-hec-target min-w-hec-target shrink-0 items-center justify-center rounded-hec-md text-hec-ink-soft hover:bg-hec-sunken hover:text-hec-ink", FOCUS)}
-              >
-                <X className="h-5 w-5" aria-hidden />
-              </button>
             </div>
             <ul>
               {phoneMore.map((item) => {
@@ -237,12 +217,12 @@ export function FamilyNav() {
                 );
               })}
             </ul>
-          </div>
-        </div>
-      )}
+        </SheetContent>
+      </Sheet>
 
-      {/* Phone: the bottom bar (DESIGN_SYSTEM s.15). */}
+      {/* Phone: the bottom bar (DESIGN_SYSTEM s.15). Its height is published as --hec-bottom-bar (useBottomBarHeight). */}
       <nav
+        ref={barRef}
         aria-label={navCopy["family.nav"].en}
         className="fixed inset-x-0 bottom-0 z-[45] border-t border-hec-line bg-hec-surface pb-[env(safe-area-inset-bottom)] shadow-hec-2 md:hidden"
       >
@@ -271,7 +251,6 @@ export function FamilyNav() {
           })}
           <li className="flex min-w-0 flex-1">
             <button
-              ref={moreButton}
               type="button"
               onClick={() => setMoreOpen((o) => !o)}
               aria-expanded={moreOpen}
