@@ -35,6 +35,8 @@ export function TuitionBillCheck({ month }: { month: string }) {
   const previous = dayjs().tz().subtract(1, "month").format("YYYY-MM");
   const canRecalculate = month === current || month === previous;
   const future = month > current;
+  // What a person reads; `month` itself stays the key in every call and query.
+  const monthLabel = dayjs(`${month}-01`).format("MMMM YYYY");
 
   const gaps = useQuery({
     queryKey: ["tuition-bill-gaps", month],
@@ -112,13 +114,13 @@ export function TuitionBillCheck({ month }: { month: string }) {
     : "No automatic check has run for this month yet.";
 
   if (gaps.isLoading) {
-    return shell(<SkeletonRows rows={4} label={`Checking every bill for ${month} against the register`} />);
+    return shell(<SkeletonRows rows={4} label={`Checking every bill for ${monthLabel} against the register`} />);
   }
 
   if (rows.length === 0) {
     return shell(
       <Notice tone="success">
-        <p>Every child with lessons in {month} has a bill that matches the register.</p>
+        <p>Every child with lessons in {monthLabel} has a bill that matches the register.</p>
         <p className="text-hec-ink-soft">{runLine}</p>
       </Notice>,
     );
@@ -132,7 +134,7 @@ export function TuitionBillCheck({ month }: { month: string }) {
     return shell(
       <Notice tone="warn">
         <p className="font-medium">
-          {rows.length} {rows.length === 1 ? "bill has" : "bills have"} lessons with no mark in the register for {month}.
+          {rows.length} {rows.length === 1 ? "bill has" : "bills have"} lessons with no mark in the register for {monthLabel}.
         </p>
         <ul className="list-disc space-y-1 pl-5 text-hec-ink-soft">
           {rows.map((g) => (
@@ -160,7 +162,7 @@ export function TuitionBillCheck({ month }: { month: string }) {
     <div className="space-y-8">
       <Notice tone="danger" alert>
         <p className="font-medium">
-          {wrong.length} {wrong.length === 1 ? "bill is" : "bills are"} missing or wrong for {month}
+          {wrong.length} {wrong.length === 1 ? "bill is" : "bills are"} missing or wrong for {monthLabel}
         </p>
         <p className="text-hec-ink-soft">
           These children have lessons the register says are owed for, and their saved bill is missing or does not
@@ -172,7 +174,7 @@ export function TuitionBillCheck({ month }: { month: string }) {
 
       <Step n={1} title="What the check found">
         <div className="hidden sm:block">
-          <Table caption={`Bills missing or wrong for ${month}`}>
+          <Table caption={`Bills missing or wrong for ${monthLabel}`}>
             <Thead>
               <Tr className="text-left text-hec-caption uppercase tracking-wider text-hec-ink-soft">
                 <Th>Child</Th>
@@ -228,14 +230,14 @@ export function TuitionBillCheck({ month }: { month: string }) {
           <p className="text-hec-small text-hec-ink-soft">
             Nothing is saved until you confirm. The list above is what it will work on.
           </p>
-          <Button onClick={() => setConfirming(true)} disabled={running} className="gap-2">
+          <Button onClick={() => setConfirming(true)} disabled={running} className="min-h-hec-target w-full gap-2 sm:w-auto">
             {running ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden className="h-4 w-4" />}
             {running ? "Recalculating (about 2 seconds a child)..." : recalcLabel}
           </Button>
           <ConfirmApply
             open={confirming}
             onOpenChange={setConfirming}
-            title={`${recalcLabel} for ${month}?`}
+            title={`${recalcLabel} for ${monthLabel}?`}
             description={
               <>
                 <p>
