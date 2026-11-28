@@ -157,7 +157,7 @@ const ResetPassword = () => {
           />
           {expired && urlError?.description ? (
             <p className="-mt-4 border-l-2 border-hec-line-strong pl-3 text-hec-caption text-hec-ink-faint">
-              <BiLine k="error.detailLabel" className="mb-1" viClassName="text-hec-caption text-hec-ink-faint" />
+              <BiLine k="error.detailLabel" className="mb-1 block"viClassName="text-hec-caption text-hec-ink-faint" />
               <span className="block break-words font-mono">{urlError.description}</span>
             </p>
           ) : null}

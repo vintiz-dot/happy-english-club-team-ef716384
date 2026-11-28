@@ -95,7 +95,6 @@ export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputProps, "type
         // One fixed name with a pressed state ("Show password, pressed"): the name does not flip as well.
         aria-label={authEn("field.showPassword")}
         aria-pressed={shown}
-        title={shown ? authEn("field.hidePassword") : authEn("field.showPassword")}
         className={cn(
           "absolute right-0 top-1/2 inline-flex min-h-hec-target min-w-hec-target -translate-y-1/2 items-center justify-center rounded-hec-md text-hec-ink-soft transition-colors duration-hec-hover ease-hec hover:text-hec-ink",
           FOCUS,
@@ -145,12 +144,12 @@ export function FormAlert({
         <CheckCircle2 aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-hec-leaf" />
       )}
       <div className="min-w-0 space-y-2">
-        <BiLine text={text} viClassName="text-hec-caption" />
-        {next ? <BiLine text={next} className="text-hec-ink-soft" viClassName="text-hec-caption" /> : null}
-        {extra ? <BiLine text={extra} className="text-hec-ink-soft" viClassName="text-hec-caption" /> : null}
+        <BiLine text={text} className="block font-medium" viClassName="text-hec-caption" />
+        {next ? <BiLine text={next} className="block text-hec-ink-soft" viClassName="text-hec-caption" /> : null}
+        {extra ? <BiLine text={extra} className="block text-hec-ink-soft" viClassName="text-hec-caption" /> : null}
         {detail ? (
           <p className="border-l-2 border-hec-line-strong pl-3 text-hec-caption text-hec-ink-faint">
-            <BiLine k="error.detailLabel" className="mb-1" viClassName="text-hec-caption text-hec-ink-faint" />
+            <BiLine k="error.detailLabel" className="mb-1 block" viClassName="text-hec-caption text-hec-ink-faint" />
             <span className="block break-words font-mono">{detail}</span>
           </p>
         ) : null}
