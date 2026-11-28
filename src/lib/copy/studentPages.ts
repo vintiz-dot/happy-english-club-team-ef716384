@@ -33,7 +33,6 @@ export const studentPagesCopy = {
   "an.tab.progress": { en: "Progress", vi: "Tiến bộ", draft: true },
   "an.tab.quests": { en: "Quests", vi: "Nhiệm vụ", draft: true },
   "board.schoolTop": { en: "{rank} of {of} in the whole school", vi: "Hạng {rank} trên {of} bạn trong cả trường", draft: true },
-  "board.schoolPoints": { en: "{n} points this term", vi: "{n} điểm trong kỳ này", draft: true },
 
   // Homework streak card (HomeworkStreakCard)
   "streak.title": { en: "Homework in a row", vi: "Bài tập nộp liên tiếp", draft: true },
