@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -66,9 +66,53 @@ function EventBlock({
     data: { event },
   });
 
-  // Only show what there is genuinely room for.
-  const showTeacher = height >= 56;
-  const showMeta = height >= 44;
+  // Round 3 (ruling M3): nothing is clipped mid-word. The block is laid out to
+  // fit its box, measured after render and before paint: every line first;
+  // if the text is taller than the box, the time line goes (the block's place
+  // on the axis says it, and it stays in the accessible name and on opening);
+  // then the teacher's line; and if the class name alone is still taller than
+  // a short lesson's box, the box grows to the name (drawn above its
+  // neighbours) instead of cutting it. Names wrap at word boundaries.
+  //   fit 2 = name, time, teacher; 1 = name, teacher; 0 = name only.
+  const [fit, setFit] = useState<0 | 1 | 2>(2);
+  const [grown, setGrown] = useState(false);
+  const boxRef = useRef<HTMLButtonElement | null>(null);
+  const lastWidth = useRef<number | null>(null);
+
+  // A new lesson, a new box height, or a new name starts the fitting again.
+  useLayoutEffect(() => {
+    setFit(2);
+    setGrown(false);
+  }, [height, event.class_name, event.teacher_name, event.start_time, event.end_time]);
+
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el || grown) return;
+    if (el.scrollHeight <= el.clientHeight + 1) return;
+    if (fit === 2) setFit(1);
+    else if (fit === 1) setFit(0);
+    else setGrown(true);
+  });
+
+  // Only a change of WIDTH starts again (a grown box changes only its height,
+  // so this cannot loop).
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0]?.contentRect.width ?? 0);
+      if (lastWidth.current !== null && lastWidth.current !== w) {
+        setFit(2);
+        setGrown(false);
+      }
+      lastWidth.current = w;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const showMeta = fit === 2;
+  const showTeacher = fit >= 1;
 
   // What the block shows, line by line; the name starts with exactly that,
   // then adds what does not fit (times, teacher), the status and any note.
@@ -86,22 +130,27 @@ function EventBlock({
 
   return (
     <button
-      ref={setNodeRef}
+      ref={(node) => {
+        boxRef.current = node;
+        setNodeRef(node);
+      }}
       type="button"
       {...(draggable ? attributes : {})}
       {...(draggable ? listeners : {})}
       onClick={() => onSelect?.(event)}
       aria-label={label}
-      // A short lesson's box can clip its lines: the whole label is also the hover title.
-      title={variance ? describeVariance(variance) : label}
+      // The whole label (which ends with any variance) is also the hover title: the name is never replaced.
+      title={label}
       style={{
         top,
-        height,
+        height: grown ? undefined : height,
+        minHeight: grown ? height : undefined,
         left: `calc(${leftPct}% + 2px)`,
         width: `calc(${widthPct}% - 4px)`,
       }}
       className={cn(
-        "absolute overflow-hidden rounded-hec-sm border py-1 pl-2 pr-1 text-left",
+        "absolute rounded-hec-sm border py-1 pl-2 pr-1 text-left",
+        grown ? "z-10 shadow-hec-1" : "overflow-hidden",
         "transition-shadow duration-hec-1 ease-hec hover:shadow-hec-2",
         FOCUS,
         color.tint,
@@ -244,7 +293,8 @@ export default function TimeGridView({
           className="grid border-b border-hec-line"
           style={{ gridTemplateColumns: `${GUTTER} repeat(${days.length}, minmax(0, 1fr))` }}
         >
-          <div />
+          {/* Round 3 (review finding 5): the corner stays with the sticky hour gutter on a phone. */}
+          <div className={cn(isMobile && "sticky left-0 z-30 bg-hec-surface")} />
           {days.map((day) => {
             const isToday = day.isSame(now, "day");
             const count = (byDate[day.format("YYYY-MM-DD")] || []).length;
@@ -285,7 +335,11 @@ export default function TimeGridView({
           style={{ gridTemplateColumns: `${GUTTER} repeat(${days.length}, minmax(0, 1fr))` }}
         >
           {/* Hour gutter */}
-          <div className="relative" style={{ height: bodyHeight }}>
+          {/* Sticky on a phone, so the times stay while the days scroll sideways (review finding 5). */}
+          <div
+            className={cn(isMobile ? "sticky left-0 z-30 bg-hec-surface" : "relative")}
+            style={{ height: bodyHeight }}
+          >
             {hourStarts.map((m) => (
               <div
                 key={m}

@@ -185,7 +185,8 @@ function AgendaEventCard({
           {event.enrolled_count !== undefined && event.enrolled_count > 0 && (
             <span className="flex items-center gap-1 text-hec-small tabular-nums text-hec-ink-soft">
               <Users className="h-4 w-4" />
-              {event.enrolled_count} students
+              {/* Round 3: the Schedule fills enrolled_count with the lesson's attendance marks, not a roster. */}
+              {event.enrolled_count} marked
             </span>
           )}
           {event.notes && (
