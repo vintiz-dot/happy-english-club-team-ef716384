@@ -462,7 +462,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     <Sheet open={!!session} onOpenChange={(open) => { if (!open) requestClose(); }}>
       {/* 200 ms in and out (the shared sheet opens in 500 ms; the teacher's budget is 200 ms). tailwind-merge
           lets these replace the sheet's own duration classes for this sheet only. */}
-      <SheetContent className="w-full sm:max-w-lg overflow-y-auto data-[state=closed]:duration-200 data-[state=open]:duration-200">
+      <SheetContent className="w-full sm:max-w-2xl overflow-y-auto data-[state=closed]:duration-200 data-[state=open]:duration-200">
         <SheetHeader>
           <SheetTitle>Mark attendance</SheetTitle>
           <SheetDescription>

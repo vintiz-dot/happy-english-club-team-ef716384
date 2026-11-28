@@ -57,14 +57,15 @@ export const TEACHER_GROUPS: NavGroup[] = [{
   id: "teacher",
   sections: [
     // "Home" in every role (was "Dashboard"); /dashboard sends a teacher to /teacher/dashboard.
-    one("Home", "/dashboard", "Home", "dashboard", ["/teacher/dashboard"]),
+    one("Home", "/dashboard", "Home", "dashboard", ["/teacher/dashboard", "/teacher/dashboard?*"]),
     {
       id: "schedule-attendance", label: "Schedule & attendance", icon: "CalendarDays",
       // The register is what a teacher opens this section for (inventory A4 P3).
       entry: "/teacher/attendance",
       members: [
         { label: "Schedule", path: "/schedule", icon: "CalendarDays" },
-        { label: "Attendance", path: "/teacher/attendance", icon: "ListTodo" },
+        // ?session= opens a register over the page (the home's main link); the tab stays lit.
+        { label: "Attendance", path: "/teacher/attendance", icon: "ListTodo", alsoOn: ["/teacher/attendance?*"] },
         // Today's lessons to tap who is speaking; the per-lesson page lights the same tab.
         { label: "Who's speaking", path: "/teacher/speakers", icon: "MessagesSquare", keywords: SPEAKERS, alsoOn: ["/teacher/speakers/*"] },
       ],
