@@ -8,17 +8,9 @@ import { flushSync } from "react-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { RowMoreMenu } from "@/components/admin/people/RowMoreMenu";
+import { DIRECTORY_ACTIONS_CELL, DIRECTORY_NAME_LINK } from "@/components/admin/people/directoryStyles";
 import {
   EmptyState,
   ErrorState,
@@ -48,6 +40,8 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
   const [carrying, setCarrying] = useState<string | null>(null);
   // A search over the rows already held: nothing is fetched for it.
   const [query, setQuery] = useState("");
+  // The family a confirm dialog is about, captured when it opened.
+  const [confirmInactive, setConfirmInactive] = useState<{ id: string; name: string } | null>(null);
 
   const { data: families, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["families-list"],
@@ -63,7 +57,7 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
 
   const deactivated = () => {
     queryClient.invalidateQueries({ queryKey: ["families-list"] });
-    toast.success("Family deleted successfully");
+    toast.success("Family marked inactive");
   };
   // D4-3B review N-2: "delete" marks the family inactive, and the family
   // discount counts only active families' children, for every month it is
@@ -82,7 +76,7 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
       if (state === "done") deactivated();
     },
     onError: (error) => {
-      toast.error("Failed to delete family: " + error.message);
+      toast.error("Could not mark the family inactive: " + error.message);
     },
   });
 
@@ -102,27 +96,24 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
     carryNavigate(`/families/${id}`);
   };
 
-  const deleteButton = (family: any) => (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button variant="quiet" size="sm" aria-label={`Delete ${family.name}`}>
-          Delete
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete Family</AlertDialogTitle>
-          <AlertDialogDescription>
-            Are you sure you want to delete {family.name}? This will mark it as inactive.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => deleteMutation.mutate(family.id)}>Delete</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
+  // Ruling 5 (Aurelia ADM r2): the write marks the family inactive, so the verb
+  // says that, and it is offered only on a family that is active now (from the
+  // row's own `is_active`). Only the row being saved is disabled.
+  const savingId: string | null = deleteMutation.isPending ? (deleteMutation.variables as string | undefined) ?? null : null;
+  const rowAction = (family: any) =>
+    family.is_active ? (
+      <RowMoreMenu
+        name={family.name}
+        disabled={savingId === family.id}
+        items={[
+          {
+            label: savingId === family.id ? "Saving..." : "Mark inactive...",
+            destructive: true,
+            onSelect: () => setConfirmInactive({ id: family.id, name: family.name }),
+          },
+        ]}
+      />
+    ) : null;
 
   const badge = (family: any) => (
     <StatusBadge tone={family.is_active ? "success" : "neutral"}>{family.is_active ? "Active" : "Inactive"}</StatusBadge>
@@ -184,7 +175,7 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
                       to={`/families/${family.id}`}
                       onClick={(e) => open(e, family.id)}
                       style={carrying === family.id ? { viewTransitionName: carry(`family-${family.id}`) } : undefined}
-                      className="whitespace-normal break-words font-medium text-hec-ink underline-offset-4 [hyphens:none] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                      className={DIRECTORY_NAME_LINK}
                     >
                       {family.name}
                     </Link>
@@ -192,8 +183,8 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
                   <Td className="break-all">{family.email || <span className="text-hec-ink-soft">No email</span>}</Td>
                   <Td className="tabular-nums">{family.phone || <span className="text-hec-ink-soft">No phone</span>}</Td>
                   <Td>{badge(family)}</Td>
-                  <Td>
-                    <RowActions>{deleteButton(family)}</RowActions>
+                  <Td className={DIRECTORY_ACTIONS_CELL}>
+                    <RowActions>{rowAction(family)}</RowActions>
                   </Td>
                 </Tr>
               ))}
@@ -211,7 +202,7 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
                 { label: "Email", value: <span className="break-all">{family.email || "No email"}</span> },
                 { label: "Phone", value: family.phone || "No phone", numeric: true },
               ]}
-              actions={deleteButton(family)}
+              actions={rowAction(family) ?? undefined}
             />
           ))}
         </RowList>
@@ -230,6 +221,24 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
         onReset={query !== "" ? () => setQuery("") : undefined}
       />
       {body}
+      <ConfirmDestructiveDialog
+        open={confirmInactive !== null}
+        onOpenChange={(next) => {
+          if (!next) setConfirmInactive(null);
+        }}
+        title={confirmInactive ? `Mark ${confirmInactive.name} inactive?` : "Mark this family inactive?"}
+        description={
+          <>
+            Nothing is deleted: the family, its children and its bills stay on record. The family is no longer
+            active, and its children no longer count for the family's sibling discount. If a bill that is already
+            signed off is affected, you will be asked for a reason before anything changes.
+          </>
+        }
+        keepLabel="Keep the family active"
+        actionLabel="Mark inactive"
+        busyLabel="Marking inactive..."
+        onConfirm={() => (confirmInactive ? deleteMutation.mutateAsync(confirmInactive.id) : undefined)}
+      />
       <MoneyInputDialog
         guard={money.guard}
         subject={families?.find((f) => f.id === money.guard.request?.args?.family_id)?.name}

@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { FormShell } from "@/components/admin/people/FormShell";
+import { useCreateDialogLock } from "@/components/admin/people/CreateDialog";
 import { useToast } from "@/hooks/use-toast";
 import { UserPlus } from "lucide-react";
 import { PayRateFields } from "@/components/admin/staff/PayRateFields";
@@ -21,6 +22,10 @@ export function TeacherForm({ onSuccess, embedded = false }: { onSuccess?: () =>
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
+  // The pay-rate problem is said beside the field as well as in the toast (review R1).
+  const [rateFieldError, setRateFieldError] = useState<string | null>(null);
+  // Ruling 4 (Aurelia ADM r2): the New ... dialog cannot be closed while the save runs.
+  useCreateDialogLock(isSubmitting);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,6 +42,7 @@ export function TeacherForm({ onSuccess, embedded = false }: { onSuccess?: () =>
     }
 
     const rateError = payRateError(payRateType, hourlyRate);
+    setRateFieldError(rateError || null);
     if (rateError) {
       toast({ title: "Check the pay rate", description: rateError, variant: "destructive" });
       return;
@@ -129,8 +135,13 @@ export function TeacherForm({ onSuccess, embedded = false }: { onSuccess?: () =>
             payRateType={payRateType}
             onPayRateTypeChange={setPayRateType}
             rate={hourlyRate}
-            onRateChange={setHourlyRate}
+            onRateChange={(next) => { setHourlyRate(next); setRateFieldError(null); }}
           />
+          {rateFieldError ? (
+            <p role="alert" className="-mt-2 text-hec-small text-hec-danger">
+              {rateFieldError}
+            </p>
+          ) : null}
 
           <div>
             <Label htmlFor="bio">Bio</Label>

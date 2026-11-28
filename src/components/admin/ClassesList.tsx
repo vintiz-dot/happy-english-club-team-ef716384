@@ -5,7 +5,9 @@ import { ClassesDirectory } from "@/components/admin/people/ClassesDirectory";
 
 export function ClassesList({ onCreate }: { onCreate?: () => void }) {
   const { data: classes, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ["classes"],
+    // Its own key (Aurelia ADM r2, ruling 3): rows with the teacher's name, not another reader's shape.
+    // invalidateQueries({ queryKey: ["classes"] }) still refreshes it by prefix.
+    queryKey: ["classes", "list"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("classes")

@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Pencil, Archive, Trash2, RotateCcw, AlertTriangle, Loader2 } from "lucide-react";
+import { RowMoreMenu } from "@/components/admin/people/RowMoreMenu";
 
 /**
  * Renaming and removing classes.
@@ -333,7 +334,13 @@ export function DeleteClassDialog({
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Delete "{classLabel}"</DialogTitle>
+          <DialogTitle className="break-words">
+            {isLoading
+              ? `Archive or delete ${classLabel}?`
+              : canHardDelete
+                ? `Delete ${classLabel}?`
+                : `Archive ${classLabel}?`}
+          </DialogTitle>
           <DialogDescription>
             {isLoading
               ? "Checking what this class holds…"
@@ -470,6 +477,11 @@ interface ClassAdminActionsProps {
   size?: "sm" | "default";
   /** Card footers stretch the pair edge to edge; a page header should not. */
   stretch?: boolean;
+  /**
+   * "buttons" (the page header) or "menu" (a directory row: one "More" button,
+   * Aurelia ADM r2 ruling 5). The dialogs and their writes are the same.
+   */
+  layout?: "buttons" | "menu";
   onDeleted?: () => void;
   onArchived?: () => void;
   onRenamed?: (newName: string) => void;
@@ -481,6 +493,7 @@ export function ClassAdminActions({
   classLabel,
   size = "sm",
   stretch = true,
+  layout = "buttons",
   onDeleted,
   onArchived,
   onRenamed,
@@ -498,26 +511,37 @@ export function ClassAdminActions({
 
   return (
     <>
-      <div className="flex gap-2">
-        <Button
-          variant="outline"
-          size={size}
-          className={stretch ? "flex-1" : undefined}
-          onClick={guard(() => setRenameOpen(true))}
-        >
-          <Pencil className="h-4 w-4 mr-1.5" />
-          Rename
-        </Button>
-        <Button
-          variant="destructive-quiet"
-          size={size}
-          className={cn(stretch && "flex-1")}
-          onClick={guard(() => setDeleteOpen(true))}
-        >
-          <Trash2 className="h-4 w-4 mr-1.5" />
-          Delete
-        </Button>
-      </div>
+      {layout === "menu" ? (
+        <RowMoreMenu
+          name={classLabel}
+          items={[
+            { label: "Rename...", onSelect: () => setRenameOpen(true) },
+            // The dialog archives a class with history and deletes only an empty one: the verb says both.
+            { label: "Archive or delete...", destructive: true, onSelect: () => setDeleteOpen(true) },
+          ]}
+        />
+      ) : (
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size={size}
+            className={stretch ? "flex-1" : undefined}
+            onClick={guard(() => setRenameOpen(true))}
+          >
+            <Pencil className="h-4 w-4 mr-1.5" />
+            Rename
+          </Button>
+          <Button
+            variant="destructive-quiet"
+            size={size}
+            className={cn(stretch && "flex-1")}
+            onClick={guard(() => setDeleteOpen(true))}
+          >
+            <Archive className="h-4 w-4 mr-1.5" />
+            Archive or delete
+          </Button>
+        </div>
+      )}
 
       <RenameClassDialog
         classId={classId}

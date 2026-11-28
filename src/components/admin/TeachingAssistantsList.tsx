@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { TAProfileDrawer } from "./ta/TAProfileDrawer";
 import { describeRate } from "@/lib/payRate";
+import { RowMoreMenu } from "@/components/admin/people/RowMoreMenu";
+import { DIRECTORY_ACTIONS_CELL, DIRECTORY_NAME_LINK } from "@/components/admin/people/directoryStyles";
 import {
   EmptyState,
   ErrorState,
@@ -69,17 +71,40 @@ export function TeachingAssistantsList({ onCreate }: TeachingAssistantsListProps
       ta.phone?.toLowerCase().includes(needle),
   );
 
-  const toggleButton = (ta: any) => (
-    <Button
-      variant="quiet"
-      size="sm"
-      disabled={toggleActive.isPending}
-      aria-label={ta.is_active ? `Deactivate ${ta.full_name}` : `Activate ${ta.full_name}`}
-      onClick={() => toggleActive.mutate({ id: ta.id, isActive: ta.is_active })}
-    >
-      {ta.is_active ? "Deactivate" : "Activate"}
-    </Button>
-  );
+  // Ruling 5 (Aurelia ADM r2): the safe action (Activate) is the one visible
+  // button; Deactivate sits in the row's "More" menu. Both come from the row's
+  // own `is_active`, run the same write as before (no confirmation, as before),
+  // and only the row being saved is disabled.
+  const savingId: string | null = toggleActive.isPending ? toggleActive.variables?.id ?? null : null;
+  const toggleButton = (ta: any) => {
+    const saving = savingId === ta.id;
+    if (!ta.is_active) {
+      return (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={saving}
+          aria-label={`Activate ${ta.full_name}`}
+          onClick={() => toggleActive.mutate({ id: ta.id, isActive: ta.is_active })}
+        >
+          {saving ? "Saving..." : "Activate"}
+        </Button>
+      );
+    }
+    return (
+      <RowMoreMenu
+        name={ta.full_name}
+        disabled={saving}
+        items={[
+          {
+            label: saving ? "Saving..." : "Deactivate",
+            destructive: true,
+            onSelect: () => toggleActive.mutate({ id: ta.id, isActive: ta.is_active }),
+          },
+        ]}
+      />
+    );
+  };
 
   const statusBadges = (ta: any) => (
     <span className="inline-flex flex-wrap items-center gap-2">
@@ -143,7 +168,7 @@ export function TeachingAssistantsList({ onCreate }: TeachingAssistantsListProps
                     <button
                       type="button"
                       onClick={() => setSelectedTA(ta)}
-                      className="whitespace-normal break-words rounded-hec-sm text-left font-medium text-hec-ink underline-offset-4 [hyphens:none] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                      className={`rounded-hec-sm text-left ${DIRECTORY_NAME_LINK}`}
                     >
                       {ta.full_name}
                     </button>
@@ -152,7 +177,7 @@ export function TeachingAssistantsList({ onCreate }: TeachingAssistantsListProps
                   <Td className="tabular-nums">{ta.phone || <span className="text-hec-ink-soft">No phone</span>}</Td>
                   <Td className="tabular-nums">{describeRate(ta)}</Td>
                   <Td>{statusBadges(ta)}</Td>
-                  <Td>
+                  <Td className={DIRECTORY_ACTIONS_CELL}>
                     <RowActions>{toggleButton(ta)}</RowActions>
                   </Td>
                 </Tr>

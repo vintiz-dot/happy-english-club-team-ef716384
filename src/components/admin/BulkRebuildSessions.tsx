@@ -18,7 +18,8 @@ export function BulkRebuildSessions() {
   const [result, setResult] = useState<any>(null);
 
   const { data: classes } = useQuery({
-    queryKey: ["classes"],
+    // Shared only with readers of the same select (active classes, id and name).
+    queryKey: ["classes", "active-names"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("classes")

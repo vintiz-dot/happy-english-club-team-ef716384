@@ -36,7 +36,9 @@ const ClassesTab = () => {
   }, [queryClient]);
 
   const { data: classes, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ["classes"],
+    // Its own key (Aurelia ADM r2, ruling 3): rows with counts, not another reader's shape.
+    // invalidateQueries({ queryKey: ["classes"] }) still refreshes it by prefix.
+    queryKey: ["classes", "tab"],
     queryFn: async () => {
       const { data: classesData, error: classesError } = await supabase
         .from("classes")
@@ -71,16 +73,8 @@ const ClassesTab = () => {
   return (
     <Page variant="wide">
       <PageHeader
-        eyebrow="Curriculum"
         title="Classes"
-        description="Every active class with its teacher's timetable slots, how many children are enrolled, and the session rate."
-        meta={
-          classes && !isLoading ? (
-            <span>
-              {classes.length} active {classes.length === 1 ? "class" : "classes"}
-            </span>
-          ) : undefined
-        }
+        description="Every active class with its weekly timetable, how many children are enrolled now, and the session rate."
         actions={
           <Button onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" />

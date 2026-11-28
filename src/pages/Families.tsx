@@ -17,7 +17,7 @@ const Families = () => {
       <Page variant="wide">
         <PageHeader
           title="Families"
-          description="The households behind the bills: who the contact is, which children belong to them, and whether the account is active."
+          description="The households behind the bills: who to contact, and whether the account is active. Open a family to see its children."
           actions={
             <Button onClick={() => setCreating(true)}>
               <Plus aria-hidden="true" />

@@ -92,9 +92,17 @@ export function FamilyMembersManager({ familyId, onChanged }: Props) {
                 title={s.full_name}
                 description={s.families?.name ? `Currently in: ${s.families.name}` : "No family"}
                 actions={
-                  <Button size="sm" disabled={linkMutation.isPending} onClick={() => linkMutation.mutate(s.id)}>
+                  // Secondary, not a filled primary on every candidate row (review R1). As before, no
+                  // second add starts while one runs; only the row being added says so.
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={linkMutation.isPending}
+                    aria-label={`Add ${s.full_name} to this family`}
+                    onClick={() => linkMutation.mutate(s.id)}
+                  >
                     <UserPlus className="h-4 w-4" aria-hidden="true" />
-                    Add to family
+                    {linkMutation.isPending && linkMutation.variables === s.id ? "Adding..." : "Add to family"}
                   </Button>
                 }
               />
