@@ -155,6 +155,41 @@ export const familyCopy = {
   "week.nothingMaybe": { en: "No register marks to show yet this week. The register below may be incomplete.", vi: "Tuần này chưa có điểm danh nào để hiển thị. Phần điểm danh bên dưới có thể chưa đầy đủ.", draft: true },
   "week.noMarks": { en: "No register marks yet this week.", vi: "Tuần này chưa có điểm danh.", draft: true },
 
+  // ---- Aurelia FAM-HOME round 4 (29 Nov 2026): the week's sentence, about the child, from the register's own rows.
+  // {name} is the given name (the last word of the full name); {day} is "Fri 27 Nov" in English, "T6 27/11" in Vietnamese.
+  // "marked" stays wherever a count is given: a lesson counts only once its register was saved (stored as Held).
+  "week.s.one": { en: "This week {name} attended the lesson on {day}.", vi: "Tuần này {name} đã đi học buổi {day}.", draft: true },
+  "week.s.oneMarked": { en: "This week the register for {day} marks {name} as {mark}.", vi: "Tuần này, điểm danh buổi {day} ghi {name}: {mark}.", draft: true },
+  "week.s.both": { en: "{name} attended both lessons marked so far this week.", vi: "Tuần này {name} đã đi học cả hai buổi đã điểm danh.", draft: true },
+  "week.s.all": { en: "{name} attended all {n} lessons marked so far this week.", vi: "Tuần này {name} đã đi học cả {n} buổi đã điểm danh.", draft: true },
+  "week.s.some": { en: "{name} attended {a} of the {n} lessons marked so far this week.", vi: "Tuần này {name} đã đi học {a} trên {n} buổi đã điểm danh.", draft: true },
+  "week.s.none": { en: "{name} attended none of the {n} lessons marked so far this week.", vi: "Tuần này {name} không đi học buổi nào trong {n} buổi đã điểm danh.", draft: true },
+  "week.s.empty": { en: "No lessons have been marked for {name} yet this week.", vi: "Tuần này {name} chưa có buổi học nào được điểm danh.", draft: true },
+  // When lessons may be hidden from the family's read: the count is of what is SHOWN, and the caveat line follows.
+  "week.s.shownOne": { en: "{name} attended the one lesson shown for this week, on {day}.", vi: "Tuần này {name} đã đi học buổi được hiển thị, ngày {day}.", draft: true },
+  "week.s.shownOneMarked": { en: "The one lesson shown for this week, on {day}, marks {name} as {mark}.", vi: "Buổi được hiển thị trong tuần này, ngày {day}, ghi {name}: {mark}.", draft: true },
+  "week.s.shown": { en: "{name} attended {a} of the {n} lessons shown for this week.", vi: "Tuần này {name} đã đi học {a} trên {n} buổi được hiển thị.", draft: true },
+  "week.s.emptyShown": { en: "No lessons to show for {name} yet this week.", vi: "Tuần này chưa có buổi học nào của {name} để hiển thị.", draft: true },
+  "week.s.note": { en: "A class note from the lesson on {day} is below.", vi: "Bên dưới là ghi chú của lớp từ buổi {day}.", draft: true },
+  "week.mark.Absent": { en: "absent", vi: "vắng mặt", draft: true },
+  "week.mark.Excused": { en: "excused", vi: "vắng có phép", draft: true },
+  "att.summaryShown": { en: "{present} of the {total} marked lessons shown were attended (present or late).", vi: "Có mặt {present} trên {total} buổi đã điểm danh được hiển thị (đúng giờ hoặc đến muộn).", draft: true },
+  "att.summaryShownOne": { en: "{present} of the 1 marked lesson shown was attended (present or late).", vi: "Có mặt {present} trên 1 buổi đã điểm danh được hiển thị (đúng giờ hoặc đến muộn).", draft: true },
+  // Section eyebrows, headings and facts (one fact in a full sentence before any strip or list).
+  "sec.lesson": { en: "From the classroom", vi: "Từ lớp học", draft: true },
+  "sec.lessonFact": { en: "A class note from the lesson on {day}, checked by the teacher.", vi: "Ghi chú của lớp từ buổi {day}, giáo viên đã duyệt.", draft: true },
+  "sec.practice": { en: "To do at home", vi: "Việc làm ở nhà", draft: true },
+  "sec.attendance": { en: "Last 30 days", vi: "30 ngày qua", draft: true },
+  "sec.points": { en: "Points", vi: "Điểm thưởng", draft: true },
+  "sec.pointsFact": { en: "{name} has earned {points} points across all classes.", vi: "{name} đã nhận được {points} điểm thưởng ở tất cả các lớp.", draft: true },
+  "sec.pointsFactOne": { en: "{name} has earned 1 point across all classes.", vi: "{name} đã nhận được 1 điểm thưởng ở tất cả các lớp.", draft: true },
+  "sec.pages": { en: "Elsewhere", vi: "Các trang khác", draft: true },
+  "sec.pagesTitle": { en: "Homework, reports and tuition", vi: "Bài tập, báo cáo và học phí", draft: true },
+  "sec.pagesFact": { en: "Homework and daily reports open for {name}; tuition is for the family.", vi: "Bài tập và báo cáo hằng ngày mở cho {name}; học phí là của cả gia đình.", draft: true },
+  // A failed region: what could not be read, and that the child's record itself is fine.
+  "err.recordSafe": { en: "Nothing is wrong with {name}'s record: this page could not read it just now.", vi: "Hồ sơ của {name} không có vấn đề gì: chỉ là trang này tạm thời chưa đọc được.", draft: true },
+  "home.failedSafe": { en: "Nothing is wrong with your children's records: this page could not read them just now. Nothing was changed.", vi: "Hồ sơ của các con không có vấn đề gì: chỉ là trang này tạm thời chưa đọc được. Không có gì bị thay đổi.", draft: true },
+
   // ---- Aurelia FAM-SHELL (29 Nov 2026): child picker, switcher, assistant panel
   "picker.title": { en: "Who is this for?", vi: "Dành cho con nào?", draft: true },
   "picker.body": { en: "Choose a child to see their pages. You can change this at any time from the top of the page.", vi: "Chọn một con để xem các trang của con. Bạn có thể đổi bất cứ lúc nào ở đầu trang.", draft: true },

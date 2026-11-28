@@ -229,6 +229,7 @@ export function ChildPortrait({
       </div>
       <div className="mt-6 border-t border-hec-line pt-5">
         <ThisWeek
+          fullName={child.full_name}
           latestLessonDate={latest?.lesson_date ?? null}
           attendance={attendanceFailed ? undefined : marks}
           mayBeShort={registerMayBeShort}

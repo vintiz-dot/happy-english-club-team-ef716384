@@ -21,6 +21,7 @@ import { TONE_PANEL, TONE_TEXT, type Tone } from "@/components/aurelia/shared";
 import { FamilyBi } from "@/components/family/FamilyBi";
 import { dayEn, dayVi, shortEn, shortVi, spokenEn } from "@/components/family/familyDates";
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
+import { registerFraming } from "@/components/family/weekSentence";
 
 export interface AttendanceMark {
   /** "2026-11-20", the lesson's calendar date */
@@ -68,17 +69,31 @@ export function AttendanceStrip({
   const shown = sorted.slice(-MAX_MARKS);
   const used = new Set(shown.map((m) => (isKnown(m.status) ? m.status : "other")));
   const asRows = shown.length > 0 && shown.length <= ROWS_UP_TO;
-  const shortNote = mayBeShort ? (
-    <p className="text-hec-caption text-hec-ink-soft">
-      <FamilyBi k="att.mayBeShort" viClassName="text-hec-caption text-hec-ink-faint" />
+  // Round 4: the SAME rule as the band's week sentence (registerFraming), so the two can never disagree: when lessons
+  // may be hidden, the count says "shown" and the caveat stands beside it.
+  const framing = registerFraming(mayBeShort);
+  const shortNote = framing.caveat ? (
+    <p className="text-pretty text-hec-caption text-hec-ink-soft">
+      {framing.caveat.en}
+      <span lang="vi" className="block text-hec-caption text-hec-ink-faint">{framing.caveat.vi}</span>
     </p>
   ) : null;
+  // Round 4: the one-sentence summary comes FIRST, before the strip or the rows.
+  const summaryKey: FamilyCopyKey = framing.complete
+    ? total === 1 ? "att.summaryOne" : "att.summary"
+    : total === 1 ? "att.summaryShownOne" : "att.summaryShown";
+  const summary =
+    total > 0 ? (
+      <p className="text-pretty text-hec-body text-hec-ink">
+        <FamilyBi k={summaryKey} vars={{ present, total }} viClassName="mt-1 text-hec-small" />
+      </p>
+    ) : null;
 
   if (total === 0 && shown.length === 0) {
     return (
       <div className={cn("min-w-0 space-y-2", className)}>
         <p className="text-hec-small text-hec-ink-soft">
-          <FamilyBi k={mayBeShort ? "att.noneMaybe" : "att.none"} viClassName="text-hec-caption" />
+          <FamilyBi k={framing.complete ? "att.none" : "att.noneMaybe"} viClassName="text-hec-caption" />
         </p>
         {shortNote}
       </div>
@@ -86,11 +101,12 @@ export function AttendanceStrip({
   }
 
   return (
-    <div className={cn("min-w-0 space-y-3", className)}>
+    <div className={cn("min-w-0 space-y-4", className)}>
+      {summary}
       {asRows && (
         <ul className="divide-y divide-hec-line" aria-label={`${familyCopy["att.title"].en} · ${familyCopy["att.title"].vi}`}>
-          {/* newest first in the rows: a parent reads the latest lesson first */}
-          {[...shown].reverse().map((m, i) => {
+          {/* oldest first, as the strip reads left to right (R3 Minor 4: one direction for the same list) */}
+          {shown.map((m, i) => {
             const spec = isKnown(m.status) ? MARK[m.status] : null;
             const Icon = spec ? spec.icon : CircleDot;
             const tone: Tone = spec ? spec.tone : "neutral";
@@ -176,16 +192,6 @@ export function AttendanceStrip({
             );
           })}
         </ul>
-      )}
-
-      {total > 0 && (
-        <p className="text-hec-small text-hec-ink">
-          {total === 1 ? (
-            <FamilyBi k="att.summaryOne" vars={{ present }} viClassName="text-hec-caption" />
-          ) : (
-            <FamilyBi k="att.summary" vars={{ present, total }} viClassName="text-hec-caption" />
-          )}
-        </p>
       )}
 
       {shortNote}
