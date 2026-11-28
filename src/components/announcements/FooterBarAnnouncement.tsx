@@ -28,7 +28,8 @@ export const FooterBarAnnouncement = ({ announcement, onDismiss }: Props) => {
       aria-label="Announcement"
       className={
         aboveBar
-          ? "fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 border-t border-hec-line pr-16 shadow-hec-2 md:bottom-0 md:z-[150] md:pb-[env(safe-area-inset-bottom)] md:pr-0"
+          ? // The bar publishes its real height (safe area included; the early band's bar is taller): sit just above it.
+            "fixed inset-x-0 bottom-[var(--hec-bottom-bar,4.5rem)] z-40 border-t border-hec-line pr-16 shadow-hec-2 md:bottom-0 md:z-[150] md:pb-[env(safe-area-inset-bottom)] md:pr-0"
           : ivory
           ? "fixed bottom-0 left-0 right-0 z-[150] border-t border-hec-line pb-[env(safe-area-inset-bottom)] shadow-hec-2"
           : "fixed bottom-0 left-0 right-0 z-[150] border-t shadow-lg"

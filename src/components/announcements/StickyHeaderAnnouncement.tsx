@@ -26,7 +26,10 @@ export const StickyHeaderAnnouncement = ({ announcement, onDismiss }: Props) => 
     <motion.div
       role="region"
       aria-label="Announcement"
-      className={`fixed top-0 left-0 right-0 z-[150] ${ivory && !customBg ? "border-b border-hec-line bg-hec-sunken text-hec-ink" : ""} ${animation === "pulse" ? "animate-pulse" : ""}`}
+      /* Ivory: in the page's flow above the shell (the renderer comes before the routes), so it pushes the shell's
+         sticky header down instead of covering it and the child switcher; it scrolls away with the page.
+         Elsewhere the old fixed strip is unchanged. */
+      className={`${ivory ? "relative z-10 w-full" : "fixed top-0 left-0 right-0 z-[150]"} ${ivory && !customBg ? "border-b border-hec-line bg-hec-sunken text-hec-ink" : ""} ${animation === "pulse" ? "animate-pulse" : ""}`}
       style={{ background: bg, color: text }}
       initial={ivory ? { y: -8, opacity: 0 } : { y: -60 }}
       animate={ivory ? { y: 0, opacity: 1 } : { y: 0 }}
