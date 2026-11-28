@@ -12,10 +12,10 @@ Scores are structured judgments by independent reviewer agents (never the builde
 |---|---|---|---|---|---|
 | Administrator home | 95 | 63 | 81 (R4) | 4 | lead fixed two Majors (register link, page names); round 5 running for the rest; the overdue figure needs a server read |
 | Admin navigation | 90 | 64 | 81 (R4) | 2 + lead | page names fixed by the lead after R4 |
-| Teacher home | 95 | 67 | 83 (R3) | 4 + lead | R4 review running |
-| Attendance page | 95 | 64 | 70 (R3) | 4 | R4 review running |
-| Register sheet | 95 | 62 | 80 (R3) | 4 + lead | R4 review running |
-| Teacher navigation | 90 | - | 80 (R3) | 2 + lead | R4 review running |
+| Teacher home | 95 | 67 | 83 (R4) | 4 + lead | lead fixed the hero and row layout after R4; round 5 running for Minors |
+| Attendance page | 95 | 64 | 81 (R4) | 4 | round 5 running for Minors |
+| Register sheet | 95 | 62 | 75 (R4; 80 at R3) | 4 + lead | R4 marked it down for two things round 4 added beside Save (a "Register saved" label that the lead had ruled, and a count of rows "not looked at"); the lead removed both after R4; round 5 running for the phone layout |
+| Teacher navigation | 90 | - | 80 (R4) | 2 + lead | - |
 | Family home | 95 | 57 | 80 (R4) | 4 | round 5 running; two categories wait on the owner's homework-point decision |
 | Child's learning portrait | 95 | 59 | 79 (R4) | 4 | round 5 running |
 | Family navigation | 90 | 75 | 77 (R4) | 2 | waits on the same owner decision |
@@ -42,17 +42,17 @@ Scores are structured judgments by independent reviewer agents (never the builde
 | Automation, attendance repair, Stars Sync | 90 | 70 | 71 (R2) | 2 | round 3 running |
 | Assignments overview, journal, Level Defence, student-work gallery | 90 | 55 | 72 (R2) | 2 | round 3 running |
 | Child picker, announcements, assistant panel | 90 | 70 | 71 (R2) | 2 | round 3 running |
-| Teacher assignments and grading | 90 | 69 | 69 (R1) | 2 | R2 review running |
-| Teacher class page and in-lesson tools | 90 | 67 | 67 (R1) | 2 | R2 review running |
-| Teacher materials and records | 90 | 68 | 68 (R1) | 2 | R2 review running |
-| Student homework | 90 | 71 | 71 (R1) | 2 | R2 review running |
-| Defend My Level, record, vocabulary review | 90 | 69 | 69 (R1) | 2 | R2 review running |
-| Student lessons, a lesson, class reports | 90 | 69 | 69 (R1) | 2 + lead | R2 review running |
-| Student work, gallery, videos, resources, journal, schedule, analytics | 90 | 58 | 58 (R1) | 2 | R2 review running |
-| Not in a class (inactive landing, demo) | 90 | 73 | 73 (R1) | 2 | R2 review running |
-| Lesson workspace (flagship) | 95 | 67 | 67 (R1) | 2 | R2 review running |
-| Lesson reports list | 90 | 62 | 62 (R1) | 2 | R2 review running |
-| Voice recognition administration | 90 | 77 | 77 (R1) | 2 | R2 review running |
+| Teacher assignments and grading | 90 | 69 | 77 (R2) | 2 + lead | round 3 running |
+| Teacher class page and in-lesson tools | 90 | 67 | 74 (R2) | 2 | round 3 running |
+| Teacher materials and records | 90 | 68 | 77 (R2) | 2 | round 3 running |
+| Student homework | 90 | 71 | 71 (R2) | 2 | round 3 running (a streak bonus promised and never recorded; layout) |
+| Defend My Level, record, vocabulary review | 90 | 69 | 73 (R2) | 2 | round 3 running |
+| Student lessons, a lesson, class reports | 90 | 69 | 78 (R2) | 2 + lead | round 3 running |
+| Student work, gallery, videos, resources, journal, schedule, analytics | 90 | 58 | 68 (R2) | 2 | round 3 running |
+| Not in a class (inactive landing, demo) | 90 | 73 | 73 (R2) | 1 | not changed since the first review |
+| Lesson workspace (flagship) | 95 | 67 | 75 (R2) | 2 | round 3 running (four places still state what the page cannot know) |
+| Lesson reports list | 90 | 62 | 70 (R2) | 2 | round 3 running |
+| Voice recognition administration | 90 | 77 | 78 (R2) | 2 | round 3 running |
 
 (*) The first review of this interface printed 75; its own category ratings add up to 65 (found by the second reviewer).
 
@@ -60,12 +60,12 @@ Not reviewed by an independent agent: the shared design system and motion system
 
 ## What the numbers say
 
-- **Every area improved, none passed.** First reviews ran 55 to 80. After corrective rounds the range is 66 to 86, with the areas still at their first score waiting for their second review.
-- **The homes have levelled off around 80.** Four rounds each: admin 63, 75, 81, 81; family 57, 77, 80, 80; student 70, 76, 76, 77; teacher 67, 79, 83. The third and fourth rounds added 0 to 5 points. More rounds of the same kind will not reach 95.
+- **Every area improved or held, none passed.** First reviews ran 55 to 80. Every area has now been reviewed at least twice; the latest scores run 66 to 86. One score went down between reviews (the register sheet, 80 to 75) because a corrective round added two untrue things beside Save; both were removed afterwards.
+- **The homes have levelled off around 80.** Four rounds each: admin 63, 75, 81, 81; family 57, 77, 80, 80; student 70, 76, 76, 77; teacher 67, 79, 83, 83. The third and fourth rounds added 0 to 5 points. More rounds of the same kind will not reach 95.
 - **What separates 80 from 95, in the reviewers' words:** the screens are now correct, calm and consistent, and rated "excellent but not exceptional" on craft, hierarchy and motion. Motion in particular cannot score high: it has only ever been judged from code, never watched. Several categories are held under 4 by things outside a redesign: an owner decision (what a parent's visit to Homework records; where an admin lands after sign-in), or a figure that needs a server function (overdue balances).
 - **The reviews earned their keep on truth, not on polish.** Each one found real defects, several of them live today and older than this project: a parent seeing 0 of 0 lessons, a failed read drawn as zeros or "all present", a profit shown without payroll, an "Import successful" after a failed import, a model's words shown to a child as the teacher's, bonuses promised that have never once been recorded, a password in the shipped site. Those are fixed on the branch or listed in `KNOWN_ISSUES.md`.
 - **No review found a changed write, price, permission or auth call** beyond the ones the lead approved and listed in `IMPLEMENTATION_LEDGER.md` and `SECURITY_REVIEW.md`.
 
 ## The lead's stopping rule
 
-One more corrective round is running, limited to the defects the latest reviews named (truth, safety, accessibility, layout breaks), not open-ended polish. After it merges and the four outstanding reviews are filed, the work stops for the owner's review. Reaching the 95 and 90 bars would need things this loop cannot supply by itself: the owner's decisions listed in `HANDOFF.md`, a few small server changes (`KNOWN_ISSUES.md`), a person watching the motion on a real phone, and a native reader for the Vietnamese.
+One last corrective round is running in every area, limited to the defects the latest reviews named (truth, safety, accessibility, layout breaks), not open-ended polish. After it merges and passes the type-check, the suites and a build, the work stops for the owner's review. That last round will not have been independently re-reviewed: its changes are checked by the lead's reading of each diff and by the automated checks only, and this file says so rather than carry a score nobody gave. Reaching the 95 and 90 bars would need things this loop cannot supply by itself: the owner's decisions listed in `HANDOFF.md`, a few small server changes (`KNOWN_ISSUES.md`), a person watching the motion on a real phone, and a native reader for the Vietnamese.
