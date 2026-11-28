@@ -11,7 +11,7 @@
  *
  * Presentational only: no data, no auth.
  */
-import type { ReactNode, Ref } from "react";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { AuthMark } from "./AuthMark";
 import { BiLine } from "./BiLine";
@@ -49,8 +49,6 @@ export function SchoolName({ size = "md" }: { size?: "sm" | "md" }) {
   );
 }
 
-const OFFERS = ["brand.offer.lessons", "brand.offer.progress", "brand.offer.schedule"] as const;
-
 export function AuthFrame({
   children,
   width = "sm",
@@ -65,33 +63,26 @@ export function AuthFrame({
   return (
     <div className={cn("min-h-screen overflow-x-clip bg-hec-paper text-hec-ink lg:grid lg:grid-cols-12", className)}>
       {/* ───── brand side (desktop) ───── */}
+      {/* Composed like a cover: the masthead at the top, the drawn mark and the one editorial line anchored
+          low on the same left edge, a hairline footer. It stays in view (sticky, one screen tall) when the
+          form side is longer than the screen, so the line never scrolls away. */}
       <aside
         aria-label="Happy English Club"
-        className="relative hidden min-h-screen flex-col justify-between gap-12 border-r border-hec-line bg-hec-sunken p-12 lg:col-span-5 lg:flex xl:col-span-6 xl:p-16"
+        className="relative hidden border-r border-hec-line bg-hec-sunken p-12 lg:sticky lg:top-0 lg:col-span-5 lg:flex lg:h-screen lg:flex-col lg:self-start lg:overflow-y-auto xl:col-span-6 xl:p-16"
       >
         <SchoolName />
 
-        <div className="max-w-md space-y-8">
-          <AuthMark />
-          <div className="space-y-4">
-            <p className="font-display text-hec-hero font-medium text-hec-ink [text-wrap:balance]">
-              <BiLine k="brand.line" viClassName="mt-3 font-sans text-hec-body" />
-            </p>
-            <p className="text-hec-body text-hec-ink-soft">
-              <BiLine k="brand.body" />
-            </p>
-          </div>
-          <ul className="divide-y divide-hec-line border-y border-hec-line">
-            {OFFERS.map((k) => (
-              <li key={k} className="flex items-start gap-3 py-3 text-hec-small text-hec-ink">
-                <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-hec-brass" />
-                <BiLine k={k} viClassName="text-hec-caption" />
-              </li>
-            ))}
-          </ul>
+        <div className="mt-auto max-w-md pt-16">
+          <AuthMark className="mb-8" />
+          <p className="font-display text-hec-hero font-medium text-hec-ink [text-wrap:balance]">
+            <BiLine k="brand.line" viClassName="mt-3 font-sans text-hec-body" />
+          </p>
+          <p className="mt-6 max-w-sm text-hec-body text-hec-ink-soft">
+            <BiLine k="brand.body" viClassName="mt-1 text-hec-small" />
+          </p>
         </div>
 
-        <p className="text-hec-caption text-hec-ink-faint">
+        <p className="mt-12 border-t border-hec-line pt-6 text-hec-caption text-hec-ink-faint">
           © {year} Happy English Club
         </p>
       </aside>
@@ -114,26 +105,16 @@ export function AuthFrame({
   );
 }
 
-/** The page heading inside the frame: serif, with the Vietnamese beneath in the sans. */
-export function AuthHeading({
-  title,
-  sub,
-  headingRef,
-}: {
-  title: ReactNode;
-  sub?: ReactNode;
-  headingRef?: Ref<HTMLHeadingElement>;
-}) {
+/**
+ * The page heading inside the frame: ONE serif line at h1 size (the brand side's line is the page's only
+ * display-size serif), its Vietnamese tight beneath in the small sans, and an optional sub-line only when
+ * it says something the form does not.
+ */
+export function AuthHeading({ title, sub }: { title: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="mb-6 space-y-2">
-      <h1
-        ref={headingRef}
-        tabIndex={headingRef ? -1 : undefined}
-        className="font-display text-hec-h1 font-medium text-hec-ink outline-none sm:text-hec-display"
-      >
-        {title}
-      </h1>
-      {sub ? <div className="text-hec-body text-hec-ink-soft">{sub}</div> : null}
+    <div className="mb-8 space-y-3">
+      <h1 className="font-display text-hec-h1 font-medium text-hec-ink [text-wrap:balance]">{title}</h1>
+      {sub ? <div className="text-hec-small text-hec-ink-soft">{sub}</div> : null}
     </div>
   );
 }

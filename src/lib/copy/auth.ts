@@ -18,23 +18,15 @@ export const authCopy = {
     vi: "Bài học, sự tiến bộ và tin tức của trường dành cho học sinh, gia đình và giáo viên.",
     draft: true,
   },
-  "brand.offer.lessons": { en: "Lessons and homework", vi: "Bài học và bài tập về nhà", draft: true },
-  "brand.offer.progress": { en: "Progress for families", vi: "Sự tiến bộ của con, cho gia đình", draft: true },
-  "brand.offer.schedule": { en: "Class schedule", vi: "Lịch học", draft: true },
 
   // ---------------------------------------------------------------- sign-in page
   "tabs.label": { en: "Sign in or create an account", vi: "Đăng nhập hoặc tạo tài khoản", draft: true },
   "tab.login": { en: "Sign in", vi: "Đăng nhập", draft: true },
   "tab.signup": { en: "Create account", vi: "Tạo tài khoản", draft: true },
 
+  // One heading per state; sign-in and sign-up have no sub-line (round 2: the tab and the button say it).
   "login.title": { en: "Welcome back", vi: "Chào mừng bạn quay lại", draft: true },
-  "login.sub": { en: "Sign in with your school account.", vi: "Đăng nhập bằng tài khoản của trường.", draft: true },
   "signup.title": { en: "Join Happy English Club", vi: "Tham gia Happy English Club", draft: true },
-  "signup.sub": {
-    en: "Create an account for a student or a family.",
-    vi: "Tạo tài khoản cho học sinh hoặc cho gia đình.",
-    draft: true,
-  },
   "forgot.title": { en: "Reset your password", vi: "Đặt lại mật khẩu", draft: true },
   "forgot.sub": {
     en: "We will email you a link to choose a new password.",
@@ -218,10 +210,34 @@ export const authCopy = {
   // ---------------------------------------------------------------- reset password page
   "reset.checking": { en: "Checking your reset link...", vi: "Đang kiểm tra đường dẫn đặt lại...", draft: true },
   "reset.checkingHelp": {
-    en: "If this takes more than a few seconds, the link may have expired.",
-    vi: "Nếu việc này mất hơn vài giây, đường dẫn có thể đã hết hạn.",
+    en: "This takes a few seconds.",
+    vi: "Việc này mất vài giây.",
     draft: true,
   },
+  // The link could not be used: the provider said so in the address, or no recovery session came.
+  "reset.expiredTitle": {
+    en: "This reset link has expired or was already used",
+    vi: "Đường dẫn đặt lại này đã hết hạn hoặc đã được dùng",
+    draft: true,
+  },
+  "reset.expiredBody": {
+    en: "A reset link works once, and only for a short time. Ask for a new one: it arrives by email in a minute or two.",
+    vi: "Mỗi đường dẫn đặt lại chỉ dùng được một lần và trong thời gian ngắn. Hãy yêu cầu đường dẫn mới: email sẽ đến sau một hai phút.",
+    draft: true,
+  },
+  "reset.expiredCard": {
+    en: "No email for this account, or it is a school login? Use the code on your access card instead.",
+    vi: "Tài khoản không có email, hoặc là tài khoản do trường cấp? Hãy dùng mã trên thẻ truy cập.",
+    draft: true,
+  },
+  // No answer at all within the wait: said as slowness, not as an expired link.
+  "reset.slowTitle": { en: "This reset link is taking too long to open", vi: "Đường dẫn đặt lại mở quá lâu", draft: true },
+  "reset.slowBody": {
+    en: "Check your connection and reload this page. If it still does not open, the link may have expired: ask for a new one.",
+    vi: "Hãy kiểm tra kết nối mạng rồi tải lại trang. Nếu vẫn không mở được, đường dẫn có thể đã hết hạn: hãy yêu cầu đường dẫn mới.",
+    draft: true,
+  },
+  "reset.reload": { en: "Reload this page", vi: "Tải lại trang", draft: true },
   "reset.requestNew": { en: "Request a new link", vi: "Yêu cầu đường dẫn mới", draft: true },
   "reset.title": { en: "Choose a new password", vi: "Chọn mật khẩu mới", draft: true },
   "reset.sub": {
@@ -244,11 +260,6 @@ export const authCopy = {
   "reset.doneBody": {
     en: "Your password has been changed. Taking you to your home page...",
     vi: "Mật khẩu của bạn đã được đổi. Đang đưa bạn về trang chính...",
-    draft: true,
-  },
-  "reset.failed": {
-    en: "The password could not be updated.",
-    vi: "Chưa cập nhật được mật khẩu.",
     draft: true,
   },
   "reset.failedNext": {

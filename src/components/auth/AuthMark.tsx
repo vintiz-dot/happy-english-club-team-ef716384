@@ -1,6 +1,9 @@
 /**
- * The quiet abstract mark on the sign-in brand panel: a few ruled lines and arcs, like the margin of an
- * exercise book, in hairline ink with one brass arc. Decorative (aria-hidden).
+ * The quiet drawn mark on the sign-in brand panel: three ruled lines of an exercise book with one line of
+ * handwriting in brass resting on the middle rule, ending where the pen lifts. Decorative (aria-hidden).
+ *
+ * Round 2: the first mark (a vertical margin with rising curves and a dot at the top) read as a growth chart,
+ * which says "metrics" on a school's front door. This one has no axis and nothing rising.
  *
  * It fades in ONCE when the page mounts (opacity only, within 600 ms) and then stays still: nothing loops.
  * Motion level "off" (or the device's reduced-motion request) draws it at once. No storage is written,
@@ -17,28 +20,28 @@ export function AuthMark({ className }: { className?: string }) {
     <motion.svg
       aria-hidden="true"
       focusable="false"
-      viewBox="0 0 240 160"
+      viewBox="0 0 240 96"
       fill="none"
       className={cn("block h-auto w-full max-w-[15rem]", className)}
       initial={play ? { opacity: 0 } : false}
       animate={{ opacity: 1 }}
       transition={play ? { duration: 0.6, ease } : { duration: 0 }}
     >
-      {/* ruled lines */}
-      <g className="stroke-hec-line" strokeWidth="1" strokeLinecap="round">
-        <line x1="8" y1="40" x2="232" y2="40" />
-        <line x1="8" y1="80" x2="232" y2="80" />
-        <line x1="8" y1="120" x2="232" y2="120" />
+      {/* the ruled lines of the page */}
+      <g className="stroke-hec-line-strong" strokeWidth="1" strokeLinecap="round">
+        <line x1="0" y1="24" x2="240" y2="24" />
+        <line x1="0" y1="56" x2="240" y2="56" />
+        <line x1="0" y1="88" x2="240" y2="88" />
       </g>
-      {/* the margin */}
-      <line x1="56" y1="12" x2="56" y2="148" className="stroke-hec-line-strong" strokeWidth="1" strokeLinecap="round" />
-      {/* two ink arcs and one brass arc, like a page turning */}
-      <g strokeWidth="1.25" strokeLinecap="round">
-        <path d="M56 148 C 104 132, 150 96, 176 24" className="stroke-hec-line-strong" />
-        <path d="M56 148 C 116 140, 176 110, 212 52" className="stroke-hec-line" />
-        <path d="M56 148 C 92 120, 120 76, 132 16" className="stroke-hec-brass" strokeWidth="1.5" />
-      </g>
-      <circle cx="132" cy="16" r="2.5" className="fill-hec-brass" />
+      {/* one line of handwriting on the middle rule, then a long easy stroke and the pen lifting */}
+      <path
+        d="M8 56 c 4 0 6 -18 12 -18 s 8 18 12 18 s 8 -18 12 -18 s 8 18 12 18 s 8 -14 12 -14 s 8 14 12 14 C 104 56 140 54 188 46"
+        className="stroke-hec-brass"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="200" cy="44" r="2" className="fill-hec-brass" />
     </motion.svg>
   );
 }
