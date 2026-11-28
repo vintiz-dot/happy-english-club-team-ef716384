@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, Page, PageHeader, Section, SkeletonRows } from 
 import { dayjs } from "@/lib/date";
 import { useTodayLessons, type DayLesson } from "@/hooks/useTodayLessons";
 import { TodayRegisterList } from "@/components/teacher/day/TodayRegisterList";
+import { lessonState } from "@/components/teacher/day/lessonState";
 
 /**
  * Attendance, the same task every day: TODAY'S registers first, as a list,
@@ -39,6 +40,22 @@ export default function TeacherAttendance() {
     return () => window.clearInterval(id);
   }, []);
 
+  // The answer first: how many of today's registers still need the teacher (from the list itself, no new read).
+  // Only when the read succeeded; a failed read says so below and is never "nothing to mark".
+  const todayLessons = today.data ?? [];
+  const stillToMark = todayLessons.filter((l) => lessonState(l, now).kind === "unmarked").length;
+  const openNow = todayLessons.filter((l) => {
+    const s = lessonState(l, now);
+    return s.registerOpen && !s.held && s.kind !== "unmarked";
+  }).length;
+  const todaySummary = !today.isSuccess || todayLessons.length === 0
+    ? undefined
+    : stillToMark > 0
+      ? `${stillToMark} finished lesson${stillToMark === 1 ? "" : "s"} still to mark${openNow > 0 ? ` · ${openNow} open now` : ""}`
+      : openNow > 0
+        ? `${openNow} register${openNow === 1 ? "" : "s"} open now`
+        : "No register is waiting for you right now";
+
   return (
     <Layout title="Attendance">
       <Page variant="workspace" enter={false}>
@@ -48,7 +65,7 @@ export default function TeacherAttendance() {
           description="Today's registers first. Tap a lesson to mark it; earlier and later days are in the calendar below."
         />
 
-        <Section title="Today" size="md" divided={false}>
+        <Section title="Today" size="md" divided={false} description={todaySummary}>
           {today.isPending ? (
             <SkeletonRows rows={3} label="Loading today's lessons" />
           ) : today.isError ? (

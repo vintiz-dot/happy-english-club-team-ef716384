@@ -1,7 +1,11 @@
 /**
  * The teacher's day as a vertical timeline: every lesson today, its time, its
  * class, its state as an icon and a word (a cancelled lesson stays visibly
- * cancelled and has no action), and its two real actions. Presentational.
+ * cancelled and has no action), and its actions as quiet buttons.
+ *
+ * The lesson the NOW / NEXT card is about (`focusId`) is marked as that lesson
+ * here, in words, WITHOUT its buttons: they are in the card above, and the page
+ * keeps one filled primary (R1 review, Major 6). Presentational.
  */
 import { Ban, CircleCheck, CircleDot, Clock, TriangleAlert, type LucideIcon } from "lucide-react";
 import { StatusBadge, Timeline, TimelineItem } from "@/components/aurelia";
@@ -24,13 +28,26 @@ export interface DayTimelineLesson extends DayLessonLike {
   class_name: string;
 }
 
-export function DayTimeline({ lessons, now }: { lessons: DayTimelineLesson[]; now: Dayjs }) {
+export function DayTimeline({
+  lessons,
+  now,
+  focusId,
+  focusLabel,
+}: {
+  lessons: DayTimelineLesson[];
+  now: Dayjs;
+  /** The lesson shown in the NOW / NEXT card: its row has no buttons. */
+  focusId?: string | null;
+  /** The card's label ("Now", "Next", "Still to mark", "Last lesson"), said on the row. */
+  focusLabel?: string;
+}) {
   return (
     <Timeline aria-label="Today's lessons">
       {lessons.map((lesson) => {
         const state = lessonState(lesson, now);
-        // A held lesson that is still running reads "Register marked" but its marker shows it is now.
-        const icon = state.word === "Register marked" ? CircleCheck : KIND_ICON[state.kind];
+        const isFocus = !!focusId && lesson.id === focusId;
+        // A held lesson that is still running reads "Lesson held" but its marker shows it is now.
+        const icon = state.held ? CircleCheck : KIND_ICON[state.kind];
         return (
           <TimelineItem
             key={lesson.id}
@@ -38,14 +55,20 @@ export function DayTimeline({ lessons, now }: { lessons: DayTimelineLesson[]; no
             dateTime={`${lesson.date}T${lesson.start_time.slice(0, 5)}`}
             title={lesson.class_name}
             tone={state.kind === "in_progress" ? "brass" : state.tone}
+            aria-current={isFocus ? "true" : undefined}
             body={
               <div className="space-y-1 pt-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge tone={state.tone} icon={icon}>
                     {state.word}
                   </StatusBadge>
-                  {state.kind === "in_progress" && state.word !== "Register marked" && (
+                  {state.kind === "in_progress" && !state.held && (
                     <span className="text-hec-small text-hec-ink-soft">Happening now</span>
+                  )}
+                  {isFocus && (
+                    <span className="text-hec-small font-medium text-hec-ink">
+                      {focusLabel ? `${focusLabel} · ` : ""}shown in the card above
+                    </span>
                   )}
                 </div>
                 {state.kind === "cancelled" && (
@@ -54,8 +77,8 @@ export function DayTimeline({ lessons, now }: { lessons: DayTimelineLesson[]; no
               </div>
             }
             action={
-              state.kind === "cancelled" ? undefined : (
-                <LessonActions sessionId={lesson.id} state={state} className="pt-2" />
+              state.kind === "cancelled" || isFocus ? undefined : (
+                <LessonActions sessionId={lesson.id} state={state} emphasis="secondary" className="pt-2" />
               )
             }
           />

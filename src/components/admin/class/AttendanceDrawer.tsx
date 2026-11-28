@@ -30,8 +30,23 @@ import { useAttendanceProof } from "@/hooks/useAttendanceProof";
 import { ProofLock } from "@/components/attendance/ProofLock";
 import { nextStatus, refusedBatchText, refusedStudentIds, statusIsLockedOut } from "@/lib/attendanceProof";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { opensAtLabel, registerWindow } from "@/components/teacher/day/registerWindow";
-import { MarkChip, REGISTER_KEYS_HINT, markForKey } from "@/components/teacher/day/MarkChip";
+import {
+  MarkChip,
+  REGISTER_KEYS_HINT,
+  REGISTER_TAP_HINT,
+  markForKey,
+  stepForKey,
+} from "@/components/teacher/day/MarkChip";
+import { DAY_LESSONS_KEY } from "@/hooks/useTodayLessons";
 
 // Ivory attendance marks (DESIGN_SYSTEM s.14) are drawn by MarkChip
 // (src/components/teacher/day/MarkChip.tsx): icon + word, never colour alone.
@@ -92,17 +107,20 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       // rows identical: .maybeSingle() answered null when a child had more
       // than one row, so a child with !== 1 row here falls back the same way.
       const ids = validEnrollments.map((e: any) => e.student_id as string);
-      const rowsByStudent = new Map<string, Array<{ status: string | null }>>();
+      // `marked_by` (same rows, one more column) tells a mark a person saved from the
+      // row the database seeds as 'Present' with marked_by NULL when a lesson is created
+      // (_attendance_seed_for_class_dates). Only used to say whether the register was saved.
+      const rowsByStudent = new Map<string, Array<{ status: string | null; marked_by: string | null }>>();
       if (ids.length > 0) {
         const { data: marks, error: marksError } = await supabase
           .from("attendance")
-          .select("student_id, status")
+          .select("student_id, status, marked_by")
           .eq("session_id", session.id)
           .in("student_id", ids);
         if (marksError) throw marksError;
         for (const m of marks || []) {
           const list = rowsByStudent.get(m.student_id) ?? [];
-          list.push({ status: m.status });
+          list.push({ status: m.status, marked_by: m.marked_by ?? null });
           rowsByStudent.set(m.student_id, list);
         }
       }
@@ -114,6 +132,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           id: enrollment.student_id,
           full_name: enrollment.students.full_name,
           status: session.status === 'Canceled' ? 'Excused' : attendanceRecord?.status || "Present",
+          // A mark a person saved for this child (mark-attendance writes marked_by).
+          stored: !!attendanceRecord?.marked_by,
         };
       });
 
@@ -175,6 +195,10 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       queryClient.invalidateQueries({ queryKey: ["attendance-proof", session?.id] });
       queryClient.invalidateQueries({ queryKey: ["session-students", session?.id] });
       queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
+      // The day's lists (teacher home, attendance page, classroom tools) follow the save:
+      // the lesson is no longer "Register not marked" there. Cache only, no write.
+      queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
+      queryClient.invalidateQueries({ queryKey: ["attendance-tool-counts"] });
       // One message: when some children were kept it says what was saved and who was not changed.
       if (kept) toast.warning(kept); else toast.success("Attendance saved");
     },
@@ -227,20 +251,30 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     onClose();
   };
 
-  const toggleAttendance = (studentId: string) => {
+  // What a screen reader hears after a mark changes ("Nguyễn An: Absent"), in the sheet's one polite
+  // live region (the status line). The focused chip's own label changes too, but most readers do not re-read it.
+  const [announcement, setAnnouncement] = useState("");
+
+  const toggleAttendance = (studentId: string, name?: string) => {
     if (session.status === 'Canceled') return;
+    const next = nextStatus(attendance[studentId] || "Present", proof.locked(studentId));
     setAttendance((prev) => ({
       ...prev,
       [studentId]: nextStatus(prev[studentId] || "Present", proof.locked(studentId)),
     }));
+    if (name) setAnnouncement(`${name}: ${next}`);
   };
 
   // Number keys set a mark directly. Same local state as a tap, same lock: a child with
   // proof of being in class cannot be set Absent or Excused. Nothing is saved until Save.
-  const setMark = (studentId: string, status: string) => {
+  const setMark = (studentId: string, status: string, name?: string) => {
     if (session.status === 'Canceled') return;
-    if (proof.locked(studentId) && statusIsLockedOut(status)) return;
+    if (proof.locked(studentId) && statusIsLockedOut(status)) {
+      if (name) setAnnouncement(`${name}: stays ${attendance[studentId] || "Present"}. There is proof they were in this lesson.`);
+      return;
+    }
     setAttendance((prev) => ({ ...prev, [studentId]: status }));
+    if (name) setAnnouncement(`${name}: ${status}`);
   };
 
   // Up / down arrows move between the children's marks.
@@ -256,6 +290,14 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   const unsavedCount = (students || []).filter(
     (s: any) => attendance[s.id] !== undefined && attendance[s.id] !== s.status,
   ).length;
+
+  // Has this register EVER been saved? A new lesson's rows are seeded 'Present' by the database
+  // with no marked_by, so "nothing changed" must never be read as "saved". Saved = the lesson is
+  // Held, or at least one child's mark was written by a person. (A cached list without `stored`,
+  // from another drawer sharing the key, counts as not saved: the safe side, it only asks for a Save.)
+  const registerEverSaved =
+    session.status === 'Held' || (students || []).some((s: any) => s.stored === true);
+  const notSavedYet = !!students && students.length > 0 && !registerEverSaved;
 
   const filteredStudents = students?.filter((s: any) =>
     s.full_name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -273,13 +315,44 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   // Check if session can be edited based on time (using Bangkok timezone)
   // Can only mark attendance 5 minutes after session starts and within 24 hours after it ends.
   // The rule lives in registerWindow (unchanged), so the dashboard's button uses the same one.
-  const window_ = registerWindow(session);
+  // Re-read every 30 seconds while the sheet is open, so a register opened at 17:34 opens at 17:35
+  // without closing the sheet (the same clock step as the teacher home). Same rule, same function.
+  const [clock, setClock] = useState(() => dayjs());
+  useEffect(() => {
+    const id = window.setInterval(() => setClock(dayjs()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const window_ = registerWindow(session, clock);
   const canMarkAttendance = window_.isOpen;
 
   // Prevent marking future sessions as Held
   const isFutureSession = window_.notYet;
   
   const canEdit = session.status !== 'Canceled' && (role === "admin" || (role === "teacher" && canMarkAttendance));
+
+  // Save, then the Seal. saveAllAttendance is unchanged: it throws when the save fails or is refused,
+  // so the Seal is reached only after a save that succeeded (the sheet has closed by then, hence showSeal).
+  const saveAndSeal = async () => {
+    try {
+      await saveAllAttendance();
+    } catch {
+      // Said by the mutation's onError (toast) and by the status line; the sheet stays open.
+      return;
+    }
+    showSeal("Register complete");
+  };
+
+  // Closing with a register that was never saved, or with changes not saved, asks once.
+  // Only when Save is on screen (editable, loaded, not failed) and nothing is saving.
+  const [confirmClose, setConfirmClose] = useState(false);
+  const confirmSaveRef = useRef<HTMLButtonElement>(null);
+  const closeNeedsAsk =
+    canEdit && !studentsLoading && !studentsFailed && !saveAllMutation.isPending
+    && (notSavedYet || unsavedCount > 0);
+  const requestClose = () => {
+    if (closeNeedsAsk) setConfirmClose(true);
+    else onClose();
+  };
 
   const currentTeacherName = session.teachers?.full_name || session.teacher?.full_name || 
     teachers?.find(t => t.id === session.teacher_id)?.full_name || "No teacher";
@@ -333,28 +406,44 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   });
 
   return (
-    <Sheet open={!!session} onOpenChange={onClose}>
+    <Sheet open={!!session} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
         <SheetHeader>
-          <SheetTitle>Mark Attendance</SheetTitle>
+          <SheetTitle>Mark attendance</SheetTitle>
           <SheetDescription>
-            {session.class_name || session.classes?.name || "Session"} • {dayjs(session.date).format("MMM D, YYYY")} • {session.start_time?.slice(0, 5)}
+            {session.class_name || session.classes?.name || "Session"} • {dayjs(session.date).format("dddd D MMMM")} • {session.start_time?.slice(0, 5)}
           </SheetDescription>
         </SheetHeader>
 
-        {/* Schedule -> class report (25 Nov 2026): the lesson's report, plan, talk time, each child and the transcript. */}
+        {/* The lesson's two other places, quiet (Save is the sheet's one primary). Short labels with the
+            detail as a caption, so nothing is cut at 375 px: they stack on a phone, sit side by side from sm. */}
         {(role === "admin" || role === "teacher") && (
-          <Button asChild variant="outline" className="mt-4 w-full min-h-12 text-base">
-            <Link to={`/class-report/${session.id}`}><FileText className="h-5 w-5 mr-2" aria-hidden /> Class report: plan, talk time, each child, transcript</Link>
-          </Button>
-        )}
+          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {/* Schedule -> class report (25 Nov 2026): the lesson's report, plan, talk time, each child and the transcript. */}
+            <Button asChild variant="outline" className="h-auto min-h-hec-target w-full justify-start whitespace-normal py-3 text-left">
+              <Link to={`/class-report/${session.id}`}>
+                <FileText className="h-5 w-5 shrink-0" aria-hidden />
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-medium">Class report</span>
+                  <span className="text-hec-caption font-normal text-hec-ink-soft">Plan, talk time, each child, transcript</span>
+                </span>
+              </Link>
+            </Button>
 
-        {/* Who's speaking (21 Nov 2026): tap who talks while the lesson is recorded. Today's lessons only. */}
-        {session.status !== 'Canceled' && (role === "admin" || role === "teacher")
-          && session.date === dayjs().tz('Asia/Bangkok').format('YYYY-MM-DD') && (
-          <Button asChild className="mt-4 w-full min-h-12 text-base">
-            <Link to={`/teacher/speakers/${session.id}`}><Mic className="h-5 w-5 mr-2" aria-hidden /> Who's speaking (tap during the recording)</Link>
-          </Button>
+            {/* Who's speaking (21 Nov 2026): tap who talks while the lesson is recorded. Today's lessons only. */}
+            {session.status !== 'Canceled'
+              && session.date === dayjs().tz('Asia/Bangkok').format('YYYY-MM-DD') && (
+              <Button asChild variant="outline" className="h-auto min-h-hec-target w-full justify-start whitespace-normal py-3 text-left">
+                <Link to={`/teacher/speakers/${session.id}`}>
+                  <Mic className="h-5 w-5 shrink-0" aria-hidden />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-medium">Who's speaking</span>
+                    <span className="text-hec-caption font-normal text-hec-ink-soft">Tap who talks during the recording</span>
+                  </span>
+                </Link>
+              </Button>
+            )}
+          </div>
         )}
 
         {/* Quick Swap Teacher — admin only */}
@@ -509,7 +598,11 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           )}
 
           {canEdit && !studentsLoading && !studentsFailed && students && students.length > 0 && (
-            <p className="text-hec-caption text-hec-ink-soft">{REGISTER_KEYS_HINT}</p>
+            // One quiet line: tapping for everyone; the keys only where a fine pointer suggests a keyboard.
+            <p className="text-hec-caption text-hec-ink-soft">
+              {REGISTER_TAP_HINT}
+              <span className="hidden [@media(pointer:fine)]:inline"> {REGISTER_KEYS_HINT}</span>
+            </p>
           )}
 
           <div ref={listRef} className="space-y-2">
@@ -529,17 +622,19 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                     status={attendance[student.id]}
                     name={student.full_name}
                     readOnly={!canEdit}
-                    onClick={() => canEdit && toggleAttendance(student.id)}
+                    onClick={() => canEdit && toggleAttendance(student.id, student.full_name)}
                     onKeyDown={(e) => {
-                      const mark = markForKey(e.key);
+                      // Ctrl / Alt / Meta held: not ours (markForKey and stepForKey answer null), the browser keeps it.
+                      const mark = markForKey(e);
                       if (mark) {
                         e.preventDefault();
-                        if (canEdit) setMark(student.id, mark);
+                        if (canEdit) setMark(student.id, mark, student.full_name);
                         return;
                       }
-                      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                      const step = stepForKey(e);
+                      if (step) {
                         e.preventDefault();
-                        moveFocus(e.currentTarget, e.key === "ArrowDown" ? 1 : -1);
+                        moveFocus(e.currentTarget, step);
                       }
                     }}
                   />
@@ -558,13 +653,25 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           {/* No Save while the register is loading or failed: there are no marks on screen to save. */}
           {canEdit && !studentsLoading && !studentsFailed && (
             <>
-              {/* The honest line: what is on screen and not yet saved, what is saving, what failed. */}
+            {/* Kept in view at the bottom of the sheet while the list scrolls, so Save is always one thumb away. */}
+            <div className="sticky bottom-0 z-10 -mx-6 space-y-3 border-t border-hec-line bg-hec-raised px-6 pb-2 pt-4">
+              {/* The honest line: never saved, changes not saved, saving, saved and unchanged. It is also the
+                  sheet's one polite live region: a mark changed by a tap or a key is announced here. */}
               <p role="status" aria-live="polite" className="text-hec-small tabular-nums text-hec-ink-soft">
-                {saveAllMutation.isPending
-                  ? "Saving the register…"
-                  : unsavedCount > 0
-                    ? `${unsavedCount} change${unsavedCount === 1 ? "" : "s"} not saved yet.`
-                    : "Nothing changed since the register was loaded."}
+                {saveAllMutation.isPending ? (
+                  "Saving the register…"
+                ) : notSavedYet ? (
+                  <span className="font-medium text-hec-ink">
+                    {`Not saved yet. Nothing has been recorded for this lesson: the marks shown are the starting values${unsavedCount > 0 ? ` plus ${unsavedCount} change${unsavedCount === 1 ? "" : "s"} of yours` : ""}. Save records them${!isFutureSession ? " and marks the lesson held" : ""}.`}
+                  </span>
+                ) : unsavedCount > 0 ? (
+                  <span className="font-medium text-hec-ink">
+                    {`${unsavedCount} change${unsavedCount === 1 ? "" : "s"} not saved yet.`}
+                  </span>
+                ) : (
+                  "Saved. Nothing changed since the register was loaded."
+                )}
+                <span className="sr-only">{announcement ? ` ${announcement}` : ""}</span>
               </p>
               {saveAllMutation.isError && !saveAllMutation.isPending && (
                 <p role="alert" className="text-hec-small font-medium text-hec-danger">
@@ -572,34 +679,30 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                 </p>
               )}
               <Button
-                onClick={async () => {
-                  // saveAllAttendance is unchanged: it throws when the save fails or is refused, so the Seal below is
-                  // reached only after a save that succeeded (the drawer has closed by then, hence showSeal).
-                  try {
-                    await saveAllAttendance();
-                  } catch {
-                    // Said by the mutation's onError (toast) and by the line above; the sheet stays open.
-                    return;
-                  }
-                  showSeal("Register complete");
-                }}
+                onClick={() => void saveAndSeal()}
                 disabled={saveAllMutation.isPending}
                 className="w-full"
               >
                 <Save className="h-4 w-4 mr-2" />
-                {saveAllMutation.isPending ? "Saving…" : "Save All Attendance"}
+                {saveAllMutation.isPending ? "Saving…" : "Save the register"}
               </Button>
-              
-              {/* Was `role === "admin" || role === "teacher" && (...)`: && binds first, so an
-                  admin got `true` (renders nothing) and never saw this button. */}
-              {(role === "admin" || role === "teacher") && (
+            </div>
+
+              {/* Who sees "Add participation points", written out on purpose. It was
+                  `role === "admin" || role === "teacher" && (...)`, which parses as
+                  `admin || (teacher && button)`: a teacher saw the button, an admin got `true`
+                  (renders nothing). Round 1 changed that so admins saw it, which let an admin
+                  add points to any past lesson, dated today in UTC by ParticipationPoints.
+                  That is an owner's decision (TCH-DAILY status, "Needs the lead"); until it is
+                  made, the old visible behaviour stands: teachers only. */}
+              {role === "teacher" && (
                 <Button
                   onClick={() => setShowParticipationPoints(true)}
                   variant="outline"
                   className="w-full"
                 >
                   <Award className="h-4 w-4 mr-2" />
-                  Add Participation Points
+                  Add participation points
                 </Button>
               )}
             </>
@@ -618,7 +721,49 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           </section>
         )}
       </SheetContent>
-      
+
+      {/* Closing a register that is not saved asks once. Save is focused; Escape or the X go back to the register. */}
+      <Dialog open={confirmClose} onOpenChange={(open) => { if (!open) setConfirmClose(false); }}>
+        <DialogContent
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            confirmSaveRef.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{notSavedYet ? "This register has not been saved" : "Your changes are not saved"}</DialogTitle>
+            <DialogDescription>
+              {notSavedYet
+                ? `Nothing has been saved for this lesson yet${isFutureSession ? "" : ", so it is not marked held"}. If you close now, the marks on screen are not recorded.`
+                : `${unsavedCount} change${unsavedCount === 1 ? "" : "s"} to the register will be lost if you close now.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setConfirmClose(false);
+                onClose();
+              }}
+            >
+              Close without saving
+            </Button>
+            <Button
+              ref={confirmSaveRef}
+              type="button"
+              onClick={() => {
+                setConfirmClose(false);
+                void saveAndSeal();
+              }}
+            >
+              <Save className="h-4 w-4 mr-2" aria-hidden />
+              Save the register
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {showParticipationPoints && (
         <ParticipationPoints
           session={session}
@@ -654,6 +799,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           onSuccess={() => {
             setShowActions(false);
             queryClient.invalidateQueries({ queryKey: ["calendar-events"] });
+            // A cancelled or moved lesson: today's lists follow (cache only).
+            queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
             onClose();
           }}
         />
