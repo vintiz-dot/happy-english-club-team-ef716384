@@ -409,7 +409,7 @@ export default function TeacherPayroll() {
                         {view.sessions.map((session) => (
                           <Tr key={session.id} className={session.status === "Scheduled" ? "text-hec-ink-soft" : ""}>
                             <Td className="whitespace-nowrap tabular-nums">
-                              {dayjs(session.date).format("MMM D, YYYY")}
+                              {dayjs(session.date).format("D MMM YYYY")}
                             </Td>
                             <Td>{session.className}</Td>
                             <Td className="whitespace-nowrap tabular-nums">
@@ -432,7 +432,7 @@ export default function TeacherPayroll() {
                         key={session.id}
                         className={session.status === "Scheduled" ? "text-hec-ink-soft" : undefined}
                         title={session.className}
-                        description={`${dayjs(session.date).format("MMM D, YYYY")} · ${session.startTime.slice(0, 5)} - ${session.endTime.slice(0, 5)}`}
+                        description={`${dayjs(session.date).format("D MMM YYYY")} · ${session.startTime.slice(0, 5)} - ${session.endTime.slice(0, 5)}`}
                         trailing={<span className="text-hec-body font-semibold text-hec-ink">{lessonAmount(session.amount)}</span>}
                         fields={[
                           {

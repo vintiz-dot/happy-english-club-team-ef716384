@@ -16,7 +16,8 @@ import { Section, Stat, StatRow, SkeletonRows, ErrorState, Money } from "@/compo
 const SUPPORTING_FIGURES = "[&_.text-hec-figure]:text-hec-h1";
 
 function formatClosedDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  // "D MMM YYYY", the one date form across finance (R2 m14).
+  return dayjs(iso).format("D MMM YYYY");
 }
 
 export function FinanceSummary() {
