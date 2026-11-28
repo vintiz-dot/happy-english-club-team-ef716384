@@ -62,3 +62,116 @@ All in `src/lib/copy/auth.ts`, every one `draft: true` (Vietnamese drafted by th
 ## 7. Files deleted
 
 None.
+
+# Round 2 (branch `aurelia/auth-r2`, base b90e4e91)
+
+Where I am / next step: every R1-AUTH Major and the lead's eight rulings written and committed. Written, not run: the lead type-checks, renders the failure states below and reviews.
+
+## Rulings
+
+| # | Ruling | State | Where |
+|---|---|---|---|
+| 1 | Claim: every server answer named, bilingual, own next step | done | `ClaimAccess.tsx` `ClaimFailure`, `classifyServerSentence`, `failureWords`; keys `claim.error.*` |
+| 2 | Claim: a failed connection is never "code not valid" | done | `readRedeemFailure` |
+| 3 | Claim saved, sign-in failed: told the truth on `/auth` | done | router state `claimArrival` (`components/auth/claimArrival.ts`), `Auth.tsx` notice + prefilled email |
+| 4 | No placeholder on password fields | done | Auth, Reset (both), Claim, demo field (now a labelled field) |
+| 5 | Reset: expired / used link named, never an endless loader | done | `ResetPassword.tsx` `linkErrorFromUrl`, grace and ceiling |
+| 6 | One serif per region; one heading on the form side | done | `AuthHeading` (h1 at `text-hec-h1`, VI small), no sub on sign-in / sign-up, brand side recomposed |
+| 7 | Tab panels not tab stops; focus to the new form's first field | done | `tabIndex={-1}` on both `UnderlineTabsContent`; focus effect kept for tab changes |
+| 8 | English-only strings and Minors | done, except as listed below | |
+
+## What redeem-access-code can answer, and what the page says
+
+| Answer (status, `error`) | Kind | Said (EN; VI in `auth.ts`) | Next step | Field |
+|---|---|---|---|---|
+| 400 "That code is not valid. ... ask the school for a new one." (unknown, used, expired, revoked, locked at 5 tries, staff account, code under 6 chars, internal failure: one sentence by design) | `code` | the same sentence | "Check the code ... ask the school for a new card." + after an earlier lost try: "Your earlier try may have gone through ... try signing in with it first." | code |
+| 400 "Please choose a password of at least 8 characters." (server and local check) | `short` | same sentence | rule helper beneath | password |
+| 400 "Could not set that password. Please try another." (code accepted, `updateUserById` refused; attempts +1) | `passwordRefused` | "Your code was accepted, but this password was refused." | "Choose a different password: longer ... Each try counts against the card ... ask the school office for a new card." | password |
+| 429 "Rate limit exceeded. Please try again later." + `retryAfter` seconds (10 per IP per 10 min) | `rateLimited` | "Too many tries from this connection. Wait N minutes, then try once more." (N = ceil(retryAfter/60); a 1-minute form; "about 10 minutes" when no `retryAfter`) | "Waiting does not use up your code. Before the next try, check each character against the card." | form |
+| `FunctionsFetchError`, `FunctionsRelayError`, `navigator.onLine === false`, non-2xx with no JSON `error` (5xx page, BOOT_ERROR `{code,message}`, empty body), 2xx `success:false` with no sentence, any throw before a success answer | `unreachable` | "We could not reach the school's system. Check your connection and try again." | "Everything you typed is still here. Press Try again when the connection is back." + a Try again button (the same submit) | form |
+| any other sentence | `unknown` | "The school's system answered with a message this page does not recognise." | "Try again in a few minutes. If it happens again, show the message below to the school office." + the sentence beneath, mono, faint | form |
+| 200 `{success:true,email}`, sign-in refused | navigate `/auth` with state | on `/auth`: "Your new password is saved. Sign in with it now." + "Your login: <email>" (prefilled; focus on the password) | | |
+| 200 but `success !== true` (not the function's shape), sign-in refused | navigate `/auth`, `saved:false` | "We could not confirm that your new password was saved. Try signing in with it ..." + "Use the address printed beside "Your login" on your card." when no email | | |
+| a throw after `success:true` | `savedNotSignedIn` | "Your new password is saved, but we could not sign you in automatically." | link to sign in | form |
+
+What the page can and cannot tell apart: it can tell "no answer" (fetch failed, relay error, unreadable or `error`-less body) from "the function's sentence". It cannot tell whether a lost request reached the function and used the code (hence the "earlier try may have gone through" line on a later code refusal), cannot tell a timeout from being offline, and cannot tell the uniform sentence's causes apart (by design, including the function's own internal failure).
+
+Result handling, before and after (`ClaimAccess.tsx`, inside `submit`):
+
+Before:
+```ts
+if (fnErr) {
+  let detail = "That code is not valid. It may have been used already or expired — ask the school for a new one.";
+  try { const b = await (fnErr as any).context?.json?.(); if (b?.error) detail = b.error; } catch { /* keep the uniform message */ }
+  throw new Error(detail);
+}
+if (data?.success === false) throw new Error(data.error);
+// ... catch (e: any) { setError(e.message); }   on signInErr: toast.success("Password set — ..."); navigate("/auth");
+```
+After:
+```ts
+if (fnErr) {
+  const read = await readRedeemFailure(fnErr);          // name, status, the same single context.json() read
+  if (read.kind === "unreachable") lostEarlier.current = true;
+  setFailure(read);
+  return;
+}
+if (data?.success === false) {
+  setFailure(typeof data.error === "string" && data.error ? classifyServerSentence(data.error) : { kind: "unreachable" });
+  return;
+}
+saved = data?.success === true;
+// ... on signInErr: navigate("/auth", { state: { claimArrival: { saved, email } } });   catch: saved ? savedNotSignedIn : unreachable
+```
+The two calls (`functions.invoke("redeem-access-code", { body: { code, new_password: password } })`, `auth.signInWithPassword({ email: data.email, password })`), the local checks' conditions, their order and `navigate("/dashboard")` are unchanged; `git diff b90e4e91 -- src/pages/ClaimAccess.tsx` shows no removed line on either call. The one change to a navigation is the router state on `navigate("/auth", ...)` (ruling 3). The English toast on that path is gone (the sign-in page says it, bilingual); "You're all set!" keeps its English and gains the Vietnamese as its description.
+
+## Reset
+
+- An expired or used link is named: "This reset link has expired or was already used" + "A reset link works once ..." (bilingual), the provider's `error_description` beneath (faint), one primary "Request a new link" (`navigate("/auth", { state: { mode: "forgot" } })`: the sign-in page opens in its existing "Reset your password" state) and the access-card line.
+- When: at once when the address carries `error` / `error_code` / `error_description` (hash or query); else 2 s after `getSession` answered without a session (getSession waits for the client to finish reading the link, so a good link has produced its session or PASSWORD_RECOVERY by then); else at 10 s with no answer at all, said as "taking too long to open" with Reload and Request a new link (it cannot know the link expired). If the recovery arrives later, the form replaces either state.
+- Calls unchanged: the listener, `getSession().then` (one added line inside: `setSessionChecked(true)`, a read), `updateUser({ password })`, the 2 s navigate. Success focuses the message (focus was falling to `body`).
+
+## Minors
+
+| Minor | State |
+|---|---|
+| Tab panel extra tab stop / focus thrown | panel `tabIndex=-1`; focus moves to the first field (ruling 7 keeps it on tab change) |
+| Field errors not announced | `AuthField` keeps an always-mounted empty live region per field; the text is rendered into it |
+| Claim errors not tied to fields | code / password / confirm failures render in their field (`aria-describedby`); the form alert only for form-level ones |
+| Stale error while retyping | Auth clears on email / password input; Claim clears the field's own failure; Reset clears on input |
+| Unknown error: Vietnamese not a translation | bilingual "does not recognise" line + the full `error.genericNext` pair + the raw sentence beneath (`authErrors.ts`); `genericNext.vi` fixed. Also mapped now: same password, too short, weak password, "Auth session missing" (reset after the link ran out) |
+| "Fair" in red | danger only under 6; warn for 6-7; leaf from 8 |
+| Show/hide flips name and pressed | fixed name "Show password" + `aria-pressed` |
+| Claim at 375 | placeholder removed, `autoFocus` removed, icon tile removed, heading tightened; steps drawn as numbered discs; live match / mismatch feedback on step 3 as on Reset |
+| Disabled primary grey slab | Claim and Reset submit: `disabled:bg-hec-sunken disabled:text-hec-ink-faint disabled:border-hec-line disabled:opacity-100` |
+| English-only strings | demo field labelled, button bilingual; "Create first admin" bilingual; success toasts keep their English and carry the Vietnamese as `description`; the "Reset email sent" toast dropped (the inline notice says it, bilingual); recorder sentences bilingual. Not done: the email placeholder `you@example.com` (an example address, no words); the bootstrap credentials toast (admin set-up showing credentials, left as it was) |
+| Loader fake progress | a still hairline with a brass mark at its start |
+| Loader translates unknown messages | `message` is now the union of the three callers' strings |
+| 404 Back leaves the app; "my home page" for a visitor | Back only when `location.key !== "default"`; signed-out label "Go to sign in" |
+| Dead code | `AuthHeading` `headingRef` removed; `reset.failed`, `login.sub`, `signup.sub`, `brand.offer.*` keys removed (Grep: no other reader); OfflineFallback comment corrected. `src/hooks/useNetworkStatus.tsx` has no importer: not mine, for its owner |
+| Brand mark reads as a growth chart | redrawn: three ruled lines, one brass line of handwriting, no axis, nothing rising |
+| Error boundary h2 without h1; reloading spinner | h1 at `text-hec-h1`; the spinner replaced by the still hairline |
+| Password rule 6 vs 8 | unchanged (owner's decision, Needs the lead 1 above); each screen states its own true rule |
+
+## Craft pass
+
+- Brand side (lg+): masthead at the top; the drawn mark, the one display line and one body line anchored low on the same left edge; hairline footer. Sticky, one screen tall, so the line never scrolls away when the form side is longer. The three-item offer list (it repeated the body line) is gone.
+- Form side: one h1 (`text-hec-h1`, its VI small and tight), the tabs, the fields at one rhythm (`space-y-6`), the button the only other "Sign in". At 375 the email field sits about 300 px down.
+- System screens share one pattern: 48 px disc, h1 at `text-hec-h1` with the VI small beneath, body, 44 px actions; the loader and the boundary's reloading state share the still hairline.
+
+## Needs the lead (preview fixtures for the failure states)
+
+- `/claim`, fake `functions.invoke("redeem-access-code")` returning `{ data: null, error }` with:
+  - code: `{ name: "FunctionsHttpError", context: { status: 400, json: async () => ({ success: false, error: "That code is not valid. It may have been used already or expired — ask the school for a new one." }) } }`
+  - password refused: the same with `error: "Could not set that password. Please try another."`
+  - rate limit: `{ name: "FunctionsHttpError", context: { status: 429, json: async () => ({ error: "Rate limit exceeded. Please try again later.", retryAfter: 420 }) } }` (says 7 minutes)
+  - unknown: `{ name: "FunctionsHttpError", context: { status: 400, json: async () => ({ error: "Something new" }) } }`
+  - unreachable: `{ name: "FunctionsFetchError", context: new TypeError("Failed to fetch") }`, or a 503 whose `json` throws
+  - then a code refusal after an unreachable one shows the "earlier try may have gone through" line.
+- Saved but not signed in: invoke `{ data: { success: true, email: "family@example.com" }, error: null }` and `auth.signInWithPassword` answering `{ error: { message: "Invalid login credentials" } }`: lands on `/auth` with the notice and the email filled.
+- Reset expired: `/auth/reset-password#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired` (at once), or `/auth/reset-password` with `getSession` returning no session (after 2 s); slow: `getSession` never resolving (after 10 s).
+- 404 signed out and signed in; the error boundary with `recorderBusy()` true; the loader at 375 and dark.
+
+## Needs backend
+
+- None. (The function's uniform sentence also covers its own internal failure; the page says "not valid" there because the server does.)
