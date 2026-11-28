@@ -29,12 +29,22 @@ Found by the investigations and reviews. "Fixed on the branch" means fixed in th
 | A21 | A failed read of the teacher's classes looks like "no classes": a class can vanish from My classes and from the grading count with nothing said. | `src/lib/teacherAccess.ts` | Fixed on the branch: the read fails visibly. |
 | A22 | The class board tells a child "38th of 40 in the whole school" and the analytics pop-up labels classmates CHAMPION / ELITE / WARRIOR. | student leaderboard and pop-up | On the branch: no titles; the whole-school position only for the top ten. A display rule set by the lead; the owner may prefer another. |
 | A23 | The "+1 XP" daily check-in insert also names a `reason` column the points table does not have, so it has never been recorded. | `useLoginChallenge.ts` | The screens and the toast no longer promise the point. The insert itself is unchanged (it fails as before). Paying the point is the owner's decision (see A5). |
+| A24 | The "+5 XP" bonus for handing homework in early has never been recorded for any child. Checked on the live database on 30 Nov 2026 (counts only): 12 early-submission reward markers since January, none with a points row, and no early-submission points row of any kind; only admins and teachers may write a points row. The child was still told "+5 XP", and a teacher's "Reverse the early bonus" was written to take 5 points off. | `HomeworkSubmission.tsx`, `HowToEarnXP.tsx`, `HomeworkGradingList.tsx` | On the branch: no screen or toast promises the bonus; a reversal takes 5 points off only when the reward has a points row, and says which happened. **Paying the bonus needs a server-side award: owner's decision.** |
+| A25 | The daily check-in point: the same live check found 548 check-in rows and 0 points rows of that kind. Confirms A5 and A23. | as A5 | as A5 |
+| A26 | Three reads on the admin home ask for every row with no paging (every past bill, the month's Present marks, open enrolments). The server returns at most 1,000 rows and says nothing when it cuts. Live counts on 30 Nov 2026: 651, 428 and 59, so nothing is cut today; past bills will pass 1,000 in roughly six months. | `AdminAlerts.tsx`, `OverviewStats.tsx` | Paging is being added in the homes round 5. |
+| A27 | Finance > Summary shows a Net Profit when payroll could not be read (worked out from booked payroll, usually 0), and a failed expenditures read shows as 0 đ on the Summary and the Executive report, so net is overstated. | `FinanceSummary.tsx`, `useFinanceOverview.ts`, `useFinanceSummary.ts` | Being fixed in the finance round 3: no net without every part read. |
+| A28 | A data import that fails on some tables still says "Import successful". | `DataTab.tsx` | Being fixed in the admin system round 3. |
+| A29 | The lesson generator reads the server's counts as lists, so its report is empty and its message always says "Created: 0". The same tab offers the same server action twice, once described as "Safe to run again" although it also removes and re-assigns upcoming lessons. | `SessionGenerator.tsx`, `AutomationTab.tsx` | Being fixed in the admin system round 3. |
+| A30 | Level Defence shows "No level yet" when the read of claims, approved levels or running tests failed. | `LevelDefenseTab.tsx` | Being fixed in the admin system round 3. |
+| A31 | The reset-password page shows its new-password form to anyone already signed in who opens its address, not only to someone arriving from a recovery link. No account can be changed but the signed-in person's own. | `ResetPassword.tsx` | Being narrowed in the homes round 5 if it can be done without touching an auth call; otherwise for the owner. |
+| A32 | "5-Class Streak: +50 Focus XP" is promised on the student's "How to earn XP" list. No points rows of a streak or focus kind exist in the live table, but the class board has a separate streak-points category this check did not trace. | `HowToEarnXP.tsx` | **Not verified either way.** Left as it was. |
+| A33 | One class shows three "enrolled" counts by three rules, and every lesson row, past ones included, shows today's roster. | class workspace | Being fixed in the admin classes round 3. |
 
 ## B. Introduced by this project and still open
 
 | # | What | State |
 |---|---|---|
-| B1 | No interface has passed its quality bar yet (`QUALITY_SCORECARD.md`). | Corrective rounds running. |
+| B1 | No interface has reached its quality bar (`QUALITY_SCORECARD.md`): 66 to 86 against bars of 90 to 95; the homes have levelled off near 80 after four rounds. | One last corrective round, limited to named defects, is running. |
 | B2 | Motion has not been watched in a browser by anyone; every render so far forces reduced motion. | Open. |
 | B3 | The register's marking changed from tap-to-cycle to choosing Present / Absent / Excused directly. | Awaiting the third review and the owner's view. |
 | B4 | The admin menu has seven headings where six were agreed earlier; the junior phone bar has five buttons where it had six. | Awaiting the owner's view. |
@@ -44,4 +54,4 @@ Found by the investigations and reviews. "Fixed on the branch" means fixed in th
 
 ## C. Not verified
 
-See `TEST_MATRIX.md`: no production build, no lint run, no real device, no screen reader, no performance measurement, no workflow against a real backend.
+See `TEST_MATRIX.md` and `ACCESSIBILITY_REPORT.md`: no lint run, no real device, no screen reader, no motion watched in a browser, no workflow against a real backend. A production build and bundle sizes: `PERFORMANCE_REPORT.md`.
