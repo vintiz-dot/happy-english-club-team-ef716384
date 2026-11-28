@@ -1,8 +1,12 @@
-import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, ClipboardList, Loader2 } from "lucide-react";
+import { ChevronRight, Mic } from "lucide-react";
 import Layout from "@/components/Layout";
+import {
+  EmptyState, ErrorState, Page, PageHeader, SkeletonRows, StatusBadge, SurfaceLink, type Tone,
+} from "@/components/aurelia";
 import ClassReportDownloadButton from "@/components/lessonReports/ClassReportDownload";
+import { MonitorStrip } from "@/components/lessonWorkspace/MonitorStrip";
+import { useRecordingRows } from "@/components/lessonWorkspace/recordingRows";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -11,8 +15,12 @@ import { useAuth } from "@/hooks/useAuth";
  * work on: their lessons of the last three weeks, newest first, each with its
  * report's state, opening the review screen (/teacher/lesson-report/:id).
  * Reads as the caller; RLS decides which drafts and reports show.
+ *
+ * Project Aurelia (LI-INTEGRATION): for the lessons the caller teaches, each row also says where the
+ * recording stands, in the lesson workspace's lifecycle words (useRecordingRows, reads only); the lesson
+ * monitor strip names what still lives only in the lesson monitor and links there. The lesson query
+ * below is unchanged.
  */
-const card = "rounded-hec-lg border border-hec-line bg-hec-surface shadow-hec-1";
 const db = supabase as any;
 const DAYS = 21;
 
@@ -60,12 +68,13 @@ async function myLessons(userId: string, isAdmin: boolean): Promise<Row[]> {
   }));
 }
 
-const LABEL: Record<Row["state"], { text: string; cls: string }> = {
-  approved: { text: "Approved - families can see it", cls: "bg-emerald-100 text-emerald-900" },
-  ready: { text: "Draft ready to review", cls: "bg-amber-100 text-amber-900" },
-  building: { text: "Draft being written", cls: "bg-sky-100 text-sky-900" },
-  failed: { text: "Draft failed - rebuild", cls: "bg-rose-100 text-rose-900" },
-  none: { text: "No report yet", cls: "bg-hec-sunken text-hec-ink-soft" },
+// The same words as before; the tone is the system's, and the word is always beside it.
+const LABEL: Record<Row["state"], { text: string; tone: Tone }> = {
+  approved: { text: "Approved - families can see it", tone: "success" },
+  ready: { text: "Draft ready to review", tone: "warn" },
+  building: { text: "Draft being written", tone: "neutral" },
+  failed: { text: "Draft failed - rebuild", tone: "danger" },
+  none: { text: "No report yet", tone: "neutral" },
 };
 
 export default function TeacherClassReports() {
@@ -77,49 +86,61 @@ export default function TeacherClassReports() {
     staleTime: 30_000,
   });
   const rows = lessons.data ?? [];
+  // The recorder's state of each lesson, for the lesson's own teacher only (Project Aurelia, LI-INTEGRATION).
+  const isTeacher = role === "teacher";
+  const recording = useRecordingRows(user?.id, rows.map((r) => r.id), isTeacher && lessons.isSuccess);
+  const recBy = recording.data?.bySession ?? {};
 
   return (
     <Layout title="Class reports">
-      <div className="max-w-3xl mx-auto p-4 md:p-6 space-y-5">
-        <header className="flex items-center gap-3">
-          <div className="h-11 w-11 shrink-0 rounded-hec-lg bg-hec-sunken flex items-center justify-center">
-            <ClipboardList className="h-6 w-6 text-hec-ink-soft" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="font-display text-hec-h1 font-medium text-hec-ink">Class reports</h1>
-            <p className="text-sm text-hec-ink-soft">
-              Your lessons of the last {DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.
-            </p>
-          </div>
-        </header>
+      <Page variant="reading">
+        <PageHeader
+          title="Class reports"
+          description={`Your lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.`}
+        />
 
-        {lessons.isLoading && <p className="flex items-center gap-2 text-hec-ink-soft"><Loader2 className="h-4 w-4 animate-spin" /> Loading your lessons…</p>}
-        {lessons.error && <p className="text-rose-700">Your lessons could not be loaded. Reload the page to try again.</p>}
-        {!lessons.isLoading && !lessons.error && rows.length === 0 && (
-          <p className={`${card} p-4 text-hec-ink-soft`}>No lessons of yours in the last {DAYS} days.</p>
+        <MonitorStrip enabled={isTeacher} withoutLesson={recording.data?.withoutLesson ?? null} />
+
+        {lessons.isLoading ? (
+          <SkeletonRows rows={5} label="Loading your lessons" />
+        ) : lessons.error ? (
+          <ErrorState title="Your lessons could not be loaded" body="Nothing was changed." onRetry={() => void lessons.refetch()} retrying={lessons.isFetching} />
+        ) : rows.length === 0 ? (
+          <EmptyState kind="none" title={`No lessons of yours in the last ${DAYS} days`}
+            body="A lesson you teach or assist appears here on its day, with its report's state." />
+        ) : (
+          <ul className="space-y-2" aria-label="Your lessons">
+            {rows.map((r) => {
+              const rec = recBy[r.id];
+              return (
+                <li key={r.id} className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                  <SurfaceLink to={`/teacher/lesson-report/${r.id}`} padding="sm" className="flex flex-1 min-w-0 items-center gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="font-medium text-hec-ink break-words">{r.className || "Lesson"}</div>
+                      <div className="text-hec-small text-hec-ink-soft tabular-nums">{r.date} · {r.start}-{r.end}</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge tone={LABEL[r.state].tone}>{LABEL[r.state].text}</StatusBadge>
+                        {rec ? (
+                          <StatusBadge tone={rec.tone} icon={Mic}>
+                            <span className="sr-only">Recording: </span>{rec.title}: {rec.stateWord.toLowerCase()}
+                          </StatusBadge>
+                        ) : null}
+                      </div>
+                      {rec ? <p className="text-hec-caption text-hec-ink-soft">{rec.detail}</p> : null}
+                    </div>
+                    <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-hec-ink-soft" />
+                  </SurfaceLink>
+                  {r.state === "approved" && (
+                    <div className="flex items-center sm:shrink-0">
+                      <ClassReportDownloadButton sessionId={r.id} label="Download reports" />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
-
-        <ul className="space-y-2">
-          {rows.map((r) => (
-            <li key={r.id} className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-              <Link to={`/teacher/lesson-report/${r.id}`}
-                className={`${card} flex flex-1 min-w-0 items-center gap-3 p-4 min-h-[56px] hover:bg-hec-sunken transition-colors`}>
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium text-hec-ink truncate">{r.className || "Lesson"}</div>
-                  <div className="text-sm text-hec-ink-soft">{r.date} · {r.start}-{r.end}</div>
-                </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${LABEL[r.state].cls}`}>{LABEL[r.state].text}</span>
-                <ChevronRight className="h-5 w-5 shrink-0 text-hec-ink-soft" />
-              </Link>
-              {r.state === "approved" && (
-                <div className="flex items-center sm:shrink-0">
-                  <ClassReportDownloadButton sessionId={r.id} label="Download reports" />
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
+      </Page>
     </Layout>
   );
 }
