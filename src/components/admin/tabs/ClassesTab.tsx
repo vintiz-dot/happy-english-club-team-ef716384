@@ -74,7 +74,9 @@ const ClassesTab = () => {
     <Page variant="wide">
       <PageHeader
         title="Classes"
-        description="Every active class with its weekly timetable, how many children are enrolled now, and the session rate."
+        // Round 3 (ruling M1c): the count is open enrolments (no end date yet), so the header says that,
+        // not "enrolled now"; a class's own page gives the dated "enrolled today".
+        description="Every active class with its weekly timetable, its open enrolments (not yet ended, later starts included) and the session rate."
         actions={
           <Button onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" />
