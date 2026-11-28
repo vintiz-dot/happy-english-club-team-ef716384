@@ -189,7 +189,7 @@ function AgendaEventCard({
             </span>
           )}
           {event.notes && (
-            <span className="max-w-[150px] truncate text-hec-small text-hec-ink-soft">
+            <span className="max-w-prose whitespace-normal break-words text-hec-small text-hec-ink-soft">
               {event.notes}
             </span>
           )}

@@ -92,7 +92,8 @@ function EventBlock({
       {...(draggable ? listeners : {})}
       onClick={() => onSelect?.(event)}
       aria-label={label}
-      title={variance ? describeVariance(variance) : undefined}
+      // A short lesson's box can clip its lines: the whole label is also the hover title.
+      title={variance ? describeVariance(variance) : label}
       style={{
         top,
         height,
@@ -117,7 +118,7 @@ function EventBlock({
       <div className="flex items-start gap-1">
         <div
           className={cn(
-            "min-w-0 flex-1 truncate text-hec-caption font-semibold leading-tight",
+            "min-w-0 flex-1 whitespace-normal break-words [hyphens:none] text-hec-caption font-semibold leading-tight",
             color.text,
             treatment.label,
           )}
@@ -146,7 +147,7 @@ function EventBlock({
       )}
       {" "}
       {showTeacher && event.teacher_name && (
-        <div className="truncate text-hec-caption leading-tight text-hec-ink-soft">{event.teacher_name}</div>
+        <div className="whitespace-normal break-words [hyphens:none] text-hec-caption leading-tight text-hec-ink-soft">{event.teacher_name}</div>
       )}
     </button>
   );
@@ -224,6 +225,16 @@ export default function TimeGridView({
   const nowTop = (nowMinutes - startMin) * PX_PER_MIN;
 
   const colMinWidth = isMobile ? 112 : 0;
+
+  // A phone shows about two of the week's columns. Open the week with today's column in view, once
+  // per week shown (the person's own sideways scroll is never fought after that).
+  const firstDayKey = days[0]?.format("YYYY-MM-DD");
+  const todayIndex = days.findIndex((day) => day.isSame(now, "day"));
+  useEffect(() => {
+    if (!isMobile || todayIndex <= 0 || !scrollRef.current) return;
+    scrollRef.current.scrollLeft = todayIndex * colMinWidth;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMobile, firstDayKey]);
 
   return (
     <div ref={scrollRef} className={cn(isMobile && "overflow-x-auto")}>

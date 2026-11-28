@@ -123,7 +123,9 @@ function EventChip({ event, onSelect, draggable, compact, colorFor }: ChipProps)
       // A real button, so sessions are reachable by keyboard. The old cards
       // were motion.divs with onClick and could not be tabbed to at all.
       aria-label={label}
-      title={variance ? describeVariance(variance) : undefined}
+      // The chip has one fixed line (the month grid counts rows by it), so a long name is cut: the whole
+      // label is the hover title, and opening the day shows every name in full.
+      title={variance ? describeVariance(variance) : label}
       style={{ height: CHIP_H }}
       className={cn(
         "group/chip relative flex w-full items-center gap-1 overflow-hidden rounded-hec-sm pl-2 pr-1 text-left",
