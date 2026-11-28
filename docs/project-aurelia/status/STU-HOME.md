@@ -1,4 +1,4 @@
-Where I am / next step: round 2 (corrections from R1-STUDENT-HOME) written and committed on `aurelia/stu-home-r2` (written, not run). Next: the lead type-checks and renders junior at 1024/1280, early and young at 375, teen at 1280 and dark.
+Where I am / next step: round 3 (R2-STUDENT-HOME corrections) written and committed on `aurelia/stu-home-r3` from `fd9535d5` (written, not run). Next: the lead type-checks and renders every band at 375 and 1280, teen dark, the points read loading and failing (wallet), the badges read failing.
 
 # STU-HOME (student home, onboarding and clean-up; A5 package S2 + the non-nav files of S1)
 
@@ -102,3 +102,33 @@ Not done, and why:
 Strings added (draft): `inactive.welcomeBack`, `inactive.kept`, `inactive.keptTeen`, `inactive.welcome`, `inactive.welcome.body`, `inactive.benefit.{xp,badges,lessons}` (+ `.body`), `inactive.tile.{homework,money,grownups,journal}` (+ `.body`), `inactive.choose`, `inactive.available`, `inactive.request`; changed `path.title`. English and Vietnamese in `src/lib/copy/student.ts`.
 
 Needs the lead: preview fixtures for a paused homework read (offline), a paused points read, a points read returning null, an overdue next thing, a child with no homework (challenges without Homework hero), a lesson today (Class champion with its time), and the inactive landing for a teen and a junior.
+
+## Round 3 (R2-STUDENT-HOME corrections, branch `aurelia/stu-home-r3` from `fd9535d5`)
+
+| # | Lead's item / finding | What I did |
+|---|---|---|
+| 1 (R2 F1, F6) | Wallet printed "Points 0" for a loading or failed points read; its entrance replayed | `HomeData.classPoints` answers `null` until the points summary answered; `classPointsFailed` = its isError. `ClassWallets` and the teen class table pass both to `StudentWallet`: a figure-shaped skeleton while loading, "—" with "could not be loaded" on failure (the progress part carries the retry), the figure only when known. Withdraw stays off and "you can withdraw up to" is not printed until the points are known. `hec-page-enter` removed. Cash read, ledger and every wallet call unchanged. Wallet words in the dictionary with Vietnamese (`wallet.*`). |
+| 2 (R2 F2) | Journey nodes numbered by position ("3" beside "Level 5") | `JourneyPath` (fx, additive): optional `marker?: string \| number` on a step, shown in a next / later node instead of `i + 1`; default unchanged; done keeps the tick, current its brass fill. Showcase: a marked level path in `preview/visual-ux/AureliaMotionPage.tsx`. Hierarchy: the ring carries the NUMBER (level inside, "120 / 300 XP" under it; no title, no distance); the journey carries the WAY: done step ticked (junior "Quiz Warrior / Level 3", teen "Level 3"), current step in the strong weight with "You are here", next step marked with its level number and the goal "N XP to go" in ink semibold (the one place the distance is printed), later step marked. The current level number: in the ring, and at most once more in the journey (teen). Screen-reader state words from the dictionary. |
+| 3 (R2 F3) | Teens met child titles outside the home | One rule: `src/components/student/levelTitle.ts` (`levelTitleFor`, `levelNameFor`): teen none; early / young / junior `getLevelTitle` up to level 10; above 10 none. Used by ProgressPanel, LevelGate (the moment), ProfileShareCard, LevelProgressRing, InactiveStudentLanding, StudentAnalyticsModal (viewer's band; staff keep titles) and the young ribbon. Grep: `getLevelTitle` in `src/components/student` and `src/pages/Student*` now only inside the helper. `HomeData.levelTitle` removed. levelUtils untouched. |
+| 4 (R2 F4, F10) | Badges read swallowed errors | `achievementData` queryFn throws the RPC's and the count's `error` (same two requests). New `home/BadgeShelf.tsx`: loading = medallion placeholders in the shelf's grid, failed = ErrorState + Retry (refetches whichever read failed), ready = `AchievementBadges`; "not earned" only after BOTH the points read and this read answered. Young home and Achievements tab; the heading (h1 on the tab) is drawn in every state. Wording matches the counts (counts unchanged): homework badges "Have N homework marked" / "Có N bài tập được chấm"; Perfect Week / Month "Come to 5 / 20 lessons"; class badges "Come to N lessons"; streaks "N days in a row"; Early Bird "Have your first homework marked" (counted exactly as First Steps); Level 5 / 10 "Earn 1,000 / 4,500 XP" (the thresholds in code). Every badge name and rule has Vietnamese (draft) beneath for the bands that read it. |
+| 5 (R2 F12) | Second `get_student_homeworks` call | NOT changed: the shapes differ (below). |
+| 6 (R2 minors) | | F5: the check-in title is a link to `/student/assignments` while not done. F7: due badge English + Vietnamese ("T6 27/11"), greeting date with Vietnamese beneath ("Thứ Sáu, 29 tháng 11") for early / young, badge catalogue, earned count, wallet. F8: the status sentence is withheld when the hero is the finish line (todo 0, no lesson today), so the teen says it once. F9: `class.stars` now "Our class has N stars this month"; useClassmates header corrected. F10: BadgeShelf. F11: the tour moves focus to its Next button on every step, Escape closes it, entrance / scrim / ring follow the motion level (full rises, Calm fades, Off instant). |
+| Craft | | Skeletons shaped like what replaces them (ring: circle + line; wallet points: figure + caption; badges: medallions). Two-line due label in the md radius, not a stretched pill. Young week path in a compact centred column. Young / early keep their cards, Pip, the jar, big buttons and Vietnamese on purpose; headings are the same h2 serif in every band (CARD_TITLE = Section md). New tints only through tokens, so dark mode follows them. |
+
+### Item 5: why the count was not derived from the page's homework query
+
+- Today: `get_student_homeworks(p).submissions.filter(s => s.status === "graded").length` counts every submission of the child from EVERY class ever (the RPC's `submissions` is `WHERE hs.student_id = p_student_id`, no class filter; migration 20261122150000).
+- Derived: `fetchStudentHomework` keeps only `homeworks` of CURRENT enrolments set for this child (`e.end_date IS NULL`, `homework_is_for`) with one submission per homework (Map, last wins) and drops the raw list. A child who changed class would count fewer and could lose a badge. So the second call stays. Options for the lead: `enabled` only for the young band or the Achievements tab (same request, fewer runs), or a shared fetch in `src/lib/studentHomework.ts` that also returns the raw submissions (not my file).
+
+### Strings added / changed (round 3, `draft: true`)
+`wallet.*` (title, note, loading, error, errorBody, points, pointsEarned, pointsFailed, cash, cashUnits, rate, canWithdraw, withdrawOpens, pendingOne, pendingMany, withdraw, deposit, history); `journey.here` "You are here" / "Con đang ở đây", `journey.stateDone/Next/Later`; `badges.loading`, `badges.error`, `badges.errorBody`; changed `class.stars`. Badge names and rules in Vietnamese live in the AchievementBadges catalogue.
+
+### Needs the lead / the owner
+- Owner: the badge NAMES "Perfect Week", "Perfect Month" and "Early Bird" promise more than the code counts. The rules now say what is counted; names or counts are the owner's call.
+- Shell (not mine): the assistant button sits on Pip's line on the early first screen and should not be offered to the early band.
+- HEC Docs templates (not mine): the printed profile card uses the `levelTitle` filter for every band, so a teen's PRINTED card still carries a child title.
+- `docs/VIETNAMESE_DRAFTS.md`: add the keys above.
+- Fixtures: points read loading / failing with an economy class, badges read failing, teen at level 4 and level 12, teen with no homework and no lesson today.
+
+### Not done
+- Ring / journey memory per page load (fx-owned). Fallback words "Homework" / "Class" in NextThing and the wallet dialogs are English only.
