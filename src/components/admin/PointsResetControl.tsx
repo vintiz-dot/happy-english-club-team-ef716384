@@ -16,7 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { unlockHeaders } from "@/lib/adminUnlock";
 import { Loader2, RotateCcw, TriangleAlert } from "lucide-react";
-import { monthKey } from "@/lib/date";
+import { dayjs, monthKey } from "@/lib/date";
 import { useQuery } from "@tanstack/react-query";
 
 function ListFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
@@ -91,7 +91,7 @@ export function PointsResetControl() {
 
       toast({
         title: "Points reset",
-        description: `Reset ${data.reset} point records for ${targetMonth}`,
+        description: `Reset ${data.reset} point records for ${monthLabel}`,
       });
     } catch (error: any) {
       toast({
@@ -113,8 +113,11 @@ export function PointsResetControl() {
       const student = students?.find(s => s.id === selectedStudentId);
       return student?.full_name;
     }
-    return "all students in all classes";
+    return "all students in all classes except those in economy mode";
   };
+
+  // "November 2026", never the raw key a person did not type.
+  const monthLabel = /^\d{4}-\d{2}$/.test(targetMonth) ? dayjs(`${targetMonth}-01`).format("MMMM YYYY") : targetMonth;
 
   const isValid =
     resetScope === "all" ||
@@ -211,13 +214,13 @@ export function PointsResetControl() {
         onClick={() => setConfirmOpen(true)}
       >
         {isResetting ? <Loader2 className="animate-spin" aria-hidden /> : <RotateCcw aria-hidden />}
-        {isResetting ? "Resetting the points…" : `Reset points for ${targetMonth}`}
+        {isResetting ? "Resetting the points…" : `Reset points for ${monthLabel}`}
       </Button>
 
       <ConfirmDestructiveDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={`Reset the points of ${getScopeDescription()} for ${targetMonth}?`}
+        title={`Reset the points of ${getScopeDescription()} for ${monthLabel}?`}
         description={
           <span className="block space-y-3">
             <span className="block">This cannot be undone.</span>
@@ -226,8 +229,8 @@ export function PointsResetControl() {
                 <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden />
                 What will change
               </span>
-              <span className="mt-2 block">Every point transaction of {getScopeDescription()} is deleted.</span>
-              <span className="block">Their points for {targetMonth} go back to 0.</span>
+              <span className="mt-2 block">Every point transaction of {getScopeDescription()} in {monthLabel} is deleted. Other months are not touched.</span>
+              <span className="block">Their points for {monthLabel} go back to 0.</span>
               <span className="block">The point history is gone for good.</span>
             </span>
           </span>
