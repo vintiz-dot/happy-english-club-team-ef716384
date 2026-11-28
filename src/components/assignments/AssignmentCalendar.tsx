@@ -10,6 +10,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { StudentProfileContext } from "@/contexts/StudentProfileContext";
 import { EmptyState, ErrorState, SkeletonRows, StatusBadge, FOCUS, NAME } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
+import { studentCopy } from "@/lib/copy/student";
 
 type Assignment = {
   id: string;
@@ -123,7 +124,8 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
         dueDay.setHours(0, 0, 0, 0);
         const daysDiff = Math.ceil((dueDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
         
-        if (daysDiff < 0) return "late";
+        // Aurelia STU-PAGES-R2 (ruling 2): a child never meets a red "Late". Work past its date is simply still to do,
+        // the wording of the homework list (homeworkLook.ts calmState: neutral "To do"). Staff keep "late" below.
         if (daysDiff === 0) return "due-today";
       }
       
@@ -246,10 +248,17 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
             <div className="h-2 w-2 rounded-full bg-hec-warn" />
             <span>Due Today</span>
           </div>
-          <div className="flex items-center gap-1">
-            <div className="h-2 w-2 rounded-full bg-hec-danger" />
-            <span>Late</span>
-          </div>
+          {role === "student" ? (
+            <div className="flex items-center gap-1">
+              <div className="h-2 w-2 rounded-full bg-hec-ink-faint" />
+              <span>{studentCopy["hwl.badge.todo"].en}</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              <div className="h-2 w-2 rounded-full bg-hec-danger" />
+              <span>Late</span>
+            </div>
+          )}
         </div>
 
         {/* Calendar Grid */}
@@ -368,6 +377,8 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
                             ? "Submitted"
                             : status === "has-submissions"
                             ? `${submissions.filter(s => s.status === "submitted").length} Submissions`
+                            : role === "student"
+                            ? studentCopy["hwl.badge.todo"].en
                             : "Pending"}
                         </StatusBadge>
                       </div>
