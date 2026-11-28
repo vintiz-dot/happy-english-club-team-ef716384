@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import LessonPlanPicker from "@/components/lessonReports/LessonPlanPicker";
-import { Page, PageHeader, TextLink } from "@/components/aurelia";
+import { Page, PageHeader, StatusBadge, TextLink } from "@/components/aurelia";
 import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspace/LessonWorkspace";
 import { ReportStage, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
 import { Download } from "lucide-react";
@@ -419,7 +419,7 @@ export default function TeacherLessonReportReview() {
               <>
                 <LessonLifecycleChip sessionId={sessionId} />
                 {approved.data && (
-                  <Badge className="gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> Approved {new Date(approved.data.approved_at).toLocaleString()}</Badge>
+                  <StatusBadge tone="success" icon={CheckCircle2}>Approved {new Date(approved.data.approved_at).toLocaleString()}</StatusBadge>
                 )}
               </>
             )}
