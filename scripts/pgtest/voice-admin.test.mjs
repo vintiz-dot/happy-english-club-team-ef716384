@@ -240,6 +240,19 @@ const base = () => ({
   const ver = readFileSync(resolve(repo, "src/components/admin/voice/VerificationSection.tsx"), "utf8");
   ok("the weekly chart is filled with today's weeks and says empty weeks are zero", /verificationView\(o, new Date\(\)\)/.test(ver) && /shows as zero/.test(ver));
 }
+// ---------------------------------------------------------------- round 3 (R2 finding 13)
+{
+  // 18:00 UTC on Sunday 29 Nov is 01:00 on Monday 30 Nov in Hanoi: the current week is Hanoi's.
+  const early = M.fillWeeks([{ week: "2026-11-30", groups: 3, answered: 0 }], new Date("2026-11-29T18:00:00Z"));
+  eq("fillWeeks: in the first hours of a Hanoi Monday the current week is that Monday's", [early.length, early[early.length - 1].week], [12, "2026-11-30"]);
+  eq("fillWeeks: that week's groups are inside the twelve, not an extra bar", early.filter((w) => w.groups > 0).map((w) => w.week), ["2026-11-30"]);
+  const late = M.fillWeeks([], new Date("2026-11-29T16:59:00Z"));
+  eq("fillWeeks: 23:59 on a Hanoi Sunday is still the week before", late[late.length - 1].week, "2026-11-23");
+  const rel = readFileSync(resolve(repo, "src/components/admin/voice/ReliabilitySection.tsx"), "utf8");
+  ok("region 1: no migration id is printed to the admin", !/migration 2026\d{8}/.test(rel));
+  ok("region 1: 'Not reported' is said once (the badge), not again as the empty state's title", !/title="Not reported"/.test(rel));
+  ok("region 1: the verdict sits under the title on a phone, beside it from sm", /hidden sm:inline-flex"><Verdict/.test(rel) && /sm:hidden"><Verdict/.test(rel));
+}
 
 // ---------------------------------------------------------------- the migration
 const db = new PGlite();

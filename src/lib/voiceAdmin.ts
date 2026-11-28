@@ -285,7 +285,13 @@ export interface VerificationView {
 }
 
 const isoDay = (d: Date): string => d.toISOString().slice(0, 10);
-/** The Monday (UTC) of the week holding `d`: the overview's date_trunc('week', session_date). */
+/** Hanoi is UTC+7 all year (no daylight saving). */
+const HANOI_OFFSET_MS = 7 * 3600_000;
+
+/**
+ * The Monday (YYYY-MM-DD) of the week holding `d`'s UTC day: the overview's date_trunc('week', session_date).
+ * Pass a Hanoi-shifted time for Hanoi's week (fillWeeks does).
+ */
 export function mondayOf(d: Date): string {
   const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7));
@@ -298,7 +304,9 @@ export function mondayOf(d: Date): string {
  */
 export function fillWeeks(weeks: { week: string; groups: number; answered: number }[], now: Date, count = 12): { week: string; groups: number; answered: number }[] {
   const by = new Map(weeks.map((w) => [String(w.week).slice(0, 10), w]));
-  const last = new Date(`${mondayOf(now)}T00:00:00Z`);
+  // "This week" is Hanoi's (UTC+7), as the lessons' dates are: for the first 7 hours of a Hanoi Monday the UTC
+  // day is still Sunday (R2 finding 13a).
+  const last = new Date(`${mondayOf(new Date(now.getTime() + HANOI_OFFSET_MS))}T00:00:00Z`);
   const out = new Map<string, { week: string; groups: number; answered: number }>();
   for (let k = count - 1; k >= 0; k--) {
     const d = new Date(last.getTime() - k * 7 * 86400000);
