@@ -25,7 +25,8 @@ import { PaymentChecksPanel, SEVERITY_BADGE } from "@/components/admin/finance/P
 import { MonthMoneyTiles } from "@/components/admin/finance/MonthMoneyTiles";
 import { fetchEnrolledStudentIds } from "@/lib/finance/studentsInMonth";
 import { billShownInMonth } from "@/lib/finance/monthRoster";
-import { ErrorState } from "@/components/aurelia";
+import { ErrorState, RowList, RowItem } from "@/components/aurelia";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 type RowFilter = "all" | "flagged" | "owing" | "partial" | "paid";
 
@@ -53,6 +54,7 @@ interface EditingInvoice {
 
 export function RecordedPaymentManager() {
   const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   // Hanoi's month: toISOString() is UTC and read the wrong month for the
   // first seven hours of every month.
@@ -443,6 +445,116 @@ export function RecordedPaymentManager() {
             />
           ) : null}
 
+          {/* Phone (below 768 px): the same rows as a list, each label above its value,
+              with the same buttons and the same edit form. Only one of the two forms is
+              mounted, so the edit fields exist once. Display only. */}
+          {isMobile ? (
+            loadFailed && !loading ? null : loading && monthInvoices.length === 0 ? (
+              <Loading size="sm" className="py-6" />
+            ) : rows.length === 0 ? (
+              <p className="py-4 text-center text-hec-small text-hec-ink-soft">
+                {monthInvoices.length === 0 ? `No bills for ${monthLabel}` : "No bills match this filter"}
+              </p>
+            ) : (
+              <RowList aria-label={`Recorded payments, ${monthLabel}`}>
+                {rows.map((invoice) => {
+                  const isEditing = editingInvoice?.id === invoice.id;
+                  const recordedPayment = invoice.recorded_payment || 0;
+                  const payable = monthPayable(invoice);
+                  const left = payable - recordedPayment;
+                  const label = invoice.status === "credit" ? "credit" : invoicePaidLabel(invoice);
+                  const flags = findingsByStudent.get(invoice.student_id) ?? [];
+                  const name = invoice.students.full_name;
+                  return (
+                    <RowItem
+                      key={invoice.id}
+                      title={name}
+                      trailing={
+                        <Badge variant={label === "paid" ? "success" : label === "partial" ? "warning" : label === "credit" ? "brass" : "secondary"}>
+                          {label === "issued" ? "unpaid" : label}
+                        </Badge>
+                      }
+                      fields={[
+                        { label: "Charged", value: formatVND(invoice.total_amount), numeric: true },
+                        { label: "Payable", value: formatVND(payable), numeric: true },
+                        { label: "Recorded", value: formatVND(recordedPayment), numeric: true },
+                        { label: "Left to pay", value: left > 0 ? formatVND(left) : left < 0 ? `${formatVND(-left)} ahead` : "—", numeric: true },
+                      ]}
+                      actions={
+                        <div className="w-full space-y-3">
+                          <div className="flex flex-wrap gap-1">
+                            {flags.length === 0 ? (
+                              <span className="text-hec-caption text-hec-ink-soft">
+                                {checks.data?.month === selectedMonth ? "Checks: OK" : "Checks: not loaded yet"}
+                              </span>
+                            ) : (
+                              flags.map((f, i) => (
+                                <Badge key={`${f.kind}-${i}`} variant={SEVERITY_BADGE[f.severity]} className="whitespace-normal">
+                                  {CHECK_INFO[f.kind].title}
+                                </Badge>
+                              ))
+                            )}
+                          </div>
+                          {isEditing ? (
+                            <div className="space-y-3">
+                              {editMonth.field}
+                              {methodField("rpm-edit-method", editMethod, setEditMethod)}
+                              <Input
+                                type="number"
+                                inputMode="numeric"
+                                aria-label={`New recorded payment for ${name}, in đồng`}
+                                value={editingInvoice.newValue}
+                                onChange={(e) => setEditingInvoice({ ...editingInvoice, newValue: e.target.value })}
+                                className="text-hec-body tabular-nums"
+                              />
+                              <Textarea
+                                aria-label={`Reason for changing ${name}'s recorded payment (required)`}
+                                placeholder="Reason for change (required)"
+                                value={editingInvoice.reason}
+                                onChange={(e) => setEditingInvoice({ ...editingInvoice, reason: e.target.value })}
+                                className="text-hec-body"
+                                rows={2}
+                              />
+                              <div className="flex flex-col-reverse gap-2">
+                                <Button variant="outline" className="w-full" onClick={handleCancelEdit}>
+                                  Close without saving
+                                </Button>
+                                <Button className="w-full" onClick={handleSaveEdit} disabled={loading}>
+                                  {loading ? "Saving..." : "Save the recorded payment"}
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              <Button variant="outline" className="gap-2" onClick={() => handleStartEdit(invoice)}>
+                                <Edit2 className="h-4 w-4" aria-hidden="true" />
+                                Change
+                              </Button>
+                              {recordedPayment > 0 && (
+                                <Button
+                                  variant="destructive-quiet"
+                                  className="gap-2"
+                                  onClick={() => {
+                                    setReverseMethod("");
+                                    setReverseError(null);
+                                    setReversingInvoice({ id: invoice.id, currentValue: recordedPayment });
+                                  }}
+                                  aria-label={`Reverse the recorded payment of ${formatVND(recordedPayment)} for ${name}`}
+                                >
+                                  <Undo2 className="h-4 w-4" aria-hidden="true" />
+                                  Reverse
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      }
+                    />
+                  );
+                })}
+              </RowList>
+            )
+          ) : (
           <div className="border rounded-lg">
             <Table>
               <TableHeader>
@@ -466,7 +578,7 @@ export function RecordedPaymentManager() {
                   </TableRow>
                 ) : loading && monthInvoices.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center text-muted-foreground">
+                    <TableCell colSpan={8} className="text-center text-hec-ink-soft">
                       <Loading size="sm" className="py-6" />
                     </TableCell>
                   </TableRow>
@@ -490,7 +602,7 @@ export function RecordedPaymentManager() {
                     const hasError = flags.some((f) => f.severity === "error");
 
                     return (
-                      <TableRow key={invoice.id} className={hasError ? "bg-destructive/5" : ""}>
+                      <TableRow key={invoice.id} className={hasError ? "bg-hec-danger-tint/40" : ""}>
                         <TableCell className="font-medium">
                           {invoice.students.full_name}
                         </TableCell>
@@ -538,7 +650,7 @@ export function RecordedPaymentManager() {
                               />
                             </div>
                           ) : (
-                            <span className={hasError ? "text-destructive font-semibold" : ""}>
+                            <span className={hasError ? "font-semibold text-hec-ink" : ""}>
                               {formatVND(recordedPayment)}
                             </span>
                           )}
@@ -624,6 +736,7 @@ export function RecordedPaymentManager() {
               </TableBody>
             </Table>
           </div>
+          )}
         </CardContent>
       </Card>
 
