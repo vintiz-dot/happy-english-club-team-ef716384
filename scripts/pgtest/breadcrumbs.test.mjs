@@ -50,7 +50,7 @@ eq("every stand-in parent page is a route", Object.entries(B.PARENT_PAGES).filte
 // The trails the owner met.
 eq("a teacher's class: Teacher and Classes go to the teacher dashboard", B.buildCrumbs("/teacher/classes/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/teacher/dashboard", "/teacher/dashboard", null]);
 eq("an admin's class: Admin, then Classes on the classes tab", B.buildCrumbs("/admin/classes/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/admin", "/admin?tab=classes", null]);
-eq("a lesson report: back to the list of lesson reports", B.buildCrumbs("/teacher/lesson-report/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/teacher/dashboard", "/teacher/lesson-reports", null]);
+eq("a lesson report: back to the list of lesson reports", B.buildCrumbs("/teacher/lesson-report/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/teacher/dashboard", "/teacher/class-reports", null]);
 eq("a level with no page is plain text", B.buildCrumbs("/watch/sometoken", null).map((c) => c.href ?? null), [null, null]);
 eq("a student's tuition: Students and the student link, the page does not", B.buildCrumbs("/students/abc-1234567890abcdef1234/tuition", null).map((c) => c.href ?? null), ["/students", "/students/abc-1234567890abcdef1234", null]);
 eq("an admin tab is the leaf", B.buildCrumbs("/admin", "finance").map((c) => [c.label, c.href ?? null]), [["Admin", "/admin"], ["Finance", null]]);

@@ -284,6 +284,7 @@ const SUITES = [
   { name: "stars records", file: "stars-records.test.mjs", migrations: [] },
   // 23 Nov 2026: every breadcrumb opens a real route; a stale chunk reloads the page in place.
   { name: "breadcrumbs", file: "breadcrumbs.test.mjs", migrations: [] },
+  { name: "navigation reachability", file: "navigation-reachability.test.mjs", migrations: [] },
   { name: "chunk reload", file: "chunk-reload.test.mjs", migrations: [] },
   // The leaderboard: one calculation for every board (rank, ties, periods,
   // categories, level, streak, what a family sees of classmates, the TV).

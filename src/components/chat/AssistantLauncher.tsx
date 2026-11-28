@@ -19,7 +19,7 @@ export function AssistantLauncher() {
 
   if (!user) return null;
 
-  const aboveBar = role === "student";
+  const aboveBar = role === "student" || role === "family"; // both have a bottom bar on a phone (family: Aurelia T11)
   return (
     <>
       {open && (

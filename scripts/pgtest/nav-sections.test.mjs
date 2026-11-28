@@ -39,8 +39,9 @@ ok('teacher: without the pilot flag everything else is still there', TEACHER_BEF
 
 const a = nav.navGroupsFor('admin');
 ok('admin: every old route is reachable', ADMIN_BEFORE.every((p) => paths(a).includes(p)), ADMIN_BEFORE.filter((p) => !paths(a).includes(p)));
-ok('admin: 28 entries (Level Defence added 28 Nov 2026), no route listed twice', nav.allMembers(a).length === 28 && dups(paths(a)).length === 0, dups(paths(a)));
-ok('admin: six headings, as agreed', JSON.stringify(a.map((g) => g.label)) === JSON.stringify(['Overview', 'People', 'Teaching', 'Money', 'Front desk', 'System']));
+ok('admin: 36 entries (Aurelia, 29 Nov 2026: the eight features that had no visible entry were added), no route listed twice', nav.allMembers(a).length === 36 && dups(paths(a)).length === 0, dups(paths(a)));
+// Aurelia, 29 Nov 2026: Teaching was split so the new entries fit; 'Lessons & materials' is the seventh heading (owner to confirm).
+ok('admin: seven headings', JSON.stringify(a.map((g) => g.label)) === JSON.stringify(['Overview', 'People', 'Teaching', 'Lessons & materials', 'Money', 'Front desk', 'System']));
 ok('admin: one page per entry (no tab strip)', a.every((g) => g.sections.every((s) => s.members.length === 1)));
 ok('other roles get no menu', nav.navGroupsFor('student').length === 0 && nav.navGroupsFor(null).length === 0);
 
@@ -49,7 +50,7 @@ ok('sectionOfPath: attendance is in schedule & attendance', sec('/teacher/attend
 ok('sectionOfPath: each member finds its section', sec('/teacher/exam-reports') === 'class-notes' && sec('/teacher/class-reports') === 'class-notes' &&
   sec('/teacher/vocabulary-audit') === 'student-work' && sec('/teacher/books') === 'materials' && sec('/teacher/resources') === 'materials');
 ok('sectionOfPath: a stray query on a plain path is not a match, an unknown page has no section', sec('/teacher/journal', '?x=1') === undefined && sec('/nowhere') === undefined);
-ok('admin ?tab= paths match page and query', nav.sectionOfPath(a, '/admin', '?tab=finance')?.label === 'Finance' && nav.sectionOfPath(a, '/admin')?.label === 'Dashboard');
+ok('admin ?tab= paths match page and query', nav.sectionOfPath(a, '/admin', '?tab=finance')?.label === 'Finance' && nav.sectionOfPath(a, '/admin')?.label === 'Home');
 ok('groupOfPath finds the heading holding the page', nav.groupOfPath(a, '/admin', '?tab=payroll')?.id === 'money' && nav.groupOfPath(a, '/teachers')?.id === 'people');
 
 // The Layout, tab strip and palette use the definition rather than a list of their own.
