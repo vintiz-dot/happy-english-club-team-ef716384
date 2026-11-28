@@ -42,8 +42,9 @@ export function ReviewCard({
   const deciding = reviewMutation.isPending && reviewMutation.variables?.work?.id === w.id;
   const keepWords = (w.vocab_pending ?? []).filter((e: any) => e.status === "new" && !(vocabDrop[w.id] ?? []).includes(e.word));
   const noteIsAiDraft = reviewNotes[w.id] === undefined && w.teacher_notes == null && !!w.ai_draft;
-  // Team work names its children already; one child's work needs the child chosen before Approve (R1 m14).
-  const childChosen = !!w.is_teamwork || !!(reviewStudent[w.id] || w.student_id);
+  // The same rule reviewMutation applies before approving (R1 m14): a child chosen here, or the row's own.
+  // Team rows carry their first member as student_id (runTeamPhoto), so they pass.
+  const childChosen = !!(reviewStudent[w.id] || w.student_id);
 
   return (
     <Surface padding="md" className="min-w-0 space-y-4">
