@@ -4,26 +4,43 @@
  *
  *   early   bottom bar: three picture buttons (Home, Homework, Video) and a smaller "Grown-ups"; primary 72 px
  *   young   bottom bar: Home, Homework, Record, Me, and More; 56 px
- *   junior  bottom bar: Home, Homework, Lessons, Record, Me, and More; 44 px
- *   teen    the bar / rail as it always was, text labels
+ *   junior  bottom bar: Home, Homework, Record, Me, and More; 44 px (Lessons moved into More on 29 Nov 2026:
+ *           six buttons did not fit 375 px, and a bar holds at most five)
+ *   teen    bottom bar: Home, Homework, Lessons, Record, More
+ *
+ * Desktop (md+), every band: Home, Homework, four groups (Learn, My work, Class, Me) that open a menu, and
+ * Tuition (teen) or Grown-ups (younger bands). It was one rail of 16-17 labels that did not fit 1280 px
+ * (Project Aurelia T11); every destination is still there, only grouped.
  *
  * Money is behind "Grown-ups" for the three younger bands: the Grown-ups page (?tab=grownups on the student
  * dashboard) holds Tuition, the wallet and every other destination, so nothing that was reachable is lost. Me
  * (?tab=achievements) holds badges, reports and the schedule; those URLs keep working.
- * No emoji in navigation (DESIGN_SYSTEM s.16): the pictures are drawn icons.
+ * The lists themselves are pure data in src/lib/navSections.ts (STUDENT_NAV, STUDENT_BAR, STUDENT_RAIL), held by
+ * scripts/pgtest/navigation-reachability.test.mjs. No emoji in navigation (DESIGN_SYSTEM s.16): drawn icons.
  */
 import { useNavigate, useLocation } from "react-router-dom";
 import { navProgress } from "@/lib/navProgress";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useState, useRef, useEffect } from "react";
-import { Home, BookOpen, CalendarDays, MoreHorizontal, NotebookPen, DollarSign, Trophy, FileText, FolderOpen, Sparkles, FileImage, BookOpenCheck, Scale, Video, Languages, Images, ChevronLeft, ChevronRight, ClipboardList, UserRound, Users } from "lucide-react";
+import { Home, BookOpen, CalendarDays, MoreHorizontal, NotebookPen, DollarSign, Trophy, FileText, FolderOpen, Sparkles, FileImage, BookOpenCheck, Scale, Video, Languages, Images, ChevronLeft, ChevronRight, ChevronDown, ClipboardList, UserRound, Users } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { useSetsForStudent } from "@/hooks/useLanguageSupport";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { Bi } from "@/components/student/band/Bi";
 import type { AgeBand } from "@/lib/ageBand";
 import type { StudentCopyKey } from "@/lib/copy/student";
+import { navCopy } from "@/lib/copy/navigation";
+import {
+  STUDENT_NAV, STUDENT_ME, STUDENT_GROWNUPS, STUDENT_UNDER_ME, STUDENT_BAR,
+  studentMore, studentRail, type StudentNavEntry,
+} from "@/lib/navSections";
 
 export interface NavItem {
   id: string;
@@ -32,41 +49,22 @@ export interface NavItem {
   icon: React.ElementType;
 }
 
-/** Every destination, in the order the rail lists them. The Grown-ups page lists them too. */
-export const studentNavItems: NavItem[] = [
-  { id: "dashboard", copy: "nav.home", path: "/student/dashboard", icon: Home },
-  { id: "homework", copy: "nav.homework", path: "/student/assignments", icon: BookOpen },
-  { id: "lessons", copy: "nav.lessons", path: "/student/lessons", icon: BookOpenCheck },
-  { id: "class-reports", copy: "nav.classReports", path: "/student/lesson-reports", icon: ClipboardList },
-  { id: "record", copy: "nav.record", path: "/student/record", icon: Video },
-  { id: "schedule", copy: "nav.schedule", path: "/student/dashboard?tab=schedule", icon: CalendarDays },
-  { id: "reports", copy: "nav.reports", path: "/student/dashboard?tab=reports", icon: FileText },
-  { id: "journal", copy: "nav.journal", path: "/student/journal", icon: NotebookPen },
-  { id: "tuition", copy: "nav.tuition", path: "/tuition", icon: DollarSign },
-  { id: "achievements", copy: "nav.achievements", path: "/student/dashboard?tab=achievements", icon: Trophy },
-  { id: "resources", copy: "nav.resources", path: "/student/resources", icon: FolderOpen },
-  { id: "vocabulary", copy: "nav.vocabulary", path: "/student/vocabulary", icon: Sparkles },
-  { id: "mywork", copy: "nav.myWork", path: "/student/my-work", icon: FileImage },
-  { id: "class-gallery", copy: "nav.classGallery", path: "/student/class-gallery", icon: Images },
-  { id: "videos", copy: "nav.videos", path: "/student/videos", icon: Video },
-  { id: "picture-reader", copy: "nav.pictureReader", path: "/student/language-support", icon: Languages },
-  { id: "defend", copy: "nav.defend", path: "/student/defend-level", icon: Scale },
-];
+const ICONS: Record<string, React.ElementType> = {
+  dashboard: Home, homework: BookOpen, lessons: BookOpenCheck, "class-reports": ClipboardList, record: Video,
+  schedule: CalendarDays, reports: FileText, journal: NotebookPen, tuition: DollarSign, achievements: Trophy,
+  resources: FolderOpen, vocabulary: Sparkles, mywork: FileImage, "class-gallery": Images, videos: Video,
+  "picture-reader": Languages, defend: Scale, me: UserRound, grownups: Users,
+};
+const withIcon = (e: StudentNavEntry): NavItem => ({ ...e, icon: ICONS[e.id] ?? Home });
 
-// Two entries that exist only for the younger bands.
-const ME: NavItem = { id: "me", copy: "nav.me", path: "/student/dashboard?tab=achievements", icon: UserRound };
-const GROWNUPS: NavItem = { id: "grownups", copy: "nav.grownups", path: "/student/dashboard?tab=grownups", icon: Users };
+/** Every destination, in the order the Grown-ups page lists them. */
+export const studentNavItems: NavItem[] = STUDENT_NAV.map(withIcon);
+
+const ME: NavItem = withIcon(STUDENT_ME);
+const GROWNUPS: NavItem = withIcon(STUDENT_GROWNUPS);
 
 // The destinations that live under "Me" for the younger bands (their URLs keep working).
-const UNDER_ME = new Set(["achievements", "reports", "schedule"]);
-
-/** The bottom bar of each band, in order. "more" is the More button. */
-const BAR: Record<AgeBand, string[]> = {
-  early: ["dashboard", "homework", "record", "grownups"],
-  young: ["dashboard", "homework", "record", "me", "more"],
-  junior: ["dashboard", "homework", "lessons", "record", "me", "more"],
-  teen: ["dashboard", "homework", "lessons", "record", "more"],
-};
+const UNDER_ME = new Set(STUDENT_UNDER_ME);
 
 /** Smallest tap target of the bar's main buttons (brief G1): 72 px early, then the band's own. */
 const BUTTON_HEIGHT: Record<AgeBand, string> = {
@@ -83,7 +81,8 @@ export function StudentNavBar() {
   const { band } = useAgeBand();
   const [moreOpen, setMoreOpen] = useState(false);
 
-  // Desktop rail scroll affordances (see the desktop return for why).
+  // Desktop rail scroll affordances: the grouped rail fits from 768 px, but a long label or a zoomed page
+  // must still never crop an item silently.
   const railRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -108,8 +107,7 @@ export function StudentNavBar() {
     return () => ro.disconnect();
   }, [isMobile]);
 
-  // Keep the current section visible — otherwise navigating to a late entry
-  // (e.g. "Defend My Level") leaves it clipped off the right edge.
+  // Keep the current item visible.
   useEffect(() => {
     activeRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
     const t = setTimeout(updateScrollState, 350);
@@ -138,16 +136,13 @@ export function StudentNavBar() {
   const youngerBand = band !== "teen";
   const all: NavItem[] = youngerBand ? [...visible.filter((i) => i.id !== "tuition"), ME, GROWNUPS] : visible;
   const byId = new Map(all.map((i) => [i.id, i]));
-  const barIds = BAR[band];
+  const barIds = STUDENT_BAR[band];
   const bar = barIds.filter((id) => id !== "more").map((id) => byId.get(id)).filter(Boolean) as NavItem[];
   const hasMore = barIds.includes("more");
   // What More holds: everything not on the bar. For the younger bands, what lives under Me and the money stay out of it
   // (money is behind Grown-ups); Grown-ups itself is in More, and on the Grown-ups page every destination is listed.
-  const moreItems = all.filter((i) => {
-    if (barIds.includes(i.id)) return false;
-    if (youngerBand && (UNDER_ME.has(i.id) || i.id === "me")) return false;
-    return true;
-  });
+  const moreIds = new Set(studentMore(band, all).map((i) => i.id));
+  const moreItems = all.filter((i) => moreIds.has(i.id));
   const isMoreActive = moreItems.some((i) => isActive(i.path, i.id));
 
   const go = (item: NavItem) => {
@@ -259,18 +254,16 @@ export function StudentNavBar() {
     );
   }
 
-  // Desktop: horizontal rail.
-  //
-  // The rail scrolls (12 destinations won't fit narrow viewports), which used
-  // to CROP the last item silently: the scrollbar is hidden, there was no end
-  // padding, and nothing hinted that more existed off-screen. Now: end
-  // padding so the final pill can always fully clear the edge, gradient fade
-  // masks + arrow buttons that appear only when there is actually more to
-  // see, and the active pill scrolls itself into view on navigation.
-  // Ivory: a quiet rail on the paper, labels only (no emoji in navigation),
-  // the current section marked by a 2 px brass line, 44 px targets.
-  // The rail lists every destination (money behind Grown-ups for the younger bands, as on the phone).
-  const rail = youngerBand ? all.filter((i) => i.id !== "me") : all;
+  // Desktop: a quiet grouped rail on the paper, labels only (no emoji in navigation), the current item or
+  // group marked by a 2 px brass line, 44 px targets. A group opens a menu of its pages (keyboard: Enter or
+  // Space opens it, arrows move, Escape closes); the menu items carry the Vietnamese beneath as the band asks.
+  const slots = studentRail(all);
+  const ITEM = cn(
+    "relative inline-flex min-h-hec-target shrink-0 items-center gap-1 whitespace-nowrap px-3 text-hec-small text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink",
+    "aria-[current=page]:font-medium aria-[current=page]:text-hec-ink",
+    IVORY_FOCUS,
+  );
+  const MARK = <span aria-hidden className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-hec-brass" />;
   return (
     <nav
       data-hec-theme="ivory"
@@ -297,25 +290,57 @@ export function StudentNavBar() {
         <div
           ref={railRef}
           onScroll={updateScrollState}
-          className="flex items-stretch gap-1 overflow-x-auto scroll-smooth pr-12 scrollbar-hide"
+          className="flex items-stretch gap-1 overflow-x-auto scroll-smooth scrollbar-hide"
         >
-          {rail.map((item) => {
-            const active = isActive(item.path, item.id);
+          {slots.map((slot) => {
+            if (slot.kind === "link") {
+              const item = byId.get(slot.id);
+              if (!item) return null;
+              const active = isActive(item.path, item.id);
+              return (
+                <button
+                  key={item.id}
+                  ref={active ? activeRef : undefined}
+                  onClick={() => go(item)}
+                  aria-current={active ? "page" : undefined}
+                  className={ITEM}
+                >
+                  <Bi k={item.copy} viClassName="hidden" />
+                  {active && MARK}
+                </button>
+              );
+            }
+            const items = slot.ids.map((id) => byId.get(id)).filter(Boolean) as NavItem[];
+            const groupActive = items.some((i) => isActive(i.path, i.id));
             return (
-              <button
-                key={item.id}
-                ref={active ? activeRef : undefined}
-                onClick={() => go(item)}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "relative inline-flex min-h-hec-target shrink-0 items-center whitespace-nowrap px-3 text-hec-small text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink",
-                  "aria-[current=page]:font-medium aria-[current=page]:text-hec-ink",
-                  IVORY_FOCUS,
-                )}
-              >
-                <Bi k={item.copy} viClassName="hidden" />
-                {active && <span aria-hidden className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-hec-brass" />}
-              </button>
+              <DropdownMenu key={slot.id} modal={false}>
+                <DropdownMenuTrigger
+                  ref={groupActive ? activeRef : undefined}
+                  aria-current={groupActive ? "page" : undefined}
+                  className={ITEM}
+                >
+                  <span>{navCopy[slot.copy].en}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
+                  {groupActive && MARK}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
+                  {items.map((item) => {
+                    const active = isActive(item.path, item.id);
+                    const Icon = item.icon;
+                    return (
+                      <DropdownMenuItem
+                        key={item.id}
+                        onSelect={() => go(item)}
+                        aria-current={active ? "page" : undefined}
+                        className={cn("flex min-h-hec-target items-start gap-3 py-2", active && "bg-hec-sunken font-medium")}
+                      >
+                        <Icon className="mt-0.5 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
+                        <Bi k={item.copy} />
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
             );
           })}
         </div>

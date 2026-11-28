@@ -5,6 +5,7 @@
 // reachability graph (src/lib/navGraph.ts, held by scripts/pgtest/navigation-reachability.test.mjs).
 
 import type { NavCopyKey } from "@/lib/copy/navigation";
+import type { StudentCopyKey } from "@/lib/copy/student";
 
 export type NavRole = "admin" | "teacher";
 
@@ -266,4 +267,111 @@ export function linkActive(itemPath: string, pathname: string, search: string): 
     return true;
   }
   return here === path || here.startsWith(path + "/");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Student navigation (pure part; StudentNavBar adds the icons and draws it). The routes are the same for every
+// age band; the band decides the form (docs/EXPERIENCE_DESIGN_BRIEF.md G1-G5):
+//   phone: a bottom bar of at most five buttons per band, the rest in More (money behind Grown-ups for the
+//          three younger bands; what lives under Me stays there);
+//   desktop (md+): Home and Homework, then four groups (Learn, My work, Class, Me), then Tuition (teen) or
+//          Grown-ups (younger bands). Until 29 Nov 2026 the desktop rail was 16-17 flat labels, which did not fit
+//          1280 px; every destination is kept, only grouped (Project Aurelia T11).
+
+export type StudentNavBand = "early" | "young" | "junior" | "teen";
+export interface StudentNavEntry {
+  id: string;
+  copy: StudentCopyKey;
+  path: string;
+}
+
+/** Every destination, in the order the Grown-ups page lists them. */
+export const STUDENT_NAV: StudentNavEntry[] = [
+  { id: "dashboard", copy: "nav.home", path: "/student/dashboard" },
+  { id: "homework", copy: "nav.homework", path: "/student/assignments" },
+  { id: "lessons", copy: "nav.lessons", path: "/student/lessons" },
+  { id: "class-reports", copy: "nav.classReports", path: "/student/lesson-reports" },
+  { id: "record", copy: "nav.record", path: "/student/record" },
+  { id: "schedule", copy: "nav.schedule", path: "/student/dashboard?tab=schedule" },
+  { id: "reports", copy: "nav.reports", path: "/student/dashboard?tab=reports" },
+  { id: "journal", copy: "nav.journal", path: "/student/journal" },
+  { id: "tuition", copy: "nav.tuition", path: "/tuition" },
+  { id: "achievements", copy: "nav.achievements", path: "/student/dashboard?tab=achievements" },
+  { id: "resources", copy: "nav.resources", path: "/student/resources" },
+  { id: "vocabulary", copy: "nav.vocabulary", path: "/student/vocabulary" },
+  { id: "mywork", copy: "nav.myWork", path: "/student/my-work" },
+  { id: "class-gallery", copy: "nav.classGallery", path: "/student/class-gallery" },
+  { id: "videos", copy: "nav.videos", path: "/student/videos" },
+  { id: "picture-reader", copy: "nav.pictureReader", path: "/student/language-support" },
+  { id: "defend", copy: "nav.defend", path: "/student/defend-level" },
+];
+
+// Two entries that exist only for the younger bands.
+export const STUDENT_ME: StudentNavEntry = { id: "me", copy: "nav.me", path: "/student/dashboard?tab=achievements" };
+export const STUDENT_GROWNUPS: StudentNavEntry = { id: "grownups", copy: "nav.grownups", path: "/student/dashboard?tab=grownups" };
+
+/** The destinations that live under "Me" for the younger bands (their URLs keep working). */
+export const STUDENT_UNDER_ME = ["achievements", "reports", "schedule"];
+
+/**
+ * The phone's bottom bar per band, in order; "more" is the More button. At most five (DESIGN_SYSTEM s.15):
+ * junior had six (Lessons as well) and moved Lessons into More on 29 Nov 2026.
+ */
+export const STUDENT_BAR: Record<StudentNavBand, string[]> = {
+  early: ["dashboard", "homework", "record", "grownups"],
+  young: ["dashboard", "homework", "record", "me", "more"],
+  junior: ["dashboard", "homework", "record", "me", "more"],
+  teen: ["dashboard", "homework", "lessons", "record", "more"],
+};
+
+export type StudentRailSlot =
+  | { kind: "link"; id: string }
+  | { kind: "group"; id: string; copy: NavCopyKey; ids: string[] };
+
+/** The desktop rail: two links, four groups, the money link. Slots whose destinations are absent drop out. */
+export const STUDENT_RAIL: StudentRailSlot[] = [
+  { kind: "link", id: "dashboard" },
+  { kind: "link", id: "homework" },
+  { kind: "group", id: "learn", copy: "student.group.learn", ids: ["lessons", "class-reports", "vocabulary", "resources", "picture-reader", "defend"] },
+  { kind: "group", id: "make", copy: "student.group.make", ids: ["record", "mywork", "videos", "journal"] },
+  { kind: "group", id: "class", copy: "student.group.class", ids: ["schedule", "class-gallery"] },
+  { kind: "group", id: "me", copy: "student.group.me", ids: ["achievements", "reports"] },
+  { kind: "link", id: "tuition" },
+  { kind: "link", id: "grownups" },
+];
+
+/** Every destination this band can see (Picture Reader only once a teacher has switched a set on). */
+export function studentAll(band: StudentNavBand, pictureReader: boolean): StudentNavEntry[] {
+  const visible = STUDENT_NAV.filter((i) => i.id !== "picture-reader" || pictureReader);
+  return band !== "teen" ? [...visible.filter((i) => i.id !== "tuition"), STUDENT_ME, STUDENT_GROWNUPS] : visible;
+}
+
+/** What the phone's More sheet holds: everything not on the bar; for the younger bands, not what lives under Me. */
+export function studentMore(band: StudentNavBand, all: StudentNavEntry[]): StudentNavEntry[] {
+  const bar = STUDENT_BAR[band];
+  return all.filter((i) => {
+    if (bar.includes(i.id)) return false;
+    if (band !== "teen" && (STUDENT_UNDER_ME.includes(i.id) || i.id === "me")) return false;
+    return true;
+  });
+}
+
+/** The desktop rail's slots for this band, with each group holding only what the band can see. */
+export function studentRail(all: StudentNavEntry[]): StudentRailSlot[] {
+  // "Me" itself is a phone button; on the desktop its destinations are the Me group.
+  const ids = all.filter((i) => i.id !== "me").map((i) => i.id);
+  const placed = new Set<string>();
+  const slots: StudentRailSlot[] = [];
+  for (const s of STUDENT_RAIL) {
+    if (s.kind === "link") {
+      if (ids.includes(s.id)) { slots.push(s); placed.add(s.id); }
+    } else {
+      const inside = s.ids.filter((id) => ids.includes(id));
+      inside.forEach((id) => placed.add(id));
+      if (inside.length) slots.push({ ...s, ids: inside });
+    }
+  }
+  // Nothing may be lost: a destination no slot names is listed on its own.
+  for (const id of ids) if (!placed.has(id)) slots.push({ kind: "link", id });
+  return slots;
 }
