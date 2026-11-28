@@ -75,7 +75,7 @@ export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: D
   const headingId = `now-${lesson.id}`;
 
   return (
-    <Surface tone="raised" padding="md" className="relative overflow-hidden" aria-labelledby={headingId}>
+    <Surface as="section" tone="raised" padding="md" className="relative overflow-hidden" aria-labelledby={headingId}>
       {/* Said once when the state changes while the page is open (never on arrival). */}
       <span aria-live="polite" aria-atomic="true" className="sr-only">
         {changed ? `${lesson.class_name}: ${state.word}` : ""}
