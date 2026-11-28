@@ -148,17 +148,38 @@ export function useSetTargets() {
   });
 }
 
-/** A report's voice groups and the teacher's answers (20261124120000). Empty before that migration is pasted. */
+/** The empty lists handed back for a failed read (still `[]` to every caller; see `readFailed`). */
+const FAILED_VOICE_READS = new WeakSet<GroupRow[]>();
+
+/**
+ * True when `rows` is the `[]` useVoiceGroups handed back for a FAILED read, not a report with no groups
+ * (Project Aurelia LI r2): a screen can then offer Retry (the query's `refetch`) instead of "no voices".
+ */
+export function voiceGroupsReadFailed(rows: GroupRow[] | null | undefined): boolean {
+  return !!rows && FAILED_VOICE_READS.has(rows);
+}
+
+/**
+ * A report's voice groups and the teacher's answers (20261124120000). Empty before that migration is pasted.
+ * The result is unchanged for every caller (`data` is `[]` when the read fails); voiceGroupsReadFailed(data)
+ * tells the two apart. Structural sharing is off so a failed `[]` is never swapped for an earlier, successful
+ * `[]` (or the other way round).
+ */
 export function useVoiceGroups(reportId: string | null) {
   return useQuery({
     queryKey: ["lesson-monitor", "voices", reportId],
     enabled: !!reportId,
     retry: false,
+    structuralSharing: false,
     queryFn: async (): Promise<GroupRow[]> => {
       const { data, error } = await db.from("lesson_monitor_voice_groups")
         .select("group_key, seconds, line_count, suggested_student, suggested_score, answer, student_id")
         .eq("report_id", reportId);
-      if (error) return [];
+      if (error) {
+        const none: GroupRow[] = [];
+        FAILED_VOICE_READS.add(none);
+        return none;
+      }
       return ((data ?? []) as GroupRow[]).map((r) => ({ ...r, seconds: Number(r.seconds) }));
     },
   });
