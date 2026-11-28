@@ -378,6 +378,145 @@ console.log("=== round 2: the components keep the rulings ===");
     /lg:hidden/.test(read("src/components/lessonWorkspace/RecordingPanel.tsx")) && /var\(--hec-bottom-bar,0px\)\+1rem\+env\(safe-area-inset-bottom\)/.test(read("src/components/lessonWorkspace/RecordingPanel.tsx")));
 }
 
+// ------------------------------------------------------------------ round 3 (R2 review, lead's rulings 1-6)
+console.log("=== round 3, ruling 1: 'the transcript remains' only with the transcript in hand ===");
+{
+  const VIEW_LINES = { status: "ok", lines: [{}] }, VIEW_EMPTY = { status: "ok", lines: [] }, VIEW_REFUSED = { status: "refused", lines: [] };
+  eq("in hand: the report was read and holds lines", W.transcriptInHand("visible", VIEW_LINES), true);
+  eq("not in hand: read but no lines", W.transcriptInHand("visible", VIEW_EMPTY), false);
+  eq("not in hand: refused body", W.transcriptInHand("visible", VIEW_REFUSED), false);
+  for (const a of ["none_readable", "not_own_teacher", "read_failed"]) eq(`not in hand: access ${a}`, W.transcriptInHand(a, VIEW_LINES), false);
+  eq("not in hand: no view", W.transcriptInHand("visible", null), false);
+
+  // Every audio state x what the page knows of a recording x transcript in hand.
+  const AUDIO = ["present", "deleted", "none"], SEEN = ["ok", "none", "hidden", "unknown", "unreadable"];
+  for (const a of AUDIO) for (const s of SEEN) for (const h of [true, false]) {
+    const got = W.processingAudio(a, s, h);
+    if (got === "deleted") ok(`audio ${a} / seen ${s} / in hand ${h}: "deleted" (the transcript remains) only in hand with a recording read`, h && s === "ok" && a === "deleted");
+    if (got === "none") ok(`audio ${a} / seen ${s} / in hand ${h}: "no recording" only when none exists for a login that could see one`, s === "none");
+    if (got === "present") ok(`audio ${a} / seen ${s} / in hand ${h}: "still kept" only from a recording row that says so`, s === "ok" && a === "present");
+  }
+  eq("seen hidden / unknown / unreadable: no audio line at all", ["hidden", "unknown", "unreadable"].map((s) => W.processingAudio("deleted", s, true)), [null, null, null]);
+
+  // Every recorder state x report readable x who looks (own teacher, cover's standing teacher, admin, cannot tell),
+  // as the workspace composes them: the transcribe sentence and the audio line never contradict each other.
+  const WHO = [
+    ["own teacher", { reportReadable: "yes", runsVisible: false }],
+    ["standing teacher, a cover's lesson", { reportReadable: "no", runsVisible: false }],
+    ["admin", { reportReadable: "no", runsVisible: true }],
+    ["cannot tell", { reportReadable: "unknown", runsVisible: false }],
+  ];
+  const STATES = [["queued", {}], ["ready", { hasReport: true }], ["ready, audio deleted", { hasReport: true, audioDeleted: true }], ["gone", { audioDeleted: true }],
+    ["refused", { run: { outcome: "refused", reason: "consent_missing" } }], ["failed", { status: "abandoned" }], ["uploading", { status: "uploading" }]];
+  for (const [sname, over] of STATES) for (const [who, extra] of WHO) {
+    const l = life(over, extra);
+    const audio = over.audioDeleted ? "deleted" : "present";
+    // In hand only for the own teacher whose report was read with lines (hasReport); otherwise not.
+    const inHand = who === "own teacher" && !!over.hasReport;
+    const line = W.processingAudio(audio, l.recordingSeen, inHand);
+    const tr = l.steps.find((x) => x.id === "transcribe");
+    const text = l.steps.map((x) => `${x.detail} ${x.next ?? ""}`).join(" ");
+    ok(`${sname} / ${who}: never "before a transcript was made" with "the transcript remains"`, !(/before a transcript was made/.test(text) && line === "deleted"));
+    ok(`${sname} / ${who}: "the transcript remains" only with the transcript in hand`, line !== "deleted" || inHand);
+    ok(`${sname} / ${who}: "before a transcript was made" only where the report was readable`, !/before a transcript was made/.test(text) || extra.reportReadable === "yes");
+    if (tr && /Waiting to be transcribed/.test(tr.detail)) ok(`${sname} / ${who}: "waiting" only where the report was readable`, extra.reportReadable === "yes");
+  }
+}
+
+console.log("=== round 3, ruling 2: 'waiting to be transcribed' only to a login that could read the report ===");
+{
+  const tr = (l) => l.steps.find((s) => s.id === "transcribe");
+  for (const [who, rr, runs] of [["standing teacher, a cover's lesson", "no", false], ["cannot tell", "unknown", false], ["admin", "no", true], ["no reportReadable given", undefined, false]]) {
+    const l = life({}, { reportReadable: rr, runsVisible: runs });
+    eq(`queued, ${who}: transcribe is "not visible", not "in progress"`, [tr(l).state, tr(l).stateWord], ["hidden", "Not visible to you"]);
+    ok(`queued, ${who}: never "Waiting to be transcribed"`, !/Waiting/.test(tr(l).detail));
+    ok(`queued, ${who}: says the processing state is not visible to this login`, /processing state is not visible to this login/.test(tr(l).detail));
+    eq(`queued, ${who}: the header chip says so too`, l.headline, "Processing: not visible to this login");
+    ok(`queued, ${who}: the chip never says "Transcribed: in progress"`, !/in progress/.test(l.headline));
+    const row = W.recordingRowState(l);
+    eq(`queued, ${who}: the list row is the same sentence, neutral`, [row.detail, row.tone, row.stateWord], [tr(l).detail, "neutral", "Not visible to you"]);
+    eq(`queued, ${who}: no caveat repeating it`, l.caveat, null);
+  }
+  const own = life({});
+  eq("queued, own teacher: still 'Waiting', in progress", [tr(own).state, tr(own).detail, own.headline], ["current", "Waiting to be transcribed.", "Transcribed: in progress"]);
+  eq("queued, own teacher: the row says waiting", W.recordingRowState(own).detail, "Waiting to be transcribed.");
+  eq("retry (admin, from the run log) is still said as read", tr(life({ run: { outcome: "failed", reason: "oom" } }, { reportReadable: "no", runsVisible: true })).state, "current");
+}
+
+console.log("=== round 3, ruling 3: the report window is read, never assumed ===");
+{
+  eq("reportDaysOf: a read value", W.reportDaysOf({ ok: true, data: { report_days: 7 } }), 7);
+  eq("reportDaysOf: a failed read is unknown", W.reportDaysOf({ ok: false, data: null }), null);
+  eq("reportDaysOf: no row is unknown", W.reportDaysOf({ ok: true, data: null }), null);
+  eq("reportDaysOf: a value outside the database's 1-30 is unknown", [W.reportDaysOf({ ok: true, data: { report_days: 0 } }), W.reportDaysOf({ ok: true, data: { report_days: 45 } }), W.reportDaysOf({ ok: true, data: { report_days: "7" } })], [null, null, null]);
+  eq("window 7, lesson 9 days ago: could not read (the 30-day assumption said yes)", W.reportReadableFor(facts({ reportDays: 7 })), "no");
+  eq("window 7, lesson 7 days ago: could read", W.reportReadableFor(facts({ reportDays: 7, lessonDate: "2026-11-22" })), "yes");
+  eq("window not read, lesson 9 days ago: cannot tell", W.reportReadableFor(facts({ reportDays: null })), "unknown");
+  eq("window not read, lesson 9 days ago, no reportDays field at all: cannot tell", W.reportReadableFor({ ...facts(), reportDays: undefined }), "unknown");
+  eq("window not read, lesson 31 days ago: outside every window the database allows", W.reportReadableFor(facts({ reportDays: null, lessonDate: "2026-10-29" })), "no");
+  eq("window not read, lesson yesterday: inside every window the database allows", W.reportReadableFor(facts({ reportDays: null, lessonDate: "2026-11-28" })), "yes");
+  eq("window not read, lesson today: inside", W.reportReadableFor(facts({ reportDays: null, lessonDate: "2026-11-29" })), "yes");
+  // The false sentence the review found: window 7, lesson 9 days old, audio gone, empty report read.
+  const g = life({ audioDeleted: true }, { reportReadable: W.reportReadableFor(facts({ reportDays: 7 })), reportDays: 7 });
+  const t = g.steps.find((s) => s.id === "transcribe");
+  ok("window 7, a 9-day-old lesson whose audio is gone: never 'deleted before a transcript was made'", !/before a transcript was made/.test(t.detail));
+  ok("…and the window is named as read: 7 days", /until 7 days after the lesson/.test(t.detail));
+  const u = life({ audioDeleted: true }, { reportReadable: W.reportReadableFor(facts({ reportDays: null })), reportDays: null });
+  const tu = u.steps.find((s) => s.id === "transcribe");
+  ok("window not read: never 'before a transcript was made', and no number of days", !/before a transcript was made/.test(tu.detail) && !/\d/.test(tu.detail));
+  eq("reportsOpenFor names a read window, singular and plural", [W.reportsOpenFor(1), W.reportsOpenFor(14)],
+    ["A report opens only for the lesson's own teacher, until 1 day after the lesson.", "A report opens only for the lesson's own teacher, until 14 days after the lesson."]);
+  ok("reportsOpenFor without a window prints no number", [W.reportsOpenFor(null), W.reportsOpenFor(undefined), W.reportsOpenFor(Number.NaN)].every((s) => !/\d/.test(s)));
+  const q = life({}, { reportReadable: "no", reportDays: null });
+  ok("every round-3 sentence about the window prints no number it did not read",
+    [q, u].every((l) => l.steps.every((s) => !/30 days|up to \d+/.test(`${s.detail} ${s.next ?? ""}`)) && !/30 days/.test(l.caveat ?? "")));
+}
+
+console.log("=== round 3, ruling 4: a failed draft or approval read never reads as 'none' ===");
+{
+  const ready = { hasReport: true };
+  const st2 = (l, id) => l.steps.find((s) => s.id === id);
+  const dr = life(ready, { draftRead: "failed" });
+  eq("draft read failed: the step says it could not be loaded", [st2(dr, "draft").state, st2(dr, "draft").stateWord], ["unread", "Could not be loaded"]);
+  ok("draft read failed: never 'No draft yet'", !/No draft yet/.test(st2(dr, "draft").detail));
+  eq("draft read failed: it is the step that needs attention", dr.current.id, "draft");
+  ok("draft read failed: the chip says so", /could not be loaded/.test(dr.headline));
+  const ar = life(ready, { approvalRead: "failed", draft: "ready" });
+  eq("approval read failed: the step says it could not be loaded", st2(ar, "approve").state, "unread");
+  ok("approval read failed: never 'Not approved. Families see nothing'", !/Not approved|Families see nothing/.test(st2(ar, "approve").detail));
+  ok("approval read failed: never 'Approved'", !/^Approved/.test(st2(ar, "approve").detail));
+  eq("approval read failed: not the success tone", ar.tone === "success", false);
+  const ignored = life(ready, { approvalRead: "failed", approvedAt: "2026-11-20T10:00:00Z", draft: "ready" });
+  eq("approval read failed: an approvedAt beside it is not believed", [st2(ignored, "approve").state, ignored.tone], ["unread", "neutral"]);
+  const both = life(ready, { draftRead: "failed", approvedAt: "2026-11-20T10:00:00Z" });
+  eq("draft read failed but approved: the approval implies the draft", st2(both, "draft").state, "done");
+  eq("both reads fine: unchanged", [st2(life(ready), "draft").detail, st2(life(ready), "approve").detail], ["No draft yet.", "Not approved. Families see nothing of this lesson's report yet."]);
+}
+
+console.log("=== round 3: microphones and the components ===");
+{
+  eq("align.py's methods in words", ["claps+gcc", "envelope+gcc-piecewise", "timecode+gcc", "gcc", "weird"].map(W.alignMethodWord),
+    ["matched by claps, then by sound pattern", "matched by loudness, then by sound pattern, piece by piece", "matched by the timecode, then by sound pattern",
+      "matched by sound pattern", "matched by another method the report names"]);
+  ok("no engine word reaches a teacher", ["claps+gcc", "envelope+gcc-piecewise", "gcc-phat"].every((m) => !/gcc|phat|envelope/.test(W.alignMethodWord(m))));
+  const read = (f) => { try { return readFileSync(resolve(repo, f), "utf8"); } catch { return ""; } };
+  const wsx = read("src/components/lessonWorkspace/LessonWorkspace.tsx");
+  const hook = read("src/hooks/useLessonWorkspace.ts");
+  const rows = read("src/components/lessonWorkspace/recordingRows.ts");
+  const panel = read("src/components/lessonWorkspace/RecordingPanel.tsx");
+  const list = read("src/pages/TeacherClassReports.tsx");
+  ok("Processing's audio line comes from processingAudio with the transcript in hand", /processingAudio\(d\.audio, d\.lifecycle\.recordingSeen, inHand\)/.test(wsx));
+  ok("the player's deleted note says 'the transcript remains' only in hand", /transcriptInHand=\{inHand\}/.test(wsx) && /transcriptInHand \? AUDIO_WORDS\.deleted : null/.test(panel));
+  ok("both hooks read report_days as the caller", [hook, rows].every((f) => /from\("lesson_monitor_settings"\)\.select\("report_days"\)\.eq\("id", 1\)\.maybeSingle\(\)/.test(f) && /reportDaysOf\(settings\)/.test(f)));
+  ok("the workspace hook carries the draft and approval reads' failure", /draftRead: draft\.ok \? "ok" : "failed"/.test(hook) && /approvalRead: approved\.ok \? "ok" : "failed"/.test(hook));
+  ok("an admin who teaches the lesson is not told 'the office cannot'", /isAdmin && reportReadable !== "yes" \? "not_own_teacher"/.test(hook));
+  ok("the list throws on a failed teacher, TA, participant, draft or report read", (list.match(/must<any\[\]>\(/g) ?? []).length >= 5);
+  ok("the list says when the recorder's lines could not all be loaded, with a retry", /recording\.data\?\.incomplete/.test(list) && /recording\.refetch\(\)/.test(list));
+  ok("the tabs stay one row (no flex-wrap)", !/flex-wrap gap-x-4 overflow-x-visible/.test(wsx));
+  ok("a recording's state is a line, not a centred EmptyState", !/<EmptyState compact kind=\{waiting \?/.test(wsx));
+  ok("'Others' is not the same solid slate as 'Several voices'", !/c === "O" \? "bg-hec-ink-faint"/.test(read("src/components/lessonWorkspace/SpeakerStrip.tsx")));
+}
+
 console.log("=== the hook and the panels ===");
 {
   const read = (f) => { try { return readFileSync(resolve(repo, f), "utf8"); } catch { return ""; } };
