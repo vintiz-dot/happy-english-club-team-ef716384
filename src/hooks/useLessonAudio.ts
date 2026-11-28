@@ -1,0 +1,299 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { downloadChunk, useRoomChunks } from "@/hooks/useLessonMonitor";
+import { chunkIndexAt, lessonTimeOf, type RoomChunk } from "@/lib/lessonWorkspace";
+
+/**
+ * Plays one lesson's room audio while it still exists (Project Aurelia, LI-WORKSPACE).
+ *
+ * A COPY, extended, of `usePlayer` in src/pages/TeacherLessonReports.tsx (that file is not edited): the
+ * room track is stored as consecutive chunks, so this plays the chunk that holds a moment, seeks inside it,
+ * and moves on to the next chunk when one ends. Positions are LESSON seconds (the transcript's clock):
+ * chunk time minus the report's `lesson.offset_s`.
+ *
+ * Audio deleted by retention is a state of its own ("deleted"), not an error: the transcript remains and
+ * its times are plain text. Downloads go through `downloadChunk` (files.download as the signed-in person),
+ * so the recorder's own listen policy decides; nothing is written.
+ *
+ * `simulate` is for the preview only: no audio, and a timer moves the playhead so the highlighted line can
+ * be seen moving. The panels label that mode; the app never passes it.
+ */
+export interface LessonAudioOptions {
+  recordingId: string | null;
+  /** The report's lesson.offset_s (seconds from the recording's start to the lesson's 0:00). */
+  offsetS: number;
+  /** The lesson's length in seconds when known (the report's lesson.duration_s). */
+  durationS: number | null;
+  /** The recording's audio has been deleted. */
+  deleted: boolean;
+  /** Preview only: a timer instead of audio. */
+  simulate?: boolean;
+}
+
+export type LessonAudioMode = "audio" | "simulated" | "deleted" | "none";
+export type LessonAudioStatus = "idle" | "loading" | "playing" | "paused" | "error";
+
+export interface LessonAudio {
+  ref: RefObject<HTMLAudioElement>;
+  mode: LessonAudioMode;
+  status: LessonAudioStatus;
+  /** Lesson seconds, or null before anything was played or sought. */
+  position: number | null;
+  duration: number | null;
+  rate: number;
+  error: string | null;
+  /** A time can be played (audio present or simulated). */
+  canSeek: boolean;
+  play: () => void;
+  pause: () => void;
+  toggle: () => void;
+  /** Go to lesson second `t`; plays from there when `autoplay` (default: keep playing if it was). */
+  seek: (t: number, autoplay?: boolean) => void;
+  setRate: (rate: number) => void;
+}
+
+export const AUDIO_WORDS = {
+  deleted: "The recording has been deleted; the transcript remains.",
+  notKept: "The recording of this moment is not kept.",
+  failed: "The recording of this moment could not be played. Its audio may already have been deleted.",
+  noChunks: "No room audio was found for this recording.",
+} as const;
+
+const clamp = (t: number, max: number | null) => Math.max(0, max != null ? Math.min(t, max) : t);
+
+function waitForMetadata(el: HTMLAudioElement): Promise<void> {
+  if (el.readyState >= 1) return Promise.resolve();
+  return new Promise((resolveIt, rejectIt) => {
+    const done = () => { cleanup(); resolveIt(); };
+    const fail = () => { cleanup(); rejectIt(new Error("load")); };
+    const cleanup = () => { el.removeEventListener("loadedmetadata", done); el.removeEventListener("error", fail); };
+    el.addEventListener("loadedmetadata", done);
+    el.addEventListener("error", fail);
+  });
+}
+
+export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simulate = false }: LessonAudioOptions): LessonAudio {
+  const ref = useRef<HTMLAudioElement>(null);
+  const url = useRef<string | null>(null);
+  const loaded = useRef<number>(-1);
+  const token = useRef(0);
+  const raf = useRef<number | null>(null);
+  const simClock = useRef<{ at: number; pos: number } | null>(null);
+  const [status, setStatus] = useState<LessonAudioStatus>("idle");
+  const [position, setPosition] = useState<number | null>(null);
+  const [rate, setRateState] = useState(1);
+  const [error, setError] = useState<string | null>(null);
+
+  const chunksQ = useRoomChunks(recordingId && !deleted && !simulate ? recordingId : null);
+  const chunks: RoomChunk[] = (chunksQ.data ?? []) as RoomChunk[];
+
+  const mode: LessonAudioMode = simulate
+    ? "simulated"
+    : deleted
+      ? "deleted"
+      : !recordingId || (chunksQ.isSuccess && chunks.length === 0)
+        ? "none"
+        : "audio";
+  const lastEnd = chunks.length ? chunks[chunks.length - 1].t_end_ms / 1000 - offsetS : null;
+  const duration = durationS ?? (lastEnd != null && lastEnd > 0 ? lastEnd : null);
+
+  // Keep the latest values for event handlers without re-binding them.
+  const live = useRef({ chunks, offsetS, duration, rate, mode });
+  live.current = { chunks, offsetS, duration, rate, mode };
+
+  const stopLoop = () => {
+    if (raf.current !== null) cancelAnimationFrame(raf.current);
+    raf.current = null;
+  };
+
+  const startAudioLoop = useCallback(() => {
+    stopLoop();
+    const tick = () => {
+      const el = ref.current;
+      const { chunks: cs, offsetS: off } = live.current;
+      if (el && loaded.current >= 0) {
+        const p = lessonTimeOf(cs, off, loaded.current, el.currentTime);
+        setPosition((old) => (old === null || Math.abs(old - p) >= 0.05 ? p : old));
+      }
+      raf.current = requestAnimationFrame(tick);
+    };
+    raf.current = requestAnimationFrame(tick);
+  }, []);
+
+  const startSimLoop = useCallback(() => {
+    stopLoop();
+    const tick = (now: number) => {
+      const c = simClock.current;
+      if (!c) return;
+      const { rate: r, duration: d } = live.current;
+      const p = clamp(c.pos + ((now - c.at) / 1000) * r, d);
+      setPosition(p);
+      if (d != null && p >= d) {
+        simClock.current = null;
+        setStatus("paused");
+        raf.current = null;
+        return;
+      }
+      raf.current = requestAnimationFrame(tick);
+    };
+    raf.current = requestAnimationFrame(tick);
+  }, []);
+
+  /** Load chunk `index` and place the head `at` seconds into it. */
+  const loadChunk = useCallback(async (index: number, at: number, autoplay: boolean) => {
+    const el = ref.current;
+    const { chunks: cs } = live.current;
+    if (!el || !cs[index]) { setError(AUDIO_WORDS.notKept); setStatus("error"); return; }
+    const mine = ++token.current;
+    try {
+      if (loaded.current !== index) {
+        setStatus("loading");
+        const blob = await downloadChunk(cs[index].storage_path);
+        if (mine !== token.current) return; // a later seek won
+        if (url.current) URL.revokeObjectURL(url.current);
+        url.current = URL.createObjectURL(blob);
+        el.src = url.current;
+        loaded.current = index;
+        await waitForMetadata(el);
+        if (mine !== token.current) return;
+      }
+      el.defaultPlaybackRate = live.current.rate;
+      el.playbackRate = live.current.rate;
+      el.currentTime = Math.max(0, at);
+      setPosition(lessonTimeOf(cs, live.current.offsetS, index, Math.max(0, at)));
+      if (autoplay) {
+        await el.play();
+        if (mine !== token.current) return;
+        setStatus("playing");
+        startAudioLoop();
+      } else {
+        setStatus("paused");
+      }
+    } catch {
+      if (mine !== token.current) return;
+      loaded.current = -1;
+      setError(AUDIO_WORDS.failed);
+      setStatus("error");
+      stopLoop();
+    }
+  }, [startAudioLoop]);
+
+  const seek = useCallback((t: number, autoplay?: boolean) => {
+    setError(null);
+    const { mode: m, duration: d, offsetS: off, chunks: cs } = live.current;
+    const target = clamp(t, d);
+    const play = autoplay ?? status === "playing";
+    if (m === "simulated") {
+      setPosition(target);
+      if (play) {
+        simClock.current = { at: performance.now(), pos: target };
+        setStatus("playing");
+        startSimLoop();
+      } else {
+        simClock.current = null;
+        stopLoop();
+        setStatus("paused");
+      }
+      return;
+    }
+    if (m !== "audio") return;
+    const hit = chunkIndexAt(cs, off, target);
+    if (!hit) { setError(AUDIO_WORDS.notKept); setStatus("error"); return; }
+    void loadChunk(hit.index, hit.at, play);
+  }, [loadChunk, startSimLoop, status]);
+
+  const play = useCallback(() => {
+    const { mode: m } = live.current;
+    setError(null);
+    if (m === "simulated") {
+      const start = position ?? 0;
+      const d = live.current.duration;
+      seek(d != null && start >= d ? 0 : start, true);
+      return;
+    }
+    if (m !== "audio") return;
+    const el = ref.current;
+    if (el && loaded.current >= 0 && el.src) {
+      el.play().then(() => { setStatus("playing"); startAudioLoop(); }).catch(() => { setError(AUDIO_WORDS.failed); setStatus("error"); });
+    } else {
+      seek(position ?? 0, true);
+    }
+  }, [position, seek, startAudioLoop]);
+
+  const pause = useCallback(() => {
+    if (live.current.mode === "simulated") {
+      simClock.current = null;
+      stopLoop();
+      setStatus("paused");
+      return;
+    }
+    ref.current?.pause();
+    stopLoop();
+    setStatus((s) => (s === "playing" || s === "loading" ? "paused" : s));
+  }, []);
+
+  const toggle = useCallback(() => {
+    if (status === "playing" || status === "loading") pause();
+    else play();
+  }, [pause, play, status]);
+
+  const setRate = useCallback((r: number) => {
+    const next = r > 0 && r <= 3 ? r : 1;
+    setRateState(next);
+    const el = ref.current;
+    if (el) { el.defaultPlaybackRate = next; el.playbackRate = next; }
+    const c = simClock.current;
+    if (c) {
+      // Re-anchor the timer so the head does not jump when the speed changes.
+      const now = performance.now();
+      simClock.current = { at: now, pos: c.pos + ((now - c.at) / 1000) * live.current.rate };
+    }
+  }, []);
+
+  // At the end of a chunk, carry on with the next one.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onEnded = () => {
+      const { chunks: cs } = live.current;
+      const next = loaded.current + 1;
+      if (next < cs.length) void loadChunk(next, 0, true);
+      else { stopLoop(); setStatus("paused"); }
+    };
+    el.addEventListener("ended", onEnded);
+    return () => el.removeEventListener("ended", onEnded);
+  }, [loadChunk]);
+
+  // Leaving the page: stop, release the downloaded chunk.
+  useEffect(() => () => {
+    token.current++;
+    stopLoop();
+    if (url.current) URL.revokeObjectURL(url.current);
+  }, []);
+
+  // A new recording (or the audio going away) resets the player.
+  useEffect(() => {
+    token.current++;
+    stopLoop();
+    simClock.current = null;
+    loaded.current = -1;
+    setStatus("idle");
+    setError(null);
+    setPosition(null);
+  }, [recordingId, deleted, simulate]);
+
+  return {
+    ref,
+    mode,
+    status,
+    position,
+    duration,
+    rate,
+    error,
+    canSeek: mode === "audio" || mode === "simulated",
+    play,
+    pause,
+    toggle,
+    seek,
+    setRate,
+  };
+}
