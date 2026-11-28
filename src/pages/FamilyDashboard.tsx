@@ -29,7 +29,11 @@
  *
  * Phone order (the primary canvas, parents mostly read this in the Zalo in-app browser): one greeting line, the
  * children's tabs (2+), then the selected child's portrait: an unread-messages alert only when there is one, the
- * portrait band (name, approved level, this week), the tuition row, then the lesson, the register and the rest.
+ * portrait band (name, approved level, this week), then the lesson, the register and the rest.
+ *
+ * Round 4: the home also SELECTS the child it shows when none is chosen (once; see the effect), the tuition row is one
+ * of the portrait's "Elsewhere" rows, the loading state is shaped like the band, and the only arrival motion is the
+ * band's once-a-day Welcome (the Page entrance is off; the cross-fade plays only after a tab switch).
  */
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -397,7 +401,17 @@ function useChildren(userId?: string) {
   return useQuery<ChildSummary[]>({
     queryKey: ["family-children", userId],
     enabled: !!userId,
-    queryFn: async () => withPoints(await withApprovedLevels(supabase, await fetchChildren(supabase))),
+    // Round 4 (R3 performance): the level and points reads are independent, so they run together after fetchChildren
+    // (the same two requests as before, one step shorter). Each keeps its own failure mark; object spread carries the
+    // portrait extras (a symbol key) along.
+    queryFn: async () => {
+      const kids = await fetchChildren(supabase);
+      const [levelled, pointed] = await Promise.all([withApprovedLevels(supabase, kids), withPoints(kids)]);
+      return levelled.map((c, i) => {
+        const p = pointed[i];
+        return { ...c, total_points: p.total_points, level: p.level, pointsFailed: p.pointsFailed };
+      });
+    },
   });
 }
 
