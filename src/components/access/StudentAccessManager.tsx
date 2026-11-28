@@ -18,10 +18,10 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { Section, StatusBadge } from "@/components/aurelia";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -83,6 +83,7 @@ export function StudentAccessManager({ className }: { className?: string }) {
   const [issuing, setIssuing] = useState(false);
   const [issued, setIssued] = useState<Issued | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const [reissueOpen, setReissueOpen] = useState(false);
 
   // Debounced search — the admin is typing a child's name at a desk with a
   // parent waiting, so it has to feel instant without hammering the function.
@@ -199,19 +200,14 @@ export function StudentAccessManager({ className }: { className?: string }) {
   };
 
   return (
-    <Card className={className}>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <KeyRound className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
-          Student access &amp; recovery
-        </CardTitle>
-        <CardDescription>
-          For families who have forgotten their password <em>and</em> their email. Find the child,
-          issue a one-time code, print the card. You never see or set their password.
-        </CardDescription>
-      </CardHeader>
-
-      <CardContent className="space-y-4">
+    <Section
+      className={className}
+      size="md"
+      divided={false}
+      title="Student access and recovery"
+      description="For families who have forgotten their password and their email. Find the child, issue a one-time code, print the card. You never see or set their password."
+    >
+      <div className="space-y-4">
         {/* ── Step 1: find the child ─────────────────────────────────── */}
         {!selected && (
           <>
@@ -245,9 +241,9 @@ export function StudentAccessManager({ className }: { className?: string }) {
                         {h.login_email ? ` · ${h.login_email}` : ""}
                       </p>
                     </div>
-                    <Badge variant={h.has_account ? "outline" : "secondary"} className="shrink-0">
-                      {h.has_account ? "has account" : "no account"}
-                    </Badge>
+                    <StatusBadge tone="neutral" className="shrink-0">
+                      {h.has_account ? "Has an account" : "No account yet"}
+                    </StatusBadge>
                   </button>
                 ))}
               </div>
@@ -339,13 +335,13 @@ export function StudentAccessManager({ className }: { className?: string }) {
                 </div>
 
                 <Button
-                  onClick={issue}
+                  onClick={() => { if (status.outstanding_code) setReissueOpen(true); else issue(); }}
                   disabled={issuing}
                   className="w-full"
                 >
                   {issuing
-                    ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden />Working…</>
-                    : <><KeyRound className="h-4 w-4" aria-hidden />Issue access code</>}
+                    ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden />Issuing...</>
+                    : <><KeyRound className="h-4 w-4" aria-hidden />{status.outstanding_code ? "Issue a new access code" : "Issue access code"}</>}
                 </Button>
               </>
             )}
@@ -354,7 +350,7 @@ export function StudentAccessManager({ className }: { className?: string }) {
 
         {/* ── Step 3: the code, once ─────────────────────────────────── */}
         {issued && (
-          <div className="space-y-4">
+          <div className="space-y-4" role="status">
             <div className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1">
               <p className="flex items-start gap-2 text-hec-body font-semibold text-hec-ink">
                 <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-hec-leaf" aria-hidden />
@@ -364,11 +360,11 @@ export function StudentAccessManager({ className }: { className?: string }) {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <p className="text-hec-caption uppercase tracking-wider text-hec-ink-soft">Login</p>
-                  <p className="break-all font-mono text-hec-small font-semibold text-hec-ink">{issued.login_email}</p>
+                  <p className="select-all break-all font-mono text-hec-small font-semibold tabular-nums text-hec-ink">{issued.login_email}</p>
                 </div>
                 <div>
                   <p className="text-hec-caption uppercase tracking-wider text-hec-ink-soft">One-time code</p>
-                  <p className="font-mono text-hec-h1 font-semibold tracking-widest text-hec-ink">{issued.code}</p>
+                  <p className="select-all whitespace-nowrap font-mono text-hec-h1 font-semibold tabular-nums tracking-widest text-hec-ink">{issued.code}</p>
                 </div>
               </div>
 
@@ -391,7 +387,7 @@ export function StudentAccessManager({ className }: { className?: string }) {
                   toast.success("Copied");
                 }}
               >
-                <Copy className="h-4 w-4" aria-hidden />Copy
+                <Copy className="h-4 w-4" aria-hidden />Copy login and code
               </Button>
               <Button variant="ghost" onClick={reset}>
                 Next student
@@ -399,7 +395,20 @@ export function StudentAccessManager({ className }: { className?: string }) {
             </div>
           </div>
         )}
-      </CardContent>
+      </div>
+
+      <ConfirmDestructiveDialog
+        open={reissueOpen}
+        onOpenChange={setReissueOpen}
+        title={`Issue a new code for ${selected?.full_name ?? "this child"}?`}
+        description={status?.outstanding_code
+          ? `A card is already outstanding (expires ${new Date(status.outstanding_code.expires_at).toLocaleString()}). Its code stops working the moment the new one is issued, and a card already handed to the family becomes useless.`
+          : "The old code stops working."}
+        keepLabel="Keep the current code"
+        actionLabel="Issue a new code"
+        busyLabel="Issuing..."
+        onConfirm={() => issue()}
+      />
 
       {/* Off-screen render stage for the PDF (html2canvas cannot measure a
           display:none subtree, so it is parked outside the viewport). */}
@@ -408,6 +417,6 @@ export function StudentAccessManager({ className }: { className?: string }) {
         aria-hidden
         style={{ position: "fixed", left: -10000, top: 0, width: A4_CONTENT_WIDTH_PX, pointerEvents: "none" }}
       />
-    </Card>
+    </Section>
   );
 }
