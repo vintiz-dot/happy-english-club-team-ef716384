@@ -148,7 +148,8 @@ function RecordCell({ row }: { row: AuditRow }) {
 function When({ iso }: { iso: string }) {
   return (
     <time className="whitespace-nowrap tabular-nums" dateTime={iso} title={dayjs(iso).format("D MMM YYYY, HH:mm:ss")}>
-      {dayjs(iso).format("D MMM, HH:mm")}
+      {/* The year is written when it is not this year (review R2 m11), as the house short date does. */}
+      {dayjs(iso).format(dayjs(iso).year() === dayjs().year() ? "D MMM, HH:mm" : "D MMM YYYY, HH:mm")}
     </time>
   );
 }
