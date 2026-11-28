@@ -2,6 +2,7 @@ import { Flame, Trophy } from "lucide-react";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { BiText } from "@/components/student/walls/BiText";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
+import { useChildAudience } from "@/components/student/familyAudience";
 
 interface HomeworkStreakCardProps {
   studentId: string;
@@ -89,6 +90,8 @@ export default function HomeworkStreakCard({ assignments }: HomeworkStreakCardPr
 
 function StreakCardBody({ assignments }: { assignments: any[] }) {
   const { current, best } = calculateStreak(assignments);
+  // STU-PAGES-R3 (m15): a family sign-in is told about the run, not asked to hand anything in.
+  const { family } = useChildAudience();
 
   return (
     <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6">
@@ -109,10 +112,10 @@ function StreakCardBody({ assignments }: { assignments: any[] }) {
               <p className="text-hec-body font-semibold tabular-nums text-hec-ink">
                 <BiText entry={P["streak.current"]} vars={{ n: current }} />
               </p>
-              <p className="text-hec-small text-hec-ink-soft"><BiText entry={P["streak.keepGoing"]} /></p>
+              <p className="text-hec-small text-hec-ink-soft"><BiText entry={family ? P["streak.keepGoing.family"] : P["streak.keepGoing"]} always={family} /></p>
             </>
           ) : (
-            <p className="text-hec-small text-hec-ink-soft"><BiText entry={P["streak.none"]} /></p>
+            <p className="text-hec-small text-hec-ink-soft"><BiText entry={family ? P["streak.none.family"] : P["streak.none"]} always={family} /></p>
           )}
           {best > 0 && (
             <p className="inline-flex items-center gap-1 text-hec-caption tabular-nums text-hec-ink-soft">

@@ -1,16 +1,20 @@
-import { useMemo, useState, useContext, useRef } from "react";
+import { useMemo, useState, useContext, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { buildMonthGrid, todayKey, dayjs } from "@/lib/date";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Info } from "lucide-react";
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock, Info } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { StudentProfileContext } from "@/contexts/StudentProfileContext";
-import { EmptyState, ErrorState, SkeletonRows, StatusBadge, FOCUS, NAME } from "@/components/aurelia";
+import { EmptyState, ErrorState, SkeletonRows, StatusBadge, Surface, FOCUS, NAME } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
-import { studentCopy } from "@/lib/copy/student";
+import { studentCopy, type CopyEntry } from "@/lib/copy/student";
+import { studentPagesCopy as P } from "@/lib/copy/studentPages";
+import { BiText } from "@/components/student/walls/BiText";
+import { LkText } from "@/components/student/looking/LkText";
+import { useChildAudience } from "@/components/student/familyAudience";
 
 type Assignment = {
   id: string;
@@ -33,6 +37,11 @@ interface AssignmentCalendarProps {
   classId?: string;
 }
 
+/** STU-PAGES-R3: the child's calendar sits on the one card recipe (`Surface`); staff keep the shadcn Card exactly. */
+function CalFrame({ kid, children }: { kid: boolean; children: ReactNode }) {
+  return kid ? <Surface padding="md">{children}</Surface> : <Card className="p-4 md:p-6">{children}</Card>;
+}
+
 export function AssignmentCalendar({ onSelectAssignment, role, classId }: AssignmentCalendarProps) {
   const [currentMonth, setCurrentMonth] = useState(dayjs().format("YYYY-MM"));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -40,6 +49,11 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
   const context = useContext(StudentProfileContext);
   const studentId = context?.studentId;
   const isHydrated = context?.isHydrated;
+  // STU-PAGES-R3 (m8): the child's calendar speaks the child's words, with the Vietnamese beneath for the bands that
+  // ask (always for a family sign-in). The staff branch below is unchanged, word for word.
+  const kid = role === "student";
+  const { family } = useChildAudience();
+  const say = (entry: CopyEntry) => <BiText entry={entry} always={family} viClassName="text-hec-caption" />;
 
   // Use the same logic as AssignmentsList - fetch enrollments, then homeworks with submissions
   const { data: assignmentsData, isLoading, isError, refetch, isFetching } = useQuery({
@@ -87,7 +101,14 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
   }, [assignments]);
 
   if (isError) {
-    return (
+    return kid ? (
+      <ErrorState
+        title={<BiText entry={P["hwcal.errorTitle"]} always={family} />}
+        body={<LkText k="lk.loadFailedBody" always={family} />}
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    ) : (
       <ErrorState
         title="The homework calendar could not be loaded"
         body="Nothing was changed."
@@ -97,12 +118,15 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
     );
   }
 
-  // Early return for empty state
+  // Early return for empty state. STU-PAGES-R3 (m8): the child's words, no card (the read is the child's whole list,
+  // not one month, so the old "for this month" was not true either).
   if (!isLoading && assignments.length === 0 && studentId && role === "student") {
     return (
-      <Card>
-        <EmptyState kind="none" title="No assignments for this month" body="No assignments found for the selected student" />
-      </Card>
+      <EmptyState
+        kind="none"
+        title={<BiText entry={P["hwcal.emptyTitle"]} always={family} />}
+        body={<BiText entry={P["hwcal.emptyBody"]} always={family} />}
+      />
     );
   }
 
@@ -181,7 +205,7 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
   const selectedDateAssignments = shownDate ? assignmentsByDate[shownDate] || [] : [];
 
   return (
-    <Card className="p-4 md:p-6">
+    <CalFrame kid={kid}>
       <div className="space-y-4">
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
@@ -197,7 +221,7 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
               variant="outline"
               size="sm"
               onClick={() => navigateMonth("prev")}
-              aria-label="Previous month"
+              aria-label={kid ? P["hwcal.prev"].en : "Previous month"}
               className="min-h-hec-target min-w-hec-target p-0"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -208,13 +232,13 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
               onClick={goToToday}
               className="min-h-hec-target px-3"
             >
-              Today
+              {kid ? P["sched.today"].en : "Today"}
             </Button>
             <Button
               variant="outline"
               size="sm"
               onClick={() => navigateMonth("next")}
-              aria-label="Next month"
+              aria-label={kid ? P["hwcal.next"].en : "Next month"}
               className="min-h-hec-target min-w-hec-target p-0"
             >
               <ChevronRight className="h-4 w-4" />
@@ -234,7 +258,15 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
           </p>
         ) : null}
 
-        {/* Legend */}
+        {/* Legend. STU-PAGES-R3 (m8): the child's legend in the child's words, Vietnamese beneath. */}
+        {kid ? (
+          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-hec-caption text-hec-ink-soft">
+            <li className="flex items-start gap-1.5"><span aria-hidden="true" className="mt-1 h-2 w-2 shrink-0 rounded-full bg-hec-leaf" />{say(P["sched.hw.graded"])}</li>
+            <li className="flex items-start gap-1.5"><span aria-hidden="true" className="mt-1 h-2 w-2 shrink-0 rounded-full bg-hec-ink" />{say(P["sched.hw.handed"])}</li>
+            <li className="flex items-start gap-1.5"><span aria-hidden="true" className="mt-1 h-2 w-2 shrink-0 rounded-full bg-hec-warn" />{say(P["hwcal.dueToday"])}</li>
+            <li className="flex items-start gap-1.5"><span aria-hidden="true" className="mt-1 h-2 w-2 shrink-0 rounded-full bg-hec-ink-faint" />{say(P["sched.hw.todo"])}</li>
+          </ul>
+        ) : (
         <div className="flex flex-wrap gap-x-3 gap-y-2 text-hec-caption text-hec-ink-soft">
           <div className="flex items-center gap-1">
             <div className="h-2 w-2 rounded-full bg-hec-leaf" />
@@ -260,10 +292,11 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
             </div>
           )}
         </div>
+        )}
 
         {/* Calendar Grid */}
         {isLoading ? (
-          <SkeletonRows rows={5} figure={false} label="Loading the calendar" />
+          <SkeletonRows rows={5} figure={false} label={kid ? P["hwcal.loading"].en : "Loading the calendar"} />
         ) : (
           <>
             <div className="-mx-2 grid grid-cols-7 gap-0.5 text-hec-caption font-medium text-hec-ink-soft sm:mx-0 sm:gap-1">
@@ -323,7 +356,11 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
         <DialogContent className="w-[calc(100%-2rem)] max-w-2xl">
           <DialogHeader>
             <DialogTitle className="pr-8 text-left leading-snug">
-              Assignments for {shownDate && dayjs(shownDate).format("MMMM D, YYYY")}
+              {kid ? (
+                <BiText entry={P["hwcal.dayTitle"]} vars={{ date: shownDate ? dayjs(shownDate).format("D MMMM YYYY") : "" }} always={family} />
+              ) : (
+                <>Assignments for {shownDate && dayjs(shownDate).format("MMMM D, YYYY")}</>
+              )}
             </DialogTitle>
           </DialogHeader>
           <ScrollArea className="max-h-[60vh]">
@@ -364,8 +401,19 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
                               ? "warn"
                               : "neutral"
                           }
+                          icon={kid && status === "due-today" ? Clock : undefined}
                         >
-                          {status === "graded"
+                          {kid
+                            ? say(
+                                status === "graded"
+                                  ? P["sched.hw.graded"]
+                                  : status === "due-today"
+                                  ? P["hwcal.dueToday"]
+                                  : status === "submitted"
+                                  ? P["sched.hw.handed"]
+                                  : P["sched.hw.todo"],
+                              )
+                            : status === "graded"
                             ? "Graded"
                             : status === "all-graded"
                             ? "All Graded"
@@ -396,6 +444,6 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
           </ScrollArea>
         </DialogContent>
       </Dialog>
-    </Card>
+    </CalFrame>
   );
 }

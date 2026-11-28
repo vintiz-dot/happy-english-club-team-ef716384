@@ -7,7 +7,7 @@
  * Layout rule that keeps text from collapsing: the title, and the preview under it, each get the WHOLE card width on
  * their own row. The small things (state, date, files, grade) sit on rows of their own that wrap.
  */
-import { CalendarDays, ChevronRight, Paperclip, Star } from "lucide-react";
+import { CalendarDays, ChevronRight, Clock, Paperclip, Star } from "lucide-react";
 import { StatusBadge, surfaceClass } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { HomeworkPdfDownload } from "@/components/homework/HomeworkPdfDownload";
@@ -44,7 +44,8 @@ export function HomeworkCard({ homework, onOpen, compact = false, index = 0 }: P
       {/* Row 1: class + state, the state in words */}
       <div className="flex min-w-0 items-start justify-between gap-2">
         <span className="min-w-0 whitespace-normal break-words text-hec-small text-hec-ink-soft">{className}</span>
-        <StatusBadge tone={state.tone}>{en(state.badge)}</StatusBadge>
+        {/* STU-PAGES-R3 (m6, R1 #21): "Due today / tomorrow" carries a clock, not the warning triangle */}
+        <StatusBadge tone={state.tone} icon={state.tone === "warn" ? Clock : undefined}>{en(state.badge)}</StatusBadge>
       </div>
 
       {/* Row 2: the title, full width. The whole card opens it. */}

@@ -68,6 +68,20 @@ export const studentPagesCopy = {
   "streak.current": { en: "{n} in a row", vi: "{n} bài liên tiếp", draft: true },
   "streak.best": { en: "Best: {n} in a row", vi: "Nhiều nhất: {n} bài liên tiếp", draft: true },
   "streak.keepGoing": { en: "Hand in your next homework to add one more.", vi: "Nộp bài tập tiếp theo để thêm một bài nữa nhé.", draft: true },
+  // STU-PAGES-R3 (m8): the homework page's Calendar tab, in the child's words (the staff branch keeps its own).
+  "hwcal.errorTitle": { en: "The homework calendar didn't load.", vi: "Không tải được lịch bài tập.", draft: true },
+  "hwcal.emptyTitle": { en: "No homework yet", vi: "Chưa có bài tập nào", draft: true },
+  "hwcal.emptyBody": { en: "Homework from your teacher appears here on the day it is due.", vi: "Bài tập cô/thầy giao sẽ hiện ở đây vào ngày đến hạn.", draft: true },
+  "hwcal.dueToday": { en: "Due today", vi: "Hạn hôm nay", draft: true },
+  "hwcal.dayTitle": { en: "Homework due {date}", vi: "Bài tập đến hạn {date}", draft: true },
+  "hwcal.prev": { en: "Previous month", vi: "Tháng trước", draft: true },
+  "hwcal.next": { en: "Next month", vi: "Tháng sau", draft: true },
+  "hwcal.loading": { en: "Loading the calendar", vi: "Đang tải lịch", draft: true },
+  // STU-PAGES-R3 (m15): a family sign-in reads the homework page about the chosen child.
+  "hw.titleFamily": { en: "{name}'s homework", vi: "Bài tập của {name}", draft: true },
+  "hw.titleFamilyNoName": { en: "Homework", vi: "Bài tập", draft: true },
+  "streak.none.family": { en: "The next homework handed in starts a run.", vi: "Bài tập nộp tiếp theo sẽ bắt đầu một chuỗi.", draft: true },
+  "streak.keepGoing.family": { en: "The next homework handed in adds one more.", vi: "Bài tập nộp tiếp theo sẽ thêm một bài nữa.", draft: true },
   "streak.earlyBird": { en: "Handed in early", vi: "Nộp sớm", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
