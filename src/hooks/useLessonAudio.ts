@@ -35,6 +35,8 @@ export type LessonAudioStatus = "idle" | "loading" | "playing" | "paused" | "err
 export interface LessonAudio {
   ref: RefObject<HTMLAudioElement>;
   mode: LessonAudioMode;
+  /** The audio was deleted (true also in the preview's simulated mode when it says so). */
+  deleted: boolean;
   status: LessonAudioStatus;
   /** Lesson seconds, or null before anything was played or sought. */
   position: number | null;
@@ -284,6 +286,7 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
   return {
     ref,
     mode,
+    deleted,
     status,
     position,
     duration,
