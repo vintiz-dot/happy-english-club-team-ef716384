@@ -306,7 +306,10 @@ function TeacherDashboardInner() {
               <TextLink to="/teacher/attendance" arrow>Mark attendance</TextLink>
             </div>
           ) : (
-            <p className="text-hec-small text-hec-ink-soft">Every finished lesson today has its register marked.</p>
+            <div className="space-y-1">
+              <p className="text-hec-small text-hec-ink-soft">Every finished lesson today has its register marked.</p>
+              <TextLink to="/teacher/attendance" arrow>Open attendance</TextLink>
+            </div>
           )}
         </li>
 
