@@ -2,7 +2,8 @@
  * Teacher Vocabulary Audit — monthly dashboard
  * =============================================
  * Read-only view for teachers to audit vocabulary engagement in the classes
- * they teach.
+ * they teach. (It lists what children saved and practised; it approves nothing.
+ * Words read off a page wait for approval in Smart Upload.)
  *
  * Macro view ("Whole Class"):
  *   - Total saves, total practice answers, accuracy, total points awarded
@@ -16,20 +17,46 @@
  * Access control is enforced at the DB layer via RLS policies that check
  * `is_teacher_of_class(auth.uid(), class_id)`. The frontend additionally
  * gates the page to users with the "teacher" role.
+ *
+ * Aurelia TCH-MATERIALS: presentation only. The three reads below are the
+ * same requests in the same order as before (they stay hand-rolled effects);
+ * they now also keep their error, and "Try again" re-runs them.
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, GraduationCap, Users, User, Trophy, BookCheck, BookX, BookOpen, ChevronLeft, ChevronRight, Calendar } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import Layout from "@/components/Layout";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  EmptyState,
+  ErrorState,
+  Page,
+  PageHeader,
+  Section,
+  SkeletonRows,
+  Stat,
+  StatRow,
+  StatusBadge,
+  Surface,
+  Table,
+  Tbody,
+  Td,
+  TdNum,
+  Th,
+  Thead,
+  Tr,
+  RowList,
+  RowItem,
+  UnderlineTabs,
+  UnderlineTabsContent,
+  NAME,
+} from "@/components/aurelia";
 import { cn } from "@/lib/utils";
 
 interface ClassRow { id: string; name: string }
@@ -79,6 +106,12 @@ function shiftMonth(yyyymm: string, delta: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** "2026-11" as "November 2026" (display only). */
+function monthLabel(yyyymm: string): string {
+  const [y, m] = yyyymm.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
 export default function TeacherVocabularyAudit() {
   const { user, role, loading: authLoading } = useAuth();
 
@@ -97,6 +130,11 @@ export default function TeacherVocabularyAudit() {
   const [members, setMembers] = useState<ClassMember[]>([]);
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [entries, setEntries] = useState<EntryRow[]>([]);
+  // A failed read is its own state, never "no classes" or "no activity".
+  const [classesFailed, setClassesFailed] = useState(false);
+  const [membersFailed, setMembersFailed] = useState(false);
+  const [dataFailed, setDataFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // ── Load teacher's classes ──
   useEffect(() => {
@@ -104,12 +142,20 @@ export default function TeacherVocabularyAudit() {
     (async () => {
       if (!user?.id) { setLoadingClasses(false); return; }
       setLoadingClasses(true);
+      setClassesFailed(false);
 
-      const { data: teacher } = await supabase
+      const { data: teacher, error: teacherError } = await supabase
         .from("teachers")
         .select("id")
         .eq("user_id", user.id)
         .maybeSingle();
+
+      if (teacherError) {
+        if (cancelled) return;
+        setClassesFailed(true);
+        setLoadingClasses(false);
+        return;
+      }
 
       if (!teacher) {
         setClasses([]);
@@ -117,7 +163,7 @@ export default function TeacherVocabularyAudit() {
         return;
       }
 
-      const { data: cls } = await supabase
+      const { data: cls, error: classesError } = await supabase
         .from("classes")
         .select("id, name, is_active")
         .eq("default_teacher_id", teacher.id)
@@ -125,6 +171,11 @@ export default function TeacherVocabularyAudit() {
         .order("name");
 
       if (cancelled) return;
+      if (classesError) {
+        setClassesFailed(true);
+        setLoadingClasses(false);
+        return;
+      }
       const rows = (cls || []).map((c: any) => ({ id: c.id, name: c.name }));
       setClasses(rows);
       if (rows.length > 0 && !selectedClass) setSelectedClass(rows[0].id);
@@ -132,20 +183,22 @@ export default function TeacherVocabularyAudit() {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [user?.id, reloadKey]);
 
   // ── Load class members ──
   useEffect(() => {
     let cancelled = false;
     (async () => {
       if (!selectedClass) { setMembers([]); return; }
+      setMembersFailed(false);
       const today = new Date().toISOString().slice(0, 10);
-      const { data } = await (supabase as any)
+      const { data, error: membersError } = await (supabase as any)
         .from("enrollments")
         .select("students!inner(id, full_name, linked_user_id)")
         .eq("class_id", selectedClass)
         .or(`end_date.is.null,end_date.gte.${today}`);
       if (cancelled) return;
+      if (membersError) { setMembersFailed(true); return; }
       const rows: ClassMember[] = (data || []).map((row: any) => ({
         studentId: row.students.id,
         userId: row.students.linked_user_id,
@@ -156,7 +209,7 @@ export default function TeacherVocabularyAudit() {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedClass]);
+  }, [selectedClass, reloadKey]);
 
   // ── Load activity + entries for the selected class+month ──
   useEffect(() => {
@@ -164,9 +217,10 @@ export default function TeacherVocabularyAudit() {
     (async () => {
       if (!selectedClass) { setActivity([]); setEntries([]); return; }
       setLoadingData(true);
+      setDataFailed(false);
       const { start, end } = monthBounds(month);
 
-      const [{ data: actData }, { data: entryData }] = await Promise.all([
+      const [{ data: actData, error: actError }, { data: entryData, error: entryError }] = await Promise.all([
         (supabase as any)
           .from("vocab_activity_log")
           .select("id, user_id, student_id, word, activity_type, points_awarded, created_at")
@@ -184,12 +238,17 @@ export default function TeacherVocabularyAudit() {
       ]);
 
       if (cancelled) return;
+      if (actError || entryError) {
+        setDataFailed(true);
+        setLoadingData(false);
+        return;
+      }
       setActivity((actData as ActivityRow[]) || []);
       setEntries((entryData as EntryRow[]) || []);
       setLoadingData(false);
     })();
     return () => { cancelled = true; };
-  }, [selectedClass, month]);
+  }, [selectedClass, month, reloadKey]);
 
   // ── Aggregations ──
   const macroStats = useMemo(() => {
@@ -228,9 +287,9 @@ export default function TeacherVocabularyAudit() {
   if (authLoading) {
     return (
       <Layout title="Vocabulary Audit">
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="w-6 h-6 animate-spin text-hec-ink-soft" />
-        </div>
+        <Page variant="workspace">
+          <SkeletonRows rows={3} figure={false} label="Loading" />
+        </Page>
       </Layout>
     );
   }
@@ -238,34 +297,101 @@ export default function TeacherVocabularyAudit() {
   if (role !== "teacher" && role !== "admin") {
     return (
       <Layout title="Vocabulary Audit">
-        <div className="text-center py-20 space-y-3">
-          <h2 className="font-display text-hec-h2 font-medium text-hec-ink">Teachers only</h2>
-          <p className="text-hec-body text-hec-ink-soft">This page is reserved for class teachers.</p>
-        </div>
+        <Page variant="workspace">
+          <EmptyState kind="forbidden" title="Teachers only" body="This page is reserved for class teachers." />
+        </Page>
       </Layout>
+    );
+  }
+
+  const retry = () => setReloadKey((k) => k + 1);
+
+  const dataBody = (view: ReactNodeView) => {
+    if (membersFailed || dataFailed) {
+      return (
+        <ErrorState
+          title="This month could not be loaded"
+          body="Nothing was changed. This is not the same as no activity."
+          onRetry={retry}
+        />
+      );
+    }
+    if (loadingData) return <SkeletonRows rows={4} figure label="Loading this month" />;
+    return view();
+  };
+
+  let body;
+  if (loadingClasses) {
+    body = <SkeletonRows rows={3} figure={false} label="Loading your classes" />;
+  } else if (classesFailed) {
+    body = (
+      <ErrorState
+        title="Your classes could not be loaded"
+        body="Nothing was changed. This is not the same as having no classes."
+        onRetry={retry}
+      />
+    );
+  } else if (classes.length === 0) {
+    body = (
+      <EmptyState
+        kind="none"
+        title="No classes assigned"
+        body="You are not the primary teacher of any class yet, so there is nothing to audit."
+      />
+    );
+  } else {
+    body = (
+      <UnderlineTabs
+        label="Audit views"
+        value={viewMode}
+        onValueChange={(v) => setViewMode(v as "macro" | "micro")}
+        items={[
+          { value: "macro", label: "Whole class" },
+          { value: "micro", label: "One student" },
+        ]}
+      >
+        <UnderlineTabsContent value="macro">
+          {dataBody(() => <MacroView stats={macroStats} members={members} />)}
+        </UnderlineTabsContent>
+
+        <UnderlineTabsContent value="micro">
+          <div className="space-y-6">
+            <div className="max-w-sm space-y-2">
+              <Label htmlFor="vocab-audit-student">Student</Label>
+              <Select value={selectedStudent} onValueChange={setSelectedStudent}>
+                <SelectTrigger id="vocab-audit-student" className="w-full">
+                  <SelectValue placeholder="Select a student" />
+                </SelectTrigger>
+                <SelectContent>
+                  {members.map((m) => (
+                    <SelectItem key={m.studentId} value={m.studentId}>{m.fullName}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {dataBody(() => <MicroView entries={microData.entries} activity={microData.activity} />)}
+          </div>
+        </UnderlineTabsContent>
+      </UnderlineTabs>
     );
   }
 
   return (
     <Layout title="Vocabulary Audit">
-      <div className="max-w-6xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="h-12 w-12 shrink-0 rounded-hec-lg bg-hec-sunken flex items-center justify-center">
-              <GraduationCap className="w-6 h-6 text-hec-ink-soft" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="font-display text-hec-h1 font-medium text-hec-ink">Vocabulary Audit</h1>
-              <p className="text-hec-small text-hec-ink-soft">Monthly view of your students' vocab activity.</p>
-            </div>
-          </div>
+      <Page variant="workspace">
+        <PageHeader
+          eyebrow="Class notes and reports"
+          title="Vocabulary audit"
+          description="What your students saved and practised in a month, class by class. This page is for reading only; words read off a page are approved in Smart Upload."
+        />
 
-          {/* Class + month picker */}
-          <div className="flex items-center gap-2 flex-wrap">
+        {/* Class + month picker */}
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,18rem)_auto] sm:items-end">
+          <div className="space-y-2">
+            <Label htmlFor="vocab-audit-class">Class</Label>
             <Select value={selectedClass} onValueChange={setSelectedClass}>
-              <SelectTrigger className="w-full sm:w-[220px]" aria-label="Class">
-                <SelectValue placeholder={loadingClasses ? "Loading…" : "Select class"} />
+              <SelectTrigger id="vocab-audit-class" className="w-full">
+                <SelectValue placeholder={loadingClasses ? "Loading..." : "Select a class"} />
               </SelectTrigger>
               <SelectContent>
                 {classes.map((c) => (
@@ -273,77 +399,38 @@ export default function TeacherVocabularyAudit() {
                 ))}
               </SelectContent>
             </Select>
+          </div>
 
-            <div className="flex items-center gap-1 rounded-hec-md border border-hec-line-strong bg-hec-raised px-1">
-              <Button variant="ghost" size="icon" onClick={() => setMonth((m) => shiftMonth(m, -1))} aria-label="Previous month">
-                <ChevronLeft className="w-5 h-5" />
+          <div className="space-y-2">
+            <p className="text-hec-small font-medium text-hec-ink" id="vocab-audit-month-label">Month</p>
+            <div role="group" aria-labelledby="vocab-audit-month-label" className="flex items-center gap-1">
+              <Button variant="outline" size="icon" className="min-h-hec-target min-w-hec-target" onClick={() => setMonth((m) => shiftMonth(m, -1))} aria-label="Previous month">
+                <ChevronLeft className="h-5 w-5" aria-hidden={true} />
               </Button>
-              <div className="flex items-center gap-2 px-2 text-hec-body font-medium text-hec-ink tabular-nums">
-                <Calendar className="w-4 h-4 text-hec-ink-soft" />
-                {month}
-              </div>
+              <span className="min-w-[9rem] px-2 text-center text-hec-body font-medium text-hec-ink tabular-nums" aria-live="polite">
+                {monthLabel(month)}
+              </span>
               <Button
-                variant="ghost"
+                variant="outline"
                 size="icon"
+                className="min-h-hec-target min-w-hec-target"
                 onClick={() => setMonth((m) => shiftMonth(m, 1))}
                 disabled={month >= currentYyyyMm()}
                 aria-label="Next month"
               >
-                <ChevronRight className="w-5 h-5" />
+                <ChevronRight className="h-5 w-5" aria-hidden={true} />
               </Button>
             </div>
           </div>
         </div>
 
-        {/* No classes */}
-        {!loadingClasses && classes.length === 0 && (
-          <div className="text-center py-16 space-y-2">
-            <h3 className="font-display text-hec-h2 font-medium text-hec-ink">No classes assigned</h3>
-            <p className="text-hec-body text-hec-ink-soft">You don't have any classes set up as their primary teacher yet.</p>
-          </div>
-        )}
-
-        {/* Tabs: macro / micro */}
-        {classes.length > 0 && (
-          <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "macro" | "micro")}>
-            <TabsList className="grid w-full max-w-md mx-auto grid-cols-2">
-              <TabsTrigger value="macro" className="gap-2"><Users className="w-4 h-4" /> Whole Class</TabsTrigger>
-              <TabsTrigger value="micro" className="gap-2"><User className="w-4 h-4" /> Individual Student</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="macro" className="mt-6">
-              {loadingData ? (
-                <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-hec-ink-soft" /></div>
-              ) : (
-                <MacroView stats={macroStats} members={members} />
-              )}
-            </TabsContent>
-
-            <TabsContent value="micro" className="mt-6">
-              <div className="space-y-4">
-                <Select value={selectedStudent} onValueChange={setSelectedStudent}>
-                  <SelectTrigger className="w-full sm:w-[280px]" aria-label="Student">
-                    <SelectValue placeholder="Select a student" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {members.map((m) => (
-                      <SelectItem key={m.studentId} value={m.studentId}>{m.fullName}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {loadingData ? (
-                  <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-hec-ink-soft" /></div>
-                ) : (
-                  <MicroView entries={microData.entries} activity={microData.activity} />
-                )}
-              </div>
-            </TabsContent>
-          </Tabs>
-        )}
-      </div>
+        {body}
+      </Page>
     </Layout>
   );
 }
+
+type ReactNodeView = () => React.ReactNode;
 
 // ─── Macro view ──────────────────────────────────────────────────────────
 
@@ -365,69 +452,72 @@ function MacroView({
   const memberName = (sid: string) => members.find((m) => m.studentId === sid)?.fullName ?? "Unknown";
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard icon={<BookOpen className="w-5 h-5" />} label="Saves" value={stats.totalSaves} accent="violet" />
-        <StatCard icon={<BookCheck className="w-5 h-5" />} label="Correct" value={stats.totalCorrect} accent="emerald" />
-        <StatCard icon={<BookX className="w-5 h-5" />} label="Incorrect" value={stats.totalIncorrect} accent="rose" />
-        <StatCard icon={<Trophy className="w-5 h-5" />} label="Points" value={stats.totalPoints} accent="amber" />
-      </div>
+    <div className="space-y-8">
+      <StatRow columns={4} phoneColumns={2}>
+        <Stat label="Words saved" value={stats.totalSaves} />
+        <Stat label="Practice answers correct" value={stats.totalCorrect} />
+        <Stat label="Practice answers incorrect" value={stats.totalIncorrect} />
+        <Stat label="Points awarded" value={stats.totalPoints} />
+      </StatRow>
 
-      <Card>
-        <CardContent className="p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-hec-h3 font-semibold text-hec-ink">Monthly Leaderboard</h3>
-            <Badge variant="outline" className="tabular-nums">
-              Accuracy {stats.accuracy.toFixed(0)}%
-            </Badge>
-          </div>
-          {stats.leaderboard.length === 0 ? (
-            <p className="text-hec-small text-hec-ink-soft py-4">No activity for this month yet.</p>
-          ) : (
-            <div>
-              {stats.leaderboard.map((row, i) => (
-                <div key={row.studentId} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-3 border-b border-hec-line last:border-b-0">
-                  <span className={cn(
-                    "mt-1 w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-hec-caption font-semibold tabular-nums",
-                    i < 3 ? "border border-hec-brass/40 text-hec-brass" : "bg-hec-sunken text-hec-ink-soft",
-                  )}>{i + 1}</span>
-                  <span className="min-w-0 flex-1 basis-40 whitespace-normal break-words font-medium text-hec-body text-hec-ink">{memberName(row.studentId)}</span>
-                  <span className="mt-1 text-hec-small text-hec-ink-soft tabular-nums">{row.saves} saves · {row.correct}/{row.correct + row.incorrect} correct</span>
-                  <Badge className="shrink-0 border-hec-brass/40 bg-transparent text-hec-brass tabular-nums whitespace-nowrap">+{row.points} pts</Badge>
-                </div>
-              ))}
+      <Section
+        as="h2"
+        size="md"
+        title="Most active this month, by points"
+        description={
+          stats.totalAnswers > 0
+            ? `${stats.accuracy.toFixed(0)}% of ${stats.totalAnswers} practice answers were correct.`
+            : "No practice answers yet this month."
+        }
+      >
+        {stats.leaderboard.length === 0 ? (
+          <EmptyState kind="none" compact title="No activity for this month yet" />
+        ) : (
+          <>
+            <div className="hidden sm:block">
+              <Table caption="Vocabulary activity by student this month">
+                <Thead>
+                  <tr>
+                    <Th numeric>Rank</Th>
+                    <Th>Student</Th>
+                    <Th numeric>Saved</Th>
+                    <Th numeric>Correct</Th>
+                    <Th numeric>Incorrect</Th>
+                    <Th numeric>Points</Th>
+                  </tr>
+                </Thead>
+                <Tbody>
+                  {stats.leaderboard.map((row, i) => (
+                    <Tr key={row.studentId}>
+                      <TdNum>{i + 1}</TdNum>
+                      <Td className={NAME}>{memberName(row.studentId)}</Td>
+                      <TdNum>{row.saves}</TdNum>
+                      <TdNum>{row.correct}</TdNum>
+                      <TdNum>{row.incorrect}</TdNum>
+                      <TdNum>{row.points}</TdNum>
+                    </Tr>
+                  ))}
+                </Tbody>
+              </Table>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <RowList className="sm:hidden">
+              {stats.leaderboard.map((row, i) => (
+                <RowItem
+                  key={row.studentId}
+                  title={`${i + 1}. ${memberName(row.studentId)}`}
+                  fields={[
+                    { label: "Saved", value: row.saves, numeric: true },
+                    { label: "Correct", value: row.correct, numeric: true },
+                    { label: "Incorrect", value: row.incorrect, numeric: true },
+                    { label: "Points", value: row.points, numeric: true },
+                  ]}
+                />
+              ))}
+            </RowList>
+          </>
+        )}
+      </Section>
     </div>
-  );
-}
-
-function StatCard({
-  icon, label, value, accent,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  accent: "violet" | "emerald" | "rose" | "amber";
-}) {
-  // Words carry the meaning; colour only repeats it: correct = leaf, incorrect = warn (a thing to look at), points = brass (reward).
-  const colors: Record<string, string> = {
-    violet: "text-hec-ink-soft",
-    emerald: "bg-hec-leaf-tint text-hec-leaf",
-    rose: "bg-hec-warn-tint text-hec-warn",
-    amber: "text-hec-brass",
-  };
-  return (
-    <Card>
-      <CardContent className={cn("h-full p-4 rounded-hec-lg", colors[accent])}>
-        <div className="flex items-center gap-2 text-hec-caption font-medium uppercase tracking-wider">
-          {icon}{label}
-        </div>
-        <p className="mt-1 font-sans text-hec-h1 font-semibold tabular-nums text-hec-ink">{value}</p>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -445,55 +535,54 @@ function MicroView({
   const pointsTotal = activity.reduce((sum, a) => sum + (a.points_awarded || 0), 0);
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard icon={<BookOpen className="w-5 h-5" />} label="Saves" value={entries.length} accent="violet" />
-        <StatCard icon={<BookCheck className="w-5 h-5" />} label="Correct" value={correctCount} accent="emerald" />
-        <StatCard icon={<BookX className="w-5 h-5" />} label="Incorrect" value={incorrectCount} accent="rose" />
-        <StatCard icon={<Trophy className="w-5 h-5" />} label="Points" value={pointsTotal} accent="amber" />
-      </div>
+    <div className="space-y-8">
+      <StatRow columns={4} phoneColumns={2}>
+        <Stat label="Words saved" value={entries.length} />
+        <Stat label="Practice answers correct" value={correctCount} />
+        <Stat label="Practice answers incorrect" value={incorrectCount} />
+        <Stat label="Points awarded" value={pointsTotal} />
+      </StatRow>
 
-      <Card>
-        <CardContent className="p-4 space-y-3">
-          <h3 className="text-hec-h3 font-semibold text-hec-ink">Words Saved This Month</h3>
-          {entries.length === 0 ? (
-            <p className="text-hec-small text-hec-ink-soft py-4">No words saved this month.</p>
-          ) : (
-            <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
-              {entries.map((e) => (
-                <div key={e.id} className="rounded-hec-md border border-hec-line p-3 flex gap-3">
+      <Section as="h2" size="md" title="Words saved this month">
+        {entries.length === 0 ? (
+          <EmptyState kind="none" compact title="No words saved this month" />
+        ) : (
+          <ul className="space-y-3">
+            {entries.map((e) => (
+              <li key={e.id}>
+                <Surface padding="md" className="flex gap-3">
                   {e.image_url && (
                     <img
                       src={e.image_url}
                       alt=""
                       width={56}
                       height={56}
-                      className="w-14 h-14 rounded-hec-sm object-cover shrink-0"
+                      className="h-14 w-14 shrink-0 rounded-hec-sm object-cover"
                       loading="lazy"
                       decoding="async"
                     />
                   )}
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="text-hec-body font-semibold text-hec-ink capitalize">{e.word}</h4>
-                      {e.cefr && <Badge variant="outline">CEFR {e.cefr}</Badge>}
-                      <span className="text-hec-caption text-hec-ink-soft ml-auto tabular-nums">{new Date(e.created_at).toLocaleDateString()}</span>
+                      <h3 className={cn(NAME, "text-hec-body font-semibold capitalize text-hec-ink")}>{e.word}</h3>
+                      {e.cefr && <StatusBadge tone="neutral" icon={null}>CEFR {e.cefr}</StatusBadge>}
+                      <span className="ml-auto text-hec-caption text-hec-ink-soft tabular-nums">{new Date(e.created_at).toLocaleDateString()}</span>
                     </div>
-                    {e.definition_vi && <p className="text-hec-small text-hec-ink-soft mt-1">🇻🇳 {e.definition_vi}</p>}
+                    {e.definition_vi && <p className="text-hec-small text-hec-ink-soft">Vietnamese: {e.definition_vi}</p>}
                     {Array.isArray(e.user_examples) && e.user_examples.length > 0 && (
-                      <ul className="mt-2 space-y-1 text-hec-small">
+                      <ul className="space-y-1 text-hec-small">
                         {e.user_examples.map((ex, i) => (
-                          <li key={i} className="text-hec-ink italic">"{ex}"</li>
+                          <li key={i} className="italic text-hec-ink">"{ex}"</li>
                         ))}
                       </ul>
                     )}
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                </Surface>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
     </div>
   );
 }
