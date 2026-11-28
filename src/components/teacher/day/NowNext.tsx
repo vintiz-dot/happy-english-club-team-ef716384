@@ -51,7 +51,7 @@ export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: D
     state.minutesToStart !== null && state.minutesToStart >= 1 && state.minutesToStart <= 60
       ? `Starts in ${state.minutesToStart} minute${state.minutesToStart === 1 ? "" : "s"}`
       : null;
-  const Icon = state.word === "Register marked" ? KIND_ICON.held : KIND_ICON[state.kind];
+  const Icon = state.held ? KIND_ICON.held : KIND_ICON[state.kind];
 
   return (
     <Surface tone="raised" padding="md" className="relative overflow-hidden" aria-label={`${label}: ${lesson.class_name}`}>
@@ -73,13 +73,14 @@ export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: D
             </StatusBadge>
             {countdown && <span className="text-hec-small text-hec-ink-soft">{countdown}</span>}
           </div>
-          {!state.registerOpen && state.window.notYet && state.word !== "Register marked" && (
+          {!state.registerOpen && state.window.notYet && !state.held && (
             <p className="pt-1 text-hec-small text-hec-ink-soft">
               The register opens at {state.opensAt}, 5 minutes after the lesson starts.
             </p>
           )}
         </div>
-        <LessonActions sessionId={lesson.id} state={state} stretch />
+        {/* The page's one filled button lives here; the timeline below repeats this lesson without its buttons. */}
+        <LessonActions sessionId={lesson.id} state={state} emphasis="primary" stretch />
       </div>
       {live && <NowLine start={lesson.start_time} end={lesson.end_time} />}
     </Surface>

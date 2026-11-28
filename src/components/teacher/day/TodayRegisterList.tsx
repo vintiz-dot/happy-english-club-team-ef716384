@@ -26,14 +26,14 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
   onOpen: (lesson: T) => void;
 }) {
   return (
-    <ul className="divide-y divide-hec-line rounded-hec-lg border border-hec-line bg-hec-surface">
+    <ul className="divide-y divide-hec-line overflow-hidden rounded-hec-lg border border-hec-line bg-hec-surface">
       {lessons.map((lesson) => {
         const state = lessonState(lesson, now);
-        const Icon = state.word === "Register marked" ? KIND_ICON.held : KIND_ICON[state.kind];
+        const Icon = state.held ? KIND_ICON.held : KIND_ICON[state.kind];
         const cancelled = state.kind === "cancelled";
         const hint = cancelled
           ? "No register for a cancelled lesson"
-          : state.word === "Register marked"
+          : state.held
             ? state.registerOpen
               ? "Open to check or change the marks"
               : "Open to see the marks"
@@ -44,7 +44,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
                 : "Open to see the register";
         const content = (
           <>
-            <span className="w-28 shrink-0 pt-0.5 text-hec-body font-semibold tabular-nums text-hec-ink">
+            <span className="w-20 shrink-0 pt-0.5 text-hec-body font-semibold tabular-nums text-hec-ink sm:w-28">
               {lesson.start_time.slice(0, 5)}
               <span className="block text-hec-small font-normal text-hec-ink-soft">
                 to {lesson.end_time.slice(0, 5)}
@@ -69,7 +69,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
         return (
           <li key={lesson.id}>
             {cancelled ? (
-              <div className="flex min-h-hec-target items-start gap-3 px-4 py-4 opacity-80">{content}</div>
+              <div className="flex min-h-hec-target items-start gap-3 px-4 py-4 text-hec-ink-soft">{content}</div>
             ) : (
               <button
                 type="button"

@@ -23,6 +23,11 @@ export interface LessonState {
   kind: LessonKind;
   /** The state in words, shown beside its icon. */
   word: string;
+  /**
+   * The lesson's status is Held. Worded "Lesson held", not "Register marked": the Stars sync
+   * sets a lesson Held after marking a single child, so Held does not prove every mark was saved.
+   */
+  held: boolean;
   tone: Tone;
   window: RegisterWindow;
   /** The register rule allows marking now (teacher). Never true for a cancelled lesson. */
@@ -42,14 +47,14 @@ export function lessonState(lesson: DayLessonLike, now: Dayjs): LessonState {
   const before = now.isBefore(start);
   const after = now.isAfter(end);
   const minutesToStart = before ? Math.ceil(start.diff(now, "second") / 60) : null;
-  const base = { window: w, opensAt: opensAtLabel(w), minutesToStart };
+  const base = { window: w, opensAt: opensAtLabel(w), minutesToStart, held: false };
 
   if (lesson.status === "Canceled") {
     return { ...base, kind: "cancelled", word: "Cancelled", tone: "danger", registerOpen: false };
   }
   const registerOpen = w.isOpen;
   if (lesson.status === "Held") {
-    return { ...base, kind: before || after ? "held" : "in_progress", word: "Register marked", tone: "success", registerOpen };
+    return { ...base, held: true, kind: before || after ? "held" : "in_progress", word: "Lesson held", tone: "success", registerOpen };
   }
   if (lesson.status !== "Scheduled") {
     return { ...base, kind: "other", word: lesson.status || "Unknown", tone: "neutral", registerOpen };
