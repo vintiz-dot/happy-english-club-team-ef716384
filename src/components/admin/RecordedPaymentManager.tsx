@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { DollarSign, Edit2, Save, X, Undo2 } from "lucide-react";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Loading } from "@/components/ui/loading";
 import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
@@ -25,6 +25,7 @@ import { PaymentChecksPanel, SEVERITY_BADGE } from "@/components/admin/finance/P
 import { MonthMoneyTiles } from "@/components/admin/finance/MonthMoneyTiles";
 import { fetchEnrolledStudentIds } from "@/lib/finance/studentsInMonth";
 import { billShownInMonth } from "@/lib/finance/monthRoster";
+import { ErrorState } from "@/components/aurelia";
 
 type RowFilter = "all" | "flagged" | "owing" | "partial" | "paid";
 
@@ -107,8 +108,13 @@ export function RecordedPaymentManager() {
     loadInvoices();
   }, [selectedMonth]);
 
+  // Set when the bills could not be read, so the table says so instead of
+  // "No bills for this month". Display only; the read below is unchanged.
+  const [loadFailed, setLoadFailed] = useState<string | null>(null);
+
   const loadInvoices = async () => {
     setLoading(true);
+    setLoadFailed(null);
     try {
       const { data, error } = await supabase
         .from("invoices")
@@ -127,6 +133,7 @@ export function RecordedPaymentManager() {
       setInvoices((data as Invoice[]).filter((bill) => billShownInMonth(bill, enrolled)));
     } catch (error: any) {
       toast.error(error.message);
+      setLoadFailed(error?.message || "The bills could not be read");
     } finally {
       setLoading(false);
     }
@@ -397,10 +404,24 @@ export function RecordedPaymentManager() {
               />
             </>
           ) : checks.isError ? (
-            <p className="text-sm text-hec-danger">The month's totals and checks could not be loaded: {(checks.error as Error)?.message}</p>
+            <ErrorState
+              title="The month's totals and checks could not be loaded"
+              body={`Nothing was changed. ${(checks.error as Error)?.message ?? ""}`}
+              onRetry={() => { void checks.refetch(); }}
+              retrying={checks.isFetching}
+            />
           ) : (
             <Loading size="sm" className="py-4" />
           )}
+
+          {loadFailed && !loading ? (
+            <ErrorState
+              title={`The bills for ${monthLabel} could not be loaded`}
+              body={`Nothing was changed. The list below is not empty; it did not arrive. ${loadFailed}`}
+              onRetry={() => { loadInvoices(); }}
+              retrying={loading}
+            />
+          ) : null}
 
           <div className="border rounded-lg">
             <Table>
@@ -426,7 +447,11 @@ export function RecordedPaymentManager() {
                 ) : rows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="text-center text-muted-foreground">
-                      {invoices.length === 0 ? "No bills for this month" : "No bills match this filter"}
+                      {loadFailed
+                        ? "The bills could not be loaded (see above)."
+                        : invoices.length === 0
+                          ? "No bills for this month"
+                          : "No bills match this filter"}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -467,14 +492,17 @@ export function RecordedPaymentManager() {
                               {methodField("rpm-edit-method", editMethod, setEditMethod)}
                               <Input
                                 type="number"
+                                inputMode="numeric"
+                                aria-label={`New recorded payment for ${invoice.students.full_name}, in đồng`}
                                 value={editingInvoice.newValue}
                                 onChange={(e) => setEditingInvoice({ 
                                   ...editingInvoice, 
                                   newValue: e.target.value 
                                 })}
-                                className="h-8 w-32"
+                                className="w-32 text-hec-body tabular-nums"
                               />
                               <Textarea
+                                aria-label={`Reason for changing ${invoice.students.full_name}'s recorded payment (required)`}
                                 placeholder="Reason for change (required)"
                                 value={editingInvoice.reason}
                                 onChange={(e) => setEditingInvoice({ 
@@ -491,7 +519,8 @@ export function RecordedPaymentManager() {
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className={`text-right tabular-nums ${left > 0 ? "text-hec-danger" : left < 0 ? "text-hec-leaf" : "text-hec-ink-soft"}`}>
+                        {/* Ink, not red or green: "left to pay" this month is not overdue, and "ahead" is not "fully paid" (DS s.14). */}
+                        <TableCell className={`text-right tabular-nums whitespace-nowrap ${left > 0 ? "text-hec-ink" : "text-hec-ink-soft"}`}>
                           {left > 0 ? formatVND(left) : left < 0 ? `${formatVND(-left)} ahead` : "—"}
                         </TableCell>
                         <TableCell>
@@ -520,15 +549,17 @@ export function RecordedPaymentManager() {
                                 variant="ghost"
                                 onClick={handleSaveEdit}
                                 disabled={loading}
+                                aria-label={loading ? "Saving..." : `Save the new recorded payment for ${invoice.students.full_name}`}
                               >
-                                <Save className="h-4 w-4" />
+                                <Save className="h-4 w-4" aria-hidden="true" />
                               </Button>
                               <Button
                                 size="sm"
                                 variant="ghost"
                                 onClick={handleCancelEdit}
+                                aria-label={`Close the edit without saving, ${invoice.students.full_name}`}
                               >
-                                <X className="h-4 w-4" />
+                                <X className="h-4 w-4" aria-hidden="true" />
                               </Button>
                             </div>
                           ) : (
@@ -537,8 +568,9 @@ export function RecordedPaymentManager() {
                                 size="sm"
                                 variant="ghost"
                                 onClick={() => handleStartEdit(invoice)}
+                                aria-label={`Change the recorded payment for ${invoice.students.full_name}`}
                               >
-                                <Edit2 className="h-4 w-4" />
+                                <Edit2 className="h-4 w-4" aria-hidden="true" />
                               </Button>
                               {recordedPayment > 0 && (
                                 <Button
@@ -552,8 +584,9 @@ export function RecordedPaymentManager() {
                                     });
                                   }}
                                   title="Reverse recorded payment"
+                                  aria-label={`Reverse the recorded payment of ${formatVND(recordedPayment)} for ${invoice.students.full_name}`}
                                 >
-                                  <Undo2 className="h-4 w-4" />
+                                  <Undo2 className="h-4 w-4" aria-hidden="true" />
                                 </Button>
                               )}
                             </div>
@@ -569,36 +602,64 @@ export function RecordedPaymentManager() {
         </CardContent>
       </Card>
 
-      <AlertDialog open={!!reversingInvoice} onOpenChange={() => setReversingInvoice(null)}>
+      {/* The dialog stays open until record-payment answers: the reverse
+          button is a plain Button (an AlertDialogAction closed it on click,
+          before the answer), and it cannot be dismissed while the request
+          runs. The handler itself closes it on success, as before. */}
+      <AlertDialog
+        open={!!reversingInvoice}
+        onOpenChange={(open) => { if (!open && !loading) setReversingInvoice(null); }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Reverse Recorded Payment</AlertDialogTitle>
+            <AlertDialogTitle className="break-words">
+              Reverse the recorded payment for{" "}
+              {(invoices.find((i) => i.id === reversingInvoice?.id) as any)?.students?.full_name ?? "this student"}?
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This will reset the recorded payment to 0 for{" "}
-              {(invoices.find((i) => i.id === reversingInvoice?.id) as any)?.students?.full_name ?? "this student"}, {selectedMonth} tuition,
-              recorded as a correction in the payments list and the ledger.{" "}
-              Current value: <span className="tabular-nums">{formatVND(reversingInvoice?.currentValue)}</span>
+              {monthLabel} tuition. The recorded payment of{" "}
+              <span className="whitespace-nowrap font-medium tabular-nums text-hec-ink">
+                {formatVND(invoices.find((i) => i.id === reversingInvoice?.id)?.recorded_payment ?? reversingInvoice?.currentValue)}
+              </span>{" "}
+              goes back to 0. A correction does not delete the payment; it is a new line that undoes it.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <div className="space-y-2 py-4">
+          <div className="rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-ink">
+            <p className="font-medium text-hec-danger">What will change</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              <li>The bill records 0 paid for {monthLabel}, so what was paid shows as owed again.</li>
+              <li>A correction for the same amount is added to the payments list and the ledger, by the method you choose.</li>
+            </ul>
+          </div>
+          <div className="space-y-3 py-2">
             {reverseMonth.field}
             {methodField("rpm-reverse-method", reverseMethod, setReverseMethod)}
-            <Label>Reason for reversal (required)</Label>
-            <Textarea
-              value={reversalReason}
-              onChange={(e) => setReversalReason(e.target.value)}
-              placeholder="Explain why this recorded payment is being reversed (e.g., money returned to parents, accounting error)..."
-              rows={3}
-            />
+            <div className="space-y-1">
+              <Label htmlFor="rpm-reverse-reason">Reason for reversal (required)</Label>
+              <Textarea
+                id="rpm-reverse-reason"
+                value={reversalReason}
+                onChange={(e) => setReversalReason(e.target.value)}
+                placeholder="Explain why this recorded payment is being reversed (e.g., money returned to parents, accounting error)..."
+                rows={3}
+                className="text-hec-body"
+                aria-describedby="rpm-reverse-requirements"
+              />
+              <p id="rpm-reverse-requirements" className="text-hec-caption text-hec-ink-soft">
+                Confirm the month, choose cash or bank and write a reason before reversing.
+              </p>
+            </div>
           </div>
           <AlertDialogFooter>
-            <AlertDialogCancel autoFocus onClick={() => setReversalReason("")}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
+            <AlertDialogCancel autoFocus disabled={loading} onClick={() => setReversalReason("")}>Keep the payment</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              className="w-full sm:w-auto"
               onClick={handleReversePayment}
               disabled={!reversalReason.trim() || !reverseMethod || loading}
             >
-              {loading ? "Working…" : "Reverse payment"}
-            </AlertDialogAction>
+              {loading ? "Reversing..." : "Reverse the payment"}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
