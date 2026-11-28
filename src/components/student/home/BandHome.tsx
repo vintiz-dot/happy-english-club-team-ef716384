@@ -3,7 +3,7 @@
  * band provider lives in that Layout, so anything that reads the band must be a child of the Layout: these are
  * those children. StudentDashboard builds the data and hands it over; nothing here queries.
  */
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Bi } from "@/components/student/band/Bi";
 import { useMovingUp } from "@/components/student/band/useMovingUp";
 import { EarlyHome } from "@/components/student/home/EarlyHome";
@@ -29,6 +29,23 @@ const MovingUpMoment = lazy(() => import("@/components/student/band/MovingUpMome
  */
 export const HOME_PAGE_FIT = "px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2";
 
+/** Page frames (per child and tab) whose entrance already played during this page load. */
+const entered = new Set<string>();
+
+/**
+ * The Page entrance once per child and tab per page load (R1 finding 11): a tab's content unmounts when it is hidden,
+ * so without this the fade-and-rise replayed on every tab return. Decided once per mount (a re-render never cuts the
+ * entrance short); remembered after the first commit. Skeleton frames pass no entrance at all, so the first load
+ * plays it once, on the real page, not twice.
+ */
+export function useEnterOnce(key: string): boolean {
+  const [enter] = useState(() => !entered.has(key));
+  useEffect(() => {
+    entered.add(key);
+  }, [key]);
+  return enter;
+}
+
 /**
  * The home of the child's band, in its frame: the centred reading column for early and young, the workspace (with
  * the progress column beside the work from lg) for junior and teen. Then the class-monitor card (if they are one)
@@ -37,8 +54,9 @@ export const HOME_PAGE_FIT = "px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2";
 export function BandHome({ data, monitorClassNames }: { data: HomeData; monitorClassNames: string[] }) {
   const { band } = useAgeBand();
   const young = band === "early" || band === "young";
+  const enter = useEnterOnce(`dashboard:${data.studentId}`);
   return (
-    <Page variant={young ? "reading" : "workspace"} className={cn(HOME_PAGE_FIT, young && "space-y-6 lg:space-y-8")}>
+    <Page variant={young ? "reading" : "workspace"} enter={enter} className={cn(HOME_PAGE_FIT, young && "space-y-6 lg:space-y-8")}>
       {/* Moments (brief I3): each asks momentGate first, so at most one plays per visit */}
       <LevelGate studentId={data.studentId} level={data.level} ready={!!data.levelReady} title={data.levelTitle} />
       <BirthdayGate firstName={data.firstName} />
