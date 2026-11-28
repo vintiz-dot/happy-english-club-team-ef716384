@@ -1,15 +1,17 @@
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+/**
+ * The home of a child whose classes have ended (or who has none yet). Aurelia STU-HOME removed what the house rules
+ * forbid (brief I2, I4): "We've missed you!", "Your classmates are earning XP without you!" (guilt), "N students are
+ * learning right now" (it counted every active student, not anyone learning now: fake activity) and "Compete with
+ * classmates for the top spot", and the emoji. The level and XP are the server's, as before.
+ */
 import { motion } from "framer-motion";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { ClassCatalog } from "./ClassCatalog";
 import { LevelProgressRing } from "./LevelProgressRing";
 import { getLevelTitle } from "@/lib/levelUtils";
 import { useStudentPointsSummary } from "@/hooks/useClassBoard";
 import { Link } from "react-router-dom";
-import { BookOpen, Trophy, Star, Zap, Clock, FileText, DollarSign, Rocket, Users, TrendingUp } from "lucide-react";
+import { BookOpen, Trophy, Zap, FileText, DollarSign, Rocket, GraduationCap } from "lucide-react";
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -35,18 +37,6 @@ export function InactiveStudentLanding({ student, isReturning, studentId }: Inac
   // The server's level (student_points_summary), as on every other screen.
   const { data: pointsSummary } = useStudentPointsSummary(studentId, !!isReturning);
   const totalPoints = pointsSummary?.all_time ?? 0;
-
-  // Count of active students for social proof
-  const { data: activeStudentCount } = useQuery({
-    queryKey: ["active-student-count"],
-    queryFn: async () => {
-      const { count } = await supabase
-        .from("students")
-        .select("id", { count: "exact", head: true })
-        .eq("is_active", true);
-      return count || 0;
-    },
-  });
 
   const levelInfo = pointsSummary?.hero ?? { level: 1, currentXp: 0, nextLevelXp: 100, progress: 0 };
 
@@ -78,48 +68,26 @@ export function InactiveStudentLanding({ student, isReturning, studentId }: Inac
               />
               <div className="min-w-0 flex-1 space-y-3 text-center lg:text-left">
                 <h1 className="font-display text-hec-display font-medium text-hec-ink">
-                  Welcome Back, {student.full_name.split(" ")[0]}! 👋
+                  Welcome back, {student.full_name.split(" ")[0]}.
                 </h1>
                 <p className="text-hec-body text-hec-ink-soft">
-                  We've missed you! Your <span className="font-semibold text-hec-ink">{getLevelTitle(levelInfo.level)}</span> title
-                  and <span className="font-semibold tabular-nums text-hec-ink">{totalPoints || 0} XP</span> are waiting for you.
+                  Your <span className="font-semibold text-hec-ink">{getLevelTitle(levelInfo.level)}</span> title
+                  and <span className="font-semibold tabular-nums text-hec-ink">{totalPoints || 0} XP</span> are kept for you.
                 </p>
-                <div className="inline-block rounded-hec-md border border-hec-line bg-hec-sunken p-4">
-                  <p className="flex items-center gap-2 text-hec-small font-medium text-hec-ink">
-                    <TrendingUp className="h-4 w-4 text-hec-ink-soft" />
-                    Your classmates are earning XP without you! 🔥
-                  </p>
-                </div>
               </div>
             </div>
           ) : (
             /* --- NEW STUDENT --- */
             <div className="text-center space-y-4">
-              <div className="mb-4 text-6xl">
-                🚀
-              </div>
               <h1 className="font-display text-hec-display font-medium text-hec-ink">
-                Start Your Learning Journey!
+                Welcome, {student.full_name.split(" ")[0]}
               </h1>
               <p className="mx-auto max-w-lg text-hec-body text-hec-ink-soft">
-                Hey {student.full_name.split(" ")[0]}! Join a class and start earning XP,
-                unlocking achievements, and climbing leaderboards!
+                Join a class to hand in homework, read about your lessons, earn XP and collect badges.
               </p>
             </div>
           )}
 
-          {/* Social Proof */}
-          {activeStudentCount && activeStudentCount > 0 && (
-            <motion.div
-              variants={itemVariants}
-              className="mt-6 flex justify-center"
-            >
-              <Badge variant="secondary" className="gap-2 px-4 py-2 text-hec-small">
-                <Users className="h-4 w-4" />
-                {activeStudentCount} students are learning right now
-              </Badge>
-            </motion.div>
-          )}
         </div>
       </motion.div>
 
@@ -127,9 +95,9 @@ export function InactiveStudentLanding({ student, isReturning, studentId }: Inac
       {!isReturning && (
         <motion.div variants={itemVariants} className="grid gap-4 sm:grid-cols-3">
           {[
-            { icon: Zap, title: "Earn XP", desc: "Complete homework & attend classes to level up", iconColor: "text-hec-ink-soft" },
-            { icon: Trophy, title: "Achievements", desc: "Unlock badges and show them off", iconColor: "text-hec-ink-soft" },
-            { icon: Star, title: "Leaderboards", desc: "Compete with classmates for the top spot", iconColor: "text-hec-ink-soft" },
+            { icon: Zap, title: "Earn XP", desc: "Hand in homework and come to class to grow your level", iconColor: "text-hec-ink-soft" },
+            { icon: Trophy, title: "Badges", desc: "Collect badges for the work you finish", iconColor: "text-hec-ink-soft" },
+            { icon: GraduationCap, title: "Your lessons", desc: "Read what you learned in each lesson", iconColor: "text-hec-ink-soft" },
           ].map((item, i) => (
             <motion.div
               key={item.title}
@@ -139,7 +107,7 @@ export function InactiveStudentLanding({ student, isReturning, studentId }: Inac
             >
               <Card className="h-full">
                 <CardContent className="space-y-3 p-4 text-center sm:p-6">
-                  <item.icon className={`mx-auto h-10 w-10 ${item.iconColor}`} />
+                  <item.icon className={`mx-auto h-10 w-10 ${item.iconColor}`} aria-hidden />
                   <h3 className="text-hec-h3 font-semibold text-hec-ink">{item.title}</h3>
                   <p className="text-hec-small text-hec-ink-soft">{item.desc}</p>
                 </CardContent>
@@ -188,10 +156,10 @@ export function InactiveStudentLanding({ student, isReturning, studentId }: Inac
           </div>
           <div className="min-w-0">
             <h2 className="font-display text-hec-h1 font-medium text-hec-ink">
-              {isReturning ? "Ready to Come Back?" : "Available Classes"}
+              {isReturning ? "Choose a class" : "Available classes"}
             </h2>
             <p className="text-hec-small text-hec-ink-soft">
-              Browse classes and send a request to join
+              Send a request to join. The school will confirm it.
             </p>
           </div>
         </div>
