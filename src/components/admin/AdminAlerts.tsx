@@ -1,13 +1,33 @@
+/**
+ * Admin home > Needs a decision.
+ *
+ * The reads and the arithmetic below are unchanged (overdue balances are
+ * still worked out here from every past bill: see the status file, "Needs
+ * backend / lead"). Only the presentation changed: the rows are grouped by
+ * kind (Money, Admissions, Teaching, Front desk), each with an icon, what it
+ * is, the figure exactly as before and where to act. Overdue money is the one
+ * danger tone; review queues are neutral with a brass count. A failed read is
+ * never an all-clear, and a count that could not be read says "unavailable".
+ */
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { dayjs } from "@/lib/date";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, DollarSign, BookOpen, UserX, ChevronRight, ClipboardCheck, Scale, MessageSquare, UserPlus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import {
+  AlertTriangle,
+  BookOpen,
+  ChevronRight,
+  ClipboardCheck,
+  DollarSign,
+  MessageSquare,
+  Scale,
+  UserPlus,
+  UserX,
+} from "lucide-react";
 import { Link } from "react-router-dom";
+import { cn } from "@/lib/utils";
 import { formatVND } from "@/lib/money";
+import { EmptyState, ErrorState, FOCUS, NAME, SkeletonRows, StatusBadge } from "@/components/aurelia";
 
 interface Alert {
   id: string;
@@ -19,8 +39,9 @@ interface Alert {
   link?: string;
 }
 
-export function AdminAlerts() {
-  const { data: alerts, isLoading, isError, isFetching, refetch } = useQuery({
+/** Overdue balances, ungraded work and low attendance. Shared with the home's header sentence. */
+export function useAdminAlerts() {
+  return useQuery({
     queryKey: ["admin-alerts"],
     queryFn: async () => {
       const now = dayjs();
@@ -225,10 +246,14 @@ export function AdminAlerts() {
     },
     staleTime: 5 * 60 * 1000,
   });
+}
 
-  // Queues that wait for a person. Each count is read on its own, so one that
-  // fails shows as "unavailable" and is never mistaken for zero.
-  const { data: queues, refetch: refetchQueues } = useQuery({
+/**
+ * Queues that wait for a person. Each count is read on its own, so one that
+ * fails shows as "unavailable" and is never mistaken for zero.
+ */
+export function useAdminQueues() {
+  return useQuery({
     queryKey: ["admin-alerts-queues"],
     queryFn: async () => {
       const db = supabase as any;
@@ -252,182 +277,220 @@ export function AdminAlerts() {
     },
     staleTime: 5 * 60 * 1000,
   });
+}
 
-  const queueRows: { id: string; label: string; count: number | null; icon: typeof AlertTriangle; link: string }[] = queues
-    ? [
-        { id: "q-review", label: `bills needing review (${dayjs(queues.month + "-01").format("MMMM")})`, count: queues.review, icon: ClipboardCheck, link: `/admin/tuition-review?month=${queues.month}` },
-        { id: "q-recon", label: "open audit items (Finance > Audit)", count: queues.recon, icon: Scale, link: "/admin?tab=finance&sub=audit" },
-        { id: "q-feedback", label: "unread reception feedback", count: queues.feedback, icon: MessageSquare, link: "/admin?tab=reception" },
-        { id: "q-enrol", label: "pending enrollment requests", count: queues.enrol, icon: UserPlus, link: "/admin?tab=students" },
-      ]
-    : [];
-  const queueUnavailable = queueRows.filter((r) => r.count === null);
-  const queueOpen = queueRows.filter((r) => r.count !== null && r.count > 0);
-  const queuesLoading = !queues;
+type QueueData = { month: string; review: number | null; recon: number | null; feedback: number | null; enrol: number | null };
+type GroupKey = "money" | "admissions" | "teaching" | "front-desk";
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-hec-ink-soft" aria-hidden /> Alerts
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="animate-pulse space-y-2">
-            {[1, 2].map((i) => <div key={i} className="h-11 rounded-hec-md bg-hec-sunken" />)}
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+interface QueueRow {
+  id: string;
+  group: GroupKey;
+  label: string;
+  detail?: string;
+  count: number | null;
+  icon: typeof AlertTriangle;
+  link: string;
+}
 
-  if (isError) {
-    return (
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-hec-danger" aria-hidden /> Alerts
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3">
-            <p className="text-hec-small text-hec-ink">Alerts couldn't load. This is not an all-clear.</p>
-            <Button variant="outline" size="sm" onClick={() => { refetch(); refetchQueues(); }} disabled={isFetching}>
-              {isFetching ? "Retrying…" : "Try again"}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+/** The four review queues. Link targets are exactly the ones the home had. */
+function queueRowsOf(queues: QueueData | undefined): QueueRow[] {
+  if (!queues) return [];
+  return [
+    { id: "q-review", group: "money", label: "Bills needing review", detail: `${dayjs(queues.month + "-01").format("MMMM")} bills`, count: queues.review, icon: ClipboardCheck, link: `/admin/tuition-review?month=${queues.month}` },
+    { id: "q-recon", group: "money", label: "Open audit items", detail: "Finance > Audit", count: queues.recon, icon: Scale, link: "/admin?tab=finance&sub=audit" },
+    { id: "q-enrol", group: "admissions", label: "Pending enrolment requests", count: queues.enrol, icon: UserPlus, link: "/admin?tab=students" },
+    { id: "q-feedback", group: "front-desk", label: "Unread reception feedback", detail: "Reception TV", count: queues.feedback, icon: MessageSquare, link: "/admin?tab=reception" },
+  ];
+}
 
-  const queueBlock = (
+/**
+ * How many rows need a decision, as the list below shows them: one per alert
+ * and one per queue with something in it. null while unknown (loading or failed).
+ */
+export function decisionCount(
+  alerts: Alert[] | undefined,
+  alertsFailed: boolean,
+  queues: QueueData | undefined,
+): number | null {
+  if (alertsFailed || !alerts || !queues) return null;
+  const open = queueRowsOf(queues).filter((r) => r.count !== null && r.count > 0).length;
+  return alerts.length + open;
+}
+
+const GROUPS: { key: GroupKey; title: string }[] = [
+  { key: "money", title: "Money" },
+  { key: "admissions", title: "Admissions" },
+  { key: "teaching", title: "Teaching" },
+  { key: "front-desk", title: "Front desk" },
+];
+
+const groupOfAlert = (a: Alert): GroupKey => (a.type === "overdue" ? "money" : "teaching");
+
+/** The verb on a row: what following its link does. */
+function alertAction(a: Alert): string {
+  if (!a.link) return "";
+  if (a.link.startsWith("/families/")) return "Open the family";
+  if (a.link.startsWith("/students/")) return "Open the student";
+  if (a.link === "/students") return "Open students";
+  if (a.link.startsWith("/admin?tab=assignments")) return "Open assignments";
+  return "Open";
+}
+
+const ROW_LINK = cn(
+  "-mx-2 flex min-h-hec-target min-w-0 items-start gap-3 rounded-hec-md px-2 py-3 transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60",
+  FOCUS,
+);
+
+function RowBody({
+  icon: Icon,
+  iconClass,
+  title,
+  detail,
+  figure,
+  badge,
+  action,
+}: {
+  icon: typeof AlertTriangle;
+  iconClass: string;
+  title: ReactNode;
+  detail?: ReactNode;
+  figure?: ReactNode;
+  badge?: ReactNode;
+  action?: string;
+}) {
+  return (
     <>
-      {queueOpen.map((r) => {
-        const Icon = r.icon;
-        return (
-          <Link
-            key={r.id}
-            to={r.link}
-            className="flex min-h-hec-target items-center gap-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-          >
-            <Icon aria-hidden className="h-4 w-4 shrink-0 text-hec-warn" />
-            <p className="min-w-0 flex-1 break-words text-hec-small font-medium text-hec-ink">
-              Review <span className="tabular-nums">{r.count}</span> {r.label}
-            </p>
-            <ChevronRight className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-          </Link>
-        );
-      })}
-      {queueUnavailable.map((r) => {
-        const Icon = r.icon;
-        return (
-          <div key={r.id} className="flex min-h-hec-target items-center gap-3 rounded-hec-md border border-hec-line bg-hec-sunken p-3">
-            <Icon aria-hidden className="h-4 w-4 shrink-0 text-hec-ink-soft" />
-            <p className="min-w-0 flex-1 text-hec-small text-hec-ink-soft">Count unavailable: {r.label}</p>
-          </div>
-        );
-      })}
-      {queuesLoading && <p className="text-hec-caption text-hec-ink-soft">Checking review queues…</p>}
+      <Icon aria-hidden className={cn("mt-0.5 h-5 w-5 shrink-0", iconClass)} />
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <span className={cn(NAME, "text-hec-body font-medium text-hec-ink")}>{title}</span>
+          {badge}
+        </span>
+        {detail ? (
+          <span className="mt-0.5 block break-words text-hec-small tabular-nums text-hec-ink-soft">{detail}</span>
+        ) : null}
+      </span>
+      {figure ? <span className="shrink-0 whitespace-nowrap pt-0.5 text-hec-h3 font-semibold tabular-nums">{figure}</span> : null}
+      {action ? (
+        <>
+          <span className="hidden shrink-0 items-center gap-1 pt-0.5 text-hec-small font-medium text-hec-brass sm:inline-flex">
+            {action}
+            <ChevronRight aria-hidden className="h-4 w-4" />
+          </span>
+          <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-hec-ink-soft sm:hidden" />
+        </>
+      ) : null}
     </>
   );
-  const alertCount = (alerts?.length ?? 0) + queueOpen.length;
+}
 
-  if (!alerts || alerts.length === 0) {
-    if (queueOpen.length > 0 || queueUnavailable.length > 0 || queuesLoading) {
-      return (
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-3">
-              <CardTitle className="flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5 text-hec-ink-soft" aria-hidden /> Alerts
-              </CardTitle>
-              {queueOpen.length > 0 && <Badge variant="destructive" className="tabular-nums">{alertCount}</Badge>}
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-2">{queueBlock}</CardContent>
-        </Card>
-      );
-    }
+export function AdminAlerts() {
+  const { data: alerts, isLoading, isError, isFetching, refetch } = useAdminAlerts();
+  const { data: queues, refetch: refetchQueues } = useAdminQueues();
 
+  if (isLoading) return <SkeletonRows rows={4} figure={false} label="Checking what needs a decision" />;
+
+  const queueRows = queueRowsOf(queues);
+  const queueOpen = queueRows.filter((r) => r.count !== null && r.count > 0);
+  const queueUnavailable = queueRows.filter((r) => r.count === null);
+  const queuesLoading = !queues;
+  const shownAlerts = isError ? [] : alerts ?? [];
+
+  const errorBlock = isError ? (
+    <ErrorState
+      title="The alerts could not be checked"
+      body="This is not an all-clear: overdue balances, ungraded work and attendance were not read. Nothing was changed."
+      onRetry={() => { void refetch(); void refetchQueues(); }}
+      retrying={isFetching}
+    />
+  ) : null;
+
+  const allClear =
+    !isError && shownAlerts.length === 0 && !queuesLoading && queueOpen.length === 0 && queueUnavailable.length === 0;
+
+  if (allClear) {
     return (
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-hec-md bg-hec-leaf-tint text-hec-leaf">
-              <AlertTriangle className="h-5 w-5" aria-hidden />
-            </div>
-            Alerts
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="py-4 text-center text-hec-small text-hec-ink-soft">All clear — no issues! ✅</p>
-        </CardContent>
-      </Card>
+      <EmptyState
+        compact
+        title="Nothing needs a decision"
+        body="No overdue balances, no work ungraded for more than three days, no low attendance this month, and every review queue is empty."
+      />
     );
   }
 
-  return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between gap-3">
-          <CardTitle className="flex items-center gap-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-hec-md bg-hec-danger-tint text-hec-danger">
-              <AlertTriangle className="h-5 w-5" aria-hidden />
-            </div>
-            Alerts
-          </CardTitle>
-          <Badge variant="destructive" className="tabular-nums">
-            {alertCount}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {queueBlock}
-        {alerts.map((alert, i) => {
-          const Icon = alert.icon;
-          const content = (
-            <div
-              key={alert.id}
-              className={cn(
-                "flex min-h-hec-target items-start gap-3 rounded-hec-md border p-3 transition-shadow duration-hec-1 ease-hec",
-                alert.link && "cursor-pointer hover:shadow-hec-1",
-                alert.severity === "high" && "border-hec-danger/30 bg-hec-danger-tint",
-                alert.severity === "medium" && "border-hec-warn/30 bg-hec-warn-tint",
-                alert.severity === "low" && "border-hec-line bg-hec-sunken",
-              )}
-            >
-              <Icon aria-hidden className={cn(
-                "mt-0.5 h-4 w-4 shrink-0",
-                alert.severity === "high" && "text-hec-danger",
-                alert.severity === "medium" && "text-hec-warn",
-                alert.severity === "low" && "text-hec-ink-soft",
-              )} />
-              <div className="min-w-0 flex-1">
-                <p className="whitespace-normal break-words text-hec-small font-medium text-hec-ink">{alert.title}</p>
-                <p className="break-words text-hec-caption tabular-nums text-hec-ink-soft">{alert.detail}</p>
-              </div>
-              {alert.link && (
-                <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-              )}
-            </div>
-          );
+  const groups = GROUPS.map((g) => {
+    const items: ReactNode[] = [];
+    for (const a of shownAlerts) {
+      if (groupOfAlert(a) !== g.key) continue;
+      const overdue = a.type === "overdue";
+      const body = (
+        <RowBody
+          icon={a.icon}
+          iconClass={overdue ? "text-hec-danger" : "text-hec-ink-soft"}
+          title={a.title}
+          detail={a.detail}
+          badge={overdue ? <StatusBadge tone="danger">Overdue</StatusBadge> : undefined}
+          action={a.link ? alertAction(a) : undefined}
+        />
+      );
+      items.push(
+        <li key={a.id}>
+          {a.link ? (
+            <Link to={a.link} className={ROW_LINK}>{body}</Link>
+          ) : (
+            <div className="flex min-w-0 items-start gap-3 py-3">{body}</div>
+          )}
+        </li>,
+      );
+    }
+    for (const r of queueOpen) {
+      if (r.group !== g.key) continue;
+      items.push(
+        <li key={r.id}>
+          <Link to={r.link} className={ROW_LINK}>
+            <RowBody
+              icon={r.icon}
+              iconClass="text-hec-ink-soft"
+              title={r.label}
+              detail={r.detail}
+              figure={<span className="text-hec-brass">{r.count}</span>}
+              action="Review"
+            />
+          </Link>
+        </li>,
+      );
+    }
+    for (const r of queueUnavailable) {
+      if (r.group !== g.key) continue;
+      items.push(
+        <li key={r.id} className="flex min-h-hec-target min-w-0 items-start gap-3 py-3">
+          <RowBody
+            icon={r.icon}
+            iconClass="text-hec-ink-faint"
+            title={<span className="text-hec-ink-soft">{r.label}</span>}
+            detail="Count unavailable: this queue could not be read."
+          />
+        </li>,
+      );
+    }
+    return { ...g, items };
+  }).filter((g) => g.items.length > 0);
 
-          if (alert.link) {
-            return (
-              <Link
-                key={alert.id}
-                to={alert.link}
-                className="block rounded-hec-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-              >
-                {content}
-              </Link>
-            );
-          }
-          return content;
-        })}
-      </CardContent>
-    </Card>
+  return (
+    <div className="min-w-0 space-y-8">
+      {errorBlock}
+      {groups.map((g) => (
+        <div key={g.key} className="min-w-0">
+          <h3 className="flex items-baseline gap-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+            {g.title}
+            <span className="tabular-nums text-hec-ink-faint">{g.items.length}</span>
+          </h3>
+          <ul className="mt-2 divide-y divide-hec-line border-t border-hec-line">{g.items}</ul>
+        </div>
+      ))}
+      {queuesLoading && (
+        <p role="status" className="text-hec-small text-hec-ink-soft">Checking the review queues…</p>
+      )}
+    </div>
   );
 }
