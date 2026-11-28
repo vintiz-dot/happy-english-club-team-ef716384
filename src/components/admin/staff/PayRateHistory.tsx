@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { History, TriangleAlert } from "lucide-react";
+import { ErrorState, SkeletonRows } from "@/components/aurelia";
 import { toast } from "sonner";
 import { dayjs } from "@/lib/date";
 import { DEFAULT_SESSION_MINUTES } from "@/lib/sessionDuration";
@@ -71,7 +72,7 @@ export function PayRateHistory({ staffId, staffType, staff, previewMinutes = DEF
 
   const subject = staffType === "teacher" ? "teacher_id" : "assistant_id";
 
-  const { data: records = [] } = useQuery({
+  const { data: records = [], isLoading: recordsLoading, isError: recordsFailed, refetch: refetchRecords, isFetching: recordsFetching } = useQuery({
     queryKey: ["staff-pay-rates", staffType, staffId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -162,6 +163,11 @@ export function PayRateHistory({ staffId, staffType, staff, previewMinutes = DEF
       <div className="rounded-hec-md border border-hec-line bg-hec-sunken p-3">
         <p className="text-hec-caption text-hec-ink-soft">On right now</p>
         <p className="text-hec-small font-semibold tabular-nums text-hec-ink">{describeRate(inForce)}</p>
+        {recordsFailed && (
+          <p className="mt-1 text-hec-caption text-hec-ink-soft">
+            From the staff record: the rate history could not be read.
+          </p>
+        )}
       </div>
 
       <PayRateFields
@@ -174,21 +180,23 @@ export function PayRateHistory({ staffId, staffType, staff, previewMinutes = DEF
       />
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <Label htmlFor={`payhist-from-${staffId}`}>Takes effect from</Label>
+        <div className="space-y-1.5">
+          <Label htmlFor={`payhist-from-${staffId}`} className="block">Takes effect from</Label>
           <Input
             id={`payhist-from-${staffId}`}
             type="date"
+            className="text-base tabular-nums"
             value={effectiveFrom}
             onChange={(e) => setEffectiveFrom(e.target.value || today)}
           />
         </div>
-        <div>
-          <Label htmlFor={`payhist-note-${staffId}`}>
+        <div className="space-y-1.5">
+          <Label htmlFor={`payhist-note-${staffId}`} className="block">
             Why <span className="font-normal text-hec-ink-soft">(optional)</span>
           </Label>
           <Input
             id={`payhist-note-${staffId}`}
+            className="text-base"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder={isBackdated ? "Correcting a mis-recorded rate" : "Annual review"}
@@ -248,32 +256,46 @@ export function PayRateHistory({ staffId, staffType, staff, previewMinutes = DEF
         </div>
       )}
 
-      <div>
-        <p className="mb-2 flex items-center gap-2 text-hec-caption font-semibold text-hec-ink-soft">
-          <History className="h-3.5 w-3.5" /> Rate history
+      <section aria-labelledby={`payhist-title-${staffId}`}>
+        <h3 id={`payhist-title-${staffId}`} className="flex items-center gap-2 text-hec-small font-semibold text-hec-ink">
+          <History className="h-3.5 w-3.5 text-hec-ink-soft" aria-hidden="true" /> Rate history
+        </h3>
+        <p className="mb-2 text-hec-caption text-hec-ink-soft">
+          For this {staffType === "teacher" ? "teacher" : "assistant"} only. Payroll prices every session at the rate in force on its own date.
         </p>
-        <div className="space-y-1">
-          {sorted.length === 0 && <p className="text-hec-small text-hec-ink-soft">Nothing recorded yet.</p>}
-          {sorted.map((r) => {
-            const until = recordEndsOn(sorted, r);
-            const current = !until && r.effective_from <= today;
-            return (
-              <div key={r.id ?? r.effective_from} className="flex flex-wrap items-start justify-between gap-2 rounded-hec-sm border border-hec-line px-3 py-2 text-hec-small text-hec-ink">
-                <div className="min-w-0">
-                  <p className="font-medium tabular-nums">
-                    {fmt(r.effective_from)} {until ? `– ${fmt(until)}` : "– now"}
-                  </p>
-                  {r.note && <p className="break-words text-hec-ink-soft">{r.note}</p>}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="whitespace-nowrap tabular-nums">{describeRate(r)}</span>
-                  {current && <Badge variant="secondary">Current</Badge>}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+        {recordsLoading ? (
+          <SkeletonRows rows={2} label="Loading the rate history" />
+        ) : recordsFailed ? (
+          <ErrorState
+            title="The rate history could not be loaded"
+            body="Nothing is shown rather than a history that may be incomplete."
+            onRetry={() => { void refetchRecords(); }}
+            retrying={recordsFetching}
+          />
+        ) : (
+          <ol className="space-y-1">
+            {sorted.length === 0 && <li className="text-hec-small text-hec-ink-soft">Nothing recorded yet.</li>}
+            {sorted.map((r) => {
+              const until = recordEndsOn(sorted, r);
+              const current = !until && r.effective_from <= today;
+              return (
+                <li key={r.id ?? r.effective_from} className="flex flex-wrap items-start justify-between gap-2 rounded-hec-sm border border-hec-line px-3 py-2 text-hec-small text-hec-ink">
+                  <div className="min-w-0">
+                    <p className="font-medium tabular-nums">
+                      {fmt(r.effective_from)} {until ? `– ${fmt(until)}` : "– now"}
+                    </p>
+                    {r.note && <p className="break-words text-hec-ink-soft">{r.note}</p>}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="whitespace-nowrap tabular-nums">{describeRate(r)}</span>
+                    {current && <Badge variant="secondary">Current</Badge>}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
       <MoneyInputDialog guard={money.guard} />
     </div>
   );

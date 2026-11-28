@@ -38,6 +38,7 @@ import { PendingApprovalBadge } from "@/components/admin/approvals/PendingApprov
 import { payrollDrift, removedCostsText, removedLinesText } from "@/lib/payrollDrift";
 import { functionErrorMessage } from "@/lib/functionError";
 import { formatVND } from "@/lib/money";
+import { ClosePayrollMonthDialog } from "@/components/admin/payroll/ClosePayrollMonthDialog";
 
 export interface LiveStaffTotal {
   id: string;
@@ -68,6 +69,10 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
   const queryClient = useQueryClient();
   const [reason, setReason] = useState("");
   const [showReopen, setShowReopen] = useState(false);
+  // The close confirmation (DESIGN_SYSTEM s.14): open, and the refusal of
+  // the last attempt shown inside it. Presentation state only.
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
 
   const { data: period } = useQuery({
     queryKey: ["payroll-period", month],
@@ -234,28 +239,52 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
           )}
         </div>
 
-        {locked ? (
-          <Button variant="outline" size="sm" onClick={() => setShowReopen((v) => !v)} disabled={act.isPending}>
-            <LockOpen className="mr-2 h-4 w-4" />
+        {locked && (
+          <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => setShowReopen((v) => !v)} disabled={act.isPending}>
+            <LockOpen className="mr-2 h-4 w-4" aria-hidden="true" />
             Reopen
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            onClick={() => act.mutateAsync({ action: "close" }).catch(() => {})}
-            disabled={act.isPending || earned <= 0}
-          >
-            <Lock className="mr-2 h-4 w-4" />
-            {act.isPending ? "Closing…" : `Close ${label}`}
           </Button>
         )}
       </div>
 
+      {/* What closing does is read BEFORE the button, and the button only
+          opens the confirmation: the close itself runs on its confirm. */}
       {!locked && (
-        <p className="text-hec-small tabular-nums text-hec-ink-soft">
-          Closing records {vnd(earned)} against {live.filter((s) => s.totalEarned > 0).length} member(s) of staff,
-          books it to expenditures once, and stops these figures changing. Sessions and attendance stay editable.
-        </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <p className="max-w-prose text-hec-small tabular-nums text-hec-ink-soft">
+            Closing records {vnd(earned)} against {live.filter((s) => s.totalEarned > 0).length} member(s) of staff,
+            books it to expenditures once, and stops these figures changing. Sessions and attendance stay editable.
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="min-h-hec-target w-full shrink-0 sm:w-auto"
+            onClick={() => { setCloseError(null); setConfirmClose(true); }}
+            disabled={act.isPending || earned <= 0}
+          >
+            <Lock className="mr-2 h-4 w-4" aria-hidden="true" />
+            {act.isPending ? "Closing…" : `Close ${label}…`}
+          </Button>
+        </div>
+      )}
+
+      {!locked && (
+        <ClosePayrollMonthDialog
+          open={confirmClose}
+          onOpenChange={setConfirmClose}
+          monthLabel={label}
+          amountText={vnd(earned)}
+          staffCount={live.filter((s) => s.totalEarned > 0).length}
+          correctionMonthLabel={dayjs(`${nextOpenMonth(month)}-01`).format("MMMM YYYY")}
+          busy={act.isPending}
+          error={closeError}
+          onConfirm={() => {
+            setCloseError(null);
+            act.mutateAsync({ action: "close" })
+              .then(() => setConfirmClose(false))
+              .catch((e: unknown) => setCloseError(e instanceof Error ? e.message : "Could not update the period"));
+          }}
+        />
       )}
 
       {showReopen && locked && (

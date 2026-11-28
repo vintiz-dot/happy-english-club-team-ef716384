@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { dur, ease, useMotionLevel } from "@/components/fx/motion";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Section } from "@/components/aurelia";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday } from "date-fns";
 import ClassSelector from "@/components/schedule/ClassSelector";
 import type { TeacherPayrollSession } from "@/lib/teacherPayrollView";
@@ -96,11 +96,67 @@ export default function TeacherPayrollCalendar({
         animate={{ opacity: 1, x: 0 }}
         transition={level === "off" ? { duration: 0 } : { duration: dur.reveal, ease }}
       >
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-hec-h2">Calendar View</CardTitle>
-        </CardHeader>
-        <CardContent className="px-1 sm:px-6">
+      <Section title="Calendar View" description="What each day's paid lessons come to.">
+        {/* Below sm: the days that have lessons, as a list built from the
+            same rows and the same per-day figures as the grid. */}
+        <ul className="space-y-3 sm:hidden" aria-label={`Lessons in ${format(month, "MMMM yyyy")}`}>
+          {days.filter((day) => getSessionsForDate(day).length > 0).length === 0 && (
+            <li className="text-hec-small text-hec-ink-soft">No lessons this month.</li>
+          )}
+          {days.map((day) => {
+            const dateSessions = getSessionsForDate(day);
+            if (dateSessions.length === 0) return null;
+            const dayKey = format(day, "yyyy-MM-dd");
+            // undefined: no paid lesson that day. null: there is one but
+            // its figure is unavailable (see teacherPayrollView).
+            const totalEarned = earnedByDate.get(dayKey);
+            return (
+              <li key={dayKey} className="rounded-hec-lg border border-hec-line bg-hec-surface p-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className={`text-hec-small font-semibold ${isToday(day) ? "text-hec-brass" : "text-hec-ink"}`}>
+                    {format(day, "EEE d MMM")}
+                    {isToday(day) && <span className="sr-only"> (today)</span>}
+                  </p>
+                  {typeof totalEarned === "number" && totalEarned > 0 && (
+                    <p className="shrink-0 whitespace-nowrap text-hec-small font-semibold tabular-nums text-hec-ink">
+                      {formatVND(totalEarned)}
+                    </p>
+                  )}
+                  {totalEarned === null && (
+                    <p className="shrink-0 text-hec-small text-hec-ink-soft" title="Figure unavailable">
+                      <span aria-hidden="true">—</span>
+                      <span className="sr-only">Figure unavailable</span>
+                    </p>
+                  )}
+                </div>
+                <ul className="mt-2 space-y-2">
+                  {dateSessions.map((session) => {
+                    const displayStatus = getSessionStatus(session);
+                    return (
+                      <li key={session.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSession(session)}
+                          className="flex min-h-hec-target w-full flex-wrap items-center justify-between gap-2 rounded-hec-md border border-hec-line bg-hec-sunken px-3 py-2 text-left text-hec-small text-hec-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                        >
+                          <span className="min-w-0 whitespace-normal break-words font-medium">{session.classes.name}</span>
+                          <span className="flex shrink-0 items-center gap-2">
+                            <span className="tabular-nums text-hec-ink-soft">{session.start_time.slice(0, 5)}</span>
+                            <Badge variant={displayStatus === "Held" ? "default" : "secondary"} className="px-1 py-0">
+                              {displayStatus}
+                            </Badge>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="hidden rounded-hec-lg border border-hec-line bg-hec-surface p-2 shadow-hec-1 sm:block sm:p-4">
           <div className="grid grid-cols-7 gap-0.5 sm:gap-2">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
               <div key={day} className="py-2 text-center text-hec-caption font-medium text-hec-ink-soft">
@@ -179,8 +235,8 @@ export default function TeacherPayrollCalendar({
               );
             })}
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
       </motion.div>
 
       {showClassSelector && selectedDate && (
