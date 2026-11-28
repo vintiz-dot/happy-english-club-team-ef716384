@@ -1,0 +1,193 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { ClassAdminActions } from "@/components/admin/class/ClassAdminActions";
+import {
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  Money,
+  RowActions,
+  RowItem,
+  RowList,
+  SkeletonRows,
+  Table,
+  Tbody,
+  Td,
+  TdNum,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
+import { Link } from "react-router-dom";
+import { parseWeeklySlots } from "@/lib/classSchedule";
+
+/** One class as the directory shows it. Built by the screen from the rows it already reads. */
+export interface ClassDirectoryRow {
+  id: string;
+  name: string;
+  /** The default teacher's name, when the screen's query reads it. */
+  teacher?: string | null;
+  /** Active enrolments, when the screen's query counts them. */
+  students?: number;
+  rate: number | null;
+  /** The raw `schedule_template` and the fallback length, turned into words here. */
+  scheduleTemplate: unknown;
+  defaultSessionLengthMinutes?: number | null;
+}
+
+const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function scheduleLines(row: ClassDirectoryRow): string[] {
+  const slots = parseWeeklySlots(row.scheduleTemplate);
+  if (slots.length > 0) return slots.map((s) => `${DAY[s.dayOfWeek]} ${s.startTime}-${s.endTime}`);
+  return row.defaultSessionLengthMinutes ? [`${row.defaultSessionLengthMinutes} min`] : [];
+}
+
+interface ClassesDirectoryProps {
+  rows: ClassDirectoryRow[] | undefined;
+  isLoading: boolean;
+  isError: boolean;
+  isFetching: boolean;
+  onRetry: () => void;
+  onCreate?: () => void;
+  /** Show the Teacher / Students columns only where the screen's query has them. */
+  showTeacher?: boolean;
+  showStudents?: boolean;
+}
+
+/** The classes of the school as one directory: table from `sm`, row list on a phone, the four states. */
+export function ClassesDirectory({
+  rows,
+  isLoading,
+  isError,
+  isFetching,
+  onRetry,
+  onCreate,
+  showTeacher = false,
+  showStudents = false,
+}: ClassesDirectoryProps) {
+  // A search over the rows already held: nothing is fetched for it.
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const shown = (rows ?? []).filter(
+    (r) => needle === "" || r.name.toLowerCase().includes(needle) || (r.teacher ?? "").toLowerCase().includes(needle),
+  );
+
+  let body: React.ReactNode;
+  if (isLoading) {
+    body = <SkeletonRows rows={5} figure={false} label="Loading classes" />;
+  } else if (isError) {
+    body = (
+      <ErrorState
+        title="The class list could not be loaded"
+        body="Nothing has been changed. Check the connection and try again."
+        onRetry={onRetry}
+        retrying={isFetching}
+      />
+    );
+  } else if (shown.length === 0) {
+    body =
+      needle !== "" ? (
+        <EmptyState
+          kind="filtered"
+          title="No class matches"
+          action={
+            <Button variant="outline" onClick={() => setQuery("")}>
+              Clear filters
+            </Button>
+          }
+        />
+      ) : (
+        <EmptyState
+          kind="none"
+          title="No active classes"
+          body="Create the first class to start scheduling sessions."
+          action={onCreate ? <Button onClick={onCreate}>New class</Button> : undefined}
+        />
+      );
+  } else {
+    body = (
+      <>
+        <div className="hidden sm:block">
+          <Table caption="Active classes">
+            <Thead>
+              <tr>
+                <Th>Class</Th>
+                {showTeacher ? <Th>Teacher</Th> : null}
+                {showStudents ? (
+                  <Th numeric>Students</Th>
+                ) : null}
+                <Th>Schedule</Th>
+                <Th numeric>Rate per session</Th>
+                <Th>
+                  <span className="sr-only">Actions</span>
+                </Th>
+              </tr>
+            </Thead>
+            <Tbody>
+              {shown.map((cls) => (
+                <Tr key={cls.id}>
+                  <Td>
+                    <Link
+                      to={`/admin/classes/${cls.id}`}
+                      className="whitespace-normal break-words font-medium text-hec-ink underline-offset-4 [hyphens:none] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                    >
+                      {cls.name}
+                    </Link>
+                  </Td>
+                  {showTeacher ? (
+                    <Td>{cls.teacher || <span className="text-hec-ink-soft">No teacher</span>}</Td>
+                  ) : null}
+                  {showStudents ? <TdNum>{cls.students ?? 0}</TdNum> : null}
+                  <Td className="tabular-nums">
+                    {scheduleLines(cls).map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
+                  </Td>
+                  <TdNum>
+                    <Money amount={cls.rate} />
+                  </TdNum>
+                  <Td>
+                    <RowActions>
+                      <ClassAdminActions classId={cls.id} classLabel={cls.name} stretch={false} />
+                    </RowActions>
+                  </Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        </div>
+        <RowList className="sm:hidden" aria-label="Active classes">
+          {shown.map((cls) => (
+            <RowItem
+              key={cls.id}
+              to={`/admin/classes/${cls.id}`}
+              title={cls.name}
+              description={showTeacher ? cls.teacher || "No teacher" : undefined}
+              trailing={<Money amount={cls.rate} />}
+              fields={[
+                ...(showStudents ? [{ label: "Students", value: String(cls.students ?? 0), numeric: true }] : []),
+                { label: "Schedule", value: scheduleLines(cls).join(", ") || "Not scheduled" },
+              ]}
+              actions={<ClassAdminActions classId={cls.id} classLabel={cls.name} stretch={false} />}
+            />
+          ))}
+        </RowList>
+      </>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <FilterBar
+        query={query}
+        onQueryChange={setQuery}
+        searchLabel="Search classes"
+        placeholder="Class or teacher"
+        resultCount={isLoading || isError ? undefined : shown.length}
+        onReset={query !== "" ? () => setQuery("") : undefined}
+      />
+      {body}
+    </div>
+  );
+}
