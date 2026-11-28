@@ -261,8 +261,6 @@ const ClassSettings = ({ classId }: { classId: string }) => {
                   </Select>
                 </div>
 
-                <ClassFeeHistory classId={classId} />
-
                 <div className="grid gap-6 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="class-settings-length">Fallback session length (minutes)</Label>
@@ -298,6 +296,14 @@ const ClassSettings = ({ classId }: { classId: string }) => {
                 </div>
               </div>
             </Section>
+
+            {/* The fee keeps its own save (through the money check): it is not part of "Save settings". */}
+            <div className="space-y-2 border-t border-hec-line pt-6 lg:pt-8">
+              <ClassFeeHistory classId={classId} />
+              <p className="text-hec-small text-hec-ink-soft">
+                A fee is saved on its own, from this part. &ldquo;Save settings&rdquo; at the end of the page does not change it.
+              </p>
+            </div>
 
             <Section title="Class information">
               <div className="space-y-6">
@@ -423,16 +429,14 @@ const ClassSettings = ({ classId }: { classId: string }) => {
               </div>
             </Section>
 
-            <Section title="Save">
-              <div className="space-y-4">
-                <p className="text-hec-small text-hec-ink-soft">
-                  Saving writes every setting on this page, then recalculates this month&apos;s tuition for each child enrolled in the class and payroll for the teachers who have lessons in it this month.
-                </p>
-                <Button onClick={handleSave} disabled={saving} className="min-h-hec-target w-full sm:w-auto">
-                  {saving ? "Saving..." : "Save settings"}
-                </Button>
-              </div>
-            </Section>
+            <div className="space-y-4 border-t border-hec-line pt-6 lg:pt-8">
+              <p className="text-hec-small text-hec-ink-soft">
+                Saving writes every setting on this page except the fee, then recalculates this month&apos;s tuition for each child enrolled in the class and payroll for the teachers who have lessons in it this month.
+              </p>
+              <Button onClick={handleSave} disabled={saving} className="min-h-hec-target w-full sm:w-auto">
+                {saving ? "Saving…" : "Save settings"}
+              </Button>
+            </div>
           </div>
         </UnderlineTabsContent>
 

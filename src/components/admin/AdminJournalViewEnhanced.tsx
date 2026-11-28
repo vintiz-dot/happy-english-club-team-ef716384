@@ -182,10 +182,10 @@ export function AdminJournalViewEnhanced() {
                 onReset={studentSearch ? () => setStudentSearch("") : undefined}
               >
                 <div className="min-w-0 space-y-2 sm:w-72 sm:max-w-full">
-                  <span className="block text-hec-small font-medium text-hec-ink">Child</span>
+                  <span id="journal-child-label" className="block text-hec-small font-medium text-hec-ink">Child</span>
                   <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
-                    <SelectTrigger aria-label="Student">
-                      <SelectValue placeholder="Select a student" />
+                    <SelectTrigger aria-labelledby="journal-child-label" className="min-h-hec-target">
+                      <SelectValue placeholder="Choose a child" />
                     </SelectTrigger>
                     <SelectContent>
                       {visibleStudents.map((student) => (
@@ -201,9 +201,9 @@ export function AdminJournalViewEnhanced() {
               {selectedStudentId ? (
                 <>
                   <div className="flex justify-end">
-                    <Button onClick={() => setIsCreating(true)}>
-                      <Plus className="h-4 w-4 mr-2" />
-                      New Entry
+                    <Button className="min-h-hec-target" onClick={() => setIsCreating(true)}>
+                      <Plus className="h-4 w-4 mr-2" aria-hidden="true" />
+                      Write an entry about this child
                     </Button>
                   </div>
                   <JournalList
@@ -248,10 +248,10 @@ export function AdminJournalViewEnhanced() {
                 onReset={classSearch ? () => setClassSearch("") : undefined}
               >
                 <div className="min-w-0 space-y-2 sm:w-72 sm:max-w-full">
-                  <span className="block text-hec-small font-medium text-hec-ink">Class</span>
+                  <span id="journal-class-label" className="block text-hec-small font-medium text-hec-ink">Class</span>
                   <Select value={selectedClassId} onValueChange={setSelectedClassId}>
-                    <SelectTrigger aria-label="Class">
-                      <SelectValue placeholder="Select a class" />
+                    <SelectTrigger aria-labelledby="journal-class-label" className="min-h-hec-target">
+                      <SelectValue placeholder="Choose a class" />
                     </SelectTrigger>
                     <SelectContent>
                       {visibleClasses.map((cls) => (
@@ -267,9 +267,9 @@ export function AdminJournalViewEnhanced() {
               {selectedClassId ? (
                 <>
                   <div className="flex justify-end">
-                    <Button onClick={() => setIsCreating(true)}>
-                      <Plus className="h-4 w-4 mr-2" />
-                      New Class Entry
+                    <Button className="min-h-hec-target" onClick={() => setIsCreating(true)}>
+                      <Plus className="h-4 w-4 mr-2" aria-hidden="true" />
+                      Write an entry for this class
                     </Button>
                   </div>
                   <JournalList
@@ -293,9 +293,9 @@ export function AdminJournalViewEnhanced() {
 
         <UnderlineTabsContent value="private" className="space-y-6">
           <div className="flex justify-end">
-            <Button onClick={() => setIsCreating(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              New Private Entry
+            <Button className="min-h-hec-target" onClick={() => setIsCreating(true)}>
+              <Plus className="h-4 w-4 mr-2" aria-hidden="true" />
+              Write a private entry
             </Button>
           </div>
           <JournalList

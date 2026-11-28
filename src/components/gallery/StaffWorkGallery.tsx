@@ -14,13 +14,35 @@ import { Check, ExternalLink, FileText, Link2, Play, Users, X } from "lucide-rea
 import { supabase } from "@/integrations/supabase/client";
 import { files as fileStore } from "@/lib/files";
 import { safeHttpUrl } from "@/lib/safeUrl";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EmptyState, ErrorState, FilterBar, Section, SkeletonCard, Surface } from "@/components/aurelia";
+import { EmptyState, ErrorState, FilterBar, Section, SkeletonCard, StatusBadge, Surface, type Tone } from "@/components/aurelia";
+import { dayjs } from "@/lib/date";
 import {
   filterWork, groupWork, isImagePath, sourceLabel, studentNames,
   type GroupBy, type WorkItem,
 } from "@/lib/workGallery";
+
+/**
+ * A work item's own status, in words (review R1 minor 17: it was the raw value,
+ * lower case, in a legacy Badge). The values come from three sources
+ * (student_work, homework_submissions, video submissions); an unknown one is
+ * shown as itself, capitalised, never guessed.
+ */
+const STATUS_WORDS: Record<string, { label: string; tone: Tone }> = {
+  pending: { label: "Waiting for review", tone: "neutral" },
+  approved: { label: "Approved by a teacher", tone: "success" },
+  declined: { label: "Declined", tone: "neutral" },
+  submitted: { label: "Handed in", tone: "neutral" },
+  graded: { label: "Graded", tone: "success" },
+  processing: { label: "Being processed", tone: "neutral" },
+  draft: { label: "Draft", tone: "neutral" },
+};
+const statusWords = (s: string): { label: string; tone: Tone } => {
+  const known = STATUS_WORDS[s];
+  if (known) return known;
+  const plain = (s ?? "").replace(/_/g, " ").trim();
+  return { label: plain ? plain.charAt(0).toUpperCase() + plain.slice(1) : "No status", tone: "neutral" };
+};
 
 const GROUPS: { id: GroupBy; label: string }[] = [
   { id: "school", label: "Whole school" },
@@ -134,7 +156,7 @@ export function StaffWorkGallery({ mode, rpc }: Props) {
             <select id="staff-gallery-status" value={status} onChange={(e) => setStatus(e.target.value)}
               className="min-h-hec-target rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-body text-hec-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
               <option value="all">Every status</option>
-              {statuses.map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
+              {statuses.map((s) => <option key={s} value={s}>{statusWords(s).label}</option>)}
             </select>
           </div>
         )}
@@ -143,7 +165,7 @@ export function StaffWorkGallery({ mode, rpc }: Props) {
             <span className="block text-hec-small font-medium text-hec-ink">Requests</span>
             <Button size="sm" variant={requestsOnly ? "default" : "outline"} onClick={() => setRequestsOnly((v) => !v)}
               aria-pressed={requestsOnly} className="min-h-hec-target">
-              Share requests <Badge variant="secondary" className="ml-1.5">{pending}</Badge>
+              {`Share requests only (${pending} waiting)`}
             </Button>
           </div>
         )}
@@ -212,26 +234,26 @@ export function StaffWorkGallery({ mode, rpc }: Props) {
                       <span>{studentNames(i.students)}</span>
                     </p>
                     <p className="text-hec-caption text-hec-ink-soft">
-                      {i.class_name ?? "No class"} · {new Date(i.work_at).toLocaleDateString()}
+                      {sourceLabel(i.source)} · {i.class_name ?? "No class"} ·{" "}
+                      <span className="whitespace-nowrap tabular-nums">{dayjs(i.work_at).format("D MMM YYYY")}</span>
                     </p>
-                    <div className="flex flex-wrap items-center gap-1">
-                      <Badge variant="outline">{sourceLabel(i.source)}</Badge>
-                      {mode === "admin" && <Badge variant="secondary">{i.status.replace(/_/g, " ")}</Badge>}
-                      {i.share_status === "approved" && <Badge>In class gallery</Badge>}
-                      {i.share_status === "pending" && <Badge variant="secondary">Share requested</Badge>}
-                      {i.share_status === "declined" && <Badge variant="outline">Not shared</Badge>}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {mode === "admin" && (() => { const w = statusWords(i.status); return <StatusBadge tone={w.tone}>{w.label}</StatusBadge>; })()}
+                      {i.share_status === "approved" && <StatusBadge tone="success">Shared with the class</StatusBadge>}
+                      {i.share_status === "pending" && <StatusBadge tone="warn">Share requested</StatusBadge>}
+                      {i.share_status === "declined" && <StatusBadge tone="neutral">Not shared</StatusBadge>}
                     </div>
                     {i.share_id && (i.share_status === "pending" || i.share_status === "approved") && (
                       <div className="flex flex-wrap gap-2 pt-1">
                         {i.share_status === "pending" && (
                           <Button size="sm" disabled={decide.isPending} className="min-h-hec-target"
                             onClick={() => decide.mutate({ shareId: i.share_id!, approve: true })}>
-                            <Check className="mr-1 h-3.5 w-3.5" aria-hidden="true" />Approve
+                            <Check className="mr-1 h-3.5 w-3.5" aria-hidden="true" />Approve<span className="sr-only">{` sharing ${i.title} with the class`}</span>
                           </Button>
                         )}
                         <Button size="sm" variant="outline" disabled={decide.isPending} className="min-h-hec-target"
                           onClick={() => decide.mutate({ shareId: i.share_id!, approve: false })}>
-                          <X className="mr-1 h-3.5 w-3.5" aria-hidden="true" />{i.share_status === "pending" ? "Decline" : "Take down"}
+                          <X className="mr-1 h-3.5 w-3.5" aria-hidden="true" />{i.share_status === "pending" ? "Decline" : "Take down"}<span className="sr-only">{` ${i.title}`}</span>
                         </Button>
                       </div>
                     )}

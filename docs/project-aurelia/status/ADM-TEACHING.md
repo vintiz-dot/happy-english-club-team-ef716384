@@ -1,4 +1,4 @@
-Where I am / next step: all planned work is committed on `aurelia/adm-teaching` (base `b38d1a50`), written, not run. Next: the lead type-checks and renders; the "Left" column and sections 5 and 6 list what I did not do.
+Where I am / next step: round 2 committed on `aurelia/adm-teaching-r2` (base `59204c4f`), written, not run. Next: the lead type-checks and renders Level Defence at 1280 / 1440 / 1024 / 375, the Manage dialog with a draft, and Automation > Schedule. Round 2 is at the end of this file.
 
 # ADM-TEACHING: assignments overview, journal, exam reports, Level Defence, student work, class sub-screens
 
@@ -75,3 +75,62 @@ Staff-facing, English only (the admin portal has no Vietnamese line today); no `
 ## 7. Files deleted
 
 - `src/components/admin/AdminJournalView.tsx`: Grep of `src/`, `scripts/`, `preview/` for `AdminJournalView` outside `AdminJournalViewEnhanced` found only the file's own definition (`export function AdminJournalView`, line 29); `pages/Admin.tsx` imports only the Enhanced one.
+
+---
+
+# Round 2 (review R1-ADMIN-SYSTEM-OPS, interface 4: 55/100)
+
+Branch `aurelia/adm-teaching-r2`, base `59204c4f`. Written, not run (no tsc, vite or tests on this machine).
+
+## R2.1 Level Defence: what each label means (ruling 1, finding 7)
+
+New file `src/components/cefr/levelDefenseLabels.tsx`: `ApprovedBadge` (success), `CaseBadge` (brass when the case reaches the claim, neutral when not, Scale icon), `AssistantBadge` (neutral, dashed outline, Sparkles icon, never green or red), `LevelKindsKey` (the three, explained once), `dayLabel` ("20 Oct 2026").
+
+| Field | Meaning | Label now | Tone |
+|---|---|---|---|
+| `cefr_assessments` latest row (table "Growth chart (approved)") | a level a teacher approved or entered; the child and family see it | "A2 approved" + date | success (the only one) |
+| `cefr_level_claims.status` = defended / not_defended (table, panel header) | written by cefr-defense from the combined case after a test; no teacher decided | "Case: defended" / "Case: not defended" (table); "Case outcome: defended" / "... not defended yet" (panel) | brass / neutral (were success / danger) |
+| `case_summary.defended` + `combined_level` (`DefenseCaseSummary`) | the system's weighted-median calculation | "Case outcome: defended · B1" + "It is not an approved level: a teacher decides." | brass / neutral (were leaf / warn) |
+| `cefr_level_claims.status` = supported / partially_supported / not_supported | the AI evidence audit's verdict | "Assistant: supports / partly / against" (table); "Assistant's audit: ..." (panel) | dashed neutral (were success / warn / danger) |
+| `claim.evidence.recommended_level`, confidence | the AI audit's level | "Assistant's draft: B1", "% confidence (the assistant's own)"; box dashed, for/against boxes neutral (were leaf / warn tints) | dashed neutral |
+| `cefr_defense_tests.result.defended` / `level_estimate` | the AI grader's result for the test alone | "Assistant's grading: reaches B1" / "Assistant's estimate: A2" (were green "Defended" / red "Estimate") | dashed neutral |
+| `cefr_assessment_drafts.level`, confidence | an AI draft waiting for a teacher | "Assistant's draft: B1"; row outlined dashed; select marks it "(assistant's draft)" (was "(AI)") | dashed neutral |
+| `claim.claimed_level` (panel header, brass serif) | the level staff set to defend | now captioned "Level to defend (not approved)" | brass (a level, not an approval) |
+| test_assigned / unverified / none / open / test | process steps | "Defence test assigned", "Not weighed yet", "No level yet", "Open to defend" (was brass, now neutral), "Taking the test", "Level set" | neutral |
+
+## R2.2 Approve asks first (ruling 2)
+
+`CefrDraftsCard.tsx`: "Approve B1…" opens an AlertDialog. Title "Approve Level B1 for <full name>?"; body "<full name> and their family will see Level B1 on their pages. The growth chart will show it, dated <draft's date>." (approve_cefr_draft inserts the point with the DRAFT's `assessed_at`, not today, so "from today" would be false), plus "The assistant drafted X; Y is recorded as your choice." when the teacher changed the level, and that deleting the chart point later returns the draft (the `cefr_published_point_removed` trigger). Buttons "Not yet" (Radix focuses Cancel first) / "Approve B1 for <given name>" (`givenName`), "Approving…" while pending; a failure stays in the dialog (`role="alert"`, "It was not approved: ... Nothing was shared."). The `approve` mutation, its rpc and arguments are unchanged; only `approve.mutate(d)` moved from the row button to the dialog's confirm (with a per-call `onSuccess` that closes it). No bulk approve exists. Discard is unchanged (one click; nothing is published).
+
+## R2.3 Level Defence table (ruling 3, finding 4)
+
+Columns: checkbox, Child (min 12rem, name wraps with `NAME`, classes under it), Level to defend (select w-28), Test results (a figure, "latest A2" under it), Growth chart (approved), Defence (switch + Open/Closed, state badge under it, one line each), Manage (nowrap). Cells px-3.
+
+Arithmetic, sidebar open (224 px) and shell + Page gutters (128 px): content is 672 px at 1024, 928 at 1280, 1,088 at 1440. The table needs about 910 px (60 + 216 + 136 + 84 + 138 + 181 + 111). It cannot fit at 1024, so the table shows from `xl` and `RowList` serves everything below (the ruling said `lg`; at `lg` the arithmetic fails). At 1280 the child column gets about 190 px (two lines for the longest name in the capture), at 1440 about 350.
+
+RowList: the state badge moved from `trailing` (it squeezed the name to ~80 px at 375) into a "Defence" field with the switch, allowed to wrap there. Dates are "20 Oct 2026", never split ISO. The off switch has a visible track (`border-hec-ink-soft`, `bg-hec-line`). `LevelKindsKey` above the table and in the Manage dialog.
+
+## R2.4 Schedule card (ruling 4, finding 5, minor 18)
+
+Read `supabase/functions/schedule-sessions/index.ts`: no read-only or dry-run mode; with no `mode` it runs "future-only": for lessons dated today or later and not hand-added it CREATES missing timetable lessons (lines 525-589), CHANGES the teacher of Scheduled lessons (602-623) and DELETES Scheduled lessons no longer on the timetable (671-700); then calls calculate-payroll (248). So there is no "Check" step. The button is "Sync lessons…", behind `ConfirmDestructiveDialog` ("Sync this month's lessons with the timetable?", the three effects, what is never touched, the payroll recalculation, "How many lessons change is known only when it has run"), "Not now" / "Sync the lessons" / "Syncing…". The invoke is byte-identical.
+Defect found: the function returns `created` as a NUMBER; the card read `report.created?.length`, so "Created" always showed 0. `countOf` reads a number or a list. Added "Teacher changed" and "Lessons removed" from the same response, a warning when `refresh.payroll` is not "ok", and an honest error ("It may have changed some lessons before it stopped"). Heading is a sans h3 inside the Automation group (minor 18). AutomationTab.tsx untouched.
+
+## R2.5 Minors and self-review
+
+- Minor 16 (assignments): waiting and oldest waiting both count `status === "submitted"`; ties sort by longest wait; one sentence answers first ("N hand-ins are waiting to be graded in M classes. The longest wait is in X: D days."); a line says what the page cannot know (the hook turns a refused read into an empty list, so a missing class or a 0 may be a failed read). "Details" renamed "Rates, grades and turnaround".
+- Minor 17 (gallery): `StatusBadge` with worded statuses (an unknown value is shown capitalised, not guessed), share states worded ("Shared with the class", "Share requested" warn, "Not shared"), house dates, the source in the meta line, Approve / Decline / Take down name the work for screen readers, legacy `Badge` gone.
+- Minor 18: R2.4.
+- Journal: selects bound with `aria-labelledby`, 44 px, "Write an entry about this child / for this class / a private entry". Entries are already dated articles in `JournalList` (not mine); no author name is read there (Needs the lead).
+- Class settings: the fee (`ClassFeeHistory`, saved on its own through the money guard) sat inside the form above fields that wait for Save; it is now its own part with "A fee is saved on its own... Save settings does not change it", and the Save sentence says "except the fee" (handleSave writes no fee: its comment at lines 113-114). The "Save" Section heading became a plain footer.
+- Enrolments, homework, recurring sessions, fee history, session drawer: re-read for 375 px (no fixed widths over 14rem, no truncation, phone forms present); no change this round.
+
+## Writes
+
+`git diff 59204c4f -- src` adds or removes no write line except `approve.mutate(d)` moving into the confirmation (CefrDraftsCard) and `handleSave`'s button line re-indented in the new footer (ClassSettings). Per file: LevelDefenseTab (rowMutation, bulk, invokeDefense unchanged), CefrDefensePanel (set_level, mine_evidence, generate_test, set_defense unchanged), CefrDraftsCard (approve / discard mutation bodies unchanged), ScheduleStatusCard (invoke unchanged), StaffWorkGallery (decide_work_share unchanged), AdminJournalViewEnhanced and AssignmentsOverview (reads only), ClassSettings (handleSave unchanged).
+
+## Needs the lead (round 2)
+
+- `src/components/journal/JournalList.tsx` / `JournalViewer.tsx`: the author's full name on each entry (needs a read of the author; the list reads `journals.*` only).
+- `src/hooks/useAssignmentAnalytics.ts`: throw when any of its five reads has an `error`; the overview then shows its ErrorState instead of a short list.
+- `AutomationTab.tsx`: the "Schedule generation" description says "Creates a month's lessons... Safe to run again"; the card it holds also re-teachers and deletes scheduled lessons. Suggest "Creates, re-teachers and removes upcoming lessons to match each class's weekly timetable."
+- Strings: staff-facing English only; no `src/lib/copy/` entry.
