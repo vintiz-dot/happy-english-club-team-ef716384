@@ -49,10 +49,18 @@ export function stepForKey(e: RegisterKeyPress): 1 | -1 | null {
   return null;
 }
 
+/** Left / right arrow without Ctrl, Alt or Meta: the previous / next mark of the same child. */
+export function sideStepForKey(e: RegisterKeyPress): 1 | -1 | null {
+  if (hasCommandModifier(e)) return null;
+  if (e.key === "ArrowRight") return 1;
+  if (e.key === "ArrowLeft") return -1;
+  return null;
+}
+
 /** Shown to everyone. */
-export const REGISTER_TAP_HINT = "Tap a mark to change it.";
+export const REGISTER_TAP_HINT = "Tap Present, Absent or Excused beside each child.";
 /** Shown only where there is a fine pointer (a keyboard is likely): the sheet hides it on phones. */
-export const REGISTER_KEYS_HINT = "Keyboard: 1 Present, 2 Absent, 3 Excused; up and down arrows move between children.";
+export const REGISTER_KEYS_HINT = "Keyboard: 1 Present, 2 Absent, 3 Excused; left and right change the mark; up and down move between children.";
 
 export interface MarkChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
   status: string;
@@ -89,3 +97,115 @@ export const MarkChip = forwardRef<HTMLButtonElement, MarkChipProps>(function Ma
     </button>
   );
 });
+
+/* ------------------------------------------------------------------ picker */
+
+/** The marks the register offers, in key order (1, 2, 3). */
+export const REGISTER_MARKS = ["Present", "Absent", "Excused"] as const;
+
+export interface MarkPickerProps {
+  /** The mark on screen now (may be a stored "Late", shown as its own option). */
+  status: string;
+  /** The child's name, for the group's label. */
+  name: string;
+  /** Read-only register: every option is shown, none can be chosen. */
+  readOnly?: boolean;
+  /** Marks this child cannot be given (proof they were in the lesson): shown, not choosable. */
+  isLockedOut?: (mark: string) => boolean;
+  /** A mark chosen by a tap or a key. The register decides (it respects the proof lock again). */
+  onPick: (mark: string) => void;
+  /** Up / down: move to the previous / next child (the register knows the order). */
+  onStep?: (from: HTMLElement, step: 1 | -1) => void;
+}
+
+/**
+ * One child's mark as a choice of three, side by side: every option shows its icon AND its word, and
+ * the chosen one is unmistakable without colour (raised, outlined, bold, a check-style ring, and
+ * aria-checked), not only tinted. A radio group with a roving tab stop: Tab reaches one option per
+ * child, left / right change the mark, up / down move between children, 1 / 2 / 3 set it.
+ * No animation beyond a 140 ms colour change: the new mark is there the moment it is tapped.
+ */
+export function MarkPicker({ status, name, readOnly = false, isLockedOut, onPick, onStep }: MarkPickerProps) {
+  const marks: string[] = status === "Late" ? ["Present", "Late", "Absent", "Excused"] : [...REGISTER_MARKS];
+  const checkedIndex = marks.indexOf(status);
+  const tabIndexAt = checkedIndex >= 0 ? checkedIndex : 0;
+
+  const focusOption = (group: HTMLElement | null, index: number) => {
+    const option = group?.querySelectorAll<HTMLElement>("[role='radio']")[index];
+    if (option) option.focus();
+  };
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label={`${name}: mark`}
+      aria-readonly={readOnly || undefined}
+      className="grid w-full gap-1 rounded-hec-md border border-hec-line bg-hec-sunken p-1 sm:w-auto"
+      style={{ gridTemplateColumns: `repeat(${marks.length}, minmax(0, 1fr))` }}
+    >
+      {marks.map((mark, i) => {
+        const spec = MARK[mark];
+        const Icon = spec?.icon;
+        const checked = i === checkedIndex;
+        const locked = !checked && !!isLockedOut && isLockedOut(mark);
+        const unavailable = readOnly || locked;
+        return (
+          <button
+            key={mark}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            aria-disabled={unavailable || undefined}
+            tabIndex={i === tabIndexAt ? 0 : -1}
+            // The register's arrow up / down finds the one tab stop of each child by this attribute.
+            data-register-chip={i === tabIndexAt ? "" : undefined}
+            onClick={() => {
+              if (unavailable || checked) return;
+              onPick(mark);
+            }}
+            onKeyDown={(e) => {
+              const group = e.currentTarget.parentElement;
+              const direct = markForKey(e);
+              if (direct) {
+                e.preventDefault();
+                if (!readOnly) {
+                  onPick(direct);
+                  // Focus follows the new mark, unless the register refuses it (proof lock): then it stays.
+                  const at = marks.indexOf(direct);
+                  if (at >= 0 && !(isLockedOut && isLockedOut(direct))) window.requestAnimationFrame(() => focusOption(group, at));
+                }
+                return;
+              }
+              const side = sideStepForKey(e);
+              if (side) {
+                e.preventDefault();
+                if (readOnly) return;
+                const at = (i + side + marks.length) % marks.length;
+                onPick(marks[at]);
+                if (!(isLockedOut && isLockedOut(marks[at]))) window.requestAnimationFrame(() => focusOption(group, at));
+                return;
+              }
+              const step = stepForKey(e);
+              if (step && onStep) {
+                e.preventDefault();
+                onStep(e.currentTarget, step);
+              }
+            }}
+            className={cn(
+              "inline-flex min-h-hec-target min-w-0 items-center justify-center gap-1.5 rounded-hec-sm border px-1.5 text-hec-small transition-colors duration-hec-1 ease-hec sm:px-3",
+              FOCUS,
+              checked
+                ? cn("font-semibold shadow-hec-1 ring-1 ring-inset ring-current", spec?.tone ?? "border-hec-line-strong bg-hec-raised text-hec-ink")
+                : "border-transparent bg-transparent font-normal text-hec-ink-soft",
+              !checked && !unavailable && "hover:bg-hec-raised hover:text-hec-ink",
+              !checked && unavailable && "cursor-not-allowed text-hec-ink-faint",
+            )}
+          >
+            {Icon ? <Icon aria-hidden="true" className="h-4 w-4 shrink-0" strokeWidth={checked ? 2.75 : 2} /> : null}
+            <span className="whitespace-nowrap">{mark}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

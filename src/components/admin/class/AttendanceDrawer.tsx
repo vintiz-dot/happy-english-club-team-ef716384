@@ -40,11 +40,9 @@ import {
 } from "@/components/ui/dialog";
 import { opensAtLabel, registerWindow } from "@/components/teacher/day/registerWindow";
 import {
-  MarkChip,
+  MarkPicker,
   REGISTER_KEYS_HINT,
   REGISTER_TAP_HINT,
-  markForKey,
-  stepForKey,
 } from "@/components/teacher/day/MarkChip";
 import { DAY_LESSONS_KEY } from "@/hooks/useTodayLessons";
 
@@ -667,35 +665,36 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
               <div
                 key={student.id}
                 className={ivory
-                  ? "flex min-h-hec-target items-start justify-between gap-3 rounded-hec-md border border-hec-line bg-hec-surface px-4 py-2"
+                  // Large enough for a tablet at arm's length: the name in body size, the three marks 44 px
+                  // tall. A phone stacks the name over the marks so neither is squeezed.
+                  ? "flex flex-col gap-3 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-3 sm:flex-row sm:items-center sm:gap-4 sm:px-4"
                   : "flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50"}
               >
-                <span className={ivory ? "min-w-0 flex-1 self-center whitespace-normal break-words hyphens-none text-hec-body font-medium text-hec-ink" : "font-medium"}>{student.full_name}</span>
-                {proof.reason(student.id) && <span className="self-center"><ProofLock reason={proof.reason(student.id)!} /></span>}
                 {ivory ? (
-                  // Icon + word, no animation: the new mark is there the moment it is tapped.
-                  // Tap cycles as before (nextStatus); 1 / 2 / 3 set a mark; arrows move.
-                  <MarkChip
-                    status={attendance[student.id]}
-                    name={student.full_name}
-                    readOnly={!canEdit}
-                    onClick={() => canEdit && toggleAttendance(student.id, student.full_name)}
-                    onKeyDown={(e) => {
-                      // Ctrl / Alt / Meta held: not ours (markForKey and stepForKey answer null), the browser keeps it.
-                      const mark = markForKey(e);
-                      if (mark) {
-                        e.preventDefault();
+                  <>
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="min-w-0 whitespace-normal break-words hyphens-none text-hec-body font-medium text-hec-ink">{student.full_name}</span>
+                      {proof.reason(student.id) && <ProofLock reason={proof.reason(student.id)!} />}
+                    </span>
+                    {/* Present / Absent / Excused side by side, icon and word each; the chosen one raised and
+                        outlined. A tap or 1 / 2 / 3 sets the mark (setMark: same local state, same proof lock);
+                        left / right change it, up / down move between children. Nothing saves until Save. */}
+                    <MarkPicker
+                      status={attendance[student.id]}
+                      name={student.full_name}
+                      readOnly={!canEdit}
+                      isLockedOut={(mark) => proof.locked(student.id) && statusIsLockedOut(mark)}
+                      onPick={(mark) => {
                         if (canEdit) setMark(student.id, mark, student.full_name);
-                        return;
-                      }
-                      const step = stepForKey(e);
-                      if (step) {
-                        e.preventDefault();
-                        moveFocus(e.currentTarget, step);
-                      }
-                    }}
-                  />
+                      }}
+                      onStep={moveFocus}
+                    />
+                  </>
                 ) : (
+                  <span className="font-medium">{student.full_name}</span>
+                )}
+                {!ivory && proof.reason(student.id) && <span className="self-center"><ProofLock reason={proof.reason(student.id)!} /></span>}
+                {ivory ? null : (
                   <Badge
                     className={`cursor-pointer ${attendanceColor(attendance[student.id])} ${!canEdit && "cursor-not-allowed opacity-70"}`}
                     onClick={() => canEdit && toggleAttendance(student.id)}

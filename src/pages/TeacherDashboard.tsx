@@ -486,7 +486,8 @@ function TeacherDashboardInner() {
           }
           actions={
             teacherProfile ? (
-              <Button variant="outline" onClick={() => setShowEditProfile(true)}>
+              // Quiet: the page's one filled button is the lesson's, and this is not a task of the day.
+              <Button variant="ghost" onClick={() => setShowEditProfile(true)}>
                 <Edit aria-hidden="true" />
                 Edit profile
               </Button>

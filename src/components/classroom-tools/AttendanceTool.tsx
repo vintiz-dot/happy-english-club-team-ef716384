@@ -153,7 +153,8 @@ export function AttendanceTool() {
                             // A list row a teacher taps: raised, 44 px, brass edge on the lesson in progress.
                             "min-h-hec-target w-full rounded-hec-md border border-hec-line bg-hec-raised p-3 text-left text-hec-ink transition-shadow duration-hec-1 ease-hec hover:shadow-hec-2",
                             "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                            cancelled && "opacity-60",
+                            // Cancelled: said in words ("Cancelled"), a sunken surface; never faded by opacity.
+                            cancelled && "bg-hec-sunken",
                             live && "border-hec-brass shadow-hec-2",
                           )
                         : cn(
