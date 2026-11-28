@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminTuitionListEnhanced } from "@/components/admin/AdminTuitionListEnhanced";
 import { TuitionBulkDownload } from "@/components/admin/TuitionBulkDownload";
 import { DiscountManager } from "@/components/admin/DiscountManager";
@@ -19,7 +18,20 @@ import { SmartFamilyPaymentModal } from "@/components/admin/SmartFamilyPaymentMo
 import { BatchFamilyPaymentModal } from "@/components/admin/BatchFamilyPaymentModal";
 import { QuickPayPanel } from "@/components/admin/QuickPayPanel";
 import { CloseMonthDialog } from "@/components/admin/CloseMonthDialog";
-import { PageHero } from "@/components/quest/PageHero";
+import { PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
+
+// The nine views, in the order of the old strip. The `sub` values are deep-link contracts (AdminAlerts: ?sub=audit).
+const FINANCE_VIEWS = [
+  { value: "summary", label: "Summary" },
+  { value: "overview", label: "Tuition" },
+  { value: "quickpay", label: "Quick Pay" },
+  { value: "bulk", label: "Bulk Download" },
+  { value: "recorded", label: "Recorded" },
+  { value: "audit", label: "Audit" },
+  { value: "expenditures", label: "Expenditures" },
+  { value: "discounts", label: "Discounts" },
+  { value: "sibling", label: "Siblings" },
+];
 
 const FinanceTab = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -37,90 +49,75 @@ const FinanceTab = () => {
       <BatchFamilyPaymentModal open={batchPaymentOpen} onClose={() => setBatchPaymentOpen(false)} />
       <CloseMonthDialog open={closeMonthOpen} month={currentMonth} onClose={() => setCloseMonthOpen(false)} />
 
-      <PageHero
+      <PageHeader
         eyebrow="Finance"
         title="Tuition & Money"
-        subtitle="Live billing, payments, payroll, and audit-grade closes."
-        variant="mint"
+        description="Live billing, payments, payroll, and audit-grade closes."
         className="mb-6"
+        actions={
+          <>
+            <Button onClick={() => setSmartPaymentOpen(true)} className="min-h-hec-target gap-2">
+              <Wallet className="h-4 w-4" aria-hidden />
+              Single Family
+            </Button>
+            <Button onClick={() => setBatchPaymentOpen(true)} variant="outline" className="min-h-hec-target gap-2">
+              <Users className="h-4 w-4" aria-hidden />
+              Batch Payment
+            </Button>
+            <Button onClick={() => setCloseMonthOpen(true)} variant="outline" className="min-h-hec-target gap-2">
+              <Lock className="h-4 w-4" aria-hidden />
+              Close Month
+            </Button>
+          </>
+        }
       />
 
-      <Tabs value={sub} onValueChange={(v) => { const next = new URLSearchParams(searchParams); next.set("sub", v); setSearchParams(next, { replace: true }); }} className="space-y-4">
-        <div className="space-y-3">
-          {/* Tabs — horizontally scrollable on mobile, wrap on tablet+, no overflow */}
-          <div className="-mx-4 sm:mx-0 overflow-x-auto scrollbar-hide">
-            <TabsList className="inline-flex w-max min-w-full sm:w-auto px-4 sm:px-0 gap-1">
-              <TabsTrigger value="summary" className="whitespace-nowrap">Summary</TabsTrigger>
-              <TabsTrigger value="overview" className="whitespace-nowrap">Tuition</TabsTrigger>
-              <TabsTrigger value="quickpay" className="whitespace-nowrap">Quick Pay</TabsTrigger>
-              <TabsTrigger value="bulk" className="whitespace-nowrap">Bulk Download</TabsTrigger>
-              <TabsTrigger value="recorded" className="whitespace-nowrap">Recorded</TabsTrigger>
-              <TabsTrigger value="audit" className="whitespace-nowrap">Audit</TabsTrigger>
-              <TabsTrigger value="expenditures" className="whitespace-nowrap">Expenditures</TabsTrigger>
-              <TabsTrigger value="discounts" className="whitespace-nowrap">Discounts</TabsTrigger>
-              <TabsTrigger value="sibling" className="whitespace-nowrap">Siblings</TabsTrigger>
-            </TabsList>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setSmartPaymentOpen(true)} className="gap-2">
-              <Wallet className="h-4 w-4" />
-              <span className="hidden sm:inline">Single Family</span>
-              <span className="sm:hidden">Single</span>
-            </Button>
-            <Button onClick={() => setBatchPaymentOpen(true)} variant="outline" className="gap-2">
-              <Users className="h-4 w-4" />
-              <span className="hidden sm:inline">Batch Payment</span>
-              <span className="sm:hidden">Batch</span>
-            </Button>
-            <Button onClick={() => setCloseMonthOpen(true)} variant="outline" className="gap-2">
-              <Lock className="h-4 w-4" />
-              <span className="hidden sm:inline">Close Month</span>
-              <span className="sm:hidden">Close</span>
-            </Button>
-          </div>
-        </div>
-
-      <TabsContent value="summary" className="space-y-4">
+      <UnderlineTabs
+        label="Finance views"
+        items={FINANCE_VIEWS}
+        value={sub}
+        onValueChange={(v) => { const next = new URLSearchParams(searchParams); next.set("sub", v); setSearchParams(next, { replace: true }); }}
+      >
+      <UnderlineTabsContent value="summary" className="space-y-4">
         <FinanceSummary />
-      </TabsContent>
+      </UnderlineTabsContent>
 
-      <TabsContent value="overview" className="space-y-4">
+      <UnderlineTabsContent value="overview" className="space-y-4">
         <MonthPicker value={currentMonth} onChange={setCurrentMonth} minMonth={earliestMonth} maxMonth={dayjs().add(2, "month").format("YYYY-MM")} />
         <AdminTuitionListEnhanced month={currentMonth} />
-      </TabsContent>
+      </UnderlineTabsContent>
 
-      <TabsContent value="quickpay" className="space-y-4">
+      <UnderlineTabsContent value="quickpay" className="space-y-4">
         <MonthPicker value={currentMonth} onChange={setCurrentMonth} minMonth={earliestMonth} maxMonth={dayjs().add(2, "month").format("YYYY-MM")} />
         <QuickPayPanel month={currentMonth} />
-      </TabsContent>
+      </UnderlineTabsContent>
 
-      <TabsContent value="bulk">
+      <UnderlineTabsContent value="bulk">
         <TuitionBulkDownload month={currentMonth} />
-      </TabsContent>
+      </UnderlineTabsContent>
 
-      <TabsContent value="recorded">
+      <UnderlineTabsContent value="recorded">
         <RecordedPaymentManager />
-      </TabsContent>
+      </UnderlineTabsContent>
 
-      <TabsContent value="audit">
+      <UnderlineTabsContent value="audit">
         <ReconciliationRegister />
-      </TabsContent>
+      </UnderlineTabsContent>
 
-      <TabsContent value="discounts">
+      <UnderlineTabsContent value="discounts">
         <DiscountManager />
-      </TabsContent>
+      </UnderlineTabsContent>
 
-      <TabsContent value="expenditures" className="space-y-4">
+      <UnderlineTabsContent value="expenditures" className="space-y-4">
         <MonthPicker value={currentMonth} onChange={setCurrentMonth} minMonth={earliestMonth} maxMonth={dayjs().add(2, "month").format("YYYY-MM")} />
         <RecurringExpendituresManager selectedMonth={currentMonth} />
         <ExpendituresManager selectedMonth={currentMonth} />
-      </TabsContent>
+      </UnderlineTabsContent>
 
-      <TabsContent value="sibling">
+      <UnderlineTabsContent value="sibling">
         <SiblingDiscountCompute />
-      </TabsContent>
-      </Tabs>
+      </UnderlineTabsContent>
+      </UnderlineTabs>
     </>
   );
 };
