@@ -43,17 +43,15 @@ import {
   EmptyState,
   ErrorState,
   Page,
-  SkeletonCard,
-  SkeletonRows,
   UnderlineTabs,
   UnderlineTabsContent,
 } from "@/components/aurelia";
-import { Welcome } from "@/components/fx/Welcome";
 import { motionDur, useMotionLevel } from "@/components/fx/motion";
-import { TuitionRow, UnreadAlert } from "@/components/family/NeedsYouCard";
+import { UnreadAlert } from "@/components/family/NeedsYouCard";
 import { greetingKey } from "@/components/family/FamilyGreeting";
 import { FamilyBi } from "@/components/family/FamilyBi";
 import { ChildPortrait } from "@/components/family/portrait/ChildPortrait";
+import { PortraitSkeleton } from "@/components/family/portrait/PortraitSkeleton";
 import { FamilyAssistant } from "@/components/family/portrait/FamilyAssistant";
 import type { AttendanceMark } from "@/components/family/portrait/AttendanceStrip";
 import { familyCopy } from "@/lib/copy/family";
@@ -412,18 +410,6 @@ function portraitExtraOf(c: ChildSummary): PortraitExtra {
   return { attendance: raw.attendance, lessonsFailed: raw.lessonsFailed, registerMayBeShort: raw.registerMayBeShort === true };
 }
 
-function Loading() {
-  return (
-    <div className="space-y-8">
-      <SkeletonCard lines={1} label={familyCopy["home.loading"].en} />
-      <div className="grid gap-8 lg:grid-cols-12 lg:gap-12">
-        <SkeletonRows rows={4} figure={false} className="lg:col-span-8" label={familyCopy["home.loading"].en} />
-        <SkeletonCard figure className="lg:col-span-4" label={familyCopy["home.loading"].en} />
-      </div>
-    </div>
-  );
-}
-
 const RETRY_LABEL = `${familyCopy["home.retry"].en} · ${familyCopy["home.retry"].vi}`;
 const RETRYING_LABEL = `${familyCopy["home.retrying"].en} · ${familyCopy["home.retrying"].vi}`;
 const CHECK_AGAIN_LABEL = `${familyCopy["home.checkAgain"].en} · ${familyCopy["home.checkAgain"].vi}`;
@@ -433,6 +419,7 @@ export default function FamilyDashboard() {
   const { studentId, setStudentId, isHydrated } = useStudentProfile();
   const { data: children = [], isLoading, isError, refetch, isFetching } = useChildren(user?.id);
   const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
+  const [switched, setSwitched] = useState(false);
   const motionLevel = useMotionLevel();
 
   // The selected child is the app's one selection (StudentProfileContext, the header switcher's), so the tabs,
@@ -463,6 +450,7 @@ export default function FamilyDashboard() {
     return (
       <ChildPortrait
         child={kid}
+        userId={user?.id}
         marks={extra.attendance ?? []}
         attendanceFailed={extra.attendance === null}
         lessonsFailed={extra.lessonsFailed}
@@ -471,9 +459,8 @@ export default function FamilyDashboard() {
         onRetry={() => refetch()}
         retrying={isFetching}
         // The bell's unread count follows the selected child, so it sits with that child's portrait, above it, and
-        // only when there is something unread. The tuition link is a quiet row after the portrait's first part.
+        // only when there is something unread. Round 4: the tuition link is one of the portrait's "Elsewhere" rows.
         alert={<UnreadAlert />}
-        afterBand={<TuitionRow />}
         headingLevel="h2"
       />
     );
@@ -491,29 +478,23 @@ export default function FamilyDashboard() {
           />
         </Suspense>
       )}
-      {/* The shell's <main> already sets the 16 px gutter, so the Page adds none of its own. */}
-      <Page variant="workspace" className="px-0 pt-0 sm:px-0 lg:px-0 lg:pt-4">
-        {/* One greeting line, not a hero: the child's name below is the page's display line. */}
-        <Welcome
-          scope="family-home"
-          userId={user?.id}
-          headingClassName="font-sans text-hec-body font-medium text-hec-ink-soft"
-          lines={[
-            <span key="greet">
-              {familyCopy[greetingKey()].en}
-              <span lang="vi" className="font-normal text-hec-ink-faint"> · {familyCopy[greetingKey()].vi}</span>
-              <span className="sr-only"> · {familyCopy["home.srTitle"].en}</span>
-            </span>,
-          ]}
-        />
+      {/* Round 4: no page entrance; the only arrival motion is the band's Welcome (once a day). The shell's <main>
+          already sets the 16 px gutter, so the Page adds none of its own. */}
+      <Page variant="workspace" enter={false} className="space-y-6 px-0 pt-0 sm:px-0 lg:space-y-8 lg:px-0 lg:pt-4">
+        {/* One quiet greeting line, not a hero: the child's name in the band is the page's display line. */}
+        <h1 className="text-hec-small font-medium text-hec-ink-soft">
+          {familyCopy[greetingKey()].en}
+          <span lang="vi" className="font-normal text-hec-ink-faint"> · {familyCopy[greetingKey()].vi}</span>
+          <span className="sr-only"> · {familyCopy["home.srTitle"].en}</span>
+        </h1>
 
-        {isLoading && <Loading />}
+        {isLoading && <PortraitSkeleton label={`${familyCopy["home.loading"].en} · ${familyCopy["home.loading"].vi}`} />}
 
         {!isLoading && isError && (
           <ErrorState
             as="h2"
             title={<FamilyBi k="home.failed" viClassName="text-hec-small" />}
-            body={<FamilyBi k="home.failedBody" viClassName="text-hec-caption" />}
+            body={<FamilyBi k="home.failedSafe" viClassName="text-hec-caption" />}
             onRetry={() => refetch()}
             retrying={isFetching}
             retryLabel={RETRY_LABEL}
@@ -550,13 +531,18 @@ export default function FamilyDashboard() {
             label={`${familyCopy["home.chooseChild"].en} · ${familyCopy["home.chooseChild"].vi}`}
             items={children.map((kid) => ({ value: kid.id, label: kid.full_name }))}
             value={selected.id}
-            onValueChange={(id) => setStudentId(id)}
+            onValueChange={(id) => {
+              setSwitched(true);
+              setStudentId(id);
+            }}
           >
             {children.map((kid) => (
               <UnderlineTabsContent key={kid.id} value={kid.id} className="mt-6">
-                {/* A calm cross-fade between children: opacity only, the tab duration; at once when motion is off. */}
+                {/* A calm cross-fade between children: opacity only, the tab duration; at once when motion is off.
+                    Round 4: only after a switch, so the first child is simply there on arrival (the band's Welcome is
+                    the only arrival motion). */}
                 <motion.div
-                  initial={motionLevel === "off" ? false : { opacity: 0 }}
+                  initial={motionLevel === "off" || !switched ? false : { opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ duration: motionLevel === "off" ? 0 : motionDur.tab }}
                 >
