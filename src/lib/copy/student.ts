@@ -181,6 +181,7 @@ export const studentCopy = {
   "progress.ring": { en: "Level {level}: {current} of {next} XP", vi: "Cấp {level}: {current} trên {next} XP", draft: true },
   "progress.loading": { en: "Counting your points", vi: "Đang tính điểm của con", draft: true },
   "progress.error": { en: "We couldn't load your level.", vi: "Không tải được cấp độ của con.", draft: true },
+  "progress.none": { en: "Your level appears here after your first points.", vi: "Cấp độ của con sẽ hiện ở đây sau khi con có điểm đầu tiên.", draft: true },
   "journey.title": { en: "Your journey", vi: "Hành trình của con", draft: true },
   "journey.toGo": { en: "{n} XP to go", vi: "Còn {n} XP", draft: true },
   "class.tableBelow": { en: "The class table is below.", vi: "Bảng của lớp ở bên dưới.", draft: true },

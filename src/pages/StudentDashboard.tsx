@@ -3,13 +3,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { dayjs } from "@/lib/date";
 import Layout from "@/components/Layout";
-import { Calendar, FileText, Edit, Sparkles } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { Suspense, lazy, useState, useMemo, useEffect } from "react";
+import { Calendar, FileText } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { useState, useMemo, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { StudentProfileEdit } from "@/components/student/StudentProfileEdit";
-import { motion, useReducedMotion } from "framer-motion";
 import { useLoginChallenge } from "@/hooks/useLoginChallenge";
 
 // New kid-friendly components
@@ -24,29 +23,33 @@ import { MonitorStatusCard } from "@/components/student/MonitorStatusCard";
 import { useStudentMonitorClasses } from "@/hooks/useClassMonitor";
 import { StudentExamReportsTab } from "@/components/exam-reports/StudentExamReportsTab";
 import { fetchStudentHomework, groupHomework, nextAction, studentHomeworkKey, todoCount } from "@/lib/studentHomework";
-import { BUTTON_QUIET, CARD, CARD_TITLE, reducedMotion } from "@/components/student/nova/ivory";
+import { CARD, CARD_TITLE } from "@/components/student/nova/ivory";
+import { ErrorState, Page, Section, SkeletonCard, SkeletonText, Split, Surface } from "@/components/aurelia";
+import { Bi } from "@/components/student/band/Bi";
+import { studentCopy } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
 import { LookChoice } from "@/components/student/band/LookChoice";
 import { GrownUps } from "@/components/student/home/GrownUps";
-import { BandHome, MeLinksGate, MovingUpGate } from "@/components/student/home/BandHome";
+import { BandHome, HOME_PAGE_FIT, MeLinksGate, MovingUpGate } from "@/components/student/home/BandHome";
 import type { HomeData } from "@/components/student/home/types";
 import { givenName } from "@/lib/givenName";
 
-// Animation variants. "Ivory" design system: the page arrives once, as one
-// slow fade with an 8 px rise; the cards do not each fly in (DESIGN_SYSTEM section 9).
-const containerVariants = {
-  hidden: { opacity: 0, y: 8 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
-  }
-} as const;
+// The page arrives once: the home's <Page> carries the one entrance (fade and 8 px rise), and the greeting's
+// Welcome plays on the day's first arrival only (Aurelia STU-HOME).
 
-const itemVariants = {
-  hidden: {},
-  visible: {}
-};
+/** The profile read, shaped like the home it stands in for: a greeting, the next thing and the progress column. */
+function ProfileSkeleton() {
+  return (
+    <Page variant="workspace" className={HOME_PAGE_FIT}>
+      <SkeletonText heading lines={1} label={studentCopy["profile.loading"].en} className="max-w-md" />
+      <Split
+        phoneOrder="main-first"
+        main={<SkeletonCard lines={3} className="min-h-[12rem]" />}
+        aside={<SkeletonCard figure lines={2} />}
+      />
+    </Page>
+  );
+}
 
 import { getLevelTitle } from "@/lib/levelUtils";
 import { useStudentPointsSummary } from "@/hooks/useClassBoard";
@@ -55,7 +58,6 @@ import { useAuth } from "@/hooks/useAuth";
 export default function StudentDashboard() {
   const { studentId, isHydrated } = useStudentProfile();
   const { user, role } = useAuth();
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const currentMonth = dayjs().format("YYYY-MM");
   const [showEditProfile, setShowEditProfile] = useState(false);
@@ -65,7 +67,6 @@ export default function StudentDashboard() {
   });
   const tabFromUrl = searchParams.get("tab");
   const [activeTab, setActiveTab] = useState(tabFromUrl || "dashboard");
-  const reduceMotion = reducedMotion(useReducedMotion());
 
   // Sync tab with URL
   useEffect(() => {
@@ -83,7 +84,13 @@ export default function StudentDashboard() {
   const { data: monitorClasses } = useStudentMonitorClasses(studentId);
   const isMonitor = (monitorClasses?.length || 0) > 0;
 
-  const { data: studentProfile } = useQuery({
+  const {
+    data: studentProfile,
+    isLoading: profileLoading,
+    isError: profileError,
+    refetch: refetchProfile,
+    isFetching: profileFetching,
+  } = useQuery({
     queryKey: ["student-profile", studentId],
     queryFn: async () => {
       if (!studentId) return null;
@@ -111,7 +118,13 @@ export default function StudentDashboard() {
   // Every point ever earned, the level and the per-class totals: the
   // server's (student_points_summary), so this card, the boards and the
   // analytics pop-up show one level. They used three formulas.
-  const { data: pointsSummary } = useStudentPointsSummary(studentId);
+  const {
+    data: pointsSummary,
+    isLoading: pointsLoading,
+    isError: pointsError,
+    refetch: refetchPoints,
+    isFetching: pointsFetching,
+  } = useStudentPointsSummary(studentId);
   const totalPoints = pointsSummary?.all_time ?? 0;
 
   const { data: upcomingSessions } = useQuery({
@@ -208,7 +221,7 @@ export default function StudentDashboard() {
   });
 
   // Fetch achievement data
-  const { data: achievementData } = useQuery({
+  const { data: achievementData, isLoading: achievementLoading } = useQuery({
     queryKey: ["student-achievement-data", studentId],
     queryFn: async () => {
       if (!studentId) return { homeworkCompleted: 0, classesAttended: 0, perfectWeeks: 0 };
@@ -292,20 +305,51 @@ export default function StudentDashboard() {
     );
   }
 
-  if (!studentId || !studentProfile) {
+  // No child chosen yet: while the shell is still restoring the choice, the home's shape; after that, say what to do.
+  if (!studentId) {
     return (
       <Layout title="Dashboard">
-        <div className="flex items-center justify-center min-h-[50vh]">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="text-center rounded-hec-lg border border-hec-line bg-hec-surface p-12 shadow-hec-1"
-          >
-            <Sparkles className="h-16 w-16 mx-auto mb-4 text-hec-brass" aria-hidden />
-            <p className="text-hec-h2 text-hec-ink-soft">
-              {studentId ? "Loading your profile…" : "Please select a student profile."}
-            </p>
-          </motion.div>
+        <div data-hec-theme="ivory">
+          {isHydrated ? (
+            <Page variant="reading" className={HOME_PAGE_FIT}>
+              <Surface padding="lg">
+                <h1 className="font-display text-hec-h1 font-medium text-hec-ink">
+                  <Bi k="profile.pick" />
+                </h1>
+              </Surface>
+            </Page>
+          ) : (
+            <ProfileSkeleton />
+          )}
+        </div>
+      </Layout>
+    );
+  }
+
+  // The profile read: loading is the home's shape; a failed read (or one that came back empty) says so with Retry,
+  // never an endless "Loading" (A5 STU-001). The query itself is unchanged.
+  if (!studentProfile) {
+    const failed = profileError || (!profileLoading && !profileFetching);
+    return (
+      <Layout title="Dashboard">
+        <div data-hec-theme="ivory">
+          {failed ? (
+            <Page variant="reading" className={HOME_PAGE_FIT}>
+              <ErrorState
+                as="h1"
+                title={<Bi k="profile.error" />}
+                body={<Bi k="profile.errorBody" />}
+                onRetry={() => {
+                  void refetchProfile();
+                }}
+                retrying={profileFetching}
+                retryLabel={studentCopy["next.retry"].en}
+                retryingLabel={studentCopy["next.retrying"].en}
+              />
+            </Page>
+          ) : (
+            <ProfileSkeleton />
+          )}
         </div>
       </Layout>
     );
@@ -340,6 +384,13 @@ export default function StudentDashboard() {
     statusMessage: (studentProfile as any).status_message,
     level: levelInfo.level,
     levelReady: !!pointsSummary?.hero,
+    levelError: pointsError && !pointsSummary?.hero,
+    onRetryLevel: () => {
+      void refetchPoints();
+    },
+    levelRetrying: pointsFetching,
+    levelLoading: pointsLoading,
+    userId: user?.id ?? null,
     levelTitle: getLevelTitle(levelInfo.level),
     currentXp: levelInfo.currentXp,
     nextLevelXp: levelInfo.nextLevelXp,
@@ -380,9 +431,15 @@ export default function StudentDashboard() {
     classPoints: (classId) => Number(pointsSummary?.classes?.find((c) => c.class_id === classId)?.all_time ?? 0),
   };
 
+  const onFeatureBadge = (id: string | null) => {
+    setFeaturedBadgeId(id);
+    if (id) localStorage.setItem("featured_badge_id", id);
+    else localStorage.removeItem("featured_badge_id");
+  };
+
   return (
     <Layout title="Dashboard">
-      {/* "Ivory" design system scope (docs/DESIGN_SYSTEM.md): only this screen carries it at the checkpoint. */}
+      {/* "Ivory" design system scope (docs/DESIGN_SYSTEM.md). */}
       <div
         data-hec-theme="ivory"
         className="relative"
@@ -392,25 +449,23 @@ export default function StudentDashboard() {
       {/* The paper: one calm, solid page colour behind the whole screen (no glow, no starfield). */}
       <div className="pointer-events-none fixed inset-0 z-0 bg-hec-paper" aria-hidden />
 
-      <motion.div
-        className="relative z-10"
-        variants={containerVariants}
-        initial={reduceMotion ? false : "hidden"}
-        animate="visible"
-      >
-        {/* Tab Content */}
-        <MeLinksGate tab={activeTab} />
+      <div className="relative z-10">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          {/* Dashboard Tab */}
-          <TabsContent value="dashboard" className="mt-2 space-y-6 sm:mt-6">
+          {/* Dashboard Tab: the band's home, in its own Page frame */}
+          <TabsContent value="dashboard" className="mt-0">
             <BandHome data={home} monitorClassNames={(monitorClasses ?? []).map((c) => c.className)} />
           </TabsContent>
 
-          {/* Achievements Tab */}
-          <TabsContent value="achievements" className="mt-6">
-            <div className="space-y-8">
-              <section className={CARD}>
+          {/* Achievements Tab: the medallions, then the profile card beside the way XP is earned */}
+          <TabsContent value="achievements" className="mt-0">
+            <Page variant="workspace" className={HOME_PAGE_FIT}>
+              <MeLinksGate tab={activeTab} />
+              <div className="space-y-3">
+                {achievementLoading ? (
+                  <SkeletonCard lines={2} label={studentCopy["nav.achievements"].en} />
+                ) : (
                 <AchievementBadges
+                  headingAs="h1"
                   totalXp={totalPoints || 0}
                   homeworkCompleted={achievementData?.homeworkCompleted || 0}
                   perfectAttendanceWeeks={achievementData?.perfectWeeks || 0}
@@ -418,70 +473,80 @@ export default function StudentDashboard() {
                   longestStreak={streakData.longestStreak}
                   classesAttended={achievementData?.classesAttended || 0}
                   featuredBadgeId={featuredBadgeId ?? undefined}
-                  onFeatureBadge={(id) => {
-                    setFeaturedBadgeId(id);
-                    if (id) localStorage.setItem("featured_badge_id", id);
-                    else localStorage.removeItem("featured_badge_id");
-                  }}
+                  onFeatureBadge={onFeatureBadge}
                 />
-                <p className="mt-2 text-center text-hec-caption text-hec-ink-soft">Tap an earned badge to feature it! ⭐</p>
-              </section>
+                )}
+                <p className="text-hec-small text-hec-ink-soft">
+                  <Bi k="badges.featureHelp" />
+                </p>
+              </div>
 
-              {/* Shareable Profile Card */}
-              <section className={CARD}>
-                <h2 className={cn(CARD_TITLE, "mb-4")}>
-                  Your Profile Card
-                </h2>
-                <ProfileShareCard
-                  name={studentProfile.full_name}
-                  avatarUrl={studentProfile.avatar_url}
-                  level={levelInfo.level}
-                  totalXp={totalPoints || 0}
-                  currentStreak={streakData.currentStreak}
-                  statusMessage={(studentProfile as any).status_message}
-                />
-              </section>
-
-              <section className={CARD}>
-                <HowToEarnXP />
-              </section>
-            </div>
+              <Split
+                phoneOrder="main-first"
+                ratio="7-5"
+                main={
+                  <Section title={<Bi k="profile.card" />}>
+                    <ProfileShareCard
+                      name={studentProfile.full_name}
+                      avatarUrl={studentProfile.avatar_url}
+                      level={levelInfo.level}
+                      totalXp={totalPoints || 0}
+                      currentStreak={streakData.currentStreak}
+                      statusMessage={(studentProfile as any).status_message}
+                    />
+                  </Section>
+                }
+                aside={
+                  <Surface padding="md" className="lg:mt-8">
+                    <HowToEarnXP />
+                  </Surface>
+                }
+              />
+            </Page>
           </TabsContent>
 
           {/* Exam Reports Tab */}
-          <TabsContent value="reports" className="mt-6">
-            <section className={cn(CARD, "space-y-4")}>
-              <div className="mb-2 flex items-start gap-3">
-                <FileText className="mt-1.5 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
-                <div className="min-w-0">
-                  <h2 className={CARD_TITLE}>My Exam Reports</h2>
-                  <p className="text-hec-small text-hec-ink-soft">Reports posted by your teachers — read online or download as PDF.</p>
+          <TabsContent value="reports" className="mt-0">
+            <Page variant="workspace" className={HOME_PAGE_FIT}>
+              <MeLinksGate tab={activeTab} />
+              <section className={cn(CARD, "space-y-4")}>
+                <div className="mb-2 flex items-start gap-3">
+                  <FileText className="mt-1.5 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
+                  <div className="min-w-0">
+                    <h1 className={CARD_TITLE}>My Exam Reports</h1>
+                    <p className="text-hec-small text-hec-ink-soft">Reports posted by your teachers, to read online or download as PDF.</p>
+                  </div>
                 </div>
-              </div>
-              <StudentExamReportsTab studentId={studentId} />
-            </section>
+                <StudentExamReportsTab studentId={studentId} />
+              </section>
+            </Page>
           </TabsContent>
 
           {/* For grown-ups: tuition, the wallet and every other destination (the three younger bands keep money here) */}
-          <TabsContent value="grownups" className="mt-6">
-            <GrownUps studentId={studentId} />
+          <TabsContent value="grownups" className="mt-0">
+            <Page variant="reading" className={HOME_PAGE_FIT}>
+              <GrownUps studentId={studentId} />
+            </Page>
           </TabsContent>
 
           {/* My Classes / Schedule Tab */}
-          <TabsContent value="schedule" className="mt-6">
-            <section className={cn(CARD, "space-y-4")}>
-              <div className="mb-2 flex items-start gap-3">
-                <Calendar className="mt-1.5 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
-                <div className="min-w-0">
-                  <h2 className={CARD_TITLE}>My Classes</h2>
-                  <p className="text-hec-small text-hec-ink-soft">Your schedule, attendance & homework all in one place!</p>
+          <TabsContent value="schedule" className="mt-0">
+            <Page variant="workspace" className={HOME_PAGE_FIT}>
+              <MeLinksGate tab={activeTab} />
+              <section className={cn(CARD, "space-y-4")}>
+                <div className="mb-2 flex items-start gap-3">
+                  <Calendar className="mt-1.5 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
+                  <div className="min-w-0">
+                    <h1 className={CARD_TITLE}>My Classes</h1>
+                    <p className="text-hec-small text-hec-ink-soft">Your lessons, attendance and homework in one place.</p>
+                  </div>
                 </div>
-              </div>
-              <StudentScheduleCalendar studentId={studentId} />
-            </section>
+                <StudentScheduleCalendar studentId={studentId} />
+              </section>
+            </Page>
           </TabsContent>
         </Tabs>
-      </motion.div>
+      </div>
 
       {openHomework && studentId && (
         <HomeworkDetailDialog homework={openHomework} studentId={studentId} onClose={() => setOpenHomework(null)} />
@@ -495,7 +560,7 @@ export default function StudentDashboard() {
         >
           <DialogHeader>
             <DialogTitle className={CARD_TITLE}>
-              Edit Your Profile
+              <Bi k="profile.edit" />
             </DialogTitle>
           </DialogHeader>
           <div>

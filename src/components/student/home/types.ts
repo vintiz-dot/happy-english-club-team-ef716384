@@ -20,6 +20,8 @@ export interface HomeData {
   /** that query's refetch, and whether it is running */
   onRetryLevel?: () => void;
   levelRetrying?: boolean;
+  /** the points summary is still being read for the first time */
+  levelLoading?: boolean;
   levelTitle: string;
   currentXp: number;
   nextLevelXp: number;

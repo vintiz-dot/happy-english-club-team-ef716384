@@ -16,7 +16,7 @@
  * failed = ErrorState with the query's own retry; ready.
  */
 import { CountTo, JourneyPath, LivingRing, type JourneyStep } from "@/components/fx";
-import { ErrorState, SkeletonCard } from "@/components/aurelia";
+import { EmptyState, ErrorState, SkeletonCard } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { getLevelTitle } from "@/lib/levelUtils";
 import { useCopy } from "@/lib/copy/useCopy";
@@ -36,7 +36,9 @@ export function ProgressRing({ data }: { data: HomeData }) {
     );
   }
   if (!data.levelReady) {
-    return <SkeletonCard figure lines={2} label={en("progress.loading")} />;
+    // still reading: the ring's shape; read but no level row for this child yet: say so, never "Level 1" invented
+    if (data.levelLoading || data.levelRetrying) return <SkeletonCard figure lines={2} label={en("progress.loading")} />;
+    return <EmptyState compact title={<Bi k="progress.none" />} body="" />;
   }
   const current = Math.max(0, Math.round(data.currentXp));
   const next = Math.max(0, Math.round(data.nextLevelXp));
