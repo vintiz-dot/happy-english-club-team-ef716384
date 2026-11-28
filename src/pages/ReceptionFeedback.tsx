@@ -53,14 +53,14 @@ export default function ReceptionFeedback() {
         <header className="mb-8 text-center">
           <img src="/reception-tv/assets/logo-gold.png" alt="Happy English Club" className="mx-auto h-20" />
           <h1 className="mt-4 font-display text-hec-h1 font-medium text-hec-ink">Tell us how we are doing</h1>
-          <p className="text-hec-body text-hec-ink-soft">Hãy cho chúng tôi biết cảm nhận của bạn</p>
+          <p lang="vi" className="text-hec-body text-hec-ink-soft">Hãy cho chúng tôi biết cảm nhận của bạn</p>
         </header>
 
         {sent ? (
           <div role="status" className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface px-5 py-10 text-center">
             <CheckCircle2 className="mx-auto h-12 w-12 text-hec-leaf" aria-hidden />
             <p className="text-hec-h3 text-hec-ink">Thank you. The centre has your message.</p>
-            <p className="text-hec-small text-hec-ink-soft">Cảm ơn bạn. Trung tâm đã nhận được góp ý của bạn.</p>
+            <p lang="vi" className="text-hec-small text-hec-ink-soft">Cảm ơn bạn. Trung tâm đã nhận được góp ý của bạn.</p>
             {/* On a shared reception tablet the next person starts clean: nobody inherits a name, a phone number
                 or a ticked "you may show my words" (R1 Minor 12). */}
             <Button
@@ -78,14 +78,14 @@ export default function ReceptionFeedback() {
                 setSendFailed(false);
               }}
             >
-              Send another<span className="ml-2 text-hec-ink-soft">Gửi thêm</span>
+              Send another<span lang="vi" className="ml-2 text-hec-ink-soft">Gửi thêm</span>
             </Button>
           </div>
         ) : (
           <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); if (!busy) send(); }} noValidate>
             <fieldset className="space-y-1.5">
               <legend className="text-hec-body font-medium text-hec-ink">How was your experience?</legend>
-              <p className="text-hec-small text-hec-ink-soft">Bạn đánh giá thế nào?</p>
+              <p lang="vi" className="text-hec-small text-hec-ink-soft">Bạn đánh giá thế nào?</p>
               <div className="flex gap-1 pt-1">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button key={n} type="button" aria-label={`${n} star${n === 1 ? "" : "s"}`} aria-pressed={n === rating} onClick={() => setRating(n)}
@@ -98,22 +98,22 @@ export default function ReceptionFeedback() {
 
             <div className="space-y-1.5">
               <Label htmlFor="fb-message" className="text-hec-body">Your message</Label>
-              <p className="text-hec-small text-hec-ink-soft">Góp ý của bạn</p>
+              <p lang="vi" className="text-hec-small text-hec-ink-soft">Góp ý của bạn</p>
               <Textarea id="fb-message" rows={5} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)}
                 aria-describedby={error ? "fb-error" : undefined}
                 className="min-h-[9rem] text-hec-body"
                 placeholder="What is going well, and what could be better?" />
-              <p className="text-hec-small text-hec-ink-soft">Điều gì tốt, điều gì cần cải thiện?</p>
+              <p lang="vi" className="text-hec-small text-hec-ink-soft">Điều gì tốt, điều gì cần cải thiện?</p>
             </div>
 
             <fieldset className="space-y-1.5">
               <legend className="text-hec-body font-medium text-hec-ink">I am a...</legend>
-              <p className="text-hec-small text-hec-ink-soft">Tôi là...</p>
+              <p lang="vi" className="text-hec-small text-hec-ink-soft">Tôi là...</p>
               <div className="flex flex-wrap gap-2 pt-1">
                 {RELATIONS.map((r) => (
                   <button key={r.value} type="button" aria-pressed={relation === r.value} onClick={() => setRelation(r.value)}
                     className={`min-h-hec-target rounded-full border px-4 py-2 text-left text-hec-small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring ${relation === r.value ? "border-hec-action bg-hec-action text-hec-on-action" : "border-hec-line-strong text-hec-ink"}`}>
-                    {r.en}<span className="block text-hec-caption opacity-80">{r.vi}</span>
+                    {r.en}<span lang="vi" className="block text-hec-caption opacity-80">{r.vi}</span>
                   </button>
                 ))}
               </div>
@@ -121,17 +121,17 @@ export default function ReceptionFeedback() {
 
             <div className="space-y-1.5">
               <Label htmlFor="fb-name" className="text-hec-body">Your name (optional)</Label>
-              <p className="text-hec-small text-hec-ink-soft">Tên (không bắt buộc)</p>
+              <p lang="vi" className="text-hec-small text-hec-ink-soft">Tên (không bắt buộc)</p>
               <Input id="fb-name" className="h-12 text-hec-body" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Chị Lan, mẹ bé Minh" />
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="fb-contact" className="text-hec-body">Phone or Zalo, if you want a reply (optional)</Label>
-              <p className="text-hec-small text-hec-ink-soft">SĐT/Zalo nếu muốn được phản hồi</p>
+              <p lang="vi" className="text-hec-small text-hec-ink-soft">SĐT/Zalo nếu muốn được phản hồi</p>
               <Input id="fb-contact" className="h-12 text-hec-body" maxLength={120} value={contact} onChange={(e) => setContact(e.target.value)} />
               <p className="text-hec-small text-hec-ink-soft">
                 Your phone number is never shown.
-                <span className="block">Số điện thoại sẽ không bao giờ được hiển thị.</span>
+                <span lang="vi" className="block">Số điện thoại sẽ không bao giờ được hiển thị.</span>
               </p>
             </div>
 
@@ -139,14 +139,14 @@ export default function ReceptionFeedback() {
               <Checkbox checked={mayShow} onCheckedChange={(v) => setMayShow(v === true)} className="mt-0.5" />
               <span>
                 The centre may show my words and name on the reception screen. If you leave this empty, only the centre reads your message.
-                <span className="mt-1 block text-hec-ink-soft">Trung tâm có thể hiển thị góp ý và tên của tôi trên màn hình tại quầy lễ tân. Nếu bạn không chọn, chỉ trung tâm đọc góp ý của bạn.</span>
+                <span lang="vi" className="mt-1 block text-hec-ink-soft">Trung tâm có thể hiển thị góp ý và tên của tôi trên màn hình tại quầy lễ tân. Nếu bạn không chọn, chỉ trung tâm đọc góp ý của bạn.</span>
               </span>
             </label>
 
             {error && (
               <p id="fb-error" role="alert" className="rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger">
                 {error}
-                {sendFailed ? <span className="block text-hec-ink-soft">Your words are kept. Lời bạn viết vẫn còn đó.</span> : null}
+                {sendFailed ? <span className="block text-hec-ink-soft">Your words are kept. <span lang="vi">Lời bạn viết vẫn còn đó.</span></span> : null}
               </p>
             )}
 
