@@ -32,6 +32,7 @@ export function ProgressRing({ data, band = "junior" }: { data: HomeData; band?:
     return (
       <ErrorState
         title={<Bi k="progress.error" />}
+        body={<Bi k="progress.errorBody" />}
         onRetry={data.onRetryLevel}
         retrying={!!data.levelRetrying}
         retryLabel={en("next.retry")}
@@ -86,6 +87,10 @@ export function LevelJourney({ data, band = "junior" }: { data: HomeData; band?:
   const toNext = Math.max(0, Math.round(data.nextLevelXp - data.currentXp));
   const label = (n: number) => en("level.label", { n });
 
+  // Round 4 (R3 finding 7, design item b): the node already says the level number of a next / later step, so a teen's
+  // row says what the step MEANS ("Next level", "After that") instead of "5  Level 5". The younger bands' rows say the
+  // title beside the number ("5  Scholar Knight"), which is not a repeat.
+  const plainNumbers = levelTitleFor(level + 1, band) === null;
   const step = (n: number, state: JourneyStep["state"]): JourneyStep => {
     const name = levelNameFor(n, band, label);
     const titled = levelTitleFor(n, band) !== null;
@@ -93,7 +98,7 @@ export function LevelJourney({ data, band = "junior" }: { data: HomeData; band?:
       return {
         id: `level-${n}`,
         state,
-        // the step that matters most: the strong weight and the body size, beside the brass node
+        // where the child stands: the strong weight and the body size, beside the brass node
         title: <span className="text-hec-body font-semibold text-hec-ink">{name}</span>,
         caption: <Bi k="journey.here" viClassName="text-hec-caption" />,
       };
@@ -103,11 +108,11 @@ export function LevelJourney({ data, band = "junior" }: { data: HomeData; band?:
         id: `level-${n}`,
         state,
         marker: n,
-        title: name,
-        // the goal: in ink and the strong weight, the one place the distance is printed
+        title: plainNumbers ? <Bi k="journey.nextLevel" viClassName="text-hec-caption font-normal" /> : name,
+        // THE GOAL, the emotional centre of the path: the distance in the display serif, the one place it is printed
         caption: (
-          <span className="font-semibold tabular-nums text-hec-ink">
-            <Bi k="journey.toGo" vars={{ n: toNext.toLocaleString() }} viClassName="font-normal text-hec-caption" />
+          <span className="mt-1 block font-display text-hec-h2 font-medium tabular-nums leading-tight text-hec-ink [[data-hec-scale=young]_&]:font-bold">
+            <Bi k="journey.toGo" vars={{ n: toNext.toLocaleString() }} viClassName="font-sans text-hec-small font-normal" />
           </span>
         ),
       };
@@ -116,7 +121,12 @@ export function LevelJourney({ data, band = "junior" }: { data: HomeData; band?:
       // the node holds a tick, so a titled step names its number beneath
       return { id: `level-${n}`, state, title: name, caption: titled ? label(n) : undefined };
     }
-    return { id: `level-${n}`, state, marker: n, title: name };
+    return {
+      id: `level-${n}`,
+      state,
+      marker: n,
+      title: plainNumbers ? <Bi k="journey.after" viClassName="text-hec-caption font-normal" /> : name,
+    };
   };
 
   const steps: JourneyStep[] = [];
