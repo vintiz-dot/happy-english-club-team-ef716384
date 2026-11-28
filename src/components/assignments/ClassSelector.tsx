@@ -108,10 +108,13 @@ export function ClassSelector({ value, onChange }: ClassSelectorProps) {
         </SelectContent>
       </Select>
       {isError ? (
-        <div id="class-select-error" role="alert" className="flex flex-wrap items-center gap-2 text-hec-caption text-hec-danger">
-          <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0">Your classes could not be loaded, so only "Every class" is offered.</span>
-          <Button type="button" variant="quiet" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+        // Icon and sentence on one row, the button under them (R2 N4: it broke into three lines before).
+        <div id="class-select-error" role="alert" className="flex flex-col items-start gap-1 text-hec-caption text-hec-danger">
+          <span className="flex items-start gap-2">
+            <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">Your classes could not be loaded, so only "Every class" is offered.</span>
+          </span>
+          <Button type="button" variant="quiet" size="sm" className="min-h-hec-target" onClick={() => void refetch()} disabled={isFetching}>
             <RotateCw className="h-4 w-4" aria-hidden="true" />
             {isFetching ? "Trying again..." : "Try again"}
           </Button>
