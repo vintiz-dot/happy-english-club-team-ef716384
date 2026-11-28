@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Save, Award, Settings, ArrowLeftRight, FileText, Mic, Camera, ChevronDown } from "lucide-react";
+import { Users, Save, Award, Settings, ArrowLeftRight, FileText, Mic, Camera, ChevronDown, Lock, CircleAlert, CircleCheck, CircleDashed, Hourglass } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import { toast } from "sonner";
@@ -29,7 +29,8 @@ import { showSeal } from "@/components/fx/showSeal";
 import { useAttendanceProof } from "@/hooks/useAttendanceProof";
 import { ProofLock } from "@/components/attendance/ProofLock";
 import { nextStatus, refusedBatchText, refusedStudentIds, statusIsLockedOut } from "@/lib/attendanceProof";
-import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
+import { EmptyState, ErrorState, SkeletonRows, StatusBadge } from "@/components/aurelia";
+import { HELD_WORD } from "@/components/teacher/day/lessonState";
 import {
   Dialog,
   DialogContent,
@@ -290,6 +291,36 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     if (next) next.focus();
   };
 
+  // ---- Presentation only (round 4): none of this sets a mark, saves, or decides what can be chosen. ----
+  // The row the teacher is on (the last child whose marks were tapped or focused), drawn unmistakably.
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  // A tap on a proof-locked mark: setMark refuses it (unchanged) and the lock's reason is shown in words
+  // under that child for a few seconds.
+  const [refusedId, setRefusedId] = useState<string | null>(null);
+  const refusedTimer = useRef<number | null>(null);
+  const showRefusal = (studentId: string) => {
+    setRefusedId(studentId);
+    if (refusedTimer.current !== null) window.clearTimeout(refusedTimer.current);
+    refusedTimer.current = window.setTimeout(() => setRefusedId(null), 5000);
+  };
+  useEffect(() => () => {
+    if (refusedTimer.current !== null) window.clearTimeout(refusedTimer.current);
+  }, []);
+  // Children the teacher has looked at: their row was on screen above the Save bar, or their marks were
+  // tapped or focused. Counted beside Save ("3 not looked at yet") so a long register is not saved with
+  // children nobody scrolled to. Without IntersectionObserver the count is not shown (it could not be true).
+  const [seen, setSeen] = useState<Set<string>>(() => new Set());
+  const canTellSeen = typeof window !== "undefined" && "IntersectionObserver" in window;
+  const markSeen = (ids: string[]) => {
+    if (ids.length === 0) return;
+    setSeen((prev) => {
+      if (ids.every((id) => prev.has(id))) return prev;
+      const next = new Set(prev);
+      ids.forEach((id) => next.add(id));
+      return next;
+    });
+  };
+
   // What is on screen but not yet saved: the honest line above Save.
   const unsavedCount = (students || []).filter(
     (s: any) => attendance[s.id] !== undefined && attendance[s.id] !== s.status,
@@ -314,6 +345,42 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   const filteredStudents = students?.filter((s: any) =>
     s.full_name.toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  // Rows seen on screen (presentation only). The bottom margin leaves out the rows behind the Save bar.
+  useEffect(() => {
+    if (!canTellSeen || !listRef.current) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        markSeen(
+          entries
+            .filter((e) => e.isIntersecting)
+            .map((e) => (e.target as HTMLElement).dataset.studentId)
+            .filter((id): id is string => !!id),
+        );
+      },
+      { rootMargin: "0px 0px -160px 0px", threshold: 0.6 },
+    );
+    listRef.current.querySelectorAll<HTMLElement>("[data-student-id]").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [students, searchQuery, ivory, canTellSeen]);
+
+  // The register in words, always beside Save: "14 present, 1 absent, 1 excused" (every child, not only
+  // those matching a search), and how many children nobody has looked at yet.
+  const tally = (() => {
+    const counts: Record<string, number> = {};
+    for (const s of (students || []) as any[]) {
+      const mark = attendance[s.id] ?? s.status;
+      counts[mark] = (counts[mark] ?? 0) + 1;
+    }
+    const order = ["Present", "Late", "Absent", "Excused"];
+    const known = order.filter((m) => counts[m]).map((m) => `${counts[m]} ${m.toLowerCase()}`);
+    const other = Object.keys(counts)
+      .filter((m) => !order.includes(m))
+      .map((m) => `${counts[m]} ${m ? m.toLowerCase() : "no mark"}`);
+    return [...known, ...other].join(", ");
+  })();
+  const notLookedAt = canTellSeen ? ((students || []) as any[]).filter((s) => !seen.has(s.id)).length : 0;
 
   const attendanceColor = (status: string) => {
     const colors: Record<string, string> = {
@@ -464,7 +531,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           lets these replace the sheet's own duration classes for this sheet only. */}
       <SheetContent className="w-full sm:max-w-2xl overflow-y-auto data-[state=closed]:duration-200 data-[state=open]:duration-200">
         <SheetHeader>
-          <SheetTitle>Mark attendance</SheetTitle>
+          {/* A register that cannot be changed here is a register to look at, not to mark. */}
+          <SheetTitle>{canEdit ? "Mark attendance" : "Register"}</SheetTitle>
           <SheetDescription>
             {session.class_name || session.classes?.name || "Session"} • {dayjs(session.date).format("dddd D MMMM")} • {session.start_time?.slice(0, 5)}
           </SheetDescription>
@@ -665,12 +733,16 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
             {!studentsFailed && filteredStudents?.map((student: any) => (
               <div
                 key={student.id}
+                data-student-id={student.id}
+                data-current={ivory && currentId === student.id ? "" : undefined}
                 className={ivory
                   // Large enough for a tablet at arm's length: the name in body size, the three marks 44 px
                   // tall. A phone stacks the name over the marks so neither is squeezed.
                   // (The name keeps a minimum width and the marks wrap beneath it when both do not fit: a stored
                   // Late adds a fourth mark, and the name must never be squeezed into a column of letters.)
-                  ? "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-3 sm:px-4"
+                  // The row the teacher is on (keyboard focus inside it, or the last one tapped) is unmistakable
+                  // without colour: a thicker ring-coloured edge and a raised surface.
+                  ? "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-3 transition-colors duration-hec-hover ease-hec focus-within:border-hec-ring focus-within:bg-hec-raised focus-within:ring-1 focus-within:ring-hec-ring data-[current]:border-hec-ring data-[current]:bg-hec-raised data-[current]:ring-1 data-[current]:ring-hec-ring sm:px-4"
                   : "flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50"}
               >
                 {ivory ? (
@@ -681,17 +753,35 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                     </span>
                     {/* Present / Absent / Excused side by side, icon and word each; the chosen one raised and
                         outlined. A tap or 1 / 2 / 3 sets the mark (setMark: same local state, same proof lock);
-                        left / right change it, up / down move between children. Nothing saves until Save. */}
-                    <MarkPicker
-                      status={attendance[student.id]}
-                      name={student.full_name}
-                      readOnly={!canEdit}
-                      isLockedOut={(mark) => proof.locked(student.id) && statusIsLockedOut(mark)}
-                      onPick={(mark) => {
-                        if (canEdit) setMark(student.id, mark, student.full_name);
-                      }}
-                      onStep={moveFocus}
-                    />
+                        left / right change it, up / down move between children. Nothing saves until Save.
+                        On the right edge of the row; when it wraps under the name it spans the row. */}
+                    <div className="w-full sm:ml-auto sm:w-auto">
+                      <MarkPicker
+                        status={attendance[student.id]}
+                        name={student.full_name}
+                        readOnly={!canEdit}
+                        isLockedOut={(mark) => proof.locked(student.id) && statusIsLockedOut(mark)}
+                        onPick={(mark) => {
+                          if (!canEdit) return;
+                          // A locked mark: setMark refuses it below, as before; the reason is shown in words here.
+                          if (proof.locked(student.id) && statusIsLockedOut(mark)) showRefusal(student.id);
+                          setMark(student.id, mark, student.full_name);
+                        }}
+                        onStep={moveFocus}
+                        onVisit={() => {
+                          setCurrentId(student.id);
+                          markSeen([student.id]);
+                        }}
+                      />
+                    </div>
+                    {refusedId === student.id && proof.reason(student.id) && (
+                      <p className="flex basis-full items-start gap-2 text-hec-small text-hec-ink">
+                        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
+                        <span className="min-w-0">
+                          {`Stays ${attendance[student.id] || "Present"}. ${proof.reason(student.id)}`}
+                        </span>
+                      </p>
+                    )}
                   </>
                 ) : (
                   <span className="font-medium">{student.full_name}</span>
@@ -716,8 +806,31 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
             <div className="sticky bottom-0 z-10 -mx-6 space-y-3 border-t border-hec-line bg-hec-raised px-6 pb-2 pt-4">
               {/* Marks changed by a tap or a key: "<name>: <state>", said and nothing else. */}
               <span aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</span>
-              {/* The honest line: never saved, changes not saved, saving, saved and unchanged. Not a live
-                  region (it would be re-read with every mark); a failed save is said by the alert below. */}
+              {/* Beside Save, always: the register's state as an icon and a word (saved and failed differ in
+                  icon and word, not only colour), the count of each mark in words, and how many children nobody
+                  has looked at yet. Then the honest line. None of it is a live region (it would be re-read with
+                  every mark); a failed save is said by the alert below. */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+              <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {saveAllMutation.isPending ? (
+                  <StatusBadge tone="neutral" icon={Hourglass}>Saving</StatusBadge>
+                ) : saveAllMutation.isError ? (
+                  <StatusBadge tone="danger" icon={CircleAlert}>Not saved</StatusBadge>
+                ) : isFutureSession ? (
+                  <StatusBadge tone="neutral" icon={CircleDashed}>Lesson not started</StatusBadge>
+                ) : notSavedYet ? (
+                  <StatusBadge tone="warn" icon={CircleDashed}>Not saved yet</StatusBadge>
+                ) : unsavedCount > 0 ? (
+                  <StatusBadge tone="warn" icon={CircleDashed}>Changes not saved</StatusBadge>
+                ) : registerSaved ? (
+                  <StatusBadge tone="success" icon={CircleCheck}>{HELD_WORD}</StatusBadge>
+                ) : null}
+                {tally && <span className="text-hec-small font-medium tabular-nums text-hec-ink">{tally}</span>}
+                {notLookedAt > 0 && (
+                  <span className="text-hec-small tabular-nums text-hec-ink-soft">{`${notLookedAt} not looked at yet`}</span>
+                )}
+              </div>
               <p className="text-hec-small tabular-nums text-hec-ink-soft">
                 {saveAllMutation.isPending ? (
                   "Saving the register…"
@@ -729,30 +842,39 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                 ) : notSavedYet ? (
                   <span className="font-medium text-hec-ink">
                     {unsavedCount > 0
-                      ? `Not saved yet, with ${unsavedCount} change${unsavedCount === 1 ? "" : "s"} of yours. Save records the register and marks the lesson held.`
-                      : "Not saved yet. Save records these marks and marks the lesson held."}
+                      ? `${unsavedCount} change${unsavedCount === 1 ? "" : "s"} of yours. Save records the register and marks the lesson held.`
+                      : "Save records these marks and marks the lesson held."}
                   </span>
                 ) : unsavedCount > 0 ? (
                   <span className="font-medium text-hec-ink">
                     {`${unsavedCount} change${unsavedCount === 1 ? "" : "s"} not saved yet.`}
                   </span>
+                ) : registerSaved ? (
+                  // Held may come from an admin or the Stars sync, not a person's register here: so it says
+                  // what is true, the lesson is held, not "saved" by someone (R3 review, Finding 7).
+                  "The lesson is held. Nothing changed since the register was loaded."
                 ) : (
-                  "Saved: the lesson is held. Nothing changed since the register was loaded."
+                  "No child is enrolled on this date, so there are no marks to record."
                 )}
               </p>
-              {saveAllMutation.isError && !saveAllMutation.isPending && (
-                <p role="alert" className="text-hec-small font-medium text-hec-danger">
-                  Not saved: {(saveAllMutation.error as Error | null)?.message || "Failed to save attendance"}. The marks shown are the ones the register holds.
-                </p>
-              )}
+              </div>
               <Button
                 onClick={() => void saveAndSeal()}
                 disabled={saveAllMutation.isPending}
-                className="w-full"
+                className="w-full sm:w-auto sm:min-w-[12rem] sm:shrink-0"
               >
                 <Save className="h-4 w-4 mr-2" />
                 {saveAllMutation.isPending ? "Saving…" : "Save the register"}
               </Button>
+              </div>
+              {saveAllMutation.isError && !saveAllMutation.isPending && (
+                <p role="alert" className="flex items-start gap-2 text-hec-small font-medium text-hec-danger">
+                  <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  <span className="min-w-0">
+                    Not saved: {(saveAllMutation.error as Error | null)?.message || "Failed to save attendance"}. The marks shown are the ones the register holds.
+                  </span>
+                </p>
+              )}
             </div>
 
               {/* Who sees "Add participation points", written out on purpose. It was
