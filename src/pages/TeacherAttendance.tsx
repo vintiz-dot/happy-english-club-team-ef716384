@@ -61,7 +61,7 @@ export default function TeacherAttendance() {
           ) : (today.data ?? []).length === 0 ? (
             <EmptyState compact title="No lessons today" body="Registers for other days are in the calendar below." />
           ) : (
-            <TodayRegisterList lessons={today.data ?? []} now={now} onOpen={setOpen} />
+            <TodayRegisterList lessons={today.data ?? []} now={now} onOpen={(lesson) => setOpen((today.data ?? []).find((l) => l.id === lesson.id) ?? null)} />
           )}
         </Section>
 

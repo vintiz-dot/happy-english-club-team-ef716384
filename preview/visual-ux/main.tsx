@@ -67,6 +67,7 @@ const Tuition = lazy(() => import("@/pages/Tuition"));
 const AdminDialogs = lazy(() => import("./AdminDialogs"));
 const AureliaKitPage = lazy(() => import("./AureliaKitPage"));
 const AureliaMotionPage = lazy(() => import("./AureliaMotionPage"));
+const AureliaLessonWorkspacePage = lazy(() => import("./AureliaLessonWorkspacePage"));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 } },
@@ -112,6 +113,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/tuition" element={screen === "admin-dialogs" ? <AdminDialogs /> : <Tuition />} />
                   <Route path="/aurelia/kit" element={<AureliaKitPage />} />
                   <Route path="/aurelia/motion" element={<AureliaMotionPage />} />
+                  <Route path="/aurelia/lesson-workspace" element={<AureliaLessonWorkspacePage />} />
                   <Route path="*" element={<Navigate to={PATH_OF[screen] + window.location.search} replace />} />
                 </Routes>
               </Suspense>

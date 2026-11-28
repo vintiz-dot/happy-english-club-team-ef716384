@@ -9,7 +9,7 @@ export type Screen =
   | "student-srs" | "student-defend"
   | "student-lessons" | "student-lesson" | "student-reports" | "student-mywork" | "student-gallery" | "student-videos" | "student-record" | "student-resources" | "student-reader"
   | "admin-overview" | "admin-tuition" | "admin-payroll" | "admin-dialogs"
-  | "aurelia-kit" | "aurelia-motion";
+  | "aurelia-kit" | "aurelia-motion" | "aurelia-lesson";
 export type State = "ok" | "error" | "empty";
 /** the class video wall's hearts, kept in memory so a tap can be watched */
 export const heartState = new Set<string>();
@@ -67,6 +67,7 @@ export const ROLE_OF: Record<Screen, "student" | "family" | "teacher" | "admin">
   "admin-dialogs": "admin",
   "aurelia-kit": "admin",
   "aurelia-motion": "admin",
+  "aurelia-lesson": "teacher",
 };
 export const PATH_OF: Record<Screen, string> = {
   "student-home": "/student/dashboard",
@@ -97,6 +98,7 @@ export const PATH_OF: Record<Screen, string> = {
   "admin-dialogs": "/tuition",
   "aurelia-kit": "/aurelia/kit",
   "aurelia-motion": "/aurelia/motion",
+  "aurelia-lesson": "/aurelia/lesson-workspace",
 };
 
 export const STUDENT_ID = "stu-quynh-tram-anh";

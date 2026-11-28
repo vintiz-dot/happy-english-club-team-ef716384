@@ -16,7 +16,7 @@ import {
  * itself is required.
  *
  * Unlike useLessonMonitor.useReport, opening the workspace does NOT mark the report opened
- * (lesson_monitor_report_feedback): this hook writes nothing. The integration decides whether to call it.
+ * (the report feedback table): this hook writes nothing. The integration decides whether to call it.
  *
  * Who sees the monitor: lesson_monitor_reports is readable by the lesson's own teacher only. An admin, a TA
  * or a cover teacher reads no row, and the panels say so (monitorAccess) instead of "nothing recorded".
