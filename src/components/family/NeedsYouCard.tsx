@@ -14,11 +14,12 @@
  * There is no notifications page, so the sentence points to the bell. Below it: a plain link "This month's
  * tuition" with one neutral line, no status, no colour, no tick. No persuasion of any kind near money (I4).
  * Motion is design system section 9 only: the tick draws once; no pointer effects, no loops, no Tide.
+ * Aurelia FAM-HOME: the box is the Aurelia `Surface` (same recipe as the Ivory card); words and logic unchanged.
  */
 import { Link } from "react-router-dom";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Surface } from "@/components/aurelia";
 import { InkCheck } from "@/components/fx/InkCheck";
 import { FamilyBi } from "@/components/family/FamilyBi";
 import { useAuth } from "@/hooks/useAuth";
@@ -49,8 +50,7 @@ export function useUnreadFromBell(): Unread {
 export function NeedsYouCard({ className }: { className?: string }) {
   const unread = useUnreadFromBell();
   return (
-    <Card className={cn(className)}>
-      <CardContent className="space-y-4 p-4 sm:p-6">
+    <Surface tone="plain" padding="md" className={cn("space-y-4", className)}>
         {unread.state === "some" && (
           <p className="text-hec-body text-hec-ink">
             <FamilyBi k={unread.n === 1 ? "needs.unreadOne" : "needs.unread"} vars={{ n: unread.n }} viClassName="text-hec-small" />
@@ -82,7 +82,6 @@ export function NeedsYouCard({ className }: { className?: string }) {
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-hec-ink-faint" aria-hidden />
         </Link>
-      </CardContent>
-    </Card>
+    </Surface>
   );
 }

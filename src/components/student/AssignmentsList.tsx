@@ -1,17 +1,25 @@
+/**
+ * The selected child's homework on the family hub (`/`): what is set, when it is due, and the hand-in.
+ *
+ * Aurelia FAM-HOME: presentation only. The same shared read (fetchStudentHomework, one query key with the homework
+ * page and Home); a failed read is now an ErrorState with Retry instead of a bare "Loading" or "No assignments yet";
+ * loading is a shaped skeleton; every chip carries its word (the due chip says "Past due" where it was red alone,
+ * and keeps its meaning: red whenever the due date has passed, as before).
+ */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchStudentHomework } from "@/lib/studentHomework";
 import { RichText } from "@/components/homework/RichText";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar, FileText, ChevronDown, ChevronUp } from "lucide-react";
+import { Calendar, ChevronDown, ChevronUp } from "lucide-react";
 import { format } from "date-fns";
 import HomeworkSubmission from "./HomeworkSubmission";
 import { getHomeworkStatus, ivoryStatusConfig } from "@/lib/homeworkStatus";
 import { cn } from "@/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { EmptyState, ErrorState, SkeletonRows, StatusBadge } from "@/components/aurelia";
+import { NAME } from "@/components/aurelia/shared";
 
 interface AssignmentsListProps {
   studentId: string;
@@ -20,7 +28,7 @@ interface AssignmentsListProps {
 export default function AssignmentsList({ studentId }: AssignmentsListProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const { data: assignments, isLoading } = useQuery({
+  const { data: assignments, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["student-assignments", studentId],
     // Shared with the homework page and Home: a failed read throws, so it is never cached as "no homework".
     queryFn: () => fetchStudentHomework(supabase, studentId),
@@ -28,83 +36,74 @@ export default function AssignmentsList({ studentId }: AssignmentsListProps) {
   });
 
   if (isLoading) {
-    return <div>Loading assignments...</div>;
+    return <SkeletonRows rows={3} label="Loading homework" />;
   }
 
-  if (!assignments || assignments.length === 0) {
+  if (isError) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Assignments</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className={cn("text-center py-8", "text-hec-ink-soft")}>No assignments yet</p>
-        </CardContent>
-      </Card>
+      <ErrorState
+        title="Homework could not be loaded"
+        body="This is a connection problem, not an empty list. Nothing was changed."
+        onRetry={() => refetch()}
+        retrying={isFetching}
+      />
     );
   }
 
-  const getCardStatusClass = (assignment: any) => {
-    return cn("border", ivoryStatusConfig[getHomeworkStatus(assignment)].panelClass);
-  };
+  if (!assignments || assignments.length === 0) {
+    return <EmptyState kind="none" title="No assignments yet" body="Homework the teacher sets appears here." />;
+  }
 
   return (
     <div className="space-y-4">
-      {assignments?.map((assignment) => {
-        const cardClass = getCardStatusClass(assignment);
-        
+      {assignments.map((assignment) => {
+        const panel = ivoryStatusConfig[getHomeworkStatus(assignment)].panelClass;
+        const pastDue = !!assignment.due_date && new Date(assignment.due_date) < new Date();
+
         return (
           <Collapsible
             key={assignment.id}
             open={expandedId === assignment.id}
             onOpenChange={() => setExpandedId(expandedId === assignment.id ? null : assignment.id)}
           >
-            <Card className={cardClass}>
-            <CardHeader>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between min-w-0">
-                <div className="space-y-1 flex-1 min-w-0">
-                  <CardTitle className="text-lg leading-snug break-words">{assignment.title}</CardTitle>
-                  <CardDescription>{(assignment.classes as any)?.name}</CardDescription>
+            <article className={cn("min-w-0 space-y-4 rounded-hec-lg border p-4 shadow-hec-1 sm:p-6", panel)}>
+              <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <h3 className={cn(NAME, "font-display text-hec-h2 font-medium text-hec-ink")}>{assignment.title}</h3>
+                  <p className={cn(NAME, "text-hec-small text-hec-ink-soft")}>{(assignment.classes as any)?.name}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                   {assignment.submission?.status === "graded" && assignment.submission.grade && (
-                    <Badge variant="default" className={undefined}>
-                      {assignment.submission.grade}
-                    </Badge>
+                    <StatusBadge tone="brass">Grade: {assignment.submission.grade}</StatusBadge>
                   )}
                   {assignment.submission && (
-                    <Badge variant={assignment.submission.status === "graded" ? "default" : "secondary"}>
+                    <StatusBadge tone={assignment.submission.status === "graded" ? "success" : "neutral"}>
                       {assignment.submission.status}
-                    </Badge>
+                    </StatusBadge>
                   )}
-                  <Badge variant={assignment.due_date && new Date(assignment.due_date) < new Date() ? "destructive" : "secondary"}>
-                    {assignment.due_date ? (
-                      <span className="flex items-center gap-1">
-                        <Calendar className="h-3 w-3" />
-                        Due {format(new Date(assignment.due_date), "MMM d, yyyy")}
-                      </span>
-                    ) : (
-                      "No due date"
-                    )}
-                  </Badge>
+                  {assignment.due_date ? (
+                    <StatusBadge tone={pastDue ? "danger" : "neutral"} icon={Calendar}>
+                      {pastDue ? "Past due · " : "Due "}
+                      {format(new Date(assignment.due_date), "MMM d, yyyy")}
+                    </StatusBadge>
+                  ) : (
+                    <StatusBadge tone="neutral">No due date</StatusBadge>
+                  )}
                 </div>
               </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {assignment.body && (
-                <RichText html={assignment.body} size="sm" />
-              )}
-              
+
+              {assignment.body && <RichText html={assignment.body} size="sm" />}
+
               <CollapsibleTrigger asChild>
-                <Button variant="outline" size="sm" className="w-full">
+                <Button variant="outline" size="sm" className="min-h-hec-target w-full">
                   {expandedId === assignment.id ? (
                     <>
-                      <ChevronUp className="h-4 w-4 mr-2" />
+                      <ChevronUp className="mr-2 h-4 w-4" aria-hidden />
                       Hide Submission
                     </>
                   ) : (
                     <>
-                      <ChevronDown className="h-4 w-4 mr-2" />
+                      <ChevronDown className="mr-2 h-4 w-4" aria-hidden />
                       {assignment.submission ? "View Submission" : "Submit Homework"}
                     </>
                   )}
@@ -118,9 +117,8 @@ export default function AssignmentsList({ studentId }: AssignmentsListProps) {
                   existingSubmission={assignment.submission}
                 />
               </CollapsibleContent>
-            </CardContent>
-          </Card>
-        </Collapsible>
+            </article>
+          </Collapsible>
         );
       })}
     </div>

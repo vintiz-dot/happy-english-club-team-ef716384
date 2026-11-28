@@ -1,86 +1,90 @@
 /**
- * "More about {name}" - the expandable part of a child's card (docs/EXPERIENCE_DESIGN_BRIEF.md H3). There is no
- * parent-facing page for one child, so no route is added: what H3 lists goes here, as far as the data the page
- * already reads allows.
+ * "More about {name}" - the in-place expansion at the end of a child's portrait (docs/EXPERIENCE_DESIGN_BRIEF.md H3;
+ * Aurelia FAM-HOME). There is no parent-facing page for one child, so no route is added: it opens where the parent
+ * tapped (fx `Disclosure`) and shows the earlier approved lesson notes the page already holds as a `Timeline`, in
+ * full: nothing is cut off.
  *
- *   What we worked on   the lesson overviews already on the card (earlier lessons), in full: nothing is cut off
- *   Progress            the level a teacher approved (cefr_assessments holds only approved points)
+ * The approved level now sits in the portrait's header with its date, so it is not repeated here.
  *
- * Not here, because the page reads no such data and no query is added: the teacher's approved notes with name and
- * date (teacher_notes), approved work and shared videos, and the class figures of get_class_skill_summary. Approved
+ * Not here, because the page reads no such data and no query is added: the teacher's notes with name and date
+ * (teacher_notes), approved work and shared videos, and the class figures of get_class_skill_summary. Approved
  * content only; no other child is named.
  */
 import { useId, useState } from "react";
 import { ChevronDown, NotebookPen } from "lucide-react";
+import { Disclosure } from "@/components/fx/Disclosure";
+import { Timeline, TimelineItem } from "@/components/aurelia";
+import { FOCUS } from "@/components/aurelia/shared";
 import { FamilyBi } from "@/components/family/FamilyBi";
 import { familyCopy } from "@/lib/copy/family";
-import { fill } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
 
 export interface EarlierLesson {
   key: string;
   title: string;
+  /** formatted for reading: "Fri 20 Nov" */
   day: string;
+  /** the calendar date, for <time> */
+  dateTime?: string;
   summary: string | null;
   homework: string | null;
 }
 
-const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
-
-export function ChildMore({ name, level, earlier }: { name: string; level: string | null; earlier: EarlierLesson[] }) {
+export function ChildMore({ name, earlier }: { name: string; earlier: EarlierLesson[] }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
-  if (!level && earlier.length === 0) return null;
+  if (earlier.length === 0) return null;
   return (
-    <div className="rounded-hec-md border border-hec-line">
+    <div className="min-w-0 border-t border-hec-line pt-4">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => setOpen((v) => !v)}
-        className={cn("flex min-h-hec-target w-full items-center justify-between gap-3 rounded-hec-md px-4 py-3 text-left text-hec-small font-semibold text-hec-ink", FOCUS)}
+        className={cn(
+          "flex min-h-hec-target w-full items-center justify-between gap-3 rounded-hec-md px-1 py-2 text-left text-hec-body font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
+          FOCUS,
+        )}
       >
         <span className="min-w-0 whitespace-normal break-words">
-          {open ? <FamilyBi k="child.less" /> : <FamilyBi k="child.more" vars={{ name }} />}
+          {open ? <FamilyBi k="child.less" viClassName="text-hec-caption" /> : <FamilyBi k="child.more" vars={{ name }} viClassName="text-hec-caption" />}
         </span>
-        <ChevronDown className={cn("h-4 w-4 shrink-0 text-hec-ink-faint transition-transform duration-hec-1 ease-hec", open && "rotate-180")} aria-hidden />
+        <ChevronDown
+          className={cn("h-5 w-5 shrink-0 text-hec-ink-faint transition-transform duration-hec-tab ease-hec motion-reduce:transition-none", open && "rotate-180")}
+          aria-hidden
+        />
       </button>
-      {open && (
-        <div id={panel} className="space-y-4 border-t border-hec-line px-4 py-4">
-          {level && (
-            <section className="space-y-1">
-              <h3 className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-                <FamilyBi k="child.progress" viClassName="normal-case tracking-normal" />
-              </h3>
-              <p className="text-hec-small text-hec-ink">
-                {fill(familyCopy["child.level"].en, { level })}
-                <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{fill(familyCopy["child.level"].vi, { level })}</span>
-              </p>
-            </section>
-          )}
-          {earlier.length > 0 && (
-            <section className="space-y-2">
-              <h3 className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-                <FamilyBi k="child.worked" viClassName="normal-case tracking-normal" />
-              </h3>
-              {earlier.map((l) => (
-                <div key={l.key} className="rounded-hec-md border border-hec-line px-4 py-3">
-                  <p className="text-hec-small font-semibold text-hec-ink">
-                    {l.title} <span className="whitespace-nowrap font-normal tabular-nums text-hec-ink-soft">· {l.day}</span>
-                  </p>
-                  {l.summary && <p className="mt-1 whitespace-pre-line text-hec-small text-hec-ink-soft">{l.summary}</p>}
-                  {l.homework && (
-                    <p className="mt-2 flex items-start gap-2 text-hec-small text-hec-ink">
-                      <NotebookPen className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-                      <span className="min-w-0 whitespace-pre-line"><span className="font-semibold">Homework:</span> {l.homework}</span>
-                    </p>
-                  )}
-                </div>
-              ))}
-            </section>
-          )}
-        </div>
-      )}
+      <Disclosure id={panel} open={open} contentClassName="pt-4">
+        <h3 className="mb-4 font-display text-hec-h3 font-medium text-hec-ink">
+          <FamilyBi k="more.earlier" viClassName="font-sans text-hec-caption" />
+        </h3>
+        <Timeline>
+          {earlier.map((l) => (
+            <TimelineItem
+              key={l.key}
+              as="h4"
+              date={l.day}
+              dateTime={l.dateTime}
+              title={l.title}
+              body={
+                l.summary || l.homework ? (
+                  <div className="space-y-2">
+                    {l.summary ? <p className="whitespace-pre-line text-hec-small text-hec-ink-soft">{l.summary}</p> : null}
+                    {l.homework ? (
+                      <p className="flex items-start gap-2 text-hec-small text-hec-ink">
+                        <NotebookPen className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
+                        <span className="min-w-0 whitespace-pre-line">
+                          <span className="font-semibold">{familyCopy["lesson.practice"].en}:</span> {l.homework}
+                        </span>
+                      </p>
+                    ) : null}
+                  </div>
+                ) : undefined
+              }
+            />
+          ))}
+        </Timeline>
+      </Disclosure>
     </div>
   );
 }
