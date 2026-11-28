@@ -408,7 +408,7 @@ function TeacherDashboardInner() {
                 {pendingGrading} homework submission{pendingGrading === 1 ? "" : "s"} to grade
               </p>
               {classListIncomplete && (
-                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; your full class list could not be confirmed.</p>
+                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; the list may be incomplete.</p>
               )}
               {/* TeacherAssignments reads ?tab=grade: this lands on its Grade tab. */}
               <TextLink to="/teacher/assignments?tab=grade" arrow>Grade homework</TextLink>
@@ -421,7 +421,7 @@ function TeacherDashboardInner() {
                 <Seal show={sealed && !classListIncomplete} label="All graded" size={28} visibleLabel />
               </div>
               {classListIncomplete && (
-                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; your full class list could not be confirmed.</p>
+                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; the list may be incomplete.</p>
               )}
             </div>
           )}
@@ -511,11 +511,9 @@ function TeacherDashboardInner() {
           ) : (
             <div className="space-y-3">
             {classListIncomplete && (
-              <p role="status" className="text-hec-small text-hec-ink-soft">
-                Your full class list could not be confirmed: today's lessons name{" "}
-                {missingToday.length === 1 ? "a class" : `${missingToday.length} classes`} it did not return
-                ({missingToday.map((c) => c.name).join(", ")}), so a read may have failed (or the class was archived).
-                Today's classes are shown; others may be missing.{" "}
+              // One short honest line, not an error box: the list loaded, but it missed a class of today.
+              <p className="text-hec-small text-hec-ink-soft">
+                This list may be incomplete: it missed a class you teach today.{" "}
                 <TextLink onClick={() => void classesQuery.refetch()}>
                   {classesQuery.isFetching ? "Checking again…" : "Check again"}
                 </TextLink>
