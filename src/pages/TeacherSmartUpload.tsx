@@ -524,11 +524,11 @@ export default function TeacherSmartUpload() {
   }, [reviewQueue]);
 
   return (
-    <Layout title="Smart Upload">
+    <Layout title="Smart upload">
       <Page variant="workspace">
         <PageHeader
           eyebrow="Student work"
-          title="Smart Upload"
+          title="Smart upload"
           description="Photograph a child's work. The assistant reads the page and drafts what it finds; you check it and decide. Nothing reaches a child until you approve it."
         />
 
