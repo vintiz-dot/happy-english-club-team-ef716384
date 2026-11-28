@@ -13,7 +13,8 @@ import { useEffect, type RefObject } from "react";
 
 export const BOTTOM_BAR_VAR = "--hec-bottom-bar";
 
-export function useBottomBarHeight(ref: RefObject<HTMLElement | null>): void {
+/** `shown` (optional): pass what decides whether the bar element is rendered, so the hook measures it again. */
+export function useBottomBarHeight(ref: RefObject<HTMLElement | null>, shown: boolean = true): void {
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof document === "undefined") return;
@@ -28,5 +29,5 @@ export function useBottomBarHeight(ref: RefObject<HTMLElement | null>): void {
       window.removeEventListener("resize", set);
       root.style.removeProperty(BOTTOM_BAR_VAR);
     };
-  }, [ref]);
+  }, [ref, shown]);
 }

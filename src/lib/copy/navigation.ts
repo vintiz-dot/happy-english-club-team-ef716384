@@ -27,7 +27,11 @@ export const navCopy = {
 
   // ---- Student desktop rail groups
   "student.group.learn": { en: "Learn", vi: "Học", draft: true },
-  "student.group.make": { en: "My work", vi: "Bài của con", draft: true },
+  // Round 2: was "My work", the same words as the item "My Work" inside it (R1-STUDENT-HOME minor 17).
+  "student.group.make": { en: "Make", vi: "Làm", draft: true },
+  // The phone More sheet's own heading and its first, ungrouped part.
+  "student.more.title": { en: "More", vi: "Thêm", draft: true },
+  "student.more.other": { en: "Other places", vi: "Những mục khác", draft: true },
   "student.group.class": { en: "Class", vi: "Lớp", draft: true },
   "student.group.me": { en: "Me", vi: "Của con", draft: true },
 

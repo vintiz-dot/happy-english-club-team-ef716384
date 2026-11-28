@@ -366,10 +366,12 @@ export type StudentRailSlot =
 export const STUDENT_RAIL: StudentRailSlot[] = [
   { kind: "link", id: "dashboard" },
   { kind: "link", id: "homework" },
-  { kind: "group", id: "learn", copy: "student.group.learn", ids: ["lessons", "class-reports", "vocabulary", "resources", "picture-reader", "defend"] },
+  // Round 2 (R1-STUDENT-HOME minor 17): My Classes (schedule) sits under Me on the desktop as it does on the phone
+  // (STUDENT_UNDER_ME); Class Reports joins the class's gallery under Class; the "My work" group is "Make".
+  { kind: "group", id: "learn", copy: "student.group.learn", ids: ["lessons", "vocabulary", "resources", "picture-reader", "defend"] },
   { kind: "group", id: "make", copy: "student.group.make", ids: ["record", "mywork", "videos", "journal"] },
-  { kind: "group", id: "class", copy: "student.group.class", ids: ["schedule", "class-gallery"] },
-  { kind: "group", id: "me", copy: "student.group.me", ids: ["achievements", "reports"] },
+  { kind: "group", id: "class", copy: "student.group.class", ids: ["class-reports", "class-gallery"] },
+  { kind: "group", id: "me", copy: "student.group.me", ids: ["achievements", "reports", "schedule"] },
   { kind: "link", id: "tuition" },
   { kind: "link", id: "grownups" },
 ];
@@ -388,6 +390,25 @@ export function studentMore(band: StudentNavBand, all: StudentNavEntry[]): Stude
     if (band !== "teen" && (STUDENT_UNDER_ME.includes(i.id) || i.id === "me")) return false;
     return true;
   });
+}
+
+/**
+ * The phone More sheet in parts, with the desktop rail's group headings (round 2: the teen sheet was a flat list of
+ * 13). Entries no group names (Grown-ups, Tuition, a leftover) come first, under no heading. Nothing is added or
+ * dropped: the union is exactly studentMore(band, all).
+ */
+export function studentMoreGroups(band: StudentNavBand, all: StudentNavEntry[]): { copy: NavCopyKey | null; entries: StudentNavEntry[] }[] {
+  const more = studentMore(band, all);
+  const grouped = new Set<string>();
+  const parts: { copy: NavCopyKey | null; entries: StudentNavEntry[] }[] = [];
+  for (const s of STUDENT_RAIL) {
+    if (s.kind !== "group") continue;
+    const entries = more.filter((e) => s.ids.includes(e.id));
+    entries.forEach((e) => grouped.add(e.id));
+    if (entries.length) parts.push({ copy: s.copy, entries });
+  }
+  const rest = more.filter((e) => !grouped.has(e.id));
+  return rest.length ? [{ copy: null, entries: rest }, ...parts] : parts;
 }
 
 /** The desktop rail's slots for this band, with each group holding only what the band can see. */
