@@ -33,6 +33,8 @@ export interface ChildSpeakingProps {
   className?: string;
   /** Closed by default behind a Show button, its figures summed up in the header (the workspace's Who spoke). */
   collapsible?: boolean;
+  /** The report window as read, for the notice shown when no report can be opened. */
+  reportDays?: number | null;
 }
 
 export const NOT_A_MEASURE = "Speaking time is not a measure of ability or effort.";
@@ -49,14 +51,14 @@ export function ChildSpeaking(props: ChildSpeakingProps) {
   return <ChildSpeakingForRole role={role} {...props} />;
 }
 
-function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by child", headingAs = "h3", divided = true, className, collapsible = false }: ChildSpeakingProps) {
+function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by child", headingAs = "h3", divided = true, className, collapsible = false, reportDays }: ChildSpeakingProps) {
   const [open, setOpen] = useState(!collapsible);
   const contentId = useId();
   const badge = <StatusBadge tone="neutral" icon={Lock}>Staff only</StatusBadge>;
   if (access !== "visible") {
     return (
       <Section title={title} as={headingAs} size="md" divided={divided} className={className} action={badge}>
-        <MonitorNotice access={access} what="per-child speaking time" />
+        <MonitorNotice access={access} what="per-child speaking time" reportDays={reportDays} />
       </Section>
     );
   }
