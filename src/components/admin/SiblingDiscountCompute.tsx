@@ -356,11 +356,15 @@ export function SiblingDiscountCompute() {
                             variant="outline"
                             onClick={() => handleSaveFamilyOverride(result.family_id)}
                             disabled={savingOverride === result.family_id}
+                            aria-label={`Save the sibling discount setting for ${result.family_name || 'this family'}`}
                           >
                             {savingOverride === result.family_id ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
+                              <>
+                                <Loader2 className="h-3 w-3 motion-safe:animate-spin" aria-hidden="true" />
+                                Saving...
+                              </>
                             ) : (
-                              'Save'
+                              'Save setting'
                             )}
                           </Button>
                         </div>
@@ -397,19 +401,23 @@ export function SiblingDiscountCompute() {
                           
                           <div className="pt-2 border-t border-hec-line space-y-1">
                             <div className="flex items-baseline justify-between gap-4 text-hec-small text-hec-ink">
-                              <span className="min-w-0 whitespace-normal break-words text-hec-ink-soft">Discount ({effectivePercent}% on {result.winner_class_name})</span>
+                              <span className="min-w-0 whitespace-normal break-words text-hec-ink-soft">Estimated discount ({effectivePercent}% on {result.winner_class_name})</span>
                               <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-hec-ink">
                                 -{formatVND(recalculatedDiscount)}
                               </span>
                             </div>
+                            <p className="text-hec-caption text-hec-ink-soft">
+                              Estimate worked out on this page from the percentage above. compute-sibling-discounts decides the real figure when you apply, and the bill shows that one.
+                            </p>
                           </div>
                         </div>
                       )}
 
                       {result.status === 'pending' && result.reason === 'threshold not met' && !isDisabled && (
                         <div className="mt-3 p-3 bg-hec-warn-tint rounded-hec-md border border-hec-warn/30">
-                          <p className="text-hec-small font-semibold text-hec-warn mb-2">
-                            ⚠️ Threshold Not Met: Only {result.positive_count} of {result.student_count} student(s) have positive net tuition
+                          <p className="mb-2 flex items-start gap-2 text-hec-small font-semibold text-hec-warn">
+                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            Threshold Not Met: Only {result.positive_count} of {result.student_count} student(s) have positive net tuition
                           </p>
                           {result.all_students && result.all_students.length > 0 && (
                             <div className="space-y-2 mt-3">
@@ -428,7 +436,7 @@ export function SiblingDiscountCompute() {
                                   <div className="text-hec-ink-soft tabular-nums">
                                     Active Enrollments: {student.enrollment_count || 0}
                                   </div>
-                                  <div className={`font-medium ${student.projected_base > 0 ? 'text-hec-leaf' : 'text-hec-danger'}`}>
+                                  <div className="font-medium text-hec-ink">
                                     Status: {student.reason || 'unknown'}
                                   </div>
                                 </div>
@@ -450,11 +458,13 @@ export function SiblingDiscountCompute() {
 
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setShowPreview(false)}>
-              Cancel
+              Close without applying
             </Button>
             <Button onClick={handleCompute} disabled={loading}>
-              {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              Apply Now
+              {loading && <Loader2 className="h-4 w-4 motion-safe:animate-spin mr-2" aria-hidden="true" />}
+              {loading
+                ? "Applying..."
+                : `Apply the discounts for ${format(new Date(selectedMonth + "-01"), "MMMM yyyy")}`}
             </Button>
           </DialogFooter>
         </DialogContent>
