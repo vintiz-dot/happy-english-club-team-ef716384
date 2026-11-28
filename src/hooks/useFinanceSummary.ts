@@ -23,6 +23,12 @@ export interface FinanceSummaryData {
    * must read this first: "nothing billed" and "bills not read" look the same.
    */
   billsFailed?: boolean;
+  /**
+   * calculate-payroll could not be read. The salary figures above then fall
+   * back exactly as before (to 0), and so do the nets worked out from them,
+   * so a caller that shows payroll or a net must read this first.
+   */
+  payrollUnavailable?: boolean;
 }
 
 export function useFinanceSummary(month: string) {
@@ -99,6 +105,7 @@ export function useFinanceSummary(month: string) {
         payrollDiscrepancies,
         payrollVariance,
         billsFailed: !!invoicesError,
+        payrollUnavailable: payrollFailed,
       };
     },
     staleTime: 60000,
