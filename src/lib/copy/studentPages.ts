@@ -34,6 +34,13 @@ export const studentPagesCopy = {
   "an.tab.quests": { en: "Quests", vi: "Nhiệm vụ", draft: true },
   "board.schoolTop": { en: "{rank} of {of} in the whole school", vi: "Hạng {rank} trên {of} bạn trong cả trường", draft: true },
 
+  // Class reports on the CHILD's own page (LessonReports audience "child"); the family's page keeps its wording.
+  "rep.child.today": { en: "You today", vi: "Con hôm nay", draft: true },
+  "rep.child.tryAtHome": { en: "Try at home", vi: "Con thử ở nhà nhé", draft: true },
+  "rep.child.tellFamily": { en: "Tell your family about...", vi: "Kể cho gia đình nghe về...", draft: true },
+  "rep.child.work": { en: "Your work", vi: "Bài làm của con", draft: true },
+  "rep.due": { en: "due {date}", vi: "hạn {date}", draft: true },
+
   // Homework streak card (HomeworkStreakCard)
   "streak.title": { en: "Homework in a row", vi: "Bài tập nộp liên tiếp", draft: true },
   "streak.none": { en: "Hand in your next homework to start a run.", vi: "Nộp bài tập tiếp theo để bắt đầu một chuỗi nhé.", draft: true },
