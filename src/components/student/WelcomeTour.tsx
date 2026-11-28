@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { ChevronRight, ChevronLeft, X, Sparkles, Rocket, BookOpen } from "lucide-react";
 import { useCopy } from "@/lib/copy/useCopy";
+import { useMotionLevel } from "@/components/fx/motion";
+import { Bi } from "@/components/student/band/Bi";
 import type { StudentCopyKey } from "@/lib/copy/student";
 
 /**
@@ -46,13 +48,21 @@ const STORAGE_KEY = "demo_tour_completed";
 
 export function WelcomeTour() {
   const { en } = useCopy();
+  const motionLevel = useMotionLevel();
   const [currentStep, setCurrentStep] = useState(0);
   const [isActive, setIsActive] = useState(false);
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
   const [arrowDir, setArrowDir] = useState<"top" | "bottom" | "left" | "right">("bottom");
 
   useEffect(() => {
-    const completed = localStorage.getItem(STORAGE_KEY);
+    // Blocked storage throws: then the tour cannot remember being closed, so it is not started at all (it would
+    // otherwise come back on every visit). A throw here used to take the page down (R1 finding 18).
+    let completed: string | null = "true";
+    try {
+      completed = localStorage.getItem(STORAGE_KEY);
+    } catch {
+      completed = "true";
+    }
     if (!completed) {
       const timer = setTimeout(() => setIsActive(true), 1200);
       return () => clearTimeout(timer);
@@ -111,12 +121,14 @@ export function WelcomeTour() {
     const el = document.getElementById(step.targetId);
 
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      // smooth only at the motion level "full"; Calm, Off and reduced motion jump (R1 e)
+      const smooth = motionLevel === "full";
+      el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
       // Wait for scroll to settle
-      const timer = setTimeout(() => positionTooltip(step), 400);
+      const timer = setTimeout(() => positionTooltip(step), smooth ? 400 : 0);
       return () => clearTimeout(timer);
     }
-  }, [currentStep, isActive, positionTooltip]);
+  }, [currentStep, isActive, positionTooltip, motionLevel]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -131,7 +143,11 @@ export function WelcomeTour() {
 
   const closeTour = () => {
     setIsActive(false);
-    localStorage.setItem(STORAGE_KEY, "true");
+    try {
+      localStorage.setItem(STORAGE_KEY, "true");
+    } catch {
+      /* not remembered on this device */
+    }
   };
 
   const nextStep = () => {
@@ -195,7 +211,9 @@ export function WelcomeTour() {
             <div className="flex items-start justify-between gap-2 border-b border-hec-line px-5 py-3">
               <div className="flex min-w-0 items-start gap-2">
                 <span className="mt-0.5 shrink-0">{step.icon}</span>
-                <span className="min-w-0 text-hec-small font-semibold text-hec-ink">{en(step.title)}</span>
+                <span className="min-w-0 text-hec-small font-semibold text-hec-ink">
+                  <Bi k={step.title} />
+                </span>
               </div>
               <Button variant="ghost" size="icon" className="min-h-hec-target min-w-hec-target shrink-0" aria-label={en("tour.close")} onClick={closeTour}>
                 <X className="h-5 w-5" />
@@ -203,7 +221,9 @@ export function WelcomeTour() {
             </div>
 
             <div className="px-5 py-4 space-y-4">
-              <p className="text-hec-small text-hec-ink-soft">{en(step.description)}</p>
+              <p className="text-hec-small text-hec-ink-soft">
+                <Bi k={step.description} />
+              </p>
 
               <div className="flex items-center justify-between">
                 {/* Step dots */}

@@ -3,12 +3,13 @@
  * it. Aurelia STU-HOME composition:
  *   greeting (Welcome: date, "Good evening, Anh", one status sentence; Pip only if the child chose him)
  *   Split from lg:  MAIN  the next thing, the other open work (compact cards, at most four, link to all homework),
- *                         "Up next" lessons
+ *                         "Up next" lessons (rendered once, here, on every width)
  *                   ASIDE the "My progress / Class table" switch; on "My progress" the Living Ring, XP, the level
  *                         journey, the week strip and the streak line
  *   below the split: on "Class table" every class board at full width (with the class wallet above its board, as
  *   before), then the recent lessons (published content only).
- * Phone order: greeting, next thing, other work, switch and progress, up next, week, class table (when chosen), recent lessons.
+ * Phone order: greeting, next thing, other work, up next, switch and progress, journey, week, class table (when
+ * chosen), recent lessons.
  * No emoji, no confetti: the reward is the Seal on the finish line and a line of text. Sun Class targets are
  * targets: nothing here promises a band.
  *
@@ -35,13 +36,13 @@ import type { HomeData } from "./types";
 function ViewSwitch({ view, onChange }: { view: "mine" | "class"; onChange: (v: "mine" | "class") => void }) {
   const { en } = useCopy();
   return (
-    <div role="tablist" aria-label={en("class.mine")} className="inline-flex max-w-full rounded-hec-md bg-hec-sunken p-1">
+    // A two-button segmented control (aria-pressed), not a half-finished tab pattern (R1 finding 15).
+    <div role="group" aria-label={`${en("class.mine")} / ${en("class.table")}`} className="inline-flex max-w-full rounded-hec-md bg-hec-sunken p-1">
       {(["mine", "class"] as const).map((v) => (
         <button
           key={v}
           type="button"
-          role="tab"
-          aria-selected={view === v}
+          aria-pressed={view === v}
           onClick={() => onChange(v)}
           className={cn(
             "inline-flex min-h-hec-target items-center rounded-hec-sm px-4 text-hec-small font-medium transition-colors duration-hec-1 ease-hec",
@@ -75,7 +76,8 @@ export function TeenHome({ data }: { data: HomeData }) {
           <>
             <NextThing data={data} band="teen" />
             <OtherWork data={data} plain />
-            <UpNext data={data} className="hidden lg:block" />
+            {/* rendered once (round 2): in the main column on every width, so a phone meets it after the open work */}
+            <UpNext data={data} />
           </>
         }
         aside={
@@ -83,7 +85,7 @@ export function TeenHome({ data }: { data: HomeData }) {
             <div className="min-w-0 space-y-6 border-t border-hec-line pt-6 lg:pt-8">
               <ViewSwitch view={view} onChange={setView} />
               {view === "mine" ? (
-                <ProgressRing data={data} />
+                <ProgressRing data={data} band="teen" />
               ) : (
                 <p className="text-hec-small text-hec-ink-soft">
                   <Bi k="class.tableBelow" viClassName="hidden" />
@@ -92,10 +94,9 @@ export function TeenHome({ data }: { data: HomeData }) {
             </div>
             {view === "mine" && data.levelReady && !data.levelError && (
               <Section title={<Bi k="journey.title" viClassName="hidden" />} size="md">
-                <LevelJourney data={data} />
+                <LevelJourney data={data} band="teen" />
               </Section>
             )}
-            <UpNext data={data} className="lg:hidden" />
             {view === "mine" && (
               <WeekStrip week={data.weekActivity} bare>
                 <StreakLine data={data} />

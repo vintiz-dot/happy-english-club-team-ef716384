@@ -5,7 +5,7 @@ import { dayjs } from "@/lib/date";
 import Layout from "@/components/Layout";
 import { Calendar, FileText } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, type ComponentProps } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { StudentProfileEdit } from "@/components/student/StudentProfileEdit";
@@ -24,13 +24,13 @@ import { useStudentMonitorClasses } from "@/hooks/useClassMonitor";
 import { StudentExamReportsTab } from "@/components/exam-reports/StudentExamReportsTab";
 import { fetchStudentHomework, groupHomework, nextAction, studentHomeworkKey, todoCount } from "@/lib/studentHomework";
 import { CARD, CARD_TITLE } from "@/components/student/nova/ivory";
-import { ErrorState, Page, Section, SkeletonCard, SkeletonText, Split, Surface } from "@/components/aurelia";
+import { EmptyState, ErrorState, Page, Section, SkeletonCard, SkeletonText, Split, Surface } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { studentCopy } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
 import { LookChoice } from "@/components/student/band/LookChoice";
 import { GrownUps } from "@/components/student/home/GrownUps";
-import { BandHome, HOME_PAGE_FIT, MeLinksGate, MovingUpGate } from "@/components/student/home/BandHome";
+import { BandHome, HOME_PAGE_FIT, MeLinksGate, MovingUpGate, useEnterOnce } from "@/components/student/home/BandHome";
 import type { HomeData } from "@/components/student/home/types";
 import { givenName } from "@/lib/givenName";
 
@@ -39,8 +39,9 @@ import { givenName } from "@/lib/givenName";
 
 /** The profile read, shaped like the home it stands in for: a greeting, the next thing and the progress column. */
 function ProfileSkeleton() {
+  // no entrance on the skeleton: the real page that replaces it plays the one entrance (R1 finding 11)
   return (
-    <Page variant="workspace" className={HOME_PAGE_FIT}>
+    <Page variant="workspace" enter={false} className={HOME_PAGE_FIT}>
       <SkeletonText heading lines={1} label={studentCopy["profile.loading"].en} className="max-w-md" />
       <Split
         phoneOrder="main-first"
@@ -49,6 +50,12 @@ function ProfileSkeleton() {
       />
     </Page>
   );
+}
+
+/** A tab's frame: its entrance plays once per child and tab per page load, not on every tab return. */
+function TabPage({ tab, studentId, ...props }: { tab: string; studentId: string } & ComponentProps<typeof Page>) {
+  const enter = useEnterOnce(`${tab}:${studentId}`);
+  return <Page {...props} enter={enter} />;
 }
 
 import { getLevelTitle } from "@/lib/levelUtils";
@@ -165,7 +172,6 @@ export default function StudentDashboard() {
   // The same query the homework page runs, so the two share one cache entry.
   const {
     data: homeworkList,
-    isLoading: homeworkLoading,
     isError: homeworkError,
     refetch: refetchHomework,
     isFetching: homeworkFetching,
@@ -176,7 +182,11 @@ export default function StudentDashboard() {
     staleTime: 2 * 60 * 1000,
   });
   const homeworkGroups = useMemo(() => groupHomework(homeworkList ?? []), [homeworkList]);
-  const homeworkReady = !!homeworkList && !homeworkError;
+  // Answered = the read succeeded with data. With no connection react-query PAUSES the read (isLoading is then
+  // false, nothing errored): that is still "not answered", so the home shows the loading shape, never the finish line
+  // (R1 finding 2). The query itself is unchanged.
+  const homeworkReady = homeworkList !== undefined && homeworkList !== null && !homeworkError;
+  const homeworkPending = !homeworkReady && !homeworkError;
   const homeworkTodo = homeworkReady ? todoCount(homeworkGroups) : 0;
   const nextHomework = useMemo(() => nextAction(homeworkGroups), [homeworkGroups]);
   /** Things to do now, in the same order as the homework page. */
@@ -249,48 +259,77 @@ export default function StudentDashboard() {
     enabled: !!studentId,
   });
 
+  // The placeholder below is NEVER shown as a figure: every place that prints the level or the points first checks
+  // that the read answered (levelReady / pointsAnswered); loading is a skeleton, a failure says so (R1 finding 8).
   const levelInfo = pointsSummary?.hero ?? { level: 1, currentXp: 0, nextLevelXp: 100, progress: 0 };
+  const pointsAnswered = pointsSummary !== undefined && !pointsError;
+  const levelReady = !!pointsSummary?.hero && !pointsError;
 
-  // Build dynamic challenges based on real data
+  // The day's challenges, each only as true as the page can know it (R1 finding 7, round 2):
+  //  1 check-in: the one award that exists in code: useLoginChallenge.ts inserts point_transactions with points: 1
+  //    (and daily_login_rewards.xp_awarded 1). Its "+1 XP" stays.
+  //  2 homework: NO award for it exists in src/ or supabase/ (grep "Homework Hero", "xp_awarded"), so no XP figure.
+  //    Done only when the page's own homework list shows a hand-in dated today (Hanoi day). Shown only when the read
+  //    answered and there is open work or a hand-in today: a child with no homework is not "done" with it.
+  //  3 class: no award exists either. The page knows a lesson of the class was held today, not that this child was
+  //    in it, so it is never marked done ("tracked: false") and only appears on a day with a lesson.
   const dynamicChallenges = useMemo(() => {
-    const hasCompletedHomework = homeworkReady && homeworkTodo === 0;
-    const hasAttendedToday = upcomingSessions?.some((s: any) => 
-      dayjs(s.date).isSame(dayjs(), 'day') && s.status === 'Held'
-    ) || false;
+    const today = dayjs().tz();
+    const handedInToday =
+      homeworkReady &&
+      (homeworkList ?? []).some((h: any) => {
+        const at = h?.submission?.submitted_at;
+        return !!at && dayjs(at).tz().isSame(today, "day");
+      });
+    const lessonToday = (upcomingSessions ?? []).find((s: any) => dayjs(s.date).isSame(dayjs(), "day"));
 
-    return [
-      { 
-        id: '1', 
-        title: 'Daily Check-In', 
-        description: 'Log in and check your homework page', 
-        xpReward: 1, 
-        progress: streakData.hasCheckedHomeworkToday ? 1 : 0, 
-        target: 1, 
-        completed: !streakData.canClaimReward && streakData.hasCheckedHomeworkToday, 
-        icon: '✅' 
-      },
-      { 
-        id: '2', 
-        title: 'Homework Hero', 
-        description: 'Complete 1 homework', 
-        xpReward: 20, 
-        progress: hasCompletedHomework ? 1 : 0, 
-        target: 1, 
-        completed: hasCompletedHomework, 
-        icon: '📚' 
-      },
-      { 
-        id: '3', 
-        title: 'Class Champion', 
-        description: 'Attend a class session', 
-        xpReward: 15, 
-        progress: hasAttendedToday ? 1 : 0, 
-        target: 1, 
-        completed: hasAttendedToday, 
-        icon: '🎓' 
+    const list: any[] = [
+      {
+        id: "1",
+        title: "Daily check-in",
+        description: "Open your homework page",
+        xpReward: 1,
+        progress: streakData.hasCheckedHomeworkToday ? 1 : 0,
+        target: 1,
+        completed: !streakData.canClaimReward && streakData.hasCheckedHomeworkToday,
       },
     ];
-  }, [homeworkReady, homeworkTodo, upcomingSessions, streakData]);
+    // only while the homework read has answered AND there is something to finish or something handed in today
+    if (homeworkReady && (homeworkTodo > 0 || handedInToday)) {
+      list.push({
+        id: "2",
+        title: "Homework hero",
+        description: "Finish your open homework",
+        progress: handedInToday ? 1 : 0,
+        target: 1,
+        completed: handedInToday,
+      });
+    }
+    if (lessonToday) {
+      list.push({
+        id: "3",
+        title: "Class champion",
+        description: "Come to a lesson",
+        progress: 0,
+        target: 1,
+        completed: false,
+        tracked: false,
+        note: String(lessonToday.start_time ?? "").slice(0, 5) || null,
+      });
+    }
+    return list;
+  }, [homeworkReady, homeworkTodo, homeworkList, upcomingSessions, streakData]);
+
+  // localStorage can throw (blocked site data, some private windows): the choice then lives for this visit only.
+  const onFeatureBadge = (id: string | null) => {
+    setFeaturedBadgeId(id);
+    try {
+      if (id) localStorage.setItem("featured_badge_id", id);
+      else localStorage.removeItem("featured_badge_id");
+    } catch {
+      /* not remembered on this device */
+    }
+  };
 
   // New student-role user with no student record at all → show DemoDashboard
   if (!studentId && isHydrated && role === "student") {
@@ -390,6 +429,7 @@ export default function StudentDashboard() {
     },
     levelRetrying: pointsFetching,
     levelLoading: pointsLoading,
+    levelAnswered: pointsAnswered,
     userId: user?.id ?? null,
     levelTitle: getLevelTitle(levelInfo.level),
     currentXp: levelInfo.currentXp,
@@ -400,7 +440,7 @@ export default function StudentDashboard() {
     longestStreak: streakData.longestStreak,
     weekActivity: streakData.weekActivity,
     homework: {
-      loading: homeworkLoading,
+      loading: homeworkPending,
       error: homeworkError,
       fetching: homeworkFetching,
       ready: homeworkReady,
@@ -420,22 +460,25 @@ export default function StudentDashboard() {
       classesAttended: achievementData?.classesAttended || 0,
     },
     featuredBadgeId,
-    onFeatureBadge: (id) => {
-      setFeaturedBadgeId(id);
-      if (id) localStorage.setItem("featured_badge_id", id);
-      else localStorage.removeItem("featured_badge_id");
-    },
+    onFeatureBadge,
     onOpenHomework: (hw) => setOpenHomework(hw),
     onRetryHomework: () => refetchHomework(),
     onEditProfile: () => setShowEditProfile(true),
     classPoints: (classId) => Number(pointsSummary?.classes?.find((c) => c.class_id === classId)?.all_time ?? 0),
   };
 
-  const onFeatureBadge = (id: string | null) => {
-    setFeaturedBadgeId(id);
-    if (id) localStorage.setItem("featured_badge_id", id);
-    else localStorage.removeItem("featured_badge_id");
-  };
+  /** The points read for the Achievements tab: a skeleton while it is not answered, a failure with Retry, never 0. */
+  const pointsFailed = (
+    <ErrorState
+      title={<Bi k="progress.error" />}
+      onRetry={() => {
+        void refetchPoints();
+      }}
+      retrying={pointsFetching}
+      retryLabel={studentCopy["next.retry"].en}
+      retryingLabel={studentCopy["next.retrying"].en}
+    />
+  );
 
   return (
     <Layout title="Dashboard">
@@ -458,10 +501,13 @@ export default function StudentDashboard() {
 
           {/* Achievements Tab: the medallions, then the profile card beside the way XP is earned */}
           <TabsContent value="achievements" className="mt-0">
-            <Page variant="workspace" className={HOME_PAGE_FIT}>
+            <TabPage tab="achievements" studentId={studentId} variant="workspace" className={HOME_PAGE_FIT}>
               <MeLinksGate tab={activeTab} />
               <div className="space-y-3">
-                {achievementLoading ? (
+                {/* the XP badges read the points: not before they are answered, never as 0 on a failed read */}
+                {pointsError ? (
+                  pointsFailed
+                ) : achievementLoading || !pointsAnswered ? (
                   <SkeletonCard lines={2} label={studentCopy["nav.achievements"].en} />
                 ) : (
                 <AchievementBadges
@@ -486,14 +532,25 @@ export default function StudentDashboard() {
                 ratio="7-5"
                 main={
                   <Section title={<Bi k="profile.card" />}>
-                    <ProfileShareCard
-                      name={studentProfile.full_name}
-                      avatarUrl={studentProfile.avatar_url}
-                      level={levelInfo.level}
-                      totalXp={totalPoints || 0}
-                      currentStreak={streakData.currentStreak}
-                      statusMessage={(studentProfile as any).status_message}
-                    />
+                    {/* The card prints a level and XP: only the server's. Loading = its shape; failed = say so with
+                        Retry; answered with no level row = the plain "after your first points" line. Never Level 1 / 0 XP
+                        made up (R1 finding 8). */}
+                    {levelReady ? (
+                      <ProfileShareCard
+                        name={studentProfile.full_name}
+                        avatarUrl={studentProfile.avatar_url}
+                        level={levelInfo.level}
+                        totalXp={totalPoints || 0}
+                        currentStreak={streakData.currentStreak}
+                        statusMessage={(studentProfile as any).status_message}
+                      />
+                    ) : pointsError ? (
+                      pointsFailed
+                    ) : pointsAnswered ? (
+                      <EmptyState compact title={<Bi k="progress.none" />} body="" />
+                    ) : (
+                      <SkeletonCard figure lines={3} label={studentCopy["progress.loading"].en} className="min-h-[14rem]" />
+                    )}
                   </Section>
                 }
                 aside={
@@ -502,12 +559,12 @@ export default function StudentDashboard() {
                   </Surface>
                 }
               />
-            </Page>
+            </TabPage>
           </TabsContent>
 
           {/* Exam Reports Tab */}
           <TabsContent value="reports" className="mt-0">
-            <Page variant="workspace" className={HOME_PAGE_FIT}>
+            <TabPage tab="reports" studentId={studentId} variant="workspace" className={HOME_PAGE_FIT}>
               <MeLinksGate tab={activeTab} />
               <section className={cn(CARD, "space-y-4")}>
                 <div className="mb-2 flex items-start gap-3">
@@ -519,19 +576,19 @@ export default function StudentDashboard() {
                 </div>
                 <StudentExamReportsTab studentId={studentId} />
               </section>
-            </Page>
+            </TabPage>
           </TabsContent>
 
           {/* For grown-ups: tuition, the wallet and every other destination (the three younger bands keep money here) */}
           <TabsContent value="grownups" className="mt-0">
-            <Page variant="reading" className={HOME_PAGE_FIT}>
+            <TabPage tab="grownups" studentId={studentId} variant="reading" className={HOME_PAGE_FIT}>
               <GrownUps studentId={studentId} />
-            </Page>
+            </TabPage>
           </TabsContent>
 
           {/* My Classes / Schedule Tab */}
           <TabsContent value="schedule" className="mt-0">
-            <Page variant="workspace" className={HOME_PAGE_FIT}>
+            <TabPage tab="schedule" studentId={studentId} variant="workspace" className={HOME_PAGE_FIT}>
               <MeLinksGate tab={activeTab} />
               <section className={cn(CARD, "space-y-4")}>
                 <div className="mb-2 flex items-start gap-3">
@@ -543,7 +600,7 @@ export default function StudentDashboard() {
                 </div>
                 <StudentScheduleCalendar studentId={studentId} />
               </section>
-            </Page>
+            </TabPage>
           </TabsContent>
         </Tabs>
       </div>

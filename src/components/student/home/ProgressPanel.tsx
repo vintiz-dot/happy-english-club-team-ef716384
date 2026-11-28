@@ -8,7 +8,8 @@
  * (student_points_summary): nothing is computed here but the difference the page always showed.
  *
  * The journey is the level ladder the page really knows: the previous level (done), this one (current), the next
- * (with the XP to go) and the one after, each titled by getLevelTitle and numbered. No invented milestones.
+ * and the one after. Junior and younger: titled by getLevelTitle (to level 10) and numbered; teen: "Level N" only.
+ * The XP to go is said once, under the ring. No invented milestones.
  * The ring and the line draw once to their real values (LivingRing / JourneyPath remember per id for the page
  * load); the ring is never brass, because a level in progress is not complete.
  *
@@ -20,10 +21,22 @@ import { EmptyState, ErrorState, SkeletonCard } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { getLevelTitle } from "@/lib/levelUtils";
 import { useCopy } from "@/lib/copy/useCopy";
+import type { AgeBand } from "@/lib/ageBand";
 import type { HomeData } from "./types";
 
-export function ProgressRing({ data }: { data: HomeData }) {
+/**
+ * The name of a level on the journey. Teens see the number only ("Level 4": a 14-year-old does not take "Quiz
+ * Warrior" seriously, brief G5); the younger bands keep getLevelTitle's titles up to level 10, where the titles end
+ * (getLevelTitle repeats "Supreme Scholar" above it and the server's levels are uncapped), then the number.
+ */
+function levelName(level: number, band: AgeBand, en: ReturnType<typeof useCopy>["en"]): string {
+  if (band === "teen" || level > 10) return en("level.label", { n: level });
+  return getLevelTitle(level);
+}
+
+export function ProgressRing({ data, band = "junior" }: { data: HomeData; band?: AgeBand }) {
   const { en } = useCopy();
+  const teen = band === "teen";
   if (data.levelError) {
     return (
       <ErrorState
@@ -36,9 +49,10 @@ export function ProgressRing({ data }: { data: HomeData }) {
     );
   }
   if (!data.levelReady) {
-    // still reading: the ring's shape; read but no level row for this child yet: say so, never "Level 1" invented
-    if (data.levelLoading || data.levelRetrying) return <SkeletonCard figure lines={2} label={en("progress.loading")} />;
-    return <EmptyState compact title={<Bi k="progress.none" />} body="" />;
+    // "No points yet" only when the read SUCCEEDED and returned no level row; anything else (pending, paused
+    // offline, refetching) is still the ring's shape. Never "Level 1" invented. (R1 finding 2, round 2)
+    if (data.levelAnswered) return <EmptyState compact title={<Bi k="progress.none" />} body="" />;
+    return <SkeletonCard figure lines={2} label={en("progress.loading")} />;
   }
   const current = Math.max(0, Math.round(data.currentXp));
   const next = Math.max(0, Math.round(data.nextLevelXp));
@@ -59,35 +73,46 @@ export function ProgressRing({ data }: { data: HomeData }) {
         </span>
       </LivingRing>
       <div className="min-w-0 space-y-1">
-        <p className="whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink">{data.levelTitle}</p>
+        {/* teen: the number is already in the ring, so no title line (no kid title); younger bands keep the title */}
+        {!teen && (
+          <p className="whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink">
+            {levelName(data.level, band, en)}
+          </p>
+        )}
         <p className="text-hec-body font-semibold tabular-nums text-hec-ink">
           <CountTo id={`home-xp-${data.studentId}`} kind="points" value={current} />
           <span className="font-normal text-hec-ink-soft"> / {next.toLocaleString()} XP</span>
         </p>
+        {/* the one place the distance is printed (the journey no longer repeats it) */}
         <p className="text-hec-small tabular-nums text-hec-ink-soft">
-          <Bi k="level.toNext" vars={{ n: toNext, level: data.level + 1 }} />
+          {teen ? (
+            <>
+              {en("level.label", { n: data.level + 1 })} · {en("journey.toGo", { n: toNext })}
+            </>
+          ) : (
+            <Bi k="level.toNext" vars={{ n: toNext, level: data.level + 1 }} />
+          )}
         </p>
       </div>
     </div>
   );
 }
 
-export function LevelJourney({ data }: { data: HomeData }) {
+export function LevelJourney({ data, band = "junior" }: { data: HomeData; band?: AgeBand }) {
   const { en } = useCopy();
   if (!data.levelReady || data.levelError) return null;
   const level = data.level;
-  const toNext = Math.max(0, Math.round(data.nextLevelXp - data.currentXp));
+  // A step's caption is "Level N" only when its title is a word title; a number title needs no caption.
+  // The distance to the next level is said once, under the ring (R1 finding 14), not again here.
+  const step = (n: number, state: JourneyStep["state"]): JourneyStep => {
+    const title = levelName(n, band, en);
+    const numberOnly = band === "teen" || n > 10;
+    return { id: `level-${n}`, title, caption: numberOnly ? undefined : en("level.label", { n }), state };
+  };
   const steps: JourneyStep[] = [];
-  if (level > 1) {
-    steps.push({ id: `level-${level - 1}`, title: getLevelTitle(level - 1), caption: en("level.label", { n: level - 1 }), state: "done" });
-  }
-  steps.push({ id: `level-${level}`, title: getLevelTitle(level), caption: en("level.label", { n: level }), state: "current" });
-  steps.push({
-    id: `level-${level + 1}`,
-    title: getLevelTitle(level + 1),
-    caption: `${en("level.label", { n: level + 1 })} · ${en("journey.toGo", { n: toNext })}`,
-    state: "next",
-  });
-  steps.push({ id: `level-${level + 2}`, title: getLevelTitle(level + 2), caption: en("level.label", { n: level + 2 }), state: "later" });
+  if (level > 1) steps.push(step(level - 1, "done"));
+  steps.push(step(level, "current"));
+  steps.push(step(level + 1, "next"));
+  steps.push(step(level + 2, "later"));
   return <JourneyPath id={`home-journey-${data.studentId}`} label={en("journey.title")} orientation="vertical" steps={steps} />;
 }

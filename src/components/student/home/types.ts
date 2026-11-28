@@ -22,6 +22,8 @@ export interface HomeData {
   levelRetrying?: boolean;
   /** the points summary is still being read for the first time */
   levelLoading?: boolean;
+  /** the points read SUCCEEDED (data !== undefined, no error): only then may "no points yet" be said */
+  levelAnswered?: boolean;
   levelTitle: string;
   currentXp: number;
   nextLevelXp: number;
@@ -34,6 +36,7 @@ export interface HomeData {
   weekActivity: boolean[];
 
   homework: {
+    /** not yet answered: pending, paused offline or first fetch (never "done" while this is true) */
     loading: boolean;
     error: boolean;
     fetching: boolean;

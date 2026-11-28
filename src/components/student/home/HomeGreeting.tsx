@@ -67,6 +67,7 @@ export function HomeGreeting({
   band,
   leading,
   below,
+  trailing,
 }: {
   data: HomeData;
   band: AgeBand;
@@ -74,31 +75,45 @@ export function HomeGreeting({
   leading?: ReactNode;
   /** under the greeting, inside the header (the young band's level ribbon) */
   below?: ReactNode;
+  /** at the end of the greeting row (the speaker button of the two youngest bands: no row of its own) */
+  trailing?: ReactNode;
 }) {
-  const { beneath } = useCopy();
+  const { en, vi, beneath } = useCopy();
   const statusLine = useStatusLine(data);
-  const centred = band === "early";
   const young = band === "early" || band === "young";
   // the status sentence is the older bands' briefing; the younger homes say it with Pip and the next thing
   const status = young ? null : statusLine;
   const date = dayjs().tz().format("dddd D MMMM");
 
+  // One line at every width: "Good morning, Anh" (R1 finding 19: two forced block lines left a three-row header).
   const lines: ReactNode[] = young
     ? [<Bi key="hello" k="hello.name" vars={{ name: data.firstName }} />]
-    : [<Bi key="greet" k={greetingKey(dayjs().tz().hour())} />, data.firstName];
+    : [
+        <span key="greet">
+          {en(greetingKey(dayjs().tz().hour()))}, {data.firstName}
+          {beneath && (
+            <span lang="vi" className="mt-1 block font-sans text-hec-body font-normal text-hec-ink-soft">
+              {vi(greetingKey(dayjs().tz().hour()))}, {data.firstName}
+            </span>
+          )}
+        </span>,
+      ];
 
   return (
-    <div className={cn("flex min-w-0 gap-4", centred ? "flex-col items-center text-center" : "items-start")}>
+    // One row for every band (round 2): Pip, when shown, sits beside the greeting instead of above it, so on the
+    // early phone the next thing is on the first screen (R1 finding 5).
+    <div className="flex min-w-0 items-start gap-3 sm:gap-4">
       {leading}
       <Welcome
-        scope="student-home"
+        // per child, still once a Hanoi day: a family's shared login greets each child (R1 finding 10)
+        scope={`student-home:${data.studentId}`}
         userId={data.userId}
         mark={MARK}
         lines={lines}
-        className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 space-y-0", centred ? "w-full justify-center" : "flex-1")}
+        className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 space-y-0"
         headingClassName={cn(
           "order-2 basis-full whitespace-normal break-words text-balance [hyphens:none]",
-          young ? "text-hec-display font-bold" : "text-hec-display font-medium",
+          band === "early" ? "text-hec-h1 font-bold sm:text-hec-display" : young ? "text-hec-display font-bold" : "text-hec-display font-medium",
         )}
       >
         <p className={cn(EYEBROW, "order-1 min-w-0")}>{date}</p>
@@ -112,8 +127,9 @@ export function HomeGreeting({
             )}
           </p>
         )}
-        {below ? <div className={cn("order-4 basis-full", centred && "flex justify-center")}>{below}</div> : null}
+        {below ? <div className="order-4 basis-full">{below}</div> : null}
       </Welcome>
+      {trailing ? <div className="shrink-0">{trailing}</div> : null}
     </div>
   );
 }
