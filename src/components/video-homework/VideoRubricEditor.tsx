@@ -106,7 +106,10 @@ export function VideoRubricEditor({ homeworkId, onClose }: { homeworkId: string 
             Video rubric
             {rubric?.status === "approved" ? (
               <StatusBadge tone="success" className="font-sans">Approved</StatusBadge>
-            ) : rubric ? <StatusBadge tone="warn" className="font-sans">AI draft, not approved</StatusBadge> : null}
+            ) : rubric ? (
+              // The AI or the teacher ("Save as draft") may have written it: say only what the data says (R1 m4).
+              <StatusBadge tone="warn" className="font-sans">Draft, not approved</StatusBadge>
+            ) : null}
           </DialogTitle>
           <DialogDescription>
             What each video is scored on. Children see the labels; never the weights.
@@ -204,11 +207,8 @@ export function VideoRubricEditor({ homeworkId, onClose }: { homeworkId: string 
         actionLabel="Replace with a new draft"
         busyLabel="Drafting..."
         onConfirm={async () => {
-          try {
-            await draft.mutateAsync();
-          } catch {
-            // onError has already said what went wrong.
-          }
+          // A rejection is passed on, so the dialog stays open and says it did not work (R1 m3).
+          await draft.mutateAsync();
         }}
       />
     </Dialog>
