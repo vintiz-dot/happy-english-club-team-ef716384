@@ -668,12 +668,14 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                 className={ivory
                   // Large enough for a tablet at arm's length: the name in body size, the three marks 44 px
                   // tall. A phone stacks the name over the marks so neither is squeezed.
-                  ? "flex flex-col gap-3 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-3 sm:flex-row sm:items-center sm:gap-4 sm:px-4"
+                  // (The name keeps a minimum width and the marks wrap beneath it when both do not fit: a stored
+                  // Late adds a fourth mark, and the name must never be squeezed into a column of letters.)
+                  ? "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-3 sm:px-4"
                   : "flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50"}
               >
                 {ivory ? (
                   <>
-                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="flex min-w-[9rem] flex-1 items-center gap-2">
                       <span className="min-w-0 whitespace-normal break-words hyphens-none text-hec-body font-medium text-hec-ink">{student.full_name}</span>
                       {proof.reason(student.id) && <ProofLock reason={proof.reason(student.id)!} />}
                     </span>
