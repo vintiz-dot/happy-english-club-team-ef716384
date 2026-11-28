@@ -6,6 +6,7 @@
  *   StreakLine  the streak in kind words: "N days in a row" with the best run, or "Welcome back" after a break;
  *               it never says a streak was lost (brief G4, I4)
  */
+import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { Section, StatusBadge, TextLink } from "@/components/aurelia";
 import { pressClass } from "@/components/fx/Pressable";
@@ -91,6 +92,25 @@ export function OtherWork({ data }: { data: HomeData; plain?: boolean }) {
             <OpenRow hw={hw} onOpen={() => data.onOpenHomework(hw)} />
           </li>
         ))}
+        {/* Round 5 (R4 finding 6): the count above says how many are open; what is not listed here is named, so
+            the list and the count agree ("7 things are open" = the hero + four rows + "2 more"). A link: it goes to
+            a page. */}
+        {others.length > 4 && (
+          <li className="min-w-0">
+            <Link
+              to="/student/assignments"
+              className={cn(
+                "group flex min-h-hec-target w-full min-w-0 items-center gap-4 rounded-hec-sm py-3 text-left text-hec-small text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken/60 hover:text-hec-ink sm:px-2",
+                FOCUS,
+              )}
+            >
+              <span className="min-w-0 flex-1 tabular-nums">
+                <Bi k="work.more" vars={{ n: others.length - 4 }} viClassName="text-hec-caption" />
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+            </Link>
+          </li>
+        )}
       </ul>
     </Section>
   );

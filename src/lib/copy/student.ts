@@ -457,6 +457,12 @@ export const studentCopy = {
     vi: "Mỗi ngày con mở trang bài tập là thêm một nhãn dán vào tuần của con.",
     draft: true,
   },
+  "class.loading": { en: "Reading the class board", vi: "Đang xem bảng của lớp", draft: true },
+  "work.more": {
+    en: "{n} more in All homework",
+    vi: "Còn {n} bài nữa trong Tất cả bài tập",
+    draft: true,
+  },
   "badges.unknown": { en: "Could not check", vi: "Chưa kiểm tra được", draft: true },
   "badges.streakUnknown": {
     en: "Your days in a row could not be loaded, so three badges could not be checked.",

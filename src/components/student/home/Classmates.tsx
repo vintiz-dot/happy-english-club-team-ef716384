@@ -9,7 +9,7 @@
  *   teen    the full table
  */
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { ErrorState } from "@/components/aurelia";
+import { ErrorState, SkeletonCard } from "@/components/aurelia";
 import { useCopy } from "@/lib/copy/useCopy";
 import { Bi } from "@/components/student/band/Bi";
 import { CARD, CARD_TITLE } from "@/components/student/nova/ivory";
@@ -72,7 +72,18 @@ export function Classmates({ band, data, heading }: { band: AgeBand; data: Class
       </section>
     );
   }
-  if (data.loading || !data.ready || data.ranked.length === 0) return null;
+  // Round 5 (R4 finding 14): while the board is read, a compact shape where it will stand, so it does not arrive late
+  // at the foot and push what is below it. An answered empty month still leaves the block out.
+  if (data.loading) {
+    return (
+      <SkeletonCard
+        lines={band === "early" ? 0 : 2}
+        label={en("class.loading")}
+        className={band === "early" ? "min-h-[6rem]" : "min-h-[10rem]"}
+      />
+    );
+  }
+  if (!data.ready || data.ranked.length === 0) return null;
   const { ranked, self } = data;
 
   if (band === "early") {

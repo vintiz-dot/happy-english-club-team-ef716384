@@ -667,9 +667,13 @@ export default function StudentDashboard() {
                   </Section>
                 }
                 aside={
-                  <Surface padding="md" className="lg:mt-8">
-                    <HowToEarnXP />
-                  </Surface>
+                  // Round 5 (R4 finding 15): in the same Section frame as the card beside it, so both columns start
+                  // on one hairline and the guide's top meets the card's heading row (it sat 32 px off it).
+                  <Section aria-label="How to earn XP">
+                    <Surface padding="md">
+                      <HowToEarnXP />
+                    </Surface>
+                  </Section>
                 }
               />
             </TabPage>
