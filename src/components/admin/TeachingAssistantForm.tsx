@@ -5,13 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FormShell } from "@/components/admin/people/FormShell";
 import { useToast } from "@/hooks/use-toast";
 import { UserPlus } from "lucide-react";
 import { PayRateFields } from "@/components/admin/staff/PayRateFields";
 import { payRateError, type PayRateType } from "@/lib/payRate";
 
-export function TeachingAssistantForm({ onSuccess }: { onSuccess?: () => void }) {
+export function TeachingAssistantForm({ onSuccess, embedded = false }: { onSuccess?: () => void; embedded?: boolean }) {
   const { toast } = useToast();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -21,16 +21,20 @@ export function TeachingAssistantForm({ onSuccess }: { onSuccess?: () => void })
   const [bio, setBio] = useState("");
   const [createAccount, setCreateAccount] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (!fullName) {
+      setNameError("Enter the assistant's name.");
       toast({ title: "Missing Information", description: "Please fill in the name", variant: "destructive" });
       return;
     }
 
     if (createAccount && !email) {
+      setEmailError("An email is needed to create a login.");
       toast({ title: "Missing Email", description: "Email is required when creating a login account", variant: "destructive" });
       return;
     }
@@ -71,23 +75,18 @@ export function TeachingAssistantForm({ onSuccess }: { onSuccess?: () => void })
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <UserPlus className="h-5 w-5" />
-          Add Teaching Assistant
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <FormShell embedded={embedded} title="Add Teaching Assistant" icon={UserPlus}>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <Label htmlFor="ta-fullName">Full Name *</Label>
-              <Input id="ta-fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g: Tran Thi B" />
+              <Input id="ta-fullName" value={fullName} onChange={(e) => { setFullName(e.target.value); setNameError(null); }} placeholder="e.g: Tran Thi B" aria-invalid={nameError ? true : undefined} aria-describedby={nameError ? "ta-fullName-error" : undefined} />
+              {nameError ? <p id="ta-fullName-error" role="alert" className="mt-1 text-hec-small text-hec-danger">{nameError}</p> : null}
             </div>
             <div>
               <Label htmlFor="ta-email">Email</Label>
-              <Input id="ta-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ta@example.com" />
+              <Input id="ta-email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setEmailError(null); }} placeholder="ta@example.com" aria-invalid={emailError ? true : undefined} aria-describedby={emailError ? "ta-email-error" : undefined} />
+              {emailError ? <p id="ta-email-error" role="alert" className="mt-1 text-hec-small text-hec-danger">{emailError}</p> : null}
             </div>
             <div>
               <Label htmlFor="ta-phone">Phone</Label>
@@ -117,10 +116,9 @@ export function TeachingAssistantForm({ onSuccess }: { onSuccess?: () => void })
           </div>
 
           <Button type="submit" disabled={isSubmitting} className="w-full">
-            {isSubmitting ? "Creating..." : "Add Teaching Assistant"}
+            {isSubmitting ? "Saving..." : "Add Teaching Assistant"}
           </Button>
         </form>
-      </CardContent>
-    </Card>
+    </FormShell>
   );
 }
