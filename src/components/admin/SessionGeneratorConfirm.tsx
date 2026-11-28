@@ -59,11 +59,11 @@ export const SessionGeneratorConfirm = ({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
+          <Button variant="outline" autoFocus onClick={onClose} className="w-full sm:w-auto">
+            Keep the schedule as it is
           </Button>
-          <Button onClick={() => onConfirm("future-only")}>
-            Generate Sessions
+          <Button onClick={() => onConfirm("future-only")} className="w-full sm:w-auto">
+            Generate sessions
           </Button>
         </DialogFooter>
       </DialogContent>

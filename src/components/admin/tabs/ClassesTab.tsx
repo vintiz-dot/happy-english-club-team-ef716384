@@ -1,22 +1,17 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Link } from "react-router-dom";
+import { Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ClassForm } from "@/components/admin/ClassForm";
-import {
-  ClassAdminActions,
-  ArchivedClassesSection,
-} from "@/components/admin/class/ClassAdminActions";
-import { Users, Clock, School } from "lucide-react";
-import { PageHero } from "@/components/quest/PageHero";
-import { SectionHeader } from "@/components/quest/SectionHeader";
-import { EmptyState } from "@/components/quest/EmptyState";
-import { describePattern, parseWeeklySlots } from "@/lib/classSchedule";
-import { formatVND } from "@/lib/money";
+import { ArchivedClassesSection } from "@/components/admin/class/ClassAdminActions";
+import { ClassesDirectory } from "@/components/admin/people/ClassesDirectory";
+import { CreateDialog } from "@/components/admin/people/CreateDialog";
+import { Page, PageHeader } from "@/components/aurelia";
 
 const ClassesTab = () => {
   const queryClient = useQueryClient();
+  const [creating, setCreating] = useState(false);
 
   // Real-time subscription for enrollment changes
   useEffect(() => {
@@ -40,15 +35,17 @@ const ClassesTab = () => {
     };
   }, [queryClient]);
 
-  const { data: classes, isLoading } = useQuery({
-    queryKey: ["classes"],
+  const { data: classes, isLoading, isError, isFetching, refetch } = useQuery({
+    // Its own key (Aurelia ADM r2, ruling 3): rows with counts, not another reader's shape.
+    // invalidateQueries({ queryKey: ["classes"] }) still refreshes it by prefix.
+    queryKey: ["classes", "tab"],
     queryFn: async () => {
       const { data: classesData, error: classesError } = await supabase
         .from("classes")
         .select("*")
         .eq("is_active", true)
         .order("name");
-      
+
       if (classesError) throw classesError;
 
       // Fetch only active enrollments (end_date IS NULL)
@@ -74,77 +71,56 @@ const ClassesTab = () => {
   });
 
   return (
-    <div className="space-y-8">
-      <PageHero
-        eyebrow="Curriculum"
+    <Page variant="wide">
+      <PageHeader
         title="Classes"
-        subtitle="Active class roster, enrolment counts, and session rates."
-        variant="glacier"
+        // Round 3 (ruling M1c): the count is open enrolments (no end date yet), so the header says that,
+        // not "enrolled now"; a class's own page gives the dated "enrolled today".
+        description="Every active class with its weekly timetable, its open enrolments (not yet ended, later starts included) and the session rate."
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" />
+            New class
+          </Button>
+        }
       />
 
-      <ClassForm onSuccess={() => queryClient.invalidateQueries({ queryKey: ["classes"] })} />
-
-      <div>
-        <SectionHeader
-          title="Active Classes"
-          subtitle={classes && !isLoading ? `${classes.length} class${classes.length === 1 ? "" : "es"}` : undefined}
+      <div className="space-y-6">
+        <ClassesDirectory
+          rows={classes?.map((cls) => ({
+            id: cls.id,
+            name: cls.name,
+            students: cls.activeEnrollmentCount,
+            rate: cls.session_rate_vnd,
+            scheduleTemplate: cls.schedule_template,
+            defaultSessionLengthMinutes: cls.default_session_length_minutes,
+          }))}
+          isLoading={isLoading}
+          isError={isError}
+          isFetching={isFetching}
+          onRetry={() => void refetch()}
+          onCreate={() => setCreating(true)}
+          showStudents
         />
-        {isLoading ? (
-          <p className="text-hec-small text-hec-ink-soft">Loading classes…</p>
-        ) : !classes || classes.length === 0 ? (
-          <EmptyState
-            icon={School}
-            title="No active classes"
-            description="Create your first class to start scheduling sessions."
-          />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {classes.map((cls) => (
-              // The card links to the class, so the Rename/Delete buttons sit
-              // OUTSIDE the <Link> — nesting buttons inside an anchor both
-              // breaks the markup and makes every click navigate away.
-              <Card
-                key={cls.id}
-                className="flex h-full flex-col transition-shadow duration-hec-1 ease-hec hover:shadow-hec-2"
-              >
-                <Link
-                  to={`/admin/classes/${cls.id}`}
-                  className="flex-1 cursor-pointer rounded-t-hec-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                >
-                  <CardHeader>
-                    <CardTitle className="whitespace-normal break-words">{cls.name}</CardTitle>
-                    <CardDescription className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-hec-small tabular-nums">
-                      <span className="flex items-center gap-1">
-                        <Users className="h-4 w-4" aria-hidden />
-                        {cls.activeEnrollmentCount} students
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Clock className="h-4 w-4" aria-hidden />
-                        {/* The lengths this class actually runs. Printing the
-                            single per-class number here stated "90min" for a
-                            class whose Wednesday is two hours. */}
-                        {describePattern(parseWeeklySlots(cls.schedule_template)) ??
-                          `${cls.default_session_length_minutes}min`}
-                      </span>
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="whitespace-nowrap font-sans text-hec-body tabular-nums text-hec-ink">
-                      {formatVND(cls.session_rate_vnd)} / session
-                    </p>
-                  </CardContent>
-                </Link>
-                <CardContent className="pt-0">
-                  <ClassAdminActions classId={cls.id} classLabel={cls.name} />
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
+
+        <ArchivedClassesSection />
       </div>
 
-      <ArchivedClassesSection />
-    </div>
+      <CreateDialog
+        open={creating}
+        onOpenChange={setCreating}
+        title="New class"
+        description="Name the class, choose its teacher and add its weekly sessions."
+      >
+        <ClassForm
+          embedded
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ["classes"] });
+            setCreating(false);
+          }}
+        />
+      </CreateDialog>
+    </Page>
   );
 };
 

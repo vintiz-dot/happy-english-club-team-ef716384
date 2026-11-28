@@ -347,8 +347,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   const totalProcessed = results.reduce((s, r) => s + (r.success ? r.amount : 0), 0);
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+    <Dialog open={open} onOpenChange={() => { if (!processing) handleClose(); }}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Users className="h-5 w-5" />
@@ -394,7 +394,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
               {loadingFamilies ? (
                 <div className="flex items-center justify-center py-8">
-                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
                 </div>
               ) : (
                 <div className="border border-hec-line rounded-hec-md divide-y divide-hec-line max-h-[35vh] overflow-y-auto pb-1">
@@ -471,7 +471,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
             <div className="space-y-4 py-2">
               {loadingDebts ? (
                 <div className="flex flex-col items-center justify-center py-12 gap-3">
-                  <Loader2 className="h-6 w-6 animate-spin" />
+                  <Loader2 className="h-6 w-6 motion-safe:animate-spin" />
                   <p className="text-hec-small text-hec-ink-soft">
                     Loading balances for {selectedFamilyIds.size} families...
                   </p>
@@ -502,7 +502,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                                 {family.siblings.length} students
                               </span>
                             </div>
-                            <Badge variant={family.totalDebt > 0 ? "destructive" : "secondary"} className="shrink-0 whitespace-nowrap tabular-nums">
+                            <Badge variant="secondary" className="shrink-0 whitespace-nowrap tabular-nums">
                               {family.totalDebt > 0 ? `Debt: ${formatVND(family.totalDebt)}` : "No debt"}
                             </Badge>
                           </div>
@@ -550,7 +550,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                           )}
                           {family.totalDebt > 0 && amount > family.totalDebt && (
                             <p className="text-hec-caption text-hec-ink tabular-nums">
-                              The extra {formatVND(amount - family.totalDebt)} will show as credit on{" "}
+                              The extra <span className="whitespace-nowrap">{formatVND(amount - family.totalDebt)}</span> will show as credit on{" "}
                               {family.siblings[0]?.name ?? "the first child"}'s next bill.
                             </p>
                           )}
@@ -590,7 +590,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
           {/* STEP 3: PROCESSING */}
           {step === "processing" && (
             <div className="flex flex-col items-center justify-center py-12 gap-4">
-              <Loader2 className="h-8 w-8 animate-spin text-hec-brass" />
+              <Loader2 className="h-8 w-8 motion-safe:animate-spin text-hec-brass" />
               <div className="text-center space-y-1">
                 <p className="text-hec-body font-medium text-hec-ink">Processing payments...</p>
                 <p className="text-hec-small text-hec-ink-soft">
@@ -640,7 +640,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                       <span className="whitespace-normal break-words hyphens-none text-hec-body font-medium text-hec-ink">{r.familyName}</span>
                       {r.success ? (
                         <p className="text-hec-caption text-hec-ink-soft tabular-nums">
-                          {formatVND(r.amount)} applied to {r.allocationsCount} students
+                          <span className="whitespace-nowrap">{formatVND(r.amount)}</span> applied to {r.allocationsCount} students
                         </p>
                       ) : (
                         <p className="text-hec-caption text-hec-danger">{r.error}</p>
@@ -656,10 +656,10 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
         <Separator />
 
-        <DialogFooter className="gap-2">
+        <DialogFooter className="gap-2 sm:flex-wrap">
           {step === "select" && (
             <>
-              <Button variant="outline" onClick={handleClose}>Cancel</Button>
+              <Button variant="outline" onClick={handleClose}>Close without recording</Button>
               <Button
                 onClick={goToConfigure}
                 disabled={selectedFamilyIds.size === 0}
@@ -680,7 +680,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                 disabled={loadingDebts || grandTotalPayment <= 0}
               >
                 <Wallet className="h-4 w-4 mr-1.5" />
-                <span className="tabular-nums">Process {formatVND(grandTotalPayment)}</span>
+                <span className="tabular-nums">Record <span className="whitespace-nowrap">{formatVND(grandTotalPayment)}</span></span>
               </Button>
             </>
           )}

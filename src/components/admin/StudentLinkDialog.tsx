@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { LinkedUserPanel } from "@/components/admin/profile/LinkedUserPanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Link, Unlink, AlertTriangle, Mail, UserCheck, Search } from "lucide-react";
+import { Loader2, Link, AlertTriangle, Mail, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -64,7 +65,7 @@ export function StudentLinkDialog({
     }
   }, [open, currentUserId]);
 
-  const { data: users, isLoading } = useQuery({
+  const { data: users, isLoading, isError: usersFailed } = useQuery({
     queryKey: ["users-with-roles-for-linking"],
     queryFn: async () => {
       // Get all users with roles
@@ -227,40 +228,24 @@ export function StudentLinkDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Connect User to {studentName}</DialogTitle>
+            <DialogTitle>Connect {studentName} to a user account</DialogTitle>
+            <DialogDescription>
+              Link this student to a registered account for portal access.
+            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-4">
             {currentUserId && currentUserEmail && (
-              <div className="flex flex-wrap items-start justify-between gap-3 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint p-4">
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <UserCheck className="mt-0.5 h-5 w-5 shrink-0 text-hec-leaf" aria-hidden />
-                  <div className="min-w-0">
-                    <p className="text-hec-small font-medium text-hec-ink">Currently linked user</p>
-                    <p className="break-all text-hec-small text-hec-ink-soft">{currentUserEmail}</p>
-                    <p className="text-hec-caption text-hec-ink-soft">ID: {currentUserId.substring(0, 8)}...</p>
-                  </div>
-                </div>
-                <Button
-                  size="sm"
-                  variant="destructive-quiet"
-                  onClick={() => setShowUnlinkConfirm(true)}
-                  disabled={unlinkMutation.isPending}
-                >
-                  {unlinkMutation.isPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                  ) : (
-                    <>
-                      <Unlink className="h-4 w-4" aria-hidden />
-                      Unlink
-                    </>
-                  )}
-                </Button>
-              </div>
+              <LinkedUserPanel
+                email={currentUserEmail}
+                userId={currentUserId}
+                onUnlink={() => setShowUnlinkConfirm(true)}
+                unlinking={unlinkMutation.isPending}
+              />
             )}
 
             <div className="space-y-2">
-              <Label htmlFor="student-link-search">Search and Select User</Label>
+              <Label htmlFor="student-link-search">User account</Label>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-hec-ink-faint" aria-hidden />
                 <Input
@@ -277,6 +262,10 @@ export function StudentLinkDialog({
                   {isLoading ? (
                     <div className="flex items-center justify-center p-8">
                       <Loader2 className="h-6 w-6 animate-spin text-hec-ink-faint" aria-hidden />
+                    </div>
+                  ) : usersFailed ? (
+                    <div role="alert" className="p-8 text-center text-hec-small text-hec-danger">
+                      The list of users could not be loaded. Close this window and open it again.
                     </div>
                   ) : filteredUsers && filteredUsers.length > 0 ? (
                     filteredUsers.map((user) => (
@@ -359,8 +348,13 @@ export function StudentLinkDialog({
               </div>
             </div>
 
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
             <Button
-              className="w-full"
               onClick={handleLink}
               disabled={!selectedUserId || linkMutation.isPending}
             >
@@ -372,11 +366,11 @@ export function StudentLinkDialog({
               ) : (
                 <>
                   <Link className="h-4 w-4" aria-hidden />
-                  Connect User
+                  Link student
                 </>
               )}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -14,11 +14,12 @@
  * There is no notifications page, so the sentence points to the bell. Below it: a plain link "This month's
  * tuition" with one neutral line, no status, no colour, no tick. No persuasion of any kind near money (I4).
  * Motion is design system section 9 only: the tick draws once; no pointer effects, no loops, no Tide.
+ * Aurelia FAM-HOME: the box is the Aurelia `Surface` (same recipe as the Ivory card); words and logic unchanged.
  */
 import { Link } from "react-router-dom";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Bell, ChevronRight } from "lucide-react";
+import { Surface } from "@/components/aurelia";
 import { InkCheck } from "@/components/fx/InkCheck";
 import { FamilyBi } from "@/components/family/FamilyBi";
 import { useAuth } from "@/hooks/useAuth";
@@ -46,11 +47,66 @@ export function useUnreadFromBell(): Unread {
   return data.length < BELL_WINDOW ? { state: "none" } : { state: "unknown" };
 }
 
+/**
+ * Aurelia FAM-HOME round 2, the family home: the card is split in two so the child leads the page (R1 Major 3).
+ *
+ * `UnreadAlert`: a compact alert, drawn ONLY when the bell has read unread messages (the one thing on this card that
+ * genuinely needs the parent now). The bell's list follows the selected child, so the home puts it with that child's
+ * portrait, not above the tabs as if it were about the whole family (R1 Minor 8). Nothing when none or not known.
+ */
+export function UnreadAlert({ className }: { className?: string }) {
+  const unread = useUnreadFromBell();
+  if (unread.state !== "some") return null;
+  return (
+    <p
+      role="status"
+      className={cn(
+        "flex min-w-0 items-start gap-3 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 py-3 text-hec-small text-hec-ink",
+        className,
+      )}
+    >
+      <Bell className="mt-0.5 h-4 w-4 shrink-0 text-hec-brass" aria-hidden />
+      <FamilyBi
+        k={unread.n === 1 ? "needs.unreadOne" : "needs.unread"}
+        vars={{ n: unread.n }}
+        className="min-w-0"
+        viClassName="text-hec-caption"
+      />
+    </p>
+  );
+}
+
+/**
+ * `TuitionRow`: the tuition link as one quiet row (no box, no amount, no status, no colour), placed after the
+ * portrait's first part. The page reads no amount, so none is shown or guessed (I4, I6).
+ */
+export function TuitionRow({ className }: { className?: string }) {
+  return (
+    <Link
+      to="/tuition"
+      className={cn(
+        // square ends: a radius curls the two hairlines at both ends (R2 Minor 5)
+        "flex min-h-hec-target min-w-0 items-center justify-between gap-3 rounded-none border-y border-hec-line py-2 text-hec-small text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
+        FOCUS,
+        className,
+      )}
+    >
+      <span className="min-w-0">
+        <FamilyBi k="needs.tuition" inline className="font-medium" />
+        <span className="block text-hec-caption text-hec-ink-soft">
+          <FamilyBi k="needs.tuitionNote" inline />
+        </span>
+      </span>
+      <ChevronRight className="h-5 w-5 shrink-0 text-hec-ink-faint" aria-hidden />
+    </Link>
+  );
+}
+
+/** The original card (both parts in one box), still used by the family hub (`pages/Index.tsx`). */
 export function NeedsYouCard({ className }: { className?: string }) {
   const unread = useUnreadFromBell();
   return (
-    <Card className={cn(className)}>
-      <CardContent className="space-y-4 p-4 sm:p-6">
+    <Surface tone="plain" padding="md" className={cn("space-y-4", className)}>
         {unread.state === "some" && (
           <p className="text-hec-body text-hec-ink">
             <FamilyBi k={unread.n === 1 ? "needs.unreadOne" : "needs.unread"} vars={{ n: unread.n }} viClassName="text-hec-small" />
@@ -82,7 +138,6 @@ export function NeedsYouCard({ className }: { className?: string }) {
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-hec-ink-faint" aria-hidden />
         </Link>
-      </CardContent>
-    </Card>
+    </Surface>
   );
 }

@@ -1,40 +1,69 @@
 /**
- * FamilyDashboard — the parents' home.
+ * FamilyDashboard — the parents' home, "The Learning Portrait" (Aurelia FAM-HOME).
  *
  * Family-role users previously had NO landing page at all (Dashboard.tsx
  * redirected every other role and left family on a blank screen). This
- * gives parents a per-child progress overview — the teacher-approved CEFR
- * level, points, attendance, latest lessons, homework — plus the HEC
- * assistant for questions in their own words (English or Vietnamese).
+ * gives parents a per-child portrait — the teacher-approved CEFR level,
+ * points, attendance, the latest approved lesson note and practice at home —
+ * plus the HEC assistant behind a button for questions in their own words.
  *
  * Every query here runs through the parent's own session, so RLS decides
  * what is visible: their children, and only their children (policies from
- * migration 20260730130000).
+ * migration 20260730130000). It never calls a tuition function: the
+ * tuition row states no amount (NeedsYouCard).
+ *
+ * Aurelia FAM-HOME round 2 (29 Nov 2026), the two named read fixes:
+ *  - the register: `attendance` has NO date column, so the old `.gte("date", since)` failed on the live database
+ *    (the batched read errored, the per-child fallback errored too and every child read as 0 of 0, or after round 1
+ *    as a permanent "could not be loaded"). Each mark is now read WITH ITS LESSON
+ *    (`status, sessions!inner(date, status)`), filtered on the lesson's date from `since` up to and including today on
+ *    the Hanoi clock, and cancelled lessons are left out: a future lesson's placeholder mark or a cancelled lesson
+ *    never counts as attended or held.
+ *  - the latest lesson: enrolments are read with their dates; notes are asked for only for classes the child is
+ *    enrolled in today, and a note is used only when its lesson date falls inside an enrolment of that class.
+ * A failed read is shown as a failure with Retry, never as "no children" or an empty part.
+ *
+ * Round 3: the register reads a mark ONLY when its lesson's stored status is "Held" (`.eq("sessions.status", "Held")`
+ * in both paths, and `registerRows`), so a lesson later today or a past lesson whose register was never saved (both
+ * carry a seeded "Present" nobody made) counts for nothing.
+ *
+ * Phone order (the primary canvas, parents mostly read this in the Zalo in-app browser): one greeting line, the
+ * children's tabs (2+), then the selected child's portrait: an unread-messages alert only when there is one, the
+ * portrait band (name, approved level, this week), then the lesson, the register and the rest.
+ *
+ * Round 4: the home also SELECTS the child it shows when none is chosen (once; see the effect), the tuition row is one
+ * of the portrait's "Elsewhere" rows, the loading state is shaped like the band, and the only arrival motion is the
+ * band's once-a-day Welcome (the Page entrance is off; the cross-fade plays only after a tab switch).
  */
-import { useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
-import { Link } from "react-router-dom";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { PointsHistoryDialog } from "@/components/student/PointsHistoryDialog";
+import { motion } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import Layout from "@/components/Layout";
-import { AssistantChat } from "@/components/chat/AssistantChat";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { motion, useReducedMotion } from "framer-motion";
-import { NeedsYouCard } from "@/components/family/NeedsYouCard";
-import { FamilyGreeting } from "@/components/family/FamilyGreeting";
-import { FamilyBi } from "@/components/family/FamilyBi";
-import { ThisWeek } from "@/components/family/ThisWeek";
-import { ChildMore } from "@/components/family/ChildMore";
-import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { Button } from "@/components/ui/button";
 import {
-  Sparkles, GraduationCap, Star, CalendarCheck, BookOpen, NotebookPen,
-  TrendingUp, Users, MessageCircleQuestion, RefreshCw, ClipboardList, ChevronRight,
-} from "lucide-react";
+  EmptyState,
+  ErrorState,
+  Page,
+  UnderlineTabs,
+  UnderlineTabsContent,
+} from "@/components/aurelia";
+import { motionDur, useMotionLevel } from "@/components/fx/motion";
+import { UnreadAlert } from "@/components/family/NeedsYouCard";
+import { greetingKey } from "@/components/family/FamilyGreeting";
+import { FamilyBi } from "@/components/family/FamilyBi";
+import { ChildPortrait } from "@/components/family/portrait/ChildPortrait";
+import { PortraitSkeleton } from "@/components/family/portrait/PortraitSkeleton";
+import { FamilyAssistant } from "@/components/family/portrait/FamilyAssistant";
+import type { AttendanceMark } from "@/components/family/portrait/AttendanceStrip";
+import { familyCopy } from "@/lib/copy/family";
+
+// The points history (and its chart library) loads only when a parent opens it.
+const PointsHistoryDialog = lazy(() =>
+  import("@/components/student/PointsHistoryDialog").then((m) => ({ default: m.PointsHistoryDialog })),
+);
 
 interface ChildSummary {
   id: string;
@@ -47,9 +76,36 @@ interface ChildSummary {
   level?: number;
   attendance: { present: number; total: number };
   lessons: Array<{ lesson_date: string; title: string | null; summary: string | null; homework: string | null }>;
+  /** Aurelia FAM-HOME: when the approved level was assessed (cefr_assessments.assessed_at). */
+  cefrAt?: string | null;
+  /** Aurelia FAM-HOME: the approved-level read failed (not "no level"). */
+  levelFailed?: boolean;
+  /** Aurelia FAM-HOME: the points read failed, so the figure would not be the child's. */
+  pointsFailed?: boolean;
 }
 
 // BEGIN fetchChildren
+/**
+ * Aurelia FAM-HOME: the portrait needs each register row's DATE, and to know when a read failed (so a failure is
+ * not drawn as "no marks" or "no note"). Both ride on a symbol key: JSON.stringify skips symbol keys, and object
+ * spread (withApprovedLevels, withPoints) carries it along. scripts/familyDashboardBatch.test.ts reads it.
+ */
+const PORTRAIT_EXTRA = Symbol.for("hec.family.portraitExtra");
+type AttRow = { date: string; status: string };
+function withPortraitExtra(
+  c: ChildSummary,
+  attendance: AttRow[] | null,
+  lessonsFailed: boolean,
+  registerMayBeShort: boolean,
+): ChildSummary {
+  (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] = {
+    attendance: attendance ? attendance.map((r) => ({ date: r.date, status: r.status })) : null,
+    lessonsFailed,
+    registerMayBeShort,
+  };
+  return c;
+}
+
 interface Kid { id: string; full_name: string; avatar_url: string | null }
 /** The one thing fetchChildren needs from a client: the caller's own supabase client. */
 type Query = any; // PostgREST builder; the generated types do not list every table used here
@@ -58,51 +114,125 @@ interface Db { from(table: string): Query }
 /** PostgREST returns at most this many rows per request unless told otherwise. */
 const POSTGREST_ROW_CAP = 1000;
 
-/** Original shape: five requests per child. Kept verbatim as the fallback. */
-async function fetchChildrenPerChild(client: Db, children: Kid[], since: string): Promise<ChildSummary[]> {
+/**
+ * The stored spelling of a lesson that was really held (sessions.status, enum session_status
+ * "Scheduled" | "Held" | "Canceled"; the register's save sets it: teacher/AttendanceMarking.tsx `status: 'Held'`).
+ * Aurelia FAM-HOME round 3: ONLY a held lesson's mark is read. Every scheduled lesson carries a seeded "Present" row
+ * nobody made (supabase/AGENTS.md), so a lesson later today, or a past lesson whose register was never saved, would
+ * otherwise count as attended. A scheduled or cancelled lesson contributes nothing, whatever its date and rows.
+ */
+const HELD = "Held";
+
+/** A calendar day on the Hanoi clock (UTC+7, no daylight saving; the same day as todayKey() in src/lib/date.ts). */
+function hanoiDay(now: number, daysBack: number): string {
+  return new Date(now + 7 * 3_600_000 - daysBack * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * A register mark as read through its lesson. `attendance` has no date column: the date, and whether the lesson was
+ * held, are the session's. The read already filters on both; this repeats the rule so a row can never count for a
+ * lesson that was not held (scheduled, cancelled) or one outside the window, whatever comes back.
+ */
+type AttJoined = { status: string; sessions: { date: string; status: string } | null };
+function registerRows(rows: AttJoined[], since: string, today: string): AttRow[] {
+  const out: AttRow[] = [];
+  for (const r of rows) {
+    const s = r.sessions;
+    if (!s || !s.date || s.status !== HELD) continue;
+    if (s.date < since || s.date > today) continue;
+    out.push({ date: s.date, status: r.status });
+  }
+  return out;
+}
+
+/** An enrolment with its dates (start_date is required in the schema; end_date null = still enrolled). */
+type Enr = { class_id: string; start_date: string | null; end_date: string | null };
+function covers(e: Enr, day: string): boolean {
+  return (!e.start_date || e.start_date <= day) && (!e.end_date || e.end_date >= day);
+}
+/** The classes the child is enrolled in today: only their notes are asked for. */
+function currentClassIds(enr: Enr[], today: string): string[] {
+  return [...new Set(enr.filter((e) => covers(e, today)).map((e) => e.class_id))];
+}
+/**
+ * Aurelia FAM-HOME round 3: can the register be short? A family reads a lesson (sessions) only through
+ * `is_student_enrolled_in_class`, which requires an enrolment in that class with NO end_date
+ * (migrations 20260515144649, 20260711235255). A lesson the family cannot read is dropped by `sessions!inner` with no
+ * error. So when the child has an enrolment with an end date that reaches into the window (it ended, or is due to end,
+ * on or after `since`; it started by today) and no open-ended enrolment in the same class, that class's lessons may be
+ * missing. Then the page never presents the register as complete. When the enrolments could not be read, nobody can
+ * tell, so it says the same. Conservative on purpose: a sibling's open enrolment can make the lessons readable anyway.
+ */
+function registerMayBeShort(enr: Enr[] | null, since: string, today: string): boolean {
+  if (!enr) return true;
+  return enr.some(
+    (e) =>
+      !!e.end_date &&
+      e.end_date >= since &&
+      (!e.start_date || e.start_date <= today) &&
+      !enr.some((o) => o.class_id === e.class_id && !o.end_date),
+  );
+}
+type NoteRow = { class_id: string; lesson_date: string; title: string | null; summary: string | null; homework: string | null };
+/** A note is the child's only when its lesson date falls inside one of the child's enrolments of that class. */
+function notesInEnrolment(rows: NoteRow[], enr: Enr[]): ChildSummary["lessons"] {
+  return rows
+    .filter((n) => enr.some((e) => e.class_id === n.class_id && covers(e, String(n.lesson_date).slice(0, 10))))
+    .map((n) => ({ lesson_date: n.lesson_date, title: n.title, summary: n.summary, homework: n.homework }));
+}
+
+const ATT_COLUMNS = "status, sessions!inner(date, status)";
+const NOTE_COLUMNS = "class_id, lesson_date, title, summary, homework";
+
+/** One child at a time: up to four requests per child. The fallback when a batched read fails or is cut at the row cap. */
+async function fetchChildrenPerChild(client: Db, children: Kid[], since: string, today: string): Promise<ChildSummary[]> {
   return Promise.all(
     children.map(async (kid): Promise<ChildSummary> => {
-      const [profile, points, att, enr] = await Promise.all([
-        client
-          .from("student_learning_profiles")
-          .select("summary, cefr_estimate")
-          .eq("student_id", kid.id).maybeSingle(),
+      const [points, att, enr] = await Promise.all([
         client
           .from("student_points")
           .select("total_points").eq("student_id", kid.id).maybeSingle(),
         client
           .from("attendance")
-          .select("status").eq("student_id", kid.id).gte("date", since),
+          .select(ATT_COLUMNS)
+          .eq("student_id", kid.id)
+          .gte("sessions.date", since)
+          .lte("sessions.date", today)
+          .eq("sessions.status", HELD),
         client
-          .from("enrollments").select("class_id").eq("student_id", kid.id),
+          .from("enrollments").select("class_id, start_date, end_date").eq("student_id", kid.id),
       ]);
 
-      const classIds = [...new Set((enr.data || []).map((r: { class_id: string }) => r.class_id))];
+      const enrolments: Enr[] = enr.data || [];
+      const classIds = currentClassIds(enrolments, today);
       let lessons: ChildSummary["lessons"] = [];
+      let lessonsFailed = !!enr.error;
       if (classIds.length) {
-        const { data: ov } = await client
+        const { data: ov, error: ovError } = await client
           .from("lesson_overviews")
-          .select("lesson_date, title, summary, homework")
+          .select(NOTE_COLUMNS)
           .in("class_id", classIds)
           .order("lesson_date", { ascending: false })
           .limit(3);
-        lessons = ov || [];
+        lessons = notesInEnrolment(ov || [], enrolments);
+        if (ovError) lessonsFailed = true;
       }
 
-      const attRows: Array<{ status: string }> = att.data || [];
-      return {
+      const attRows: AttRow[] = att.error ? [] : registerRows(att.data || [], since, today);
+      return withPortraitExtra({
         id: kid.id,
         full_name: kid.full_name,
         avatar_url: kid.avatar_url,
-        cefr: profile.data?.cefr_estimate ?? null,
-        journey: profile.data?.summary ?? null,
+        // the approved level is set by withApprovedLevels; no AI profile is read (staff-only since 20261117152000)
+        cefr: null,
+        journey: null,
         total_points: points.data?.total_points ?? 0,
         attendance: {
           present: attRows.filter((a) => a.status === "Present" || a.status === "Late").length,
           total: attRows.length,
         },
         lessons,
-      };
+      }, att.error ? null : attRows, lessonsFailed, registerMayBeShort(enr.error ? null : enrolments, since, today));
     }),
   );
 }
@@ -115,15 +245,20 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string)
  * Returns null (caller falls back to the per-child path) when a batched
  * request errored or came back as long as PostgREST's row cap allows.
  */
-async function fetchChildrenBatched(client: Db, children: Kid[], since: string): Promise<ChildSummary[] | null> {
+async function fetchChildrenBatched(client: Db, children: Kid[], since: string, today: string): Promise<ChildSummary[] | null> {
   const ids = children.map((k) => k.id);
-  const [profiles, points, att, enr] = await Promise.all([
-    client.from("student_learning_profiles").select("student_id, summary, cefr_estimate").in("student_id", ids),
+  const [points, att, enr] = await Promise.all([
     client.from("student_points").select("student_id, total_points").in("student_id", ids),
-    client.from("attendance").select("student_id, status").in("student_id", ids).gte("date", since),
-    client.from("enrollments").select("student_id, class_id").in("student_id", ids),
+    client
+      .from("attendance")
+      .select(`student_id, ${ATT_COLUMNS}`)
+      .in("student_id", ids)
+      .gte("sessions.date", since)
+      .lte("sessions.date", today)
+      .eq("sessions.status", HELD),
+    client.from("enrollments").select("student_id, class_id, start_date, end_date").in("student_id", ids),
   ]);
-  for (const r of [profiles, points, att, enr]) {
+  for (const r of [points, att, enr]) {
     if (r.error || !Array.isArray(r.data) || r.data.length >= POSTGREST_ROW_CAP) return null;
   }
 
@@ -135,60 +270,63 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string):
     }
     return m;
   };
-  const profBy = group<{ student_id: string; summary: string | null; cefr_estimate: string | null }>(profiles.data);
   const ptsBy = group<{ student_id: string; total_points: number }>(points.data);
-  const attBy = group<{ student_id: string; status: string }>(att.data);
-  const enrBy = group<{ student_id: string; class_id: string }>(enr.data);
+  const attBy = group<{ student_id: string } & AttJoined>(att.data);
+  const enrBy = group<{ student_id: string } & Enr>(enr.data);
   // .maybeSingle() yields no data for zero rows AND for more than one row.
   const single = <T,>(m: Map<string, T[]>, id: string): T | null => {
     const l = m.get(id);
     return l && l.length === 1 ? l[0] : null;
   };
 
-  // One lesson_overviews request per distinct class set, shared by children with that set.
-  const lessonsBySet = new Map<string, Promise<ChildSummary["lessons"]>>();
+  // One lesson_overviews request per distinct class set, shared by children with that set; each child then keeps
+  // only the notes inside their own enrolments.
+  const lessonsBySet = new Map<string, Promise<{ rows: NoteRow[]; failed: boolean }>>();
   return Promise.all(
     children.map(async (kid): Promise<ChildSummary> => {
-      const classIds = [...new Set((enrBy.get(kid.id) || []).map((r) => r.class_id))];
+      const enrolments: Enr[] = enrBy.get(kid.id) || [];
+      const classIds = currentClassIds(enrolments, today);
       let lessons: ChildSummary["lessons"] = [];
+      let lessonsFailed = false;
       if (classIds.length) {
         const key = JSON.stringify([...classIds].sort());
         let p = lessonsBySet.get(key);
         if (!p) {
           p = (async () => {
-            const { data: ov } = await client
+            const { data: ov, error: ovError } = await client
               .from("lesson_overviews")
-              .select("lesson_date, title, summary, homework")
+              .select(NOTE_COLUMNS)
               .in("class_id", classIds)
               .order("lesson_date", { ascending: false })
               .limit(3);
-            return ov || [];
+            return { rows: ov || [], failed: !!ovError };
           })();
           lessonsBySet.set(key, p);
         }
-        lessons = [...(await p)];
+        const got = await p;
+        lessons = notesInEnrolment(got.rows, enrolments);
+        lessonsFailed = got.failed;
       }
-      const profile = single(profBy, kid.id);
       const pts = single(ptsBy, kid.id);
-      const attRows = attBy.get(kid.id) || [];
-      return {
+      const attRows = registerRows(attBy.get(kid.id) || [], since, today);
+      return withPortraitExtra({
         id: kid.id,
         full_name: kid.full_name,
         avatar_url: kid.avatar_url,
-        cefr: profile?.cefr_estimate ?? null,
-        journey: profile?.summary ?? null,
+        cefr: null,
+        journey: null,
         total_points: pts?.total_points ?? 0,
         attendance: {
           present: attRows.filter((a) => a.status === "Present" || a.status === "Late").length,
           total: attRows.length,
         },
         lessons,
-      };
+      }, attRows, lessonsFailed, registerMayBeShort(enrolments, since, today));
     }),
   );
 }
 
-export async function fetchChildren(client: Db): Promise<ChildSummary[]> {
+export async function fetchChildren(client: Db, now: number = Date.now()): Promise<ChildSummary[]> {
   // RLS: a family user's students select returns exactly their children.
   const { data: kids, error: kidsError } = await client
     .from("students")
@@ -198,9 +336,10 @@ export async function fetchChildren(client: Db): Promise<ChildSummary[]> {
   // A failed lookup is not "no children": let the page say it could not load.
   if (kidsError) throw new Error(kidsError.message || "Could not load the family's students");
   const children: Kid[] = kids || [];
-  const since = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+  const today = hanoiDay(now, 0);
+  const since = hanoiDay(now, 30);
   if (!children.length) return [];
-  return (await fetchChildrenBatched(client, children, since)) ?? fetchChildrenPerChild(client, children, since);
+  return (await fetchChildrenBatched(client, children, since, today)) ?? fetchChildrenPerChild(client, children, since, today);
 }
 // END fetchChildren
 
@@ -209,12 +348,13 @@ export async function fetchChildren(client: Db): Promise<ChildSummary[]> {
  * only published points - a teacher's own, or a model's once a teacher
  * approved it: 20261117151000), and no model-written summary. The learning
  * profile (an AI summary and estimate no teacher approves) is staff-only
- * since 20261117152000; fetchChildren still asks for it (its batching is
- * tested against the original) and now gets nothing, and whatever it returns
- * is dropped here so a stale policy could not put it back on the card.
+ * since 20261117152000; since Aurelia FAM-HOME round 3 fetchChildren no longer
+ * asks for it (cefr and journey arrive null), and the level is set only here.
+ * Aurelia FAM-HOME: keeps the row's assessed_at (already selected) as the
+ * level's date, and marks a failed read instead of showing no level.
  */
 export async function withApprovedLevels(client: Db, children: ChildSummary[]): Promise<ChildSummary[]> {
-  const cleared = children.map((c) => ({ ...c, cefr: null, journey: null }));
+  const cleared = children.map((c) => ({ ...c, cefr: null, journey: null, cefrAt: null }));
   if (!cleared.length) return cleared;
   const { data, error } = await client
     .from("cefr_assessments")
@@ -223,12 +363,15 @@ export async function withApprovedLevels(client: Db, children: ChildSummary[]): 
     .order("assessed_at", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(POSTGREST_ROW_CAP);
-  if (error || !Array.isArray(data)) return cleared;
-  const latest = new Map<string, string>();
-  for (const r of data as Array<{ student_id: string; level: string }>) {
-    if (!latest.has(r.student_id)) latest.set(r.student_id, r.level);
+  if (error || !Array.isArray(data)) return cleared.map((c) => ({ ...c, levelFailed: true }));
+  const latest = new Map<string, { level: string; at: string | null }>();
+  for (const r of data as Array<{ student_id: string; level: string; assessed_at: string | null }>) {
+    if (!latest.has(r.student_id)) latest.set(r.student_id, { level: r.level, at: r.assessed_at ?? null });
   }
-  return cleared.map((c) => ({ ...c, cefr: latest.get(c.id) ?? null }));
+  return cleared.map((c) => {
+    const l = latest.get(c.id);
+    return { ...c, cefr: l?.level ?? null, cefrAt: l?.at ?? null };
+  });
 }
 
 /**
@@ -236,271 +379,196 @@ export async function withApprovedLevels(client: Db, children: ChildSummary[]): 
  * level, from student_points_summary (20261117120000). fetchChildren read
  * "the" student_points row with maybeSingle, but there is one per class
  * per month, so any child with two came back as 0 - 51 of 57 children on
- * 17 Nov 2026. fetchChildren is left as it was (its batching is tested
- * against the original); the figure shown is replaced here.
+ * 17 Nov 2026. The figure shown is only ever this summary's.
+ * Aurelia FAM-HOME: a failed read, or a summary with no entry for a child, is marked, so the portrait says the
+ * points could not be loaded instead of showing the old per-row figure.
  */
 async function withPoints(children: ChildSummary[]): Promise<ChildSummary[]> {
   if (!children.length) return children;
   const { data, error } = await supabase.rpc("student_points_summary" as never, {
     p_students: children.map((c) => c.id),
   } as never);
-  if (error || !data) return children;
+  if (error || !data) return children.map((c) => ({ ...c, pointsFailed: true }));
   const byId = data as unknown as Record<string, { all_time: number; level: { level: number } }>;
-  return children.map((c) => (byId[c.id] ? { ...c, total_points: Number(byId[c.id].all_time) || 0, level: byId[c.id].level?.level } : c));
+  return children.map((c) =>
+    byId[c.id]
+      ? { ...c, total_points: Number(byId[c.id].all_time) || 0, level: byId[c.id].level?.level }
+      : { ...c, pointsFailed: true },
+  );
 }
 
 function useChildren(userId?: string) {
   return useQuery<ChildSummary[]>({
     queryKey: ["family-children", userId],
     enabled: !!userId,
-    queryFn: async () => withPoints(await withApprovedLevels(supabase, await fetchChildren(supabase))),
+    // Round 4 (R3 performance): the level and points reads are independent, so they run together after fetchChildren
+    // (the same two requests as before, one step shorter). Each keeps its own failure mark; object spread carries the
+    // portrait extras (a symbol key) along.
+    queryFn: async () => {
+      const kids = await fetchChildren(supabase);
+      const [levelled, pointed] = await Promise.all([withApprovedLevels(supabase, kids), withPoints(kids)]);
+      return levelled.map((c, i) => {
+        const p = pointed[i];
+        return { ...c, total_points: p.total_points, level: p.level, pointsFailed: p.pointsFailed };
+      });
+    },
   });
 }
 
-/** The newest lesson first (lesson_overviews arrive newest first; sort anyway). */
-function latestLessonOf(lessons: ChildSummary["lessons"]) {
-  return [...lessons].sort((a, b) => (a.lesson_date < b.lesson_date ? 1 : a.lesson_date > b.lesson_date ? -1 : 0))[0] ?? null;
+/** The register rows and read failures fetchChildren carried on its symbol key (see PORTRAIT_EXTRA). */
+type PortraitExtra = { attendance: AttendanceMark[] | null; lessonsFailed: boolean; registerMayBeShort: boolean };
+function portraitExtraOf(c: ChildSummary): PortraitExtra {
+  const raw = (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] as PortraitExtra | undefined;
+  // No extras at all: nothing was read about the register, so it is never presented as complete.
+  if (!raw) return { attendance: [], lessonsFailed: false, registerMayBeShort: true };
+  return { attendance: raw.attendance, lessonsFailed: raw.lessonsFailed, registerMayBeShort: raw.registerMayBeShort === true };
 }
 
-function LessonNote({ id, summary }: { id: string; summary: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="mt-2">
-      <p id={id} className={`whitespace-pre-line text-hec-small text-hec-ink-soft ${open ? "" : "line-clamp-2"}`}>{summary}</p>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen((v) => !v)}
-        className="mt-1 inline-flex min-h-11 items-center rounded-hec-md px-1 text-hec-small font-medium text-hec-ink underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-      >
-        {open ? "Show less" : "Read lesson note"}
-      </button>
-    </div>
-  );
-}
-
-function Notice({ children }: { children: ReactNode }) {
-  return (
-    <Card><CardContent className="space-y-4 py-12 text-center text-hec-body text-hec-ink-soft sm:py-12">{children}</CardContent></Card>
-  );
-}
-
-/** "2026-11-20" -> "Fri 20 Nov" (a calendar date, so read at local midnight; never shifted by time zone). */
-function lessonDay(d: string): string {
-  const t = new Date(`${d}T00:00:00`);
-  return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-}
+const RETRY_LABEL = `${familyCopy["home.retry"].en} · ${familyCopy["home.retry"].vi}`;
+const RETRYING_LABEL = `${familyCopy["home.retrying"].en} · ${familyCopy["home.retrying"].vi}`;
+const CHECK_AGAIN_LABEL = `${familyCopy["home.checkAgain"].en} · ${familyCopy["home.checkAgain"].vi}`;
 
 export default function FamilyDashboard() {
   const { user } = useAuth();
+  const { studentId, setStudentId, isHydrated } = useStudentProfile();
   const { data: children = [], isLoading, isError, refetch, isFetching } = useChildren(user?.id);
   const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
-  const reduceMotion = useReducedMotion();
-  // Carry: a press on a child's link to another page carries the child's name (only the pressed one holds the name).
-  const carryNavigate = useCarryNavigate();
-  const [carrying, setCarrying] = useState<string | null>(null);
+  const [switched, setSwitched] = useState(false);
+  const motionLevel = useMotionLevel();
+
+  // The selected child is the app's one selection (StudentProfileContext, the header switcher's), so the tabs,
+  // the switcher and the student pages a parent opens from here all name the same child.
+  const selected = children.find((c) => c.id === studentId) ?? children[0] ?? null;
+  const ready = !isLoading && !isError;
+
+  // Round 4 (R3 Major 2): the home SHOWS the first child when nothing is chosen; it now also SELECTS it, through the
+  // context's own setter (the one the tabs and the header switcher call; no new storage key), so the next tap to
+  // Homework, Schedule or Reports does not ask "Who is this for?" about the child the parent was just reading.
+  // Guards: only after the stored choice has been read (isHydrated), only once the family's children have loaded,
+  // only when NO child is selected (an existing choice is never overridden, valid or not: ProfilePicker clears a stale
+  // one itself, after which this may run), and at most once per visit (the ref), so it cannot loop with anything that
+  // clears the choice.
+  const firstChildId = ready && children.length > 0 ? children[0].id : null;
+  const autoSelected = useRef(false);
+  useEffect(() => {
+    if (autoSelected.current) return;
+    if (!isHydrated) return;
+    if (!firstChildId) return;
+    if (studentId) return;
+    autoSelected.current = true;
+    setStudentId(firstChildId);
+  }, [isHydrated, firstChildId, studentId, setStudentId]);
+
+  const portraitOf = (kid: ChildSummary) => {
+    const extra = portraitExtraOf(kid);
+    return (
+      <ChildPortrait
+        child={kid}
+        userId={user?.id}
+        marks={extra.attendance ?? []}
+        attendanceFailed={extra.attendance === null}
+        lessonsFailed={extra.lessonsFailed}
+        registerMayBeShort={extra.registerMayBeShort}
+        onOpenPoints={() => setHistoryFor({ id: kid.id, name: kid.full_name })}
+        onRetry={() => refetch()}
+        retrying={isFetching}
+        // The bell's unread count follows the selected child, so it sits with that child's portrait, above it, and
+        // only when there is something unread. Round 4: the tuition link is one of the portrait's "Elsewhere" rows.
+        alert={<UnreadAlert />}
+        headingLevel="h2"
+      />
+    );
+  };
 
   return (
     <Layout title="Family Dashboard">
       {historyFor && (
-        <PointsHistoryDialog
-          studentId={historyFor.id}
-          studentName={historyFor.name}
-          open={!!historyFor}
-          onOpenChange={(o) => !o && setHistoryFor(null)}
-        />
+        <Suspense fallback={null}>
+          <PointsHistoryDialog
+            studentId={historyFor.id}
+            studentName={historyFor.name}
+            open={!!historyFor}
+            onOpenChange={(o) => !o && setHistoryFor(null)}
+          />
+        </Suspense>
       )}
-      <div className="mx-auto max-w-6xl space-y-8">
-        {/* Hero */}
-        <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-hec-lg border border-hec-line bg-hec-sunken">
-            <Users className="h-5 w-5 text-hec-ink-soft" />
-          </div>
-          <div className="min-w-0 flex-1 space-y-2">
-            <FamilyGreeting />
-            <h1 className="text-balance font-display text-hec-display font-medium text-hec-ink">
-              <FamilyBi k="home.heading" viClassName="text-hec-body" />
-            </h1>
-            <p className="text-hec-small text-hec-ink-soft">
-              Progress, lessons and homework for your children — and an assistant for any question.
-            </p>
-          </div>
-        </div>
+      {/* Round 4: no page entrance; the only arrival motion is the band's Welcome (once a day). The shell's <main>
+          already sets the 16 px gutter, so the Page adds none of its own. */}
+      <Page variant="workspace" enter={false} className="space-y-6 px-0 pt-0 sm:px-0 lg:space-y-8 lg:px-0 lg:pt-4">
+        {/* One quiet greeting line, not a hero: the child's name in the band is the page's display line. */}
+        <h1 className="text-hec-small font-medium text-hec-ink-soft">
+          {familyCopy[greetingKey()].en}
+          <span lang="vi" className="font-normal text-hec-ink-faint"> · {familyCopy[greetingKey()].vi}</span>
+          <span className="sr-only"> · {familyCopy["home.srTitle"].en}</span>
+        </h1>
 
-        {!isLoading && !isError && children.length > 0 && <NeedsYouCard />}
+        {isLoading && <PortraitSkeleton label={`${familyCopy["home.loading"].en} · ${familyCopy["home.loading"].vi}`} />}
 
-        <div className="grid items-start gap-6 lg:grid-cols-5">
-          {/* Children column */}
-          <div className="space-y-4 lg:col-span-3">
-            {isLoading && <Notice>Loading your children…</Notice>}
-            {!isLoading && isError && (
-              <Notice>
-                <p role="alert">We couldn't load your family's records.</p>
-                <Button type="button" className="min-h-11" onClick={() => refetch()} disabled={isFetching}>
-                  <RefreshCw className="h-4 w-4 shrink-0" />Try again
-                </Button>
-              </Notice>
-            )}
-            {!isLoading && !isError && children.length === 0 && (
-              <Notice>
-                <p>No children are linked to this account yet.</p>
-                <p>The school links your account to your child. Please contact the school office and ask them to link it.</p>
-              </Notice>
-            )}
-            {children.length > 1 && (
-              <nav aria-label="Jump to a child" className="flex flex-wrap gap-2">
-                {children.map((kid) => (
-                  <a
-                    key={kid.id}
-                    href={`#child-${kid.id}`}
-                    className="inline-flex min-h-11 items-center rounded-full border border-hec-line bg-hec-surface px-4 text-hec-small font-medium text-hec-ink hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                  >
-                    {kid.full_name}
-                  </a>
-                ))}
-              </nav>
-            )}
-            {children.map((kid) => {
-              const latest = latestLessonOf(kid.lessons);
-              return (
-              <motion.div
-                key={kid.id}
-                id={`child-${kid.id}`}
-                className="scroll-mt-24"
-                initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={reduceMotion ? { duration: 0 } : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        {!isLoading && isError && (
+          <ErrorState
+            as="h2"
+            title={<FamilyBi k="home.failed" viClassName="text-hec-small" />}
+            body={<FamilyBi k="home.failedSafe" viClassName="text-hec-caption" />}
+            onRetry={() => refetch()}
+            retrying={isFetching}
+            retryLabel={RETRY_LABEL}
+            retryingLabel={RETRYING_LABEL}
+          />
+        )}
+
+        {ready && children.length === 0 && (
+          <EmptyState
+            as="h2"
+            kind="none"
+            title={<FamilyBi k="home.noChildren" viClassName="font-sans text-hec-small" />}
+            body={<FamilyBi k="home.noChildrenSteps" viClassName="text-hec-caption" />}
+            // The one thing the page can do: look again once the office has linked the account (no contact is
+            // invented: the app holds no school phone or Zalo link).
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-hec-target"
+                onClick={() => refetch()}
+                disabled={isFetching}
               >
-                <Card className="overflow-hidden">
-                  <CardHeader className="pb-4 sm:pb-4">
-                    <div className="flex items-start gap-3">
-                      <div className="shrink-0 rounded-full">
-                        <Avatar className="h-12 w-12 border border-hec-line">
-                          <AvatarImage src={kid.avatar_url || undefined} alt={kid.full_name} />
-                          <AvatarFallback className="bg-hec-sunken text-hec-small font-medium text-hec-ink-soft">
-                            {kid.full_name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)}
-                          </AvatarFallback>
-                        </Avatar>
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <CardTitle
-                          className="whitespace-normal break-words hyphens-none text-balance"
-                          style={carrying === kid.id ? { viewTransitionName: carry(`child-${kid.id}`) } : undefined}
-                        >
-                          {kid.full_name}
-                        </CardTitle>
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          {kid.cefr && (
-                            <Badge variant="brass" className="gap-1">
-                              <GraduationCap className="h-4 w-4 shrink-0" />{kid.cefr}
-                            </Badge>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setHistoryFor({ id: kid.id, name: kid.full_name })}
-                            className="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                            aria-label={`${kid.full_name}: ${kid.total_points} points. Open the points history`}
-                          >
-                            <Badge variant="secondary" className="cursor-pointer gap-1 tabular-nums hover:bg-hec-sunken">
-                              <Star className="h-4 w-4 shrink-0 text-hec-brass" />{kid.total_points} pts
-                              {kid.level ? <span className="text-hec-ink-soft"> · Level {kid.level}</span> : null}
-                            </Badge>
-                          </button>
-                          {kid.attendance.total > 0 && (
-                            <Badge variant="secondary" className="gap-1 tabular-nums">
-                              <CalendarCheck className="h-4 w-4 shrink-0 text-hec-leaf" />
-                              {kid.attendance.present}/{kid.attendance.total} classes (30d)
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <ThisWeek latestLessonDate={latest?.lesson_date ?? null} formatDay={lessonDay} />
-                    <Link
-                      to={`/student/lesson-reports?student=${kid.id}`}
-                      onClick={(e) => {
-                        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                        e.preventDefault();
-                        flushSync(() => setCarrying(kid.id));
-                        carryNavigate(`/student/lesson-reports?student=${kid.id}`);
-                      }}
-                      className="flex min-h-hec-target items-center gap-3 rounded-hec-md border border-hec-brass/40 px-4 py-3 hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                    >
-                      <ClipboardList className="h-4 w-4 shrink-0 text-hec-brass" />
-                      <span className="min-w-0 flex-1">
-                        <FamilyBi k="child.reports" className="block text-hec-small font-semibold text-hec-ink" viClassName="text-hec-caption" />
-                      </span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-hec-ink-faint" />
-                    </Link>
-                    <div className="rounded-hec-md border border-hec-line bg-hec-surface p-4">
-                      <p className="flex items-start gap-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-                        <BookOpen className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span className="min-w-0 whitespace-normal break-words">
-                          {latest ? `Latest lesson · ${latest.title || "Lesson"} · ${lessonDay(latest.lesson_date)}` : "Latest lesson"}
-                        </span>
-                      </p>
-                      {latest ? (
-                        <>
-                          {latest.summary && <LessonNote id={`note-${kid.id}`} summary={latest.summary} />}
-                          {latest.homework && (
-                            <div className="mt-3 rounded-hec-md border border-hec-line bg-hec-sunken p-3">
-                              <p className="mb-1 flex items-center gap-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-                                <NotebookPen className="h-4 w-4 shrink-0" />Practice at home
-                              </p>
-                              <p className="whitespace-pre-line text-hec-small text-hec-ink">{latest.homework}</p>
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        <p className="mt-2 text-hec-small text-hec-ink-soft">No recent lesson note</p>
-                      )}
-                    </div>
-                    {kid.journey && (
-                      <div className="rounded-hec-md border border-hec-line bg-hec-sunken p-4">
-                        <p className="mb-2 flex items-center gap-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-                          <TrendingUp className="h-4 w-4 shrink-0" />Learning journey
-                        </p>
-                        <p className="text-hec-small text-hec-ink">{kid.journey}</p>
-                      </div>
-                    )}
-                    {/* H3: what there is to say about this child beyond the latest lesson, in one expandable part of the card. */}
-                    <ChildMore
-                      name={kid.full_name}
-                      level={kid.cefr}
-                      earlier={kid.lessons
-                        .filter((l) => l !== latest)
-                        .map((l, k) => ({ key: `${kid.id}-${k}`, title: l.title || "Lesson", day: lessonDay(l.lesson_date), summary: l.summary, homework: l.homework }))}
-                    />
-                  </CardContent>
-                </Card>
-              </motion.div>
-              );
-            })}
-          </div>
+                {isFetching ? RETRYING_LABEL : CHECK_AGAIN_LABEL}
+              </Button>
+            }
+          />
+        )}
 
-          {/* Assistant column */}
-          <div className="lg:sticky lg:top-24 lg:col-span-2">
-            <Card className="flex flex-col h-[min(72vh,640px)]">
-              <CardHeader className="pb-2 sm:pb-2">
-                <CardTitle className="flex items-center gap-2">
-                  <Sparkles className="h-5 w-5 shrink-0 text-hec-ink-soft" />
-                  Ask about your child
-                </CardTitle>
-                <CardDescription className="flex items-start gap-2">
-                  <MessageCircleQuestion className="mt-0.5 h-4 w-4 shrink-0" />
-                  English or Tiếng Việt — it only sees your own children's records.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex-1 min-h-0 pt-0">
-                <AssistantChat className="h-full" />
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </div>
+        {ready && children.length === 1 && selected && portraitOf(selected)}
+
+        {ready && children.length > 1 && selected && (
+          <UnderlineTabs
+            label={`${familyCopy["home.chooseChild"].en} · ${familyCopy["home.chooseChild"].vi}`}
+            items={children.map((kid) => ({ value: kid.id, label: kid.full_name }))}
+            value={selected.id}
+            onValueChange={(id) => {
+              setSwitched(true);
+              setStudentId(id);
+            }}
+          >
+            {children.map((kid) => (
+              <UnderlineTabsContent key={kid.id} value={kid.id} className="mt-6">
+                {/* A calm cross-fade between children: opacity only, the tab duration; at once when motion is off.
+                    Round 4: only after a switch, so the first child is simply there on arrival (the band's Welcome is
+                    the only arrival motion). */}
+                <motion.div
+                  initial={motionLevel === "off" || !switched ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: motionLevel === "off" ? 0 : motionDur.tab }}
+                >
+                  {portraitOf(kid)}
+                </motion.div>
+              </UnderlineTabsContent>
+            ))}
+          </UnderlineTabs>
+        )}
+
+        {ready && children.length > 0 && <FamilyAssistant className="border-t border-hec-line pt-8" />}
+      </Page>
     </Layout>
   );
 }

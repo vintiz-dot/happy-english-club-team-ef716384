@@ -1,143 +1,154 @@
-import { CheckCircle2, Sparkles, Target, Gift } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
+/**
+ * The day's challenges on the junior home (Aurelia STU-HOME). Each says what it is; done ones carry the word "Done"
+ * and an ink tick.
+ *
+ * Only what is true (R1-STUDENT-HOME finding 7, round 2):
+ *   - an XP figure is shown only for a challenge whose award really reaches the child's points. None does today:
+ *     the check-in's point_transactions insert (src/hooks/useLoginChallenge.ts, `type: "engagement"`) is refused by
+ *     point_transactions_type_check (R3 finding 1, round 4), so the check-in NEVER prints an XP figure here, whatever
+ *     it is passed; it is today's thing to do that keeps the streak. The owner decides whether it should pay.
+ *   - a challenge the page cannot check (`tracked: false`, e.g. coming to today's lesson: the page knows a lesson was
+ *     held, not that this child was in it) is never marked "Done" and is left out of the "N of M done" count.
+ * Removed in round 1: the "Bonus Reward Unlocked! +10 XP" panel and the summed "N/M XP" badge.
+ *
+ * No h-full: inside the Split's main column (a stretched grid item) it resolved to the whole column's height and ran
+ * about 1,000 px past its content at 1280, over the class block (round 1 blocker). `bare` draws it as a section with a
+ * hairline (like the `Section` beside it) instead of a card.
+ */
+import { Link } from "react-router-dom";
+import { BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, GraduationCap, Target, type LucideIcon } from "lucide-react";
+import { Bi } from "@/components/student/band/Bi";
+import type { StudentCopyKey } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
-import { BADGE_BRASS, CARD, CARD_TITLE } from "@/components/student/nova/ivory";
+import { CARD, CARD_TITLE, FOCUS } from "@/components/student/nova/ivory";
 
-interface Challenge {
+export interface Challenge {
   id: string;
   title: string;
   description: string;
-  xpReward: number;
+  /** shown only when set: the award must exist in code (see the header) */
+  xpReward?: number | null;
   progress: number;
   target: number;
   completed: boolean;
-  icon: string;
+  /** false: the page cannot tell whether it was done; never shown as done, not counted */
+  tracked?: boolean;
+  /** a short plain fact shown instead of "Done" for an untracked challenge (e.g. today's lesson time) */
+  note?: string | null;
+  icon?: string;
 }
 
 interface DailyChallengesCardProps {
   challenges: Challenge[];
   onChallengeClick?: (challengeId: string) => void;
+  /** a hairline section instead of a card (beside another Section) */
+  bare?: boolean;
 }
 
-const defaultChallenges: Challenge[] = [
-  { id: '1', title: 'Daily Check-In', description: 'Visit homework page (automatic)', xpReward: 1, progress: 0, target: 1, completed: false, icon: '✅' },
-  { id: '2', title: 'Homework Hero', description: 'Complete 1 homework', xpReward: 20, progress: 0, target: 1, completed: false, icon: '📚' },
-  { id: '3', title: 'Class Champion', description: 'Attend a class session', xpReward: 15, progress: 0, target: 1, completed: false, icon: '🎓' },
-];
+/** The three challenges the home builds, by id: their words and their drawn icon. */
+const KNOWN: Record<string, { title: StudentCopyKey; body: StudentCopyKey; icon: LucideIcon }> = {
+  "1": { title: "challenge.checkin", body: "challenge.checkin.body", icon: ClipboardCheck },
+  "2": { title: "challenge.homework", body: "challenge.homework.body", icon: BookOpen },
+  "3": { title: "challenge.class", body: "challenge.class.body", icon: GraduationCap },
+};
 
-export function DailyChallengesCard({
-  challenges = defaultChallenges,
-  onChallengeClick
-}: DailyChallengesCardProps) {
-  const completedCount = challenges.filter(c => c.completed).length;
-  const allCompleted = completedCount === challenges.length;
-  const totalXp = challenges.reduce((sum, c) => sum + (c.completed ? c.xpReward : 0), 0);
-  const maxXp = challenges.reduce((sum, c) => sum + c.xpReward, 0);
+export function DailyChallengesCard({ challenges, onChallengeClick, bare = false }: DailyChallengesCardProps) {
+  const counted = challenges.filter((c) => c.tracked !== false);
+  const completedCount = counted.filter((c) => c.completed).length;
+  const allCompleted = counted.length > 0 && completedCount === counted.length;
 
   return (
-    <section className={cn(CARD, "h-full")}>
-      <div className="space-y-4">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <span
-              className={cn(
-                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
-                allCompleted ? "bg-hec-leaf-tint" : "bg-hec-sunken",
-              )}
-            >
+    <section
+      aria-labelledby="daily-challenges"
+      className={bare ? "min-w-0 border-t border-hec-line pt-6 lg:pt-8" : cn(CARD, "min-w-0")}
+    >
+      <div className="space-y-3">
+        <div className="min-w-0">
+          <h2 id="daily-challenges" className={CARD_TITLE}>
+            <Bi k="challenges.title" />
+          </h2>
+          {counted.length > 0 && (
+            <p className="text-hec-small tabular-nums text-hec-ink-soft">
               {allCompleted ? (
-                <Sparkles className="h-5 w-5 text-hec-leaf" aria-hidden />
+                <Bi k="challenges.allDone" />
               ) : (
-                <Target className="h-5 w-5 text-hec-ink-soft" aria-hidden />
+                <Bi k="challenges.count" vars={{ n: completedCount, total: counted.length }} />
               )}
-            </span>
-            <div className="min-w-0">
-              <h2 className={CARD_TITLE}>Daily Challenges</h2>
-              <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                {allCompleted ? 'All done! Come back tomorrow!' : `${completedCount}/${challenges.length} completed`}
-              </p>
-            </div>
-          </div>
-
-          {/* XP: a reward, so brass */}
-          <span className={cn(BADGE_BRASS, "shrink-0 whitespace-nowrap tabular-nums")}>
-            {totalXp}/{maxXp} XP
-          </span>
+            </p>
+          )}
         </div>
 
-        {/* Overall Progress */}
-        <Progress
-          value={(completedCount / challenges.length) * 100}
-          aria-label="Challenges completed today"
-          className="h-2 bg-hec-sunken"
-        />
-
-        {/* Challenge List */}
         <ul className="divide-y divide-hec-line">
-          {challenges.map((challenge) => (
-            <li
-              key={challenge.id}
-              className="flex items-center gap-3 py-3"
-              onClick={() => onChallengeClick?.(challenge.id)}
-            >
-              {/* Icon */}
-              <span
-                aria-hidden
-                className={cn(
-                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl",
-                  challenge.completed ? "bg-hec-leaf-tint" : "bg-hec-sunken",
-                )}
+          {challenges.map((challenge) => {
+            const known = KNOWN[challenge.id];
+            const Icon = known?.icon ?? Target;
+            const done = challenge.tracked !== false && challenge.completed;
+            // the check-in (id "1") never shows XP: its point is refused by the database (header)
+            const xp =
+              challenge.id !== "1" && typeof challenge.xpReward === "number" && challenge.xpReward > 0
+                ? challenge.xpReward
+                : null;
+            return (
+              <li
+                key={challenge.id}
+                className="flex min-h-hec-target items-center gap-3 py-2.5"
+                onClick={onChallengeClick ? () => onChallengeClick(challenge.id) : undefined}
               >
-                {challenge.icon}
-              </span>
-
-              {/* Content */}
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className={cn("break-words font-medium", challenge.completed ? "text-hec-leaf" : "text-hec-ink")}>
-                    {challenge.title}
-                  </p>
-                  {challenge.completed && (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-hec-leaf" aria-label="Done" />
+                <span
+                  aria-hidden
+                  className={cn(
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
+                    done ? "bg-hec-leaf-tint text-hec-leaf" : "bg-hec-sunken text-hec-ink-soft",
                   )}
-                </div>
-                <p className="break-words text-hec-small text-hec-ink-soft">{challenge.description}</p>
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
 
-                {/* Progress bar for incomplete challenges */}
-                {!challenge.completed && challenge.target > 1 && (
-                  <div className="mt-2">
-                    <Progress
-                      value={(challenge.progress / challenge.target) * 100}
-                      aria-label={`${challenge.title} progress`}
-                      className="h-1.5 bg-hec-sunken"
-                    />
+                <div className="min-w-0 flex-1">
+                  <p className="break-words font-medium text-hec-ink">
+                    {/* the check-in says "open your homework page": while it is not done, it IS the way there
+                        (R2 finding 5; that visit is what records the check-in, StudentAssignments) */}
+                    {challenge.id === "1" && !done ? (
+                      <Link
+                        to="/student/assignments"
+                        className={cn(
+                          "inline-flex min-h-hec-target items-center gap-1 rounded-hec-sm underline decoration-hec-line-strong underline-offset-4 hover:decoration-hec-ink",
+                          FOCUS,
+                        )}
+                      >
+                        {known ? <Bi k={known.title} /> : challenge.title}
+                        <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+                      </Link>
+                    ) : known ? (
+                      <Bi k={known.title} />
+                    ) : (
+                      challenge.title
+                    )}
+                  </p>
+                  <p className="break-words text-hec-small text-hec-ink-soft">
+                    {known ? <Bi k={known.body} /> : challenge.description}
+                  </p>
+                  {!done && challenge.tracked !== false && challenge.target > 1 && (
                     <p className="mt-1 text-hec-caption tabular-nums text-hec-ink-soft">
                       {challenge.progress}/{challenge.target}
                     </p>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
 
-              {/* XP Reward */}
-              <span className={cn(
-                "shrink-0 whitespace-nowrap text-hec-small tabular-nums",
-                challenge.completed ? "font-medium text-hec-leaf" : "text-hec-ink-soft",
-              )}>
-                <span className="font-semibold">+{challenge.xpReward}</span> XP
-              </span>
-            </li>
-          ))}
+                {done ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-hec-small font-medium text-hec-leaf">
+                    <CheckCircle2 className="h-4 w-4" aria-hidden />
+                    <Bi k="challenges.done" viClassName="hidden" />
+                  </span>
+                ) : challenge.tracked === false && challenge.note ? (
+                  <span className="shrink-0 whitespace-nowrap text-hec-small tabular-nums text-hec-ink-soft">{challenge.note}</span>
+                ) : xp !== null ? (
+                  <span className="shrink-0 whitespace-nowrap text-hec-small tabular-nums text-hec-ink-soft">+{xp} XP</span>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
-
-        {/* Bonus Reward */}
-        {allCompleted && (
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint p-4 text-center">
-            <Gift className="h-5 w-5 text-hec-leaf" aria-hidden />
-            <span className="font-medium text-hec-ink">Bonus Reward Unlocked!</span>
-            <span className={BADGE_BRASS}>+10 XP</span>
-          </div>
-        )}
       </div>
     </section>
   );

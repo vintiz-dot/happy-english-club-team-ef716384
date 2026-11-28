@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -181,7 +182,12 @@ const AddSessionModal = ({ classId, date, open, onClose, onSuccess }: AddSession
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle>Add Session - {format(date, "MMMM d, yyyy")}</DialogTitle>
+          <DialogTitle className="whitespace-normal break-words">
+            Add a lesson on {format(date, "MMMM d, yyyy")} at <span className="tabular-nums">{startTime}</span>
+          </DialogTitle>
+          <DialogDescription>
+            A lesson that has already started is checked first, because it would be billed to every child enrolled that day.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-4">
@@ -205,9 +211,9 @@ const AddSessionModal = ({ classId, date, open, onClose, onSuccess }: AddSession
           />
 
           <div className="space-y-2">
-            <Label htmlFor="teacher">Teacher *</Label>
+            <Label htmlFor="teacher" className="text-hec-small font-medium text-hec-ink">Teacher *</Label>
             <Select value={teacherId} onValueChange={setTeacherId}>
-              <SelectTrigger>
+              <SelectTrigger id="teacher">
                 <SelectValue placeholder={classData?.default_teacher_id ? "Using default teacher" : "Select teacher"} />
               </SelectTrigger>
               <SelectContent>
@@ -224,7 +230,7 @@ const AddSessionModal = ({ classId, date, open, onClose, onSuccess }: AddSession
               </SelectContent>
             </Select>
             {classData?.default_teacher_id && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-hec-caption text-hec-ink-soft">
                 Default teacher will be used if not specified
               </p>
             )}
@@ -233,10 +239,11 @@ const AddSessionModal = ({ classId, date, open, onClose, onSuccess }: AddSession
           <SessionTASelector selectedTAIds={selectedTAIds} onChange={setSelectedTAIds} />
 
           <div className="space-y-2">
-            <Label htmlFor="rate">Price Override (VND) - not used for staff pay</Label>
+            <Label htmlFor="rate" className="text-hec-small font-medium text-hec-ink">Price Override (VND) - not used for staff pay</Label>
             <Input
               id="rate"
               type="number"
+              className="text-base tabular-nums"
               placeholder={`Default: ${classData?.session_rate_vnd ? formatVND(classData.session_rate_vnd) : formatVND(210000)}`}
               value={rateOverride}
               onChange={(e) => setRateOverride(e.target.value)}
@@ -244,22 +251,23 @@ const AddSessionModal = ({ classId, date, open, onClose, onSuccess }: AddSession
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="notes">Notes (visible to students)</Label>
+            <Label htmlFor="notes" className="text-hec-small font-medium text-hec-ink">Notes (visible to students)</Label>
             <Textarea
               id="notes"
               placeholder="Optional notes..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
+              className="text-base"
             />
           </div>
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
+          <Button variant="outline" autoFocus onClick={onClose} className="w-full sm:w-auto">
+            Do not add the lesson
           </Button>
-          <Button onClick={handleSubmit} disabled={loading}>
+          <Button onClick={handleSubmit} disabled={loading} className="w-full sm:w-auto">
             {loading ? "Creating..." : "Create Session"}
           </Button>
         </DialogFooter>

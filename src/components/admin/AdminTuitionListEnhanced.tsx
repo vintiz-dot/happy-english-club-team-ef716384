@@ -7,7 +7,9 @@ import { dayjs } from "@/lib/date";
 import { getPaymentStatus } from "@/lib/tuitionStatus";
 import { largestFirst } from "@/lib/tuitionRows";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileSearch, CheckSquare, X, CreditCard, LayoutGrid, Rows } from "lucide-react";
+import { motionDur, ease, useMotionLevel } from "@/components/fx";
+import { CheckSquare, X, CreditCard, LayoutGrid, Rows } from "lucide-react";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
 import { useLiveTuitionData } from "@/hooks/useLiveTuitionData";
 import { RecordPaymentDialog } from "@/components/admin/RecordPaymentDialog";
 import { BatchPaymentDialog } from "@/components/admin/BatchPaymentDialog";
@@ -37,7 +39,7 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const summaryRef = useRef<HTMLDivElement>(null);
+  const motionLevel = useMotionLevel();
   const [density, setDensity] = useState<Density>(() => {
     if (typeof window === "undefined") return "card";
     const saved = localStorage.getItem(DENSITY_KEY) as Density | null;
@@ -206,13 +208,11 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
     }
     setActiveFilter("carried");
     setSortBy("balance");
-    // Land with the toolbar just under the sticky summary strip, not behind it.
-    const toolbar = toolbarRef.current;
-    if (toolbar) {
-      const strip = summaryRef.current?.getBoundingClientRect().bottom ?? 0;
-      window.scrollTo({ top: toolbar.getBoundingClientRect().top + window.scrollY - strip - 8, behavior: "smooth" });
-    }
-  }, [activeFilter]);
+    // Land on the toolbar and the list under it (the summary is no longer
+    // sticky, so there is nothing to clear but the app bar: `scroll-mt-24`).
+    // No smooth scroll when the person asked for less motion.
+    toolbarRef.current?.scrollIntoView({ block: "start", behavior: motionLevel === "full" ? "smooth" : "auto" });
+  }, [activeFilter, motionLevel]);
 
   const reviewQueueCount = useMemo(() => {
     return tuitionData?.filter((i) => i.confirmation_status === 'needs_review').length || 0;
@@ -246,12 +246,15 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
   }, [tuitionData, selectedIds]);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
+    // While selecting, the fixed bar sits over the end of the list: room under
+    // the last rows so none is hidden behind it.
+    <div className={`space-y-6 ${selectionMode ? "pb-28" : ""}`}>
+      {/* Header: one title system across the Finance views ("<view>, <month>",
+          serif h2 under the page's PageHeader), as on Summary. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="font-display text-hec-h1 font-medium text-hec-ink">Tuition Overview</h2>
-          <p className="text-hec-body text-hec-ink-soft">{dayjs(month).format("MMMM YYYY")}</p>
+          <h2 className="font-display text-hec-h1 font-medium text-hec-ink">Tuition, {dayjs(month).format("MMMM YYYY")}</h2>
+          <p className="text-hec-small text-hec-ink-soft">Every child's bill for the month.</p>
         </div>
         <div className="flex items-center gap-2">
           <ToggleGroup
@@ -273,43 +276,42 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
             variant={selectionMode ? "secondary" : "outline"}
             size="sm"
             onClick={() => selectionMode ? exitSelectionMode() : setSelectionMode(true)}
-            className="gap-2"
+            className="min-h-hec-target gap-2"
           >
             {selectionMode ? <X className="h-4 w-4" /> : <CheckSquare className="h-4 w-4" />}
-            {selectionMode ? "Cancel" : "Select"}
+            {selectionMode ? "Stop selecting" : "Select"}
           </Button>
         </div>
       </div>
 
       {/* Error state — surfaces edge-function failures instead of crashing */}
       {isError && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-hec-lg border border-hec-danger/30 bg-hec-danger-tint p-4">
-          <div className="min-w-0">
-            <p className="font-semibold text-hec-danger">Couldn't load tuition</p>
-            <p className="text-hec-small text-hec-ink-soft">
+        <ErrorState
+          title={`The bills for ${dayjs(month).format("MMMM YYYY")} could not be loaded`}
+          body={
+            <>
               {(error as any)?.message || "The tuition calculation service returned an error."}
-            </p>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isRefetching}>
-            {isRefetching ? "Retrying…" : "Retry"}
-          </Button>
-        </div>
+              {tuitionData ? " The figures below are from the last answer." : " No figure is shown rather than a zero."}
+            </>
+          }
+          onRetry={() => refetch()}
+          retrying={isRefetching}
+          retryLabel="Retry"
+          retryingLabel="Retrying…"
+        />
       )}
 
-      {/* Summary Cards — sticky compact strip when scrolled */}
-      <div ref={summaryRef} className="sticky top-[72px] md:top-[64px] z-30 -mx-4 px-4 sm:mx-0 sm:px-0">
-        <div className="rounded-hec-lg bg-hec-paper">
-          <TuitionSummaryCards
-            stats={stats}
-            isLoading={isLoading}
-            onShowCarriedOver={showCarriedOver}
-            carriedOverActive={activeFilter === "carried"}
-          />
-        </div>
-      </div>
+      {/* Summary: in the flow, not sticky. It is two rows of figures (a whole
+          screen at 375 px), so pinned it covered the list and the table's header. */}
+      <TuitionSummaryCards
+        stats={stats}
+        isLoading={isLoading}
+        onShowCarriedOver={showCarriedOver}
+        carriedOverActive={activeFilter === "carried"}
+      />
 
       {/* Toolbar */}
-      <div ref={toolbarRef}>
+      <div ref={toolbarRef} className="scroll-mt-24">
       <TuitionToolbar
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -324,30 +326,47 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
         month={month}
         onRefresh={() => refetch()}
         isRefreshing={isRefetching}
+        resultCount={isLoading || !tuitionData ? undefined : filteredAndSortedData.length}
+        totalCount={tuitionData?.length}
       />
       </div>
 
-      {/* Student List */}
+      {/* Student List: loading, failed (the panel above; never an empty list), empty, filtered, ready */}
       {isLoading ? (
-        <div className="space-y-3">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="h-24 animate-pulse rounded-hec-lg bg-hec-sunken" />
-          ))}
-        </div>
+        <SkeletonRows rows={6} label={`Loading the bills for ${dayjs(month).format("MMMM YYYY")}`} />
+      ) : !tuitionData ? (
+        isError ? null : (
+          <EmptyState kind="failed" title="The bills did not arrive" body="Refresh the bills to ask again." />
+        )
+      ) : tuitionData.length === 0 ? (
+        <EmptyState
+          kind="none"
+          title={`No bills for ${dayjs(month).format("MMMM YYYY")}`}
+          body="No child has an enrolment in this month."
+        />
       ) : filteredAndSortedData.length === 0 ? (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="flex flex-col items-center justify-center py-16 text-center"
-        >
-          <FileSearch className="mb-4 h-12 w-12 text-hec-ink-faint" />
-          <h3 className="text-hec-h3 font-semibold text-hec-ink">No students found</h3>
-          <p className="mt-1 max-w-md text-hec-small text-hec-ink-soft">
-            {searchQuery
+        <EmptyState
+          kind="filtered"
+          title="No bill matches"
+          body={
+            searchQuery
               ? `No results for "${searchQuery}". Try a different search term.`
-              : "No tuition records match your current filters."}
-          </p>
-        </motion.div>
+              : "No tuition records match your current filters."
+          }
+          action={
+            <Button
+              variant="outline"
+              className="min-h-hec-target"
+              onClick={() => {
+                setSearchQuery("");
+                setActiveFilter("all");
+                setConfirmationFilter("all");
+              }}
+            >
+              Show every bill
+            </Button>
+          }
+        />
       ) : density === "table" ? (
         <TuitionStudentTable
           items={filteredAndSortedData}
@@ -380,10 +399,12 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
       <AnimatePresence>
         {selectionMode && (
           <motion.div
-            initial={{ y: 8, opacity: 0 }}
+            // A sheet: the overlay token; Calm drops the rise, Off (or the OS
+            // reduced-motion request) shows and hides it at once.
+            initial={motionLevel === "off" ? false : { y: motionLevel === "full" ? 8 : 0, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 8, opacity: 0 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            exit={motionLevel === "off" ? { opacity: 0, transition: { duration: 0 } } : { y: motionLevel === "full" ? 8 : 0, opacity: 0 }}
+            transition={{ duration: motionLevel === "off" ? 0 : motionDur.overlay, ease }}
             className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-2xl pb-[env(safe-area-inset-bottom)]"
           >
             <div className="flex flex-wrap items-center gap-3 rounded-hec-lg border border-hec-line bg-hec-raised px-4 py-3 shadow-hec-2">
@@ -404,16 +425,16 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
                 variant="ghost"
                 size="sm"
                 onClick={exitSelectionMode}
-                className="gap-1.5"
+                className="min-h-hec-target gap-1.5"
               >
-                <X className="h-3.5 w-3.5" />
-                Cancel
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                Stop selecting
               </Button>
               <Button
                 size="sm"
                 onClick={() => setBatchDialogOpen(true)}
                 disabled={selectedIds.size === 0}
-                className="gap-2"
+                className="min-h-hec-target gap-2"
               >
                 <CreditCard className="h-4 w-4" />
                 Batch Pay
@@ -426,12 +447,7 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
         )}
       </AnimatePresence>
 
-      {/* Results Count */}
-      {!isLoading && filteredAndSortedData.length > 0 && (
-        <p className="text-center text-hec-small text-hec-ink-soft">
-          Showing {filteredAndSortedData.length} of {tuitionData?.length || 0} students
-        </p>
-      )}
+      {/* The result count lives in the toolbar's FilterBar (live, polite). */}
 
       <RecordPaymentDialog
         open={!!paymentItem}

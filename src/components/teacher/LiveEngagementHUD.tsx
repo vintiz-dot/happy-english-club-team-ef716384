@@ -10,14 +10,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { StudentActionPopover } from "@/components/shared/StudentActionPopover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
 import { dur, ease, useMotionLevel } from "@/components/fx/motion";
-import { Activity, Radio, MoonStar } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { ErrorState, FOCUS, SkeletonCard, Surface } from "@/components/aurelia";
 
 interface Props {
   classId: string;
@@ -47,6 +46,8 @@ function minutesSince(iso: string | null): number | null {
 export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHistory }: Props) {
   const queryClient = useQueryClient();
   const [, forceTick] = useState(0);
+  // Phones only: the chips are folded until asked for (from sm they always show).
+  const [showChips, setShowChips] = useState(false);
   const level = useMotionLevel();
 
   // Recency colors need a clock even without new events.
@@ -55,7 +56,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
     return () => clearInterval(t);
   }, []);
 
-  const { data: students = [] } = useQuery<HudStudent[]>({
+  const { data: students = [], isLoading, isError, refetch, isFetching } = useQuery<HudStudent[]>({
     queryKey: ["live-hud", classId],
     enabled: !!classId,
     refetchInterval: 60_000, // realtime handles the fast path; this is the safety net
@@ -66,7 +67,13 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
       // types inside Promise.all (same pattern as useVocabularyStore).
       // enrollments has no `status` column — "currently enrolled" means
       // end_date is null or still in the future.
-      const [{ data: enrollRows }, { data: txns }, { data: session }] = (await Promise.all([
+      // A failed read throws (round 2, as R2 ruling M5 for the grid): the chips open the
+      // points popover, so a failed attendance read must never show an Absent child as present.
+      const [
+        { data: enrollRows, error: enrollError },
+        { data: txns, error: txnsError },
+        { data: session, error: sessionError },
+      ] = (await Promise.all([
         (supabase as any)
           .from("enrollments")
           .select("students(id, full_name)")
@@ -83,14 +90,20 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
           .eq("class_id", classId)
           .eq("date", today)
           .maybeSingle(),
-      ])) as Array<{ data: any }>;
+      ])) as Array<{ data: any; error: any }>;
+      if (enrollError) throw enrollError;
+      if (txnsError) throw txnsError;
+      // PGRST116 = two lessons today (`maybeSingle` sees more than one row): as before, no
+      // attendance is read then. Any other failure is a failure. (Status file, "Needs the lead".)
+      if (sessionError && sessionError.code !== "PGRST116") throw sessionError;
 
       let attendanceMap = new Map<string, string>();
       if (session?.id) {
-        const { data: att } = await supabase
+        const { data: att, error: attError } = await supabase
           .from("attendance")
           .select("student_id, status")
           .eq("session_id", session.id);
+        if (attError) throw attError;
         attendanceMap = new Map((att || []).map((a: any) => [a.student_id, a.status]));
       }
 
@@ -149,7 +162,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
     };
   }, [classId, queryClient]);
 
-  const { active, quiet, balance } = useMemo(() => {
+  const { active, quiet, balance, presentCount } = useMemo(() => {
     const present = students.filter((s) => (s.attendance || "").toLowerCase() !== "absent");
     const engaged = present.filter((s) => {
       const m = minutesSince(s.lastActivityAt);
@@ -163,32 +176,56 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
       active: engaged,
       quiet: quietOnes,
       balance: present.length ? engaged.length / present.length : 0,
+      presentCount: present.length,
     };
   }, [students]);
 
+  if (isLoading) return <SkeletonCard lines={1} label="Loading live engagement" />;
+  if (isError) {
+    return (
+      <ErrorState
+        title="Live engagement could not be loaded"
+        body="Nothing was changed. Points and attendance are not affected."
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
+    );
+  }
   if (!students.length) return null;
 
+  // Round 2 (R1 m6): one sentence and one list. The badges ("N active / N quiet") and
+  // the line naming every quiet child again are gone; each chip says its own state in
+  // words for a screen reader, and on a phone the chips fold away behind one button so
+  // the lesson's calendar is not pushed off the first screen.
   return (
-    <Card className={undefined}>
-      <CardHeader className="pb-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 font-sans text-hec-h3 font-semibold">
+    <Surface as="section" padding="sm" aria-labelledby={`hud-title-${classId}`} className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 space-y-1">
+          <h2 id={`hud-title-${classId}`} className="flex items-center gap-2 font-sans text-hec-h3 font-semibold text-hec-ink">
             <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-hec-leaf" aria-hidden />
             Live engagement
-          </CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="success" className="gap-1 tabular-nums">
-              <Activity className="h-3.5 w-3.5" />{active.length} active
-            </Badge>
-            {quiet.length > 0 && (
-              <Badge variant="warning" className="gap-1 tabular-nums">
-                <MoonStar className="h-3.5 w-3.5" />{quiet.length} quiet
-              </Badge>
-            )}
-          </div>
+          </h2>
+          {/* The meter in words: colour is never the only carrier of the figure. */}
+          <p className="text-hec-small tabular-nums text-hec-ink-soft">
+            {active.length} of {presentCount} {presentCount === 1 ? "child" : "children"} engaged in the last {QUIET_MINUTES} minutes
+          </p>
         </div>
-        {/* Engagement balance meter */}
-        <div className="h-2 rounded-full bg-hec-sunken overflow-hidden mt-2">
+        <button
+          type="button"
+          aria-expanded={showChips}
+          aria-controls={`hud-chips-${classId}`}
+          onClick={() => setShowChips((open) => !open)}
+          className={cn(
+            "inline-flex min-h-hec-target items-center gap-1 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink-soft hover:bg-hec-sunken hover:text-hec-ink sm:hidden",
+            FOCUS,
+          )}
+        >
+          {showChips ? "Hide the children" : `Show the children (${students.length})`}
+          <ChevronDown aria-hidden="true" className={cn("h-4 w-4 transition-transform duration-hec-tab ease-hec", showChips && "rotate-180")} />
+        </button>
+      </div>
+      {/* Engagement balance meter */}
+      <div className="h-2 rounded-full bg-hec-sunken overflow-hidden">
           {/* the meter grows with a transform, not a width (budget B4); instant at motion level "off" */}
           <motion.div
             initial={false}
@@ -196,10 +233,9 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
             transition={level === "off" ? { duration: 0 } : { duration: dur.page, ease }}
             className={cn("h-full w-full origin-left rounded-full", balance >= 0.7 ? "bg-hec-leaf" : balance >= 0.4 ? "bg-hec-warn" : "bg-hec-danger")}
           />
-        </div>
-      </CardHeader>
-      <CardContent className="pt-1">
-        <div className="flex flex-wrap gap-2">
+      </div>
+      <div>
+        <div id={`hud-chips-${classId}`} className={cn("flex-wrap gap-2", showChips ? "flex" : "hidden sm:flex")}>
           {students.map((s) => {
             const mins = minutesSince(s.lastActivityAt);
             const isAbsent = (s.attendance || "").toLowerCase() === "absent";
@@ -218,7 +254,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
             const chip = (
               <button
                 className={cn(
-                      "flex min-h-hec-target items-center gap-2 rounded-full border px-3 text-hec-small font-medium transition-colors duration-hec-1 ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
+                      "flex min-h-hec-target items-center gap-2 rounded-hec-md border px-3 py-1 text-left text-hec-small font-medium transition-colors duration-hec-press ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
                       recency === "hot" && "border-hec-leaf/30 bg-hec-leaf-tint text-hec-ink hover:border-hec-leaf",
                       recency === "warm" && "border-hec-line-strong bg-hec-surface text-hec-ink hover:bg-hec-sunken",
                       recency === "cold" && "border-hec-warn/30 bg-hec-warn-tint text-hec-ink hover:border-hec-warn",
@@ -235,7 +271,10 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
                         (recency === "none" || recency === "absent") && "bg-hec-ink-faint",
                       )}
                 />
-                {s.name.split(" ").slice(-1)[0]}
+                <span className="min-w-0 whitespace-normal break-words hyphens-none">{s.name}</span>
+                {/* The chip's state in words, not colour alone. */}
+                {!isAbsent ? <span className="sr-only">{`, ${hint}`}</span> : null}
+                {isAbsent && <span className="text-hec-caption font-medium no-underline">Absent</span>}
                 {s.pointsToday !== 0 && (
                   <span className={cn("font-semibold tabular-nums", s.pointsToday > 0 ? "text-hec-leaf" : "text-hec-danger")}>
                     {s.pointsToday > 0 ? `+${s.pointsToday}` : s.pointsToday}
@@ -259,13 +298,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
             );
           })}
         </div>
-        {quiet.length > 0 && (
-          <p className="text-hec-small text-hec-warn mt-2 flex items-start gap-2">
-            <Radio className="mt-1 h-3.5 w-3.5 shrink-0" />
-            Haven't engaged in {QUIET_MINUTES}+ min: {quiet.map((s) => s.name.split(" ").slice(-1)[0]).join(", ")}
-          </p>
-        )}
-      </CardContent>
-    </Card>
+      </div>
+    </Surface>
   );
 }

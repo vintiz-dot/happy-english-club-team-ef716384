@@ -4,9 +4,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { dayjs } from "@/lib/date";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import Layout from "@/components/Layout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Trophy, Zap, BarChart3, Clock } from "lucide-react";
+import { Zap, BarChart3, Clock } from "lucide-react";
+import { EmptyState, ErrorState, Page, PageHeader, Section, SkeletonRows } from "@/components/aurelia";
 import { ClassLeaderboardShared } from "@/components/shared/ClassLeaderboardShared";
 import { ManualPointsDialog } from "@/components/shared/ManualPointsDialog";
 import { LiveAssessmentGrid } from "@/components/teacher/LiveAssessmentGrid";
@@ -22,7 +22,7 @@ export default function TeacherLeaderboards() {
   const today = dayjs().format("YYYY-MM-DD");
   const { user } = useAuth();
 
-  const { data: activeClasses, isLoading } = useQuery({
+  const { data: activeClasses, isLoading, isError: classesFailed, refetch: refetchClasses, isFetching: classesFetching } = useQuery({
     queryKey: ["teacher-leaderboard-classes", user?.id],
     enabled: !!user,
     queryFn: async () => (user ? fetchAccessibleClasses(user.id) : []),
@@ -125,145 +125,144 @@ export default function TeacherLeaderboards() {
     }
   }, [viewMode, canUseLiveMode]);
 
+  const displayClassName = (activeClasses || []).find((c: any) => c.id === displayClassId)?.name as string | undefined;
+
+  // Presentation only: the page frame, the controls and the states. The boards, the awarding grid and every
+  // query above are as they were.
   return (
     <Layout title="Class Leaderboards">
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="h-12 w-12 shrink-0 rounded-full bg-hec-sunken flex items-center justify-center">
-              <Trophy className="h-6 w-6 text-hec-brass" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="font-display text-hec-h1 font-medium text-hec-ink">Class Leaderboards</h1>
-              <p className="text-hec-small text-hec-ink-soft">Track student progress and achievements</p>
-            </div>
-          </div>
+      <Page variant="workspace">
+        <PageHeader
+          title="Class leaderboards"
+          description="Points and awards for the classes you teach."
+          meta={
+            displayClassId ? (
+              canUseLiveMode ? (
+                <span className="tabular-nums">
+                  A lesson is running for this class{remainingTime ? `: ${remainingTime} left` : ""}.
+                </span>
+              ) : (
+                <span>No lesson is running for this class right now.</span>
+              )
+            ) : undefined
+          }
+          actions={
+            <>
+              {activeClasses && activeClasses.length > 1 && (
+                <Select
+                  value={displayClassId || ""}
+                  onValueChange={setSelectedClassId}
+                >
+                  <SelectTrigger className="min-h-hec-target w-full sm:w-[240px]" aria-label="Class">
+                    <SelectValue placeholder="Select class" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {activeClasses.map((cls: any) => (
+                      <SelectItem key={cls.id} value={cls.id}>
+                        {cls.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
 
-          <div className="flex flex-wrap items-center gap-3">
-            {activeClasses && activeClasses.length > 1 && (
-              <Select
-                value={displayClassId || ""}
-                onValueChange={setSelectedClassId}
-              >
-                <SelectTrigger className="w-full sm:w-[220px]" aria-label="Class">
-                  <SelectValue placeholder="Select class" />
-                </SelectTrigger>
-                <SelectContent>
-                  {activeClasses.map((cls: any) => (
-                    <SelectItem key={cls.id} value={cls.id}>
-                      {cls.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-
-            {/* View Mode Toggle */}
-            <div className="flex rounded-hec-md border border-hec-line-strong overflow-hidden">
-              <Button
-                variant={viewMode === "standard" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setViewMode("standard")}
-                className="rounded-none gap-2"
-                aria-label="Standard"
-              >
-                <BarChart3 className="h-4 w-4" />
-                <span className="hidden sm:inline">Standard</span>
-              </Button>
-              <Tooltip>
-                {/* A disabled button gets no pointer or focus events, so its reason could
-                    not be shown. The wrapper takes hover, tap and (while disabled) Tab. */}
-                <TooltipTrigger asChild>
-                  <span
-                    tabIndex={canUseLiveMode ? undefined : 0}
-                    className="flex focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hec-ring"
-                  >
-                  <Button
-                    variant={viewMode === "live" ? "default" : "ghost"}
-                    size="sm"
-                    onClick={() => canUseLiveMode && setViewMode("live")}
-                    className="rounded-none gap-2"
-                    disabled={!canUseLiveMode}
-                  >
-                    {/* The name comes from the content (no aria-label): "Live" is read at every width, and the
-                        visible time is part of it, so the name always contains what is on the button. */}
-                    <Zap className="h-4 w-4" />
-                    <span className="sr-only sm:not-sr-only">Live</span>
-                    {canUseLiveMode && remainingTime && (
-                      <span className="ml-1 flex items-center gap-1 whitespace-nowrap rounded-full border border-current px-2 text-hec-caption tabular-nums">
-                        <Clock className="h-3 w-3" />
-                        {remainingTime}
-                        <span className="sr-only"> left</span>
-                      </span>
-                    )}
-                  </Button>
-                  </span>
-                </TooltipTrigger>
-                {!canUseLiveMode && (
-                  <TooltipContent>
-                    <p>No session in progress for this class</p>
-                  </TooltipContent>
-                )}
-              </Tooltip>
-            </div>
-          </div>
-        </div>
+              {/* View mode: Standard board, or the live awarding grid while a lesson is running. */}
+              <div role="group" aria-label="View" className="flex w-full overflow-hidden rounded-hec-md border border-hec-line-strong sm:w-auto">
+                <Button
+                  variant={viewMode === "standard" ? "default" : "ghost"}
+                  size="sm"
+                  onClick={() => setViewMode("standard")}
+                  className="min-h-hec-target flex-1 rounded-none gap-2 sm:flex-none"
+                  aria-pressed={viewMode === "standard"}
+                >
+                  <BarChart3 className="h-4 w-4" aria-hidden="true" />
+                  Standard
+                </Button>
+                <Tooltip>
+                  {/* A disabled button gets no pointer or focus events, so its reason could
+                      not be shown. The wrapper takes hover, tap and (while disabled) Tab. */}
+                  <TooltipTrigger asChild>
+                    <span
+                      tabIndex={canUseLiveMode ? undefined : 0}
+                      className="flex flex-1 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hec-ring sm:flex-none"
+                    >
+                      <Button
+                        variant={viewMode === "live" ? "default" : "ghost"}
+                        size="sm"
+                        onClick={() => canUseLiveMode && setViewMode("live")}
+                        className="min-h-hec-target flex-1 rounded-none gap-2"
+                        disabled={!canUseLiveMode}
+                        aria-pressed={viewMode === "live"}
+                      >
+                        {/* The name comes from the content: the visible time is part of it. */}
+                        <Zap className="h-4 w-4" aria-hidden="true" />
+                        Live
+                        {canUseLiveMode && remainingTime && (
+                          <span className="ml-1 flex items-center gap-1 whitespace-nowrap rounded-full border border-current px-2 text-hec-caption tabular-nums">
+                            <Clock className="h-3 w-3" aria-hidden="true" />
+                            {remainingTime}
+                            <span className="sr-only"> left</span>
+                          </span>
+                        )}
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  {!canUseLiveMode && (
+                    <TooltipContent>
+                      <p>No session in progress for this class</p>
+                    </TooltipContent>
+                  )}
+                </Tooltip>
+              </div>
+            </>
+          }
+        />
 
         {isLoading ? (
-          <Card>
-            <CardContent className="py-12 text-center text-hec-body text-hec-ink-soft">
-              Loading classes...
-            </CardContent>
-          </Card>
+          <SkeletonRows rows={5} avatar figure label="Loading your classes" />
+        ) : classesFailed ? (
+          <ErrorState
+            title="Your classes could not be loaded"
+            body="Nothing was changed."
+            onRetry={() => { void refetchClasses(); }}
+            retrying={classesFetching}
+          />
         ) : activeClasses && activeClasses.length > 0 ? (
-          <div className="space-y-6">
+          <>
             {displayClassId && viewMode === "standard" && (
-              <Card>
-                <CardHeader>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <CardTitle className="flex min-w-0 items-center gap-2">
-                      <Trophy className="h-5 w-5 shrink-0 text-hec-brass" />
-                      {activeClasses.find((c: any) => c.id === displayClassId)?.name}
-                    </CardTitle>
-                    <ManualPointsDialog classId={displayClassId} />
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <ClassLeaderboardShared classId={displayClassId} canManagePoints />
-                </CardContent>
-              </Card>
+              <Section
+                title={displayClassName}
+                description="This month's points."
+                divided={false}
+              >
+                <div className="mb-4 flex justify-end">
+                  <ManualPointsDialog classId={displayClassId} />
+                </div>
+                <ClassLeaderboardShared classId={displayClassId} canManagePoints />
+              </Section>
             )}
 
             {displayClassId && viewMode === "live" && activeSessionForClass && (
-              <Card>
-                <CardHeader>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <CardTitle className="flex min-w-0 items-center gap-2">
-                      <Zap className="h-5 w-5 shrink-0 text-hec-brass" />
-                      Live Assessment — {activeClasses.find((c: any) => c.id === displayClassId)?.name}
-                    </CardTitle>
-                  </div>
-                  <p className="text-hec-small text-hec-ink-soft">
-                    Tap a student to quickly award skills. Absent students are grayed out.
-                  </p>
-                </CardHeader>
-                <CardContent>
-                  <LiveAssessmentGrid 
-                    classId={displayClassId} 
-                    sessionId={activeSessionForClass.id}
-                  />
-                </CardContent>
-              </Card>
+              <Section
+                title="Live assessment"
+                description="Tap a child to give points. A child who is absent or excused is marked in words and cannot be selected."
+                divided={false}
+              >
+                <LiveAssessmentGrid
+                  classId={displayClassId}
+                  sessionId={activeSessionForClass.id}
+                />
+              </Section>
             )}
-          </div>
+          </>
         ) : (
-          <Card>
-            <CardContent className="py-12 text-center text-hec-body text-hec-ink-soft">
-              No classes found. You will see leaderboards here once you are assigned to teach classes.
-            </CardContent>
-          </Card>
+          <EmptyState
+            kind="none"
+            title="No classes yet"
+            body="You will see leaderboards here once you are assigned to teach a class."
+          />
         )}
-      </div>
+      </Page>
     </Layout>
   );
 }

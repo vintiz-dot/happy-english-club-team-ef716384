@@ -99,7 +99,7 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast({ title: "Request Sent! 🎉", description: "The admin will review your request shortly." });
+      toast({ title: "Request sent", description: "The admin will review your request shortly." });
       queryClient.invalidateQueries({ queryKey: ["enrollment-requests", studentId] });
       setSelectedClass(null);
       setMessage("");
@@ -152,10 +152,10 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
                   )}
                   <div className="flex flex-wrap gap-2">
                     {cls.showCurriculum && (cls as any).curriculum && (
-                      <Badge variant="secondary" className="text-hec-caption">📚 {(cls as any).curriculum}</Badge>
+                      <Badge variant="secondary" className="text-hec-caption">{(cls as any).curriculum}</Badge>
                     )}
                     {cls.showAgeRange && (cls as any).age_range && (
-                      <Badge variant="secondary" className="text-hec-caption">👥 Ages {(cls as any).age_range}</Badge>
+                      <Badge variant="secondary" className="text-hec-caption">Ages {(cls as any).age_range}</Badge>
                     )}
                   </div>
 
@@ -207,7 +207,7 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
       <Dialog open={!!selectedClass} onOpenChange={() => { setSelectedClass(null); setMessage(""); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="whitespace-normal break-words">Join {selectedClass?.name}? 🚀</DialogTitle>
+            <DialogTitle className="whitespace-normal break-words">Join {selectedClass?.name}?</DialogTitle>
             <DialogDescription>
               Send a request to the admin. They'll review it and get back to you!
             </DialogDescription>

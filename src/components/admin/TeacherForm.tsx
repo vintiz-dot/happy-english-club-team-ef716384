@@ -4,13 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FormShell } from "@/components/admin/people/FormShell";
+import { useCreateDialogLock } from "@/components/admin/people/CreateDialog";
 import { useToast } from "@/hooks/use-toast";
 import { UserPlus } from "lucide-react";
 import { PayRateFields } from "@/components/admin/staff/PayRateFields";
 import { payRateError, type PayRateType } from "@/lib/payRate";
 
-export function TeacherForm({ onSuccess }: { onSuccess?: () => void }) {
+export function TeacherForm({ onSuccess, embedded = false }: { onSuccess?: () => void; embedded?: boolean }) {
   const { toast } = useToast();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -19,11 +20,19 @@ export function TeacherForm({ onSuccess }: { onSuccess?: () => void }) {
   const [payRateType, setPayRateType] = useState<PayRateType>("hourly");
   const [bio, setBio] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  // The pay-rate problem is said beside the field as well as in the toast (review R1).
+  const [rateFieldError, setRateFieldError] = useState<string | null>(null);
+  // Ruling 4 (Aurelia ADM r2): the New ... dialog cannot be closed while the save runs.
+  useCreateDialogLock(isSubmitting);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (!fullName || !email) {
+      setNameError(fullName ? null : "Enter the teacher's name.");
+      setEmailError(email ? null : "Enter the teacher's email.");
       toast({
         title: "Missing Information",
         description: "Please fill in name and email",
@@ -33,6 +42,7 @@ export function TeacherForm({ onSuccess }: { onSuccess?: () => void }) {
     }
 
     const rateError = payRateError(payRateType, hourlyRate);
+    setRateFieldError(rateError || null);
     if (rateError) {
       toast({ title: "Check the pay rate", description: rateError, variant: "destructive" });
       return;
@@ -78,14 +88,7 @@ export function TeacherForm({ onSuccess }: { onSuccess?: () => void }) {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <UserPlus className="h-5 w-5" />
-          Create New Teacher
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <FormShell embedded={embedded} title="Create New Teacher" icon={UserPlus}>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <div>
@@ -93,9 +96,12 @@ export function TeacherForm({ onSuccess }: { onSuccess?: () => void }) {
               <Input
                 id="fullName"
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => { setFullName(e.target.value); setNameError(null); }}
                 placeholder="e.g: Nguyen Van A"
+                aria-invalid={nameError ? true : undefined}
+                aria-describedby={nameError ? "fullName-error" : undefined}
               />
+              {nameError ? <p id="fullName-error" role="alert" className="mt-1 text-hec-small text-hec-danger">{nameError}</p> : null}
             </div>
 
             <div>
@@ -104,9 +110,12 @@ export function TeacherForm({ onSuccess }: { onSuccess?: () => void }) {
                 id="email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); setEmailError(null); }}
                 placeholder="teacher@example.com"
+                aria-invalid={emailError ? true : undefined}
+                aria-describedby={emailError ? "email-error" : undefined}
               />
+              {emailError ? <p id="email-error" role="alert" className="mt-1 text-hec-small text-hec-danger">{emailError}</p> : null}
             </div>
 
             <div>
@@ -126,8 +135,13 @@ export function TeacherForm({ onSuccess }: { onSuccess?: () => void }) {
             payRateType={payRateType}
             onPayRateTypeChange={setPayRateType}
             rate={hourlyRate}
-            onRateChange={setHourlyRate}
+            onRateChange={(next) => { setHourlyRate(next); setRateFieldError(null); }}
           />
+          {rateFieldError ? (
+            <p role="alert" className="-mt-2 text-hec-small text-hec-danger">
+              {rateFieldError}
+            </p>
+          ) : null}
 
           <div>
             <Label htmlFor="bio">Bio</Label>
@@ -141,10 +155,9 @@ export function TeacherForm({ onSuccess }: { onSuccess?: () => void }) {
           </div>
 
           <Button type="submit" disabled={isSubmitting} className="w-full">
-            {isSubmitting ? "Creating..." : "Create Teacher"}
+            {isSubmitting ? "Saving..." : "Create Teacher"}
           </Button>
         </form>
-      </CardContent>
-    </Card>
+    </FormShell>
   );
 }

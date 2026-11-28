@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Upload, X } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { ErrorState, SkeletonRows } from "@/components/aurelia";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 
 export function AccountInfoManager() {
   const { toast } = useToast();
@@ -22,12 +23,17 @@ export function AccountInfoManager() {
     vietqr_storage_key: '',
   });
   const [qrPreviewUrl, setQrPreviewUrl] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saveState, setSaveState] = useState<"idle" | "saved" | "failed">("idle");
+  const [saveMessage, setSaveMessage] = useState("");
+  const [confirmRemoveQr, setConfirmRemoveQr] = useState(false);
 
   useEffect(() => {
     fetchBankInfo();
   }, []);
 
   const fetchBankInfo = async () => {
+    setLoadFailed(false);
     try {
       const { data, error } = await supabase
         .from('bank_info')
@@ -56,6 +62,7 @@ export function AccountInfoManager() {
         }
       }
     } catch (error: any) {
+      setLoadFailed(true);
       toast({
         title: "Error loading account info",
         description: error.message,
@@ -131,6 +138,7 @@ export function AccountInfoManager() {
 
   const handleSave = async () => {
     setSaving(true);
+    setSaveState("idle");
     try {
       const { error } = await supabase
         .from('bank_info')
@@ -142,11 +150,14 @@ export function AccountInfoManager() {
 
       if (error) throw error;
 
+      setSaveState("saved");
       toast({
         title: "Saved",
         description: "Account information updated successfully",
       });
     } catch (error: any) {
+      setSaveState("failed");
+      setSaveMessage(error.message);
       toast({
         title: "Error saving",
         description: error.message,
@@ -158,24 +169,26 @@ export function AccountInfoManager() {
   };
 
   if (loading) {
+    return <SkeletonRows rows={4} label="Loading school payment details" />;
+  }
+
+  if (loadFailed) {
     return (
-      <div className="flex items-center justify-center p-8">
-        <Loader2 className="h-8 w-8 animate-spin" />
-      </div>
+      <ErrorState
+        title="The school payment details could not be loaded"
+        body="Nothing was changed. Try again."
+        onRetry={() => {
+          setLoading(true);
+          fetchBankInfo();
+        }}
+      />
     );
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Organization & Banking Information</CardTitle>
-        <CardDescription>
-          This information will appear on all invoices issued to students
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <div className="space-y-5">
         <div className="space-y-2">
-          <Label htmlFor="org_name">Organization Name</Label>
+          <Label htmlFor="org_name">Organisation name</Label>
           <Input
             id="org_name"
             value={formData.org_name}
@@ -185,7 +198,7 @@ export function AccountInfoManager() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="org_address">Organization Address</Label>
+          <Label htmlFor="org_address">Organisation address</Label>
           <Textarea
             id="org_address"
             value={formData.org_address}
@@ -197,7 +210,7 @@ export function AccountInfoManager() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="bank_name">Bank Name</Label>
+            <Label htmlFor="bank_name">Bank name</Label>
             <Input
               id="bank_name"
               value={formData.bank_name}
@@ -207,7 +220,7 @@ export function AccountInfoManager() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="account_name">Account Name</Label>
+            <Label htmlFor="account_name">Account name</Label>
             <Input
               id="account_name"
               value={formData.account_name}
@@ -218,9 +231,11 @@ export function AccountInfoManager() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="account_number">Account Number</Label>
+          <Label htmlFor="account_number">Account number</Label>
           <Input
             id="account_number"
+            className="tabular-nums"
+            inputMode="numeric"
             value={formData.account_number}
             onChange={(e) => setFormData({ ...formData, account_number: e.target.value })}
             placeholder="020975679889"
@@ -228,23 +243,22 @@ export function AccountInfoManager() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="vietqr-file">VietQR Code</Label>
+          <Label htmlFor="vietqr-file">VietQR code</Label>
           <div className="flex flex-col gap-3">
             {qrPreviewUrl ? (
-              <div className="relative inline-block">
+              <div className="flex flex-wrap items-end gap-3">
                 <img 
                   src={qrPreviewUrl} 
                   alt="QR Code Preview" 
-                  className="h-32 w-32 object-contain border rounded"
+                  className="h-32 w-32 rounded border border-hec-line object-contain"
                 />
                 <Button
                   type="button"
-                  variant="destructive"
+                  variant="destructive-quiet"
                   size="sm"
-                  className="absolute -top-2 -right-2"
-                  onClick={handleRemoveQr}
+                  onClick={() => setConfirmRemoveQr(true)}
                 >
-                  <X className="h-4 w-4" />
+                  Remove QR code
                 </Button>
               </div>
             ) : (
@@ -260,17 +274,40 @@ export function AccountInfoManager() {
                 {uploading && <Loader2 className="h-4 w-4 animate-spin" />}
               </div>
             )}
-            <p className="text-sm text-muted-foreground">
-              Upload a QR code image to display on invoices for easy payment
+            <p className="text-hec-caption text-hec-ink-soft">
+              {qrPreviewUrl
+                ? "This QR code is printed on invoices so families can pay by scanning it."
+                : "Choosing an image uploads it at once; it reaches invoices when you press Save changes."}
             </p>
           </div>
         </div>
 
-        <Button onClick={handleSave} disabled={saving} className="w-full md:w-auto">
-          {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Save Changes
-        </Button>
-      </CardContent>
-    </Card>
+        <p className="text-hec-caption text-hec-ink-soft">
+          Saving replaces the school's payment details shown on invoices, for every family.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={handleSave} disabled={saving} className="w-full md:w-auto">
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Save changes
+          </Button>
+          {saveState === "saved" && (
+            <span role="status" className="text-hec-small text-hec-ink-soft">Saved.</span>
+          )}
+          {saveState === "failed" && (
+            <span role="alert" className="text-hec-small text-hec-danger">Not saved: {saveMessage}</span>
+          )}
+        </div>
+
+        <ConfirmDestructiveDialog
+          open={confirmRemoveQr}
+          onOpenChange={setConfirmRemoveQr}
+          title="Remove the VietQR code?"
+          description="The QR image is deleted from storage now and invoices will show no QR code until you upload another. The other details are not saved until you press Save changes."
+          keepLabel="Keep the QR code"
+          actionLabel="Remove QR code"
+          busyLabel="Removing..."
+          onConfirm={handleRemoveQr}
+        />
+    </div>
   );
 }

@@ -1,35 +1,79 @@
 /**
- * "This week" on a child's card: up to three plain facts, each ONLY if the page can read it truthfully from data it
- * already holds (docs/EXPERIENCE_DESIGN_BRIEF.md H1). Never estimated; a fact that cannot be read is left out, and
- * with none to show nothing is drawn.
+ * "This week" in a child's portrait band: one warm, true sentence about the child's week (docs/EXPERIENCE_DESIGN_BRIEF.md
+ * H1, I6: "Minh attended both lessons this week."), built by `weekSentence` (./weekSentence.ts, pure, every branch
+ * listed there) from the register rows the page already holds and the latest approved note's date. Never estimated.
  *
- * What the parent's home can state today:
- *   - a lesson note added this week (the newest lesson_overview carries its date)
- * What it cannot, and so leaves out:
- *   - lessons attended out of held this week: its attendance read returns a status per class over 30 days and no date
- *   - homework handed in out of set: the page reads no homework
- *   - the teacher's latest approved note with the teacher's name: lesson_overviews carry no teacher and teacher_notes
- *     are not read here
+ * Round 4 (R3 Major 1): the band and the register below share ONE rule for "may the register be incomplete?"
+ * (`registerFraming`). When it may be, the sentence counts the lessons SHOWN and the caveat line stands right under it
+ * in both languages, as it does under the register; the band never presents a possibly short register as the week.
+ * The week is Monday-Sunday on the Hanoi clock (todayKey). With the register read failed it states only the note, or
+ * nothing (the register part below shows the failure).
  */
-import { FamilyBi } from "@/components/family/FamilyBi";
-import { dayjs } from "@/lib/date";
+import { dayjs, todayKey } from "@/lib/date";
+import { familyCopy } from "@/lib/copy/family";
+import { weekSentence } from "@/components/family/weekSentence";
+import { cn } from "@/lib/utils";
 
-export function ThisWeek({ latestLessonDate, formatDay }: { latestLessonDate: string | null; formatDay: (d: string) => string }) {
-  const facts: { id: string; node: React.ReactNode }[] = [];
-  if (latestLessonDate && dayjs(latestLessonDate).isSame(dayjs(), "isoWeek")) {
-    facts.push({ id: "note", node: <FamilyBi k="week.lessonNote" vars={{ date: formatDay(latestLessonDate) }} vi={false} /> });
-  }
-  if (facts.length === 0) return null;
+/**
+ * Is a calendar date ("2026-11-24") in this Monday-to-Sunday week on the Hanoi clock (R2 Minor 2: `dayjs()` alone is
+ * the device's clock; a phone set to another zone could put Monday's lesson outside "this week" for hours).
+ */
+export function inHanoiWeek(d: string): boolean {
+  const monday = dayjs(todayKey()).startOf("isoWeek").format("YYYY-MM-DD");
+  const sunday = dayjs(monday).add(6, "day").format("YYYY-MM-DD");
+  const day = String(d).slice(0, 10);
+  return day >= monday && day <= sunday;
+}
+
+export function ThisWeek({
+  fullName,
+  latestLessonDate,
+  attendance,
+  mayBeShort = false,
+  className,
+}: {
+  /** the child's full name (the sentence uses the given name) */
+  fullName: string;
+  latestLessonDate: string | null;
+  /** the register rows the page holds (held lessons only), with their dates; undefined when the register read failed */
+  attendance?: Array<{ date: string; status: string }>;
+  /** some lessons may be hidden from the family's read */
+  mayBeShort?: boolean;
+  className?: string;
+}) {
+  const sentence = weekSentence({
+    fullName,
+    marks: attendance ? attendance.filter((r) => inHanoiWeek(r.date)) : null,
+    mayBeShort,
+    noteDay: latestLessonDate && inHanoiWeek(latestLessonDate) ? String(latestLessonDate).slice(0, 10) : null,
+  });
+  if (!sentence) return null;
+
   return (
-    <div className="rounded-hec-md border border-hec-line bg-hec-surface p-4">
-      <h3 className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-        <FamilyBi k="week.title" vi={false} />
-      </h3>
-      <ul className="mt-2 space-y-1 text-hec-small text-hec-ink">
-        {facts.slice(0, 3).map((f) => (
-          <li key={f.id}>{f.node}</li>
+    <div className={cn("min-w-0", className)}>
+      <p className="text-hec-caption font-medium text-hec-ink-soft">
+        {/* a short English label may be uppercase; the Vietnamese after it is not */}
+        <span className="uppercase tracking-wider">{familyCopy["week.title"].en}</span>
+        <span lang="vi" className="font-normal text-hec-ink-faint"> · {familyCopy["week.title"].vi}</span>
+      </p>
+      <div className="mt-3 max-w-prose space-y-3">
+        {sentence.lines.map((l, i) => (
+          <p key={i} className={cn("text-pretty", i === 0 ? "text-hec-body font-medium text-hec-ink" : "text-hec-body text-hec-ink")}>
+            {l.en}
+            <span lang="vi" className="mt-1 block text-hec-small font-normal text-hec-ink-soft">
+              {l.vi}
+            </span>
+          </p>
         ))}
-      </ul>
+        {sentence.caveat ? (
+          <p className="text-pretty text-hec-small text-hec-ink-soft">
+            {sentence.caveat.en}
+            <span lang="vi" className="mt-1 block text-hec-caption text-hec-ink-faint">
+              {sentence.caveat.vi}
+            </span>
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

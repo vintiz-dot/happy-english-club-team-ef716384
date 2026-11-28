@@ -1,8 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Calendar, Clock, CheckCircle2, CalendarClock } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ErrorState, SkeletonRows, Stat, StatRow } from "@/components/aurelia";
+
+/** The figure as the payroll calculation sent it, or null when it did not send one (never NaN, never a silent 0). */
+const figure = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+const UNAVAILABLE = "Figure unavailable";
+/** The same words in a tile: body size, so it wraps in a phone's two columns instead of running out of the tile. */
+const unavailableTile = <span className="whitespace-normal text-hec-body font-normal text-hec-ink-soft">{UNAVAILABLE}</span>;
 
 interface TeacherProfileOverviewProps {
   teacherId: string;
@@ -11,7 +18,13 @@ interface TeacherProfileOverviewProps {
 }
 
 export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange }: TeacherProfileOverviewProps) {
-  const { data: payrollData } = useQuery({
+  const {
+    data: payrollData,
+    isLoading,
+    isError,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["teacher-payroll-overview", teacherId, selectedMonth],
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke("calculate-payroll", {
@@ -30,9 +43,31 @@ export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange
     monthOptions.push(d.toISOString().slice(0, 7));
   }
 
+  const monthName = new Date(selectedMonth + "-01").toLocaleDateString("en-US", { year: "numeric", month: "long" });
+
+  // Ruling 7 (Aurelia ADM r2): a field the response lacks reads "Figure
+  // unavailable", as on the teacher's own page. Presentation only: the same
+  // two divisions as before, made only when both of their figures arrived.
+  const projected = figure(payrollData?.sessionsCountProjected);
+  const actual = figure(payrollData?.sessionsCountActual);
+  const hoursProjected = figure(payrollData?.totalHoursProjected);
+  const hoursActual = figure(payrollData?.totalHoursActual);
+  const completion =
+    projected !== null && actual !== null ? (projected ? ((actual / projected) * 100).toFixed(1) + "%" : "0%") : UNAVAILABLE;
+  const averageMinutes =
+    actual !== null && hoursActual !== null
+      ? actual
+        ? ((hoursActual / actual) * 60).toFixed(0) + " min"
+        : "0 min"
+      : UNAVAILABLE;
+
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
+    <div className="space-y-8">
+      {/* Round 3 (review finding 19): the month is said once, beside its picker, not on every figure. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-hec-small text-hec-ink-soft">
+          Figures for <span className="font-medium text-hec-ink">{monthName}</span>, from the payroll calculation.
+        </p>
         <Select value={selectedMonth} onValueChange={onMonthChange}>
           <SelectTrigger className="w-full sm:w-48" aria-label="Month">
             <SelectValue />
@@ -47,90 +82,44 @@ export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange
         </Select>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
-              <Calendar className="h-4 w-4" />
-              Scheduled Sessions
-            </CardDescription>
-            <CardTitle className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums">{payrollData?.sessionsCountProjected || 0}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-hec-caption text-hec-ink-soft">Total sessions planned</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
-              <CheckCircle2 className="h-4 w-4" />
-              Held Sessions
-            </CardDescription>
-            <CardTitle className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums">{payrollData?.sessionsCountActual || 0}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-hec-caption text-hec-ink-soft">Sessions completed</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
-              <Clock className="h-4 w-4" />
-              Scheduled Hours
-            </CardDescription>
-            <CardTitle className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums">{payrollData?.totalHoursProjected?.toFixed(1) || 0}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-hec-caption text-hec-ink-soft">Total hours planned</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
-              <CalendarClock className="h-4 w-4" />
-              Held Hours
-            </CardDescription>
-            <CardTitle className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums">{payrollData?.totalHoursActual?.toFixed(1) || 0}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-hec-caption text-hec-ink-soft">Hours completed</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Monthly Summary</CardTitle>
-          <CardDescription>
-            {new Date(selectedMonth + "-01").toLocaleDateString("en-US", { year: "numeric", month: "long" })}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2">
-            <div className="flex items-baseline justify-between gap-4">
-              <span className="min-w-0 text-hec-ink-soft">Completion Rate:</span>
-              <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-hec-ink">
-                {payrollData?.sessionsCountProjected
-                  ? ((payrollData.sessionsCountActual / payrollData.sessionsCountProjected) * 100).toFixed(1)
-                  : 0}
-                %
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-4">
-              <span className="min-w-0 text-hec-ink-soft">Avg Session Duration:</span>
-              <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-hec-ink">
-                {payrollData?.sessionsCountActual
-                  ? ((payrollData.totalHoursActual / payrollData.sessionsCountActual) * 60).toFixed(0)
-                  : 0}{" "}
-                min
-              </span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {isLoading ? (
+        <SkeletonRows rows={4} label="Loading the month's figures" />
+      ) : isError ? (
+        <ErrorState
+          title="The month's figures could not be loaded"
+          body="They come from the payroll calculation. Nothing was changed."
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      ) : (
+        <>
+          {/* The six figures in one row of facts (the two summary figures used to be a second section). */}
+          <StatRow columns={3} phoneColumns={2}>
+            <Stat label="Scheduled sessions" value={projected ?? unavailableTile} hint="Total sessions planned" />
+            <Stat label="Held sessions" value={actual ?? unavailableTile} hint="Sessions completed" />
+            <Stat
+              label="Completion rate"
+              value={completion === UNAVAILABLE ? unavailableTile : completion}
+              hint="Held of scheduled"
+            />
+            <Stat
+              label="Scheduled hours"
+              value={hoursProjected !== null ? hoursProjected.toFixed(1) : unavailableTile}
+              hint="Total hours planned"
+            />
+            <Stat
+              label="Held hours"
+              value={hoursActual !== null ? hoursActual.toFixed(1) : unavailableTile}
+              hint="Hours completed"
+            />
+            <Stat
+              label="Average session"
+              value={averageMinutes === UNAVAILABLE ? unavailableTile : averageMinutes}
+              hint="Held hours per held session"
+            />
+          </StatRow>
+        </>
+      )}
     </div>
   );
 }

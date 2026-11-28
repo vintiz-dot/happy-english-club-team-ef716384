@@ -1,37 +1,39 @@
-import { useEffect } from "react";
+/**
+ * Admin home > The school's figures: "Collected" on a band of its own, then
+ * the four counts in one row of equal columns, each with its context in a few
+ * words and a link to its list, the links on one baseline.
+ *
+ * The reads are unchanged. A figure whose read failed is "Unavailable", never
+ * 0 (each count is judged on its own response). Counts move with CountTo from
+ * the value shown last; the money figure is plain `Money`, never animated, and
+ * comes from useFinanceSummary as before, with its "% collected of billed".
+ */
+import { useEffect, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent } from "@/components/ui/card";
-import { Users, UserCog, BookOpen, Calendar, TrendingUp, TrendingDown, DollarSign } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { Tick } from "@/components/fx/Tick";
 import { dayjs } from "@/lib/date";
 import { useFinanceSummary } from "@/hooks/useFinanceSummary";
+import { ErrorState, Money, Stat, StatRow, TextLink, type StatDirection } from "@/components/aurelia";
+import { CountTo, DataReveal } from "@/components/fx";
+import { cn } from "@/lib/utils";
 
-export function OverviewStats() {
-  const queryClient = useQueryClient();
-  const currentMonth = dayjs().format("YYYY-MM");
-  const { data: financeSummary } = useFinanceSummary(currentMonth);
-  useEffect(() => {
-    const channels = ["students", "enrollments", "sessions", "teachers"].map((table) =>
-      supabase
-        .channel(`overview-${table}-changes`)
-        .on("postgres_changes", { event: "*", schema: "public", table }, () => {
-          queryClient.invalidateQueries({ queryKey: ["overview-stats-real"] });
-        })
-        .subscribe()
-    );
-    return () => { channels.forEach((c) => supabase.removeChannel(c)); };
-  }, [queryClient]);
+/** Each figure is null when its own read failed. */
+interface OverviewFigures {
+  students: number | null;
+  studentDelta: number | null;
+  teachers: number | null;
+  classes: number | null;
+  upcomingSessions: number | null;
+}
 
-  const { data: stats, isLoading } = useQuery({
+/** The school's counts. Shared with nothing else; the key is the one the realtime listeners invalidate. */
+function useOverviewFigures() {
+  return useQuery({
     queryKey: ["overview-stats-real"],
-    queryFn: async () => {
+    queryFn: async (): Promise<OverviewFigures> => {
       const now = dayjs();
-      const thisMonthStart = now.startOf("month").format("YYYY-MM-DD");
       const lastMonthStart = now.subtract(1, "month").startOf("month").format("YYYY-MM-DD");
       const lastMonthEnd = now.subtract(1, "month").endOf("month").format("YYYY-MM-DD");
-      const currentMonth = now.format("YYYY-MM");
 
       const [
         activeStudentsRes,
@@ -58,128 +60,228 @@ export function OverviewStats() {
           .gte("date", now.format("YYYY-MM-DD")),
       ]);
 
-      const activeStudents = new Set(activeStudentsRes.data?.map((e) => e.student_id) || []).size;
-      const lastMonthStudents = new Set(lastMonthStudentsRes.data?.map((e) => e.student_id) || []).size;
+      const activeStudents = activeStudentsRes.error
+        ? null
+        : new Set(activeStudentsRes.data?.map((e) => e.student_id) || []).size;
+      const lastMonthStudents = lastMonthStudentsRes.error
+        ? null
+        : new Set(lastMonthStudentsRes.data?.map((e) => e.student_id) || []).size;
 
-      const studentDelta = lastMonthStudents > 0
-        ? Math.round(((activeStudents - lastMonthStudents) / lastMonthStudents) * 100)
-        : 0;
+      // The comparison exists only when both months were read and last month had children.
+      const studentDelta =
+        activeStudents !== null && lastMonthStudents !== null && lastMonthStudents > 0
+          ? Math.round(((activeStudents - lastMonthStudents) / lastMonthStudents) * 100)
+          : null;
 
       return {
         students: activeStudents,
         studentDelta,
-        teachers: teachersRes.count || 0,
-        classes: classesRes.count || 0,
-        upcomingSessions: upcomingRes.count || 0,
+        teachers: teachersRes.error ? null : teachersRes.count || 0,
+        classes: classesRes.error ? null : classesRes.count || 0,
+        upcomingSessions: upcomingRes.error ? null : upcomingRes.count || 0,
       };
     },
   });
+}
 
-  const statCards = [
-    {
-      title: "Active Students",
-      value: stats?.students || 0,
-      icon: Users,
-      description: "Currently enrolled students",
-      trend: stats?.studentDelta !== undefined ? `${stats.studentDelta >= 0 ? "+" : ""}${stats.studentDelta}%` : "—",
-      trendUp: stats?.studentDelta !== undefined ? (stats.studentDelta > 0 ? true : stats.studentDelta < 0 ? false : null) : null,
-      displayValue: null as string | null,
-    },
-    {
-      title: "Active Teachers",
-      value: stats?.teachers || 0,
-      icon: UserCog,
-      description: "Teaching staff members",
-      trend: null,
-      trendUp: null,
-      displayValue: null as string | null,
-    },
-    {
-      title: "Active Classes",
-      value: stats?.classes || 0,
-      icon: BookOpen,
-      description: "Running classes",
-      trend: null,
-      trendUp: null,
-      displayValue: null as string | null,
-    },
-    {
-      title: "Upcoming Sessions",
-      value: stats?.upcomingSessions || 0,
-      icon: Calendar,
-      description: "Scheduled ahead",
-      trend: null,
-      trendUp: null,
-      displayValue: null as string | null,
-    },
-    {
-      title: "Revenue This Month",
-      value: financeSummary?.totalCollected || 0,
-      icon: DollarSign,
-      description: `${financeSummary?.collectionRate || 0}% collected of ${((financeSummary?.totalTuition || 0) / 1000000).toFixed(1)}M billed`,
-      trend: financeSummary?.collectionRate !== undefined ? `${financeSummary.collectionRate}%` : null,
-      trendUp: financeSummary?.collectionRate !== undefined ? (financeSummary.collectionRate >= 80 ? true : financeSummary.collectionRate < 50 ? false : null) : null,
-      displayValue: `${((financeSummary?.totalCollected || 0) / 1000000).toFixed(1)}M`,
-    },
-  ];
+function Unavailable({ children = "Unavailable" }: { children?: string }) {
+  return <span className="text-hec-body font-medium text-hec-ink-soft">{children}</span>;
+}
 
-  if (isLoading) {
-    return (
-      <div className="grid gap-4 md:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
-        {[...Array(5)].map((_, i) => (
-          <Card key={i}>
-            <CardContent className="p-4 sm:p-6">
-              <div className="animate-pulse space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="h-4 w-24 rounded-hec-sm bg-hec-sunken" />
-                  <div className="h-10 w-10 rounded-hec-md bg-hec-sunken" />
-                </div>
-                <div className="h-8 w-16 rounded-hec-sm bg-hec-sunken" />
-                <div className="h-3 w-32 rounded-hec-sm bg-hec-sunken" />
-              </div>
-            </CardContent>
-          </Card>
+/** A count that moves from the value shown last (never from 0 on a first visit), or "Unavailable". */
+function CountValue({ id, value }: { id: string; value: number | null }) {
+  if (value === null) return <Unavailable />;
+  return <CountTo id={id} kind="count" value={value} />;
+}
+
+/**
+ * The comparison says what it compares: children with a current or upcoming
+ * enrolment now, against children enrolled on any day of last month. A
+ * complete phrase that never wraps (short enough for the narrowest column),
+ * or nothing at all when the data has no comparison.
+ */
+function studentComparison(delta: number | null, lastMonth: string): { text?: ReactNode; direction?: StatDirection } {
+  if (delta === null) return {};
+  let words: string;
+  let direction: StatDirection;
+  // At most "Down 12% on September" (21 characters): fits half a 375 px phone on one line.
+  if (delta > 0) {
+    words = `Up ${delta}% on ${lastMonth}`;
+    direction = "up";
+  } else if (delta < 0) {
+    words = `Down ${Math.abs(delta)}% on ${lastMonth}`;
+    direction = "down";
+  } else {
+    words = `Same as ${lastMonth}`;
+    direction = "same";
+  }
+  return { text: <span className="whitespace-nowrap">{words}</span>, direction };
+}
+
+/*
+ * Each count is a column of the same shape: label, figure, one short line of
+ * context, then its link. The Stat fills its grid cell (grid items stretch)
+ * and its last child, the link, is pushed to the bottom, so the four links
+ * share one baseline however many lines the context above takes; the link's
+ * words never wrap away from their arrow.
+ *
+ * The two smallest overrides that do it (the Stat primitive has no prop for
+ * either yet; status file, Needs the lead: `actionAlign="bottom"` on Stat and
+ * `nowrap` on TextLink would replace them).
+ */
+const COUNT_COLUMN = "h-full [&>:last-child]:mt-auto [&_a>span]:whitespace-nowrap";
+
+/** A standalone TextLink whose words never wrap away from the arrow. */
+const NOWRAP_LINK = "[&>span]:whitespace-nowrap";
+
+/** Loading: the band, then four columns, shaped like what replaces them. Also the home's placeholder until this part is scrolled near. */
+export function FiguresSkeleton() {
+  return (
+    <div role="status" aria-live="polite" className="space-y-8">
+      <span className="sr-only">Loading the school's figures</span>
+      <div aria-hidden="true" className="space-y-3 border-t border-hec-line pt-4">
+        <span className="hec-skeleton block h-4 w-20 rounded-hec-sm bg-hec-sunken" />
+        <span className="hec-skeleton block h-9 w-44 rounded-hec-sm bg-hec-sunken" />
+        <span className="hec-skeleton block h-3 w-72 max-w-full rounded-hec-sm bg-hec-sunken" />
+      </div>
+      <div aria-hidden="true" className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="space-y-3 border-t border-hec-line pt-4">
+            <span className="hec-skeleton block h-4 w-20 rounded-hec-sm bg-hec-sunken" />
+            <span className="hec-skeleton block h-9 w-12 rounded-hec-sm bg-hec-sunken" />
+            <span className="hec-skeleton block h-3 w-28 max-w-full rounded-hec-sm bg-hec-sunken" />
+          </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+export function OverviewStats() {
+  const queryClient = useQueryClient();
+  // The month key feeds the existing read and is left exactly as it was. The
+  // words are made FROM that key, so the label always names the month whose
+  // bills are shown (the key is still the device's month: status file, Needs the lead).
+  const currentMonth = dayjs().format("YYYY-MM");
+  const monthStart = dayjs(`${currentMonth}-01`);
+  const monthLabel = monthStart.format("MMMM YYYY");
+  const lastMonthName = monthStart.subtract(1, "month").format("MMMM");
+  const finance = useFinanceSummary(currentMonth);
+  useEffect(() => {
+    const channels = ["students", "enrollments", "sessions", "teachers"].map((table) =>
+      supabase
+        .channel(`overview-${table}-changes`)
+        .on("postgres_changes", { event: "*", schema: "public", table }, () => {
+          queryClient.invalidateQueries({ queryKey: ["overview-stats-real"] });
+        })
+        .subscribe()
+    );
+    return () => { channels.forEach((c) => supabase.removeChannel(c)); };
+  }, [queryClient]);
+
+  const { data: stats, isLoading, isError, isFetching, refetch } = useOverviewFigures();
+
+  if (isLoading) return <FiguresSkeleton />;
+
+  if (isError || !stats) {
+    return (
+      <ErrorState
+        title="The school's figures could not be loaded"
+        body="Students, teachers, classes and lessons were not counted. Nothing was changed."
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
     );
   }
 
+  const comparison = studentComparison(stats.studentDelta, lastMonthName);
+  const summary = finance.data;
+  // A failed bills read comes back from the hook as zeros, so it is checked before anything is shown.
+  const billsFailed = !!summary && summary.billsFailed === true;
+  const nothingBilled =
+    !!summary && !billsFailed && (summary.totalTuition || 0) === 0 && (summary.totalCollected || 0) === 0;
+
+  let revenueValue: ReactNode;
+  let revenueLine: ReactNode;
+  if (finance.isLoading) {
+    revenueValue = <Unavailable>Loading…</Unavailable>;
+    revenueLine = `Reading ${monthLabel}'s bills…`;
+  } else if (finance.isError || !summary || billsFailed) {
+    revenueValue = <Unavailable />;
+    revenueLine = `${monthLabel}'s bills could not be read, so nothing is shown.`;
+  } else if (nothingBilled) {
+    revenueValue = <Unavailable>Nothing billed yet</Unavailable>;
+    revenueLine = `No bills are saved for ${monthLabel} yet.`;
+  } else {
+    revenueValue = <Money amount={summary.totalCollected} />;
+    revenueLine = (
+      <>
+        Recorded on {monthLabel}'s bills: <span className="tabular-nums">{summary.collectionRate}%</span> of the{" "}
+        <Money amount={summary.totalTuition} /> billed.
+      </>
+    );
+  }
+
+  /*
+   * Collected first, on a band of its own (the only money figure; a VND amount
+   * needs the width): the label and the amount, then ONE line beneath with its
+   * month and the share of what was billed, and the link at the band's right
+   * on that line's baseline, with no gap between the amount and the line.
+   * Then the four counts in one row of four equal columns (two by two below
+   * sm). No empty cell at any width.
+   */
   return (
-    <div className="grid gap-4 md:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
-      {statCards.map((stat, index) => {
-        const Icon = stat.icon;
-        return (
-          <div key={stat.title} className="h-full">
-            <Card className="h-full">
-              <CardContent className="p-4 sm:p-6">
-                <div className="mb-4 flex items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-hec-small font-medium text-hec-ink-soft">{stat.title}</p>
-                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                      <span className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums text-hec-ink">
-                        {stat.displayValue ? stat.displayValue : <Tick value={stat.value} />}
-                      </span>
-                      {stat.trend && stat.trendUp !== null && (
-                        <span className={cn(
-                          "flex items-center gap-1 whitespace-nowrap text-hec-caption font-medium tabular-nums",
-                          stat.trendUp ? "text-hec-leaf" : "text-hec-danger"
-                        )}>
-                          {stat.trendUp ? <TrendingUp className="h-4 w-4" aria-hidden /> : <TrendingDown className="h-4 w-4" aria-hidden />}
-                          {stat.trend}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken text-hec-ink-soft">
-                    <Icon className="h-5 w-5" aria-hidden />
-                  </div>
-                </div>
-                <p className="text-hec-caption text-hec-ink-soft">{stat.description}</p>
-              </CardContent>
-            </Card>
+    <DataReveal id="admin-home-figures">
+      <div className="space-y-8">
+        <div className="min-w-0 border-t border-hec-line pt-4">
+          {/* No period on the Stat, so it reserves no gap under the amount: the line follows at once. */}
+          <Stat label="Collected" value={revenueValue} />
+          {/*
+            The line and the link share ONE baseline (flex, items-baseline). The link keeps its 44 px
+            target, but from sm its box is pulled in by the 12 px the target adds above and below the
+            text, so it does not push the line down away from the amount.
+          */}
+          <div className="mt-1 flex min-w-0 flex-col items-start gap-y-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-6">
+            <p className="min-w-0 text-hec-small text-hec-ink-soft">{revenueLine}</p>
+            <TextLink to="/admin?tab=finance" arrow className={cn(NOWRAP_LINK, "shrink-0 sm:-my-3")}>
+              Open Finance
+            </TextLink>
           </div>
-        );
-      })}
-    </div>
+        </div>
+
+        <StatRow columns={4} phoneColumns={2} className="sm:grid-cols-4">
+          <Stat
+            className={COUNT_COLUMN}
+            label="Students"
+            value={<CountValue id="admin-home-students" value={stats.students} />}
+            period="Enrolled now or upcoming"
+            comparison={comparison.text}
+            direction={comparison.direction}
+            action={{ label: "See students", to: "/students" }}
+          />
+          <Stat
+            className={COUNT_COLUMN}
+            label="Teachers"
+            value={<CountValue id="admin-home-teachers" value={stats.teachers} />}
+            period="Marked active"
+            action={{ label: "See teachers", to: "/teachers" }}
+          />
+          <Stat
+            className={COUNT_COLUMN}
+            label="Classes"
+            value={<CountValue id="admin-home-classes" value={stats.classes} />}
+            period="Marked active"
+            action={{ label: "See classes", to: "/admin?tab=classes" }}
+          />
+          <Stat
+            className={COUNT_COLUMN}
+            label="Lessons ahead"
+            value={<CountValue id="admin-home-upcoming" value={stats.upcomingSessions} />}
+            period="Scheduled from today on"
+            action={{ label: "See the schedule", to: "/schedule" }}
+          />
+        </StatRow>
+      </div>
+    </DataReveal>
   );
 }

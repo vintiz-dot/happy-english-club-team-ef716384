@@ -136,7 +136,7 @@ export function EditEnrollmentDiscountModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle>Edit Enrollment Discount</DialogTitle>
           <DialogDescription>
@@ -214,7 +214,7 @@ export function EditEnrollmentDiscountModal({
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="sm:flex-wrap">
           {discountType && discountType !== "none" && (
             <Button
               variant="outline"

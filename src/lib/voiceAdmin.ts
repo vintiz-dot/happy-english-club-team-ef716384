@@ -194,3 +194,255 @@ export function nextSteps(o: Overview): Step[] {
     { done: readyToChoose(o).answers >= VOICE_RULES.judgeAfter, text: `About ${VOICE_RULES.judgeAfter} answered groups, then compare the models and pick the one to show.` },
   ];
 }
+
+// ================================================================== Aurelia VOICE (29 Nov 2026): readers for the redesigned page.
+// Added only: nothing above changed. Every figure is the overview's own; a rate is given only with its
+// sample size, and below VOICE_RULES.fewAnswers answers it is a shortfall, never a percentage.
+
+/** A rate with its sample, or why there is none. `n` is always the sample the rate would be taken over. */
+export type Gate =
+  | { kind: "rate"; pct: number; num: number; n: number }
+  | { kind: "too-few"; num: number; n: number; need: number }
+  | { kind: "none" };
+
+/** num out of n as a rate only when n reaches `need` (default the code's own 30). n = 0 is "none", never 0 %. */
+export function gatedRate(num: number, n: number, need: number = VOICE_RULES.fewAnswers): Gate {
+  if (!(n > 0)) return { kind: "none" };
+  if (n < need) return { kind: "too-few", num, n, need };
+  const p = pct(num, n);
+  return p === null ? { kind: "none" } : { kind: "rate", pct: p, num, n };
+}
+
+// ------------------------------------------------------------------ 1. reliability: the engine against its own bar
+/**
+ * not-reported   no snapshot, or a snapshot without the health part
+ * too-few-blind  the engine scored on all answers, because fewer than 30 blind groups exist (basis "all")
+ * no-threshold   on blind answers, no threshold kept wrong within the limit with at least 60 s named
+ * meets / does-not-meet   the chosen threshold's wrong share of named seconds against the limit
+ */
+export type ReliabilityState = "not-reported" | "too-few-blind" | "no-threshold" | "meets" | "does-not-meet";
+export interface ReliabilityBucket { label: string; seconds: number; namedS: number; wrongS: number; wrongPct: number | null; coveragePct: number | null }
+export interface ReliabilityView {
+  state: ReliabilityState;
+  limitPct: number;
+  engine: string | null; model: string | null; best: string | null;
+  basis: "blind" | "all" | null; publishedAt: string | null;
+  threshold: number | null;
+  /** wrong seconds as a share of named seconds, one decimal */
+  wrongPct: number | null;
+  /** named seconds as a share of all answered child speech, one decimal */
+  coveragePct: number | null;
+  seconds: number | null; namedS: number | null; wrongS: number | null;
+  buckets: ReliabilityBucket[];
+}
+const round1 = (x: number): number => Math.round(10 * x) / 10;
+/** Named seconds a length band needs before its wrong share is a figure: the engine's own minimum (precision_report, 60 s). */
+export const BUCKET_MIN_NAMED_S = 60;
+
+export function reliabilityView(o: Overview): ReliabilityView {
+  const h = o.snapshot?.stats.health;
+  const p = h?.precision;
+  const base: ReliabilityView = {
+    state: "not-reported", limitPct: VOICE_RULES.wrongPctLimit,
+    engine: h?.engine ?? null, model: p?.model ?? null, best: p?.best ?? null,
+    basis: p?.basis ?? null, publishedAt: o.snapshot?.published_at ?? null,
+    threshold: null, wrongPct: null, coveragePct: null, seconds: null, namedS: null, wrongS: null, buckets: [],
+  };
+  if (!h || !p) return base;
+  if (p.basis !== "blind") return { ...base, state: "too-few-blind" };
+  const c = p.chosen ?? null;
+  if (!c || !(c.named_s > 0)) return { ...base, state: "no-threshold" };
+  const wrongPct = round1((100 * c.wrong_s) / c.named_s);
+  const meets = (100 * c.wrong_s) / c.named_s <= VOICE_RULES.wrongPctLimit;
+  const buckets = Object.entries(p.buckets ?? {}).map(([label, b]): ReliabilityBucket => ({
+    label, seconds: b.seconds, namedS: b.named_s, wrongS: b.wrong_s,
+    // A share of wrong seconds only over at least BUCKET_MIN_NAMED_S named (the engine's own 60 s), R1 finding 17.
+    wrongPct: b.named_s >= BUCKET_MIN_NAMED_S ? round1((100 * b.wrong_s) / b.named_s) : null,
+    coveragePct: b.seconds > 0 ? round1((100 * b.named_s) / b.seconds) : null,
+  }));
+  return {
+    ...base, state: meets ? "meets" : "does-not-meet", threshold: c.threshold ?? null, wrongPct,
+    coveragePct: c.seconds > 0 ? round1((100 * c.named_s) / c.seconds) : null,
+    seconds: c.seconds, namedS: c.named_s, wrongS: c.wrong_s, buckets,
+  };
+}
+
+// ------------------------------------------------------------------ 2. teacher verification (the ground truth)
+export interface VerificationView {
+  total: number; answered: number; waiting: number;
+  child: number; several: number; teacher: number; unknown: number;
+  learned: number; waitingToLearn: number;
+  /** groups that carried a suggested child when the teacher saw them */
+  withSuggestion: number;
+  /** groups with no suggested child: blind ones AND ones with no guess good enough (the database does not tell them apart) */
+  withoutSuggestion: number;
+  /** the shown guess against the teacher's answer, over groups answered as one child that had a guess */
+  shownAgreement: Gate;
+  /** One entry per week; with `now` given, every one of the last 12 weeks, a week with no groups as 0 (R1 finding 18). */
+  weeks: { week: string; groups: number; answered: number }[];
+  /** How many of those weeks had any voice group. */
+  weeksWithGroups: number;
+}
+
+const isoDay = (d: Date): string => d.toISOString().slice(0, 10);
+/** The Monday (UTC) of the week holding `d`: the overview's date_trunc('week', session_date). */
+export function mondayOf(d: Date): string {
+  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7));
+  return isoDay(x);
+}
+/**
+ * The overview's weeks with the empty ones filled in as zero, so a chart's x-axis is time: the `count` weeks
+ * ending with the week holding `now`, plus any reported week outside them (kept, never dropped). Adds no figure:
+ * a week the database did not report had no voice group (by_week groups by the lessons' weeks).
+ */
+export function fillWeeks(weeks: { week: string; groups: number; answered: number }[], now: Date, count = 12): { week: string; groups: number; answered: number }[] {
+  const by = new Map(weeks.map((w) => [String(w.week).slice(0, 10), w]));
+  const last = new Date(`${mondayOf(now)}T00:00:00Z`);
+  const out = new Map<string, { week: string; groups: number; answered: number }>();
+  for (let k = count - 1; k >= 0; k--) {
+    const d = new Date(last.getTime() - k * 7 * 86400000);
+    const key = isoDay(d);
+    const w = by.get(key);
+    out.set(key, { week: key, groups: w?.groups ?? 0, answered: w?.answered ?? 0 });
+  }
+  for (const [key, w] of by) if (!out.has(key)) out.set(key, { week: key, groups: w.groups, answered: w.answered });
+  return [...out.values()].sort((a, b) => a.week.localeCompare(b.week));
+}
+
+export function verificationView(o: Overview, now?: Date): VerificationView {
+  const g = o.groups;
+  const raw = (o.by_week ?? []).map((w) => ({ week: w.week, groups: w.groups, answered: w.answered }));
+  const weeks = now ? fillWeeks(raw, now) : raw;
+  return {
+    total: g.total, answered: g.answered, waiting: Math.max(0, g.total - g.answered),
+    child: g.child, several: g.several, teacher: g.teacher, unknown: g.unknown,
+    learned: g.learned, waitingToLearn: g.waiting_to_learn,
+    withSuggestion: g.suggested, withoutSuggestion: Math.max(0, g.total - g.suggested),
+    shownAgreement: gatedRate(g.suggested_right, g.suggested_answered_child),
+    weeks,
+    weeksWithGroups: weeks.filter((w) => w.groups > 0).length,
+  };
+}
+
+// ------------------------------------------------------------------ 3. enrolment and consent
+export interface EnrolmentView {
+  /** whether the lesson monitor's computer has published its numbers; without them nobody's voice on file is known */
+  reported: boolean;
+  minS: number;
+  consented: number; withdrawn: number;
+  /** consent granted and at least minS seconds of voice on file; null when not reported */
+  enrolled: number | null;
+  /** consent granted, fewer than minS seconds on file; null when not reported */
+  waiting: number | null;
+}
+export function enrolmentView(o: Overview): EnrolmentView {
+  const h = headline(o);
+  const reported = !!o.snapshot;
+  return {
+    reported, minS: o.snapshot?.stats.settings?.enrol_min_s ?? VOICE_RULES.enrolMinS,
+    consented: h.consented, withdrawn: h.withdrawn,
+    enrolled: reported ? h.known : null, waiting: reported ? Math.max(0, h.consented - h.known) : null,
+  };
+}
+
+/** childRows in name order: the table lists children, it does not rank them. */
+export function childTableRows(o: Overview): ChildRow[] {
+  return childRows(o).slice().sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+/** The table's filter: a name search (case and accents ignored) and one state, or "all". */
+export function filterChildRows(rows: ChildRow[], query: string, state: ChildState | "all"): ChildRow[] {
+  const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+  const q = fold(query.trim());
+  return rows.filter((r) => (state === "all" || r.state === state) && (q === "" || fold(r.name).includes(q)));
+}
+
+// ------------------------------------------------------------------ 4. models
+export interface ModelComparisonRow {
+  model: string; shown: boolean; n: number; threshold: number; verdict: Verdict;
+  named: number; namedWrong: number;
+  /** the model's wrong guesses as a share of the groups it would have named */
+  wrongAmongNamed: Gate;
+  /** the groups it would have named as a share of all answered */
+  coverage: Gate;
+  /** modelRows' saferThreshold, passed through unchanged */
+  saferThreshold: number | null;
+}
+/** One row per model the snapshot reports, in modelRows' order, with the counts behind each rate. */
+export function modelComparison(o: Overview): ModelComparisonRow[] {
+  const acc = o.snapshot?.stats.accuracy ?? {};
+  return modelRows(o).map((r): ModelComparisonRow => {
+    const a = acc[r.model];
+    const right = a?.named_correct ?? 0, wrong = a?.named_wrong ?? 0, named = right + wrong;
+    const enough = r.n >= VOICE_RULES.fewAnswers;
+    return {
+      model: r.model, shown: r.shown, n: r.n, threshold: r.threshold, verdict: r.verdict, named, namedWrong: wrong,
+      // Two samples must each reach 30: the answered groups, and the groups it would name (the rate's own
+      // denominator, R1 finding 17). A model that names nothing has no wrong share at all.
+      wrongAmongNamed: !enough ? gatedRate(wrong, r.n) : gatedRate(wrong, named),
+      coverage: gatedRate(named, r.n),
+      saferThreshold: r.saferThreshold,
+    };
+  });
+}
+
+export interface SweepChart {
+  /** models drawn: at least 30 answers, at most five (the chart has five series colours) */
+  models: string[];
+  /** models with 30+ answers left out of the drawing because five are already drawn */
+  omitted: string[];
+  /** one point per swept threshold: wrong among named in %, null where fewer than 5 groups would be named */
+  points: Array<Record<string, number | null> & { threshold: number }>;
+}
+/** The threshold sweep each model reports, as wrong-among-named against threshold. */
+export function sweepChart(o: Overview): SweepChart {
+  const rows = modelRows(o).filter((r) => r.n >= VOICE_RULES.fewAnswers && r.sweep.length > 0);
+  const models = rows.slice(0, 5).map((r) => r.model);
+  const omitted = rows.slice(5).map((r) => r.model);
+  const thresholds = Array.from(new Set(rows.slice(0, 5).flatMap((r) => r.sweep.map((p) => p.threshold)))).sort((a, b) => a - b);
+  const points = thresholds.map((t) => {
+    const point: Record<string, number | null> & { threshold: number } = { threshold: t } as Record<string, number | null> & { threshold: number };
+    for (const r of rows.slice(0, 5)) {
+      const s = r.sweep.find((p) => p.threshold === t);
+      point[r.model] = s && s.named >= 5 ? pct(s.wrong, s.named) : null;
+    }
+    return point;
+  });
+  return { models, omitted, points };
+}
+
+export interface ShownVsBlind { model: string; shown: Gate; blind: Gate }
+/** The shown model's best guess against the teacher's answer, on groups where the guess was shown and on blind ones. */
+export function shownVsBlindView(o: Overview): ShownVsBlind | null {
+  const model = o.snapshot?.stats.settings?.shown_model ?? "ecapa";
+  const s = o.snapshot?.stats.accuracy?.[model]?.shown_vs_blind;
+  if (!s) return null;
+  const g = (k: string): Gate => (s[k] ? gatedRate(s[k].agreed, s[k].n) : { kind: "none" });
+  return { model, shown: g("shown"), blind: g("blind") };
+}
+
+// ------------------------------------------------------------------ 5. recording and processing health
+export interface HealthSummary {
+  engine: string | null; lastRun: string | null;
+  /** recent lessons the health part lists */
+  lessons: number;
+  /** mic tracks checked across those lessons, how many were rejected, and how many lined up worse than the limit */
+  micChecks: number; rejected: number; overLimit: number;
+  /** total processing minutes across those lessons */
+  minutes: number;
+}
+export function healthSummary(o: Overview): HealthSummary | null {
+  const h = healthView(o);
+  if (!h) return null;
+  let micChecks = 0, rejected = 0, overLimit = 0, minutes = 0;
+  for (const l of h.lessons) {
+    minutes += l.minutes;
+    for (const r of l.residuals) {
+      micChecks += 1;
+      if (r.rejected !== null) rejected += 1;
+      else if (r.ms !== null && r.ms > VOICE_RULES.residualMsLimit) overLimit += 1;
+    }
+  }
+  return { engine: h.engine, lastRun: h.lastRun, lessons: h.lessons.length, micChecks, rejected, overLimit, minutes: round1(minutes) };
+}

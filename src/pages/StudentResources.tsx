@@ -1,24 +1,32 @@
 import { useState, useMemo } from "react";
 import Layout from "@/components/Layout";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Search, FolderOpen, ChevronLeft, ChevronRight, Loader2, Sparkles } from "lucide-react";
-import { Arrive, ArriveItem } from "@/components/fx/Arrive";
-import { pressable } from "@/components/fx/PaperPress";
-import { readingLine, useReadingCopy } from "@/lib/copy/studentReading";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useStudentResources, useResourceSearch, usePagination, useClasses } from "@/hooks/useResources";
+import { readingLine, useReadingCopy } from "@/lib/copy/studentReading";
+import { useStudentResources, useResourceSearch, usePagination } from "@/hooks/useResources";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
-import { ResourceCard } from "@/components/resources/ResourceCard";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { EmptyState, ErrorState, FilterBar, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
+import { FOCUS } from "@/components/aurelia/shared";
+import { LkText } from "@/components/student/looking/LkText";
+import { LOOK_FIT } from "@/components/student/looking/frame";
+import { ResourceRow } from "@/components/student/looking/ResourceRow";
+import { useCopy } from "@/lib/copy/useCopy";
 
+/**
+ * Resources: what the teachers shared with the child's classes. Project Aurelia (STU-LOOKING): the workspace frame
+ * (Page + PageHeader), a FilterBar (search with a live result line, class chips), resources as rows with a type icon
+ * and the type in words, and the four states: a skeleton of rows, an EmptyState ("none" or "filtered"), an ErrorState
+ * with Retry when the read fails (it used to show the empty sentence), the list. The queries are the hooks' own.
+ */
 export default function StudentResources() {
   const { user } = useAuth();
   const { studentId } = useStudentProfile();
   const t = useReadingCopy();
+  const { en } = useCopy();
   const [query, setQuery] = useState("");
   const [classFilter, setClassFilter] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -39,7 +47,7 @@ export default function StudentResources() {
 
   const activeStudentId = studentId || resolvedStudentId;
 
-  const { data: resources = [], isLoading } = useStudentResources(activeStudentId || undefined);
+  const { data: resources = [], isLoading, isError, refetch, isFetching } = useStudentResources(activeStudentId || undefined);
 
   // Get enrolled classes for filter chips
   const { data: enrolledClasses = [] } = useQuery({
@@ -77,106 +85,99 @@ export default function StudentResources() {
   // Paginate
   const { paged, totalPages, currentPage, totalItems } = usePagination(searched, page);
 
+  const filtered = query.trim() !== "" || classFilter !== null;
+  const reset = () => { setQuery(""); setClassFilter(null); setPage(1); };
+
+  const chip = (selected: boolean) =>
+    cn(
+      "min-h-hec-target max-w-full whitespace-normal break-words rounded-full border px-4 py-2 text-hec-small font-medium transition-colors duration-hec-hover ease-hec",
+      FOCUS,
+      selected
+        ? "border-hec-action bg-hec-action text-hec-on-action"
+        : "border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-sunken",
+    );
+
   return (
     <Layout title="Resources">
-      <Arrive scope="student-resources" userId={user?.id} className="space-y-6">
-        {/* ---- Header ---- */}
-        {/* The same page header as Lessons, Videos and My Work: icon tile, title, one line under it. */}
-        <ArriveItem index={0} className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-hec-md border border-hec-line bg-hec-sunken">
-            <Sparkles className="h-5 w-5 text-hec-brass" aria-hidden />
-          </div>
-          <div className="min-w-0">
-            <h1 className="font-display text-hec-h1 font-medium text-hec-ink">
-              {readingLine(t.en("res.title"), t.vi("res.title"), t.beneath)}
-            </h1>
-            <p className="text-hec-small text-hec-ink-soft">
-              {readingLine(
-                t.en(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
-                t.vi(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
-                t.beneath,
-              )}
-            </p>
-          </div>
-        </ArriveItem>
+      <Page variant="workspace" className={LOOK_FIT}>
+        <PageHeader
+          title={readingLine(t.en("res.title"), t.vi("res.title"), t.beneath)}
+          description={readingLine(
+            t.en(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
+            t.vi(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
+            t.beneath,
+          )}
+        />
 
-        {/* ---- Search ---- */}
-        <ArriveItem index={1} className="relative max-w-lg">
-          <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-hec-ink-soft" aria-hidden />
-          <Input
-            placeholder={t.en("res.search")}
-            aria-label={t.en("res.search")}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-            className="min-h-hec-target pl-12"
-          />
-        </ArriveItem>
-
-        {/* ---- Class filter chips ---- */}
-        {enrolledClasses.length > 1 && (
-          <ArriveItem index={2} className="flex flex-wrap gap-2">
-            <button
-              onClick={() => { setClassFilter(null); setPage(1); }}
-              className={cn(
-                pressable,
-                "min-h-hec-target max-w-full rounded-full border px-4 py-2 text-hec-small font-medium shadow-hec-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                !classFilter
-                  ? "border-hec-action bg-hec-action text-hec-on-action"
-                  : "border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-sunken",
-              )}
-            >
-              {readingLine(t.en("res.all"), t.vi("res.all"), t.beneath)}
-            </button>
-            {enrolledClasses.map((c) => (
+        <FilterBar
+          query={query}
+          onQueryChange={(v) => { setQuery(v); setPage(1); }}
+          searchLabel={t.en("res.search")}
+          placeholder={t.en("res.search")}
+          resultCount={filtered && !isLoading && !isError ? totalItems : undefined}
+          formatResultCount={(n) => t.en(n === 1 ? "res.countOne" : "res.countMany", { n })}
+          onReset={filtered ? reset : undefined}
+          resetLabel={en("lk.res.clear")}
+        >
+          {enrolledClasses.length > 1 && (
+            <div role="group" aria-label="Class" className="flex flex-wrap gap-2">
               <button
-                key={c.id}
-                onClick={() => { setClassFilter(c.id); setPage(1); }}
-                className={cn(
-                  pressable,
-                  "min-h-hec-target max-w-full whitespace-normal break-words rounded-full border px-4 py-2 text-hec-small font-medium shadow-hec-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                  classFilter === c.id
-                    ? "border-hec-action bg-hec-action text-hec-on-action"
-                    : "border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-sunken",
-                )}
+                type="button"
+                aria-pressed={!classFilter}
+                onClick={() => { setClassFilter(null); setPage(1); }}
+                className={chip(!classFilter)}
               >
-                {c.name}
+                {readingLine(t.en("res.all"), t.vi("res.all"), t.beneath)}
               </button>
-            ))}
-          </ArriveItem>
-        )}
+              {enrolledClasses.map((c) => (
+                <button
+                  type="button"
+                  key={c.id}
+                  aria-pressed={classFilter === c.id}
+                  onClick={() => { setClassFilter(c.id); setPage(1); }}
+                  className={chip(classFilter === c.id)}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </FilterBar>
 
-        {/* ---- Cards Grid ---- */}
         {isLoading ? (
-          <div className="flex items-center justify-center py-20">
-            <Loader2 className="h-10 w-10 animate-spin text-hec-ink-soft" />
-          </div>
+          <SkeletonRows rows={5} figure label={en("lk.loading")} />
+        ) : isError ? (
+          <ErrorState
+            title={<LkText k="lk.res.errorTitle" />}
+            body={<LkText k="lk.loadFailedBody" />}
+            onRetry={() => { void refetch(); }}
+            retrying={isFetching}
+          />
         ) : paged.length === 0 ? (
-          <div className="mx-auto flex max-w-sm flex-col items-center gap-3 rounded-hec-lg border border-dashed border-hec-line-strong bg-hec-surface px-6 py-12 text-center">
-            <FolderOpen className="h-10 w-10 text-hec-ink-soft" aria-hidden />
-            <p className="text-hec-body text-hec-ink-soft">
-              {resources.length === 0
-                ? readingLine(t.en("res.emptyNone"), t.vi("res.emptyNone"), t.beneath)
-                : readingLine(t.en("res.emptyNoMatch"), t.vi("res.emptyNoMatch"), t.beneath)}
-            </p>
-          </div>
+          resources.length === 0 ? (
+            <EmptyState kind="none" title={readingLine(t.en("res.emptyNone"), t.vi("res.emptyNone"), t.beneath)} />
+          ) : (
+            <EmptyState
+              kind="filtered"
+              title={readingLine(t.en("res.emptyNoMatch"), t.vi("res.emptyNoMatch"), t.beneath)}
+              body={<LkText k="lk.res.noMatchBody" />}
+              action={
+                <Button variant="outline" className="min-h-hec-target" onClick={reset}>
+                  <LkText k="lk.res.clear" />
+                </Button>
+              }
+            />
+          )
         ) : (
-          <ArriveItem index={3} className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          <ul className="divide-y divide-hec-line border-y border-hec-line">
             {paged.map((resource) => (
-              <ResourceCard
-                key={resource.id}
-                resource={resource}
-                classNameMap={classNameMap}
-              />
+              <ResourceRow key={resource.id} resource={resource} classNameMap={classNameMap} />
             ))}
-          </ArriveItem>
+          </ul>
         )}
 
-        {/* ---- Pagination ---- */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-center gap-4 pt-4">
+          <nav aria-label="Pages" className="flex items-center justify-center gap-4">
             <Button
               variant="outline"
               size="lg"
@@ -184,7 +185,7 @@ export default function StudentResources() {
               onClick={() => setPage((p) => p - 1)}
               className="min-h-hec-target gap-2 px-6"
             >
-              <ChevronLeft className="h-5 w-5 shrink-0" />
+              <ChevronLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
               {readingLine(t.en("res.back"), t.vi("res.back"), t.beneath)}
             </Button>
             <span className="rounded-hec-sm bg-hec-sunken px-3 py-2 text-hec-small font-medium tabular-nums text-hec-ink-soft">
@@ -198,11 +199,11 @@ export default function StudentResources() {
               className="min-h-hec-target gap-2 px-6"
             >
               {readingLine(t.en("res.next"), t.vi("res.next"), t.beneath)}
-              <ChevronRight className="h-5 w-5 shrink-0" />
+              <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
             </Button>
-          </div>
+          </nav>
         )}
-      </Arrive>
+      </Page>
     </Layout>
   );
 }

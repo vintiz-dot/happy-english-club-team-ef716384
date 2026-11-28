@@ -197,8 +197,8 @@ export const BatchPaymentDialog = ({ open, onClose, items, month, onSuccess }: B
 
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+    <Dialog open={open} onOpenChange={(v) => !v && !saving && handleClose()}>
+      <DialogContent className="sm:max-w-xl max-h-[90vh] flex flex-col overflow-hidden grid-cols-[minmax(0,1fr)]">
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex flex-wrap items-center gap-2">
             <Users className="h-5 w-5" />
@@ -317,7 +317,7 @@ export const BatchPaymentDialog = ({ open, onClose, items, month, onSuccess }: B
 
                     {enteredAmount > 0 && (
                       <p className="text-hec-caption font-medium text-hec-ink tabular-nums">
-                        → New balance: {formatVND((item.finalPayable ?? 0) - (item.recorded_payment ?? 0) - enteredAmount)}
+                        → New balance: <span className="whitespace-nowrap">{formatVND((item.finalPayable ?? 0) - (item.recorded_payment ?? 0) - enteredAmount)}</span>
                       </p>
                     )}
                   </div>
@@ -339,12 +339,12 @@ export const BatchPaymentDialog = ({ open, onClose, items, month, onSuccess }: B
           )}
         </div>
 
-        <DialogFooter className="shrink-0">
-          <Button variant="ghost" onClick={handleClose} disabled={saving}>Cancel</Button>
+        <DialogFooter className="shrink-0 sm:flex-wrap">
+          <Button variant="ghost" onClick={handleClose} disabled={saving}>Close without recording</Button>
           <Button onClick={handleSave} disabled={saving || validEntries.length === 0} className="gap-2">
-            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-            <CreditCard className="h-4 w-4" />
-            Record {validEntries.length} Payment{validEntries.length !== 1 ? 's' : ''}
+            {saving && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}
+            <CreditCard className="h-4 w-4" aria-hidden="true" />
+            {saving ? "Recording..." : <>Record {validEntries.length} Payment{validEntries.length !== 1 ? 's' : ''}</>}
           </Button>
         </DialogFooter>
       </DialogContent>

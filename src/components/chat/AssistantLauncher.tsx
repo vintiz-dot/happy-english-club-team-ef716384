@@ -5,39 +5,97 @@
  * read-only, RLS-scoped AssistantChat in a slide-up panel. Conversation
  * state lives in AssistantChat and survives open/close within the page
  * (the panel is kept mounted, just hidden) but is never persisted.
+ *
+ * Aurelia FAM-SHELL: the panel header says "AI assistant" in words (and in
+ * Vietnamese for a family); Escape closes it and returns focus to the bubble;
+ * a child in the early age band is not offered it (the child's own pages use
+ * pictures and a parent's help, not a typed chat).
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { useAgeBand } from "@/hooks/useAgeBand";
 import { AssistantChat } from "./AssistantChat";
 import { Button } from "@/components/ui/button";
 import { Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useMotionLevel } from "@/components/fx/motion";
+import { familyCopy } from "@/lib/copy/family";
 
 export function AssistantLauncher() {
   const { user, role } = useAuth();
+  // `natural` is the child's real age band (from the date of birth alone);
+  // `band` is shifted one band up when the child picks the Classic look. The
+  // rule follows the child's age, not the look they chose.
+  const { natural } = useAgeBand();
+  const motion = useMotionLevel();
   const [open, setOpen] = useState(false);
+  const bubbleRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Opening moves focus into the panel, so a keyboard or screen-reader user lands in it.
+  useEffect(() => {
+    if (open) panelRef.current?.focus();
+  }, [open]);
+
+  // Escape closes the panel, as the close button does.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        bubbleRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   if (!user) return null;
 
-  const aboveBar = role === "student";
+  // Not offered to a signed-in child (student role) whose NATURAL band is early,
+  // whatever look they chose; it counts only once the date of birth is known.
+  // A parent (family role) viewing an early-band child still gets it: the parent reads it.
+  if (role === "student" && natural.known && natural.band === "early") return null;
+
+  const aboveBar = role === "student" || role === "family"; // both have a bottom bar on a phone (family: Aurelia T11)
+  const bilingual = role === "family";
   return (
     <>
       {open && (
         <div
+          ref={panelRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-label="AI assistant"
           className={cn(
-            "fixed inset-x-4 z-50 mx-auto max-w-sm sm:left-auto sm:right-6 sm:mx-0 sm:w-[380px] sm:max-w-none",
+            "fixed inset-x-4 z-50 focus:outline-none mx-auto max-w-sm sm:left-auto sm:right-6 sm:mx-0 sm:w-[380px] sm:max-w-none",
             aboveBar
-              ? "bottom-[calc(8.5rem+env(safe-area-inset-bottom))] md:bottom-24"
+              ? "bottom-[calc(var(--hec-bottom-bar,3.75rem)+4.75rem)] md:bottom-24"
               : "bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-24",
           )}
         >
-          <div className="flex h-[min(70dvh,560px)] flex-col rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-3 animate-hec-in">
+          <div
+            className={cn(
+              "flex h-[min(70dvh,560px)] flex-col rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-3",
+              // An overlay opens in the overlay time (280 ms), and follows the app's motion level:
+              // full = fade and a short rise, calm = fade only, off = no entrance (review R2 m8).
+              motion === "full" && "animate-in fade-in slide-in-from-bottom-2 duration-hec-overlay ease-hec",
+              motion === "calm" && "animate-in fade-in duration-hec-overlay ease-hec",
+            )}
+          >
             <div className="flex items-center justify-between gap-2 border-b border-hec-line py-1 pl-4 pr-1">
               <p className="flex items-center gap-2 text-hec-body font-medium">
-                <Sparkles className="h-4 w-4 text-hec-brass" aria-hidden />
-                HEC Assistant
+                <Sparkles className="h-4 w-4 shrink-0 text-hec-brass" aria-hidden />
+                <span className="min-w-0">
+                  {familyCopy["assistant.panelTitle"].en}
+                  {bilingual && (
+                    <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">
+                      {familyCopy["assistant.panelTitle"].vi}
+                    </span>
+                  )}
+                </span>
               </p>
-              <Button variant="ghost" size="icon" onClick={() => setOpen(false)} aria-label="Close the assistant">
+              <Button variant="ghost" size="icon" onClick={() => { setOpen(false); bubbleRef.current?.focus(); }} aria-label="Close the assistant">
                 <X className="h-5 w-5" />
               </Button>
             </div>
@@ -48,14 +106,16 @@ export function AssistantLauncher() {
         </div>
       )}
       <button
+        ref={bubbleRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
-        aria-label={open ? "Close the HEC assistant" : "Open the HEC assistant"}
+        aria-label={open ? "Close the AI assistant" : "Open the AI assistant"}
         aria-expanded={open}
         className={cn(
           "fixed right-4 z-50 inline-flex h-12 w-12 items-center justify-center rounded-full border border-hec-line bg-hec-surface text-hec-ink shadow-hec-2 transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken md:right-6",
           "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-          aboveBar ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-6" : "bottom-[calc(1rem+env(safe-area-inset-bottom))] md:bottom-6",
+          // The bar publishes its real height (the early band's bar is taller): sit just above it.
+          aboveBar ? "bottom-[calc(var(--hec-bottom-bar,3.75rem)+1rem)] md:bottom-6" : "bottom-[calc(1rem+env(safe-area-inset-bottom))] md:bottom-6",
         )}
       >
         {open ? <X className="h-5 w-5" /> : <Sparkles className="h-5 w-5 text-hec-brass" />}

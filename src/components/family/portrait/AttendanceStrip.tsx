@@ -1,0 +1,200 @@
+/**
+ * A child's recent register (Aurelia FAM-HOME, the Learning Portrait).
+ *
+ * Drawn ONLY from the attendance rows the family home already reads: the last 30 days, each mark with its lesson's
+ * date, lessons really held (stored status "Held") up to today only (never a scheduled or cancelled lesson). Each mark
+ * has its icon, its tone and its WORD, so a state is never colour alone; Absent stays red with its word under the
+ * mark, as everywhere else in the app. No percentage, no judgement: the one sentence is the count the page already
+ * computed (Present + Late of every marked lesson).
+ *
+ * Round 3: only HELD lessons' marks reach here (a scheduled lesson's seeded mark never does). Every date is English
+ * over its Vietnamese numeric form, every state's word English over Vietnamese (in the rows, under an Absent mark and
+ * in the key, which sits right under the strip); when the family's read may be missing lessons (an enrolment with an
+ * end date) one quiet line says so and the empty case never claims completeness.
+ *
+ * Round 2 (R1 Minor 12): with three marks or fewer each is a short row (date, icon, word), so one or two marks do
+ * not look like an unfinished strip; with more, the strip, with the word under every Absent mark.
+ */
+import { Check, Clock, Minus, X, CircleDot, type LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { TONE_PANEL, TONE_TEXT, type Tone } from "@/components/aurelia/shared";
+import { FamilyBi } from "@/components/family/FamilyBi";
+import { dayEn, dayVi, shortEn, shortVi, spokenEn } from "@/components/family/familyDates";
+import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
+import { registerFraming } from "@/components/family/weekSentence";
+
+export interface AttendanceMark {
+  /** "2026-11-20", the lesson's calendar date */
+  date: string;
+  /** the register's status as stored: Present, Late, Absent, Excused */
+  status: string;
+}
+
+const KNOWN = ["Present", "Late", "Absent", "Excused"] as const;
+type Known = (typeof KNOWN)[number];
+
+const MARK: Record<Known, { tone: Tone; icon: LucideIcon; key: FamilyCopyKey }> = {
+  Present: { tone: "success", icon: Check, key: "att.Present" },
+  Late: { tone: "warn", icon: Clock, key: "att.Late" },
+  Absent: { tone: "danger", icon: X, key: "att.Absent" },
+  Excused: { tone: "neutral", icon: Minus, key: "att.Excused" },
+};
+
+function isKnown(s: string): s is Known {
+  return (KNOWN as readonly string[]).includes(s);
+}
+
+/** At most this many marks are drawn (the newest); the count sentence covers every row read. */
+const MAX_MARKS = 16;
+/** Up to this many marks are listed as rows instead of a strip. */
+export const ROWS_UP_TO = 3;
+
+export function AttendanceStrip({
+  marks,
+  present,
+  total,
+  mayBeShort = false,
+  className,
+}: {
+  marks: AttendanceMark[];
+  /** Present + Late, as the page counts it */
+  present: number;
+  /** every held lesson with a mark in the window, as the page counts it */
+  total: number;
+  /** some lessons may be hidden from the family's read (an enrolment with an end date): never claim the list is complete */
+  mayBeShort?: boolean;
+  className?: string;
+}) {
+  const sorted = [...marks].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const shown = sorted.slice(-MAX_MARKS);
+  const used = new Set(shown.map((m) => (isKnown(m.status) ? m.status : "other")));
+  const asRows = shown.length > 0 && shown.length <= ROWS_UP_TO;
+  // Round 4: the SAME rule as the band's week sentence (registerFraming), so the two can never disagree: when lessons
+  // may be hidden, the count says "shown" and the caveat stands beside it.
+  const framing = registerFraming(mayBeShort);
+  const shortNote = framing.caveat ? (
+    <p className="text-pretty text-hec-caption text-hec-ink-soft">
+      {framing.caveat.en}
+      <span lang="vi" className="block text-hec-caption text-hec-ink-faint">{framing.caveat.vi}</span>
+    </p>
+  ) : null;
+  // Round 4: the one-sentence summary comes FIRST, before the strip or the rows.
+  const summaryKey: FamilyCopyKey = framing.complete
+    ? total === 1 ? "att.summaryOne" : "att.summary"
+    : total === 1 ? "att.summaryShownOne" : "att.summaryShown";
+  const summary =
+    total > 0 ? (
+      <p className="text-pretty text-hec-body text-hec-ink">
+        <FamilyBi k={summaryKey} vars={{ present, total }} viClassName="mt-1 text-hec-small" />
+      </p>
+    ) : null;
+
+  if (total === 0 && shown.length === 0) {
+    return (
+      <div className={cn("min-w-0 space-y-2", className)}>
+        <p className="text-hec-small text-hec-ink-soft">
+          <FamilyBi k={framing.complete ? "att.none" : "att.noneMaybe"} viClassName="text-hec-caption" />
+        </p>
+        {shortNote}
+      </div>
+    );
+  }
+
+  return (
+    <div className={cn("min-w-0 space-y-4", className)}>
+      {summary}
+      {asRows && (
+        <ul className="divide-y divide-hec-line" aria-label={`${familyCopy["att.title"].en} · ${familyCopy["att.title"].vi}`}>
+          {/* oldest first, as the strip reads left to right (R3 Minor 4: one direction for the same list) */}
+          {shown.map((m, i) => {
+            const spec = isKnown(m.status) ? MARK[m.status] : null;
+            const Icon = spec ? spec.icon : CircleDot;
+            const tone: Tone = spec ? spec.tone : "neutral";
+            return (
+              <li key={`${m.date}-${i}`} className="flex min-h-hec-target items-center gap-3 py-2">
+                <span className="w-28 shrink-0 text-hec-small text-hec-ink">
+                  <time dateTime={m.date}>{dayEn(m.date)}</time>
+                  <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{dayVi(m.date)}</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full border", TONE_PANEL[tone], TONE_TEXT[tone])}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className={cn("min-w-0 flex-1 text-hec-small font-medium", TONE_TEXT[tone])}>
+                  {spec ? familyCopy[spec.key].en : m.status}
+                  {spec ? <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{familyCopy[spec.key].vi}</span> : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {!asRows && shown.length > 0 && (
+        <ol className="flex flex-wrap gap-x-1 gap-y-3" aria-label={`${familyCopy["att.title"].en} · ${familyCopy["att.title"].vi}`}>
+          {shown.map((m, i) => {
+            const spec = isKnown(m.status) ? MARK[m.status] : null;
+            const Icon = spec ? spec.icon : CircleDot;
+            const tone: Tone = spec ? spec.tone : "neutral";
+            const word = spec ? familyCopy[spec.key].en : m.status;
+            return (
+              <li key={`${m.date}-${i}`} className="flex w-14 flex-col items-center gap-0.5 text-center">
+                <span
+                  aria-hidden="true"
+                  title={`${shortEn(m.date)}: ${word}`}
+                  className={cn("mb-0.5 flex h-8 w-8 items-center justify-center rounded-full border", TONE_PANEL[tone], TONE_TEXT[tone])}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                {/* the date, English over the Vietnamese numeric form */}
+                <span aria-hidden="true" className="whitespace-nowrap text-hec-caption tabular-nums text-hec-ink-soft">
+                  {shortEn(m.date)}
+                </span>
+                <span aria-hidden="true" lang="vi" className="whitespace-nowrap text-hec-caption leading-tight tabular-nums text-hec-ink-faint">
+                  {shortVi(m.date)}
+                </span>
+                {/* Absent keeps its word on the mark itself, English over Vietnamese, not only in the key */}
+                {m.status === "Absent" ? (
+                  <span aria-hidden="true" className={cn("text-hec-caption font-medium leading-tight", TONE_TEXT.danger)}>
+                    {familyCopy["att.Absent"].en}
+                    <span lang="vi" className="block whitespace-nowrap font-normal">{familyCopy["att.Absent"].vi}</span>
+                  </span>
+                ) : null}
+                <span className="sr-only">{`${spokenEn(m.date)}: ${word}`}</span>
+                <span className="sr-only" lang="vi">{`${dayVi(m.date)}: ${spec ? familyCopy[spec.key].vi : m.status}`}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {!asRows && shown.length > 0 && (
+        <ul
+          aria-label={`${familyCopy["att.legend"].en} · ${familyCopy["att.legend"].vi}`}
+          className="flex flex-wrap gap-x-5 gap-y-2 border-t border-hec-line pt-3 text-hec-caption text-hec-ink-soft"
+        >
+          {KNOWN.filter((k) => used.has(k)).map((k) => {
+            const spec = MARK[k];
+            const Icon = spec.icon;
+            return (
+              <li key={k} className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border", TONE_PANEL[spec.tone], TONE_TEXT[spec.tone])}>
+                  <Icon className="h-3 w-3" />
+                </span>
+                {/* each state's word, English over its Vietnamese */}
+                <span className="leading-tight">
+                  <span className={cn("font-medium", TONE_TEXT[spec.tone])}>{familyCopy[spec.key].en}</span>
+                  <span lang="vi" className="block text-hec-ink-faint">{familyCopy[spec.key].vi}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {shortNote}
+    </div>
+  );
+}

@@ -8,17 +8,22 @@
  *    the counts were never shown;
  *  - the counts were fetched one query per session, so a teacher with six
  *    sessions paid six round trips to draw six small numbers.
+ *
+ * Aurelia TCH-DAILY: the day's lessons come from the shared useTodayLessons
+ * (same reads), and a failed read of the lessons or the counts now says so
+ * instead of "Nothing scheduled" / "Not marked". "Now" is judged on the
+ * Bangkok clock, like the register.
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, ClipboardCheck, Clock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
 import { dayjs } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import { useIvory } from "@/hooks/useIvory";
 import AttendanceDrawer from "@/components/admin/class/AttendanceDrawer";
-import { one } from "@/lib/pgrst";
+import { useTodayLessons } from "@/hooks/useTodayLessons";
+import { lessonState } from "@/components/teacher/day/lessonState";
 import {
   QuietButton,
   Stage,
@@ -37,7 +42,6 @@ interface SessionRow {
 }
 
 export function AttendanceTool() {
-  const { user } = useAuth();
   const [selectedSession, setSelectedSession] = useState<SessionRow | null>(null);
   const [dateOffset, setDateOffset] = useState(0);
   const ivory = useIvory();
@@ -48,92 +52,24 @@ export function AttendanceTool() {
   );
   const isToday = dateOffset === 0;
 
-  const { data: sessions = [], isLoading } = useQuery<SessionRow[]>({
-    queryKey: ["attendance-tool-sessions", viewDate, user?.id],
-    enabled: !!user,
-    queryFn: async () => {
-      if (!user) return [];
-
-      const { data: teacher } = await supabase
-        .from("teachers")
-        .select("id")
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-      if (!teacher) {
-        const { data: ta } = await supabase
-          .from("teaching_assistants")
-          .select("id")
-          .eq("user_id", user.id)
-          .maybeSingle();
-        if (!ta) return [];
-
-        const { data } = await supabase
-          .from("session_participants")
-          .select(
-            `sessions!inner(id, date, start_time, end_time, status, notes, classes!inner(id, name))`,
-          )
-          .eq("teaching_assistant_id", ta.id)
-          .eq("participant_type", "teaching_assistant")
-          .eq("sessions.date", viewDate);
-
-        return (data || []).flatMap((sp) => {
-          const session = one(sp.sessions);
-          const cls = one(session?.classes);
-          if (!session || !cls) return [];
-          return [
-            {
-              id: session.id,
-              date: session.date,
-              start_time: session.start_time,
-              end_time: session.end_time,
-              status: session.status,
-              notes: session.notes,
-              class_name: cls.name,
-              class_id: cls.id,
-            },
-          ];
-        });
-      }
-
-      const { data } = await supabase
-        .from("sessions")
-        .select(`id, date, start_time, end_time, status, notes, classes!inner(id, name)`)
-        .eq("teacher_id", teacher.id)
-        .eq("date", viewDate)
-        .order("start_time", { ascending: true });
-
-      return (data || []).flatMap((s) => {
-        const cls = one(s.classes);
-        if (!cls) return [];
-        return [
-          {
-            id: s.id,
-            date: s.date,
-            start_time: s.start_time,
-            end_time: s.end_time,
-            status: s.status,
-            notes: s.notes,
-            class_name: cls.name,
-            class_id: cls.id,
-          },
-        ];
-      });
-    },
-  });
+  // The day's lessons: the shared read (teacher or TA), which reports a failure instead of an empty day.
+  const day = useTodayLessons(viewDate);
+  const sessions: SessionRow[] = day.data ?? [];
+  const isLoading = day.isPending;
 
   const sessionIds = sessions.map((s) => s.id);
 
-  const { data: counts = {} } = useQuery<
+  const { data: counts = {}, isError: countsFailed } = useQuery<
     Record<string, { present: number; absent: number }>
   >({
     queryKey: ["attendance-tool-counts", sessionIds.join(",")],
     enabled: sessionIds.length > 0,
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("attendance")
         .select("session_id, status")
         .in("session_id", sessionIds);
+      if (error) throw error;
 
       const out: Record<string, { present: number; absent: number }> = {};
       for (const row of data || []) {
@@ -146,11 +82,8 @@ export function AttendanceTool() {
     },
   });
 
-  const isLive = (session: SessionRow) => {
-    if (session.date !== dayjs().format("YYYY-MM-DD")) return false;
-    const now = new Date().toTimeString().slice(0, 8);
-    return now >= session.start_time && now <= session.end_time;
-  };
+  // On the Bangkok clock, like the register (was the browser's own clock).
+  const isLive = (session: SessionRow) => lessonState(session, dayjs()).kind === "in_progress";
 
   return (
     <>
@@ -182,18 +115,33 @@ export function AttendanceTool() {
           </div>
         }
       >
-        {isLoading || sessions.length === 0 ? (
+        {day.isError ? (
           <Stage className="min-h-[120px] p-6 text-center">
-            <p className={ivory ? "text-hec-small text-hec-ink-soft" : "text-sm text-ink-faint"}>
+            <div role="alert" className="space-y-2">
+              <p className={ivory ? "text-hec-small font-medium text-hec-danger" : "text-sm text-ink"}>
+                Your lessons for this day could not be loaded. This is not an empty day.
+              </p>
+              <QuietButton onClick={() => void day.refetch()} disabled={day.isFetching}>
+                {day.isFetching ? "Trying again…" : "Try again"}
+              </QuietButton>
+            </div>
+          </Stage>
+        ) : isLoading || sessions.length === 0 ? (
+          <Stage className="min-h-[120px] p-6 text-center">
+            <p className={ivory ? "text-hec-small text-hec-ink-soft" : "text-sm text-ink-faint"} role={isLoading ? "status" : undefined}>
               {isLoading ? "Loading your day…" : "Nothing scheduled on this day."}
             </p>
           </Stage>
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {sessions.map((session) => {
-              const tally = counts[session.id];
-              const live = isLive(session);
               const cancelled = session.status === "Canceled";
+              // Counts only for a saved register, and "saved" is the lesson's own status (Held), the one rule
+              // the register sheet uses: seeded 'Present' rows and an admin's pause rows on a future lesson
+              // carry no proof that anyone marked this register.
+              const counted = counts[session.id];
+              const tally = counted && !cancelled && session.status === "Held" ? counted : undefined;
+              const live = isLive(session);
               return (
                 <li key={session.id}>
                   <button
@@ -205,7 +153,8 @@ export function AttendanceTool() {
                             // A list row a teacher taps: raised, 44 px, brass edge on the lesson in progress.
                             "min-h-hec-target w-full rounded-hec-md border border-hec-line bg-hec-raised p-3 text-left text-hec-ink transition-shadow duration-hec-1 ease-hec hover:shadow-hec-2",
                             "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                            cancelled && "opacity-60",
+                            // Cancelled: said in words ("Cancelled"), a sunken surface; never faded by opacity.
+                            cancelled && "bg-hec-sunken",
                             live && "border-hec-brass shadow-hec-2",
                           )
                         : cn(
@@ -240,6 +189,10 @@ export function AttendanceTool() {
                           </span>
                           {" out"}
                         </span>
+                      ) : countsFailed ? (
+                        <span className={ivory ? "text-hec-ink-soft" : "text-ink-faint"}>Count unavailable</span>
+                      ) : cancelled ? (
+                        <span className={ivory ? "text-hec-ink-soft" : "text-ink-faint"}>Cancelled</span>
                       ) : (
                         <span className={ivory ? "text-hec-ink-soft" : "text-ink-faint"}>Not marked</span>
                       )}

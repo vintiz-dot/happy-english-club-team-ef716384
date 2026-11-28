@@ -138,13 +138,14 @@ export function StudentTuitionReviewCard({
                     variant="default"
                     onClick={() => confirmMutation.mutateAsync().catch(() => {})}
                     disabled={confirmMutation.isPending}
-                    aria-label="Confirm tuition"
+                    className="min-h-hec-target min-w-hec-target"
+                    aria-label={confirmMutation.isPending ? "Confirming..." : `Confirm ${student?.full_name || "this student"}'s bill for ${month}`}
                     title="Confirm tuition"
                   >
                     {confirmMutation.isPending ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />
                     ) : (
-                      <CheckCircle className="h-4 w-4" />
+                      <CheckCircle className="h-4 w-4" aria-hidden />
                     )}
                   </Button>
                 )}
@@ -152,10 +153,11 @@ export function StudentTuitionReviewCard({
                   size="icon"
                   variant="outline"
                   onClick={() => setIsEditingRate(true)}
-                  aria-label="Edit rates"
+                  className="min-h-hec-target min-w-hec-target"
+                  aria-label={`Edit ${student?.full_name || "this student"}'s rates`}
                   title="Edit rates"
                 >
-                  <Edit className="h-4 w-4" />
+                  <Edit className="h-4 w-4" aria-hidden />
                 </Button>
               </div>
             </div>
@@ -172,7 +174,7 @@ export function StudentTuitionReviewCard({
             {/* Collapsible Details */}
             <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
               <CollapsibleTrigger asChild>
-                <Button variant="ghost" size="sm" className="w-full justify-between">
+                <Button variant="ghost" size="sm" className="min-h-hec-target w-full justify-between">
                   <span className="flex items-center gap-2">
                     <FileText className="h-4 w-4" />
                     {isExpanded ? "Hide" : "Show"} Details
@@ -188,14 +190,18 @@ export function StudentTuitionReviewCard({
                   </div>
                   <div className="flex items-baseline justify-between gap-4">
                     <span className="min-w-0 text-hec-ink-soft">Discount:</span>
-                    <span className="shrink-0 whitespace-nowrap font-sans font-medium tabular-nums text-hec-ink">{formatVND(invoice.discount_amount)}</span>
+                    {/* A discount is ink with a minus sign (DESIGN_SYSTEM s.14); the figure is the saved bill's. */}
+                    <span className="shrink-0 whitespace-nowrap font-sans font-medium tabular-nums text-hec-ink">
+                      {invoice.discount_amount > 0 ? `-${formatVND(invoice.discount_amount)}` : formatVND(invoice.discount_amount)}
+                    </span>
                   </div>
                   <div className="flex items-baseline justify-between gap-4">
                     <span className="min-w-0 text-hec-ink-soft">Total Due:</span>
                     <span className="shrink-0 whitespace-nowrap font-sans font-medium tabular-nums text-hec-ink">{formatVND(invoice.total_amount)}</span>
                   </div>
                   <div className="flex items-baseline justify-between gap-4">
-                    <span className="min-w-0 text-hec-ink-soft">Paid:</span>
+                    {/* invoices.paid_amount is cumulative across months (AGENTS.md "Money"), so it is named so. */}
+                    <span className="min-w-0 text-hec-ink-soft">Paid, all months to date:</span>
                     <span className="shrink-0 whitespace-nowrap font-sans font-medium tabular-nums text-hec-ink">{formatVND(invoice.paid_amount || 0)}</span>
                   </div>
                 </div>
@@ -229,6 +235,7 @@ export function StudentTuitionReviewCard({
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Add notes about this tuition..."
+                      aria-label="Notes saved with the confirmation"
                       className="min-h-[80px]"
                     />
                   )}

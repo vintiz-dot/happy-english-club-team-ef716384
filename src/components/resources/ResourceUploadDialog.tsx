@@ -26,7 +26,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Upload, X, Link2, FileText, Plus, Check, FolderUp, Files } from "lucide-react";
+import { Upload, X, Link2, FileText, Plus, Check, FolderUp, Files, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BLOOMS_LEVELS, PYP_THEMES, getFileTypeInfo } from "@/lib/resourceConstants";
 import {
@@ -345,6 +345,13 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
     (t) => !vocabTags.includes(t) && t.includes(vocabInput.toLowerCase()),
   );
 
+  const chipClass = (on: boolean) =>
+    cn(
+      "inline-flex min-h-hec-target items-center gap-2 rounded-full border px-4 text-hec-small font-medium transition-colors duration-hec-hover ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
+      on ? "border-hec-ink bg-hec-sunken text-hec-ink" : "border-hec-line-strong bg-transparent text-hec-ink-soft hover:bg-hec-sunken",
+    );
+  const stepTitle = "font-display text-hec-h2 font-medium text-hec-ink";
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85dvh] max-w-2xl overflow-y-auto">
@@ -353,366 +360,385 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
             {isEdit ? (
               <>
                 <FileText className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden="true" />
-                Edit Resource
+                Edit resource
               </>
             ) : (
               <>
                 <Upload className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden="true" />
-                Upload Resource
+                Add a resource
               </>
             )}
           </DialogTitle>
           <DialogDescription>
             {isEdit
-              ? "Update this resource's details and class assignments."
-              : "Add resources for your students. Upload files or a whole folder, or paste a link."}
+              ? "Change this resource's details and the classes it is for."
+              : "Add files or a whole folder, or paste a link. Four short steps; only the first three are needed."}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6 pt-2">
-          {/* ---- Title ---- */}
-          <div className="space-y-2">
-            <Label htmlFor="res-title">
-              {files.length > 1 && !isEdit ? "Title prefix (optional)" : files.length > 0 ? "Title" : "Title *"}
-            </Label>
-            <Input
-              id="res-title"
-              placeholder={
-                files.length > 1 && !isEdit
-                  ? "Each file is titled by its name; text here goes in front"
-                  : files.length === 1
-                    ? "Leave blank to use the file name"
-                    : "e.g. Unit 3 Vocabulary Cards"
-              }
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </div>
-
-          {/* ---- Description ---- */}
-          <div className="space-y-2">
-            <Label htmlFor="res-desc">Description</Label>
-            <Textarea
-              id="res-desc"
-              placeholder="Brief description of this resource..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={2}
-            />
-          </div>
-
-          {/* ---- File Upload ---- */}
-          <div className="space-y-2">
-            <Label>{isEdit ? "File" : "Files"}</Label>
-            <div
-              onDrop={handleDrop}
-              onDragOver={handleDragOver}
-              onClick={() => fileInputRef.current?.click()}
-              className={cn(
-                "rounded-hec-lg border border-dashed p-6 text-center cursor-pointer transition-colors duration-hec-1 ease-hec",
-                "hover:border-hec-brass hover:bg-hec-sunken",
-                files.length > 0
-                  ? "border-hec-leaf/30 bg-hec-leaf-tint"
-                  : "border-hec-line-strong",
-              )}
-            >
-              <div className="space-y-2">
-                <Upload className="mx-auto h-8 w-8 text-hec-ink-faint" aria-hidden="true" />
-                <p className="text-hec-small text-hec-ink-soft">
-                  {isEdit ? "Drag & drop a file" : "Drag & drop files or folders"}, or{" "}
-                  <span className="font-medium text-hec-brass">click to browse</span>
-                </p>
-                {isEdit && editResource?.file_name && files.length === 0 && (
-                  <p className="break-words text-hec-caption text-hec-ink-soft">Current: {editResource.file_name}</p>
-                )}
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple={!isEdit}
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files) addFiles(pickedFromList(e.target.files));
-                  e.target.value = "";
-                }}
-              />
-              <input
-                ref={folderInputRef}
-                type="file"
-                multiple
-                className="hidden"
-                {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
-                onChange={(e) => {
-                  if (e.target.files) addFiles(pickedFromList(e.target.files));
-                  e.target.value = "";
-                }}
+        <div className="space-y-8 pt-2">
+          {/* ---- Step 1: what it is ---- */}
+          <section className="space-y-4" aria-labelledby="res-step-1">
+            <h3 id="res-step-1" className={stepTitle}>1. What is it?</h3>
+            <div className="space-y-2">
+              <Label htmlFor="res-title">
+                {files.length > 1 && !isEdit ? "Title prefix (optional)" : files.length > 0 ? "Title" : "Title (required)"}
+              </Label>
+              <Input
+                id="res-title"
+                placeholder={
+                  files.length > 1 && !isEdit
+                    ? "Each file is titled by its name; text here goes in front"
+                    : files.length === 1
+                      ? "Leave blank to use the file name"
+                      : "e.g. Unit 3 Vocabulary Cards"
+                }
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
               />
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="res-desc">Description (optional)</Label>
+              <Textarea
+                id="res-desc"
+                placeholder="A line about what this is and when to use it"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={2}
+              />
+            </div>
+          </section>
 
-            {!isEdit && (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="min-h-hec-target"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isSaving}
-                >
-                  <Files className="h-4 w-4" aria-hidden="true" /> Choose files
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="min-h-hec-target"
-                  onClick={() => folderInputRef.current?.click()}
-                  disabled={isSaving}
-                >
-                  <FolderUp className="h-4 w-4" aria-hidden="true" /> Choose a folder
-                </Button>
-              </div>
-            )}
-
-            {files.length > 0 && (
-              <div className="rounded-hec-md border border-hec-line">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hec-line px-3 py-2 text-hec-caption text-hec-ink-soft tabular-nums">
-                  <span>
-                    {files.length} file{files.length === 1 ? "" : "s"} &middot; {formatSize(totalSize)}
-                    {files.length > 1 && !isEdit && " - each becomes its own resource"}
-                  </span>
-                  {files.length > 1 && (
-                    <button
-                      type="button"
-                      className="min-h-hec-target shrink-0 rounded-hec-sm px-2 font-medium text-hec-brass underline-offset-4 hover:underline disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                      onClick={() => setFiles([])}
-                      disabled={isSaving}
-                    >
-                      Clear all
-                    </button>
+          {/* ---- Step 2: the file or link ---- */}
+          <section className="space-y-4" aria-labelledby="res-step-2">
+            <h3 id="res-step-2" className={stepTitle}>2. The file or the link</h3>
+            <div className="space-y-2">
+              <Label htmlFor="res-file-area">{isEdit ? "File (leave empty to keep the current one)" : "Files"}</Label>
+              <div
+                id="res-file-area"
+                role="button"
+                tabIndex={0}
+                onDrop={handleDrop}
+                onDragOver={handleDragOver}
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+                className={cn(
+                  "cursor-pointer rounded-hec-lg border border-dashed p-6 text-center transition-colors duration-hec-hover ease-hec",
+                  "hover:border-hec-brass hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
+                  files.length > 0 ? "border-hec-leaf/30 bg-hec-leaf-tint" : "border-hec-line-strong",
+                )}
+              >
+                <div className="space-y-2">
+                  <Upload className="mx-auto h-8 w-8 text-hec-ink-faint" aria-hidden="true" />
+                  <p className="text-hec-small text-hec-ink-soft">
+                    {isEdit ? "Drag and drop a file" : "Drag and drop files or folders"}, or{" "}
+                    <span className="font-medium text-hec-ink underline underline-offset-4">choose from this device</span>
+                  </p>
+                  {isEdit && editResource?.file_name && files.length === 0 && (
+                    <p className="break-words text-hec-caption text-hec-ink-soft">Current file: {editResource.file_name}</p>
                   )}
                 </div>
-                <ul className="max-h-48 divide-y divide-hec-line overflow-y-auto" tabIndex={0} aria-label="Files to upload">
-                  {files.map((p, i) => (
-                    <li key={`${p.path}:${p.file.size}`} className="flex min-h-hec-target items-start gap-3 px-3 py-2">
-                      <span className="shrink-0 text-hec-h3" aria-hidden="true">{getFileTypeInfo(p.file.type).icon}</span>
-                      <div className="min-w-0 flex-1 text-left">
-                        <p className="break-words text-hec-small text-hec-ink [overflow-wrap:anywhere]" title={p.path}>
-                          {p.path}
-                        </p>
-                        <p className="text-hec-caption text-hec-ink-soft tabular-nums">{formatSize(p.file.size)}</p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="min-h-hec-target min-w-hec-target shrink-0"
-                        onClick={() => removeFile(i)}
-                        disabled={isSaving}
-                        aria-label={`Remove ${p.path}`}
-                      >
-                        <X className="h-5 w-5" aria-hidden="true" />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-
-          {/* ---- External URL ---- */}
-          <div className="space-y-2">
-            <Label htmlFor="res-url" className="flex items-center gap-2">
-              <Link2 className="h-4 w-4" aria-hidden="true" /> External URL (optional)
-            </Label>
-            <Input
-              id="res-url"
-              placeholder="https://..."
-              value={externalUrl}
-              onChange={(e) => setExternalUrl(e.target.value)}
-            />
-          </div>
-
-          {/* ---- Visibility ---- */}
-          <div className="flex items-center justify-between gap-4 rounded-hec-md border border-hec-line bg-hec-sunken p-4">
-            <div className="min-w-0">
-              <Label htmlFor="res-shared" className="text-hec-small font-medium text-hec-ink">Shared with Students</Label>
-              <p className="text-hec-caption text-hec-ink-soft">
-                {visibility === "shared"
-                  ? "Students in selected classes can see this resource"
-                  : "Only teachers/admins can see this resource"}
-              </p>
-            </div>
-            <Switch
-              id="res-shared"
-              checked={visibility === "shared"}
-              onCheckedChange={(checked) => setVisibility(checked ? "shared" : "private")}
-            />
-          </div>
-
-          {/* ---- Class Selection ---- */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label>Assign to Classes *</Label>
-              <div className="flex items-center gap-2">
-                <Label htmlFor="all-classes" className="flex min-h-hec-target cursor-pointer items-center text-hec-small text-hec-ink-soft">
-                  All Classes
-                </Label>
-                <Switch
-                  id="all-classes"
-                  checked={allClasses}
-                  onCheckedChange={setAllClasses}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple={!isEdit}
+                  className="hidden"
+                  tabIndex={-1}
+                  onChange={(e) => {
+                    if (e.target.files) addFiles(pickedFromList(e.target.files));
+                    e.target.value = "";
+                  }}
+                />
+                <input
+                  ref={folderInputRef}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  tabIndex={-1}
+                  {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+                  onChange={(e) => {
+                    if (e.target.files) addFiles(pickedFromList(e.target.files));
+                    e.target.value = "";
+                  }}
                 />
               </div>
-            </div>
-            <div className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto rounded-hec-md border border-hec-line p-2 sm:grid-cols-2 lg:grid-cols-3">
-              {classes.map((c: any) => (
-                <label
-                  key={c.id}
-                  className={cn(
-                    "flex min-h-hec-target items-center gap-2 rounded-hec-sm px-2 py-2 text-hec-small text-hec-ink cursor-pointer transition-colors duration-hec-1 ease-hec",
-                    selectedClasses.includes(c.id)
-                      ? "bg-hec-sunken font-medium"
-                      : "hover:bg-hec-sunken/60",
-                  )}
-                >
-                  <Checkbox
-                    checked={selectedClasses.includes(c.id)}
-                    onCheckedChange={() => toggleClass(c.id)}
-                  />
-                  <span className="min-w-0 break-words">{c.name}</span>
-                </label>
-              ))}
-              {classes.length === 0 && (
-                <p className="col-span-full py-2 text-center text-hec-caption text-hec-ink-soft">
-                  No active classes found
-                </p>
-              )}
-            </div>
-          </div>
 
-          {/* ---- Bloom's Taxonomy ---- */}
-          <div className="space-y-2">
-            <Label>Bloom's Taxonomy</Label>
-            <div className="flex flex-wrap gap-2">
-              {BLOOMS_LEVELS.map((level) => (
-                <button
-                  key={level.value}
-                  type="button"
-                  onClick={() => toggleBlooms(level.value)}
-                  aria-pressed={selectedBlooms.includes(level.value)}
-                  className={cn(
-                    "inline-flex min-h-hec-target items-center gap-2 rounded-full px-3 text-hec-caption font-medium transition-colors duration-hec-1 ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                    "border",
-                    selectedBlooms.includes(level.value)
-                      ? `${level.color} border-transparent`
-                      : "border-hec-line-strong bg-transparent text-hec-ink-soft hover:bg-hec-sunken",
-                  )}
-                >
-                  <span aria-hidden="true">{level.icon}</span>
-                  {level.label}
-                  {selectedBlooms.includes(level.value) && <Check className="h-3 w-3" aria-hidden="true" />}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* ---- PYP Themes ---- */}
-          <div className="space-y-2">
-            <Label>IB PYP Transdisciplinary Themes</Label>
-            <div className="flex flex-wrap gap-2">
-              {PYP_THEMES.map((theme) => (
-                <button
-                  key={theme.value}
-                  type="button"
-                  onClick={() => togglePyp(theme.value)}
-                  aria-pressed={selectedPyp.includes(theme.value)}
-                  className={cn(
-                    "inline-flex min-h-hec-target items-center gap-2 rounded-full px-3 text-hec-caption font-medium transition-colors duration-hec-1 ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                    "border",
-                    selectedPyp.includes(theme.value)
-                      ? `${theme.color} border-transparent`
-                      : "border-hec-line-strong bg-transparent text-hec-ink-soft hover:bg-hec-sunken",
-                  )}
-                >
-                  <span aria-hidden="true">{theme.icon}</span>
-                  {theme.shortLabel || theme.label}
-                  {selectedPyp.includes(theme.value) && <Check className="h-3 w-3" aria-hidden="true" />}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* ---- Vocabulary Tags ---- */}
-          <div className="space-y-2">
-            <Label>Vocabulary Tags</Label>
-            {vocabTags.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {vocabTags.map((tag) => (
-                  <Badge
-                    key={tag}
-                    variant="secondary"
-                    className="cursor-pointer gap-1 break-words"
-                    onClick={() => removeVocabTag(tag)}
-                  >
-                    {tag}
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </Badge>
-                ))}
-              </div>
-            )}
-            <Popover open={vocabPopoverOpen} onOpenChange={setVocabPopoverOpen}>
-              <PopoverTrigger asChild>
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="Type a tag and press Enter..."
-                    aria-label="Vocabulary tag"
-                    value={vocabInput}
-                    onChange={(e) => {
-                      setVocabInput(e.target.value);
-                      if (e.target.value.length > 0) setVocabPopoverOpen(true);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        if (vocabInput.trim()) addVocabTag(vocabInput);
-                      }
-                    }}
-                    onFocus={() => {
-                      if (vocabInput.length > 0 || existingTags.length > 0)
-                        setVocabPopoverOpen(true);
-                    }}
-                  />
+              {!isEdit && (
+                <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
                     variant="outline"
-                    size="icon"
-                    className="min-h-hec-target min-w-hec-target shrink-0"
-                    onClick={() => vocabInput.trim() && addVocabTag(vocabInput)}
-                    aria-label="Add tag"
+                    size="sm"
+                    className="min-h-hec-target"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isSaving}
                   >
-                    <Plus className="h-5 w-5" aria-hidden="true" />
+                    <Files className="h-4 w-4" aria-hidden="true" /> Choose files
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="min-h-hec-target"
+                    onClick={() => folderInputRef.current?.click()}
+                    disabled={isSaving}
+                  >
+                    <FolderUp className="h-4 w-4" aria-hidden="true" /> Choose a folder
                   </Button>
                 </div>
-              </PopoverTrigger>
-              {filteredTags.length > 0 && (
-                <PopoverContent className="p-0 w-[--radix-popover-trigger-width]" align="start">
-                  <Command>
-                    <CommandList>
-                      <CommandEmpty>No suggestions</CommandEmpty>
-                      <CommandGroup heading="Previous tags">
-                        {filteredTags.slice(0, 10).map((tag) => (
-                          <CommandItem key={tag} onSelect={() => addVocabTag(tag)}>
-                            {tag}
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
               )}
-            </Popover>
-          </div>
+
+              {files.length > 0 && (
+                <div className="rounded-hec-md border border-hec-line">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hec-line px-3 py-2 text-hec-caption text-hec-ink-soft tabular-nums">
+                    <span>
+                      {files.length} file{files.length === 1 ? "" : "s"} &middot; {formatSize(totalSize)}
+                      {files.length > 1 && !isEdit && " - each becomes its own resource"}
+                    </span>
+                    {files.length > 1 && (
+                      <button
+                        type="button"
+                        className="min-h-hec-target shrink-0 rounded-hec-sm px-2 font-medium text-hec-ink underline underline-offset-4 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                        onClick={() => setFiles([])}
+                        disabled={isSaving}
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
+                  <ul className="max-h-48 divide-y divide-hec-line overflow-y-auto" tabIndex={0} aria-label="Files to upload">
+                    {files.map((p, i) => (
+                      <li key={`${p.path}:${p.file.size}`} className="flex min-h-hec-target items-start gap-3 px-3 py-2">
+                        <div className="min-w-0 flex-1 text-left">
+                          <p className="break-words text-hec-small text-hec-ink [overflow-wrap:anywhere]">
+                            {p.path}
+                          </p>
+                          <p className="text-hec-caption text-hec-ink-soft tabular-nums">
+                            {getFileTypeInfo(p.file.type).label} &middot; {formatSize(p.file.size)}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="min-h-hec-target min-w-hec-target shrink-0"
+                          onClick={() => removeFile(i)}
+                          disabled={isSaving}
+                          aria-label={`Remove ${p.path}`}
+                        >
+                          <X className="h-5 w-5" aria-hidden="true" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="res-url" className="flex items-center gap-2">
+                <Link2 className="h-4 w-4" aria-hidden="true" /> Link (optional, instead of or as well as a file)
+              </Label>
+              <Input
+                id="res-url"
+                placeholder="https://..."
+                value={externalUrl}
+                onChange={(e) => setExternalUrl(e.target.value)}
+              />
+            </div>
+          </section>
+
+          {/* ---- Step 3: who sees it ---- */}
+          <section className="space-y-4" aria-labelledby="res-step-3">
+            <h3 id="res-step-3" className={stepTitle}>3. Who will see it?</h3>
+            <div className="flex items-center justify-between gap-4 rounded-hec-md border border-hec-line bg-hec-sunken p-4">
+              <div className="min-w-0">
+                <Label htmlFor="res-shared" className="text-hec-small font-medium text-hec-ink">Share with students</Label>
+                <p className="text-hec-caption text-hec-ink-soft">
+                  {visibility === "shared"
+                    ? "Students in the classes you choose below can see this resource."
+                    : "Only teachers and admins can see this resource."}
+                </p>
+              </div>
+              <Switch
+                id="res-shared"
+                checked={visibility === "shared"}
+                onCheckedChange={(checked) => setVisibility(checked ? "shared" : "private")}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label id="res-classes-label">Classes (choose at least one)</Label>
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="all-classes" className="flex min-h-hec-target cursor-pointer items-center text-hec-small text-hec-ink-soft">
+                    Every class
+                  </Label>
+                  <Switch
+                    id="all-classes"
+                    checked={allClasses}
+                    onCheckedChange={setAllClasses}
+                  />
+                </div>
+              </div>
+              <div role="group" aria-labelledby="res-classes-label" className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto rounded-hec-md border border-hec-line p-2 sm:grid-cols-2">
+                {classes.map((c: any) => (
+                  <label
+                    key={c.id}
+                    className={cn(
+                      "flex min-h-hec-target cursor-pointer items-center gap-2 rounded-hec-sm px-2 py-2 text-hec-small text-hec-ink transition-colors duration-hec-hover ease-hec",
+                      selectedClasses.includes(c.id)
+                        ? "bg-hec-sunken font-medium"
+                        : "hover:bg-hec-sunken/60",
+                    )}
+                  >
+                    <Checkbox
+                      checked={selectedClasses.includes(c.id)}
+                      onCheckedChange={() => toggleClass(c.id)}
+                    />
+                    <span className="min-w-0 break-words">{c.name}</span>
+                  </label>
+                ))}
+                {classes.length === 0 && (
+                  <p className="col-span-full py-2 text-center text-hec-caption text-hec-ink-soft">
+                    No active classes found
+                  </p>
+                )}
+              </div>
+              {selectedClasses.length === 0 && (
+                <p className="text-hec-small text-hec-ink-soft">Choose at least one class before you save.</p>
+              )}
+            </div>
+          </section>
+
+          {/* ---- Step 4: tags ---- */}
+          <section className="space-y-4" aria-labelledby="res-step-4">
+            <h3 id="res-step-4" className={stepTitle}>4. Tags (optional)</h3>
+            <p className="text-hec-small text-hec-ink-soft">Tags help you find this later. They are not shown as a grade or a promise of anything.</p>
+
+            <div className="space-y-2">
+              <p className="text-hec-small font-medium text-hec-ink" id="res-blooms-label">Bloom's taxonomy</p>
+              <div role="group" aria-labelledby="res-blooms-label" className="flex flex-wrap gap-2">
+                {BLOOMS_LEVELS.map((level) => (
+                  <button
+                    key={level.value}
+                    type="button"
+                    onClick={() => toggleBlooms(level.value)}
+                    aria-pressed={selectedBlooms.includes(level.value)}
+                    className={chipClass(selectedBlooms.includes(level.value))}
+                  >
+                    {level.label}
+                    {selectedBlooms.includes(level.value) && <Check className="h-3 w-3" aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-hec-small font-medium text-hec-ink" id="res-pyp-label">IB PYP transdisciplinary themes</p>
+              <div role="group" aria-labelledby="res-pyp-label" className="flex flex-wrap gap-2">
+                {PYP_THEMES.map((theme) => (
+                  <button
+                    key={theme.value}
+                    type="button"
+                    onClick={() => togglePyp(theme.value)}
+                    aria-pressed={selectedPyp.includes(theme.value)}
+                    className={chipClass(selectedPyp.includes(theme.value))}
+                  >
+                    {theme.shortLabel || theme.label}
+                    {selectedPyp.includes(theme.value) && <Check className="h-3 w-3" aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="res-vocab-tag">Vocabulary tags</Label>
+              {vocabTags.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {vocabTags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      className="inline-flex min-h-hec-target items-center gap-1 rounded-full border border-hec-line-strong bg-hec-sunken px-3 text-hec-small text-hec-ink break-words focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                      onClick={() => removeVocabTag(tag)}
+                      aria-label={`Remove the tag ${tag}`}
+                    >
+                      {tag}
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <Popover open={vocabPopoverOpen} onOpenChange={setVocabPopoverOpen}>
+                <PopoverTrigger asChild>
+                  <div className="flex gap-2">
+                    <Input
+                      id="res-vocab-tag"
+                      placeholder="Type a tag and press Enter"
+                      value={vocabInput}
+                      onChange={(e) => {
+                        setVocabInput(e.target.value);
+                        if (e.target.value.length > 0) setVocabPopoverOpen(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          if (vocabInput.trim()) addVocabTag(vocabInput);
+                        }
+                      }}
+                      onFocus={() => {
+                        if (vocabInput.length > 0 || existingTags.length > 0)
+                          setVocabPopoverOpen(true);
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="min-h-hec-target min-w-hec-target shrink-0"
+                      onClick={() => vocabInput.trim() && addVocabTag(vocabInput)}
+                      aria-label="Add tag"
+                    >
+                      <Plus className="h-5 w-5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </PopoverTrigger>
+                {filteredTags.length > 0 && (
+                  <PopoverContent className="p-0 w-[--radix-popover-trigger-width]" align="start">
+                    <Command>
+                      <CommandList>
+                        <CommandEmpty>No suggestions</CommandEmpty>
+                        <CommandGroup heading="Previous tags">
+                          {filteredTags.slice(0, 10).map((tag) => (
+                            <CommandItem key={tag} onSelect={() => addVocabTag(tag)}>
+                              {tag}
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                )}
+              </Popover>
+            </div>
+          </section>
+
+          {/* ---- Progress, in words ---- */}
+          {progress ? (
+            <p role="status" aria-live="polite" className="text-hec-small text-hec-ink tabular-nums">
+              Uploading file {Math.min(progress.done + 1, progress.total)} of {progress.total}. Keep this window open until it finishes.
+            </p>
+          ) : isSaving ? (
+            <p role="status" aria-live="polite" className="text-hec-small text-hec-ink">
+              {isEdit ? "Saving your changes..." : "Uploading..."} This window closes when the server has confirmed it.
+            </p>
+          ) : null}
 
           {/* ---- Actions ---- */}
           <div className="flex flex-col-reverse gap-3 border-t border-hec-line pt-4 sm:flex-row sm:justify-end">
@@ -722,7 +748,7 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
               disabled={isSaving}
               className="min-h-hec-target w-full sm:w-auto"
             >
-              Cancel
+              Close without saving
             </Button>
             <Button
               onClick={handleSubmit}
@@ -730,19 +756,21 @@ export function ResourceUploadDialog({ open, onOpenChange, editResource }: Props
               className="min-h-hec-target w-full sm:w-auto"
             >
               {isSaving ? (
-                <span className="animate-spin">⏳</span>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               ) : isEdit ? (
-                <Check className="h-4 w-4" />
+                <Check className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <Upload className="h-4 w-4" />
+                <Upload className="h-4 w-4" aria-hidden="true" />
               )}
               {isEdit
-                ? "Save Changes"
+                ? isSaving ? "Saving..." : "Save changes"
                 : progress
                   ? `Uploading ${progress.done}/${progress.total}...`
-                  : files.length > 1
-                    ? `Upload ${files.length} files`
-                    : "Upload"}
+                  : isSaving
+                    ? "Uploading..."
+                    : files.length > 1
+                      ? `Upload ${files.length} files`
+                      : "Upload"}
             </Button>
           </div>
         </div>

@@ -12,9 +12,9 @@ import OAuthConsent from "./pages/OAuthConsent";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { StartupGuard } from "./components/StartupGuard";
-import { useNetworkStatus } from "./hooks/useNetworkStatus";
 import { OfflineFallback } from "./components/OfflineFallback";
-import { Suspense, lazy, type ReactNode } from "react";
+import { OfflineNotice, useOnline } from "./components/OfflineNotice";
+import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
 import { lazyRetry } from "./lib/lazyRetry";
 import { hookPreloadErrors } from "./lib/chunkReload";
 import { AppLoader } from "./components/AppLoader";
@@ -92,6 +92,11 @@ const FamilyDashboard = lazy(() => import("./pages/FamilyDashboard"));
 const TuitionReviewQueue = lazy(() =>
   import("./components/admin/TuitionReviewQueue").then((m) => ({ default: m.TuitionReviewQueue }))
 );
+// Enrolment requests (a family asking for a class) were mounted only in an unimported StudentsTab, so the
+// admin alert "pending enrollment requests" led nowhere (Project Aurelia T11). The manager on its own admin page,
+// inside the shell, under its own page heading (review R2 M5: it had none); the manager draws its loading / empty /
+// failed states. Its own page file, so the visual preview mounts the real page instead of re-drawing it.
+const EnrollmentRequestsPage = lazy(() => import("./pages/EnrollmentRequests"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -114,14 +119,24 @@ function RouteErrorBoundary({ children }: { children: ReactNode }) {
 }
 
 function AppContent() {
-  const { isOnline } = useNetworkStatus();
+  // Going offline never unmounts the app (Aurelia T11 round 2): a lesson being recorded, homework being typed and
+  // an unsaved form stay on the page, under OfflineNotice; reads show their own failed states and react-query
+  // retries them when the browser is back online. Nothing reloads on reconnect (useNetworkStatus, which reloaded
+  // the page, is no longer used here). The full offline screen is only for a COLD start with no connection: the
+  // app was never mounted, so nothing is lost, and the page reloads at the same address once a connection returns.
+  const online = useOnline();
+  const [coldOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  useEffect(() => {
+    if (coldOffline && online) window.location.reload();
+  }, [coldOffline, online]);
 
-  if (!isOnline) {
+  if (coldOffline) {
     return <OfflineFallback />;
   }
 
   return (
     <StudentProfileProvider>
+      <OfflineNotice online={online} />
       <TooltipProvider>
         <Toaster />
         <Sonner />
@@ -167,6 +182,7 @@ function AppContent() {
                   <Route path="/admin" element={<ProtectedRoute allowedRole="admin"><Admin /></ProtectedRoute>} />
                   <Route path="/admin/classes/:id" element={<ProtectedRoute allowedRole="admin"><ClassDetail /></ProtectedRoute>} />
                   <Route path="/admin/tuition-review" element={<ProtectedRoute allowedRole="admin"><TuitionReviewQueue /></ProtectedRoute>} />
+                  <Route path="/admin/enrollment-requests" element={<ProtectedRoute allowedRole="admin"><EnrollmentRequestsPage /></ProtectedRoute>} />
                   <Route path="/students/:id/tuition" element={<ProtectedRoute allowedRole="admin"><Tuition /></ProtectedRoute>} />
 
                   {/* Teacher routes */}

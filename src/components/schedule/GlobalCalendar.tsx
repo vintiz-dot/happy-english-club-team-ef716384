@@ -20,6 +20,9 @@ import SessionDrawer from "@/components/admin/class/SessionDrawer";
 import AttendanceDrawer from "@/components/admin/class/AttendanceDrawer";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { toast } from "sonner";
+import { ErrorState } from "@/components/aurelia";
+import { STATUS_META_IVORY } from "@/components/calendar/lib/calendarStatus";
+import { AlertTriangle, Ban, CalendarCheck, CalendarClock, CircleCheck, Sun } from "lucide-react";
 import { GuardDialog, PayGuardDialog } from "@/components/admin/session-guard/GuardDialog";
 import type { PayOp } from "@/lib/lessonPayGuard";
 import type { MoveChange } from "@/components/admin/session-guard/useGuardedChange";
@@ -84,6 +87,32 @@ export interface CalendarSessionRow {
   attendance?: Array<{ student_id: string; status: string }> | null;
 }
 
+/** What each lesson state looks like, in icon + word + the rail colour, never colour alone. */
+const LEGEND: { key: keyof typeof STATUS_META_IVORY; icon: typeof CalendarClock; note: string }[] = [
+  { key: "today", icon: CalendarClock, note: "marked with a brass rail" },
+  { key: "scheduled", icon: CalendarCheck, note: "still to come" },
+  { key: "needsAttention", icon: AlertTriangle, note: "started, attendance not taken" },
+  { key: "held", icon: CircleCheck, note: "took place" },
+  { key: "canceled", icon: Ban, note: "struck through" },
+  { key: "holiday", icon: Sun, note: "no lesson" },
+];
+
+const StatusLegend = () => (
+  <ul aria-label="What the lesson states mean" className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">
+    {LEGEND.map(({ key, icon: Icon, note }) => (
+      <li key={key} className="flex min-w-0 items-start gap-2">
+        <span aria-hidden="true" className={`mt-0.5 h-4 w-1 shrink-0 rounded-full ${STATUS_META_IVORY[key].rail}`} />
+        <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+        {/* Round 3 (schedule craft): the word and its note are one line of text that wraps as a
+            sentence, instead of two flex columns that split "Needs attendance" from its note at 375 px. */}
+        <span className="min-w-0">
+          <span className="font-medium text-hec-ink">{STATUS_META_IVORY[key].label}</span> {note}
+        </span>
+      </li>
+    ))}
+  </ul>
+);
+
 const GlobalCalendar = ({
   role,
   classId,
@@ -114,7 +143,7 @@ const GlobalCalendar = ({
     );
   }, []);
 
-  const { data: rawSessions = [], isLoading, refetch } = useQuery({
+  const { data: rawSessions = [], isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["calendar-sessions", role, classId, teacherId, studentId, range.start, range.end, user?.id],
     queryFn: async () => {
       let query = supabase
@@ -348,6 +377,21 @@ const GlobalCalendar = ({
         </div>
       )}
 
+      {isError && (
+        <ErrorState
+          title="The schedule could not be loaded"
+          body="This is not an empty week: the lessons did not arrive. Nothing was changed."
+          onRetry={() => {
+            void refetch();
+          }}
+          retrying={isFetching}
+        />
+      )}
+
+      {/* Kept mounted while a read fails, so the view, week and filters are still there after Retry. */}
+      <div hidden={isError}>
+      {/* The key sits above the grid, where it is read before the lessons (review R1: it was under a 1,000 px grid). */}
+      <StatusLegend />
       <PremiumCalendar
         events={calendarEvents}
         isLoading={isLoading}
@@ -358,6 +402,7 @@ const GlobalCalendar = ({
         isAdmin={role === "admin"}
         initialDate={wantsDeepLink && linked?.date ? linked.date : undefined}
       />
+      </div>
 
       {moveDialog && (
         <GuardDialog

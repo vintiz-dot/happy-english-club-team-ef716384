@@ -375,14 +375,14 @@ export function StudentDiscountsTab({ studentId }: StudentDiscountsTabProps) {
       />
 
       <AlertDialog open={!!endingAssignment} onOpenChange={() => setEndingAssignment(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent className="grid-cols-[minmax(0,1fr)]">
           <AlertDialogHeader>
             <AlertDialogTitle>End Discount Assignment?</AlertDialogTitle>
             <AlertDialogDescription>
               This will set the effective end date to yesterday, stopping this discount from applying to future tuition calculations.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="sm:flex-wrap">
             <AlertDialogCancel>{"Keep the discount"}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-hec-danger-fill text-hec-on-danger hover:bg-hec-danger-fill/90"
@@ -395,14 +395,14 @@ export function StudentDiscountsTab({ studentId }: StudentDiscountsTabProps) {
       </AlertDialog>
 
       <AlertDialog open={!!removingAssignment} onOpenChange={() => setRemovingAssignment(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent className="grid-cols-[minmax(0,1fr)]">
           <AlertDialogHeader>
             <AlertDialogTitle>Remove Discount Assignment?</AlertDialogTitle>
             <AlertDialogDescription>
               This will permanently delete this discount assignment. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="sm:flex-wrap">
             <AlertDialogCancel>{"Keep the assignment"}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => removingAssignment && removeAssignmentMutation.mutate(removingAssignment)}

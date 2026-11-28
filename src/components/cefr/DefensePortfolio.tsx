@@ -52,7 +52,7 @@ export function DefensePortfolio({ portfolio, compact = false }: { portfolio: Po
       {(p.standardized || []).length > 0 && (
         <div className="rounded-hec-md border border-hec-brass/40 bg-hec-sunken p-3">
           <p className="flex items-center gap-1.5 text-hec-caption font-medium uppercase tracking-wider text-hec-brass">
-            <Award className="h-3.5 w-3.5" />Standardized tests
+            <Award className="h-3.5 w-3.5" />Standardised tests
           </p>
           <ul className="mt-2 space-y-1">
             {p.standardized.map((t, i) => (

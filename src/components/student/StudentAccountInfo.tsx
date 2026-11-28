@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { User, Users, Building2, Mail, Phone, MapPin } from "lucide-react";
+import { ErrorState, Section, SkeletonCard } from "@/components/aurelia";
+import { Fact, FactList, shortDate } from "@/components/admin/profile/profileKit";
 
 interface StudentAccountInfoProps {
   studentId: string;
@@ -12,7 +12,7 @@ interface StudentAccountInfoProps {
  * Respects RLS - students can only see their own data
  */
 export function StudentAccountInfo({ studentId }: StudentAccountInfoProps) {
-  const { data: studentData, isLoading: studentLoading } = useQuery({
+  const { data: studentData, isLoading: studentLoading, isError: studentFailed, refetch: refetchStudent, isFetching: studentFetching } = useQuery({
     queryKey: ['student-account-info', studentId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -46,7 +46,7 @@ export function StudentAccountInfo({ studentId }: StudentAccountInfoProps) {
     },
   });
 
-  const { data: bankInfo, isLoading: bankLoading } = useQuery({
+  const { data: bankInfo, isLoading: bankLoading, isError: bankFailed } = useQuery({
     queryKey: ['bank-info'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -61,12 +61,17 @@ export function StudentAccountInfo({ studentId }: StudentAccountInfoProps) {
   });
 
   if (studentLoading || bankLoading) {
+    return <SkeletonCard lines={5} label="Loading account information" />;
+  }
+
+  if (studentFailed) {
     return (
-      <div className="space-y-4">
-        <div className="animate-pulse">
-          <div className="h-32 bg-muted rounded-lg" />
-        </div>
-      </div>
+      <ErrorState
+        title="The account information could not be loaded"
+        body="Nothing was changed."
+        onRetry={() => void refetchStudent()}
+        retrying={studentFetching}
+      />
     );
   }
 
@@ -77,166 +82,58 @@ export function StudentAccountInfo({ studentId }: StudentAccountInfoProps) {
   }).filter(Boolean) || [];
 
   return (
-    <div className="space-y-6">
-      {/* Student Information */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <User className="h-5 w-5" />
-            Student Information
-          </CardTitle>
-          <CardDescription>Personal details and enrollment</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <p className="text-sm text-muted-foreground">Full Name</p>
-              <p className="font-medium">{studentData?.full_name}</p>
-            </div>
-            
-            {studentData?.date_of_birth && (
-              <div>
-                <p className="text-sm text-muted-foreground">Date of Birth</p>
-                <p className="font-medium">
-                  {new Date(studentData.date_of_birth).toLocaleDateString('en-US', {
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric'
-                  })}
-                </p>
-              </div>
-            )}
-            
-            {studentData?.email && (
-              <div className="flex items-start gap-2">
-                <Mail className="h-4 w-4 mt-1 text-muted-foreground" />
-                <div>
-                  <p className="text-sm text-muted-foreground">Email</p>
-                  <p className="font-medium">{studentData.email}</p>
-                </div>
-              </div>
-            )}
-            
-            {studentData?.phone && (
-              <div className="flex items-start gap-2">
-                <Phone className="h-4 w-4 mt-1 text-muted-foreground" />
-                <div>
-                  <p className="text-sm text-muted-foreground">Phone</p>
-                  <p className="font-medium">{studentData.phone}</p>
-                </div>
-              </div>
-            )}
-          </div>
-
+    <div className="space-y-8">
+      {/* Student information */}
+      <Section title="Student" size="md" description="Personal details and enrollment" divided={false}>
+        <FactList>
+          <Fact label="Full name">{studentData?.full_name}</Fact>
+          {studentData?.date_of_birth && <Fact label="Date of birth" numeric>{shortDate(studentData.date_of_birth)}</Fact>}
+          {studentData?.email && <Fact label="Email">{studentData.email}</Fact>}
+          {studentData?.phone && <Fact label="Phone" numeric>{studentData.phone}</Fact>}
           {classes.length > 0 && (
-            <div className="pt-4 border-t">
-              <p className="text-sm text-muted-foreground mb-2">Enrolled Classes</p>
-              <div className="flex flex-wrap gap-2">
+            <Fact label="Enrolled classes" className="sm:col-span-2">
+              <ul className="flex flex-wrap gap-x-4 gap-y-1">
                 {classes.map((className, idx) => (
-                  <span key={idx} className="px-3 py-1 bg-primary/10 text-primary rounded-full text-sm">
-                    {className}
-                  </span>
+                  <li key={idx}>{className}</li>
                 ))}
-              </div>
-            </div>
+              </ul>
+            </Fact>
           )}
-        </CardContent>
-      </Card>
+        </FactList>
+      </Section>
 
-      {/* Family Information */}
+      {/* Family information */}
       {family && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Family / Guardian Information
-            </CardTitle>
-            <CardDescription>Billing and contact details</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">Family Name</p>
-                <p className="font-medium">{family.name}</p>
-              </div>
-              
-              {family.email && (
-                <div className="flex items-start gap-2">
-                  <Mail className="h-4 w-4 mt-1 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm text-muted-foreground">Email</p>
-                    <p className="font-medium">{family.email}</p>
-                  </div>
-                </div>
-              )}
-              
-              {family.phone && (
-                <div className="flex items-start gap-2">
-                  <Phone className="h-4 w-4 mt-1 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm text-muted-foreground">Phone</p>
-                    <p className="font-medium">{family.phone}</p>
-                  </div>
-                </div>
-              )}
-              
-              {family.address && (
-                <div className="flex items-start gap-2">
-                  <MapPin className="h-4 w-4 mt-1 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm text-muted-foreground">Address</p>
-                    <p className="font-medium whitespace-pre-line">{family.address}</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+        <Section title="Family and guardian" size="md" description="Billing and contact details">
+          <FactList>
+            <Fact label="Family name">{family.name}</Fact>
+            {family.email && <Fact label="Email">{family.email}</Fact>}
+            {family.phone && <Fact label="Phone" numeric>{family.phone}</Fact>}
+            {family.address && <Fact label="Address"><span className="whitespace-pre-line">{family.address}</span></Fact>}
+          </FactList>
+        </Section>
       )}
 
-      {/* Bank Information (Read-only) */}
-      {bankInfo && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Building2 className="h-5 w-5" />
-              Payment Information
-            </CardTitle>
-            <CardDescription>Bank details for tuition payment</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {bankInfo.org_name && (
-              <div>
-                <p className="text-sm text-muted-foreground">Organization</p>
-                <p className="font-medium">{bankInfo.org_name}</p>
-              </div>
-            )}
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">Bank Name</p>
-                <p className="font-medium">{bankInfo.bank_name}</p>
-              </div>
-              
-              <div>
-                <p className="text-sm text-muted-foreground">Account Number</p>
-                <p className="font-mono font-medium">{bankInfo.account_number}</p>
-              </div>
-              
-              <div className="md:col-span-2">
-                <p className="text-sm text-muted-foreground">Account Name</p>
-                <p className="font-medium">{bankInfo.account_name}</p>
-              </div>
-            </div>
-
-            <div className="pt-4 border-t">
-              <p className="text-xs text-muted-foreground">
-                Use these details for bank transfer payments. Please include your student name and invoice number as reference.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {/* Bank information (read-only) */}
+      {bankFailed ? (
+        <Section title="Payment information" size="md">
+          <p role="alert" className="text-hec-small text-hec-danger">
+            The bank details could not be loaded. The rest of this page is unaffected.
+          </p>
+        </Section>
+      ) : bankInfo ? (
+        <Section title="Payment information" size="md" description="Bank details for tuition payment">
+          <FactList>
+            {bankInfo.org_name && <Fact label="Organization" className="sm:col-span-2">{bankInfo.org_name}</Fact>}
+            <Fact label="Bank name">{bankInfo.bank_name}</Fact>
+            <Fact label="Account number" numeric>{bankInfo.account_number}</Fact>
+            <Fact label="Account name" className="sm:col-span-2">{bankInfo.account_name}</Fact>
+          </FactList>
+          <p className="mt-4 text-hec-caption text-hec-ink-soft">
+            Use these details for bank transfer payments. Please include your student name and invoice number as reference.
+          </p>
+        </Section>
+      ) : null}
     </div>
   );
 }

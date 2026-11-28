@@ -247,3 +247,30 @@ export function useLoopSlot(ref: RefObject<Element | null>): boolean {
     () => false,
   );
 }
+
+// ---------------------------------------------------------------- Aurelia semantic durations
+
+/**
+ * Project Aurelia's semantic durations, in seconds for framer-motion
+ * (docs/project-aurelia/DESIGN_CONTRACT.md s.3). They mirror the
+ * `--hec-motion-*` CSS tokens; `dur` above stays for the components that
+ * already use it.
+ */
+export const motionDur = {
+  /** button compression, checkbox */
+  press: 0.1,
+  /** hover, focus, colour */
+  hover: 0.14,
+  /** tooltip, menu, popover */
+  menu: 0.18,
+  /** tab indicator, accordion */
+  tab: 0.2,
+  /** dialog, drawer, sheet */
+  overlay: 0.28,
+  /** page entrance */
+  page: 0.32,
+  /** chart and ring reveal */
+  data: 0.56,
+  /** achievement */
+  celebrate: 0.9,
+} as const;

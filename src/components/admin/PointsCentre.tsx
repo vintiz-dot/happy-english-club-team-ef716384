@@ -8,17 +8,28 @@
  *    homework that was graded but paid no points (points_manual_changes).
  *
  * All three read the server (20261117120000). Nothing here ranks or sums.
+ * Each part has its four states: loading, empty, failed (with retry; the
+ * "migration not pasted" case keeps its own sentence), ready.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { PeriodPicker } from "@/components/leaderboard/PeriodPicker";
 import { BOARD_CATEGORIES } from "@/components/leaderboard/types";
 import { BOARD_KEY_OF, isMissingFunction, periodKey, type PeriodChoice, type ServerCategory } from "@/lib/leaderboard/board";
+import { cn } from "@/lib/utils";
+import {
+  EmptyState,
+  ErrorState,
+  NAME,
+  SkeletonRows,
+  UnderlineTabs,
+  UnderlineTabsContent,
+} from "@/components/aurelia";
 import { toast } from "sonner";
 
 const labelOf = (c: ServerCategory) => BOARD_CATEGORIES.find((b) => b.key === BOARD_KEY_OF[c])?.label ?? c;
@@ -33,19 +44,17 @@ async function periodDates(p: PeriodChoice) {
   return row;
 }
 
-function Note({ children }: { children: React.ReactNode }) {
-  return <p className="py-6 text-center text-hec-small text-hec-ink-soft">{children}</p>;
+function errorText(e: unknown) {
+  return isMissingFunction(e as { code?: string; message?: string }) ? NOT_PASTED : "Nothing was changed. Try again in a moment.";
 }
 
-function errorText(e: unknown) {
-  return isMissingFunction(e as { code?: string; message?: string }) ? NOT_PASTED : "This could not be loaded right now.";
-}
+const LIST = "min-w-0 divide-y divide-hec-line border-y border-hec-line";
 
 /* -------------------------------------------------------- whole centre */
 
 function CentreBoard() {
   const [period, setPeriod] = useState<PeriodChoice>({ kind: "month", anchor: null });
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ["leaderboard-centre", periodKey(period)],
     queryFn: async () => {
       const { data, error } = await supabase.rpc("leaderboard_centre" as never, { p_period: period.kind, p_anchor: period.anchor } as never);
@@ -58,24 +67,35 @@ function CentreBoard() {
   });
   const perLesson = data?.period?.basis === "per_lesson";
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <PeriodPicker value={period} onChange={setPeriod} />
-      {isLoading ? <Note>Loading…</Note> : error ? <Note>{errorText(error)}</Note> : (
+      {isLoading ? (
+        <SkeletonRows rows={5} label="Loading the whole centre's board" />
+      ) : error ? (
+        <ErrorState
+          title="The whole centre's board could not be loaded"
+          body={errorText(error)}
+          onRetry={() => { void refetch(); }}
+          retrying={isFetching}
+        />
+      ) : data!.rows.length === 0 ? (
+        <EmptyState compact title="No points in this period" body={`No child has points in ${data!.period.label}.`} />
+      ) : (
         <>
           <p className="text-hec-small text-hec-ink-soft">
             {data!.period.label}{perLesson ? " · ranked on points per lesson" : ""} · {data!.rows.length} children
           </p>
-          <ol className="divide-y divide-hec-line rounded-hec-md border border-hec-line">
+          <ol className={LIST}>
             {data!.rows.slice(0, 100).map((r) => (
-              <li key={r.student_id} className="flex items-center gap-3 px-3 py-2">
-                <span className="w-8 shrink-0 text-right font-semibold tabular-nums text-hec-ink">{r.rank}</span>
+              <li key={r.student_id} className="flex min-h-hec-target items-start gap-4 py-3">
+                <span className="w-8 shrink-0 pt-0.5 text-right text-hec-small font-semibold tabular-nums text-hec-ink-soft">{r.rank}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="whitespace-normal break-words text-hec-small text-hec-ink">{r.name}</p>
-                  {r.class_names && <p className="text-hec-caption text-hec-ink-soft">{r.class_names}</p>}
+                  <p className={cn(NAME, "text-hec-body text-hec-ink")}>{r.name}</p>
+                  {r.class_names && <p className={cn(NAME, "text-hec-small text-hec-ink-soft")}>{r.class_names}</p>}
                 </div>
-                <span className="shrink-0 text-right text-hec-small tabular-nums text-hec-ink">
+                <span className="shrink-0 whitespace-nowrap pt-0.5 text-right text-hec-body font-medium tabular-nums text-hec-ink">
                   {perLesson ? `${Number(r.per_lesson)} / lesson` : r.total}
-                  {perLesson && <span className="block text-hec-caption text-hec-ink-soft">{r.total} in {r.lessons}</span>}
+                  {perLesson && <span className="block text-hec-caption font-normal text-hec-ink-soft">{r.total} in {r.lessons}</span>}
                 </span>
               </li>
             ))}
@@ -93,7 +113,8 @@ function Terms() {
   const [name, setName] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const { data: terms = [], error } = useQuery({
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
+  const { data: terms = [], error, isLoading, isFetching, refetch } = useQuery({
     queryKey: ["school-terms-admin"],
     queryFn: async () => {
       const { data, error } = await supabase.from("school_terms" as never).select("id, name, starts_on, ends_on").order("starts_on", { ascending: false });
@@ -121,10 +142,20 @@ function Terms() {
     onSuccess: () => { refresh(); toast.success("Term removed"); },
     onError: (e: { message?: string }) => toast.error("Could not remove the term", { description: e.message }),
   });
-  if (error) return <Note>{(error as { code?: string }).code === "42P01" || /school_terms/.test(String((error as { message?: string }).message)) ? NOT_PASTED : "This could not be loaded right now."}</Note>;
+  if (error) {
+    const missing = (error as { code?: string }).code === "42P01" || /school_terms/.test(String((error as { message?: string }).message));
+    return (
+      <ErrorState
+        title="The terms could not be loaded"
+        body={missing ? NOT_PASTED : "Nothing was changed. Try again in a moment."}
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
+    );
+  }
   return (
-    <div className="space-y-4">
-      <p className="text-hec-small text-hec-ink-soft">
+    <div className="space-y-6">
+      <p className="max-w-prose text-hec-small text-hec-ink-soft">
         The Term choice on every board uses these dates. Terms cannot overlap. Term boards rank on points per lesson, so a child who joins part-way is not last for the rest of the term.
       </p>
       <form
@@ -143,25 +174,37 @@ function Terms() {
           <Label htmlFor="term-to">Ends</Label>
           <Input id="term-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
         </div>
-        <Button type="submit" disabled={!name.trim() || !from || !to || add.isPending}>Add term</Button>
+        <Button type="submit" disabled={!name.trim() || !from || !to || add.isPending}>
+          {add.isPending ? "Adding the term…" : "Add the term"}
+        </Button>
       </form>
-      {terms.length === 0 ? <Note>No terms yet.</Note> : (
-        <ul className="divide-y divide-hec-line rounded-hec-md border border-hec-line">
+      {isLoading ? (
+        <SkeletonRows rows={2} figure={false} label="Loading the terms" />
+      ) : terms.length === 0 ? (
+        <EmptyState compact title="No terms yet" body="Add a term above and the boards offer it as a choice." />
+      ) : (
+        <ul className={LIST}>
           {terms.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
-              <span className="min-w-0 flex-1 text-hec-small font-medium text-hec-ink">{t.name}</span>
-              <span className="text-hec-caption tabular-nums text-hec-ink-soft">{t.starts_on} to {t.ends_on}</span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => { if (window.confirm(`Remove ${t.name}? Its boards will no longer be offered.`)) remove.mutate(t.id); }}
-              >
+            <li key={t.id} className="flex min-h-hec-target flex-wrap items-center gap-x-4 gap-y-2 py-3">
+              <span className={cn(NAME, "flex-1 text-hec-body font-medium text-hec-ink")}>{t.name}</span>
+              <span className="whitespace-nowrap text-hec-small tabular-nums text-hec-ink-soft">{t.starts_on} to {t.ends_on}</span>
+              <Button variant="destructive-quiet" size="sm" onClick={() => setRemoving({ id: t.id, name: t.name })}>
                 Remove
               </Button>
             </li>
           ))}
         </ul>
       )}
+      <ConfirmDestructiveDialog
+        open={removing !== null}
+        onOpenChange={(open) => { if (!open) setRemoving(null); }}
+        title={`Remove ${removing?.name ?? "this term"}?`}
+        description="Its boards will no longer be offered. No points change."
+        keepLabel="Keep the term"
+        actionLabel="Remove the term"
+        busyLabel="Removing the term…"
+        onConfirm={() => (removing ? remove.mutateAsync(removing.id) : undefined)}
+      />
     </div>
   );
 }
@@ -174,9 +217,25 @@ interface Audit {
   graded_without_points: Array<{ homework: string; class: string; student: string; grade: string; graded_at: string | null; due_date: string | null }>;
 }
 
+function AuditPart({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h4 className="flex items-baseline gap-2 text-hec-h3 font-semibold text-hec-ink">
+        {title}
+        <span className="text-hec-small font-normal tabular-nums text-hec-ink-soft">{count}</span>
+      </h4>
+      {children}
+    </section>
+  );
+}
+
+function None({ children }: { children: ReactNode }) {
+  return <p className="border-y border-hec-line py-3 text-hec-small text-hec-ink-soft">{children}</p>;
+}
+
 function AuditList() {
   const [period, setPeriod] = useState<PeriodChoice>({ kind: "month", anchor: null });
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ["points-audit", periodKey(period)],
     queryFn: async () => {
       const p = await periodDates(period);
@@ -186,76 +245,84 @@ function AuditList() {
     },
   });
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PeriodPicker value={period} onChange={setPeriod} />
-      {isLoading ? <Note>Loading…</Note> : error ? <Note>{errorText(error)}</Note> : (
+      {isLoading ? (
+        <SkeletonRows rows={5} label="Loading the points audit" />
+      ) : error ? (
+        <ErrorState
+          title="The points audit could not be loaded"
+          body={errorText(error)}
+          onRetry={() => { void refetch(); }}
+          retrying={isFetching}
+        />
+      ) : (
         <>
-          <section className="space-y-2">
-            <h4 className="text-hec-h3 text-hec-ink">Graded homework with no points ({data!.audit.graded_without_points.length})</h4>
-            <p className="text-hec-caption text-hec-ink-soft">Every time, not only {data!.label}. A teacher can add the points from the homework's grading screen.</p>
-            {data!.audit.graded_without_points.length === 0 ? <Note>None.</Note> : (
-              <ul className="divide-y divide-hec-line rounded-hec-md border border-hec-line">
+          <AuditPart title="Graded homework with no points" count={data!.audit.graded_without_points.length}>
+            <p className="text-hec-small text-hec-ink-soft">Every time, not only {data!.label}. A teacher can add the points from the homework's grading screen.</p>
+            {data!.audit.graded_without_points.length === 0 ? <None>None.</None> : (
+              <ul className={LIST}>
                 {data!.audit.graded_without_points.slice(0, 200).map((g, i) => (
-                  <li key={i} className="px-3 py-2 text-hec-small">
-                    <span className="text-hec-ink">{g.student}</span>
-                    <span className="text-hec-ink-soft"> · {g.homework} · {g.class} · grade {g.grade}</span>
+                  <li key={i} className="py-3 text-hec-small">
+                    <p className={cn(NAME, "text-hec-body text-hec-ink")}>{g.student}</p>
+                    <p className="break-words text-hec-ink-soft">{g.homework} · {g.class} · grade {g.grade}</p>
                   </li>
                 ))}
               </ul>
             )}
-          </section>
-          <section className="space-y-2">
-            <h4 className="text-hec-h3 text-hec-ink">Awards made by staff ({data!.audit.made.length})</h4>
-            {data!.audit.made.length === 0 ? <Note>None in {data!.label}.</Note> : (
-              <ul className="divide-y divide-hec-line rounded-hec-md border border-hec-line">
+          </AuditPart>
+          <AuditPart title="Awards made by staff" count={data!.audit.made.length}>
+            {data!.audit.made.length === 0 ? <None>None in {data!.label}.</None> : (
+              <ul className={LIST}>
                 {data!.audit.made.slice(0, 500).map((m) => (
-                  <li key={m.id} className="flex items-start gap-3 px-3 py-2">
+                  <li key={m.id} className="flex items-start gap-4 py-3">
                     <div className="min-w-0 flex-1">
-                      <p className="whitespace-normal break-words text-hec-small text-hec-ink">{m.student} · {m.class}</p>
-                      <p className="text-hec-caption text-hec-ink-soft">
+                      <p className={cn(NAME, "text-hec-body text-hec-ink")}>{m.student} · {m.class}</p>
+                      <p className="break-words text-hec-small text-hec-ink-soft">
                         {m.date} · {labelOf(m.category)} · by {m.by}{m.note ? ` · ${m.note}` : ""}
                       </p>
                     </div>
-                    <span className={`shrink-0 text-hec-small font-semibold tabular-nums ${m.points < 0 ? "text-hec-warn" : "text-hec-ink"}`}>
+                    <span className="shrink-0 whitespace-nowrap pt-0.5 text-hec-body font-semibold tabular-nums text-hec-ink">
                       {m.points > 0 ? `+${m.points}` : m.points}
+                      {m.points < 0 && <span className="sr-only"> (points taken away)</span>}
                     </span>
                   </li>
                 ))}
               </ul>
             )}
-          </section>
-          <section className="space-y-2">
-            <h4 className="text-hec-h3 text-hec-ink">Awards removed or changed ({data!.audit.removed.length})</h4>
-            {data!.audit.removed.length === 0 ? <Note>None in {data!.label}.</Note> : (
-              <ul className="divide-y divide-hec-line rounded-hec-md border border-hec-line">
+          </AuditPart>
+          <AuditPart title="Awards removed or changed" count={data!.audit.removed.length}>
+            {data!.audit.removed.length === 0 ? <None>None in {data!.label}.</None> : (
+              <ul className={LIST}>
                 {data!.audit.removed.slice(0, 300).map((r, i) => (
-                  <li key={i} className="px-3 py-2 text-hec-small">
-                    <span className="text-hec-ink">{r.student ?? "A student"}{r.class ? ` · ${r.class}` : ""}</span>
-                    <span className="text-hec-ink-soft">
-                      {" "}· {r.what === "DELETE" ? "removed" : "changed"} {r.points ?? "?"} points · by {r.by} · {r.at.slice(0, 10)}{r.note ? ` · ${r.note}` : ""}
-                    </span>
+                  <li key={i} className="py-3 text-hec-small">
+                    <p className={cn(NAME, "text-hec-body text-hec-ink")}>{r.student ?? "A student"}{r.class ? ` · ${r.class}` : ""}</p>
+                    <p className="break-words text-hec-ink-soft">
+                      {r.what === "DELETE" ? "Removed" : "Changed"} {r.points ?? "?"} points · by {r.by} · {r.at.slice(0, 10)}{r.note ? ` · ${r.note}` : ""}
+                    </p>
                   </li>
                 ))}
               </ul>
             )}
-          </section>
+          </AuditPart>
         </>
       )}
     </div>
   );
 }
 
+const TABS = [
+  { value: "centre", label: "Whole centre" },
+  { value: "audit", label: "Points audit" },
+  { value: "terms", label: "Terms" },
+];
+
 export function PointsCentre() {
   return (
-    <Tabs defaultValue="centre" className="w-full">
-      <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start gap-1">
-        <TabsTrigger value="centre">Whole centre</TabsTrigger>
-        <TabsTrigger value="audit">Points audit</TabsTrigger>
-        <TabsTrigger value="terms">Terms</TabsTrigger>
-      </TabsList>
-      <TabsContent value="centre"><CentreBoard /></TabsContent>
-      <TabsContent value="audit"><AuditList /></TabsContent>
-      <TabsContent value="terms"><Terms /></TabsContent>
-    </Tabs>
+    <UnderlineTabs label="Points and leaderboards" items={TABS} defaultValue="centre">
+      <UnderlineTabsContent value="centre"><CentreBoard /></UnderlineTabsContent>
+      <UnderlineTabsContent value="audit"><AuditList /></UnderlineTabsContent>
+      <UnderlineTabsContent value="terms"><Terms /></UnderlineTabsContent>
+    </UnderlineTabs>
   );
 }

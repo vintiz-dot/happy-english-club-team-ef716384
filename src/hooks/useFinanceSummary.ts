@@ -17,6 +17,25 @@ export interface FinanceSummaryData {
   operatingExpenditures: number;
   netActual: number;
   netProjected: number;
+  /**
+   * The month's bills could not be read. Every figure above then falls back
+   * exactly as before (the bills count as none), so a caller that shows them
+   * must read this first: "nothing billed" and "bills not read" look the same.
+   */
+  billsFailed?: boolean;
+  /**
+   * calculate-payroll could not be read. The salary figures above then fall
+   * back exactly as before (to 0), and so do the nets worked out from them,
+   * so a caller that shows payroll or a net must read this first.
+   */
+  payrollUnavailable?: boolean;
+  /**
+   * The month's expenditures could not be read. The expenditure figures above
+   * then fall back exactly as before (to none, so 0), and so do the nets
+   * worked out from them, so a caller that shows costs or a net must read
+   * this first: "no costs" and "costs not read" look the same.
+   */
+  expendituresFailed?: boolean;
 }
 
 export function useFinanceSummary(month: string) {
@@ -30,7 +49,7 @@ export function useFinanceSummary(month: string) {
       nextMonth.setMonth(nextMonth.getMonth() + 1);
       const endDate = format(nextMonth, "yyyy-MM-dd");
 
-      const { data: invoices } = await supabase
+      const { data: invoices, error: invoicesError } = await supabase
         .from("invoices")
         .select("base_amount, discount_amount, total_amount, recorded_payment")
         .eq("month", month);
@@ -55,7 +74,7 @@ export function useFinanceSummary(month: string) {
       const payrollDiscrepancies = payrollError ? 0 : (payrollResult?.totalDiscrepancies || 0);
       const payrollVariance = payrollError ? 0 : (payrollResult?.grandTotalVariance || 0);
 
-      const { data: expenditures } = await supabase
+      const { data: expenditures, error: expendituresError } = await supabase
         .from("expenditures")
         .select("amount, category, source_kind")
         .gte("date", startDate)
@@ -92,6 +111,9 @@ export function useFinanceSummary(month: string) {
         netProjected,
         payrollDiscrepancies,
         payrollVariance,
+        billsFailed: !!invoicesError,
+        payrollUnavailable: payrollFailed,
+        expendituresFailed: !!expendituresError,
       };
     },
     staleTime: 60000,

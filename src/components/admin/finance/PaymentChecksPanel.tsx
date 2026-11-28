@@ -9,6 +9,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Info, OctagonAl
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatVND } from "@/lib/money";
+import { FOCUS } from "@/components/aurelia";
 import {
   CHECK_INFO,
   SEVERITY_ORDER,
@@ -110,7 +111,7 @@ function Group({
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
+        className={`flex min-h-hec-target w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-hec-small ${FOCUS}`}
       >
         {open ? <ChevronDown className="h-4 w-4 shrink-0" aria-hidden /> : <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />}
         <Icon className={`h-4 w-4 shrink-0 ${info.severity === "error" ? "text-hec-danger" : info.severity === "warning" ? "text-hec-warn" : "text-hec-ink-soft"}`} aria-hidden />
@@ -119,20 +120,21 @@ function Group({
         {total > 0 && <span className="ml-auto whitespace-nowrap tabular-nums text-hec-ink-soft">{formatVND(total)}</span>}
       </button>
       {open && (
-        <ul className="divide-y divide-hec-line border-t border-hec-line text-sm">
+        <ul className="divide-y divide-hec-line border-t border-hec-line text-hec-small">
           {list.map((f, i) => {
             const name = f.studentId ? names.get(f.studentId) ?? "Unknown student" : "Ledger only";
             return (
               <li key={`${f.kind}-${f.billId ?? f.paymentId ?? i}-${i}`} className="flex flex-col gap-0.5 px-3 py-2 sm:flex-row sm:items-baseline sm:gap-3">
+                {/* A name is never cut: it wraps inside its column (DESIGN_SYSTEM s.13). */}
                 {f.studentId && onSelectStudent ? (
-                  <button type="button" className="shrink-0 font-medium text-hec-action underline-offset-2 hover:underline sm:w-48 sm:text-left" onClick={() => onSelectStudent(f.studentId!)}>
+                  <button type="button" className={`min-h-hec-target shrink-0 whitespace-normal break-words text-left font-medium text-hec-action underline-offset-2 hover:underline sm:w-48 ${FOCUS}`} onClick={() => onSelectStudent(f.studentId!)}>
                     {name}
                   </button>
                 ) : (
-                  <span className="shrink-0 font-medium sm:w-48">{name}</span>
+                  <span className="shrink-0 whitespace-normal break-words font-medium sm:w-48">{name}</span>
                 )}
-                <span className="text-hec-ink-soft">{f.detail}</span>
-                {f.paymentId && <span className="font-mono text-xs text-hec-ink-soft sm:ml-auto">payment {f.paymentId.slice(0, 8)}</span>}
+                <span className="min-w-0 text-hec-ink-soft">{f.detail}</span>
+                {f.paymentId && <span className="font-mono text-hec-caption text-hec-ink-soft sm:ml-auto">payment {f.paymentId.slice(0, 8)}</span>}
               </li>
             );
           })}

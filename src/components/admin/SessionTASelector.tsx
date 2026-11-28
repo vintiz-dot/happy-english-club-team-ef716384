@@ -36,18 +36,18 @@ export function SessionTASelector({ selectedTAIds, onChange }: SessionTASelector
 
   return (
     <div className="space-y-2">
-      <Label className="flex items-center gap-1.5">
+      <Label className="flex items-center gap-1.5 text-hec-small font-medium text-hec-ink">
         <GraduationCap className="h-4 w-4" />
         Teaching Assistants
       </Label>
-      <div className="border rounded-lg p-3 space-y-2 max-h-40 overflow-y-auto">
+      <div className="max-h-40 space-y-1 overflow-y-auto rounded-hec-md border border-hec-line-strong p-2">
         {assistants.map((ta) => (
-          <label key={ta.id} className="flex items-center gap-2 cursor-pointer hover:bg-muted/50 p-1.5 rounded">
+          <label key={ta.id} className="flex min-h-hec-target cursor-pointer items-center gap-3 rounded-hec-sm px-2 hover:bg-hec-sunken">
             <Checkbox
               checked={selectedTAIds.includes(ta.id)}
               onCheckedChange={() => toggleTA(ta.id)}
             />
-            <span className="text-sm">{ta.full_name}</span>
+            <span className="min-w-0 whitespace-normal break-words text-hec-small text-hec-ink">{ta.full_name}</span>
           </label>
         ))}
       </div>
@@ -56,7 +56,7 @@ export function SessionTASelector({ selectedTAIds, onChange }: SessionTASelector
           {selectedTAIds.map(id => {
             const ta = assistants.find(a => a.id === id);
             return ta ? (
-              <Badge key={id} variant="secondary" className="text-xs">
+              <Badge key={id} variant="secondary" className="whitespace-normal break-words text-hec-caption">
                 {ta.full_name}
               </Badge>
             ) : null;

@@ -11,58 +11,229 @@
  * no student name, no email, no hint about whether a code exists. On
  * success it signs the family straight in, because asking a locked-out
  * parent to now go and log in manually is where they would give up.
+ *
+ * Aurelia (AUTH): the plainest wording on the front door, three numbered
+ * steps, a big code field, English with the Vietnamese beneath everywhere,
+ * and every failure said in words with what to do next. The redemption call,
+ * its checks and its limits are exactly as they were.
+ *
+ * Aurelia AUTH round 2: the page now READS the answer instead of passing its
+ * sentence through. Every answer redeem-access-code can give is named (see
+ * `ClaimFailure`), and a request that never reached the function, or came back
+ * with no usable answer, is said as exactly that: never as "code not valid".
+ * The calls, their arguments and their order are as before; the one addition
+ * is router state on the navigation to /auth, so the sign-in page can say the
+ * password IS saved and which login to use (lead's ruling 3).
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { KeyRound, Loader2, Eye, EyeOff, ShieldCheck, AlertCircle } from "lucide-react";
+import { CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { FOCUS } from "@/components/student/nova/ivory";
+import { authCopy, type AuthCopyKey } from "@/lib/copy/auth";
+import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
+import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
+import { BiLine, authText, type BiText } from "@/components/auth/BiLine";
+import type { ClaimArrivalState } from "@/components/auth/claimArrival";
 
 const MIN_PASSWORD = 8;
+
+/**
+ * Every way a claim can fail, named. The server's answers (redeem-access-code/index.ts):
+ *   400 "That code is not valid. It may have been used already or expired — ask the school for a new one."
+ *       (deliberately ONE sentence for unknown, used, expired, revoked, locked after 5 tries, a staff account,
+ *       a code shorter than 6 characters, and any internal failure; the page cannot and must not tell them apart)
+ *   400 "Please choose a password of at least 8 characters."           (also the page's own local check)
+ *   400 "Could not set that password. Please try another."              (code accepted, password refused; the try counts)
+ *   429 "Rate limit exceeded. Please try again later." + retryAfter s   (_lib/rate-limit.ts: 10 tries per IP per 10 min)
+ *   200 { success: true, email }                                        (the login address)
+ * Anything else with a sentence is `unknown` (shown beneath a bilingual line). No answer at all is `unreachable`.
+ */
+type ClaimFailure =
+  | { kind: "short" }
+  | { kind: "mismatch" }
+  | { kind: "code" }
+  | { kind: "passwordRefused" }
+  | { kind: "rateLimited"; minutes: number | null }
+  | { kind: "unreachable" }
+  | { kind: "unknown"; message: string }
+  | { kind: "savedNotSignedIn" };
+
+const SERVER_PASSWORD_REFUSED = "Could not set that password. Please try another.";
+const SERVER_RATE_LIMITED = "Rate limit exceeded. Please try again later.";
+
+function rateLimited(retryAfter: unknown): ClaimFailure {
+  const seconds = typeof retryAfter === "number" && isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null;
+  return { kind: "rateLimited", minutes: seconds === null ? null : Math.max(1, Math.ceil(seconds / 60)) };
+}
+
+/** A sentence the server answered with, matched exactly against the function's own sentences. */
+function classifyServerSentence(sentence: string): ClaimFailure {
+  if (sentence === authCopy["claim.error.code"].en) return { kind: "code" };
+  if (sentence === authCopy["claim.error.short"].en) return { kind: "short" };
+  if (sentence === SERVER_PASSWORD_REFUSED) return { kind: "passwordRefused" };
+  if (sentence === SERVER_RATE_LIMITED) return rateLimited(null);
+  return { kind: "unknown", message: sentence };
+}
+
+/**
+ * Reads the error `functions.invoke` returned. What supabase-js (functions-js 2.75) lets the page tell apart:
+ *   FunctionsFetchError  the request did not complete: offline, DNS, the connection dropped, a timeout or abort.
+ *                        The page CANNOT tell whether the function received it (a dropped answer looks the same).
+ *   FunctionsRelayError  Supabase's gateway answered that it could not reach the function.
+ *   FunctionsHttpError   the function (or the gateway) answered non-2xx; `context` is the Response. With a JSON
+ *                        body carrying `error`, that is the server's sentence. A 5xx page, a gateway error such
+ *                        as BOOT_ERROR (`message`, no `error`) or an unreadable body is no usable answer.
+ * Reading the body is the same single `context.json()` the page always did; nothing is sent.
+ */
+async function readRedeemFailure(fnErr: unknown): Promise<ClaimFailure> {
+  const err = fnErr as { name?: unknown; context?: unknown } | null;
+  const name = typeof err?.name === "string" ? err.name : "";
+  if (name === "FunctionsFetchError" || name === "FunctionsRelayError") return { kind: "unreachable" };
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return { kind: "unreachable" };
+  const context = err?.context as { status?: unknown; json?: () => Promise<unknown> } | undefined;
+  const status = typeof context?.status === "number" ? context.status : null;
+  let body: { error?: unknown; retryAfter?: unknown } | null = null;
+  try {
+    const read = typeof context?.json === "function" ? await context.json() : null;
+    body = read && typeof read === "object" ? (read as { error?: unknown; retryAfter?: unknown }) : null;
+  } catch {
+    body = null; // not JSON, or nothing came back
+  }
+  if (status === 429) return rateLimited(body?.retryAfter);
+  const sentence = body && typeof body.error === "string" && body.error.trim() ? body.error : null;
+  if (!sentence) return { kind: "unreachable" };
+  return classifyServerSentence(sentence);
+}
+
+interface FailureWords {
+  text: BiText;
+  next: BiText | null;
+  extra: BiText | null;
+  detail: string | null;
+  /** the field the failure belongs to; null = said for the whole form */
+  field: "code" | "password" | "confirm" | null;
+  tone: "error" | "notice";
+}
+
+function failureWords(f: ClaimFailure, lostEarlier: boolean): FailureWords {
+  const base = { next: null, extra: null, detail: null, tone: "error" as const };
+  switch (f.kind) {
+    case "short":
+      return { ...base, text: authText("claim.error.short"), field: "password" };
+    case "mismatch":
+      return { ...base, text: authText("claim.error.mismatch"), field: "confirm" };
+    case "code":
+      return {
+        ...base,
+        text: authText("claim.error.code"),
+        next: authText("claim.error.next"),
+        extra: lostEarlier ? authText("claim.error.codeAfterLost") : null,
+        field: "code",
+      };
+    case "passwordRefused":
+      return {
+        ...base,
+        text: authText("claim.error.passwordRefused"),
+        next: authText("claim.error.passwordRefusedNext"),
+        field: "password",
+      };
+    case "rateLimited": {
+      const m = f.minutes;
+      const text: BiText =
+        m === null
+          ? authText("claim.error.rateLimitedNoTime")
+          : m === 1
+            ? authText("claim.error.rateLimitedOne")
+            : {
+                en: authCopy["claim.error.rateLimited"].en.replace("{minutes}", String(m)),
+                vi: authCopy["claim.error.rateLimited"].vi.replace("{minutes}", String(m)),
+              };
+      return { ...base, text, next: authText("claim.error.rateLimitedNext"), field: null };
+    }
+    case "unreachable":
+      return { ...base, text: authText("claim.error.unreachable"), next: authText("claim.error.unreachableNext"), field: null };
+    case "unknown":
+      return {
+        ...base,
+        text: authText("claim.error.unknown"),
+        next: authText("claim.error.unknownNext"),
+        detail: f.message,
+        field: null,
+      };
+    case "savedNotSignedIn":
+      return {
+        ...base,
+        tone: "notice",
+        text: authText("claim.error.savedNotSignedIn"),
+        next: authText("claim.error.savedNotSignedInNext"),
+        field: null,
+      };
+  }
+}
+
+/** A step's label: the number drawn in a disc beside the words, so the three steps read at a glance on a phone. */
+function StepLabel({ n, k }: { n: number; k: AuthCopyKey }) {
+  return (
+    <span className="flex items-start gap-3">
+      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-hec-action text-hec-small font-semibold tabular-nums text-hec-on-action">
+        {n}
+      </span>
+      <BiLine k={k} className="pt-0.5 text-hec-body font-semibold" viClassName="text-hec-small" />
+    </span>
+  );
+}
+
+const SUBMIT_DISABLED = "disabled:border disabled:border-hec-line disabled:bg-hec-sunken disabled:text-hec-ink-faint disabled:opacity-100";
 
 export default function ClaimAccess() {
   const navigate = useNavigate();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<ClaimFailure | null>(null);
+  // An earlier try in this visit got no answer: it may have gone through and used the code.
+  const lostEarlier = useRef(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setFailure(null);
 
     if (password.length < MIN_PASSWORD) {
-      setError(`Please choose a password of at least ${MIN_PASSWORD} characters.`);
+      setFailure({ kind: "short" });
       return;
     }
     if (password !== confirm) {
-      setError("The two passwords do not match.");
+      setFailure({ kind: "mismatch" });
       return;
     }
 
     setBusy(true);
+    // True once the function has answered that the password is set.
+    let saved = false;
     try {
       const { data, error: fnErr } = await supabase.functions.invoke("redeem-access-code", {
         body: { code, new_password: password },
       });
 
       // invoke() reports a generic "non-2xx"; the real (deliberately uniform)
-      // message is in the body.
+      // message is in the body. No usable body = the server was not reached.
       if (fnErr) {
-        let detail = "That code is not valid. It may have been used already or expired — ask the school for a new one.";
-        try {
-          const b = await (fnErr as any).context?.json?.();
-          if (b?.error) detail = b.error;
-        } catch { /* keep the uniform message */ }
-        throw new Error(detail);
+        const read = await readRedeemFailure(fnErr);
+        if (read.kind === "unreachable") lostEarlier.current = true;
+        setFailure(read);
+        return;
       }
-      if (data?.success === false) throw new Error(data.error);
+      if (data?.success === false) {
+        setFailure(typeof data.error === "string" && data.error ? classifyServerSentence(data.error) : { kind: "unreachable" });
+        return;
+      }
+      saved = data?.success === true;
 
       // Sign them straight in — a locked-out parent should not have to
       // remember what to do next.
@@ -71,116 +242,198 @@ export default function ClaimAccess() {
         password,
       });
       if (signInErr) {
-        toast.success("Password set — please sign in with your new password.");
-        navigate("/auth");
+        // The password is set (when the function said so); the sign-in page says that, in both
+        // languages, and fills in the login the answer returned. Router state, never the URL.
+        const state: ClaimArrivalState = {
+          claimArrival: { saved, email: typeof data?.email === "string" && data.email ? data.email : null },
+        };
+        navigate("/auth", { state });
         return;
       }
 
-      toast.success("You're all set!");
+      toast.success("You're all set!", { description: authCopy["toast.allSet"].vi });
       navigate("/dashboard");
-    } catch (e: any) {
-      setError(e.message);
+    } catch {
+      // Nothing here throws on a normal answer. After the function said the password is set, the truth is
+      // "saved, not signed in"; before that, no usable answer came back.
+      if (saved) {
+        setFailure({ kind: "savedNotSignedIn" });
+      } else {
+        lostEarlier.current = true;
+        setFailure({ kind: "unreachable" });
+      }
     } finally {
       setBusy(false);
     }
   };
 
+  const words = failure ? failureWords(failure, lostEarlier.current) : null;
+  const codeError = words?.field === "code" ? words : null;
+  const passwordError = words?.field === "password" ? words : null;
+  // The confirm field: the submitted mismatch, else live feedback once both are typed out (as on Reset).
+  const liveMismatch = confirm.length > 0 && confirm.length >= password.length && confirm !== password;
+  const confirmError: BiText | null =
+    words?.field === "confirm" ? words.text : liveMismatch ? authText("claim.mismatchLive") : null;
+  const confirmMatches = confirm.length > 0 && confirm === password && password.length >= MIN_PASSWORD;
+  const formWords = words && words.field === null ? words : null;
+
+  /** Typing in a field clears the failure tied to it (a mismatch also clears from the first password);
+   *  a form-level failure stays until the next try. */
+  const clearFor = (field: "code" | "password" | "confirm") => {
+    if (!words) return;
+    if (words.field === field || (field === "password" && words.field === "confirm")) setFailure(null);
+  };
+
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8 bg-hec-paper text-hec-ink">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <div className="mx-auto h-14 w-14 rounded-hec-lg border border-hec-line bg-hec-sunken flex items-center justify-center mb-2">
-            <KeyRound className="h-7 w-7 text-hec-brass" />
-          </div>
-          <CardTitle>Set up your account</CardTitle>
-          <CardDescription>
-            Enter the one-time code from the card the school gave you, then choose your own
-            password.
-            <span className="block mt-2 text-hec-caption">
-              Nhập mã một lần trên thẻ nhà trường đã cấp, rồi tự đặt mật khẩu.
-            </span>
-          </CardDescription>
-        </CardHeader>
+    <AuthFrame width="md">
+      <AuthHeading
+        title={<BiLine k="claim.title" viClassName="mt-1 font-sans text-hec-small" />}
+        sub={<BiLine k="claim.sub" viClassName="text-hec-caption" />}
+      />
 
-        <CardContent>
-          <form onSubmit={submit} className="space-y-4">
-            <div>
-              <Label htmlFor="code">One-time code</Label>
-              <Input
-                id="code"
-                autoFocus
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="XXXXX-XXXXX"
-                className="mt-2 font-mono tracking-widest text-center text-hec-h3"
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
+      <form onSubmit={submit} className="space-y-8">
+        <AuthField
+          id="code"
+          label={<StepLabel n={1} k="claim.code" />}
+          helper={<BiLine k="claim.codeHelp" viClassName="text-hec-caption" />}
+          error={codeError ? codeError.text : null}
+          errorNext={codeError ? codeError.next : null}
+          errorExtra={codeError ? codeError.extra : null}
+        >
+          {(describedBy, invalid) => (
+            <Input
+              id="code"
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value.toUpperCase());
+                clearFor("code");
+              }}
+              placeholder="XXXXX-XXXXX"
+              className="min-h-14 text-center font-mono text-hec-h2 tracking-widest"
+              autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="characters"
+              aria-describedby={describedBy}
+              aria-invalid={invalid || undefined}
+            />
+          )}
+        </AuthField>
 
-            <div>
-              <Label htmlFor="password">Choose a password</Label>
-              <div className="relative mt-2">
-                <Input
-                  id="password"
-                  type={show ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={`At least ${MIN_PASSWORD} characters`}
-                  autoComplete="new-password"
-                  className="pr-12"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShow((s) => !s)}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex min-h-hec-target min-w-hec-target items-center justify-center rounded-hec-md text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                  aria-label={show ? "Hide password" : "Show password"}
+        <AuthField
+          id="password"
+          label={<StepLabel n={2} k="claim.password" />}
+          helper={<BiLine k="claim.passwordRule8" viClassName="text-hec-caption" />}
+          error={passwordError ? passwordError.text : null}
+          errorNext={passwordError ? passwordError.next : null}
+        >
+          {(describedBy, invalid) => (
+            <PasswordInput
+              id="password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                clearFor("password");
+              }}
+              autoComplete="new-password"
+              className="min-h-12"
+              aria-describedby={describedBy}
+              aria-invalid={invalid || undefined}
+            />
+          )}
+        </AuthField>
+
+        <AuthField
+          id="confirm"
+          label={<StepLabel n={3} k="claim.confirm" />}
+          error={confirmError}
+          helper={
+            confirmMatches ? (
+              <span className="flex items-start gap-1 text-hec-leaf">
+                <CheckCircle2 aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
+                <BiLine k="claim.matchLive" viClassName="text-hec-caption text-hec-leaf" />
+              </span>
+            ) : undefined
+          }
+        >
+          {(describedBy, invalid) => (
+            <PasswordInput
+              id="confirm"
+              value={confirm}
+              onChange={(e) => {
+                setConfirm(e.target.value);
+                clearFor("confirm");
+              }}
+              autoComplete="new-password"
+              className="min-h-12"
+              aria-describedby={describedBy}
+              aria-invalid={invalid || undefined}
+            />
+          )}
+        </AuthField>
+
+        {formWords ? (
+          <FormAlert
+            tone={formWords.tone}
+            text={formWords.text}
+            next={formWords.next}
+            extra={formWords.extra}
+            detail={formWords.detail}
+            action={
+              failure?.kind === "unreachable" ? (
+                <Button type="submit" variant="outline" disabled={busy} className="h-auto whitespace-normal py-2">
+                  <RefreshCw aria-hidden="true" />
+                  <BiLine k="claim.error.retry" className="text-left" viClassName="text-hec-caption font-normal" />
+                </Button>
+              ) : failure?.kind === "savedNotSignedIn" ? (
+                <Link
+                  to="/auth"
+                  className={cn(
+                    "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 font-semibold text-hec-brass underline underline-offset-4",
+                    FOCUS,
+                  )}
                 >
-                  {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
+                  <BiLine k="claim.signIn" viClassName="text-hec-caption font-normal text-hec-brass" />
+                </Link>
+              ) : null
+            }
+          />
+        ) : null}
 
-            <div>
-              <Label htmlFor="confirm">Type it again</Label>
-              <Input
-                id="confirm"
-                type={show ? "text" : "password"}
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                className="mt-2"
-                autoComplete="new-password"
-              />
-            </div>
+        <Button
+          type="submit"
+          disabled={busy || !code.trim() || !password || !confirm}
+          className={cn("h-auto min-h-12 w-full whitespace-normal py-3", SUBMIT_DISABLED)}
+        >
+          <BiLine
+            k={busy ? "claim.busy" : "claim.submit"}
+            className="text-center"
+            viClassName="text-hec-caption text-current font-normal"
+          />
+        </Button>
 
-            {error && (
-              <p role="alert" className="flex items-start gap-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-1" />
-                <span className="min-w-0">{error}</span>
-              </p>
+        <p className="flex items-start gap-2 text-hec-caption text-hec-ink-soft">
+          <ShieldCheck aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
+          <BiLine k="claim.private" viClassName="text-hec-caption" />
+        </p>
+      </form>
+
+      <div className="mt-8 space-y-4 border-t border-hec-line pt-6 text-hec-small text-hec-ink-soft">
+        <p>
+          <BiLine k="claim.lostCard" viClassName="text-hec-caption" />
+        </p>
+        <p className="flex flex-wrap items-center gap-x-2">
+          <BiLine k="claim.already" viClassName="text-hec-caption" />
+          <Link
+            to="/auth"
+            className={cn(
+              "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 font-semibold text-hec-brass underline underline-offset-4",
+              FOCUS,
             )}
-
-            <Button
-              type="submit"
-              disabled={busy || !code.trim() || !password || !confirm}
-              className="w-full gap-2"
-            >
-              {busy
-                ? <><Loader2 className="h-4 w-4 animate-spin" />Setting up…</>
-                : <>Set my password</>}
-            </Button>
-
-            <p className="text-hec-caption text-hec-ink-soft flex items-start gap-2">
-              <ShieldCheck className="h-4 w-4 shrink-0" />
-              Only you will know this password — the school cannot see it. The code works once.
-            </p>
-
-            <p className="text-hec-small text-center text-hec-ink-soft">
-              Already set up? <Link to="/auth" className="inline-flex min-h-hec-target items-center rounded-hec-sm px-1 font-medium text-hec-brass underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">Sign in</Link>
-            </p>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+          >
+            <BiLine k="claim.signIn" viClassName="text-hec-caption font-normal text-hec-brass" />
+          </Link>
+        </p>
+      </div>
+    </AuthFrame>
   );
 }

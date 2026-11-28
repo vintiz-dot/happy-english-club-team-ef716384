@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { RewardMoment } from "@/components/student/RewardMoment";
 import { Bi } from "@/components/student/band/Bi";
 import { useAgeBand } from "@/hooks/useAgeBand";
+import { levelTitleFor } from "@/components/student/levelTitle";
 import { useCopy } from "@/lib/copy/useCopy";
 import { claimMoment } from "@/lib/momentGate";
 import { soundManager } from "@/lib/soundManager";
@@ -37,9 +38,11 @@ function writeLevel(studentId: string, level: number) {
   }
 }
 
-function LevelMoment({ level, title, onClose }: { level: number; title?: string; onClose: () => void }) {
+function LevelMoment({ level, onClose }: { level: number; onClose: () => void }) {
   const { band } = useAgeBand();
   const { en } = useCopy();
+  // the one rule (levelTitle.ts): a teen's moment says "You reached Level N" and nothing else (R2 finding 3)
+  const title = levelTitleFor(level, band);
   useEffect(() => {
     soundManager.play("levelUp");
   }, []);
@@ -56,7 +59,7 @@ function LevelMoment({ level, title, onClose }: { level: number; title?: string;
   );
 }
 
-export function LevelGate({ studentId, level, ready, title }: { studentId: string; level: number; ready: boolean; title?: string }) {
+export function LevelGate({ studentId, level, ready }: { studentId: string; level: number; ready: boolean }) {
   const [shownFor, setShownFor] = useState<string | null>(null);
 
   useEffect(() => {
@@ -75,7 +78,6 @@ export function LevelGate({ studentId, level, ready, title }: { studentId: strin
   return (
     <LevelMoment
       level={level}
-      title={title}
       onClose={() => {
         writeLevel(studentId, level);
         setShownFor(null);

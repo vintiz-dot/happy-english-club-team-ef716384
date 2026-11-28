@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -14,15 +13,16 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { 
-  Search, 
-  ArrowUpDown, 
-  Filter, 
-  X, 
+import {
+  ArrowUpDown,
+  Filter,
+  X,
   AlertCircle,
   RefreshCw
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { FilterBar, FOCUS } from "@/components/aurelia";
+import { cn } from "@/lib/utils";
 
 interface FilterChip {
   key: string;
@@ -44,6 +44,10 @@ interface TuitionToolbarProps {
   month: string;
   onRefresh?: () => void;
   isRefreshing?: boolean;
+  /** Rows shown now; undefined while loading or when the read failed (nothing wrong is announced). */
+  resultCount?: number;
+  /** Rows before search and filters, for "N of M children". */
+  totalCount?: number;
 }
 
 export function TuitionToolbar({
@@ -60,6 +64,8 @@ export function TuitionToolbar({
   month,
   onRefresh,
   isRefreshing,
+  resultCount,
+  totalCount,
 }: TuitionToolbarProps) {
   const navigate = useNavigate();
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -68,168 +74,169 @@ export function TuitionToolbar({
     activeFilter !== 'all' ? filters.find(f => f.key === activeFilter)?.label : null,
     confirmationFilter !== 'all' ? confirmationFilter.replace('_', ' ') : null,
   ].filter(Boolean);
+  const anythingFiltered = activeFilters.length > 0 || searchQuery.trim() !== "";
 
   return (
     <div className="space-y-3">
-      {/* Main Toolbar Row */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        {/* Search */}
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search students..."
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-9 h-10"
-          />
-          {searchQuery && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
-              onClick={() => onSearchChange("")}
-            >
-              <X className="h-4 w-4" />
-            </Button>
+      <FilterBar
+        query={searchQuery}
+        onQueryChange={onSearchChange}
+        searchLabel="Search the bills"
+        placeholder="Child's name or class"
+        resultCount={resultCount}
+        formatResultCount={(n) =>
+          totalCount !== undefined && totalCount !== n
+            ? `${n} of ${totalCount} ${totalCount === 1 ? "child" : "children"}`
+            : `${n} ${n === 1 ? "child" : "children"}`
+        }
+        onReset={
+          anythingFiltered
+            ? () => {
+                onSearchChange("");
+                onFilterChange("all");
+                onConfirmationFilterChange("all");
+              }
+            : undefined
+        }
+        resetLabel="Show every bill"
+      >
+        {/* Review Queue Button */}
+        <Button
+          variant="outline"
+          onClick={() => navigate(`/admin/tuition-review?month=${month}`)}
+          className="min-h-hec-target gap-2 whitespace-nowrap"
+        >
+          <AlertCircle className="h-4 w-4" aria-hidden />
+          Review Queue
+          {reviewQueueCount > 0 && (
+            <Badge variant="warning" className="ml-1 tabular-nums">
+              {reviewQueueCount} to review
+            </Badge>
           )}
-        </div>
+        </Button>
 
-        {/* Actions */}
-        <div className="flex gap-2">
-          {/* Review Queue Button */}
-          <Button 
-            variant="outline" 
-            onClick={() => navigate(`/admin/tuition-review?month=${month}`)}
-            className="gap-2 whitespace-nowrap"
+        {/* Refresh Button */}
+        {onRefresh && (
+          <Button
+            variant="outline"
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            aria-label={isRefreshing ? "Refreshing the bills" : "Refresh the bills"}
+            className="min-h-hec-target min-w-hec-target gap-2"
           >
-            <AlertCircle className="h-4 w-4" />
-            Review Queue
-            {reviewQueueCount > 0 && (
-              <Badge variant="destructive" className="ml-1">
-                {reviewQueueCount}
-              </Badge>
-            )}
+            <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'motion-safe:animate-spin' : ''}`} aria-hidden />
+            <span className="sm:sr-only">{isRefreshing ? "Refreshing..." : "Refresh"}</span>
           </Button>
+        )}
 
-          {/* Refresh Button */}
-          {onRefresh && (
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={onRefresh}
-              disabled={isRefreshing}
-            >
-              <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+        {/* Sort Dropdown */}
+        <Select value={sortBy} onValueChange={onSortChange}>
+          <SelectTrigger aria-label="Sort the bills" className="min-h-hec-target w-full gap-2 sm:w-[190px]">
+            <ArrowUpDown className="h-4 w-4" aria-hidden />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="name">Name</SelectItem>
+            <SelectItem value="class">Class</SelectItem>
+            <SelectItem value="balance">Owes most first</SelectItem>
+            <SelectItem value="total">Total</SelectItem>
+          </SelectContent>
+        </Select>
+
+        {/* Filter Popover */}
+        <Popover open={isFilterOpen} onOpenChange={setIsFilterOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="outline" className="min-h-hec-target gap-2">
+              <Filter className="h-4 w-4" aria-hidden />
+              Filter
+              {activeFilters.length > 0 && (
+                <Badge variant="secondary" className="ml-1 tabular-nums">
+                  {activeFilters.length} on
+                </Badge>
+              )}
             </Button>
-          )}
-
-          {/* Sort Dropdown */}
-          <Select value={sortBy} onValueChange={onSortChange}>
-            <SelectTrigger className="w-[170px] gap-2">
-              <ArrowUpDown className="h-4 w-4" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="name">Name</SelectItem>
-              <SelectItem value="class">Class</SelectItem>
-              <SelectItem value="balance">Owes most first</SelectItem>
-              <SelectItem value="total">Total</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {/* Filter Popover */}
-          <Popover open={isFilterOpen} onOpenChange={setIsFilterOpen}>
-            <PopoverTrigger asChild>
-              <Button variant="outline" className="gap-2">
-                <Filter className="h-4 w-4" />
-                Filter
-                {activeFilters.length > 0 && (
-                  <Badge variant="secondary" className="ml-1">
-                    {activeFilters.length}
-                  </Badge>
-                )}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-80" align="end">
-              <div className="space-y-4">
-                <div>
-                  <h4 className="font-medium text-sm mb-2">Payment Status</h4>
-                  <div className="flex flex-wrap gap-2">
-                    {filters.map((filter) => (
-                      <Badge
-                        key={filter.key}
-                        variant={activeFilter === filter.key ? "default" : "outline"}
-                        className="cursor-pointer hover:bg-primary/10 transition-colors duration-hec-1 ease-hec"
-                        onClick={() => onFilterChange(filter.key)}
-                      >
-                        {filter.label} ({filter.count})
-                      </Badge>
-                    ))}
-                  </div>
+          </PopoverTrigger>
+          <PopoverContent className="w-80 max-w-[calc(100vw-2rem)]" align="end">
+            <div className="space-y-4">
+              <div>
+                <h4 className="mb-2 text-hec-small font-medium text-hec-ink">Payment Status</h4>
+                <div className="flex flex-wrap gap-2">
+                  {filters.map((filter) => (
+                    <button
+                      key={filter.key}
+                      type="button"
+                      aria-pressed={activeFilter === filter.key}
+                      onClick={() => onFilterChange(filter.key)}
+                      className={cn(
+                        "inline-flex min-h-hec-target items-center gap-1 rounded-full border px-3 text-hec-caption font-medium tabular-nums transition-colors duration-hec-hover ease-hec",
+                        activeFilter === filter.key
+                          ? "border-hec-ink bg-hec-action text-hec-on-action"
+                          : "border-hec-line bg-hec-raised text-hec-ink hover:bg-hec-sunken",
+                        FOCUS,
+                      )}
+                    >
+                      {filter.label} ({filter.count})
+                    </button>
+                  ))}
                 </div>
-
-                <div>
-                  <h4 className="font-medium text-sm mb-2">Confirmation Status</h4>
-                  <Select value={confirmationFilter} onValueChange={onConfirmationFilterChange}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="All" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All</SelectItem>
-                      <SelectItem value="needs_review">Needs Review</SelectItem>
-                      <SelectItem value="confirmed">Confirmed</SelectItem>
-                      <SelectItem value="auto_approved">Auto Approved</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {activeFilters.length > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="w-full"
-                    onClick={() => {
-                      onFilterChange("all");
-                      onConfirmationFilterChange("all");
-                    }}
-                  >
-                    Clear All Filters
-                  </Button>
-                )}
               </div>
-            </PopoverContent>
-          </Popover>
-        </div>
-      </div>
+
+              <div>
+                <h4 className="mb-2 text-hec-small font-medium text-hec-ink">Confirmation Status</h4>
+                <Select value={confirmationFilter} onValueChange={onConfirmationFilterChange}>
+                  <SelectTrigger aria-label="Confirmation status" className="min-h-hec-target">
+                    <SelectValue placeholder="All" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All</SelectItem>
+                    <SelectItem value="needs_review">Needs Review</SelectItem>
+                    <SelectItem value="confirmed">Confirmed</SelectItem>
+                    <SelectItem value="auto_approved">Auto Approved</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {activeFilters.length > 0 && (
+                <Button
+                  variant="ghost"
+                  className="min-h-hec-target w-full"
+                  onClick={() => {
+                    onFilterChange("all");
+                    onConfirmationFilterChange("all");
+                  }}
+                >
+                  Clear All Filters
+                </Button>
+              )}
+            </div>
+          </PopoverContent>
+        </Popover>
+      </FilterBar>
 
       {/* Active Filters Pills */}
       {activeFilters.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {activeFilter !== 'all' && (
-            <Badge variant="secondary" className="gap-1 pr-1">
+            <button
+              type="button"
+              onClick={() => onFilterChange("all")}
+              aria-label={`Remove the filter ${filters.find(f => f.key === activeFilter)?.label ?? activeFilter}`}
+              className={cn("inline-flex min-h-hec-target items-center gap-1 rounded-full border border-hec-line bg-hec-sunken px-3 text-hec-caption font-medium text-hec-ink", FOCUS)}
+            >
               {filters.find(f => f.key === activeFilter)?.label}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-4 w-4 p-0 ml-1 hover:bg-transparent"
-                onClick={() => onFilterChange("all")}
-              >
-                <X className="h-3 w-3" />
-              </Button>
-            </Badge>
+              <X className="h-3.5 w-3.5" aria-hidden />
+            </button>
           )}
           {confirmationFilter !== 'all' && (
-            <Badge variant="secondary" className="gap-1 pr-1 capitalize">
+            <button
+              type="button"
+              onClick={() => onConfirmationFilterChange("all")}
+              aria-label={`Remove the filter ${confirmationFilter.replace('_', ' ')}`}
+              className={cn("inline-flex min-h-hec-target items-center gap-1 rounded-full border border-hec-line bg-hec-sunken px-3 text-hec-caption font-medium capitalize text-hec-ink", FOCUS)}
+            >
               {confirmationFilter.replace('_', ' ')}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-4 w-4 p-0 ml-1 hover:bg-transparent"
-                onClick={() => onConfirmationFilterChange("all")}
-              >
-                <X className="h-3 w-3" />
-              </Button>
-            </Badge>
+              <X className="h-3.5 w-3.5" aria-hidden />
+            </button>
           )}
         </div>
       )}

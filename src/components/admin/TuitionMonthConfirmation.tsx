@@ -46,7 +46,7 @@ export function OwingMonthSuggestion({ owing, onUseMonth }: { owing: OwingMonth;
       ? <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => onUseMonth(owing.month)}>
           Use {owing.month}
         </Button>
-      : <span className="text-hec-caption text-hec-ink-soft">If so, switch the tuition month to {owing.month} and record it there.</span>}
+      : <span className="basis-full text-hec-caption text-hec-ink-soft">If so, switch the tuition month to {owing.month} and record it there.</span>}
   </div>;
 }
 

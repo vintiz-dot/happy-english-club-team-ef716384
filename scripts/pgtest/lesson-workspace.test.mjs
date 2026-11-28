@@ -1,0 +1,398 @@
+// src/lib/lessonWorkspace.ts (Project Aurelia, LI-WORKSPACE): the lesson workspace's lifecycle and monitor view.
+// Every lifecycle state, every speaker kind kept apart, a child-pointing key refusing the body, and per-mic
+// "probably one of" seconds never attributed to a child. Cross-checked against recordedLessonState,
+// toReportView and speakerOf so a change there shows up here. Made-up data only.
+import { build, transform } from "esbuild";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { tmpdir } from "node:os";
+
+let pass = 0, fail = 0;
+const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
+const eq = (n, g, w) => { const a = JSON.stringify(g), b = JSON.stringify(w); ok(n, a === b, a === b ? "" : `got ${a}, want ${b}`); };
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const dir = mkdtempSync(join(tmpdir(), "lesson-workspace-"));
+
+const src = readFileSync(resolve(repo, "src/lib/lessonWorkspace.ts"), "utf8");
+ok("the workspace module imports nothing", !/^\s*import\s/m.test(src));
+const wsFile = join(dir, "ws.mjs");
+writeFileSync(wsFile, (await transform(src, { loader: "ts", format: "esm" })).code);
+const W = await import(pathToFileURL(wsFile).href);
+const load = async (f, name) => {
+  const out = await build({ entryPoints: [resolve(repo, f)], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+  const file = join(dir, `${name}.mjs`);
+  writeFileSync(file, out.outputFiles[0].text);
+  return import(pathToFileURL(file).href);
+};
+const R = await load("src/lib/recordedLessonState.ts", "rls");
+const M = await load("src/lib/lessonMonitor.ts", "lm");
+const V = await load("src/lib/lessonMonitorVoices.ts", "lmv");
+
+// ------------------------------------------------------------------ 1. lifecycle
+console.log("=== lifecycle: every recorder state ===");
+const rec = { status: "complete", audioDeleted: false, hasReport: false, run: null, recordedS: 3000, lessonS: 3600 };
+const life = (over, extra = {}) => {
+  const r = R.recordedLessonState({ ...rec, ...over });
+  // Default: the lesson's own teacher, who may listen and could read the report (round 2 inputs).
+  return W.lessonLifecycle({ recording: r, recordingRead: "ok", recordedS: over.recordedS ?? rec.recordedS, abandonReason: over.abandonReason ?? null,
+    runReason: over.run?.reason ?? null, lark: null, draft: null, approvedAt: null, runsVisible: false, canListen: "yes", reportReadable: "yes", ...extra });
+};
+const st = (l, id) => l.steps.find((s) => s.id === id)?.state ?? "absent";
+const keysSeen = new Set();
+const cases = [
+  ["recording", { status: "recording" }, { record: "current", upload: "later", transcribe: "later" }, "record"],
+  ["uploading", { status: "uploading" }, { record: "done", upload: "current", transcribe: "later" }, "upload"],
+  ["failed", { status: "abandoned", abandonReason: "browser closed" }, { record: "failed", upload: "blocked", transcribe: "blocked" }, "record"],
+  ["queued", {}, { record: "done", upload: "done", transcribe: "current" }, "transcribe"],
+  ["retry", { run: { outcome: "failed", reason: "oom" } }, { transcribe: "current" }, "transcribe"],
+  ["refused", { run: { outcome: "refused", reason: "consent_missing" } }, { transcribe: "blocked" }, "transcribe"],
+  ["ready", { hasReport: true }, { transcribe: "done", draft: "later" }, "draft"],
+  ["gone", { audioDeleted: true }, { transcribe: "blocked" }, "transcribe"],
+];
+for (const [key, over, want, cur] of cases) {
+  const r = R.recordedLessonState({ ...rec, ...over });
+  keysSeen.add(r.key);
+  eq(`${key}: recordedLessonState gives ${key}`, r.key, key);
+  const l = life(over);
+  for (const [id, s] of Object.entries(want)) eq(`${key}: step ${id} is ${s}`, st(l, id), s);
+  eq(`${key}: the current step is ${cur}`, l.current?.id ?? null, cur);
+  ok(`${key}: every step says its state in words`, l.steps.every((s) => typeof s.stateWord === "string" && s.stateWord.length > 0));
+  ok(`${key}: no step invents a percentage`, l.steps.every((s) => s.percent === null));
+  ok(`${key}: no step claims where audio goes or how long it is kept`, l.steps.every((s) => !/laptop|never leaves|hours|overnight|tonight/i.test(`${s.detail} ${s.next ?? ""}`)));
+}
+eq("every key recordedLessonState can return is covered", [...keysSeen].sort(), ["failed", "gone", "queued", "ready", "recording", "refused", "retry", "uploading"]);
+{
+  const f = life({ status: "abandoned", abandonReason: "browser closed" });
+  eq("failed: danger tone", f.tone, "danger");
+  ok("failed: says how much was saved and what happens next", /50 min of audio were saved/.test(f.current.detail) && /paste a transcript/i.test(f.current.next));
+  const z = life({ recordedS: 0 });
+  eq("complete with no audio: failed", st(z, "record"), "failed");
+  ok("complete with no audio: says no audio was saved", /No audio was saved/.test(z.current.detail));
+  const rf = life({ run: { outcome: "refused", reason: "consent_missing" } }, { runsVisible: true });
+  ok("refused: the reason in plain words", /a child's recording consent is missing/.test(st(rf, "transcribe") === "blocked" ? rf.steps.find((s) => s.id === "transcribe").detail : ""));
+  eq("refused: warn tone", rf.tone, "warn");
+  ok("refused: what happens next", /Paste a transcript/.test(rf.steps.find((s) => s.id === "transcribe").next));
+  const q = life({});
+  ok("queued for a teacher: the caveat says refusals are not visible", /cannot see the processing log/.test(q.caveat ?? ""));
+  eq("queued for an admin: no caveat", life({}, { runsVisible: true }).caveat, null);
+  const g = life({ audioDeleted: true });
+  ok("gone: paste offered", g.canPaste === true);
+}
+console.log("=== lifecycle: draft, approval, Lark, nothing readable ===");
+{
+  const ready = { hasReport: true };
+  eq("draft building is the current step", life(ready, { draft: "building" }).current.id, "draft");
+  eq("draft failed: failed and danger", [st(life(ready, { draft: "failed" }), "draft"), life(ready, { draft: "failed" }).tone], ["failed", "danger"]);
+  const ap = life(ready, { draft: "ready", approvedAt: "2026-11-20T10:00:00Z" });
+  eq("approved: every step done, no current step", [ap.current, ap.tone, ap.headline], [null, "success", "Every step is done"]);
+  eq("approved with no draft row still counts the draft as done", st(life(ready, { approvedAt: "2026-11-20T10:00:00Z" }), "draft"), "done");
+  eq("no Lark tracks: no Lark step", st(life(ready), "lark"), "absent");
+  eq("Lark importing: current", st(life(ready, { lark: { importing: 1, complete: 2 } }), "lark"), "current");
+  ok("Lark importing: says how many", /2 of 3 mic tracks/.test(life(ready, { lark: { importing: 1, complete: 2 } }).steps.find((s) => s.id === "lark").detail));
+  eq("Lark complete: done", st(life(ready, { lark: { importing: 0, complete: 4 } }), "lark"), "done");
+  const none = W.lessonLifecycle({ recording: null, recordingRead: "none", canListen: "yes", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  eq("no recording: record skipped, no upload or transcribe steps", [st(none, "record"), st(none, "upload"), st(none, "transcribe")], ["skipped", "absent", "absent"]);
+  const unread = W.lessonLifecycle({ recording: null, recordingRead: "unreadable", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  ok("unreadable recording: says this account cannot read it, never 'no recording'", /cannot read/.test(unread.steps[0].detail) && !/No recording/.test(unread.steps[0].detail));
+}
+console.log("=== recordingRowState: one line per list row, in the lifecycle's own words ===");
+{
+  const row = (over, extra = {}) => W.recordingRowState(life(over, extra));
+  const none = W.lessonLifecycle({ recording: null, recordingRead: "none", canListen: "yes", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  const unread = W.lessonLifecycle({ recording: null, recordingRead: "unreadable", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  eq("no recording: nothing to say", W.recordingRowState(none), null);
+  eq("unreadable recording: nothing claimed", W.recordingRowState(unread), null);
+  eq("recording now: the record step", [row({ status: "recording" }).step, row({ status: "recording" }).tone], ["record", "neutral"]);
+  eq("uploading: the upload step", row({ status: "uploading" }).step, "upload");
+  eq("failed: the record step, danger", [row({ status: "abandoned" }).step, row({ status: "abandoned" }).tone], ["record", "danger"]);
+  eq("queued: the transcribe step, waiting", [row({}).step, row({}).detail], ["transcribe", "Waiting to be transcribed."]);
+  eq("gone: transcribe will not happen, warn", [row({ audioDeleted: true }).step, row({ audioDeleted: true }).tone], ["transcribe", "warn"]);
+  eq("transcribed: done, success, the lifecycle's sentence", [row({ hasReport: true }).step, row({ hasReport: true }).tone, row({ hasReport: true }).detail], ["transcribe", "success", "The transcript was saved."]);
+  eq("a draft state never leaks into the recording line", row({ hasReport: true }, { draft: "failed" }).step, "transcribe");
+  eq("Lark import under way wins over a done transcript", row({ hasReport: true }, { lark: { importing: 1, complete: 1 } }).step, "lark");
+  const l = life({});
+  const s = W.recordingRowState(l);
+  const step = l.steps.find((x) => x.id === s.step);
+  eq("every word is the lifecycle's own", [s.title, s.stateWord, s.detail], [step.title, step.stateWord, step.detail]);
+}
+
+// ------------------------------------------------------------------ 2. monitor view
+console.log("=== monitor view: speaker kinds stay distinct ===");
+const BEE = "aaaaaaaa-0000-4000-8000-00000000000a", MAX = "bbbbbbbb-0000-4000-8000-00000000000b";
+const ZOE = "cccccccc-0000-4000-8000-00000000000c", ANN = "dddddddd-0000-4000-8000-00000000000d";
+const names = { [BEE]: "Bee", [MAX]: "Max", [ZOE]: "Zoe", [ANN]: "Ann" };
+const nameOf = (id) => names[id] ?? "a child";
+const BODY = {
+  schema: "hec-lesson-monitor/1",
+  lesson: { duration_s: 600, offset_s: 12, unwritten_seconds: 20 },
+  notes: ["Made by the computer."],
+  lines: [
+    { t: 1, e: 3, text: "Good morning.", who: "T", src: "teacher" },           // teacher (lapel)
+    { t: 4, e: 6, text: "I like football.", g: "G1" },                        // named (answer child)
+    { t: 7, e: 9, text: "Me too!", m: MAX },                                   // tapped
+    { t: 10, e: 12, text: "Red is best.", g: "G2" },                           // suggested
+    { t: 13, e: 15, text: "Yes yes yes.", g: "G3", u: true },                  // several
+    { t: 16, e: 18, text: "Blue.", g: "G4", src: "mic2" },                     // mic group (hint)
+    { t: 19, e: 21, text: "Hmm.", f: true },                                   // unknown, faded
+    { t: 22, e: 22.5, text: "" },                                              // dropped
+    { t: 23, e: 25, text: "Okay class.", g: "G5" },                            // teacher by answer
+    { t: 26, e: 28, text: "Not sure.", g: "G6", src: "mic3" },                 // answered unknown
+  ],
+  voice: { groups: [{ key: "G1" }, { key: "G2" }, { key: "G3" }, { key: "G4", mic: "mic2", seated: [ZOE, ANN] }, { key: "G5" }, { key: "G6", mic: "mic3", seated: [BEE] }] },
+  unwritten: [{ t: 30, e: 50, seconds: 20 }],
+  flags: [{ kind: "recorder_gap", t: 40, text: "The recorder marked a gap at 0:40." }, { kind: "room_missing", text: "Room microphone missing for this lesson." }],
+  targets: { source: "teacher", words: [{ word: "football", heard: true, times: [4], teacher_mic: 0, room: 1 }, { word: "zebra", heard: false, times: [] }], structures: [{ name: "I like", count: 1, times: [4] }] },
+  patterns: { questions: 3, can_cant: 0, past_ed: 1 },
+  talk_time: { teacher_pct: [55, 65], others_pct: [35, 45], timeline: "TTO-", step_s: 10 },
+  coverage: { room_until_s: 600, teacher_until_s: null },
+  mics: {
+    teacher_worn: true, engine: "lark-1", tracks: ["mic1", "mic2"],
+    alignment: { reference: "room", tracks: { mic1: { track: "mic1", ok: true, method: "gcc", offset_s: 1.2345, drift_ppm: 3.1, residual_ms: 4.2, windows: 30, inliers: 28 }, mic3: { track: "mic3", ok: false, reason: "too_few_windows" } }, rejected: { mic3: "too_few_windows" } },
+    speaking: { teacher_s: 300.5, children_s: { [BEE]: 40.2, [MAX]: 12 }, unknown_s: 50, overlap_s: 6.5, named_s: 52.2,
+      by_mic: { mic2: { seconds: 33.3, probably: [ZOE, ANN], not_a_name: true }, mic4: { seconds: 5, probably: [], not_a_name: true } }, short_s: 1.2, short_share: 0.18 },
+    map_suggestions: [{ suggested: BEE, mic: "mic1", seconds: 20, share: 0.6, board_mic: "mic3", from_s: 100 }],
+    swaps: { by_voice: [{ mics: ["mic1", "mic2"], seconds: { mic1: 10, mic2: 8 } }], by_device: [], unnamed_segments: 2 },
+    enrol: { turns: 2, groups: ["G9"], refused: [] },
+  },
+};
+const GROUPS = [
+  { group_key: "G1", seconds: 2, line_count: 1, suggested_student: MAX, suggested_score: 0.7, answer: "child", student_id: BEE },
+  { group_key: "G2", seconds: 2, line_count: 1, suggested_student: ZOE, suggested_score: 0.6, answer: null, student_id: null },
+  { group_key: "G3", seconds: 2, line_count: 1, suggested_student: null, suggested_score: null, answer: "several", student_id: null },
+  { group_key: "G4", seconds: 2, line_count: 1, suggested_student: null, suggested_score: null, answer: null, student_id: null },
+  { group_key: "G5", seconds: 2, line_count: 1, suggested_student: null, suggested_score: null, answer: "teacher", student_id: null },
+  { group_key: "G6", seconds: 2, line_count: 1, suggested_student: null, suggested_score: null, answer: "unknown", student_id: null },
+];
+const mv = W.monitorView({ body: BODY, groups: GROUPS, nameOf });
+eq("status ok for the known schema", mv.status, "ok");
+eq("kinds per line", mv.lines.map((l) => l.speaker.kind), ["teacher", "named", "tapped", "suggested", "several", "mic", "unknown", "teacher", "unknown"]);
+eq("labels: a name only for named and tapped; a guess is a question", mv.lines.map((l) => l.speaker.label),
+  ["Teacher", "Bee", "Max", "Zoe?", "Several voices", "A child at mic 2", "Not known", "Teacher", "Not known"]);
+ok("the computer's guess for a named group never shows (Max suggested, Bee named)", mv.lines[1].speaker.label === "Bee");
+eq("a mic group carries its seated children as a hint only", [mv.lines[5].speaker.seated, mv.lines[5].speaker.label.includes("Zoe")], [["Zoe", "Ann"], false]);
+eq("an answered 'don't know' stays unknown even with a seat hint", [mv.lines[8].speaker.kind, mv.lines[8].speaker.seated], ["unknown", []]);
+eq("uncertain and faded lines as the data marks them", [mv.lines[4].uncertain, mv.lines[6].faded, mv.uncertainCount, mv.fadedCount], [true, true, 1, 1]);
+eq("line time per kind is line time, by kind", mv.lineSeconds, { teacher: 4, named: 2, tapped: 2, suggested: 2, mic: 2, several: 2, unknown: 4 });
+ok("strip segments come from line times and keep the kind", mv.strip.every((s) => W.SPEAKER_KINDS.includes(s.kind) && s.e >= s.t) && mv.strip[0].t === 1);
+eq("every kind has a word and a meaning", W.SPEAKER_KINDS.every((k) => W.KIND_WORD[k] && W.KIND_MEANING[k]), true);
+
+console.log("=== monitor view: the same reading as toReportView and speakerOf ===");
+{
+  const rv = M.toReportView(BODY);
+  eq("same lines, in the same order", mv.lines.map((l) => [l.t, l.e, l.text, l.uncertain, l.faded]), rv.lines.map((l) => [l.t, l.e, l.text, l.uncertain, l.faded]));
+  eq("same flags", mv.flags.map((f) => [f.kind, f.text, f.t]), rv.flags.map((f) => [f.kind, f.text, f.t]));
+  eq("same target words", mv.words, rv.words);
+  eq("same structures and patterns", [mv.structures, mv.patterns], [rv.structures, rv.patterns]);
+  eq("same talk time", mv.talk, rv.talk);
+  eq("same duration, offset, notes, bands", [mv.durationS, mv.offsetS, mv.notes, mv.bands, mv.unwrittenSeconds], [rv.durationS, rv.offsetS, rv.notes, rv.unwritten, rv.unwrittenSeconds]);
+  const voices = V.lineVoices(BODY);
+  const rows = new Map(GROUPS.map((g) => [g.group_key, g]));
+  const map = { named: "named", teacher: "teacher", tapped: "tapped", several: "several", suggested: "suggested" };
+  const theirs = voices.map((v, i) => V.speakerOf(v, rv.lines[i].teacher, rows, nameOf).kind);
+  const ours = mv.lines.map((l) => l.speaker.kind);
+  ok("every kind speakerOf decides, this module decides the same",
+    theirs.every((k, i) => (k === null ? ["mic", "unknown"].includes(ours[i]) : map[k] === ours[i])), `${JSON.stringify(theirs)} vs ${JSON.stringify(ours)}`);
+  const unworn = W.monitorView({ body: { ...BODY, mics: { ...BODY.mics, teacher_worn: false } }, groups: GROUPS, nameOf });
+  const rvu = M.toReportView({ ...BODY, mics: { ...BODY.mics, teacher_worn: false } });
+  eq("without teacher_worn the lapel line is not the teacher's, and talk time is absent", [unworn.lines[0].speaker.kind, unworn.talk, rvu.talk], ["unknown", null, null]);
+  eq("without teacher_worn a group answered 'teacher' is still the teacher", unworn.lines[7].speaker.kind, "teacher");
+  eq("unknown schema: shown with a warning, not refused", W.monitorView({ body: { ...BODY, schema: "x/2" }, groups: [], nameOf }).status, "unknown_shape");
+}
+
+console.log("=== monitor view: a child-pointing key refuses the whole body ===");
+for (const key of ["student_id", "student_name", "child_id", "child_name", "speaker_name", "full_name", "Student_ID"]) {
+  const deep = { ...BODY, lines: [...BODY.lines, { t: 40, e: 41, text: "x", extra: { [key]: "x" } }] };
+  const v = W.monitorView({ body: deep, groups: GROUPS, nameOf });
+  eq(`a "${key}" key three levels down: refused, nothing shown`, [v.status, v.refusedKey, v.lines.length, v.speaking, v.mics], ["refused", key, 0, null, null]);
+}
+eq("child ids as VALUES (children_s keys, suggested) are not refused", W.childPointingKey(BODY), null);
+eq("a key that only contains the word is not refused", W.childPointingKey({ students_count: 3, child_ids_note: "n" }), null);
+
+console.log("=== monitor view: seconds, mics and 'probably one of' ===");
+{
+  const s = mv.speaking;
+  eq("children's seconds by id (never ranked by seconds)", s.childrenS, [{ childId: BEE, seconds: 40.2 }, { childId: MAX, seconds: 12 }]);
+  const flipped = W.monitorView({ body: { ...BODY, mics: { ...BODY.mics, speaking: { ...BODY.mics.speaking, children_s: { [MAX]: 50, [BEE]: 3 } } } }, groups: [], nameOf });
+  eq("a child with more seconds is not moved first", flipped.speaking.childrenS.map((c) => c.childId), [BEE, MAX]);
+  eq("per-mic buckets are unattributed, with the board's seats as a hint", s.byMic, [{ mic: "mic2", seconds: 33.3, seatedHint: [ZOE, ANN] }, { mic: "mic4", seconds: 5, seatedHint: [] }]);
+  const named = s.childrenS.map((c) => c.childId);
+  ok("no seat-hint child gains seconds from a 'probably one of' bucket", !named.includes(ZOE) && !named.includes(ANN));
+  const total = s.childrenS.reduce((n, c) => n + c.seconds, 0);
+  eq("children's seconds add up to named_s only, never named_s + by_mic", Math.round(total * 10) / 10, s.namedS);
+  // A child who is BOTH named by voice and seated at a mic bucket: the bucket's seconds stay unattributed.
+  const both = W.monitorView({ body: { ...BODY, mics: { ...BODY.mics, speaking: { ...BODY.mics.speaking, by_mic: { mic1: { seconds: 99, probably: [BEE], not_a_name: true } } } } }, groups: [], nameOf });
+  eq("a seated child who is also named keeps only the named seconds", both.speaking.childrenS.find((c) => c.childId === BEE).seconds, 40.2);
+  eq("teacher, unknown, overlap, short share read as stored", [s.teacherS, s.unknownS, s.overlapS, s.shortS, s.shortShare], [300.5, 50, 6.5, 1.2, 0.18]);
+  eq("junk ids in children_s are dropped", W.monitorView({ body: { ...BODY, mics: { speaking: { children_s: { "not-an-id": 9 } } } }, groups: [], nameOf }).speaking.childrenS, []);
+  const m = mv.mics;
+  eq("mic part: engine, tracks, reference", [m.engine, m.tracks, m.reference, m.teacherWorn], ["lark-1", ["mic1", "mic2"], "room", true]);
+  eq("alignment fits as stored, a rejected track with its reason", m.fits.map((f) => [f.track, f.ok, f.residualMs, f.reason]), [["mic1", true, 4.2, null], ["mic3", false, null, "too_few_windows"]]);
+  eq("rejected map", m.rejected, { mic3: "too_few_windows" });
+  eq("swaps and unnamed segments", [m.swapsByVoice, m.swapsByDevice, m.unnamedSegments], [[{ mics: ["mic1", "mic2"], seconds: { mic1: 10, mic2: 8 } }], [], 2]);
+  eq("map suggestions keep the child id as a value", m.mapSuggestions, [{ childId: BEE, mic: "mic1", seconds: 20, share: 0.6, boardMic: "mic3", fromS: 100 }]);
+  eq("no mics part: null, never an empty 'healthy' part", W.monitorView({ body: { schema: "hec-lesson-monitor/1", lines: [] }, groups: [], nameOf }).mics, null);
+  eq("coverage as stored, null kept null", mv.coverage, [{ key: "room_until_s", value: 600 }, { key: "teacher_until_s", value: null }]);
+}
+
+console.log("=== playback helpers ===");
+{
+  const lines = mv.lines;
+  eq("active line inside a line", W.activeLineIndex(lines, 5), 1);
+  eq("between lines: none", W.activeLineIndex(lines, 3.5), -1);
+  eq("before the first and with no time: none", [W.activeLineIndex(lines, 0), W.activeLineIndex(lines, null)], [-1, -1]);
+  const chunks = [{ storage_path: "a", t_start_ms: 0, t_end_ms: 60000 }, { storage_path: "b", t_start_ms: 60000, t_end_ms: 120000 }];
+  eq("a moment in the second chunk, through the offset", W.chunkIndexAt(chunks, 12, 50), { index: 1, at: 2 });
+  eq("a moment past the kept audio: null", W.chunkIndexAt(chunks, 12, 500), null);
+  eq("lesson time back from a chunk position", W.lessonTimeOf(chunks, 12, 1, 2), 50);
+  const mc = M.chunkAt(chunks, 12, 50);
+  eq("the same chunk and position as lessonMonitor.chunkAt", [chunks[W.chunkIndexAt(chunks, 12, 50).index].storage_path, W.chunkIndexAt(chunks, 12, 50).at], [mc.path, mc.at]);
+  eq("staff roles", [W.isStaffRole("admin"), W.isStaffRole("teacher"), W.isStaffRole("family"), W.isStaffRole("student"), W.isStaffRole(null)], [true, true, false, false, false]);
+}
+
+// ------------------------------------------------------------------ round 2 (R1 review, lead's rulings 1-5)
+console.log("=== round 2: who may see recordings (class_recordings_read = recorder_can_listen) ===");
+const T_ME = "11111111-0000-4000-8000-000000000001", T_COVER = "22222222-0000-4000-8000-000000000002", T_OTHER = "33333333-0000-4000-8000-000000000003";
+const facts = (over = {}) => ({
+  isAdmin: false, callerTeachers: [{ id: T_ME, active: true }], sessionTeacherId: T_ME,
+  classTeacherIds: [T_ME], classDefaultTeacherId: T_ME, lessonDate: "2026-11-20", today: "2026-11-29", ...over,
+});
+{
+  eq("admin: may listen", W.canListenFor(facts({ isAdmin: true, callerTeachers: [] })), "yes");
+  eq("the session's own teacher: may listen", W.canListenFor(facts()), "yes");
+  eq("a standing teacher (default teacher) of a covered lesson: may listen",
+    W.canListenFor(facts({ sessionTeacherId: T_COVER, classTeacherIds: [T_ME], classDefaultTeacherId: T_ME })), "yes");
+  eq("a weekly-slot teacher, ids compared without case", W.canListenFor(facts({ sessionTeacherId: T_COVER, classTeacherIds: [T_OTHER, T_ME.toUpperCase()], classDefaultTeacherId: T_OTHER })), "yes");
+  eq("a teaching assistant (no teacher row): may not listen", W.canListenFor(facts({ callerTeachers: [], sessionTeacherId: T_COVER, classTeacherIds: [T_COVER] })), "no");
+  eq("another class's teacher: may not listen", W.canListenFor(facts({ sessionTeacherId: T_COVER, classTeacherIds: [T_OTHER], classDefaultTeacherId: T_OTHER })), "no");
+  eq("an archived teacher row does not count", W.canListenFor(facts({ callerTeachers: [{ id: T_ME, active: false }] })), "no");
+  eq("own teacher rows unreadable: cannot tell", W.canListenFor(facts({ callerTeachers: null })), "unknown");
+  eq("not the session's teacher, class row unreadable: cannot tell", W.canListenFor(facts({ sessionTeacherId: T_COVER, classTeacherIds: null })), "unknown");
+  eq("classTeacherIdsOf reads default and weekly slots", W.classTeacherIdsOf({ default_teacher_id: T_ME, schedule_template: { weeklySlots: [{ teacherId: T_COVER }, { day: 2 }] } }), [T_ME, T_COVER]);
+  eq("classTeacherIdsOf: no row is unknown, not empty", W.classTeacherIdsOf(null), null);
+
+  const empty = (canListen) => W.lessonLifecycle({ recording: null, recordingRead: "none", canListen, recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  const ta = empty("no"), unsure = empty("unknown"), dflt = W.lessonLifecycle({ recording: null, recordingRead: "none", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  for (const [name, l] of [["a login that may not listen", ta], ["a login the page cannot place", unsure], ["no canListen given", dflt]]) {
+    ok(`${name}: never "nothing was recorded"`, l.steps.every((s) => !/No recording was made|Nothing was recorded|no recording for this lesson/i.test(`${s.detail} ${s.next ?? ""}`)));
+    eq(`${name}: the record step is "not visible", nothing more`, [l.steps.length > 0 && l.steps[0].state, st(l, "upload"), st(l, "transcribe")], ["hidden", "absent", "absent"]);
+    eq(`${name}: no paste offered, no list line`, [l.canPaste, W.recordingRowState(l)], [false, null]);
+    ok(`${name}: says who recordings open for`, l.steps[0].detail.includes(W.RECORDINGS_OPEN_FOR));
+  }
+  eq("recordingSeen: hidden for a login that may not listen, unknown when the page cannot tell, none when it could", [ta.recordingSeen, unsure.recordingSeen, empty("yes").recordingSeen], ["hidden", "unknown", "none"]);
+  ok("cannot tell: says so", /cannot tell whether this lesson was recorded/.test(unsure.steps[0].detail));
+  eq("only a login that may listen hears 'No recording was made'", empty("yes").steps[0].detail, "No recording was made for this lesson.");
+  eq("an unreadable read stays unreadable whatever canListen says", W.lessonLifecycle({ recording: null, recordingRead: "unreadable", canListen: "yes", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false }).recordingSeen, "unreadable");
+}
+
+console.log("=== round 2: could this login read the report (lesson_monitor_can_read_report) ===");
+{
+  eq("own teacher inside 30 days: could read", W.reportReadableFor(facts()), "yes");
+  eq("own teacher after 30 days: could not", W.reportReadableFor(facts({ lessonDate: "2026-10-20" })), "no");
+  eq("own teacher on day 30 exactly: could read", W.reportReadableFor(facts({ lessonDate: "2026-10-30" })), "yes");
+  eq("standing teacher, a cover teacher's lesson (the cover's report): could not",
+    W.reportReadableFor(facts({ sessionTeacherId: T_COVER, classTeacherIds: [T_ME], classDefaultTeacherId: T_ME })), "no");
+  eq("admin, not the lesson's teacher: could not", W.reportReadableFor(facts({ isAdmin: true, callerTeachers: [], sessionTeacherId: T_COVER })), "no");
+  eq("admin who teaches the lesson: could read", W.reportReadableFor(facts({ isAdmin: true })), "yes");
+  eq("no session teacher, caller is the class's default teacher: could read", W.reportReadableFor(facts({ sessionTeacherId: null })), "yes");
+  eq("a teaching assistant: could not", W.reportReadableFor(facts({ callerTeachers: [], sessionTeacherId: T_COVER, classTeacherIds: [T_COVER] })), "no");
+  eq("own teacher rows unreadable: cannot tell", W.reportReadableFor(facts({ callerTeachers: null })), "unknown");
+
+  const gone = (reportReadable, extra = {}) => life({ audioDeleted: true }, { reportReadable, ...extra });
+  const tr = (l) => l.steps.find((s) => s.id === "transcribe");
+  eq("gone, the report readable and none: 'deleted before a transcript was made'", tr(gone("yes")).detail, "The audio was deleted before a transcript was made.");
+  for (const [who, rr] of [["standing teacher with a cover teacher's report", "no"], ["own teacher after 30 days", "no"], ["admin", "no"], ["cannot tell", "unknown"]]) {
+    const g = gone(rr);
+    ok(`gone, ${who}: never "before a transcript was made"`, !/before a transcript was made/.test(tr(g).detail));
+    ok(`gone, ${who}: says the audio is deleted and no report is visible, and who can open one`,
+      /audio has been deleted/.test(tr(g).detail) && /no lesson monitor report is visible to this login/.test(tr(g).detail) && tr(g).detail.includes(W.REPORTS_OPEN_FOR));
+    eq(`gone, ${who}: "not visible", not "will not happen"; neutral, not warn`, [tr(g).state, g.tone], ["hidden", "neutral"]);
+    eq(`gone, ${who}: the list line is the same sentence, neutral`, [W.recordingRowState(g).detail, W.recordingRowState(g).tone], [tr(g).detail, "neutral"]);
+  }
+  ok("the 30-day window is said as 'up to 30 days'", /up to 30 days after the lesson/.test(W.REPORTS_OPEN_FOR));
+  const q = life({}, { reportReadable: "no" });
+  ok("queued, report not readable: the caveat names a transcript made for another teacher", /already transcribed for another teacher/.test(q.caveat ?? ""));
+  ok("queued, report readable: the original caveat", /cannot see the processing log, so a lesson that will not be transcribed/.test(life({}).caveat ?? ""));
+  ok("round-2 sentences claim nothing about where audio goes or how long it is kept",
+    [gone("no"), q, W.lessonLifecycle({ recording: null, recordingRead: "none", canListen: "no", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false })]
+      .every((l) => l.steps.every((s) => !/laptop|never leaves|hours|overnight|tonight/i.test(`${s.detail} ${s.next ?? ""}`)) && !/laptop|hours/i.test(l.caveat ?? "")));
+}
+
+console.log("=== round 2: Next, not Now, for a step not started ===");
+{
+  const ready = { hasReport: true };
+  eq("transcribed, no draft: Next: build the draft", life(ready).nextWord, "Next: build the lesson report draft.");
+  eq("draft ready, not approved: Next: approve", life(ready, { draft: "ready" }).nextWord, "Next: approve the report for families.");
+  eq("work under way: no Next line", life({}).nextWord, null);
+  eq("every step done: no Next line", life(ready, { draft: "ready", approvedAt: "2026-11-20T10:00:00Z" }).nextWord, null);
+}
+
+console.log("=== round 2: speaking time is not a ranking ===");
+{
+  const s = { childrenS: [{ childId: MAX, seconds: 50 }, { childId: BEE, seconds: 3 }, { childId: ZOE, seconds: 21 }], unknownS: 40, byMic: [{ seconds: 30 }] };
+  const rows = W.childSpeakingRows(s, nameOf, 600);
+  eq("ordered by name, not by seconds", rows.map((r) => r.name), ["Bee", "Max", "Zoe"]);
+  eq("one scale for every child: the lesson's length", rows.map((r) => r.ofLesson), [3 / 600, 50 / 600, 21 / 600]);
+  ok("no child is the full bar", rows.every((r) => r.ofLesson < 1));
+  eq("no lesson length: no scale at all", W.childSpeakingRows(s, nameOf, null).map((r) => r.ofLesson), [null, null, null]);
+  eq("minutes and seconds", [W.clock(0), W.clock(21), W.clock(65.4), W.clock(3600)], ["0:00", "0:21", "1:05", "60:00"]);
+  eq("the closed panel's summary", W.childSpeakingSummary(s), "3 children matched by voice, 1:14 in all; 0:40 not attributed");
+  eq("summary with nobody matched", W.childSpeakingSummary({ childrenS: [], unknownS: null, byMic: [{ seconds: 5 }] }), "No child matched by voice; 0:05 not attributed");
+  eq("a tap is 'in class', never 'by you'", [W.KIND_WORD.tapped, /you/i.test(W.KIND_MEANING.tapped)], ["Tapped in class", false]);
+}
+
+console.log("=== round 2: microphones in words ===");
+{
+  eq("a known reason code in words", W.alignReasonWord("too_few_windows"), "too few moments were heard on both this mic and the room");
+  ok("every align.py code has words", ["track_too_short", "no_first_guess", "too_few_shared_windows", "no_line", "windows_disagree", "residual_too_large", "drift_implausible", "claps_off_the_line"]
+    .every((c) => !/_/.test(W.alignReasonWord(c)) && W.alignReasonWord(c) !== "another reason the report names"));
+  eq("an unknown code is never shown raw", W.alignReasonWord("weird_code_9"), "another reason the report names");
+  eq("figures rounded: offset to 0.1 s, drift whole ppm, residual 0.1 ms",
+    W.fitFigures({ method: "gcc", residualMs: 4.236, driftPpm: 3.1, offsetS: 2.4113, windows: 30, inliers: 28 }),
+    "lined up by gcc, timing within 4.2 ms, clock drift 3 ppm, offset 2.4 s, 28 of 30 moments agreed");
+}
+
+console.log("=== round 2: the components keep the rulings ===");
+{
+  const read = (f) => { try { return readFileSync(resolve(repo, f), "utf8"); } catch { return ""; } };
+  const wsx = read("src/components/lessonWorkspace/LessonWorkspace.tsx");
+  const rec = read("src/components/lessonReports/LessonRecord.tsx");
+  const lm = read("src/hooks/useLessonMonitor.ts");
+  const cs = read("src/components/lessonWorkspace/ChildSpeaking.tsx");
+  const pl = read("src/components/lessonWorkspace/ProcessingLifecycle.tsx");
+  const tp = read("src/components/lessonWorkspace/TranscriptPlayer.tsx");
+  const list = read("src/pages/TeacherClassReports.tsx");
+  ok("LessonRecord: quietWhenEmpty is optional and off by default", /quietWhenEmpty = false/.test(rec) && /quietWhenEmpty\?: boolean/.test(rec));
+  ok("the workspace passes quietWhenEmpty", /<LessonRecord[^>]*quietWhenEmpty/.test(wsx));
+  ok("'No recording for this lesson' only behind recordingSeen === \"none\"", /seen === "none"\) \{\s*return <EmptyState compact kind="none" title="No recording for this lesson"/.test(wsx));
+  ok("a failed voice-group read is an error with Retry", /voiceGroupsReadFailed\(groupsQ\.data\)/.test(wsx) && /groupsQ\.refetch\(\)/.test(wsx));
+  ok("voice groups come before speaking time on Who spoke", wsx.indexOf("<VoiceGroups") > 0 && wsx.indexOf("<VoiceGroups") < wsx.indexOf("<ChildSpeaking"));
+  ok("speaking time is closed by default in the workspace", /<ChildSpeaking[^>]*collapsible=\{visible\}/.test(wsx) && /useState\(!collapsible\)/.test(cs));
+  ok("useVoiceGroups reads the same table and columns", /from\("lesson_monitor_voice_groups"\)\s*\.select\("group_key, seconds, line_count, suggested_student, suggested_score, answer, student_id"\)/.test(lm));
+  ok("ChildSpeaking never scales to the top child", !/Math\.max\(1, \.\.\.s\.childrenS/.test(cs) && !/bg-hec-chart-3/.test(cs));
+  ok("no bar-shaped progress marker", !/w-1\/3|w-1\/6/.test(pl));
+  ok("the transcript does not say it can be deleted here", !/WORDING\.readOnly/.test(tp) && /cannot be edited here/.test(tp));
+  ok("list: titled Lesson reports, ready is brass, a group for what needs the teacher",
+    /title="Lesson reports"/.test(list) && /ready: \{ text: "Draft ready to review", tone: "brass" \}/.test(list) && /Ready for you to review \(/.test(list));
+  ok("the compact player is phone only and sits above the bottom bar and safe area",
+    /lg:hidden/.test(read("src/components/lessonWorkspace/RecordingPanel.tsx")) && /var\(--hec-bottom-bar,0px\)\+1rem\+env\(safe-area-inset-bottom\)/.test(read("src/components/lessonWorkspace/RecordingPanel.tsx")));
+}
+
+console.log("=== the hook and the panels ===");
+{
+  const read = (f) => { try { return readFileSync(resolve(repo, f), "utf8"); } catch { return ""; } };
+  const hook = read("src/hooks/useLessonWorkspace.ts");
+  const audio = read("src/hooks/useLessonAudio.ts");
+  ok("the workspace hook writes nothing", hook !== "" && !/\.(insert|update|upsert|delete)\(/.test(hook) && !/lesson_monitor_report_feedback|service_role|SERVICE_ROLE/.test(hook));
+  ok("the audio hook writes nothing", audio !== "" && !/\.(insert|update|upsert|delete)\(|\.rpc\(/.test(audio));
+  const child = read("src/components/lessonWorkspace/ChildSpeaking.tsx");
+  ok("per-child seconds are gated on the staff role check", /isStaffRole/.test(child) && /useAuth/.test(child));
+  ok("per-child seconds say they are not a measure of ability or effort", /not a measure of ability or effort/.test(child));
+  const panels = ["RecordingPanel", "TranscriptPlayer", "SpeakerStrip", "ProcessingLifecycle", "MonitorFlags", "TargetWordsPanel", "MicHealth", "ChildSpeaking"]
+    .map((n) => read(`src/components/lessonWorkspace/${n}.tsx`)).join("\n");
+  ok("no panel repeats the flagged audio claims", !/never leaves|school laptop|3 hours|kept only until/i.test(panels));
+  ok("no panel draws a waveform", !/waveform\s*=|<path[^>]*wave|peaks/i.test(panels));
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

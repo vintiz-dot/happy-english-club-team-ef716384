@@ -15,8 +15,13 @@ interface Props {
 export const BannerAnnouncement = ({ announcement, onDismiss }: Props) => {
   const ivory = useIvory();
   const config = announcement.style_config || {};
-  const bg = config.bg || "hsl(var(--primary))";
-  const text = config.text || "hsl(var(--primary-foreground))";
+  // Aurelia: with no colours of its own a banner is a calm paper strip with a hairline (ink on sunken); the admin's
+  // colours still win. A custom background without a text colour keeps the old light text.
+  const customBg = !!config.bg;
+  const bg = ivory ? config.bg || undefined : config.bg || "hsl(var(--primary))";
+  const text = ivory
+    ? config.text || (customBg ? "hsl(var(--primary-foreground))" : undefined)
+    : config.text || "hsl(var(--primary-foreground))";
   const animation = config.animation;
 
   return (
@@ -25,7 +30,9 @@ export const BannerAnnouncement = ({ announcement, onDismiss }: Props) => {
       animate={{ height: "auto", opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
       transition={{ type: "spring", stiffness: 300, damping: 30 }}
-      className={`w-full overflow-hidden ${animation === "pulse" ? "animate-pulse" : ""}`}
+      className={`w-full overflow-hidden ${ivory && !customBg ? "border-b border-hec-line bg-hec-sunken text-hec-ink" : ""} ${animation === "pulse" ? "animate-pulse" : ""}`}
+      role="region"
+      aria-label="Announcement"
       style={{ background: bg, color: text }}
     >
       <div className={ivory ? "container mx-auto flex items-start gap-4 px-4 py-3 sm:items-center" : "container mx-auto px-4 py-3 flex items-center gap-4"}>

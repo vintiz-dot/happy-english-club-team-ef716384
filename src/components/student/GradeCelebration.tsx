@@ -17,6 +17,8 @@ interface GradedItem {
   className: string;
   /** the teacher's words, if the submission the page already holds carries them */
   feedback: string | null;
+  /** when it was marked, from the same submission */
+  gradedAt: string | null;
 }
 
 export function GradeCelebration({ studentId, assignments, onActiveChange }: GradeCelebrationProps) {
@@ -72,6 +74,7 @@ export function GradeCelebration({ studentId, assignments, onActiveChange }: Gra
           grade: sub.grade || "✓",
           className: hw?.classes?.name || "Class",
           feedback: typeof sub.teacher_feedback === "string" && sub.teacher_feedback.trim() ? sub.teacher_feedback : null,
+          gradedAt: typeof sub.graded_at === "string" ? sub.graded_at : null,
         };
       });
 
@@ -116,6 +119,7 @@ export function GradeCelebration({ studentId, assignments, onActiveChange }: Gra
       title={celebrationItem.title}
       className={celebrationItem.className}
       feedback={celebrationItem.feedback}
+      gradedAt={celebrationItem.gradedAt}
       more={Math.max(0, queue.length - 1)}
       onClose={handleComplete}
     />

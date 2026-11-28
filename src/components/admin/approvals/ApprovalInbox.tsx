@@ -1,10 +1,9 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, ChevronRight, Loader2, UserCheck } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, ErrorState, Section, SkeletonRows, StatusBadge } from "@/components/aurelia";
 import { ReasonField } from "@/components/admin/session-guard/Fields";
 import { checkReason, cleanReason, formatClock, formatDay, REASON_MIN } from "@/lib/sessionGuard";
 import {
@@ -53,39 +52,41 @@ async function loadAll() {
  * a stale one. Nothing waits here while approval is switched off.
  */
 export function ApprovalInbox({ kinds, title = "Waiting for a second administrator" }: { kinds?: ApprovalKind[]; title?: string }) {
-  const { data, isLoading, error, refetch } = useQuery({ queryKey: ["change-approvals"], queryFn: loadAll, staleTime: 10_000 });
+  const { data, isLoading, error, refetch, isFetching } = useQuery({ queryKey: ["change-approvals"], queryFn: loadAll, staleTime: 10_000 });
   const rows = useMemo(() => sortQueue((data?.rows ?? []).filter((r) => !kinds || kinds.includes(r.kind))), [data, kinds]);
   const waiting = rows.filter((r) => r.status === "pending").length;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <UserCheck className="h-5 w-5" aria-hidden="true" />
-          {title}
-        </CardTitle>
-        <CardDescription>
+    <Section
+      divided={false}
+      size="md"
+      title={title}
+      description={
+        <>
           A change that needs a second administrator waits here, unchanged, until another administrator approves it.
           {data ? ` ${waiting} waiting.` : ""}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {isLoading && <p className="text-sm text-muted-foreground" role="status">Loading...</p>}
-        {error && (
-          <p role="alert" className="text-sm">
-            The approvals list could not be read. If the approval step of the database update is not applied yet, there is nothing to show.
-          </p>
-        )}
-        {data && rows.length === 0 && <p className="text-sm text-muted-foreground">Nothing has been sent for approval.</p>}
-        {data && rows.length > 0 && (
-          <ul className="space-y-2" aria-label="Approval requests">
-            {rows.map((r) => (
-              <RequestItem key={r.request_id} row={r} names={data.names} me={data.me} onChanged={() => void refetch()} />
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+        </>
+      }
+    >
+      {isLoading ? (
+        <SkeletonRows rows={3} label="Loading approvals" />
+      ) : error ? (
+        <ErrorState
+          title="The approvals list could not be read"
+          body="If the approval step of the database update is not applied yet, there is nothing to show. Nothing was changed."
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      ) : data && rows.length === 0 ? (
+        <EmptyState kind="none" compact title="Nothing is waiting for approval" body="Nothing has been sent for approval." />
+      ) : data ? (
+        <ul className="space-y-3" aria-label="Approval requests">
+          {rows.map((r) => (
+            <RequestItem key={r.request_id} row={r} names={data.names} me={data.me} onChanged={() => void refetch()} />
+          ))}
+        </ul>
+      ) : null}
+    </Section>
   );
 }
 
@@ -96,23 +97,23 @@ function RequestItem({ row, names, me, onChanged }: { row: ApprovalQueueRow; nam
   const asker = row.requested_by === me ? "you" : names[row.requested_by] ?? "an administrator";
   const unread = row.released_alone && !row.acknowledged && row.requested_by !== me;
   return (
-    <li className="rounded-xl border border-border">
+    <li className="rounded-hec-lg border border-hec-line">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={`${id}-body`}
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-11 w-full items-start gap-3 rounded-xl p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-11 w-full items-start gap-3 rounded-hec-lg p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {open ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
         <span className="min-w-0 flex-1 space-y-1">
-          <span className="block break-words text-sm font-medium">{RPC_WORDS[row.rpc] ?? row.rpc}{row.batch ? ` (${row.preview?.items?.length ?? "several"} items)` : ""}</span>
-          <span className="block break-words text-xs text-muted-foreground">Asked {when} by {asker}. {reasonSentence(row.reasons, row.preview?.approval?.thresholds)}</span>
+          <span className="block break-words text-hec-small font-medium text-hec-ink">{RPC_WORDS[row.rpc] ?? row.rpc}{row.batch ? ` (${row.preview?.items?.length ?? "several"} items)` : ""}</span>
+          <span className="block break-words text-hec-caption text-hec-ink-soft">Asked {when} by {asker}. {reasonSentence(row.reasons, row.preview?.approval?.thresholds)}</span>
           <span className="flex flex-wrap gap-1.5">
-            <Badge variant={row.status === "pending" ? "destructive" : "outline"}>{STATUS_WORDS[row.status] ?? row.status}</Badge>
-            {row.status === "pending" && <Badge variant="outline">{expiryWords(row.expires_at)}</Badge>}
-            {row.released_alone && <Badge variant={unread ? "destructive" : "outline"}>{unread ? "Done alone - please read" : "Done alone"}</Badge>}
-            {row.decided_by && row.status !== "pending" && <Badge variant="outline">by {row.decided_by === me ? "you" : names[row.decided_by] ?? "an administrator"}</Badge>}
+            <StatusBadge tone={row.status === "pending" ? "warn" : "neutral"}>{STATUS_WORDS[row.status] ?? row.status}</StatusBadge>
+            {row.status === "pending" && <StatusBadge tone="neutral">{expiryWords(row.expires_at)}</StatusBadge>}
+            {row.released_alone && <StatusBadge tone={unread ? "danger" : "neutral"}>{unread ? "Done alone - please read" : "Done alone"}</StatusBadge>}
+            {row.decided_by && row.status !== "pending" && <StatusBadge tone="neutral" icon={null}>by {row.decided_by === me ? "you" : names[row.decided_by] ?? "an administrator"}</StatusBadge>}
           </span>
         </span>
       </button>
@@ -123,7 +124,7 @@ function RequestItem({ row, names, me, onChanged }: { row: ApprovalQueueRow; nam
 
 function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQueueRow; me: string | null; onChanged: () => void }) {
   const qc = useQueryClient();
-  const { data: look, isLoading, refetch } = useQuery({
+  const { data: look, isLoading, isError: lookFailed, refetch, isFetching: lookFetching } = useQuery({
     queryKey: ["change-approval", row.request_id],
     queryFn: async () => {
       const r = await previewRequest(row.request_id);
@@ -158,32 +159,40 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
   const items: any[] = look?.now?.items ?? [];
   const noteOk = checkReason(note, REASON_MIN).ok;
   return (
-    <div id={id} className="space-y-3 border-t border-border p-3 text-sm">
-      {isLoading && <p className="text-muted-foreground">Working out the change as it stands now...</p>}
+    <div id={id} className="space-y-3 border-t border-hec-line p-3 text-hec-small">
+      {isLoading && <p className="text-hec-ink-soft" role="status">Working out the change as it stands now...</p>}
+      {lookFailed && (
+        <ErrorState
+          title="The change could not be worked out"
+          body="Nothing was changed. Try again."
+          onRetry={() => void refetch()}
+          retrying={lookFetching}
+        />
+      )}
       {look && (
         <>
           <section aria-label="The change now" className="space-y-1.5">
             <h4 className="font-semibold">The change, worked out again now</h4>
             {look.stale && (
-              <p role="status" className="rounded-lg border border-border bg-muted/30 p-2">
+              <p role="status" className="rounded-hec-md border border-hec-line bg-hec-sunken p-2">
                 Something it reaches has changed since it was asked for, so it can no longer be approved as it is.
                 {row.requested_by === me ? " Ask again from the change's screen." : ""}
               </p>
             )}
             <ul className="space-y-1">
               {items.map((it, k) => (
-                <li key={`${it.target_key}-${k}`} className="break-words rounded-lg border border-border p-2">
+                <li key={`${it.target_key}-${k}`} className="break-words rounded-hec-md border border-hec-line p-2">
                   {it.target_key}: level {it.tier}
                   {it.plan?.refresh_pairs?.length ? `, ${it.plan.refresh_pairs.length} bill(s) to work out again` : ""}
                 </li>
               ))}
             </ul>
             {look.now?.approval?.totals && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-hec-caption text-hec-ink-soft">
                 Reaches {String(look.now.approval.totals.families)} famil(ies) with settled bills and {formatVND(Number(look.now.approval.totals.paid_vnd ?? 0))} recorded (with the same person's last 24 hours).
               </p>
             )}
-            {look.error && <p className="text-xs text-muted-foreground">It could not be worked out now ({look.error.code}).</p>}
+            {look.error && <p className="text-hec-caption text-hec-ink-soft">It could not be worked out now ({look.error.code}).</p>}
           </section>
 
           {look.can_approve && (
@@ -227,7 +236,7 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
           )}
           {row.status === "applied" && (row.kind === "session" || (row.kind === "money" && row.rpc !== "carry_payroll_adjustments")) && (
             <section aria-label="Bills" className="space-y-1">
-              {billsLeft && <p role="alert" className="text-sm">Until its bills are worked out again, families may see a bill that does not include this change.</p>}
+              {billsLeft && <p role="alert" className="text-hec-small">Until its bills are worked out again, families may see a bill that does not include this change.</p>}
               <Button variant="outline" className="min-h-11 w-full sm:w-auto" disabled={busy}
                 onClick={() => act(() => refreshApprovedBills(row.request_id),
                   (d) => { const t = decidedText(null, d?.tuition); setBillsLeft(t.billsLeft); return t.text; })}>
@@ -237,7 +246,7 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
           )}
           {(row.status === "stale" || row.status === "expired") && row.requested_by === me && <AskAgain row={row} onDone={(t) => { setMsg(t); onChanged(); }} />}
           {row.requested_by === me && row.status === "pending" && !look.can_release && (
-            <p className="text-xs text-muted-foreground">You asked for this; another administrator approves it.</p>
+            <p className="text-hec-caption text-hec-ink-soft">You asked for this; another administrator approves it.</p>
           )}
         </>
       )}
@@ -259,7 +268,7 @@ function AskAgain({ row, onDone }: { row: ApprovalQueueRow; onDone: (text: strin
     enabled: row.rpc === "money_change_checked",
   });
   if (row.rpc !== "money_change_checked") {
-    return <p className="text-xs text-muted-foreground">To ask again, make the change again from its screen: it is checked afresh.</p>;
+    return <p className="text-hec-caption text-hec-ink-soft">To ask again, make the change again from its screen: it is checked afresh.</p>;
   }
   const again = async () => {
     if (!req) return;

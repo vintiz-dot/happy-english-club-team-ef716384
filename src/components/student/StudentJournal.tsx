@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { JournalEditor } from "@/components/journal/JournalEditor";
 import { JournalList } from "@/components/journal/JournalList";
 import { JournalViewer } from "@/components/journal/JournalViewer";
+import { PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
+import { LkText } from "@/components/student/looking/LkText";
 import { Plus, Users } from "lucide-react";
 
 interface StudentJournalProps {
@@ -19,17 +21,21 @@ interface JournalEntry {
   owner_user_id: string;
 }
 
-// A segmented control like the Tabs on the other student screens (DS s.15): the current one raised.
-const TAB =
-  "min-h-hec-target flex-1 whitespace-nowrap text-hec-ink-soft hover:bg-hec-raised/60 hover:text-hec-ink aria-pressed:bg-hec-raised aria-pressed:font-medium aria-pressed:text-hec-ink aria-pressed:shadow-hec-1";
+type JournalTab = "personal" | "student" | "class";
 
+/**
+ * The student's journals. Project Aurelia (STU-LOOKING): the PageHeader every student page wears (the page file gives
+ * it the reading-width Page), the three journals as underline tabs instead of a segmented box, and the same lists,
+ * editor and viewer as before. The dates and the empty and error states of the lists are the journal package's
+ * (components/journal/*, not in this package).
+ */
 export function StudentJournal({ studentId }: StudentJournalProps) {
   const [journalType, setJournalType] = useState<"personal" | "collab_student_teacher">("personal");
   const [isCreating, setIsCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewingEntry, setViewingEntry] = useState<JournalEntry | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [activeTab, setActiveTab] = useState<"personal" | "student" | "class">("personal");
+  const [activeTab, setActiveTab] = useState<JournalTab>("personal");
 
   const handleSave = () => {
     setIsCreating(false);
@@ -52,92 +58,77 @@ export function StudentJournal({ studentId }: StudentJournalProps) {
   }
 
   return (
-    <div className="space-y-4 md:space-y-6">
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
-        <h1 className="font-display text-hec-h1 font-medium text-hec-ink">My Journals</h1>
-        <div className="flex gap-2">
-          <Button 
-            onClick={() => {
-              setJournalType("personal");
-              setIsCreating(true);
-            }}
-            className="flex-1 sm:flex-initial"
-            size="lg"
-            variant="outline"
-          >
-            <Plus className="h-5 w-5 mr-2" />
-            Personal
-          </Button>
-          <Button 
-            onClick={() => {
-              setJournalType("collab_student_teacher");
-              setIsCreating(true);
-            }}
-            className="flex-1 sm:flex-initial"
-            size="lg"
-          >
-            <Users className="h-5 w-5 mr-2" />
-            Collaborate
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-6 md:space-y-8">
+      <PageHeader
+        title={<LkText k="lk.journal.title" />}
+        description={<LkText k="lk.journal.sub" />}
+        actions={
+          <>
+            <Button
+              onClick={() => {
+                setJournalType("personal");
+                setIsCreating(true);
+              }}
+              className="min-h-hec-target"
+              size="lg"
+              variant="outline"
+            >
+              <Plus className="mr-2 h-5 w-5" aria-hidden="true" />
+              <LkText k="lk.journal.personal" />
+            </Button>
+            <Button
+              onClick={() => {
+                setJournalType("collab_student_teacher");
+                setIsCreating(true);
+              }}
+              className="min-h-hec-target"
+              size="lg"
+            >
+              <Users className="mr-2 h-5 w-5" aria-hidden="true" />
+              <LkText k="lk.journal.collab" />
+            </Button>
+          </>
+        }
+      />
 
-      {/* Tab Navigation */}
-      <div className="flex gap-1 overflow-x-auto rounded-hec-lg bg-hec-sunken p-1" role="group" aria-label="Which journals">
-        <Button
-          variant="ghost"
-          aria-pressed={activeTab === "personal"}
-          onClick={() => setActiveTab("personal")}
-          className={TAB}
-        >
-          Personal
-        </Button>
-        <Button
-          variant="ghost"
-          aria-pressed={activeTab === "student"}
-          onClick={() => setActiveTab("student")}
-          className={TAB}
-        >
-          About Me
-        </Button>
-        <Button
-          variant="ghost"
-          aria-pressed={activeTab === "class"}
-          onClick={() => setActiveTab("class")}
-          className={TAB}
-        >
-          Class Journals
-        </Button>
-      </div>
+      <UnderlineTabs
+        label="Which journals"
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as JournalTab)}
+        items={[
+          { value: "personal", label: <LkText k="lk.journal.personal" /> },
+          { value: "student", label: <LkText k="lk.journal.aboutMe" /> },
+          { value: "class", label: <LkText k="lk.journal.class" /> },
+        ]}
+      >
+        <UnderlineTabsContent value="personal">
+          <JournalList
+            key={`personal-${refreshKey}`}
+            type="personal"
+            onEdit={setEditingId}
+            onView={setViewingEntry}
+          />
+        </UnderlineTabsContent>
 
-      {/* Journal Lists based on active tab */}
-      {activeTab === "personal" && (
-        <JournalList
-          key={`personal-${refreshKey}`}
-          type="personal"
-          onEdit={setEditingId}
-          onView={setViewingEntry}
-        />
-      )}
+        <UnderlineTabsContent value="student">
+          <JournalList
+            key={`student-${refreshKey}`}
+            type="student"
+            studentId={studentId}
+            onEdit={setEditingId}
+            onView={setViewingEntry}
+          />
+        </UnderlineTabsContent>
 
-      {activeTab === "student" && (
-        <JournalList
-          key={`student-${refreshKey}`}
-          type="student"
-          studentId={studentId}
-          onEdit={setEditingId}
-          onView={setViewingEntry}
-        />
-      )}
-
-      {activeTab === "class" && (
-        <JournalList
-          key={`class-${refreshKey}`}
-          type="class"
-          onEdit={setEditingId}
-          onView={setViewingEntry}
-        />
-      )}
+        <UnderlineTabsContent value="class">
+          <JournalList
+            key={`class-${refreshKey}`}
+            type="class"
+            onEdit={setEditingId}
+            onView={setViewingEntry}
+          />
+        </UnderlineTabsContent>
+      </UnderlineTabs>
 
       <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
     </div>

@@ -11,7 +11,7 @@ import {
   Info
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { getPaymentStatus, getTuitionStatusBadge, PaymentStatus } from "@/lib/tuitionStatus";
+import { getPaymentStatus, getIvoryTuitionStatusBadge, PaymentStatus } from "@/lib/tuitionStatus";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { InvoiceDownloadButton } from "@/components/invoice/InvoiceDownloadButton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -69,7 +69,8 @@ export function TuitionStudentCard({
                   onToggleSelect?.(item.student_id);
                 }}
                 onClick={(e) => e.stopPropagation()}
-                className="shrink-0"
+                aria-label={`Select ${studentName}`}
+                className="mt-1 shrink-0"
               />
             )}
 
@@ -98,25 +99,25 @@ export function TuitionStudentCard({
                     Inactive
                   </Badge>
                 )}
-                {getTuitionStatusBadge(status, item.settled_in_month)}
+                {getIvoryTuitionStatusBadge(status, item.settled_in_month)}
                 {(item.carry_in_debt ?? 0) > 0 && (
-                  <Badge variant="warning" title="Unpaid balance from earlier months, added to this month's bill">
+                  <Badge variant="warning" className="whitespace-nowrap tabular-nums" title="Unpaid balance from earlier months, added to this month's bill">
                     Carried in · {formatVND(item.carry_in_debt)}
                   </Badge>
                 )}
                 {(item.carry_in_credit ?? 0) > 0 && (
-                  <Badge variant="secondary" title="Credit from earlier months, taken off this month's bill">
+                  <Badge variant="secondary" className="whitespace-nowrap tabular-nums" title="Credit from earlier months, taken off this month's bill">
                     Credit in · {formatVND(item.carry_in_credit)}
                   </Badge>
                 )}
                 {item.hasDiscount && (
-                  <Badge variant="secondary" className="">
-                    <Percent className="h-2.5 w-2.5" /> Disc
+                  <Badge variant="secondary" className="gap-1">
+                    <Percent className="h-3.5 w-3.5" aria-hidden /> Discount
                   </Badge>
                 )}
                 {item.hasSiblings && (
-                  <Badge variant="secondary" className="">
-                    <Award className="h-2.5 w-2.5" /> Sib
+                  <Badge variant="secondary" className="gap-1">
+                    <Award className="h-3.5 w-3.5" aria-hidden /> Sibling
                   </Badge>
                 )}
               </div>
@@ -126,9 +127,9 @@ export function TuitionStudentCard({
             {/* Balance + chevron */}
             <div className="text-right shrink-0">
               <p className={`whitespace-nowrap font-sans text-hec-body font-semibold tabular-nums ${balance === 0 ? "text-hec-ink-soft" : "text-hec-ink"}`}>
-                {balance > 0 ? formatVND(balance) : balance < 0 ? `+${formatVND(Math.abs(balance))}` : "Settled"}
+                {balance > 0 ? formatVND(balance) : balance < 0 ? `+${formatVND(Math.abs(balance))}` : "Nothing owed"}
               </p>
-              <p className="text-hec-caption text-hec-ink-soft">{balance < 0 ? "Credit (overpaid)" : "Balance"}</p>
+              <p className="text-hec-caption text-hec-ink-soft">{balance < 0 ? "Credit (overpaid)" : balance > 0 ? "Balance owed" : "Balance"}</p>
             </div>
             <ChevronDown className={`mt-1 h-5 w-5 shrink-0 text-hec-ink-soft transition-transform duration-hec-1 ease-hec ${open ? "rotate-180" : ""}`} />
           </button>
@@ -151,9 +152,11 @@ export function TuitionStudentCard({
 
             {/* Actions */}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={onRecordPay} className="flex-1 sm:flex-none gap-1.5">
+              {/* Outline: the view's one filled action is the page's own
+                  ("Single Family"); several cards can be open at once. */}
+              <Button size="sm" variant="outline" onClick={onRecordPay} className="min-h-hec-target flex-1 sm:flex-none gap-1.5">
                 <CreditCard className="h-3.5 w-3.5" />
-                Record Pay
+                Record payment
               </Button>
               <InvoiceDownloadButton 
                 studentId={item.student_id} 
@@ -161,7 +164,7 @@ export function TuitionStudentCard({
                 variant="outline"
                 size="sm"
               />
-              <Button size="sm" variant="outline" onClick={() => navigate(`/students/${item.student_id}`)} className="gap-1.5">
+              <Button size="sm" variant="outline" onClick={() => navigate(`/students/${item.student_id}`)} className="min-h-hec-target gap-1.5" aria-label={`Open ${studentName}'s page`}>
                 <Eye className="h-3.5 w-3.5" />
                 View
               </Button>

@@ -38,6 +38,7 @@ import { PendingApprovalBadge } from "@/components/admin/approvals/PendingApprov
 import { payrollDrift, removedCostsText, removedLinesText } from "@/lib/payrollDrift";
 import { functionErrorMessage } from "@/lib/functionError";
 import { formatVND } from "@/lib/money";
+import { ClosePayrollMonthDialog } from "@/components/admin/payroll/ClosePayrollMonthDialog";
 
 export interface LiveStaffTotal {
   id: string;
@@ -68,6 +69,10 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
   const queryClient = useQueryClient();
   const [reason, setReason] = useState("");
   const [showReopen, setShowReopen] = useState(false);
+  // The close confirmation (DESIGN_SYSTEM s.14): open, and the refusal of
+  // the last attempt shown inside it. Presentation state only.
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
 
   const { data: period } = useQuery({
     queryKey: ["payroll-period", month],
@@ -234,28 +239,52 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
           )}
         </div>
 
-        {locked ? (
-          <Button variant="outline" size="sm" onClick={() => setShowReopen((v) => !v)} disabled={act.isPending}>
-            <LockOpen className="mr-2 h-4 w-4" />
+        {locked && (
+          <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => setShowReopen((v) => !v)} disabled={act.isPending}>
+            <LockOpen className="mr-2 h-4 w-4" aria-hidden="true" />
             Reopen
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            onClick={() => act.mutateAsync({ action: "close" }).catch(() => {})}
-            disabled={act.isPending || earned <= 0}
-          >
-            <Lock className="mr-2 h-4 w-4" />
-            {act.isPending ? "Closing…" : `Close ${label}`}
           </Button>
         )}
       </div>
 
+      {/* What closing does is read BEFORE the button, and the button only
+          opens the confirmation: the close itself runs on its confirm. */}
       {!locked && (
-        <p className="text-hec-small tabular-nums text-hec-ink-soft">
-          Closing records {vnd(earned)} against {live.filter((s) => s.totalEarned > 0).length} member(s) of staff,
-          books it to expenditures once, and stops these figures changing. Sessions and attendance stay editable.
-        </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <p className="max-w-prose text-hec-small tabular-nums text-hec-ink-soft">
+            Closing records <span className="whitespace-nowrap">{vnd(earned)}</span> against {live.filter((s) => s.totalEarned > 0).length} member(s) of staff,
+            books it to expenditures once, and stops these figures changing. Sessions and attendance stay editable.
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="min-h-hec-target w-full shrink-0 sm:w-auto"
+            onClick={() => { setCloseError(null); setConfirmClose(true); }}
+            disabled={act.isPending || earned <= 0}
+          >
+            <Lock className="mr-2 h-4 w-4" aria-hidden="true" />
+            {act.isPending ? "Closing…" : `Close ${label}…`}
+          </Button>
+        </div>
+      )}
+
+      {!locked && (
+        <ClosePayrollMonthDialog
+          open={confirmClose}
+          onOpenChange={setConfirmClose}
+          monthLabel={label}
+          amountText={vnd(earned)}
+          staffCount={live.filter((s) => s.totalEarned > 0).length}
+          correctionMonthLabel={dayjs(`${nextOpenMonth(month)}-01`).format("MMMM YYYY")}
+          busy={act.isPending}
+          error={closeError}
+          onConfirm={() => {
+            setCloseError(null);
+            act.mutateAsync({ action: "close" })
+              .then(() => setConfirmClose(false))
+              .catch((e: unknown) => setCloseError(e instanceof Error ? e.message : "Could not update the period"));
+          }}
+        />
       )}
 
       {showReopen && locked && (
@@ -280,6 +309,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
           <Button
             size="sm"
             variant="destructive"
+            className="min-h-hec-target"
             disabled={reason.trim().length < 3 || act.isPending}
             onClick={() => act.mutateAsync({ action: "reopen", reason: reason.trim() }).catch(() => {})}
           >
@@ -297,11 +327,11 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
           <div className="space-y-0.5">
             {drift.map((d) => (
               <p key={d.id} className="text-hec-small tabular-nums text-hec-ink">
-                <span className="font-medium">{d.name}</span> — paid {vnd(d.paid)}, now computes {vnd(d.totalEarned)}
+                <span className="font-medium">{d.name}</span> — paid at the close <span className="whitespace-nowrap">{vnd(d.paid)}</span>, worked out today <span className="whitespace-nowrap">{vnd(d.totalEarned)}</span>
                 {d.carriedOnly
                   ? " (no line and no lessons in this month; only a carried correction remains)"
                   : d.noLongerEarns ? " (no longer earns in this month)" : ""}
-                {" "}(<span className="font-medium">{signed(d.delta)}</span>)
+                {" "}(<span className="font-medium"><span className="whitespace-nowrap">{signed(d.delta)}</span></span>)
               </p>
             ))}
           </div>
@@ -317,14 +347,14 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
               {approvalSent ? (
                 <p className="text-hec-small text-hec-ink-soft">Sent. It is carried when another administrator approves it.</p>
               ) : (
-                <Button size="sm" variant="outline" disabled={askApproval.isPending} onClick={() => askApproval.mutateAsync().catch(() => {})}>
+                <Button size="sm" variant="outline" className="min-h-hec-target" disabled={askApproval.isPending} onClick={() => askApproval.mutateAsync().catch(() => {})}>
                   {askApproval.isPending ? "Sending…" : "Send for approval"}
                 </Button>
               )}
             </div>
           ) : (
-            <Button size="sm" variant="outline" disabled={carry.isPending} onClick={() => carry.mutateAsync().catch(() => {})}>
-              <ArrowRightLeft className="mr-2 h-4 w-4" />
+            <Button size="sm" variant="outline" className="min-h-hec-target" disabled={carry.isPending} onClick={() => carry.mutateAsync().catch(() => {})}>
+              <ArrowRightLeft className="mr-2 h-4 w-4" aria-hidden="true" />
               {carry.isPending ? "Carrying…" : `Carry into ${dayjs(`${nextOpenMonth(month)}-01`).format("MMM YYYY")}`}
             </Button>
           )}
@@ -335,7 +365,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
 
       {locked && drift.length === 0 && (
         <p className="text-hec-small text-hec-ink-soft">
-          The figures below are what this month was closed at. Nothing has moved since.
+          Nothing has moved since the close: what payroll works out today, shown below, matches what each person was paid.
         </p>
       )}
     </div>

@@ -1,22 +1,26 @@
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Navigate } from "react-router-dom";
+import { Plus } from "lucide-react";
 import Layout from "@/components/Layout";
 import { useAuth } from "@/hooks/useAuth";
+import { Button } from "@/components/ui/button";
+import { Page, PageHeader, EmptyState, SkeletonText, Section } from "@/components/aurelia";
 import { ClassForm } from "@/components/admin/ClassForm";
 import { ClassesList } from "@/components/admin/ClassesList";
 import { EnrollmentManager } from "@/components/admin/EnrollmentManager";
-import { Card, CardContent } from "@/components/ui/card";
-import { ShieldAlert } from "lucide-react";
-import { PageLoading } from "@/components/ui/loading";
+import { CreateDialog } from "@/components/admin/people/CreateDialog";
 
 const Classes = () => {
   const queryClient = useQueryClient();
   const { role, loading } = useAuth();
+  const [creating, setCreating] = useState(false);
 
   if (loading) {
     return (
       <Layout>
-        <PageLoading message="Loading classes" />
+        <Page variant="wide">
+          <SkeletonText lines={4} heading label="Loading classes" />
+        </Page>
       </Layout>
     );
   }
@@ -25,38 +29,52 @@ const Classes = () => {
   if (role !== "admin") {
     return (
       <Layout>
-        <Card className="max-w-2xl mx-auto mt-12">
-          <CardContent className="pt-12 pb-12 text-center">
-            <ShieldAlert className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-            <h2 className="mb-2 font-display text-hec-h2 font-medium text-hec-ink">Access Restricted</h2>
-            <p className="text-muted-foreground mb-6">
-              This page is only accessible to administrators. Class management requires admin privileges.
-            </p>
-            <p className="text-hec-small text-hec-ink-soft">
-              If you need to manage your classes, please contact an administrator.
-            </p>
-          </CardContent>
-        </Card>
+        <Page variant="reading">
+          <EmptyState
+            kind="forbidden"
+            title="Access restricted"
+            body="Class management is for administrators. If you need to manage your classes, please contact an administrator."
+          />
+        </Page>
       </Layout>
     );
   }
 
   return (
     <Layout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="font-display text-hec-h1 font-medium text-hec-ink">Classes</h1>
-          <p className="text-hec-small text-hec-ink-soft">Manage classes and student enrollments</p>
-        </div>
+      <Page variant="wide">
+        <PageHeader
+          title="Classes"
+          description="The active classes, and below them the tool that enrols a child in a class or ends an enrolment."
+          actions={
+            <Button onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" />
+              New class
+            </Button>
+          }
+        />
 
-        <ClassForm onSuccess={() => queryClient.invalidateQueries({ queryKey: ["classes"] })} />
-        <ClassesList />
-        
-        <div className="pt-8">
-          <h2 className="mb-4 font-display text-hec-h2 font-medium text-hec-ink">Enrollment Management</h2>
+        <ClassesList onCreate={() => setCreating(true)} />
+
+        <Section title="Enrollment management" description="Enrol a child in a class, set a discount or end an enrolment.">
           <EnrollmentManager />
-        </div>
-      </div>
+        </Section>
+
+        <CreateDialog
+          open={creating}
+          onOpenChange={setCreating}
+          title="New class"
+          description="Name the class, choose its teacher and add its weekly sessions."
+        >
+          <ClassForm
+            embedded
+            onSuccess={() => {
+              queryClient.invalidateQueries({ queryKey: ["classes"] });
+              setCreating(false);
+            }}
+          />
+        </CreateDialog>
+      </Page>
     </Layout>
   );
 };

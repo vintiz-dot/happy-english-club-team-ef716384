@@ -61,7 +61,7 @@ export const ivoryTuitionStatus: Record<PaymentStatus, { variant: "success" | "w
   settled: { variant: "success", Icon: CheckCircle2 },
   settled_later: { variant: "success", Icon: CheckCircle2 },
   underpaid: { variant: "warning", Icon: AlertTriangle },
-  unpaid: { variant: "destructive", Icon: AlertCircle },
+  unpaid: { variant: "warning", Icon: AlertCircle },
   open: { variant: "secondary", Icon: Circle },
 };
 

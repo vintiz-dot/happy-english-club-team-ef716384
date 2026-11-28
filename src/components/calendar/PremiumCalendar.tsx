@@ -372,12 +372,16 @@ export default function PremiumCalendar({
                 size="sm"
                 onClick={() => setView(key)}
                 aria-pressed={view === key}
-                // Icon-only below md: the visible word is the button's name.
-                aria-label={isMobile ? label : undefined}
-                className={cn("rounded-hec-sm px-3 text-hec-ink-soft hover:text-hec-ink", view === key && "bg-hec-raised text-hec-ink shadow-hec-1 hover:bg-hec-raised")}
+                // Round 3 (schedule craft): on a phone the word sits under the icon instead of the
+                // icon alone, so the view switch can be read, not guessed.
+                className={cn(
+                  "rounded-hec-sm text-hec-ink-soft hover:text-hec-ink",
+                  isMobile ? "h-auto min-h-hec-target flex-col gap-0.5 px-2 py-1" : "px-3",
+                  view === key && "bg-hec-raised text-hec-ink shadow-hec-1 hover:bg-hec-raised",
+                )}
               >
                 {icon}
-                {!isMobile && <span className="text-hec-small">{label}</span>}
+                <span className={isMobile ? "text-hec-caption leading-tight" : "text-hec-small"}>{label}</span>
               </Button>
             ))}
           </div>

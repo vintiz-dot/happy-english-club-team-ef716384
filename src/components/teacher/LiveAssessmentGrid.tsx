@@ -4,19 +4,17 @@ import { supabase } from "@/integrations/supabase/client";
 import { dayjs } from "@/lib/date";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { RadialSkillMenu } from "./RadialSkillMenu";
 import { PointFeedbackAnimation } from "./PointFeedbackAnimation";
 import { ReadingTheoryScoreEntry } from "@/components/shared/ReadingTheoryScoreEntry";
-import { CheckSquare, Square, Users, X } from "lucide-react";
+import { CheckSquare, Square, X } from "lucide-react";
 import { toast } from "sonner";
 import { soundManager } from "@/lib/soundManager";
 import { awardPoints, getTodaySession } from "@/lib/pointsHelper";
-import { SKILL_ICONS } from "@/lib/skillConfig";
+import { SKILL_ICONS, SKILL_CONFIG, BEHAVIOR_CONFIG } from "@/lib/skillConfig";
 import { LucideIcon, MessageSquare } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { useIvory } from "@/hooks/useIvory";
-import { AssessmentStudentCard } from "./AssessmentStudentCard";
+import { AssessmentStudentCard, type PendingAward, type FailedAward } from "./AssessmentStudentCard";
+import { EmptyState, ErrorState, SkeletonCard } from "@/components/aurelia";
 import { motion, AnimatePresence } from "framer-motion";
 import { peekTapOrigin } from "@/components/fx/flight";
 import { dur, ease, useMotionLevel } from "@/components/fx/motion";
@@ -47,6 +45,18 @@ interface FeedbackItem {
   origin?: { x: number; y: number } | null;
 }
 
+/** The arguments of one award, kept so a failed one can be sent again exactly as it was. */
+interface AwardArgs {
+  studentIds: string[];
+  skill: string;
+  points: number;
+  subTag?: string;
+}
+
+const signedPoints = (n: number) => `${n > 0 ? "+" : ""}${n}`;
+const skillWord = (skill: string) => SKILL_CONFIG[skill]?.label ?? BEHAVIOR_CONFIG[skill]?.label ?? (skill === "correction" ? "correction" : skill);
+const awardWords = (a: AwardArgs) => `${signedPoints(a.points)} ${skillWord(a.skill)}`;
+
 export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridProps) {
   const queryClient = useQueryClient();
   const [selectedStudents, setSelectedStudents] = useState<Set<string>>(new Set());
@@ -54,12 +64,14 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
   const [activeStudent, setActiveStudent] = useState<StudentCard | null>(null);
   const [readingTheoryOpen, setReadingTheoryOpen] = useState(false);
   const [feedbacks, setFeedbacks] = useState<Record<string, FeedbackItem[]>>({});
-  const ivory = useIvory();
+  // Per child: awards sent and not answered yet, and the last award that failed (shown on the card, with Retry).
+  const [pending, setPending] = useState<Record<string, PendingAward>>({});
+  const [failures, setFailures] = useState<Record<string, { card: FailedAward; args: AwardArgs }>>({});
 
   const today = dayjs().format("YYYY-MM-DD");
 
   // Fetch enrolled students with attendance status
-  const { data: students = [], isLoading } = useQuery({
+  const { data: students = [], isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["live-assessment-students", classId, sessionId, today],
     queryFn: async () => {
       // Get enrolled students
@@ -80,24 +92,29 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
         return student?.id;
       }).filter(Boolean) || [];
 
-      // Fetch attendance for this session
-      const { data: attendanceData } = await supabase
+      // Fetch attendance for this session.
+      // A failed read throws (R2 ruling M5): an award to a child is attendance
+      // PROOF, so the grid never falls back to "everyone is present". While this
+      // read or the points read has failed, the grid shows its error, not cards.
+      const { data: attendanceData, error: attendanceError } = await supabase
         .from("attendance")
         .select("student_id, status")
         .eq("session_id", sessionId)
         .in("student_id", studentIds);
+      if (attendanceError) throw attendanceError;
 
       const attendanceMap = new Map<string, AttendanceStatus>();
       attendanceData?.forEach(a => {
         attendanceMap.set(a.student_id, a.status as AttendanceStatus);
       });
 
-      const { data: todayPoints } = await supabase
+      const { data: todayPoints, error: pointsError } = await supabase
         .from("point_transactions")
         .select("student_id, points")
         .eq("class_id", classId)
         .eq("date", today)
         .in("student_id", studentIds);
+      if (pointsError) throw pointsError;
 
       // Calculate today's points per student
       const pointsMap = new Map<string, number>();
@@ -123,6 +140,10 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
       }, []);
     },
   });
+
+  // Read by the award's onError for each child's figure before the failed award.
+  const studentsRef = useRef<StudentCard[]>(students);
+  studentsRef.current = students;
 
   // Helper to check if student is absent/excused
   const isStudentUnavailable = (status: AttendanceStatus) => 
@@ -197,10 +218,49 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
         setSelectedStudents(new Set());
       }
     },
-    onError: (error) => {
+    // Presentation only: these three only keep the cards' own words in step with the write. They do not change
+    // what is sent, when, or by whom.
+    onMutate: (vars: AwardArgs) => {
+      const note: PendingAward = { label: awardWords(vars) };
+      setPending((prev) => {
+        const next = { ...prev };
+        vars.studentIds.forEach((id) => { next[id] = note; });
+        return next;
+      });
+      setFailures((prev) => {
+        if (!vars.studentIds.some((id) => prev[id])) return prev;
+        const next = { ...prev };
+        vars.studentIds.forEach((id) => { delete next[id]; });
+        return next;
+      });
+    },
+    onError: (error, vars: AwardArgs) => {
       console.error("Failed to award skill:", error);
       toast.error("Failed to award skill");
       soundManager.play("error", { classroom: true });
+      // One card per child, each with the figure the grid showed when the award failed.
+      const before = new Map(studentsRef.current.map((s) => [s.id, s.todayPoints] as const));
+      setFailures((prev) => {
+        const next = { ...prev };
+        vars.studentIds.forEach((id) => {
+          const card: FailedAward = {
+            label: awardWords(vars),
+            count: vars.studentIds.length,
+            pointsBefore: before.get(id) ?? 0,
+            check: "idle",
+          };
+          next[id] = { card, args: vars };
+        });
+        return next;
+      });
+    },
+    onSettled: (_data, _error, vars: AwardArgs) => {
+      setPending((prev) => {
+        if (!vars.studentIds.some((id) => prev[id])) return prev;
+        const next = { ...prev };
+        vars.studentIds.forEach((id) => { delete next[id]; });
+        return next;
+      });
     },
   });
 
@@ -239,6 +299,49 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
     }));
   }, []);
 
+  // "Check the points" (R2 ruling M2). No Retry: after a failed award the page does not know
+  // whether it was saved, and sending it again could award twice. This re-reads the grid's own
+  // read (attendance and today's points; no write) and writes each child's figure on their card.
+  // Giving points again is then the teacher's own tap, as for any award.
+  const failuresRef = useRef(failures);
+  failuresRef.current = failures;
+  const checkAward = useCallback(async (studentId: string) => {
+    const failed = failuresRef.current[studentId];
+    if (!failed) return;
+    const ids = failed.args.studentIds;
+    const mark = (patch: (card: FailedAward, id: string) => FailedAward) =>
+      setFailures((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        ids.forEach((id) => {
+          const entry = next[id];
+          // only cards still showing this same failed award
+          if (!entry || entry.args !== failed.args) return;
+          next[id] = { ...entry, card: patch(entry.card, id) };
+          changed = true;
+        });
+        return changed ? next : prev;
+      });
+    mark((card) => ({ ...card, check: "checking" }));
+    const result = await refetch();
+    if (result.isError || !result.data) {
+      mark((card) => ({ ...card, check: "failed", pointsNow: undefined }));
+      return;
+    }
+    const now = new Map(result.data.map((s) => [s.id, s.todayPoints] as const));
+    mark((card, id) => ({ ...card, check: "done", pointsNow: now.get(id) ?? 0 }));
+  }, [refetch]);
+
+  const dismissFailure = useCallback((studentId: string) => {
+    setFailures((prev) => {
+      const failed = prev[studentId];
+      if (!failed) return prev;
+      const next = { ...prev };
+      failed.args.studentIds.forEach((id) => { delete next[id]; });
+      return next;
+    });
+  }, []);
+
   const handleSelect = useCallback((id: string) => {
     const s = students.find((x) => x.id === id);
     if (s) setActiveStudent(s);
@@ -250,27 +353,40 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <div className={ivory ? "text-hec-ink-soft" : "text-muted-foreground"}>Loading students...</div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" aria-busy="true">
+        {[0, 1, 2, 3, 4, 5].map((n) => (
+          <SkeletonCard key={n} label={n === 0 ? "Loading the class" : undefined} />
+        ))}
       </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      // No cards, so no child can be given points, until the register and today's points are read (R2 ruling M5).
+      <ErrorState
+        title="Points are paused: today's register could not be read"
+        body="The class, its attendance or today's points did not load, so no child can be given points from here yet. Nothing was changed and no points were sent."
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
     );
   }
 
   if (students.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-center">
-        <Users className={ivory ? "h-12 w-12 text-hec-ink-faint mb-4" : "h-12 w-12 text-muted-foreground/50 mb-4"} />
-        <p className={ivory ? "text-hec-ink-soft" : "text-muted-foreground"}>No students enrolled in this class</p>
-      </div>
+      <EmptyState
+        kind="none"
+        title="No children in this class today"
+        body="Children appear here when they are enrolled in the class."
+      />
     );
   }
 
   return (
     <div className="space-y-4">
       {/* Bulk Selection Controls */}
-      <div className={ivory
-        ? "flex flex-wrap items-center gap-2 p-3 rounded-hec-lg border border-hec-line bg-hec-sunken"
-        : "flex flex-wrap items-center gap-2 p-3 rounded-hec-lg border border-hec-line bg-hec-sunken"}>
+      <div className="flex flex-wrap items-center gap-2 p-3 rounded-hec-lg border border-hec-line bg-hec-sunken">
         <Button
           variant={bulkMode ? "default" : "outline"}
           size="sm"
@@ -278,28 +394,23 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
             setBulkMode(!bulkMode);
             if (!bulkMode) selectNone();
           }}
-          className={ivory ? "gap-2" : cn(
-            "gap-2 rounded-xl transition-all",
-            bulkMode && "shadow-md"
-          )}
-          aria-pressed={ivory ? bulkMode : undefined}
+          className="min-h-hec-target gap-2"
+          aria-pressed={bulkMode}
         >
           {bulkMode ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
-          Bulk Mode
+          Bulk mode
         </Button>
 
         {bulkMode && (
           <>
-            <Button variant="ghost" size="sm" onClick={selectAll} className={ivory ? undefined : "rounded-xl text-xs"}>
-              Select All
+            <Button variant="ghost" size="sm" onClick={selectAll} className="min-h-hec-target">
+              Select all
             </Button>
-            <Button variant="ghost" size="sm" onClick={selectNone} className={ivory ? undefined : "rounded-xl text-xs"}>
+            <Button variant="ghost" size="sm" onClick={selectNone} className="min-h-hec-target">
               Clear
             </Button>
             {selectedStudents.size > 0 && (
-              <span className={ivory
-                ? "inline-flex items-center rounded-full border border-hec-brass/40 px-3 py-1 text-hec-caption font-medium tabular-nums text-hec-brass"
-                : "text-xs font-semibold text-primary bg-primary/10 px-2.5 py-1 rounded-full"}>
+              <span role="status" className="inline-flex items-center rounded-full border border-hec-brass/40 px-3 py-1 text-hec-small font-medium tabular-nums text-hec-ink">
                 {selectedStudents.size} selected
               </span>
             )}
@@ -308,9 +419,7 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
       </div>
 
       {/* Student Grid */}
-      <div className={ivory
-        ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 items-stretch"
-        : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3"}>
+      <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {students.map((student) => (
           <AssessmentStudentCard
             key={student.id}
@@ -322,6 +431,10 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
             bulkMode={bulkMode}
             isSelected={selectedStudents.has(student.id)}
             feedbacks={feedbacks[student.id] || []}
+            pending={pending[student.id] ?? null}
+            failure={failures[student.id]?.card ?? null}
+            onCheck={checkAward}
+            onDismissFailure={dismissFailure}
             onSelect={handleSelect}
             onToggle={handleToggle}
             onFeedbackComplete={removeFeedback}
@@ -403,28 +516,35 @@ function pickAutoPosition(
   const w = isMobile ? Math.min(vw - PANEL_MARGIN * 2, PANEL_W) : PANEL_W;
   const h = PANEL_H_ESTIMATE;
 
-  // Mobile: pin to bottom centre
-  if (isMobile) {
-    return {
-      x: Math.max(PANEL_MARGIN, (vw - w) / 2),
-      y: Math.max(PANEL_MARGIN, vh - h - PANEL_MARGIN - 12),
-    };
-  }
-
   const cardEl = document.querySelector<HTMLElement>(
     `[data-student-card="${activeStudentId}"]`
   );
-  if (!cardEl) {
+  const card = cardEl ? cardEl.getBoundingClientRect() : null;
+  // true when a panel placed at (x, y) would sit on the child's own card (and so cover their name)
+  const covers = (x: number, y: number) =>
+    !!card &&
+    x < card.right + PANEL_MARGIN &&
+    x + w > card.left - PANEL_MARGIN &&
+    y < card.bottom + PANEL_MARGIN &&
+    y + h > card.top - PANEL_MARGIN;
+
+  // Mobile: bottom centre, or top centre when the child's card is down there
+  if (isMobile) {
+    const x = Math.max(PANEL_MARGIN, (vw - w) / 2);
+    const bottom = { x, y: Math.max(PANEL_MARGIN, vh - h - PANEL_MARGIN - 12) };
+    const top = { x, y: PANEL_MARGIN + 64 };
+    return covers(bottom.x, bottom.y) && !covers(top.x, top.y) ? top : bottom;
+  }
+
+  if (!card || !cardEl) {
     // Fallback: top-right corner
     return { x: vw - w - PANEL_MARGIN, y: PANEL_MARGIN + 80 };
   }
 
-  const r = cardEl.getBoundingClientRect();
-  const cx = r.left + r.width / 2;
-  const cy = r.top + r.height / 2;
+  const cx = card.left + card.width / 2;
+  const cy = card.top + card.height / 2;
 
-  // Score 4 candidate corners by how far they are from the active card
-  // and how much of the panel fits inside the viewport.
+  // Four corners; the farthest from the active card that does not sit on it.
   const candidates = [
     { name: "tl", x: PANEL_MARGIN, y: PANEL_MARGIN + 80 },
     { name: "tr", x: vw - w - PANEL_MARGIN, y: PANEL_MARGIN + 80 },
@@ -437,7 +557,8 @@ function pickAutoPosition(
   for (const c of candidates) {
     const px = c.x + w / 2;
     const py = c.y + h / 2;
-    const dist = Math.hypot(px - cx, py - cy);
+    // a corner on the child's card is pushed far below any that is not
+    const dist = Math.hypot(px - cx, py - cy) - (covers(c.x, c.y) ? 100000 : 0);
     if (dist > bestScore) {
       bestScore = dist;
       best = c;
@@ -459,7 +580,6 @@ function SmartSkillPanel({
   const [hasUserMoved, setHasUserMoved] = useState(false);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const ivory = useIvory();
   const level = useMotionLevel();
   // The panel opens from the child's card (where the finger was): the scale grows from that point.
   const [from, setFrom] = useState("50% 100%");
@@ -520,14 +640,42 @@ function SmartSkillPanel({
     return () => window.removeEventListener("resize", onResize);
   }, [activeStudent, panelWidth]);
 
+  // Closing by Escape or the Close button puts keyboard focus back on the child's card, so the next child is one key away.
+  const closeAndRestoreFocus = () => {
+    const id = activeStudent?.id;
+    onClose();
+    if (id) {
+      window.setTimeout(() => {
+        document.querySelector<HTMLElement>(`[data-student-card="${id}"] button`)?.focus();
+      }, 0);
+    }
+  };
+
   // Close on Escape
   useEffect(() => {
     if (!activeStudent) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") closeAndRestoreFocus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeStudent, onClose]);
+
+  // Tapping away closes it. A tap on another child's card does not (the panel moves to that child), and neither does a
+  // tap inside the panel or in the points popover / dialogs it opens.
+  useEffect(() => {
+    if (!activeStudent) return;
+    const onDown = (ev: PointerEvent) => {
+      const t = ev.target as HTMLElement | null;
+      if (!t || typeof t.closest !== "function") return;
+      if (panelRef.current?.contains(t)) return;
+      if (t.closest("[data-student-card]")) return;
+      if (t.closest("[data-radix-popper-content-wrapper], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox']")) return;
+      onClose();
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
   }, [activeStudent, onClose]);
 
   const startDrag = (clientX: number, clientY: number) => {
@@ -615,14 +763,14 @@ function SmartSkillPanel({
           }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className={ivory
-            ? "max-h-[min(280px,calc(100dvh-1.5rem))] overflow-y-auto overscroll-contain rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-3"
-            : "rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-3 overflow-hidden"}>
-            {/* Drag handle bar — drag from anywhere in the header */}
+          <div
+            role="dialog"
+            aria-label={`Award points to ${activeStudent.full_name}`}
+            className="max-h-[min(280px,calc(100dvh-1.5rem))] overflow-y-auto overscroll-contain rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-3"
+          >
+            {/* Drag handle bar: drag from anywhere in the header */}
             <div
-              className={ivory
-                ? "flex items-start gap-3 px-3 sm:px-4 py-2 border-b border-hec-line cursor-grab active:cursor-grabbing select-none touch-none"
-                : "flex items-center gap-3 px-3 sm:px-4 py-2.5 border-b border-border/40 cursor-grab active:cursor-grabbing select-none touch-none"}
+              className="flex items-start gap-3 px-3 sm:px-4 py-2 border-b border-hec-line cursor-grab active:cursor-grabbing select-none touch-none"
               onMouseDown={(e) => {
                 if ((e.target as HTMLElement).closest("button")) return;
                 startDrag(e.clientX, e.clientY);
@@ -636,46 +784,37 @@ function SmartSkillPanel({
               aria-label="Drag to move"
             >
               {/* Visible grip indicator */}
-              <div className={ivory ? "mt-4 flex flex-col gap-0.5 shrink-0 text-hec-ink-faint" : "flex flex-col gap-0.5 shrink-0 opacity-50"} aria-hidden={ivory ? true : undefined}>
+              <div className="mt-4 flex flex-col gap-0.5 shrink-0 text-hec-ink-faint" aria-hidden="true">
                 <div className="flex gap-0.5">
-                  <span className={ivory ? "h-1 w-1 rounded-full bg-current" : "h-1 w-1 rounded-full bg-foreground"} />
-                  <span className={ivory ? "h-1 w-1 rounded-full bg-current" : "h-1 w-1 rounded-full bg-foreground"} />
-                  <span className={ivory ? "h-1 w-1 rounded-full bg-current" : "h-1 w-1 rounded-full bg-foreground"} />
+                  <span className="h-1 w-1 rounded-full bg-current" />
+                  <span className="h-1 w-1 rounded-full bg-current" />
+                  <span className="h-1 w-1 rounded-full bg-current" />
                 </div>
                 <div className="flex gap-0.5">
-                  <span className={ivory ? "h-1 w-1 rounded-full bg-current" : "h-1 w-1 rounded-full bg-foreground"} />
-                  <span className={ivory ? "h-1 w-1 rounded-full bg-current" : "h-1 w-1 rounded-full bg-foreground"} />
-                  <span className={ivory ? "h-1 w-1 rounded-full bg-current" : "h-1 w-1 rounded-full bg-foreground"} />
+                  <span className="h-1 w-1 rounded-full bg-current" />
+                  <span className="h-1 w-1 rounded-full bg-current" />
+                  <span className="h-1 w-1 rounded-full bg-current" />
                 </div>
               </div>
 
-              <Avatar className={ivory ? "mt-1 h-9 w-9 shrink-0" : "h-9 w-9 shrink-0"}>
+              <Avatar className="mt-1 h-9 w-9 shrink-0">
                 <AvatarImage src={activeStudent.avatar_url || undefined} />
-                <AvatarFallback className={ivory ? "bg-hec-sunken font-semibold text-hec-caption text-hec-ink-soft" : "bg-primary/10 text-primary font-semibold text-xs"}>
+                <AvatarFallback className="bg-hec-sunken font-semibold text-hec-caption text-hec-ink-soft">
                   {activeStudent.full_name.charAt(0)}
                 </AvatarFallback>
               </Avatar>
 
               <div className="flex-1 min-w-0">
-                <p className={ivory ? "whitespace-normal break-words hyphens-none text-balance text-hec-body font-semibold text-hec-ink" : "font-semibold text-sm truncate"}>{activeStudent.full_name}</p>
+                <p className="whitespace-normal break-words hyphens-none text-balance text-hec-body font-semibold text-hec-ink">{activeStudent.full_name}</p>
                 <p
-                  className={ivory
-                    ? cn(
-                        "text-hec-small tabular-nums",
-                        activeStudent.todayPoints > 0
-                          ? "text-hec-leaf"
-                          : activeStudent.todayPoints < 0
-                          ? "text-hec-danger"
-                          : "text-hec-ink-soft"
-                      )
-                    : cn(
-                    "text-xs",
-                    activeStudent.todayPoints > 0
+                  className={
+                    "text-hec-small tabular-nums " +
+                    (activeStudent.todayPoints > 0
                       ? "text-hec-leaf"
                       : activeStudent.todayPoints < 0
                       ? "text-hec-danger"
-                      : "text-muted-foreground"
-                  )}
+                      : "text-hec-ink-soft")
+                  }
                 >
                   {activeStudent.todayPoints > 0 ? "+" : ""}
                   {activeStudent.todayPoints} today
@@ -686,7 +825,7 @@ function SmartSkillPanel({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className={ivory ? "shrink-0 text-hec-small text-hec-ink-soft" : "h-8 px-2 text-[11px] text-muted-foreground"}
+                  className="min-h-hec-target shrink-0 text-hec-small text-hec-ink-soft"
                   onClick={resetPosition}
                   title="Reset to auto-position"
                 >
@@ -697,20 +836,17 @@ function SmartSkillPanel({
               <Button
                 variant="ghost"
                 size="icon"
-                className={ivory ? "shrink-0" : "h-8 w-8 shrink-0"}
-                onClick={onClose}
+                className="min-h-hec-target min-w-hec-target shrink-0"
+                onClick={closeAndRestoreFocus}
                 aria-label="Close"
               >
-                <X className={ivory ? "h-5 w-5" : "h-4 w-4"} />
+                <X className="h-5 w-5" />
               </Button>
             </div>
 
-            {/* Body — non-draggable so taps land on the skill buttons */}
-            <div className={ivory
-              // one frame, not two: the menu's own panel frame is dropped inside this panel
-              // pb-16 below sm: the last row can scroll up clear of the floating tools button at the bottom right
-              ? "p-3 pb-16 sm:p-4 [&>div]:w-full [&>div]:border-0 [&>div]:bg-transparent [&>div]:p-0 [&>div]:shadow-none"
-              : "p-3 sm:p-4"}>
+            {/* Body: not draggable, so taps land on the skill buttons. One frame, not two: the menu's own panel frame is
+                dropped inside this panel. pb-16 below sm: the last row can scroll up clear of the floating tools button. */}
+            <div className="p-3 pb-16 sm:p-4 [&>div]:w-full [&>div]:border-0 [&>div]:bg-transparent [&>div]:p-0 [&>div]:shadow-none">
               <RadialSkillMenu
                 onSkillTap={onSkillTap}
                 onClose={onClose}

@@ -16,7 +16,7 @@ const today = dayjs().format("YYYY-MM-DD");
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 // ---- people and classes --------------------------------------------------
-const CLASSES = {
+export const CLASSES = {
   starters: { id: "cls-a1", name: "Starters Stars (Mon/Wed)", is_active: true },
   movers: { id: "cls-a2", name: "Movers Sparks (Tue/Thu)", is_active: true },
   flyers: { id: "cls-a3", name: "Flyers Comets", is_active: true },
@@ -26,7 +26,7 @@ const CLASSES = {
 const mk = (id: string, full_name: string, family_id: string | null) => ({
   id, full_name, family_id, avatar_url: null, is_active: true, deactivated_at: null,
 });
-const STUDENTS = {
+export const STUDENTS = {
   han: mk("stu-han", "Nguyễn Gia Hân", "fam-1"),
   quan: mk("stu-quan", "Trần Minh Quân", null),
   ngoc: mk("stu-ngoc", "Lê Bảo Ngọc", null),

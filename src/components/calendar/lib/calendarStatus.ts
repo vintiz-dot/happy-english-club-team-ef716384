@@ -113,7 +113,7 @@ export const STATUS_META: Record<StatusKey, StatusMeta> = {
     dot: "bg-muted-foreground/40",
   },
   canceled: {
-    label: "Canceled",
+    label: "Cancelled", // shown to a person; the stored status stays "Canceled"
     rail: "bg-destructive",
     tint: "bg-destructive/5 dark:bg-destructive/10",
     border: "border-destructive/25",
@@ -173,7 +173,7 @@ export const STATUS_META_IVORY: Record<StatusKey, StatusMeta> = {
     dot: "bg-hec-ink-faint",
   },
   canceled: {
-    label: "Canceled",
+    label: "Cancelled", // shown to a person; the stored status stays "Canceled"
     rail: "bg-hec-danger",
     tint: "bg-hec-danger-tint",
     border: "border-hec-danger/30",

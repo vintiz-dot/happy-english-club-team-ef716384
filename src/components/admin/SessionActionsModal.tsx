@@ -144,9 +144,12 @@ export const SessionActionsModal = ({ session, onClose, onSuccess }: SessionActi
       <Dialog open={true} onOpenChange={onClose}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Change Session Status</DialogTitle>
+            <DialogTitle className="whitespace-normal break-words">
+              Change the status of {session.classes?.name}, {format(new Date(session.date), "MMM dd, yyyy")} at{" "}
+              <span className="tabular-nums">{session.start_time?.slice(0, 5)}</span>
+            </DialogTitle>
             <DialogDescription className="break-words">
-              {session.classes?.name} - {format(new Date(session.date), "MMM dd, yyyy")}
+              Admin override. It may change what families are charged and what the teacher is paid.
             </DialogDescription>
           </DialogHeader>
 
@@ -186,10 +189,10 @@ export const SessionActionsModal = ({ session, onClose, onSuccess }: SessionActi
                 </SelectContent>
               </Select>
               {isCanceled && (
-                <p className="text-xs text-muted-foreground">A cancelled lesson can only be restored to Scheduled.</p>
+                <p className="text-hec-caption text-hec-ink-soft">A cancelled lesson can only be restored to Scheduled.</p>
               )}
               {toCanceled && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-hec-caption text-hec-ink-soft">
                   The next screen checks what the system recorded for this lesson and asks for your reason.
                 </p>
               )}
@@ -206,25 +209,24 @@ export const SessionActionsModal = ({ session, onClose, onSuccess }: SessionActi
                   rows={3}
                   aria-describedby="sa-reason-help"
                   aria-invalid={!!statusError}
-                  className="text-base sm:text-sm"
+                  className="text-base"
                 />
-                <p id="sa-reason-help" className="text-xs text-muted-foreground">
+                <p id="sa-reason-help" className="text-hec-caption text-hec-ink-soft">
                   {reason ? reasonCheck.message : "At least 15 characters."}
                 </p>
               </div>
             )}
 
             {statusError && (
-              <p role="alert" className="text-sm font-semibold break-words">{statusError}</p>
+              <p role="alert" className="text-hec-small font-semibold text-hec-danger break-words">{statusError}</p>
             )}
 
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button className="min-h-11 flex-1" onClick={onClose} disabled={processing}>
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button variant="outline" autoFocus className="w-full sm:w-auto" onClick={onClose} disabled={processing}>
                 Keep status
               </Button>
               <Button
-                variant="outline"
-                className="min-h-11 flex-1"
+                className="w-full sm:w-auto"
                 onClick={handleChangeStatus}
                 disabled={processing || !newStatus || (!toCanceled && !reasonCheck.ok)}
               >
@@ -241,10 +243,12 @@ export const SessionActionsModal = ({ session, onClose, onSuccess }: SessionActi
     <Dialog open={true} onOpenChange={onClose}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Session Actions</DialogTitle>
+          <DialogTitle className="whitespace-normal break-words">
+            {session.classes?.name}, {format(new Date(session.date), "MMM dd, yyyy")} at{" "}
+            <span className="tabular-nums">{session.start_time?.slice(0, 5)}</span>
+          </DialogTitle>
           <DialogDescription className="break-words">
-            {session.classes?.name} - {format(new Date(session.date), "MMM dd, yyyy")} at{" "}
-            {session.start_time?.slice(0, 5)}
+            Lesson actions. Cancelling or deleting is checked first, and the check shows what it does to tuition and pay.
           </DialogDescription>
           <div className="mt-2">
             <Badge variant={
@@ -278,12 +282,12 @@ export const SessionActionsModal = ({ session, onClose, onSuccess }: SessionActi
             </Button>
           ) : (
             <Button
-              variant="outline"
+              variant="destructive-quiet"
               className="w-full min-h-11 justify-start"
               onClick={() => setAction("cancel")}
             >
               <Ban className="h-4 w-4 mr-2" />
-              Cancel Session
+              Cancel the lesson
             </Button>
           )}
 
@@ -295,20 +299,20 @@ export const SessionActionsModal = ({ session, onClose, onSuccess }: SessionActi
             >
               <RefreshCw className="h-4 w-4 mr-2" />
               Change Status
-              <span className="ml-auto text-xs text-muted-foreground">
+              <span className="ml-auto text-hec-caption text-hec-ink-soft">
                 (Admin Override)
               </span>
             </Button>
           )}
 
           <Button
-            variant="outline"
+            variant="destructive-quiet"
             className="w-full min-h-11 justify-start"
             onClick={() => setAction("delete")}
           >
             <Trash2 className="h-4 w-4 mr-2" />
-            Delete Session
-            <span className="ml-auto text-xs text-muted-foreground">
+            Delete the lesson
+            <span className="ml-auto text-hec-caption text-hec-ink-soft">
               (checked first)
             </span>
           </Button>

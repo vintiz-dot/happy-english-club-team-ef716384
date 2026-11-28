@@ -19,168 +19,16 @@ import { shrinkPhoto } from "@/lib/shrinkPhoto";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchAccessibleClasses } from "@/lib/teacherAccess";
 import Layout from "@/components/Layout";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
-} from "@/components/ui/command";
-import { cn } from "@/lib/utils";
+import { Page, PageHeader, Section, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 import { toast } from "sonner";
-import { motion, AnimatePresence } from "framer-motion";
-import { InkCheck } from "@/components/fx/InkCheck";
-import { LiveDot } from "@/components/fx/LiveDot";
 import { showSeal } from "@/components/fx/showSeal";
-import { dur, ease, useMotionLevel } from "@/components/fx/motion";
-import {
-  ScanText, BookMarked, UploadCloud, Loader2, CheckCircle2, XCircle,
-  Sparkles, User, ImageIcon, AlertTriangle, Eye, Check, ChevronsUpDown,
-  Users, Link2, ExternalLink, RotateCw, Coins,
-} from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { safeHttpUrl } from "@/lib/safeUrl";
-
-interface ClassOption { id: string; name: string }
-interface StudentOption { id: string; full_name: string; linked_user_id?: string | null }
-
-/**
- * Searchable student picker for the review queue. A plain <Select> is
- * unusable at 200+ students and was previously fed an empty list; this
- * combobox filters by name as you type and always reflects the full roster.
- */
-function AssignStudentCombobox({
-  students, value, onChange,
-}: {
-  students: StudentOption[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = students.find((s) => s.id === value);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          aria-label={selected ? `Assigned student: ${selected.full_name}` : "Assign student"}
-          className="h-auto w-full justify-between py-2 font-normal"
-        >
-          <span className={cn("min-w-0 flex-1 whitespace-normal break-words text-left", selected ? "text-hec-ink" : "text-hec-ink-faint")}>
-            {selected ? selected.full_name : "Assign student…"}
-          </span>
-          <ChevronsUpDown className="h-4 w-4 shrink-0 text-hec-ink-soft" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start" aria-label="Choose the student">
-        <Command>
-          <CommandInput placeholder="Search students…" className="h-11 text-hec-body" />
-          <CommandList>
-            <CommandEmpty>
-              {students.length === 0 ? "Loading roster…" : "No student found."}
-            </CommandEmpty>
-            <CommandGroup>
-              {students.map((s) => (
-                <CommandItem
-                  key={s.id}
-                  value={s.full_name}
-                  onSelect={() => { onChange(s.id); setOpen(false); }}
-                  className="min-h-hec-target text-hec-body"
-                >
-                  <Check className={cn("mr-2 h-4 w-4 shrink-0", value === s.id ? "opacity-100" : "opacity-0")} />
-                  {s.full_name}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/** Multi-select roster picker for building a team. */
-function TeamPicker({
-  students, value, onChange, disabled,
-}: {
-  students: StudentOption[];
-  value: string[];
-  onChange: (ids: string[]) => void;
-  disabled?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const toggle = (id: string) =>
-    onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
-  const label =
-    value.length === 0 ? "Pick team members…" : `${value.length} student${value.length === 1 ? "" : "s"} selected`;
-  return (
-    <div className="space-y-2">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button variant="outline" role="combobox" disabled={disabled} aria-label={`Team members: ${label}`} className="w-full justify-between font-normal">
-            <span className={cn("min-w-0 whitespace-normal text-left", value.length === 0 ? "text-hec-ink-faint" : "text-hec-ink")}>{label}</span>
-            <ChevronsUpDown className="h-4 w-4 shrink-0 text-hec-ink-soft" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start" aria-label="Choose the team members">
-          <Command>
-            <CommandInput placeholder="Search students…" className="h-11 text-hec-body" />
-            <CommandList>
-              <CommandEmpty>{students.length === 0 ? "Select a class first" : "No student found."}</CommandEmpty>
-              <CommandGroup>
-                {students.map((s) => (
-                  <CommandItem key={s.id} value={s.full_name} onSelect={() => toggle(s.id)} className="min-h-hec-target text-hec-body">
-                    <Check className={cn("mr-2 h-4 w-4 shrink-0", value.includes(s.id) ? "opacity-100" : "opacity-0")} />
-                    {s.full_name}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-      {value.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {value.map((id) => {
-            const s = students.find((x) => x.id === id);
-            return (
-              <Badge key={id} variant="secondary" className="gap-1 whitespace-normal py-0 pr-0 font-normal text-hec-ink">
-                {s?.full_name || "…"}
-                <button
-                  type="button"
-                  onClick={() => toggle(id)}
-                  aria-label={`Remove ${s?.full_name || "student"}`}
-                  className="inline-flex min-h-hec-target min-w-hec-target shrink-0 items-center justify-center rounded-full text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                >
-                  <XCircle className="h-4 w-4" />
-                </button>
-              </Badge>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-interface UploadJob {
-  fileName: string;
-  status: "uploading" | "processing" | "done" | "failed";
-  message?: string;
-  vocabResult?: any;
-  workId?: string;
-  studentId?: string;
-  classId?: string;
-  rescanning?: boolean;
-}
+import { useMotionLevel } from "@/components/fx/motion";
+import { ContextPickers } from "@/components/smart-upload/ContextPickers";
+import { StudentWorkPanel } from "@/components/smart-upload/StudentWorkPanel";
+import { VocabScanPanel } from "@/components/smart-upload/VocabScanPanel";
+import { PipelineActivity } from "@/components/smart-upload/PipelineActivity";
+import { ReviewQueue } from "@/components/smart-upload/ReviewQueue";
+import type { ClassOption, StudentOption, UploadJob } from "@/components/smart-upload/types";
 
 /**
  * The classes this person may upload work for.
@@ -241,7 +89,7 @@ export default function TeacherSmartUpload() {
   const [linkUrl, setLinkUrl] = useState("");
   const [linkTitle, setLinkTitle] = useState("");
 
-  const { data: classes = [], isLoading: classesLoading } = useUploadClasses(user?.id, role);
+  const { data: classes = [], isLoading: classesLoading, isError: classesFailed, refetch: refetchClasses } = useUploadClasses(user?.id, role);
 
   const { data: students = [] } = useQuery<StudentOption[]>({
     queryKey: ["smart-upload-students", classId],
@@ -271,17 +119,19 @@ export default function TeacherSmartUpload() {
   });
 
   // ── Review queue: everything OCR'd and waiting on the teacher ──────────
-  const { data: reviewQueue = [], refetch: refetchQueue } = useQuery<any[]>({
+  const { data: reviewQueue = [], refetch: refetchQueue, isLoading: queueLoading, isError: queueFailed, isFetching: queueFetching } = useQuery<any[]>({
     queryKey: ["student-work-review", user?.id],
     enabled: !!user?.id,
     refetchInterval: 15_000, // pipeline results appear without a reload
     queryFn: async () => {
-      const { data } = await (supabase as any)
+      const { data, error: queueError } = await (supabase as any)
         .from("student_work")
         .select("*")
         .in("status", ["needs_review", "processing", "failed"])
         .order("created_at", { ascending: false })
         .limit(40);
+      // A failed read is an error state, not an empty queue (Aurelia TCH-MATERIALS).
+      if (queueError) throw queueError;
       const rows = data || [];
       // The AI's draft note is staff-only (student_work_ai_drafts, N-6): it
       // pre-fills the review box, and reaches the child only as the
@@ -673,626 +523,90 @@ export default function TeacherSmartUpload() {
 
   return (
     <Layout title="Smart Upload">
-      <div className="max-w-6xl mx-auto p-4 md:p-6 space-y-6">
-        <div className="flex items-center gap-3">
-          <div className="h-11 w-11 shrink-0 rounded-hec-lg bg-hec-sunken flex items-center justify-center">
-            <ScanText className="h-6 w-6 text-hec-ink-soft" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="font-display text-hec-h1 font-medium text-hec-ink">Smart Upload</h1>
-            <p className="text-hec-small text-hec-ink-soft">
-              Photograph student work — Cloud Vision reads it, routes it, and indexes it for reports.
-            </p>
-          </div>
-        </div>
+      <Page variant="workspace">
+        <PageHeader
+          eyebrow="Student work"
+          title="Smart Upload"
+          description="Photograph a child's work. The assistant reads the page and drafts what it finds; you check it and decide. Nothing reaches a child until you approve it."
+        />
 
-        {/* Context pickers */}
-        <Card>
-          <CardContent className="pt-6 flex flex-col md:flex-row gap-4">
-            <div className="min-w-0 flex-1">
-              <p className="text-hec-small font-medium text-hec-ink mb-2">Class</p>
-              <Select
-                value={classId}
-                onValueChange={(v) => { setClassId(v); setStudentId(""); }}
-                disabled={classesLoading || classes.length === 0}
-              >
-                <SelectTrigger aria-label="Class">
-                  <SelectValue
-                    placeholder={classesLoading ? "Loading your classes" : "Select class"}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              {/* An empty picker used to be impossible here, because
-                  everyone fell through to every active class. Now that it
-                  is scoped it can legitimately be empty, and an unexplained
-                  dead dropdown reads as a broken page. */}
-              {!classesLoading && classes.length === 0 && (
-                <p className="text-hec-caption text-hec-ink-soft mt-2">
-                  You are not assigned to any classes at the moment, so there is nothing to
-                  upload against. Ask an admin to put you on a class.
-                </p>
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-hec-small font-medium text-hec-ink mb-2">
-                Student <span className="font-normal text-hec-ink-soft">(required for vocab scans)</span>
-              </p>
-              <Select value={studentId} onValueChange={setStudentId} disabled={!classId}>
-                <SelectTrigger aria-label="Student"><SelectValue placeholder="Auto-detect from the page" /></SelectTrigger>
-                <SelectContent>
-                  {students.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      <span className="flex flex-wrap items-center gap-x-2">
-                        {s.full_name}
-                        {!s.linked_user_id && (
-                          <span className="text-hec-caption text-hec-ink-soft">no app login yet</span>
-                        )}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {studentId && !students.find((s) => s.id === studentId)?.linked_user_id && (
-                <p className="text-hec-caption text-hec-ink-soft mt-2">
-                  This student has no app account yet — scans are still saved to their name and
-                  will appear in their word bank as soon as an account is linked.
-                </p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+        <ContextPickers
+          classId={classId}
+          setClassId={setClassId}
+          studentId={studentId}
+          setStudentId={setStudentId}
+          classesLoading={classesLoading}
+          classesFailed={classesFailed}
+          onRetryClasses={() => void refetchClasses()}
+          classes={classes}
+          students={students}
+        />
 
-        <Tabs defaultValue="general">
-          <TabsList className="grid grid-cols-2 w-full md:w-96">
-            <TabsTrigger value="general" className="gap-2">
-              <ScanText className="h-4 w-4" />Student Work
-            </TabsTrigger>
-            <TabsTrigger value="vocab" className="gap-2">
-              <BookMarked className="h-4 w-4" />Vocab Scan
-            </TabsTrigger>
-          </TabsList>
+        <Section
+          as="h2"
+          size="md"
+          title="2. Add the photos"
+          description="Choose what you are adding. Photos are made smaller on this device before they are uploaded."
+        >
+          <UnderlineTabs
+            label="What you are adding"
+            defaultValue="general"
+            items={[
+              { value: "general", label: "Student work" },
+              { value: "vocab", label: "A vocabulary page" },
+            ]}
+          >
+            {/* ── Student Work: individual (OCR auto-routes) or team ───────── */}
+            <UnderlineTabsContent value="general">
+              <StudentWorkPanel
+                workMode={workMode}
+                setWorkMode={setWorkMode}
+                classId={classId}
+                students={students}
+                teamIds={teamIds}
+                setTeamIds={setTeamIds}
+                linkTitle={linkTitle}
+                setLinkTitle={setLinkTitle}
+                linkUrl={linkUrl}
+                setLinkUrl={setLinkUrl}
+                submitLinkMutation={submitLinkMutation}
+                runTeamPhoto={runTeamPhoto}
+                runPipeline={runPipeline}
+              />
+            </UnderlineTabsContent>
 
-          {/* ── Student Work: individual (OCR auto-routes) or team ───────── */}
-          <TabsContent value="general" className="space-y-4">
-            {/* Individual / Team mode */}
-            <div className="mt-2 inline-flex rounded-hec-md bg-hec-sunken p-1">
-              <button
-                onClick={() => setWorkMode("individual")}
-                aria-pressed={workMode === "individual"}
-                className={cn(
-                  "flex min-h-hec-target items-center gap-2 rounded-hec-sm px-4 text-hec-small font-medium transition-colors duration-hec-1 ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                  workMode === "individual" ? "bg-hec-raised text-hec-ink shadow-hec-1" : "text-hec-ink-soft hover:text-hec-ink",
-                )}
-              >
-                <User className="h-4 w-4" />Individual
-              </button>
-              <button
-                onClick={() => setWorkMode("team")}
-                aria-pressed={workMode === "team"}
-                className={cn(
-                  "flex min-h-hec-target items-center gap-2 rounded-hec-sm px-4 text-hec-small font-medium transition-colors duration-hec-1 ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-                  workMode === "team" ? "bg-hec-raised text-hec-ink shadow-hec-1" : "text-hec-ink-soft hover:text-hec-ink",
-                )}
-              >
-                <Users className="h-4 w-4" />Team
-              </button>
-            </div>
-
-            {workMode === "team" && (
-              <div>
-                <p className="text-hec-small font-medium text-hec-ink mb-2">Team members (2 or more)</p>
-                <TeamPicker students={students} value={teamIds} onChange={setTeamIds} disabled={!classId} />
-              </div>
-            )}
-
-            {(() => {
-              const isTeam = workMode === "team";
-              const disabledReason = !classId
-                ? "Select a class above first"
-                : isTeam && teamIds.length < 2
-                  ? "Pick at least two team members above"
-                  : null;
-              const isDisabled = !!disabledReason;
-              return (
-                <label
-                  className={cn(
-                    "flex flex-col items-center justify-center gap-3 rounded-hec-lg border border-dashed border-hec-line-strong bg-hec-surface p-8 transition-colors duration-hec-1 ease-hec sm:p-12",
-                    isDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:border-hec-brass hover:bg-hec-sunken",
-                  )}
-                  onClick={(e) => {
-                    if (isDisabled) { e.preventDefault(); toast.error(disabledReason!); }
-                  }}
-                >
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    capture="environment"
-                    className="hidden"
-                    disabled={isDisabled}
-                    onChange={(e) => {
-                      if (e.target.files?.length) {
-                        isTeam ? runTeamPhoto(e.target.files) : runPipeline(e.target.files, "general");
-                      }
-                      e.target.value = "";
-                    }}
-                  />
-                  <UploadCloud className={cn("h-10 w-10", isDisabled ? "text-hec-ink-faint" : "text-hec-brass")} />
-                  <div className="text-center">
-                    <p className="text-hec-body font-semibold text-hec-ink">
-                      {isTeam ? "Upload the team's work" : "Upload photos of student work"}
-                    </p>
-                    <p className="text-hec-small text-hec-ink-soft mt-1">
-                      {isTeam
-                        ? "The photo is attributed to every selected member and appears on each of their profiles once approved."
-                        : "The student's name is detected on the page and the file is routed to their folder for your approval."}
-                    </p>
-                    {disabledReason && (
-                      <p className="text-hec-small font-medium text-hec-warn mt-2 flex items-center justify-center gap-1">
-                        <AlertTriangle className="h-4 w-4 shrink-0" />{disabledReason}
-                      </p>
-                    )}
-                  </div>
-                </label>
-              );
-            })()}
-
-            {/* Or add a link */}
-            <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 space-y-2">
-              <p className="text-hec-small font-semibold text-hec-ink flex items-center gap-2">
-                <Link2 className="h-4 w-4 shrink-0 text-hec-ink-soft" />
-                …or add a link {workMode === "team" ? "(the team's)" : "(a student's)"} work
-              </p>
-              <p className="text-hec-caption text-hec-ink-soft">
-                Google Doc/Slides, Canva, a shared photo — anything with a URL.
-                {workMode === "individual" && " Assign the student below or in the review queue."}
-              </p>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Input
-                  placeholder="Title (optional)"
-                  value={linkTitle}
-                  onChange={(e) => setLinkTitle(e.target.value)}
-                  className="sm:w-48"
-                />
-                <Input
-                  placeholder="https://…"
-                  value={linkUrl}
-                  onChange={(e) => setLinkUrl(e.target.value)}
-                  className="flex-1"
-                />
-                <Button
-                  className="w-full gap-2 sm:w-auto"
-                  disabled={submitLinkMutation.isPending || !classId || !linkUrl.trim()}
-                  onClick={() => submitLinkMutation.mutate()}
-                >
-                  {submitLinkMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
-                  Add link
-                </Button>
-              </div>
-            </div>
-          </TabsContent>
-
-          {/* ── Vocab Scan ─────────────────────────────────────────────── */}
-          <TabsContent value="vocab">
-            {(() => {
-              const disabledReason = !classId
-                ? "Select a class above first"
-                : !studentId
-                  ? "Select a student above first — vocab scans need to know whose word bank to update"
-                  : null;
-              const isDisabled = !!disabledReason;
-              return (
-                <label
-                  className={cn(
-                    "mt-2 flex flex-col items-center justify-center gap-3 rounded-hec-lg border border-dashed border-hec-line-strong bg-hec-surface p-8 transition-colors duration-hec-1 ease-hec sm:p-12",
-                    isDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:border-hec-brass hover:bg-hec-sunken",
-                  )}
-                  onClick={(e) => {
-                    if (isDisabled) { e.preventDefault(); toast.error(disabledReason!); }
-                  }}
-                >
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    capture="environment"
-                    className="hidden"
-                    disabled={isDisabled}
-                    onChange={(e) => {
-                      if (e.target.files?.length) runPipeline(e.target.files, "vocab");
-                      e.target.value = "";
-                    }}
-                  />
-                  <UploadCloud className={cn("h-10 w-10", isDisabled ? "text-hec-ink-faint" : "text-hec-brass")} />
-                  <div className="text-center">
-                    <p className="text-hec-body font-semibold text-hec-ink">Upload handwritten vocabulary pages</p>
-                    <p className="text-hec-small text-hec-ink-soft mt-1">
-                      Words, meanings &amp; example sentences are extracted, validated, illustrated and saved — points awarded automatically.
-                    </p>
-                    {disabledReason && (
-                      <p className="text-hec-small font-medium text-hec-warn mt-2 flex items-center justify-center gap-1">
-                        <AlertTriangle className="h-4 w-4 shrink-0" />{disabledReason}
-                      </p>
-                    )}
-                  </div>
-                </label>
-              );
-            })()}
-          </TabsContent>
-        </Tabs>
+            {/* ── Vocab Scan ─────────────────────────────────────────────── */}
+            <UnderlineTabsContent value="vocab">
+              <VocabScanPanel classId={classId} studentId={studentId} runPipeline={runPipeline} />
+            </UnderlineTabsContent>
+          </UnderlineTabs>
+        </Section>
 
         {/* Live pipeline progress */}
-        <AnimatePresence>
-          {activeJobs.length > 0 && (
-            <motion.div
-              initial={level === "off" ? false : { opacity: 0, y: level === "full" ? 8 : 0 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={level === "off" ? undefined : { opacity: 0, transition: { duration: dur.press, ease } }}
-              transition={level === "off" ? { duration: 0 } : { duration: dur.reveal, ease }}
-            >
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-2">
-                    <Sparkles className="h-5 w-5 shrink-0 text-hec-ink-soft" />Pipeline activity
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {activeJobs.map((j, i) => (
-                    <div key={`${j.fileName}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-hec-small">
-                      {j.status === "done" ? (
-                        <InkCheck size={16} className="text-hec-leaf" />
-                      ) : j.status === "failed" ? (
-                        <XCircle className="h-4 w-4 text-hec-danger shrink-0" />
-                      ) : (
-                        // a job still running: the brass dot beside its real stage message
-                        <span className="flex h-4 w-4 shrink-0 items-center justify-center"><LiveDot /></span>
-                      )}
-                      <span className="font-medium text-hec-ink truncate max-w-[180px]">{j.fileName}</span>
-                      <span className="min-w-0 break-words text-hec-ink-soft">{j.message}</span>
-                    </div>
-                  ))}
-                  {/* A clear, itemised word list for each vocab scan, with a
-                      Rescan control to re-read a thin or messy page. */}
-                  {activeJobs.filter((j) => j.vocabResult).map((j, i) => {
-                    const words: any[] = j.vocabResult.words || [];
-                    const counts = {
-                      proposed: words.filter((w) => w.status === "proposed").length,
-                      added: words.filter((w) => w.status === "added").length,
-                      corrected: words.filter((w) => w.status === "corrected").length,
-                      duplicate: words.filter((w) => w.status === "duplicate").length,
-                      rejected: words.filter((w) => w.status === "rejected").length,
-                    };
-                    return (
-                      <div key={`words-${i}`} className="rounded-hec-md border border-hec-line bg-hec-sunken p-3 mt-2">
-                        <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
-                          <div className="flex min-w-0 flex-wrap items-center gap-2 text-hec-small">
-                            <BookMarked className="h-4 w-4 shrink-0 text-hec-ink-soft" />
-                            <span className="min-w-0 break-words font-semibold text-hec-ink">{words.length} word{words.length === 1 ? "" : "s"} from “{j.fileName}”</span>
-                            {typeof j.vocabResult.points_awarded === "number" && j.vocabResult.points_awarded > 0 && (
-                              <span className="flex items-center gap-1 text-hec-brass font-medium tabular-nums">
-                                <Coins className="h-4 w-4" />+{j.vocabResult.points_awarded}
-                              </span>
-                            )}
-                          </div>
-                          {j.workId && j.studentId && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="gap-2"
-                              disabled={j.rescanning}
-                              onClick={() => rescanVocab(j)}
-                            >
-                              {j.rescanning
-                                ? <Loader2 className="h-3 w-3 animate-spin" />
-                                : <RotateCw className="h-3 w-3" />}
-                              Rescan
-                            </Button>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap gap-3 mb-2 text-hec-caption tabular-nums">
-                          {counts.proposed > 0 && <span className="text-hec-brass">{counts.proposed} waiting for your approval (review queue below)</span>}
-                          {counts.added > 0 && <span className="text-hec-leaf">{counts.added} added</span>}
-                          {counts.corrected > 0 && <span className="text-hec-warn">{counts.corrected} corrected</span>}
-                          {counts.duplicate > 0 && <span className="text-hec-ink-soft">{counts.duplicate} already known</span>}
-                          {counts.rejected > 0 && <span className="text-hec-danger">{counts.rejected} skipped</span>}
-                        </div>
-
-                        {words.length === 0 ? (
-                          <p className="text-hec-small text-hec-ink-soft">
-                            No vocabulary was read from this page. Try a clearer, well-lit photo and Rescan.
-                          </p>
-                        ) : (
-                          <ul className="space-y-2">
-                            {words.map((w: any, k: number) => (
-                              <li key={k} className="flex items-start gap-2 text-hec-small">
-                                <span
-                                  className={cn(
-                                    "mt-2 h-2 w-2 rounded-full shrink-0",
-                                    w.status === "proposed" ? "bg-hec-brass"
-                                    : w.status === "added" ? "bg-hec-leaf"
-                                    : w.status === "corrected" ? "bg-hec-warn"
-                                    : w.status === "duplicate" ? "bg-hec-line-strong"
-                                    : "bg-hec-danger",
-                                  )}
-                                />
-                                <div className="min-w-0">
-                                  <span className={cn(
-                                    "font-semibold text-hec-ink",
-                                    w.status === "duplicate" && "text-hec-ink-soft",
-                                    w.status === "rejected" && "text-hec-danger line-through",
-                                  )}>
-                                    {w.word}
-                                  </span>
-                                  {w.meaning && <span className="text-hec-ink-soft"> — {w.meaning}</span>}
-                                  {w.images?.length > 0 && <ImageIcon className="inline h-4 w-4 ml-1 text-hec-ink-soft" />}
-                                  {w.status === "corrected" && w.corrected_example && (
-                                    <span className="block text-hec-caption text-hec-warn">
-                                      ✎ {w.corrected_example}
-                                    </span>
-                                  )}
-                                  {w.status === "rejected" && w.reason && (
-                                    <span className="block text-hec-caption text-hec-danger">skipped: {w.reason}</span>
-                                  )}
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    );
-                  })}
-                </CardContent>
-              </Card>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <PipelineActivity activeJobs={activeJobs} rescanVocab={rescanVocab} />
 
         {/* Review & approve queue */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex flex-wrap items-center gap-2">
-              <Eye className="h-5 w-5 shrink-0 text-hec-ink-soft" />
-              Review queue
-              {reviewQueue.length > 0 && <Badge variant="secondary" className="tabular-nums">{reviewQueue.length}</Badge>}
-            </CardTitle>
-            <CardDescription>
-              Approve to publish onto the student's profile (with your notes). Unmatched pages can be assigned manually.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {reviewQueue.length === 0 ? (
-              <p className="text-hec-small text-hec-ink-soft text-center py-8">
-                Nothing waiting for review. Uploaded work appears here seconds after OCR completes.
-              </p>
-            ) : (
-              <div className="grid md:grid-cols-2 gap-4">
-                <AnimatePresence initial={false}>
-                {reviewQueue.map((w) => (
-                  <motion.div
-                    key={w.id}
-                    exit={level === "off" ? undefined : { opacity: 0, transition: { duration: 0.14, ease } }}
-                    className="min-w-0 rounded-hec-lg border border-hec-line bg-hec-surface p-4 space-y-3"
-                  >
-                    <div className="flex items-start gap-3">
-                      {signedUrls.data?.[w.id] ? (
-                        <a href={signedUrls.data[w.id]} target="_blank" rel="noreferrer" className="shrink-0 rounded-hec-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
-                          <img
-                            src={signedUrls.data[w.id]}
-                            alt={w.original_filename || "student work"}
-                            className="h-20 w-20 object-cover rounded-hec-md border border-hec-line"
-                          />
-                        </a>
-                      ) : w.external_url ? (
-                        <a
-                          href={safeHttpUrl(w.external_url)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="h-20 w-20 rounded-hec-md border border-hec-line bg-hec-sunken flex flex-col items-center justify-center gap-1 shrink-0 transition-colors duration-hec-1 ease-hec hover:bg-hec-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                          title={w.external_url}
-                        >
-                          <Link2 className="h-6 w-6 text-hec-brass" />
-                          <span className="text-hec-caption text-hec-brass font-medium">Open link</span>
-                        </a>
-                      ) : (
-                        <div className="h-20 w-20 rounded-hec-md border border-hec-line bg-hec-sunken flex items-center justify-center shrink-0">
-                          <ImageIcon className="h-6 w-6 text-hec-ink-faint" />
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge variant="outline" className="uppercase tracking-wider">{w.workflow}</Badge>
-                          {w.is_teamwork && (
-                            <Badge className="gap-1 border-hec-line bg-hec-sunken text-hec-ink-soft tabular-nums">
-                              <Users className="h-3 w-3" />team of {(w.member_student_ids || []).length}
-                            </Badge>
-                          )}
-                          {w.external_url && (
-                            <Badge className="gap-1 border-hec-line bg-hec-sunken text-hec-ink-soft">
-                              <Link2 className="h-3 w-3" />link
-                            </Badge>
-                          )}
-                          {w.status === "processing" && (
-                            <Badge className="gap-1 border-hec-line bg-hec-sunken text-hec-ink-soft">
-                              <Loader2 className="h-3 w-3 animate-spin" />OCR running
-                            </Badge>
-                          )}
-                          {w.status === "failed" && (
-                            <Badge className="gap-1 border-hec-danger/30 bg-hec-danger-tint text-hec-danger">
-                              <AlertTriangle className="h-3 w-3" />{w.error_message?.slice(0, 40) || "failed"}
-                            </Badge>
-                          )}
-                          {w.detected_student_name && (
-                            <Badge className="gap-1 whitespace-normal border-hec-leaf/30 bg-hec-leaf-tint text-left text-hec-leaf">
-                              <User className="h-3 w-3 shrink-0" />
-                              {w.detected_student_name} · {Math.round((w.match_confidence || 0) * 100)}%
-                            </Badge>
-                          )}
-                        </div>
-                        {w.ocr_text && (
-                          <p className="text-hec-small text-hec-ink-soft mt-2 line-clamp-3" title={w.ocr_text}>
-                            {w.ocr_text}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {w.status === "failed" && w.storage_path && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="gap-2"
-                        disabled={retryMutation.isPending}
-                        onClick={() => retryMutation.mutate(w)}
-                      >
-                        {retryMutation.isPending && retryMutation.variables?.id === w.id
-                          ? <Loader2 className="h-4 w-4 animate-spin" />
-                          : <RotateCw className="h-4 w-4" />}
-                        Try again
-                      </Button>
-                    )}
-
-                    {w.status === "needs_review" && w.workflow === "vocab" && (
-                      <div className="space-y-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3">
-                        <p className="text-hec-small font-medium text-hec-ink">
-                          Words read from this page - untick any that are wrong, then approve. Nothing reaches the child's word bank before you do.
-                        </p>
-                        {(w.vocab_pending ?? []).length === 0 ? (
-                          <p className="text-hec-small text-hec-ink-soft">No words are waiting on this page. Rescan it, or reject it.</p>
-                        ) : (
-                          <ul className="space-y-1">
-                            {(w.vocab_pending ?? []).map((e: any) => {
-                              const isNew = e.status === "new";
-                              const dropped = (vocabDrop[w.id] ?? []).includes(e.word);
-                              return (
-                                <li key={e.word} className="flex items-start gap-2 text-hec-small">
-                                  <input
-                                    type="checkbox"
-                                    className="mt-1 h-4 w-4"
-                                    aria-label={`Keep ${e.word}`}
-                                    disabled={!isNew}
-                                    checked={isNew && !dropped}
-                                    onChange={() => setVocabDrop((p) => {
-                                      const cur = p[w.id] ?? [];
-                                      return { ...p, [w.id]: cur.includes(e.word) ? cur.filter((x) => x !== e.word) : [...cur, e.word] };
-                                    })}
-                                  />
-                                  <span className="min-w-0">
-                                    <span className={cn("font-semibold text-hec-ink", !isNew && "text-hec-ink-soft")}>{e.word}</span>
-                                    {e.meaning && <span className="text-hec-ink-soft"> — {e.meaning}</span>}
-                                    {!isNew && <span className="text-hec-caption text-hec-ink-soft"> (already in the word bank)</span>}
-                                    {e.is_grammatical === false && e.corrected_example && (
-                                      <span className="block text-hec-caption text-hec-warn">✎ {e.corrected_example}</span>
-                                    )}
-                                  </span>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
-                        <div className="flex flex-col gap-2 sm:flex-row">
-                          <Button
-                            size="sm"
-                            className="flex-1 gap-2"
-                            disabled={approveVocabMutation.isPending || !(w.vocab_pending ?? []).some((e: any) => e.status === "new" && !(vocabDrop[w.id] ?? []).includes(e.word))}
-                            onClick={() => approveVocabMutation.mutate(w)}
-                          >
-                            <CheckCircle2 className="h-4 w-4" />Approve & add to word bank
-                          </Button>
-                          <Button
-                            size="sm" variant="outline"
-                            className="gap-2 border-hec-danger text-hec-danger hover:bg-hec-danger-tint hover:text-hec-danger"
-                            disabled={reviewMutation.isPending}
-                            onClick={() => reviewMutation.mutate({ work: w, decision: "rejected" })}
-                          >
-                            <XCircle className="h-4 w-4" />Reject
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-
-                    {w.status === "needs_review" && w.workflow !== "vocab" && (
-                      <>
-                        {w.is_teamwork ? (
-                          <div className="flex flex-wrap items-center gap-1 rounded-hec-md bg-hec-sunken px-3 py-2">
-                            <span className="text-hec-caption font-medium text-hec-ink-soft mr-1">Team:</span>
-                            {(w.member_student_ids || []).map((id: string) => {
-                              const s = assignableStudents.find((x) => x.id === id);
-                              return (
-                                <Badge key={id} variant="secondary" className="whitespace-normal bg-hec-surface font-normal text-hec-ink">
-                                  {s?.full_name || "…"}
-                                </Badge>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <AssignStudentCombobox
-                            students={assignableStudents}
-                            value={reviewStudent[w.id] || w.student_id || ""}
-                            onChange={(id) => setReviewStudent((p) => ({ ...p, [w.id]: id }))}
-                          />
-                        )}
-                        <div className="relative">
-                          <Textarea
-                            placeholder="Teacher notes for the student — or let AI draft them…"
-                            className="min-h-[64px] pr-12"
-                            value={reviewNotes[w.id] ?? w.teacher_notes ?? w.ai_draft ?? ""}
-                            onChange={(e) => setReviewNotes((p) => ({ ...p, [w.id]: e.target.value }))}
-                          />
-                          {w.storage_path && (
-                            <Tooltip>
-                            <TooltipTrigger asChild>
-                            <button
-                              type="button"
-                              aria-label="Draft personalized feedback with AI"
-                              disabled={feedbackMutation.isPending}
-                              onClick={() => feedbackMutation.mutate(w)}
-                              className="absolute top-1 right-1 flex min-h-hec-target min-w-hec-target items-center justify-center rounded-hec-md text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken hover:text-hec-ink disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                            >
-                              {feedbackForId === w.id ? (
-                                <Loader2 className="h-5 w-5 animate-spin" />
-                              ) : (
-                                <Sparkles className="h-5 w-5" />
-                              )}
-                            </button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              Draft personalized feedback with AI (uses the image + this student's learning journey)
-                            </TooltipContent>
-                            </Tooltip>
-                          )}
-                        </div>
-                        <div className="flex flex-col gap-2 sm:flex-row">
-                          <Button
-                            size="sm"
-                            className="flex-1 gap-2"
-                            disabled={reviewMutation.isPending}
-                            onClick={() => reviewMutation.mutate({ work: w, decision: "approved" })}
-                          >
-                            <CheckCircle2 className="h-4 w-4" />Approve & publish
-                          </Button>
-                          <Button
-                            size="sm" variant="outline"
-                            className="gap-2 border-hec-danger text-hec-danger hover:bg-hec-danger-tint hover:text-hec-danger"
-                            disabled={reviewMutation.isPending}
-                            onClick={() => reviewMutation.mutate({ work: w, decision: "rejected" })}
-                          >
-                            <XCircle className="h-4 w-4" />Reject
-                          </Button>
-                        </div>
-                      </>
-                    )}
-                  </motion.div>
-                ))}
-                </AnimatePresence>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+        <ReviewQueue
+          reviewQueue={reviewQueue}
+          loading={queueLoading}
+          failed={queueFailed && reviewQueue.length === 0}
+          retrying={queueFetching}
+          onRetry={() => void refetchQueue()}
+          signedUrls={signedUrls}
+          retryMutation={retryMutation}
+          approveVocabMutation={approveVocabMutation}
+          reviewMutation={reviewMutation}
+          feedbackMutation={feedbackMutation}
+          feedbackForId={feedbackForId}
+          vocabDrop={vocabDrop}
+          setVocabDrop={setVocabDrop}
+          assignableStudents={assignableStudents}
+          reviewStudent={reviewStudent}
+          setReviewStudent={setReviewStudent}
+          reviewNotes={reviewNotes}
+          setReviewNotes={setReviewNotes}
+        />
+      </Page>
     </Layout>
   );
 }

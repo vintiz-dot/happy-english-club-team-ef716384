@@ -37,7 +37,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { useIvory } from "@/hooks/useIvory";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, Send, Loader2, RotateCcw, ShieldCheck } from "lucide-react";
+import { Sparkles, Send, Loader2, RotateCcw, ShieldCheck, AlertCircle } from "lucide-react";
+import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
+import { dur, ease, useMotionLevel } from "@/components/fx/motion";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -77,6 +79,17 @@ const ROLE_SUGGESTIONS: Record<string, string[]> = {
   ],
 };
 
+/**
+ * A family's suggestions, with Vietnamese beneath (drafts in the family copy).
+ * The button sends the SAME English line as before; the Vietnamese is for reading.
+ */
+const FAMILY_SUGGESTION_KEYS: FamilyCopyKey[] = [
+  "assistant.suggest.progress",
+  "assistant.suggest.lastLesson",
+  "assistant.suggest.homework",
+  "assistant.suggest.invoice",
+];
+
 /** What the panel says it can do, per role — "your own records" is wrong for staff. */
 const ROLE_COPY: Record<string, { intro: string; placeholder: string; scope: string }> = {
   admin: {
@@ -101,6 +114,16 @@ const ROLE_COPY: Record<string, { intro: string; placeholder: string; scope: str
   },
 };
 
+/** One line of the panel's own words: English, with the Vietnamese beneath for a family (staff read English only). */
+function Words({ k, vi }: { k: FamilyCopyKey; vi: boolean }) {
+  return (
+    <>
+      {familyCopy[k].en}
+      {vi && <span lang="vi" className="block font-normal opacity-80">{familyCopy[k].vi}</span>}
+    </>
+  );
+}
+
 export function AssistantChat({ className }: { className?: string }) {
   const { user, role } = useAuth();
   const location = useLocation();
@@ -113,6 +136,8 @@ export function AssistantChat({ className }: { className?: string }) {
   // page and it is gone, which is the safe way for it to go.
   const [proposal, setProposal] = useState<AiProposal | null>(null);
   const [applying, setApplying] = useState(false);
+  // A send that failed: the words stay in the box and Retry sends them again (nothing is added to the transcript).
+  const [failed, setFailed] = useState<{ text: string; detail: string } | null>(null);
   const conversationId = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -194,6 +219,7 @@ export function AssistantChat({ className }: { className?: string }) {
     setMessages(next);
     setInput("");
     setProposal(null);
+    setFailed(null);
     setBusy(true);
     try {
       const { data, error } = await supabase.functions.invoke("chat", {
@@ -228,10 +254,10 @@ export function AssistantChat({ className }: { className?: string }) {
       if (data?.proposal && Array.isArray(data.proposal.summary)) setProposal(data.proposal as AiProposal);
       void persist(content, reply);
     } catch (e: any) {
-      setMessages((m) => [
-        ...m,
-        { role: "assistant", content: `Sorry — ${e.message || "something went wrong"}.` },
-      ]);
+      // Keep what was typed: take the message back out of the transcript, put it back in the box, offer Retry.
+      setMessages(messages);
+      setInput(content);
+      setFailed({ text: content, detail: e?.message || "something went wrong" });
     } finally {
       setBusy(false);
     }
@@ -242,6 +268,7 @@ export function AssistantChat({ className }: { className?: string }) {
     conversationId.current = null;
     setMessages([]);
     setProposal(null);
+    setFailed(null);
   };
 
   /** Confirm: the database checks the plan again and does all of it or none. */
@@ -284,8 +311,23 @@ export function AssistantChat({ className }: { className?: string }) {
     setMessages((m) => [...m, { role: "assistant", content: "Cancelled. Nothing was changed." }]);
   };
 
-  const suggestions = ROLE_SUGGESTIONS[role || "student"] || ROLE_SUGGESTIONS.student;
   const copy = ROLE_COPY[role || "student"] || ROLE_COPY.student;
+  // A family reads English with Vietnamese beneath; staff and students keep the panel's English.
+  const bilingual = role === "family";
+  // Each suggestion: the line it sends (English, as before) and, for a family, its Vietnamese beneath.
+  const suggestions: { send: string; vi?: string }[] = bilingual
+    ? FAMILY_SUGGESTION_KEYS.map((k) => ({ send: familyCopy[k].en, vi: familyCopy[k].vi }))
+    : (ROLE_SUGGESTIONS[role || "student"] || ROLE_SUGGESTIONS.student).map((s) => ({ send: s }));
+  // A message arriving: fade and a 6 px rise, following the app's own Calm / Off (calm: fade only; off: none).
+  const motionLevel = useMotionLevel();
+  const arrive =
+    motionLevel === "off"
+      ? { initial: false as const }
+      : {
+          initial: { opacity: 0, y: motionLevel === "calm" ? 0 : 6 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: dur.reveal, ease },
+        };
 
   return (
     <div className={cn("flex flex-col min-h-0", className)}>
@@ -294,9 +336,10 @@ export function AssistantChat({ className }: { className?: string }) {
       <div
         ref={scrollRef}
         className={ivory ? "flex-1 min-h-0 overflow-y-auto space-y-3 rounded-hec-sm pr-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring" : "flex-1 min-h-0 overflow-y-auto space-y-3 pr-1"}
-        tabIndex={ivory ? 0 : undefined}
-        role={ivory ? "log" : undefined}
-        aria-label={ivory ? "Conversation" : undefined}
+        tabIndex={0}
+        role="log"
+        aria-live="polite"
+        aria-label="Conversation"
       >
         {loadingHistory && messages.length === 0 && (
           <div className={ivory ? "flex items-center justify-center gap-2 py-12 text-hec-ink-soft" : "flex items-center justify-center py-10 text-muted-foreground gap-2"}>
@@ -310,20 +353,41 @@ export function AssistantChat({ className }: { className?: string }) {
             <div className={ivory ? "mx-auto grid h-11 w-11 place-items-center rounded-hec-md bg-hec-sunken text-hec-brass" : "mx-auto h-11 w-11 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-md"}>
               <Sparkles className={ivory ? "h-6 w-6" : "h-6 w-6 text-white"} />
             </div>
-            <p className={ivory ? "text-hec-body font-semibold text-hec-ink" : "text-sm font-semibold"}>Hi! I'm the HEC assistant.</p>
-            <p className={ivory ? "mx-auto max-w-[280px] text-hec-small text-hec-ink-soft" : "text-xs text-muted-foreground max-w-[280px] mx-auto"}>{copy.intro}</p>
+            {bilingual ? (
+              <>
+                <p className={ivory ? "text-hec-body font-semibold text-hec-ink" : "text-sm font-semibold"}>
+                  <Words k="assistant.hello" vi />
+                </p>
+                <p className={ivory ? "mx-auto max-w-[300px] text-hec-small text-hec-ink-soft" : "text-xs text-muted-foreground max-w-[300px] mx-auto"}>
+                  <Words k="assistant.familyIntro" vi />
+                </p>
+              </>
+            ) : (
+              <>
+                <p className={ivory ? "text-hec-body font-semibold text-hec-ink" : "text-sm font-semibold"}>Hi! I'm the HEC AI assistant.</p>
+                <p className={ivory ? "mx-auto max-w-[280px] text-hec-small text-hec-ink-soft" : "text-xs text-muted-foreground max-w-[280px] mx-auto"}>{copy.intro}</p>
+              </>
+            )}
             <div className={ivory ? "flex flex-wrap justify-center gap-2 pt-1" : "flex flex-wrap gap-1.5 justify-center pt-1"}>
               {suggestions.map((s) => (
                 <button
-                  key={s}
-                  onClick={() => send(s)}
+                  key={s.send}
+                  type="button"
+                  onClick={() => send(s.send)}
                   className={
                     ivory
-                      ? "min-h-hec-target rounded-full border border-hec-line-strong bg-hec-raised px-4 py-2 text-hec-small text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                      ? cn(
+                          "min-h-hec-target border border-hec-line-strong bg-hec-raised px-4 py-2 text-hec-small text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
+                          // Two lines (English, Vietnamese beneath) read better in a soft rectangle than a pill.
+                          s.vi ? "w-full rounded-hec-md text-left" : "rounded-full",
+                        )
                       : "text-[11px] rounded-full border px-3 py-1.5 hover:bg-muted/60 transition-colors text-muted-foreground"
                   }
                 >
-                  {s}
+                  {s.send}
+                  {s.vi ? (
+                    <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{s.vi}</span>
+                  ) : null}
                 </button>
               ))}
             </div>
@@ -334,10 +398,19 @@ export function AssistantChat({ className }: { className?: string }) {
           {messages.map((m, i) => (
             <motion.div
               key={i}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}
+              {...arrive}
+              className={cn("flex flex-col", m.role === "user" ? "items-end" : "items-start")}
             >
+              {/* Every answer is named: written by the assistant (AI), not a record the teacher approved.
+                  The word "AI" is read out too: it is the label, not decoration. */}
+              {m.role === "assistant" && (
+                <span className="mb-1 flex items-center gap-1 pl-1 text-hec-caption font-medium text-hec-ink-soft">
+                  <Sparkles className="h-3 w-3 shrink-0 text-hec-brass" aria-hidden />
+                  <span>
+                    <Words k="assistant.name" vi={false} /> (AI)
+                  </span>
+                </span>
+              )}
               <div
                 className={
                   ivory
@@ -346,7 +419,7 @@ export function AssistantChat({ className }: { className?: string }) {
                         "max-w-[85%] whitespace-pre-wrap break-words rounded-hec-lg px-4 py-2 text-hec-small",
                         m.role === "user"
                           ? "rounded-br-hec-sm bg-hec-action text-hec-on-action"
-                          : "rounded-bl-hec-sm border border-hec-line bg-hec-surface text-hec-ink",
+                          : "rounded-bl-hec-sm border border-dashed border-hec-line-strong bg-hec-sunken text-hec-ink",
                       )
                     : cn(
                         "max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap",
@@ -373,7 +446,8 @@ export function AssistantChat({ className }: { className?: string }) {
         )}
 
         {busy && (
-          <div className="flex justify-start">
+          <div className="flex justify-start" role="status">
+            <span className="sr-only"><Words k="assistant.thinking" vi={false} /></span>
             <div className={ivory ? "rounded-hec-lg rounded-bl-hec-sm border border-hec-line bg-hec-surface px-4 py-2" : "rounded-2xl rounded-bl-md bg-muted/60 ring-1 ring-border/50 px-3.5 py-2.5"}>
               <Loader2 className={ivory ? "h-4 w-4 animate-spin text-hec-ink-soft" : "h-4 w-4 animate-spin text-violet-500"} />
             </div>
@@ -383,13 +457,28 @@ export function AssistantChat({ className }: { className?: string }) {
 
       {/* Composer */}
       <div className={ivory ? "space-y-2 pt-3" : "pt-3 space-y-1.5"}>
+        {failed && (
+          <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-3 py-2 text-hec-caption text-hec-ink">
+            <AlertCircle className="h-4 w-4 shrink-0 text-hec-warn" aria-hidden />
+            <span className="min-w-0 flex-1 break-words">
+              <Words k="assistant.sendFailed" vi={bilingual} />
+              <span className="block text-hec-ink-soft">{failed.detail}</span>
+            </span>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => send(input.trim() || failed.text)}>
+              <Words k="assistant.retry" vi={false} />
+              {bilingual && <span lang="vi" className="ml-1 font-normal text-hec-ink-soft">· {familyCopy["assistant.retry"].vi}</span>}
+            </Button>
+          </div>
+        )}
         <div className="flex gap-2 items-end">
           <Textarea
             ref={inputRef}
+            aria-label="Your message"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              // Enter sends; Shift+Enter makes a new line; the Enter that confirms a Vietnamese / IME word does not send.
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 send(input);
               }
@@ -431,7 +520,13 @@ export function AssistantChat({ className }: { className?: string }) {
         </div>
         <p className={ivory ? "flex items-start gap-2 text-hec-caption font-normal text-hec-ink-soft" : "text-[10px] text-muted-foreground flex items-center gap-1"}>
           <ShieldCheck className={ivory ? "mt-0.5 h-4 w-4 shrink-0" : "h-3 w-3 shrink-0"} />
-          {role === "admin" ? "Changes only when you confirm" : "Read-only"} · private to you · {copy.scope} · AI can make mistakes
+          <span className="min-w-0">
+            {role === "admin" ? "Changes only when you confirm" : "Read-only"} · private to you · {copy.scope}
+            {/* One line, in words: it can be wrong, and the teacher's report is the record. */}
+            <span className="block">
+              <Words k="assistant.reminder" vi={bilingual} />
+            </span>
+          </span>
         </p>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
 import { sanitizeHtml } from "@/lib/sanitize";
@@ -17,8 +18,21 @@ export const PopupAnnouncement = ({ announcement, onDismiss }: Props) => {
   const bg = config.bg || undefined;
   const text = config.text || undefined;
 
+  // Escape dismisses it exactly as the close button does (only when it can be dismissed at all).
+  useEffect(() => {
+    if (!announcement.is_dismissible || !onDismiss) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onDismiss();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [announcement.is_dismissible, onDismiss]);
+
   return (
     <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label={announcement.title || "Announcement"}
       className="fixed inset-0 z-[200] flex items-center justify-center p-4"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}

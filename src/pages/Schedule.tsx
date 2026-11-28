@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { useAuth } from "@/hooks/useAuth";
+import { Page, PageHeader } from "@/components/aurelia";
 import { SessionGenerator } from "@/components/admin/SessionGenerator";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
 import AddSessionModal from "@/components/admin/AddSessionModal";
@@ -11,6 +13,10 @@ const Schedule = () => {
   const { role } = useAuth();
   const [addSessionDate, setAddSessionDate] = useState<Date | null>(null);
   const [editSession, setEditSession] = useState<any>(null);
+  // ?session=<id> opens that lesson's register once (the admin home's "register not taken" rows);
+  // the calendar reads it as the signed-in person and removes the parameter when the sheet closes.
+  const [searchParams] = useSearchParams();
+  const sessionParam = searchParams.get("session") || undefined;
 
   const handleAddSession = (date: Date) => {
     setAddSessionDate(date);
@@ -22,19 +28,17 @@ const Schedule = () => {
 
   return (
     <Layout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="font-display text-hec-h1 font-medium text-hec-ink">
-            {role === "student" ? "My Classes" : role === "teacher" ? "My Schedule" : "Schedule"}
-          </h1>
-          <p className="text-hec-small text-hec-ink-soft">
-            {role === "student" 
-              ? "View your class schedule and attendance" 
-              : role === "teacher" 
-              ? "View your teaching schedule and mark attendance" 
-              : "View and manage class schedules"}
-          </p>
-        </div>
+      <Page variant="wide" className="space-y-6 lg:space-y-6">
+        <PageHeader
+          title={role === "student" ? "My Classes" : role === "teacher" ? "My Schedule" : "Schedule"}
+          description={
+            role === "student"
+              ? "View your class schedule and attendance"
+              : role === "teacher"
+              ? "View your teaching schedule and mark attendance"
+              : "Every class's lessons, week by week. Open a lesson to see who came, change its status, edit it or cancel it."
+          }
+        />
 
         {role === "admin" && (
           <SessionGenerator onSuccess={() => queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] })} />
@@ -44,8 +48,9 @@ const Schedule = () => {
           role={role as "admin" | "teacher" | "student"}
           onAddSession={role === "admin" ? handleAddSession : undefined}
           onEditSession={role === "admin" ? handleEditSession : undefined}
+          initialSessionId={role === "student" ? undefined : sessionParam}
         />
-      </div>
+      </Page>
 
       {addSessionDate && role === "admin" && (
         <AddSessionModal

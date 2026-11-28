@@ -92,19 +92,20 @@ export function SessionTimeFields({
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor={`${idPrefix}-start`}>Start Time</Label>
+          <Label htmlFor={`${idPrefix}-start`} className="text-hec-small font-medium text-hec-ink">Start Time</Label>
           <Input
             id={`${idPrefix}-start`}
             type="time"
             value={startTime}
             onChange={(e) => handleStart(e.target.value)}
+            className="text-base tabular-nums"
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`${idPrefix}-end`} className="flex items-center gap-1.5">
+          <Label htmlFor={`${idPrefix}-end`} className="flex flex-wrap items-center gap-1.5 text-hec-small font-medium text-hec-ink">
             End Time
             {expectedMinutes ? (
-              <span className="text-[10px] font-normal text-muted-foreground">
+              <span className="text-hec-caption font-normal text-hec-ink-soft">
                 auto · {formatMinutes(expectedMinutes)}
               </span>
             ) : null}
@@ -114,20 +115,20 @@ export function SessionTimeFields({
             type="time"
             value={endTime}
             onChange={(e) => onEndChange(e.target.value)}
-            className={cn(variance && "border-warning focus-visible:ring-warning")}
+            className={cn("text-base tabular-nums", variance && "border-hec-warn focus-visible:ring-hec-warn")}
           />
         </div>
       </div>
 
       {expectedMinutes ? (
         variance ? (
-          <div className="flex items-start gap-2 rounded-md border border-warning/50 bg-warning/5 p-2.5 text-xs">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
+          <div className="flex items-start gap-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" />
             <div className="min-w-0 flex-1">
-              <p className="font-medium text-foreground">
+              <p className="font-medium text-hec-ink">
                 {formatSignedMinutes(variance.deltaMinutes)} against the class setting
               </p>
-              <p className="mt-0.5 text-muted-foreground">
+              <p className="mt-0.5 text-hec-ink-soft">
                 {describeVariance(variance)}
                 {acceptedLengths && acceptedLengths.length > 0
                   ? ` — and this class only ever runs ${acceptedLengths
@@ -141,22 +142,22 @@ export function SessionTimeFields({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="mt-2 h-7 gap-1 text-xs"
+                  className="mt-2 gap-1 tabular-nums"
                   onClick={() => onEndChange(suggestedEnd)}
                 >
-                  <Check className="h-3 w-3" />
+                  <Check className="h-4 w-4" />
                   Set end to {suggestedEnd}
                 </Button>
               )}
             </div>
           </div>
         ) : otherPattern && rawVariance ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-hec-caption text-hec-ink-soft">
             {formatMinutes(rawVariance.actualMinutes)} — not this day's usual{" "}
             {formatMinutes(expectedMinutes)}, but a length this class does run. Left alone.
           </p>
         ) : (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-hec-caption text-hec-ink-soft">
             Matches {fromWeeklySlot ? "this day's schedule" : "the class setting"} of{" "}
             {formatMinutes(expectedMinutes)}.
           </p>

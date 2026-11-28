@@ -1,27 +1,40 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { format } from "date-fns";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { StudentEditDrawer } from "@/components/admin/StudentEditDrawer";
 import { StudentClassLeaderboard } from "./StudentClassLeaderboard";
-import { ProfilePictureUpload } from "./ProfilePictureUpload";
 import { PointsBreakdownChart } from "./PointsBreakdownChart";
-import { Users, BookOpen, User, Clock } from "lucide-react";
 import { describePattern, parseWeeklySlots } from "@/lib/classSchedule";
-import { formatVND } from "@/lib/money";
+import {
+  EmptyState,
+  ErrorState,
+  Money,
+  RowItem,
+  RowList,
+  Section,
+  SkeletonRows,
+  Split,
+  Table,
+  Tbody,
+  Td,
+  TdNum,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
+import { Fact, FactList, shortDate } from "@/components/admin/profile/profileKit";
 
 export function StudentOverviewTab({ student }: { student: any }) {
   const [isEditOpen, setIsEditOpen] = useState(false);
 
   // Fetch family and siblings
-  const { data: familyData } = useQuery({
+  const familyQuery = useQuery({
     queryKey: ["student-family", student.id],
     queryFn: async () => {
       if (!student.family_id) return null;
-      
+
       const { data, error } = await supabase
         .from("families")
         .select(`
@@ -37,9 +50,10 @@ export function StudentOverviewTab({ student }: { student: any }) {
     },
     enabled: !!student.family_id,
   });
+  const familyData = familyQuery.data;
 
   // Fetch student's enrolled classes with metadata
-  const { data: enrolledClasses } = useQuery({
+  const classesQuery = useQuery({
     queryKey: ["student-enrolled-classes", student.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -77,209 +91,287 @@ export function StudentOverviewTab({ student }: { student: any }) {
       });
     },
   });
+  const enrolledClasses = classesQuery.data;
 
-  return (
-    <>
-      {/* Overall Points Summary - All Classes Combined */}
-      {enrolledClasses && enrolledClasses.length > 1 && (
-        <div className="space-y-2">
-          <h2 className="text-xl font-semibold">Overall Performance (All Classes)</h2>
-          <PointsBreakdownChart studentId={student.id} />
-        </div>
-      )}
+  const enrollments: any[] = student.enrollments || [];
+  /** A joined class can come back as an object or a one-item array. */
+  const classOf = (enrollment: any): any =>
+    Array.isArray(enrollment?.class) ? enrollment.class[0] ?? null : enrollment?.class ?? null;
+  // Round 3 (ruling M4): each enrolment is said once. An open enrolment (no end
+  // date) is told inside its class below ("Enrolled since", rate, discount);
+  // an enrolment with an end date is listed under "Ended or ending".
+  const openEnrollmentsFor = (classId: string) =>
+    enrollments.filter((e: any) => !e.end_date && classOf(e)?.id === classId);
+  const datedEnrollments = enrollments.filter((e: any) => !!e.end_date);
+  const discountWords = (enrollment: any) =>
+    enrollment.discount_type ? (
+      <span className="tabular-nums">
+        {enrollment.discount_type === "percent" ? (
+          `${enrollment.discount_value}%`
+        ) : (
+          <Money amount={enrollment.discount_value} />
+        )}{" "}
+        off, {enrollment.discount_cadence}
+      </span>
+    ) : null;
 
-      {/* Per-Class Points and Leaderboards */}
-      {enrolledClasses && enrolledClasses.length > 0 && (
-        <div className="space-y-8">
-          <h2 className="text-2xl font-bold">My Classes</h2>
-          {enrolledClasses.map((cls: any) => (
-            <div key={cls.id} className="space-y-4">
-              <Card className="border-l-4 border-l-primary">
-                <CardContent className="p-4 space-y-3">
-                  <div>
-                    <h3 className="text-xl font-semibold">{cls.name}</h3>
-                    {cls.teacherName && (
-                      <p className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1">
-                        <User className="h-3.5 w-3.5" />
-                        {cls.teacherName}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Class metadata */}
+  // Round 3 (ruling M4): the Overview does not repeat the header. The header
+  // already says the child's name, status, classes and family, and carries the
+  // photo (with a quiet "Change photo"); the Overview says what the header
+  // does not: each class's facts and terms, the child's contact details, the
+  // family's siblings, and points. Its one filled action is "Edit details":
+  // every fact on this page an admin can change (contact, date of birth,
+  // notes, family) is changed there, and the page's other two buttons opened
+  // the same drawer. Both columns start at the same line and points sit in the
+  // main column, so the columns end closer together. Every read is as before.
+  const classesNow = (
+      <Section title="In class now" divided={false}>
+        {classesQuery.isLoading ? (
+          <SkeletonRows rows={2} label="Loading the classes" />
+        ) : classesQuery.isError ? (
+          <ErrorState
+            title="The classes could not be loaded"
+            body="Nothing was changed."
+            onRetry={() => void classesQuery.refetch()}
+            retrying={classesQuery.isFetching}
+          />
+        ) : enrolledClasses && enrolledClasses.length > 0 ? (
+          <div className="space-y-8">
+            {enrolledClasses.map((cls: any) => {
+              const pattern =
+                describePattern(parseWeeklySlots(cls.schedule_template)) ??
+                (cls.default_session_length_minutes ? `${cls.default_session_length_minutes} min` : null);
+              return (
+                <div key={cls.id} className="space-y-3">
+                  <h3 className="whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink [hyphens:none]">
+                    <Link to={`/admin/classes/${cls.id}`} className="underline-offset-4 hover:underline">
+                      {cls.name}
+                    </Link>
+                  </h3>
                   {cls.showDescription && cls.description && (
-                    <p className="text-sm text-muted-foreground">{cls.description}</p>
+                    <p className="max-w-prose text-hec-small text-hec-ink-soft">{cls.description}</p>
                   )}
-                  
-                  <div className="flex flex-wrap gap-2">
-                    {cls.showCurriculum && cls.curriculum && (
-                      <Badge variant="secondary" className="text-xs">
-                        <BookOpen className="h-3 w-3 mr-1" />
-                        {cls.curriculum}
-                      </Badge>
+                  <FactList className="sm:grid-cols-2 xl:grid-cols-4">
+                    {cls.teacherName ? <Fact label="Teacher">{cls.teacherName}</Fact> : null}
+                    {cls.showCurriculum && cls.curriculum ? <Fact label="Curriculum">{cls.curriculum}</Fact> : null}
+                    {cls.showAgeRange && cls.age_range ? <Fact label="Ages">{cls.age_range}</Fact> : null}
+                    {/* A class running 2h on Wednesday and 90m on Saturday would otherwise
+                        advertise a single wrong number: the pattern is shown whole. */}
+                    {pattern ? <Fact label="Pattern">{pattern}</Fact> : null}
+                    {openEnrollmentsFor(cls.id).map((enrollment: any) => (
+                      <Fact key={`since-${enrollment.id}`} label="Enrolled since" numeric>
+                        {shortDate(enrollment.start_date)}
+                      </Fact>
+                    ))}
+                    {openEnrollmentsFor(cls.id).slice(0, 1).map((enrollment: any) => (
+                      <Fact key={`rate-${enrollment.id}`} label="Session rate" numeric>
+                        <Money amount={classOf(enrollment)?.session_rate_vnd} />
+                      </Fact>
+                    ))}
+                    {openEnrollmentsFor(cls.id).map((enrollment: any) =>
+                      discountWords(enrollment) ? (
+                        <Fact key={`discount-${enrollment.id}`} label="Discount">
+                          {discountWords(enrollment)}
+                        </Fact>
+                      ) : null,
                     )}
-                    {cls.showAgeRange && cls.age_range && (
-                      <Badge variant="secondary" className="text-xs">
-                        <Users className="h-3 w-3 mr-1" />
-                        Ages {cls.age_range}
-                      </Badge>
-                    )}
-                    {/* A class running 2h on Wednesday and 90m on Saturday
-                        would otherwise advertise a single wrong number to
-                        the student. */}
-                    {(describePattern(parseWeeklySlots(cls.schedule_template)) ??
-                      (cls.default_session_length_minutes
-                        ? `${cls.default_session_length_minutes} min`
-                        : null)) && (
-                      <Badge variant="secondary" className="text-xs">
-                        <Clock className="h-3 w-3 mr-1" />
-                        {describePattern(parseWeeklySlots(cls.schedule_template)) ??
-                          `${cls.default_session_length_minutes} min`}
-                      </Badge>
-                    )}
-                  </div>
-
+                  </FactList>
                   {cls.teacherBio && (
-                    <p className="text-xs text-muted-foreground italic border-l-2 border-muted pl-2">
+                    <p className="max-w-prose border-l-2 border-hec-line pl-3 text-hec-small italic text-hec-ink-soft">
                       {cls.teacherBio}
                     </p>
                   )}
-                </CardContent>
-              </Card>
-              
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState kind="none" compact title="Not in a class now" body="Enrol the child on the Enrolments tab." />
+        )}
+      </Section>
+  );
+
+  const pointsAndRankings =
+    enrolledClasses && enrolledClasses.length > 0 ? (
+      <Section title="Points and rankings">
+        <div className="space-y-10">
+          {/* Overall Points Summary - All Classes Combined */}
+          {enrolledClasses.length > 1 && (
+            <div className="space-y-3">
+              <h3 className="text-hec-h3 font-medium text-hec-ink">All classes together</h3>
+              <PointsBreakdownChart studentId={student.id} />
+            </div>
+          )}
+          {enrolledClasses.map((cls: any) => (
+            <div key={cls.id} className="space-y-4">
+              <h3 className="whitespace-normal break-words text-hec-h3 font-medium text-hec-ink [hyphens:none]">{cls.name}</h3>
               {/* Points breakdown for this specific class */}
               <PointsBreakdownChart studentId={student.id} classId={cls.id} />
-              
               {/* Leaderboard for this class */}
               <StudentClassLeaderboard classId={cls.id} className={cls.name} currentStudentId={student.id} />
             </div>
           ))}
         </div>
-      )}
+      </Section>
+    ) : null;
 
-      {/* Family & Siblings Card */}
-      {(
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Family Information
-            </CardTitle>
-            <Button variant="outline" size="sm" onClick={() => setIsEditOpen(true)}>
-              {familyData ? "Change family" : "Add to family"}
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <p className="text-sm text-muted-foreground">Family</p>
-              <p className="font-medium">{familyData?.name || "Not in a family yet"}</p>
-            </div>
-            
-            
-            {familyData?.students && familyData.students.length > 1 && (
-              <div>
-                <p className="text-sm text-muted-foreground mb-2">Siblings</p>
-                <div className="flex flex-wrap gap-2">
-                  {familyData.students
-                    .filter((s: any) => s.id !== student.id)
-                    .map((sibling: any) => (
-                      <Badge key={sibling.id} variant="outline">
-                        {sibling.full_name}
-                      </Badge>
+  return (
+    <>
+      <Split
+        phoneOrder="main-first"
+        asideLabel="About this child"
+        main={
+          <>
+            {classesNow}
+            {/* Enrolments with an end date, as the profile query loaded them (the open ones are told above). */}
+            {datedEnrollments.length > 0 ? (
+              <Section title="Ended or ending" size="md">
+                <>
+                  <div className="hidden sm:block">
+                    <Table caption="Enrolments of this student with an end date">
+                      <Thead>
+                        <tr>
+                          <Th>Class</Th>
+                          <Th>Teacher</Th>
+                          <Th>Dates</Th>
+                          <Th numeric>Session rate</Th>
+                          <Th>Discount</Th>
+                        </tr>
+                      </Thead>
+                      <Tbody>
+                        {datedEnrollments.map((enrollment: any) => (
+                          <Tr key={enrollment.id}>
+                            <Td>{enrollment.class?.name}</Td>
+                            <Td>{enrollment.class?.default_teacher?.full_name || "Not set"}</Td>
+                            <Td className="tabular-nums">
+                              {shortDate(enrollment.start_date)}
+                              {enrollment.end_date ? ` to ${shortDate(enrollment.end_date)}` : " to now"}
+                            </Td>
+                            <TdNum>
+                              <Money amount={enrollment.class?.session_rate_vnd} />
+                            </TdNum>
+                            <Td>
+                              {enrollment.discount_type ? (
+                                <span className="tabular-nums">
+                                  {enrollment.discount_type === "percent" ? (
+                                    `${enrollment.discount_value}%`
+                                  ) : (
+                                    <Money amount={enrollment.discount_value} />
+                                  )}{" "}
+                                  off, {enrollment.discount_cadence}
+                                </span>
+                              ) : (
+                                <span className="text-hec-ink-faint">None</span>
+                              )}
+                            </Td>
+                          </Tr>
+                        ))}
+                      </Tbody>
+                    </Table>
+                  </div>
+                  <RowList className="sm:hidden">
+                    {datedEnrollments.map((enrollment: any) => (
+                      <RowItem
+                        key={enrollment.id}
+                        title={enrollment.class?.name || "Class"}
+                        description={`Teacher: ${enrollment.class?.default_teacher?.full_name || "Not set"}`}
+                        fields={[
+                          {
+                            label: "Dates",
+                            value: `${shortDate(enrollment.start_date)}${enrollment.end_date ? ` to ${shortDate(enrollment.end_date)}` : " to now"}`,
+                            numeric: true,
+                          },
+                          { label: "Session rate", value: <Money amount={enrollment.class?.session_rate_vnd} />, numeric: true },
+                          ...(enrollment.discount_type
+                            ? [
+                                {
+                                  label: "Discount",
+                                  value: (
+                                    <span>
+                                      {enrollment.discount_type === "percent" ? (
+                                        `${enrollment.discount_value}%`
+                                      ) : (
+                                        <Money amount={enrollment.discount_value} />
+                                      )}{" "}
+                                      off, {enrollment.discount_cadence}
+                                    </span>
+                                  ),
+                                },
+                              ]
+                            : []),
+                        ]}
+                      />
                     ))}
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Profile</CardTitle>
-          <Button variant="outline" size="sm" onClick={() => setIsEditOpen(true)}>
-            Edit
-          </Button>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <ProfilePictureUpload 
-            studentId={student.id}
-            currentAvatarUrl={student.avatar_url}
-            studentName={student.full_name}
-          />
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <p className="text-sm text-muted-foreground">Full Name</p>
-              <p className="font-medium">{student.full_name}</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Email</p>
-              <p className="font-medium">{student.email || "—"}</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Phone</p>
-              <p className="font-medium">{student.phone || "—"}</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Date of Birth</p>
-              <p className="font-medium">
-                {student.date_of_birth ? format(new Date(student.date_of_birth), "MMM d, yyyy") : "—"}
-              </p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Status</p>
-              <Badge variant={student.is_active ? "default" : "secondary"}>
-                {student.is_active ? "Active" : "Inactive"}
-              </Badge>
-            </div>
-          </div>
-          {student.notes && (
-            <div>
-              <p className="text-sm text-muted-foreground">Notes</p>
-              <p className="text-sm">{student.notes}</p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Enrollments</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {student.enrollments && student.enrollments.length > 0 ? (
-            <div className="space-y-3">
-              {student.enrollments.map((enrollment: any) => (
-                <div key={enrollment.id} className="flex items-center justify-between border-b pb-3 last:border-0">
-                  <div>
-                    <p className="font-medium">{enrollment.class?.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      Teacher: {enrollment.class?.default_teacher?.full_name || "—"}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {format(new Date(enrollment.start_date), "MMM d, yyyy")} 
-                      {enrollment.end_date && ` - ${format(new Date(enrollment.end_date), "MMM d, yyyy")}`}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-medium">
-                      {formatVND(enrollment.class?.session_rate_vnd)}
-                    </p>
-                    {enrollment.discount_type && (
-                      <Badge variant="secondary" className="text-xs">
-                        {enrollment.discount_type === "percent" ? `${enrollment.discount_value}%` : `${formatVND(enrollment.discount_value)}`} 
-                        {" "}off - {enrollment.discount_cadence}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">No active enrollments</p>
-          )}
-        </CardContent>
-      </Card>
+                  </RowList>
+                </>
+              </Section>
+            ) : null}
+            {pointsAndRankings}
+          </>
+        }
+        aside={
+          <>
+            {/* Details the header does not carry; the one filled action of the Overview. */}
+            <Section
+              title="Details"
+              divided={false}
+              action={
+                <Button size="sm" onClick={() => setIsEditOpen(true)}>
+                  Edit details
+                </Button>
+              }
+            >
+              <FactList className="lg:grid-cols-1">
+                <Fact label="Email">{student.email}</Fact>
+                <Fact label="Phone" numeric>{student.phone}</Fact>
+                <Fact label="Date of birth" numeric>{shortDate(student.date_of_birth)}</Fact>
+                {student.notes ? <Fact label="Notes" className="sm:col-span-2">{student.notes}</Fact> : null}
+              </FactList>
+            </Section>
+            {/* Family & siblings */}
+            <Section
+              title="Family"
+              action={
+                <Button variant="outline" size="sm" onClick={() => setIsEditOpen(true)}>
+                  {familyData ? "Change family" : "Add to family"}
+                </Button>
+              }
+            >
+              {familyQuery.isError ? (
+                <ErrorState
+                  title="The family could not be loaded"
+                  body="Nothing was changed."
+                  onRetry={() => void familyQuery.refetch()}
+                  retrying={familyQuery.isFetching}
+                />
+              ) : (
+                <FactList className="lg:grid-cols-1">
+                  {/* The family's name is in the header; here, what the header does not say. */}
+                  {!familyData ? <Fact label="Family">Not in a family yet</Fact> : null}
+                  {familyData && (familyData.students?.length ?? 0) <= 1 ? (
+                    <Fact label="Siblings">No other child in {familyData.name}</Fact>
+                  ) : null}
+                  {familyData?.students && familyData.students.length > 1 && (
+                    <Fact label="Siblings">
+                      <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                        {familyData.students
+                          .filter((s: any) => s.id !== student.id)
+                          .map((sibling: any) => (
+                            <li key={sibling.id}>
+                              <Link to={`/students/${sibling.id}`} className="underline-offset-4 hover:underline">
+                                {sibling.full_name}
+                              </Link>
+                            </li>
+                          ))}
+                      </ul>
+                    </Fact>
+                  )}
+                </FactList>
+              )}
+            </Section>
+          </>
+        }
+      />
 
       <StudentEditDrawer
         student={student}

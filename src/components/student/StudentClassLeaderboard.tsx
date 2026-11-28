@@ -12,6 +12,8 @@
  */
 import { useMemo, useState } from "react";
 import { Trophy } from "lucide-react";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
+import { LkText } from "@/components/student/looking/LkText";
 import { StudentAnalyticsModal } from "@/components/student/StudentAnalyticsModal";
 import { type BoardEntry } from "@/components/shared/PodiumBoard";
 import { StyledClassBoard } from "@/components/leaderboard/StyledClassBoard";
@@ -20,6 +22,7 @@ import { useClassMonitor } from "@/hooks/useClassMonitor";
 import { BeforeJoinedError, NoTermError, useClassBoard } from "@/hooks/useClassBoard";
 import { hanoiToday, SERVER_KEY_OF, type PeriodChoice } from "@/lib/leaderboard/board";
 import type { BoardCategory } from "@/components/leaderboard/types";
+import { fillPages, studentPagesCopy as P } from "@/lib/copy/studentPages";
 
 interface StudentClassLeaderboardProps {
   classId: string;
@@ -32,6 +35,9 @@ const EMPTY_SELECTION = new Map<
   { id: string; name: string; avatarUrl?: string | null }
 >();
 const EMPTY_PENDING = new Map<string, number>();
+
+/** The whole-school line names a position only inside the top ten (owner decision pending, status file). */
+const SCHOOL_TOP = 10;
 
 const ordinal = (n: number) => {
   const r = n % 100;
@@ -61,7 +67,7 @@ export function StudentClassLeaderboard({
   } | null>(null);
 
   const { data: monitorStudentId } = useClassMonitor(classId);
-  const { data, isLoading, error } = useClassBoard(classId, period, "family", { category: tab ? SERVER_KEY_OF[tab] : null });
+  const { data, isLoading, error, refetch, isFetching } = useClassBoard(classId, period, "family", { category: tab ? SERVER_KEY_OF[tab] : null });
   const board = data?.board ?? null;
 
   // The function tells us who the viewer is; the prop is a fallback for
@@ -89,23 +95,36 @@ export function StudentClassLeaderboard({
         {!data?.legacy && <PeriodPicker value={period} onChange={setPeriod} />}
       </div>
 
+      {/* STU-PAGES-R2 (ruling 4): the whole-school position is shown only to a child in the school's top ten;
+          anyone else sees their own points for the period, with no position. A display rule only: the read and
+          the server's ranks are unchanged. */}
       {self?.centre && (
         <p className="px-4 pb-2 text-hec-small text-hec-ink-soft sm:px-6">
-          {ordinal(self.centre.rank)} of {self.centre.of} in the whole school{board?.period?.label ? ` · ${board.period.label}` : ""}
+          {self.centre.rank <= SCHOOL_TOP
+            ? fillPages(P["board.schoolTop"].en, { rank: ordinal(self.centre.rank), of: self.centre.of })
+            : fillPages(P["an.points"].en, { n: Number(self.total ?? self.points ?? 0) || 0 })}
+          {board?.period?.label ? ` · ${board.period.label}` : ""}
         </p>
       )}
 
       {isLoading ? (
-        <div className="grid min-h-[260px] place-items-center p-8 text-hec-small text-hec-ink-soft">
-          Counting up the points…
+        <div className="px-4 pb-6 sm:px-6">
+          <SkeletonRows rows={5} avatar label="Counting up the points" />
         </div>
       ) : error ? (
-        <div className="grid min-h-[260px] place-items-center p-8 text-center text-hec-small text-hec-ink-soft">
-          {error instanceof NoTermError
-            ? "No term has been set for that date yet."
-            : error instanceof BeforeJoinedError
-              ? "This board is from before you joined the class."
-              : "This board could not be loaded right now."}
+        <div className="px-4 pb-6 sm:px-6">
+          {error instanceof NoTermError ? (
+            <EmptyState kind="none" compact title="No term has been set for that date yet." />
+          ) : error instanceof BeforeJoinedError ? (
+            <EmptyState kind="none" compact title="This board is from before you joined the class." />
+          ) : (
+            <ErrorState
+              title={<LkText k="lk.loadFailed" />}
+              body="This board could not be loaded right now."
+              onRetry={() => { void refetch(); }}
+              retrying={isFetching}
+            />
+          )}
         </div>
       ) : (
         <StyledClassBoard
@@ -146,6 +165,7 @@ export function StudentClassLeaderboard({
         student={analyticsStudent}
         classId={classId}
         selectedMonth={month}
+        childView
       />
     </div>
   );

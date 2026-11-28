@@ -12,6 +12,7 @@ import { useIdentity, initialsOf } from "@/hooks/useIdentity";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipProvider, TooltipTrigger, RichTooltipContent } from "@/components/ui/tooltip";
 import { StudentNavBar } from "@/components/student/StudentNavBar";
+import { FamilyNav } from "@/components/family/FamilyNav";
 import { AdminTopBar } from "@/components/AdminTopBar";
 import { ClassroomToolsLauncher } from "@/components/classroom-tools/ClassroomToolsLauncher";
 import { PWAInstallButton } from "./PWAInstallButton";
@@ -26,14 +27,14 @@ import { guardedSignOut } from "@/components/recorder/signOutGuard";
 import { useMyPilotClasses } from "@/hooks/useLessonMonitor";
 import { navProgress } from "@/lib/navProgress";
 import { dur, ease, snappy, useMotionLevel, useSyncMotionLevel } from "@/components/fx/motion";
-import { carriedRecently } from "@/components/fx/Carry";
 import { AgeBandProvider } from "@/hooks/useAgeBand";
-import { navGroupsFor, sectionIsActive, groupOfPath, type NavSection } from "@/lib/navSections";
+import { navGroupsFor, sectionIsActive, groupOfPath, sectionOfPath, memberActive, sectionEntry, type NavSection } from "@/lib/navSections";
 import { navIcon } from "@/components/navIcons";
 import { SectionTabs } from "@/components/SectionTabs";
 import { CheckBadge } from "@/components/admin/CheckBadge";
 import { useCheckProblems } from "@/hooks/useCheckProblems";
 import { problemLines } from "@/lib/checkProblems";
+import { pageTitle } from "@/lib/breadcrumbs";
 
 interface LayoutProps {
   children: ReactNode;
@@ -52,6 +53,27 @@ const readClosedGroups = (): string[] => {
   } catch {
     return [];
   }
+};
+
+// The last tab used in each several-page section: { section id: member path }. Fixed menu paths only, no names.
+const LAST_TAB_KEY = "hec-nav-last-tab";
+const readLastTabs = (): Record<string, string> => {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST_TAB_KEY) || "{}");
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, p] of Object.entries(v)) if (typeof p === "string" && p.startsWith("/")) out[k] = p;
+    return out;
+  } catch {
+    return {};
+  }
+};
+const rememberLastTab = (sectionId: string, path: string) => {
+  try {
+    const all = readLastTabs();
+    if (all[sectionId] === path) return;
+    localStorage.setItem(LAST_TAB_KEY, JSON.stringify({ ...all, [sectionId]: path }));
+  } catch { /* storage unavailable: the section opens its usual tab */ }
 };
 
 // Every page renders its own <Layout>, so the sidebar is built again on each navigation.
@@ -96,10 +118,32 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
     setMarker((m) => (m.pathname === here.pathname && m.search === here.search ? m : here));
   }, [location.pathname, location.search]);
 
+  // One name per page (round 2): the header and the browser tab say "Home" on every home page, and a home page's
+  // tab by its own name, whatever title the page passes (src/lib/breadcrumbs.ts pageTitle).
+  const shownTitle = pageTitle(location.pathname, location.search, title);
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    // The class recorder page owns the tab title while it is open (DailyRecorder sets "Class recorder").
+    if (location.pathname.startsWith("/teacher/recorder")) return;
+    // A recording's state stays in front of the name ("● RECORDING - ..."): the recorder writes it, we keep it.
+    const prefix = /^(● RECORDING|◌ ARMED|⚠ NOT RECORDING|◌ WAITING FOR THE SERVER) - /.exec(document.title)?.[0] ?? "";
+    document.title = `${prefix}${shownTitle} · Happy English Club`;
+  }, [shownTitle, location.pathname]);
+
   // Persist sidebar state
   useEffect(() => {
     localStorage.setItem(SIDEBAR_KEY, (!sidebarOpen).toString());
   }, [sidebarOpen]);
+
+  // The tab of a several-page section the person is on, so the sidebar entry reopens it next time.
+  useEffect(() => {
+    if (role !== "admin" && role !== "teacher") return;
+    const groups = navGroupsFor(role, { pilot: (pilotClasses.data ?? []).length > 0 });
+    const section = sectionOfPath(groups, location.pathname, location.search);
+    if (!section || section.members.length < 2) return;
+    const member = section.members.find((m) => memberActive(m, location.pathname, location.search));
+    if (member) rememberLastTab(section.id, member.path);
+  }, [role, pilotClasses.data, location.pathname, location.search]);
 
 
   if (!user) {
@@ -115,12 +159,14 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
   }
 
   const navGroups = navGroupsFor(role, { pilot: (pilotClasses.data ?? []).length > 0 });
+  const lastTabs = readLastTabs();
   // One sidebar entry per section; it opens the section's first page and is current on any member page.
   const entryOf = (section: NavSection) => ({
     key: section.id,
     label: section.label,
-    // With problems waiting, the Reports entry opens straight on them.
-    path: section.id === "/admin?tab=reports" && checks.total > 0 ? "/admin?tab=reports&view=checks" : section.members[0].path,
+    // With problems waiting, the Reports entry opens straight on them. A section of several pages opens the
+    // tab the person last used there, else its most-used one (navSections `entry`).
+    path: section.id === "/admin?tab=reports" && checks.total > 0 ? "/admin?tab=reports&view=checks" : sectionEntry(section, lastTabs),
     icon: navIcon(section.icon),
     section,
     // Only the Reports entry carries the checks' count.
@@ -140,12 +186,16 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
         {/* The age band of the selected child (brief F2): data-hec-band / data-hec-scale on a wrapper, on the child's own pages only. */}
         <AgeBandProvider>
         <div className="min-h-screen bg-hec-paper text-hec-ink">
-          <header className="sticky top-0 z-50 border-b border-hec-line bg-hec-paper">
+          {/* The header and the desktop navigation row stick together as ONE block, so the row can never slide
+              under a header that grew (a wrapped name, a 44 px control): no measured offsets, no shift on mount. */}
+          <div className="sticky top-0 z-50 bg-hec-paper">
+          <header className="border-b border-hec-line bg-hec-paper">
             <div className="container mx-auto flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:py-3">
               <div className="flex min-w-0 shrink-0 items-center gap-3">
                 <img src="/favicon.jpg" alt="Happy English Club" className="h-10 w-10 shrink-0 rounded-full border border-hec-line object-cover" />
                 <div className="hidden min-w-0 sm:block">
-                  <h1 className="font-display text-hec-h3 font-medium text-hec-ink">{title || "Education Manager"}</h1>
+                  {/* Not the page's h1 (each page has its own): the shell's name for where you are. */}
+                  <p className="font-display text-hec-h3 font-medium text-hec-ink">{shownTitle}</p>
                   <p className="hidden text-hec-caption text-hec-ink-soft md:block">Happy English Club</p>
                 </div>
               </div>
@@ -154,25 +204,31 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
               <div className="order-last w-full empty:hidden sm:order-none sm:flex sm:w-auto sm:min-w-0 sm:flex-1 sm:justify-end [&>button]:h-auto sm:[&>button]:w-auto sm:[&>button]:max-w-xs [&>button]:w-full [&>button]:justify-start [&>button]:whitespace-normal [&>button]:py-2 [&>button]:text-left [&>button>span]:min-w-0 [&>button>span]:flex-1 [&>button>span]:break-words">
                 <ProfileSwitcher />
               </div>
-              <div className="ml-auto flex shrink-0 items-center gap-2">
-                <PWAInstallButton variant="outline" />
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                {/* Icon only, 44 px, named (the PWA button labels itself when its text is hidden). */}
+                <PWAInstallButton variant="ghost" sidebarOpen={false} className="min-h-hec-target min-w-hec-target text-hec-ink-soft" />
                 <NotificationBell />
-                <ChangePassword />
+                {/* Change password is in the account menu (one way in, labelled), not a button on every page. */}
                 <UserMenu name={userName} role={role} avatarUrl={avatarUrl} onSignOut={signOut} />
               </div>
             </div>
           </header>
+          {/* The desktop forms of both navigations draw here, inside the sticky block; their phone bars are fixed. */}
           {role === "student" && <StudentNavBar />}
+          {/* A parent's navigation (Project Aurelia T11): a bottom bar on a phone, a row under the header from md. */}
+          {role === "family" && <FamilyNav />}
+          </div>
           <main
             className={
-              role === "student"
-                ? // Room below for the fixed bottom bar, the assistant button above it and the home indicator.
-                  // lg:pb-24 too: lg:py-8 otherwise wins at 1024+ and the assistant button sat on the last card (R08).
-                  "container mx-auto overflow-x-clip px-4 py-4 md:py-6 lg:py-8 pb-[calc(9rem+env(safe-area-inset-bottom))] md:pb-24 lg:pb-24"
+              role === "student" || role === "family"
+                ? // Room below for the fixed bottom bar (its height is --hec-bottom-bar, set by the bar itself), the
+                  // assistant button above it and the home indicator. lg:pb-24 too: lg:py-8 otherwise wins at 1024+.
+                  "container mx-auto overflow-x-clip px-4 py-4 md:py-6 lg:py-8 pb-[calc(var(--hec-bottom-bar,5.5rem)+4rem)] md:pb-24 lg:pb-24"
                 : "container mx-auto overflow-x-clip px-4 py-4 md:py-6 lg:py-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-24 lg:pb-24"
             }
           >{children}</main>
-          <AssistantLauncher />
+          {/* The family home has its own assistant button in the page ("Ask a question"): one door, not two. */}
+          {!(role === "family" && location.pathname === "/family/dashboard") && <AssistantLauncher />}
         </div>
         </AgeBandProvider>
       </MotionConfig>
@@ -369,10 +425,12 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                 <span className="min-w-0 flex-1 whitespace-normal break-words text-hec-small font-medium text-hec-ink">{userName}</span>
               </div>
             )}
-            <PWAInstallButton className="w-full" sidebarOpen={sidebarOpen} variant="ghost" />
+            {/* Styled like the Sign out row below it (ghost, soft ink, 44 px): R1-ADMIN-HOME minor. */}
+            {/* Both footer rows at the menu entries' size and spacing (text-hec-small, regular weight, px-3, gap-3). */}
+            <PWAInstallButton className={cn("min-h-hec-target w-full gap-3 px-3 text-hec-small font-normal text-hec-ink-soft", sidebarOpen && "justify-start")} sidebarOpen={sidebarOpen} variant="ghost" />
             <Button
               variant="ghost"
-              className={cn("w-full justify-start gap-3 text-hec-ink-soft", !sidebarOpen && "justify-center px-0")}
+              className={cn("min-h-hec-target w-full justify-start gap-3 px-3 text-hec-small font-normal text-hec-ink-soft", !sidebarOpen && "justify-center px-0")}
               onClick={signOut}
               aria-label={sidebarOpen ? undefined : "Sign out"}
             >
@@ -415,7 +473,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
               <Button
                 variant="ghost"
                 size="icon"
-                className="group relative"
+                className={cn("group relative shrink-0", ivory && "min-h-hec-target min-w-hec-target")}
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 aria-label={mobileMenuOpen ? "Close the menu" : "Open the menu"}
                 aria-expanded={mobileMenuOpen}
@@ -427,11 +485,13 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                   <Menu className="h-5 w-5 group-hover:text-royalGreen dark:group-hover:text-royalGreen-light transition-colors" />
                 )}
               </Button>
-              <span className={ivory ? "min-w-0 font-display text-hec-h3 font-medium text-hec-ink" : "font-semibold"}>{title || "Dashboard"}</span>
+              {/* The page's name wraps onto a second line rather than pushing the bell and the account menu off. */}
+              <span className={ivory ? "min-w-0 break-words font-display text-hec-h3 font-medium leading-tight text-hec-ink" : "min-w-0 break-words font-semibold"}>{shownTitle}</span>
             </div>
-            <div className={ivory ? "flex shrink-0 items-center gap-2" : "flex items-center gap-2"}>
+            <div className={ivory ? "flex shrink-0 items-center gap-1" : "flex items-center gap-2"}>
               <NotificationBell />
-              <ChangePassword />
+              {/* Ivory: Change password is in the account menu. The old look has no account menu, so it keeps the button. */}
+              {!ivory && <ChangePassword />}
               {ivory && <UserMenu name={userName} role={role} avatarUrl={avatarUrl} onSignOut={signOut} />}
             </div>
           </div>
@@ -459,7 +519,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                     variant={isActive ? "secondary" : "ghost"}
                     aria-current={isActive ? "page" : undefined}
                     className={cn(
-                      "w-full justify-start gap-3 group",
+                      "relative h-auto min-h-hec-target w-full justify-start gap-3 whitespace-normal py-2 text-left group",
                       isActive && (ivory ? "font-medium" : "bg-blue-600/15 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400")
                     )}
                     onClick={() => {
@@ -468,25 +528,27 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                       setMobileMenuOpen(false);
                     }}
                   >
+                    {/* The same brass mark as the desktop sidebar (one mark, the current entry). */}
+                    {ivory && isActive && <span aria-hidden className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-hec-brass" />}
                     <item.icon className={cn(
-                      "h-4 w-4 transition-colors",
+                      "h-4 w-4 shrink-0 transition-colors",
                       !isActive && "group-hover:text-royalGreen dark:group-hover:text-royalGreen-light"
                     )} />
-                    <span>{item.label}</span>
+                    <span className="min-w-0">{item.label}</span>
                     <CheckBadge total={item.badge} lines={badgeLines} />
                   </Button>
                 );
               })}
                 </div>
               ))}
-              <PWAInstallButton className="w-full" variant="ghost" />
+              <PWAInstallButton className={cn("w-full justify-start gap-3", ivory && "min-h-hec-target text-hec-ink-soft")} variant="ghost" />
               <Button
                 variant="ghost"
-                className="w-full justify-start gap-3 text-muted-foreground group"
+                className={cn("w-full justify-start gap-3 group", ivory ? "min-h-hec-target text-hec-ink-soft" : "text-muted-foreground")}
                 onClick={signOut}
               >
                 <LogOut className="h-4 w-4 group-hover:text-royalGreen dark:group-hover:text-royalGreen-light transition-colors" />
-                <span>Sign Out</span>
+                <span>Sign out</span>
               </Button>
             </motion.nav>
           )}
@@ -500,19 +562,18 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
             <>
               <ProfileSwitcher />
               <NotificationBell />
-              <ChangePassword />
+              {!ivory && <ChangePassword />}
               {ivory && <UserMenu name={userName} role={role} avatarUrl={avatarUrl} onSignOut={signOut} />}
             </>
           }
         />
 
         {/* Main Content */}
-        {/* A page change fades <main> in over 240 ms; the sidebar and the header never animate. When a
-            Carry (view transition) is taking the person to this page, the browser already cross-fades. */}
-        <motion.main
-          initial={ivory && motionLevel !== "off" && !carriedRecently() ? { opacity: 0 } : false}
-          animate={{ opacity: 1 }}
-          transition={{ duration: dur.reveal, ease }}
+        {/* One arrival per page (round 2): the shell no longer fades <main>. Pages arrive through `Page`
+            (hec-page-enter, 320 ms) or their own tab cross-fade (Admin.tsx); the shell's 240 ms fade stacked on
+            top of both, so the home entered two or three times. A page without either simply appears. The
+            sidebar and the header never animate. */}
+        <main
           className={ivory ? "flex-1 overflow-auto px-4 py-4 pb-24 sm:px-6 md:py-6 lg:px-8 lg:py-8" : "flex-1 p-4 md:p-6 lg:p-8 overflow-auto"}
         >
           {/* What the assistant set up, until the admin says it looks right or undoes it */}
@@ -520,7 +581,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
           {/* The tab strip of a multi-page section (teacher menu): the same pages, one entry in the sidebar. */}
           <SectionTabs groups={navGroups} />
           {children}
-        </motion.main>
+        </main>
       </div>
 
       {/* Floating Classroom Tools — teachers and admins only.

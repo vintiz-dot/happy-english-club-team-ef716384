@@ -22,6 +22,25 @@ export const studentLessonsCopy = {
   "lesson.unavailable": { en: "This lesson isn't available.", vi: "Bài học này hiện chưa có.", draft: true },
   "lesson.error": { en: "We couldn't open this lesson. Please try again in a moment.", vi: "Không mở được bài học này. Con thử lại sau một lát nhé.", draft: true },
 
+  // Aurelia STU-PAGES-R2: the lesson page's section titles (Vietnamese beneath for the younger bands) and the
+  // honest heading over what the computer wrote from the lesson recording (R1-STUDENT-PAGES finding 1 and 9).
+  "lesson.whatWeDid": { en: "What we did", vi: "Lớp mình đã học gì", draft: true },
+  "lesson.usedInClass": { en: "What we used in class", vi: "Đồ dùng trong lớp", draft: true },
+  "lesson.homeworkLabel": { en: "Homework:", vi: "Bài tập về nhà:", draft: true },
+  "lesson.points": { en: "Points this lesson", vi: "Điểm của con buổi này", draft: true },
+  "lesson.practice": { en: "Practice these", vi: "Con luyện thêm nhé", draft: true },
+  "lesson.practiceHelp": { en: "Small fixes from this lesson. They are also on your Fix-It flashcards.", vi: "Vài chỗ nhỏ cần sửa từ buổi học này. Chúng cũng có trong thẻ Sửa lỗi của con.", draft: true },
+  "lesson.yourWork": { en: "Your work from this lesson", vi: "Bài làm của con buổi này", draft: true },
+  "lesson.openLink": { en: "Open the link", vi: "Mở đường link", draft: true },
+  "lesson.machine.title": { en: "Notes from the lesson recording", vi: "Ghi chú từ bản ghi âm buổi học", draft: true },
+  "lesson.machine.body": { en: "A computer listened to the recording of the lesson and wrote these notes. Your teacher has not checked them, so some of it may be wrong.", vi: "Máy tính đã nghe bản ghi âm buổi học và viết những ghi chú này. Cô/thầy chưa kiểm tra, nên có thể có chỗ chưa đúng.", draft: true },
+  "lesson.machine.estimate": { en: "The computer's estimate", vi: "Máy tính ước tính", draft: true },
+  "lesson.machine.spoke": { en: "times you spoke", vi: "lần con nói", draft: true },
+  "lesson.machine.questions": { en: "questions asked", vi: "câu hỏi con hỏi", draft: true },
+  "lesson.machine.share": { en: "of class talk", vi: "phần nói trong lớp", draft: true },
+  "lesson.machine.level": { en: "level this lesson", vi: "trình độ buổi này", draft: true },
+  "lesson.machine.tryNext": { en: "Try next:", vi: "Lần sau thử:", draft: true },
+
   "reports.title": { en: "Daily class reports", vi: "Báo cáo buổi học hằng ngày", draft: true },
   "reports.empty": { en: "No class reports yet", vi: "Chưa có báo cáo buổi học", draft: true },
   "reports.emptyHelp": { en: "After a lesson, the teacher checks the report and it appears here.", vi: "Sau buổi học, cô/thầy kiểm tra báo cáo và báo cáo sẽ hiện ở đây.", draft: true },

@@ -22,15 +22,194 @@ export const familyCopy = {
   "needs.tuitionNote": { en: "Open to see this month's amount.", vi: "Mở để xem số tiền tháng này.", draft: true },
 
   "week.title": { en: "This week", vi: "Tuần này", draft: true },
-  "week.lessonNote": { en: "A lesson note was added on {date}.", vi: "Ghi chú buổi học đã được thêm vào {date}.", draft: true },
+  // Round 2: the date is the lesson's, not when the note was added (R1 Minor 9).
+  "week.lessonNote": { en: "There is a note from the lesson on {date}.", vi: "Có ghi chú của buổi học ngày {date}.", draft: true },
 
   "child.reports": { en: "Daily class reports", vi: "Báo cáo buổi học của con", draft: true },
-  "child.more": { en: "More about {name}", vi: "Xem thêm về {name}", draft: true },
+  // Round 2: it opens the earlier class notes, not more about the child (R1 Minor 15). {name} is no longer used.
+  "child.more": { en: "Earlier lesson notes", vi: "Các ghi chú buổi học trước", draft: true },
   "child.less": { en: "Show less", vi: "Thu gọn", draft: true },
   "child.worked": { en: "What we worked on", vi: "Nội dung đã học", draft: true },
   "child.progress": { en: "Progress", vi: "Tiến bộ", draft: true },
   "child.level": { en: "Level confirmed by the teacher: {level}", vi: "Trình độ do giáo viên xác nhận: {level}", draft: true },
   "child.nothingYet": { en: "Nothing to show here yet.", vi: "Chưa có nội dung nào ở đây.", draft: true },
-} as const satisfies Record<string, CopyEntry>;
+
+  // ---- Aurelia FAM-HOME: the Learning Portrait (29 Nov 2026)
+  "home.description": { en: "How each child is doing: lessons, attendance, points and what to practise at home.", vi: "Tình hình học tập của từng con: buổi học, chuyên cần, điểm thưởng và bài luyện tập ở nhà.", draft: true },
+  "home.loading": { en: "Loading your children's records", vi: "Đang tải hồ sơ của các con", draft: true },
+  "home.failed": { en: "Your family's records could not be loaded", vi: "Không tải được hồ sơ của gia đình bạn", draft: true },
+  // Round 2: says what is known, not that the connection is to blame (R1 Minor 10).
+  "home.failedBody": { en: "Your children's records are still there. Nothing was changed.", vi: "Hồ sơ của các con vẫn còn. Không có gì bị thay đổi.", draft: true },
+  "home.retry": { en: "Try again", vi: "Thử lại", draft: true },
+  "home.retrying": { en: "Trying again…", vi: "Đang thử lại…", draft: true },
+  "home.noChildren": { en: "No children are linked to this account yet", vi: "Tài khoản này chưa được liên kết với con nào", draft: true },
+  "home.noChildrenBody": { en: "The school links your account to your child. Please contact the school office and ask them to link it.", vi: "Nhà trường liên kết tài khoản của bạn với con. Vui lòng liên hệ văn phòng nhà trường để được liên kết.", draft: true },
+  "home.chooseChild": { en: "Choose a child", vi: "Chọn con", draft: true },
+
+  "portrait.level": { en: "Level approved by the teacher", vi: "Trình độ được giáo viên xác nhận", draft: true },
+  "portrait.levelOn": { en: "Approved on {date}", vi: "Xác nhận ngày {date}", draft: true },
+  "portrait.points": { en: "{points} points", vi: "{points} điểm", draft: true },
+  // Round 2: the points ladder, never to be read as an English level beside the approved one (R1 Major 5).
+  "portrait.pointsLevel": { en: "Points level {level}", vi: "Cấp điểm thưởng {level}", draft: true },
+  "portrait.pointsOpen": { en: "See every award", vi: "Xem tất cả điểm thưởng", draft: true },
+  "portrait.pointsLabel": { en: "Points", vi: "Điểm thưởng", draft: true },
+  "portrait.pointsPeriod": { en: "Every point earned, all classes", vi: "Tất cả điểm đã nhận, mọi lớp", draft: true },
+
+  "points.title": { en: "{name}'s points", vi: "Điểm thưởng của {name}", draft: true },
+  "points.description": { en: "Every award, newest first.", vi: "Tất cả điểm thưởng, mới nhất trước.", draft: true },
+  "points.loading": { en: "Loading the points history", vi: "Đang tải lịch sử điểm thưởng", draft: true },
+  "points.failed": { en: "The points history could not be loaded", vi: "Không tải được lịch sử điểm thưởng", draft: true },
+  "points.none": { en: "No points in {period}", vi: "Không có điểm thưởng trong {period}", draft: true },
+  "points.chartTitle": { en: "Points by week", vi: "Điểm thưởng theo tuần", draft: true },
+  "points.chartUnit": { en: "points", vi: "điểm", draft: true },
+  "points.chartTruncated": { en: "The chart is left out because only the newest awards of this period are listed.", vi: "Biểu đồ không hiển thị vì chỉ liệt kê những điểm thưởng mới nhất của giai đoạn này.", draft: true },
+
+  "err.lessons": { en: "The lesson notes could not be loaded", vi: "Không tải được ghi chú buổi học", draft: true },
+  "err.register": { en: "The register could not be loaded", vi: "Không tải được điểm danh", draft: true },
+  "err.points": { en: "The points could not be loaded", vi: "Không tải được điểm thưởng", draft: true },
+  "err.level": { en: "The approved level could not be loaded just now.", vi: "Hiện chưa tải được trình độ đã xác nhận.", draft: true },
+  "err.nothingChanged": { en: "Nothing was changed.", vi: "Không có gì bị thay đổi.", draft: true },
+
+  "lesson.title": { en: "The latest lesson", vi: "Buổi học gần nhất", draft: true },
+  // Round 2: the note is the class's and the teacher's check is the gate (R1 "Verified in code" d).
+  "lesson.approved": { en: "Class note, checked by the teacher", vi: "Ghi chú của lớp, giáo viên đã duyệt", draft: true },
+  "lesson.none": { en: "No lesson note yet", vi: "Chưa có ghi chú buổi học", draft: true },
+  "lesson.noneBody": { en: "A note appears here after the teacher approves the lesson.", vi: "Ghi chú sẽ hiện ở đây sau khi giáo viên duyệt buổi học.", draft: true },
+  "lesson.practice": { en: "Practice at home", vi: "Luyện tập ở nhà", draft: true },
+  "lesson.readMore": { en: "Read the whole note", vi: "Đọc toàn bộ ghi chú", draft: true },
+  "lesson.readLess": { en: "Show less", vi: "Thu gọn", draft: true },
+
+  "att.title": { en: "Attendance", vi: "Chuyên cần", draft: true },
+  "att.period": { en: "Last 30 days, oldest first", vi: "30 ngày qua, từ cũ đến mới", draft: true },
+  "att.summary": { en: "{present} of {total} marked lessons attended (present or late).", vi: "Có mặt {present} trên {total} buổi đã điểm danh (đúng giờ hoặc đến muộn).", draft: true },
+  "att.none": { en: "No register marks in the last 30 days", vi: "Chưa có điểm danh trong 30 ngày qua", draft: true },
+  "att.Present": { en: "Present", vi: "Có mặt", draft: true },
+  "att.Late": { en: "Late", vi: "Đến muộn", draft: true },
+  "att.Absent": { en: "Absent", vi: "Vắng mặt", draft: true },
+  "att.Excused": { en: "Excused", vi: "Vắng có phép", draft: true },
+  "att.legend": { en: "Key", vi: "Chú thích", draft: true },
+
+  // Round 2: "marked" as in the attendance sentence (R1 "Verified in code" c3), and a singular form.
+  "week.attended": { en: "This week's register: {present} of {total} marked lessons attended.", vi: "Điểm danh tuần này: có mặt {present} trên {total} buổi đã điểm danh.", draft: true },
+
+  "links.title": { en: "Open for this child", vi: "Mở cho con", draft: true },
+  "links.homework": { en: "Homework", vi: "Bài tập về nhà", draft: true },
+  "links.homeworkNote": { en: "What is due and what was handed in", vi: "Bài cần nộp và bài đã nộp", draft: true },
+
+  "assistant.title": { en: "Ask the assistant", vi: "Hỏi trợ lý", draft: true },
+  "assistant.label": { en: "Written by the assistant (AI), not by a teacher", vi: "Do trợ lý (AI) viết, không phải giáo viên", draft: true },
+  "assistant.note": { en: "English or Tiếng Việt. It sees only your own children's records and cannot change anything.", vi: "Tiếng Anh hoặc tiếng Việt. Trợ lý chỉ xem được hồ sơ của con bạn và không thay đổi được gì.", draft: true },
+  "assistant.open": { en: "Ask a question", vi: "Đặt câu hỏi", draft: true },
+  "assistant.close": { en: "Close the assistant", vi: "Đóng trợ lý", draft: true },
+
+  "more.earlier": { en: "Earlier lessons", vi: "Các buổi học trước", draft: true },
+  "more.homework": { en: "Homework", vi: "Bài tập", draft: true },
+
+  "videos.eyebrow": { en: "Happy English Club", vi: "Happy English Club", draft: true },
+  "videos.title": { en: "{name}'s videos", vi: "Video của {name}", draft: true },
+  "videos.titlePlain": { en: "Video homework", vi: "Bài tập video", draft: true },
+  "videos.description": { en: "Video homework checked and approved by the teacher.", vi: "Bài tập video đã được giáo viên xem và duyệt.", draft: true },
+  "videos.loading": { en: "Loading the videos", vi: "Đang tải video", draft: true },
+  "videos.badLink": { en: "This link is not valid any more", vi: "Đường link này không còn hiệu lực", draft: true },
+  "videos.badLinkBody": { en: "Please ask the teacher for a new one.", vi: "Vui lòng xin giáo viên một đường link mới.", draft: true },
+  "videos.failed": { en: "The videos could not be loaded", vi: "Không tải được video", draft: true },
+  "videos.failedBody": { en: "Check the connection and try again.", vi: "Hãy kiểm tra kết nối và thử lại.", draft: true },
+  "videos.none": { en: "No approved videos yet", vi: "Chưa có video nào được duyệt", draft: true },
+  "videos.noneBody": { en: "A video appears here after the teacher approves it.", vi: "Video sẽ hiện ở đây sau khi giáo viên duyệt.", draft: true },
+  "videos.note": { en: "Teacher's note, approved", vi: "Nhận xét của giáo viên, đã duyệt", draft: true },
+  "videos.grade": { en: "Grade", vi: "Điểm", draft: true },
+
+  // ---- Aurelia FAM-HOME round 2 (29 Nov 2026)
+  "home.srTitle": { en: "Family home", vi: "Trang gia đình", draft: true },
+  "portrait.noLevel": { en: "No approved level yet", vi: "Chưa có trình độ được xác nhận", draft: true },
+  "portrait.pointsUnit": { en: "points", vi: "điểm", draft: true },
+  "portrait.asideLabel": { en: "{name}: points and reports", vi: "{name}: điểm thưởng và báo cáo", draft: true },
+  "lesson.untitled": { en: "Lesson", vi: "Buổi học", draft: true },
+  "week.attendedOne": { en: "This week's register: {present} of 1 marked lesson attended.", vi: "Điểm danh tuần này: có mặt {present} trên 1 buổi đã điểm danh.", draft: true },
+  "week.nothing": { en: "No register marks or lesson notes yet this week.", vi: "Tuần này chưa có điểm danh hoặc ghi chú buổi học.", draft: true },
+  "att.summaryOne": { en: "{present} of 1 marked lesson attended (present or late).", vi: "Có mặt {present} trên 1 buổi đã điểm danh (đúng giờ hoặc đến muộn).", draft: true },
+  "att.periodRows": { en: "Last 30 days", vi: "30 ngày qua", draft: true },
+
+  // ---- Aurelia FAM-HOME round 3 (29 Nov 2026)
+  // The register can be short when an enrolment has an end date (the lesson read needs an open enrolment). Calm, plain.
+  "att.mayBeShort": { en: "Lessons of a class your child has left, or is due to leave, may be missing from this list.", vi: "Danh sách này có thể thiếu các buổi học của lớp mà con đã nghỉ hoặc sắp nghỉ.", draft: true },
+  "att.noneMaybe": { en: "No register marks to show for the last 30 days.", vi: "Không có điểm danh nào để hiển thị trong 30 ngày qua.", draft: true },
+  // The points history, every visible string with its Vietnamese (R2 Major 3). {period} in a Vietnamese line is built
+  // from the period's dates in numbers, never the server's English label.
+  "points.periodLabel": { en: "Period", vi: "Khoảng thời gian", draft: true },
+  "points.total": { en: "{period}: {total} points from {count} awards", vi: "{period}: {total} điểm từ {count} lần được thưởng", draft: true },
+  "points.totalOne": { en: "{period}: {total} points from 1 award", vi: "{period}: {total} điểm từ 1 lần được thưởng", draft: true },
+  "points.truncated": { en: "Only the newest {n} are listed.", vi: "Chỉ liệt kê {n} lần thưởng mới nhất.", draft: true },
+  "points.chartSummary": { en: "{total} points in {period}, over {weeks} weeks with awards. The most in one week was {top}, in the week of {week}.", vi: "{total} điểm trong {period}, qua {weeks} tuần có điểm thưởng. Tuần nhiều nhất được {top} điểm, tuần bắt đầu ngày {week}.", draft: true },
+  "points.week": { en: "Week of {date}", vi: "Tuần bắt đầu {date}", draft: true },
+  "points.cat.homework": { en: "Homework", vi: "Bài tập về nhà", draft: true },
+  "points.cat.video": { en: "Video", vi: "Video", draft: true },
+  "points.cat.participation": { en: "Class points", vi: "Điểm trên lớp", draft: true },
+  "points.cat.streak": { en: "Streak", vi: "Chuỗi ngày học", draft: true },
+  "points.cat.reading_theory": { en: "Reading", vi: "Đọc", draft: true },
+  "points.cat.vocabulary_quiz": { en: "Vocabulary", vi: "Từ vựng", draft: true },
+  "points.cat.other": { en: "Points", vi: "Điểm thưởng", draft: true },
+  // "No children linked": what the parent can do, without inventing a phone number (R2 Minor 6).
+  "home.noChildrenSteps": { en: "The school office links your account to your child. Tell the office your child's full name and the phone number or email you sign in with. When they have linked it, press Check again.", vi: "Văn phòng nhà trường sẽ liên kết tài khoản của bạn với con. Hãy báo cho văn phòng họ tên đầy đủ của con và số điện thoại hoặc email bạn dùng để đăng nhập. Khi văn phòng đã liên kết xong, hãy bấm Kiểm tra lại.", draft: true },
+  "home.checkAgain": { en: "Check again", vi: "Kiểm tra lại", draft: true },
+  "week.nothingMaybe": { en: "No register marks to show yet this week. The register below may be incomplete.", vi: "Tuần này chưa có điểm danh nào để hiển thị. Phần điểm danh bên dưới có thể chưa đầy đủ.", draft: true },
+  "week.noMarks": { en: "No register marks yet this week.", vi: "Tuần này chưa có điểm danh.", draft: true },
+
+  // ---- Aurelia FAM-HOME round 4 (29 Nov 2026): the week's sentence, about the child, from the register's own rows.
+  // {name} is the given name (the last word of the full name); {day} is "Fri 27 Nov" in English, "T6 27/11" in Vietnamese.
+  // "marked" stays wherever a count is given: a lesson counts only once its register was saved (stored as Held).
+  "week.s.one": { en: "This week {name} attended the lesson on {day}.", vi: "Tuần này {name} đã đi học buổi {day}.", draft: true },
+  "week.s.oneMarked": { en: "This week the register for {day} marks {name} as {mark}.", vi: "Tuần này, điểm danh buổi {day} ghi {name}: {mark}.", draft: true },
+  "week.s.both": { en: "{name} attended both lessons marked so far this week.", vi: "Tuần này {name} đã đi học cả hai buổi đã điểm danh.", draft: true },
+  "week.s.all": { en: "{name} attended all {n} lessons marked so far this week.", vi: "Tuần này {name} đã đi học cả {n} buổi đã điểm danh.", draft: true },
+  "week.s.some": { en: "{name} attended {a} of the {n} lessons marked so far this week.", vi: "Tuần này {name} đã đi học {a} trên {n} buổi đã điểm danh.", draft: true },
+  "week.s.none": { en: "{name} attended none of the {n} lessons marked so far this week.", vi: "Tuần này {name} không đi học buổi nào trong {n} buổi đã điểm danh.", draft: true },
+  "week.s.empty": { en: "No lessons have been marked for {name} yet this week.", vi: "Tuần này {name} chưa có buổi học nào được điểm danh.", draft: true },
+  // When lessons may be hidden from the family's read: the count is of what is SHOWN, and the caveat line follows.
+  "week.s.shownOne": { en: "{name} attended the one lesson shown for this week, on {day}.", vi: "Tuần này {name} đã đi học buổi được hiển thị, ngày {day}.", draft: true },
+  "week.s.shownOneMarked": { en: "The one lesson shown for this week, on {day}, marks {name} as {mark}.", vi: "Buổi được hiển thị trong tuần này, ngày {day}, ghi {name}: {mark}.", draft: true },
+  "week.s.shown": { en: "{name} attended {a} of the {n} lessons shown for this week.", vi: "Tuần này {name} đã đi học {a} trên {n} buổi được hiển thị.", draft: true },
+  "week.s.emptyShown": { en: "No lessons to show for {name} yet this week.", vi: "Tuần này chưa có buổi học nào của {name} để hiển thị.", draft: true },
+  "week.s.note": { en: "A class note from the lesson on {day} is below.", vi: "Bên dưới là ghi chú của lớp từ buổi {day}.", draft: true },
+  "week.mark.Absent": { en: "absent", vi: "vắng mặt", draft: true },
+  "week.mark.Excused": { en: "excused", vi: "vắng có phép", draft: true },
+  "att.summaryShown": { en: "{present} of the {total} marked lessons shown were attended (present or late).", vi: "Có mặt {present} trên {total} buổi đã điểm danh được hiển thị (đúng giờ hoặc đến muộn).", draft: true },
+  "att.summaryShownOne": { en: "{present} of the 1 marked lesson shown was attended (present or late).", vi: "Có mặt {present} trên 1 buổi đã điểm danh được hiển thị (đúng giờ hoặc đến muộn).", draft: true },
+  // Section eyebrows, headings and facts (one fact in a full sentence before any strip or list).
+  "sec.lesson": { en: "From the classroom", vi: "Từ lớp học", draft: true },
+  "sec.lessonFact": { en: "A class note from the lesson on {day}, checked by the teacher.", vi: "Ghi chú của lớp từ buổi {day}, giáo viên đã duyệt.", draft: true },
+  "sec.practice": { en: "To do at home", vi: "Việc làm ở nhà", draft: true },
+  "sec.attendance": { en: "Last 30 days", vi: "30 ngày qua", draft: true },
+  "sec.points": { en: "Points", vi: "Điểm thưởng", draft: true },
+  "sec.pointsFact": { en: "{name} has earned {points} points across all classes.", vi: "{name} đã nhận được {points} điểm thưởng ở tất cả các lớp.", draft: true },
+  "sec.pointsFactOne": { en: "{name} has earned 1 point across all classes.", vi: "{name} đã nhận được 1 điểm thưởng ở tất cả các lớp.", draft: true },
+  "sec.pages": { en: "Elsewhere", vi: "Các trang khác", draft: true },
+  "sec.pagesTitle": { en: "Homework, reports and tuition", vi: "Bài tập, báo cáo và học phí", draft: true },
+  "sec.pagesFact": { en: "Homework and daily reports open for {name}; tuition is for the family.", vi: "Bài tập và báo cáo hằng ngày mở cho {name}; học phí là của cả gia đình.", draft: true },
+  // A failed region: what could not be read, and that the child's record itself is fine.
+  "err.recordSafe": { en: "We could not read {name}'s record just now. Nothing on this page has changed it. Try again in a moment.", vi: "Hiện chưa đọc được hồ sơ của {name}. Trang này không thay đổi gì trong hồ sơ. Vui lòng thử lại sau ít phút.", draft: true },
+  "home.failedSafe": { en: "We could not read your children's records just now. Nothing on this page has changed them. Try again in a moment.", vi: "Hiện chưa đọc được hồ sơ của các con. Trang này không thay đổi gì trong hồ sơ. Vui lòng thử lại sau ít phút.", draft: true },
+
+  // ---- Aurelia FAM-SHELL (29 Nov 2026): child picker, switcher, assistant panel
+  "picker.title": { en: "Who is this for?", vi: "Dành cho con nào?", draft: true },
+  "picker.body": { en: "Choose a child to see their pages. You can change this at any time from the top of the page.", vi: "Chọn một con để xem các trang của con. Bạn có thể đổi bất cứ lúc nào ở đầu trang.", draft: true },
+  "picker.back": { en: "Back to the family home", vi: "Về trang chủ của gia đình", draft: true },
+  "switcher.viewing": { en: "Viewing", vi: "Đang xem", draft: true },
+  "switcher.label": { en: "Child being viewed", vi: "Con đang xem", draft: true },
+  "assistant.panelTitle": { en: "AI assistant", vi: "Trợ lý AI", draft: true },
+  "assistant.name": { en: "Assistant", vi: "Trợ lý", draft: true },
+  "assistant.reminder": { en: "The assistant can be wrong. The teacher's report is the record.", vi: "Trợ lý có thể sai. Báo cáo của giáo viên mới là hồ sơ chính thức.", draft: true },
+  "assistant.retry": { en: "Retry", vi: "Thử lại", draft: true },
+  "assistant.sendFailed": { en: "Your message was not sent. It is still in the box.", vi: "Tin nhắn chưa được gửi. Tin nhắn vẫn còn trong ô soạn.", draft: true },
+  "assistant.messageLabel": { en: "Your message", vi: "Tin nhắn của bạn", draft: true },
+  "assistant.thinking": { en: "The assistant is writing", vi: "Trợ lý đang soạn câu trả lời", draft: true },
+  // ---- Aurelia SYS-OPS round 2 (29 Nov 2026): the panel's opening words for a family, Vietnamese beneath.
+  // The suggestion buttons send the English line to the assistant, as before; the Vietnamese is for reading.
+  "assistant.hello": { en: "Hello. I'm the HEC assistant (AI).", vi: "Xin chào. Tôi là trợ lý HEC (AI).", draft: true },
+  "assistant.familyIntro": { en: "Ask me about your children's progress, lessons, homework or invoices. I can only see your own family, and I can't change anything.", vi: "Hãy hỏi tôi về tiến bộ, buổi học, bài tập về nhà hoặc hóa đơn của con. Tôi chỉ xem được hồ sơ của gia đình bạn và không thay đổi được gì.", draft: true },
+  "assistant.suggest.progress": { en: "How is my child doing this month?", vi: "Tháng này con tôi học thế nào?", draft: true },
+  "assistant.suggest.lastLesson": { en: "What did they learn in the last lesson?", vi: "Buổi học vừa rồi con học gì?", draft: true },
+  "assistant.suggest.homework": { en: "Is there any homework?", vi: "Con có bài tập về nhà không?", draft: true },
+  "assistant.suggest.invoice": { en: "Explain this month's invoice", vi: "Giải thích hóa đơn tháng này", draft: true },} as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;

@@ -1,5 +1,4 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SessionGenerator } from "@/components/admin/SessionGenerator";
+import { Page, PageHeader, TextLink, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 import { ScheduleStatusCard } from "@/components/admin/ScheduleStatusCard";
 import { BulkSessionDelete } from "@/components/admin/BulkSessionDelete";
 import CancelOverridesReview from "@/components/admin/session-guard/CancelOverridesReview";
@@ -18,8 +17,6 @@ import { PaymentIntegrityRepair } from "@/components/admin/PaymentIntegrityRepai
 import { GenerateTuition } from "@/components/admin/GenerateTuition";
 import { XPSettingsManager } from "@/components/admin/XPSettingsManager";
 import { dayjs } from "@/lib/date";
-import { PageHero } from "@/components/quest/PageHero";
-import { SectionHeader } from "@/components/quest/SectionHeader";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -66,147 +63,159 @@ function AdvancedSection({
   );
 }
 
+/** One group of tools: a plain sentence on what the group changes, then its tools. */
+function Group({ intro, children }: { intro: string; children: ReactNode }) {
+  return (
+    <div className="space-y-3">
+      <p className="text-hec-small text-hec-ink-soft">{intro}</p>
+      {children}
+    </div>
+  );
+}
+
 const AutomationTab = () => {
   return (
-    <div className="space-y-6">
-      <PageHero
-        eyebrow="Operations"
+    <Page variant="workspace">
+      <PageHeader
+        eyebrow="System"
         title="Automation"
-        subtitle="Bulk operations, integrity repairs, and gamification settings."
-        variant="night"
+        description="Tools that change many records at once, grouped by what they do. Each tool runs only when you press its button, and shows its own result. This page keeps no run history."
       />
 
-      <Tabs defaultValue="bulk" className="space-y-6">
-        <TabsList className="flex-wrap">
-          <TabsTrigger value="bulk">Bulk Operations</TabsTrigger>
-          <TabsTrigger value="repair">Repair & Debug</TabsTrigger>
-          <TabsTrigger value="gamification">Gamification</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="bulk" className="space-y-3">
-          <SectionHeader title="Bulk Operations" subtitle="Schedule, tuition, enrolment, downloads." />
-
-          <AdvancedSection
-            title="Schedule Generation"
-            description="Idempotent schedule generation from class templates."
-            defaultOpen
-          >
-            <div className="space-y-4">
-              <SessionGenerator />
+      <UnderlineTabs
+        label="Automation tools"
+        defaultValue="schedule"
+        items={[
+          { value: "schedule", label: "Schedule" },
+          { value: "tuition", label: "Tuition" },
+          { value: "attendance", label: "Attendance" },
+          { value: "approvals", label: "Approvals" },
+          { value: "points", label: "Points" },
+        ]}
+      >
+        <UnderlineTabsContent value="schedule">
+          <Group intro="Creates, rebuilds and cancels lessons. Lessons decide attendance, billing and pay, so check the range before you run one.">
+            {/* Review R2 M3: `schedule-sessions` is offered ONCE on this tab. The older
+                "Schedule generation" tool ran the same writing function and was described as
+                "safe to run again"; it lives on the Schedule page now (for a month you choose),
+                with the same words and the same confirmation as this card.
+                R1 Minor 18: the card carries its own section heading, so it is not inside a collapsible. */}
+            <div className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1">
               <ScheduleStatusCard />
+              <p className="border-t border-hec-line pt-3 text-hec-small text-hec-ink-soft">
+                This runs for the current month. To sync another month, use “Sync lessons for a month” on the{" "}
+                <TextLink to="/schedule">Schedule page</TextLink>.
+              </p>
             </div>
-          </AdvancedSection>
 
-          <AdvancedSection
-            title="Generate Tuition"
-            description="Snapshot invoice rows for a month from the live edge function."
-          >
-            <GenerateTuition />
-          </AdvancedSection>
+            <AdvancedSection
+              title="Rebuild sessions"
+              description="Rebuilds the future lessons of one class for the month you choose, when you press its button. Past lessons are not touched."
+            >
+              <BulkRebuildSessions />
+            </AdvancedSection>
 
-          <AdvancedSection
-            title="Bulk Enrolment Dates"
-            description="Set start/end dates across many enrolments at once."
-          >
+            <AdvancedSection
+              title="Cancel sessions in bulk"
+              description="Checks a date range first, then cancels. Lessons with evidence that they were held need your attention one by one."
+            >
+              <BulkSessionDelete />
+            </AdvancedSection>
+
+            <AdvancedSection
+              title="Cancellation overrides"
+              description="Lists who cancelled, deleted or moved a lesson that had evidence, why, and what still needs review."
+            >
+              <CancelOverridesReview />
+            </AdvancedSection>
+          </Group>
+        </UnderlineTabsContent>
+
+        <UnderlineTabsContent value="tuition">
+          <Group intro="Saves, recomputes and repairs bills and payment records. Billed months are held to the figures already charged: changes to them ask for a reason.">
+            <AdvancedSection
+              title="Generate tuition"
+              description="Saves each child's bill for the month you choose, priced by the tuition function, when you press its button."
+            >
+              <GenerateTuition />
+            </AdvancedSection>
+
+            {/* Carries its own heading (Aurelia Section), so it is not wrapped in a second one. */}
             <BulkEnrollmentDateSetter />
-          </AdvancedSection>
 
-          <AdvancedSection
-            title="Bulk Rebuild Sessions"
-            description="Regenerate sessions for selected classes/months."
-          >
-            <BulkRebuildSessions />
-          </AdvancedSection>
+            <AdvancedSection
+              title="Recalculate one child's tuition"
+              description="Recomputes and saves one child's bill for one month, when you press its button. A closed month is held to what was charged."
+            >
+              <ManualTuitionRecalc />
+            </AdvancedSection>
 
-          <AdvancedSection
-            title="Bulk Session Cancel"
-            description="Check a date range, then cancel — lessons with evidence need your attention one by one."
-          >
-            <BulkSessionDelete />
-          </AdvancedSection>
+            <AdvancedSection
+              title="Ledger balance inspector"
+              description="Shows a child's carry-in and carry-out by month. Reading changes nothing; it can also reverse a payment, which asks for a reason and confirmation first."
+            >
+              <LedgerBalanceInspector />
+            </AdvancedSection>
 
-          <AdvancedSection
-            title="Cancellation overrides"
-            description="Who cancelled, deleted or moved a lesson that had evidence, why, and what still needs review."
-          >
-            <CancelOverridesReview />
-          </AdvancedSection>
+            <AdvancedSection
+              title="Invoice status manager"
+              description="Changes the status label (paid, partly paid, issued) of one child's bill for one month, when you press its button. The amounts on the bill do not change."
+            >
+              <InvoiceStatusManager />
+            </AdvancedSection>
 
-          <AdvancedSection
-            title="Approvals"
-            description="Big money changes that wait for a second administrator (switched off unless turned on here)."
-          >
-            <div className="space-y-4">
-              <PendingApprovalBadge />
-              <ApprovalSettingsCard />
-              <ApprovalInbox />
-            </div>
-          </AdvancedSection>
+            <AdvancedSection
+              title="Payment integrity repair"
+              description="Scans payment records for problems, then, when you press its fix button, corrects the bill status labels it found wrong and logs each fix."
+            >
+              <PaymentIntegrityRepair />
+            </AdvancedSection>
 
-          <AdvancedSection
-            title="Money changes"
-            description="Changes to billed months made with a reason, and changes the database recorded instead of refusing."
-          >
-            <MoneyChangesReview />
-          </AdvancedSection>
+            <AdvancedSection
+              title="Download all tuition PDFs"
+              description="Downloads every tuition PDF for the current month. Changes nothing."
+            >
+              <TuitionBulkDownload month={dayjs().format("YYYY-MM")} />
+            </AdvancedSection>
+          </Group>
+        </UnderlineTabsContent>
 
-          <AdvancedSection
-            title="Tuition Bulk Download"
-            description="Download all tuition PDFs for the current month."
-          >
-            <TuitionBulkDownload month={dayjs().format("YYYY-MM")} />
-          </AdvancedSection>
-        </TabsContent>
+        <UnderlineTabsContent value="attendance">
+          <Group intro="Fixes the register. It adds missing marks only, and a child with proof of being in the room is never marked absent.">
+            <AdvancedSection
+              title="Attendance repair"
+              description="Adds the missing attendance marks for one child in one class and date range, only after a dry run and your confirmation."
+              defaultOpen
+            >
+              <AttendanceRepairTool />
+            </AdvancedSection>
+          </Group>
+        </UnderlineTabsContent>
 
-        <TabsContent value="repair" className="space-y-3">
-          <SectionHeader
-            title="Repair & Debugging"
-            subtitle="One-shot tools for fixing data drift. Open only the one you need."
-          />
+        <UnderlineTabsContent value="approvals">
+          <Group intro="Big money changes that wait for a second administrator (switched off unless turned on here), and a record of billed-month changes.">
+            {/* These three carry their own headings; they are mounted as they are. */}
+            <PendingApprovalBadge />
+            <ApprovalSettingsCard />
+            <ApprovalInbox />
 
-          <AdvancedSection
-            title="Attendance Repair"
-            description="Reconcile attendance rows against held sessions."
-            defaultOpen
-          >
-            <AttendanceRepairTool />
-          </AdvancedSection>
+            <AdvancedSection
+              title="Money changes"
+              description="Changes to billed months made with a reason, and changes the database recorded instead of refusing."
+            >
+              <MoneyChangesReview />
+            </AdvancedSection>
+          </Group>
+        </UnderlineTabsContent>
 
-          <AdvancedSection
-            title="Manual Tuition Recalc"
-            description="Force-recompute a single student's tuition for a month."
-          >
-            <ManualTuitionRecalc />
-          </AdvancedSection>
-
-          <AdvancedSection
-            title="Ledger Balance Inspector"
-            description="Inspect carry-in / carry-out for any student."
-          >
-            <LedgerBalanceInspector />
-          </AdvancedSection>
-
-          <AdvancedSection
-            title="Invoice Status Manager"
-            description="Bulk update invoice statuses (open/closed/voided)."
-          >
-            <InvoiceStatusManager />
-          </AdvancedSection>
-
-          <AdvancedSection
-            title="Payment Integrity Repair"
-            description="Fix orphaned or mis-attributed payment rows."
-          >
-            <PaymentIntegrityRepair />
-          </AdvancedSection>
-        </TabsContent>
-
-        <TabsContent value="gamification" className="space-y-6">
-          <SectionHeader title="Gamification" subtitle="XP rules and leaderboard tuning." />
-          <XPSettingsManager />
-        </TabsContent>
-      </Tabs>
-    </div>
+        <UnderlineTabsContent value="points">
+          <Group intro="What each kind of activity earns, and the custom quests children can complete.">
+            {/* Carries its own heading (Aurelia Section). */}
+            <XPSettingsManager />
+          </Group>
+        </UnderlineTabsContent>
+      </UnderlineTabs>
+    </Page>
   );
 };
 

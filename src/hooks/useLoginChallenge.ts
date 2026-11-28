@@ -11,6 +11,9 @@ interface LoginStreakData {
   weekActivity: boolean[];
   hasCheckedHomeworkToday: boolean;
   canClaimReward: boolean;
+  /** Additive (Aurelia STU-HOME r4): true when any of the three reads below returned an error. The figures above are
+   *  then the same zeros as before; this only lets a screen say "could not be loaded" instead of "0" / "not earned". */
+  readFailed?: boolean;
 }
 
 export function useLoginChallenge(studentId: string | undefined) {
@@ -19,7 +22,13 @@ export function useLoginChallenge(studentId: string | undefined) {
   const today = dayjs().format("YYYY-MM-DD");
 
   // Fetch streak data
-  const { data: streakData, isLoading } = useQuery({
+  const {
+    data: streakData,
+    isLoading,
+    isError: streakQueryError,
+    isFetching: streakFetching,
+    refetch: refetchStreak,
+  } = useQuery({
     queryKey: ["login-streak", studentId],
     queryFn: async (): Promise<LoginStreakData> => {
       if (!studentId) {
@@ -33,14 +42,14 @@ export function useLoginChallenge(studentId: string | undefined) {
       }
 
       // Get streak record
-      const { data: streak } = await supabase
+      const { data: streak, error: streakReadError } = await supabase
         .from("student_login_streaks")
         .select("*")
         .eq("student_id", studentId)
         .maybeSingle();
 
       // Check if reward already claimed today
-      const { data: todayReward } = await supabase
+      const { data: todayReward, error: todayReadError } = await supabase
         .from("daily_login_rewards")
         .select("id")
         .eq("student_id", studentId)
@@ -48,12 +57,13 @@ export function useLoginChallenge(studentId: string | undefined) {
         .maybeSingle();
 
       // Get week activity (last 7 days of rewards)
-      const weekStart = dayjs().startOf("week").add(1, "day"); // Monday
+      // Monday of THIS week. (startOf("week") is Sunday, so the old "+1 day" showed next week every Sunday.)
+      const weekStart = dayjs().startOf("isoWeek");
       const weekDates = Array.from({ length: 7 }, (_, i) => 
         weekStart.add(i, "day").format("YYYY-MM-DD")
       );
 
-      const { data: weekRewards } = await supabase
+      const { data: weekRewards, error: weekReadError } = await supabase
         .from("daily_login_rewards")
         .select("reward_date")
         .eq("student_id", studentId)
@@ -70,7 +80,8 @@ export function useLoginChallenge(studentId: string | undefined) {
         longestStreak: streak?.longest_streak || 0,
         weekActivity,
         hasCheckedHomeworkToday,
-        canClaimReward: !hasClaimedToday && hasCheckedHomeworkToday
+        canClaimReward: !hasClaimedToday && hasCheckedHomeworkToday,
+        readFailed: !!(streakReadError || todayReadError || weekReadError),
       };
     },
     enabled: !!studentId,
@@ -170,7 +181,9 @@ export function useLoginChallenge(studentId: string | undefined) {
         soundManager.play("checkin", { classroom: true });
         toast({
           title: "🎉 Daily Check-In Complete!",
-          description: `+1 XP earned! Streak: ${data.newStreak} days`,
+          // No "+1 XP": the point insert above is refused by the table's type check, so no point is
+          // recorded (docs/project-aurelia/KNOWN_ISSUES.md A5). The streak is what was saved.
+          description: `Streak: ${data.newStreak} ${data.newStreak === 1 ? "day" : "days"}`,
         });
       }
       queryClient.invalidateQueries({ queryKey: ["login-streak", studentId] });
@@ -188,6 +201,14 @@ export function useLoginChallenge(studentId: string | undefined) {
       canClaimReward: false
     },
     isLoading,
+    // Additive (Aurelia STU-HOME r4): the streak read's state, so a screen can wait for it and say when it failed.
+    // Every field above is unchanged; nothing here changes a query, a write or when anything runs.
+    /** not answered yet (pending, or paused offline) */
+    streakLoading: !!studentId && streakData === undefined && !streakQueryError,
+    /** answered with an error in any of its three requests (the figures above are then zeros, not real) */
+    streakFailed: streakQueryError || !!streakData?.readFailed,
+    streakRetrying: streakFetching,
+    refetchStreak,
     recordHomeworkVisit: recordHomeworkVisit.mutate,
     isRecordingVisit: recordHomeworkVisit.isPending
   };

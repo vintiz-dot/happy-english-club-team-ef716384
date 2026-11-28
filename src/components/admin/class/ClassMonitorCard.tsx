@@ -20,7 +20,8 @@ export function ClassMonitorCard({ classId }: ClassMonitorCardProps) {
 
   // Fetch enrolled students
   const { data: enrolledStudents, isLoading: loadingStudents } = useQuery({
-    queryKey: ["class-enrolled-students", classId],
+    // its own entry: the calendar fills ["class-enrolled-students", classId] with different rows (no avatar)
+    queryKey: ["class-enrolled-students", classId, "monitor"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("enrollments")

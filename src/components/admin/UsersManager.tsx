@@ -1,14 +1,20 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Trash2, Link, Edit, UserPlus, AlertCircle } from "lucide-react";
+import { ChevronDown, UserPlus } from "lucide-react";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EmptyState, ErrorState, FilterBar, RowActions, RowItem, RowList, Section, SkeletonRows, StatusBadge, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -17,23 +23,27 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { ReasonField } from "@/components/admin/session-guard/Fields";
 import { requestApproval } from "@/components/admin/approvals/api";
 import { approvalErrorText, grantAdminParams } from "@/lib/approvals";
 import { checkReason, REASON_MIN } from "@/lib/sessionGuard";
+import { dayjs } from "@/lib/date";
+
+/** The house short date ("27 Nov 2026"); an unreadable date reads as a dash, never "Invalid Date". */
+const shortDate = (iso: string | null | undefined) => {
+  const d = iso ? dayjs(iso) : null;
+  return d && d.isValid() ? d.format("D MMM YYYY") : "-";
+};
 
 /** An error carrying the function's own answer (code, approval offer), not supabase-js's "non-2xx". */
 class FnError extends Error {
@@ -80,6 +90,9 @@ export function UsersManager() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isLinkOpen, setIsLinkOpen] = useState(false);
   const [isRoleOpen, setIsRoleOpen] = useState(false);
+  const [deleteFor, setDeleteFor] = useState<{ userId: string; email: string } | null>(null);
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [query, setQuery] = useState("");
 
   const { data: users, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["admin-users"],
@@ -289,321 +302,381 @@ export function UsersManager() {
     updateRoleMutation.mutate({ userId: selectedUserId, role: selectedRole });
   };
 
+  const selectedUser = users?.find((u: any) => u.id === selectedUserId);
+  const selectedLabel = selectedUser?.email ?? "this account";
+
+  const openEdit = (user: any) => {
+    setSelectedUserId(user.id);
+    setEditEmail(user.email);
+    setIsEditOpen(true);
+  };
+  const openRole = (user: any) => {
+    setSelectedUserId(user.id);
+    setSelectedRole("");
+    setIsRoleOpen(true);
+  };
+  const openLink = (user: any) => {
+    setSelectedUserId(user.id);
+    setSelectedTeacher("");
+    setSelectedFamily("");
+    setIsLinkOpen(true);
+  };
+
+  const rolesOf = (user: any) =>
+    user.roles.length > 0 ? (
+      <span className="flex flex-wrap gap-1">
+        {user.roles.map((role: string) => (
+          <StatusBadge key={role} tone={role === "admin" ? "brass" : "neutral"}>
+            <span className="capitalize">{role}</span>
+          </StatusBadge>
+        ))}
+      </span>
+    ) : (
+      <StatusBadge tone="warn">No role</StatusBadge>
+    );
+
+  const linkedOf = (user: any) =>
+    user.teacher || user.family || (user.students || []).length > 0 ? (
+      <span className="flex flex-col gap-0.5 whitespace-normal break-words text-hec-small">
+        {user.teacher && <span>Teacher: {user.teacher.name}</span>}
+        {user.family && <span>Family: {user.family.name}</span>}
+        {(user.students || []).map((st: any) => (
+          <span key={st.id}>Student: {st.name}</span>
+        ))}
+      </span>
+    ) : (
+      <span className="text-hec-small text-hec-ink-soft">Not linked</span>
+    );
+
+  // One visible action per row and the rest in a "More" menu, so a row fits at 375 px.
+  // Each item opens the same dialog, through the same handler, as the four buttons did.
+  const actionsOf = (user: any) => (
+    <RowActions>
+      <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => openRole(user)}>
+        Change role<span className="sr-only"> for {user.email}</span>
+      </Button>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" className="min-h-hec-target gap-1">
+            More<span className="sr-only"> actions for {user.email}</span>
+            <ChevronDown className="h-4 w-4" aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuItem className="min-h-hec-target" onSelect={() => openEdit(user)}>
+            Change email
+          </DropdownMenuItem>
+          <DropdownMenuItem className="min-h-hec-target" onSelect={() => openLink(user)}>
+            Link to a teacher or family
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="min-h-hec-target text-hec-danger focus:text-hec-danger"
+            onSelect={() => setDeleteFor({ userId: user.id, email: user.email })}
+          >
+            Delete account...
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </RowActions>
+  );
+
+  // Role filter and search (the screen filters the rows it already has; the read is unchanged).
+  const shown = (users ?? []).filter((user: any) => {
+    const roles: string[] = Array.isArray(user.roles) ? user.roles : [];
+    if (roleFilter === "none" ? roles.length > 0 : roleFilter !== "all" && !roles.includes(roleFilter)) return false;
+    const q = query.trim().toLowerCase();
+    return !q || String(user.email ?? "").toLowerCase().includes(q);
+  });
+  const filtered = roleFilter !== "all" || query.trim() !== "";
+
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center gap-2">
-            <Users className="h-5 w-5" />
-            Registered Users
-            {!isError && users && (
-              <Badge variant="secondary" className="font-normal">
-                {users.length}
-              </Badge>
-            )}
-          </CardTitle>
-          <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <UserPlus className="h-4 w-4 mr-2" />
-                Create User
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create New User</DialogTitle>
-                <DialogDescription>Create a new user account</DialogDescription>
-              </DialogHeader>
-              <div className="space-y-4">
-                <div>
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={newUserEmail}
-                    onChange={(e) => setNewUserEmail(e.target.value)}
-                    placeholder="user@example.com"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="password">Password</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    value={newUserPassword}
-                    onChange={(e) => setNewUserPassword(e.target.value)}
-                    placeholder="Password"
-                  />
-                </div>
-                <div>
-                  <Label>Role</Label>
-                  <Select value={newUserRole} onValueChange={setNewUserRole}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select role" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="teacher">Teacher</SelectItem>
-                      <SelectItem value="family">Family</SelectItem>
-                      <SelectItem value="student">Student</SelectItem>
-                      <SelectItem value="admin">Admin</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {newUserRole === "admin" && (
-                    <p className="text-xs text-muted-foreground mt-1">
-                      While two-administrator approval is on, an administrator account cannot be made here: create it with another role, then change its role to Admin and send that for approval.
-                    </p>
-                  )}
-                </div>
-              </div>
-              <DialogFooter>
-                <Button onClick={handleCreate} disabled={createMutation.isPending}>Create</Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <p className="text-center py-8 text-muted-foreground">Loading users...</p>
-        ) : isError ? (
-          /* An error used to fall through to "No users found", which made a
-             permissions or server failure look like an empty database. */
-          <div className="py-8 text-center space-y-3">
-            <AlertCircle className="h-8 w-8 mx-auto text-destructive" />
-            <div>
-              <p className="font-semibold text-destructive">Couldn't load users</p>
-              <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto break-words">
-                {(error as Error)?.message || "Unknown error"}
-              </p>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-              {isFetching ? "Retrying…" : "Try again"}
-            </Button>
+    <Section
+      divided={false}
+      size="md"
+      title="Sign-in accounts"
+      description={
+        !isError && users
+          ? `Every login, whatever its role (${users.length} accounts): create one, change its role, block or delete it. Administrators lists only the logins that may open the admin area.`
+          : "Every login, whatever its role. Administrators lists only the logins that may open the admin area."
+      }
+      action={
+        <Button onClick={() => setIsCreateOpen(true)} className="w-full sm:w-auto">
+          <UserPlus className="mr-2 h-4 w-4" aria-hidden />
+          Create account
+        </Button>
+      }
+    >
+      {!isLoading && !isError && users && users.length > 0 ? (
+        <FilterBar
+          className="mb-4"
+          query={query}
+          onQueryChange={setQuery}
+          searchLabel="Search by email"
+          placeholder="name@example.com"
+          resultCount={shown.length}
+          formatResultCount={(n) => (n === 1 ? "1 account" : `${n} accounts`)}
+          onReset={filtered ? () => { setQuery(""); setRoleFilter("all"); } : undefined}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="users-role-filter">Role</Label>
+            <Select value={roleFilter} onValueChange={setRoleFilter}>
+              <SelectTrigger id="users-role-filter" className="w-full sm:w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All roles</SelectItem>
+                <SelectItem value="admin">Administrators</SelectItem>
+                <SelectItem value="teacher">Teachers</SelectItem>
+                <SelectItem value="family">Families</SelectItem>
+                <SelectItem value="student">Students</SelectItem>
+                <SelectItem value="none">No role</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-        ) : users && users.length > 0 ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Email</TableHead>
-                <TableHead>Roles</TableHead>
-                <TableHead>Linked To</TableHead>
-                <TableHead>Created</TableHead>
-                <TableHead className="w-[200px]">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {users.map((user: any) => (
-                <TableRow key={user.id}>
-                  <TableCell className="font-medium">{user.email}</TableCell>
-                  <TableCell>
-                    <div className="flex gap-1 flex-wrap">
-                      {user.roles.length > 0 ? (
-                        user.roles.map((role: string) => (
-                          <Badge key={role} variant="secondary">
-                            {role}
-                          </Badge>
-                        ))
-                      ) : (
-                        <span className="text-muted-foreground text-sm">No role</span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-1 flex-wrap">
-                      {user.teacher && <Badge variant="outline">Teacher: {user.teacher.name}</Badge>}
-                      {user.family && <Badge variant="outline">Family: {user.family.name}</Badge>}
-                      {(user.students || []).map((s: any) => (
-                        <Badge key={s.id} variant="outline">Student: {s.name}</Badge>
-                      ))}
-                      {!user.teacher && !user.family && !(user.students || []).length && (
-                        <span className="text-muted-foreground text-sm">-</span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {new Date(user.created_at).toLocaleDateString()}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-1">
-                      <Dialog
-                        open={isEditOpen && selectedUserId === user.id}
-                        onOpenChange={(open) => {
-                          setIsEditOpen(open);
-                          if (open) {
-                            setSelectedUserId(user.id);
-                            setEditEmail(user.email);
-                          }
-                        }}
-                      >
-                        <DialogTrigger asChild>
-                          <Button variant="ghost" size="sm">
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent>
-                          <DialogHeader>
-                            <DialogTitle>Update Email</DialogTitle>
-                          </DialogHeader>
-                          <div>
-                            <Label htmlFor="edit-email">New Email</Label>
-                            <Input
-                              id="edit-email"
-                              type="email"
-                              value={editEmail}
-                              onChange={(e) => setEditEmail(e.target.value)}
-                            />
-                          </div>
-                          <DialogFooter>
-                            <Button onClick={handleUpdateEmail}>Update</Button>
-                          </DialogFooter>
-                        </DialogContent>
-                      </Dialog>
+        </FilterBar>
+      ) : null}
+      {isLoading ? (
+        <SkeletonRows rows={5} label="Loading users" />
+      ) : isError ? (
+        /* An error used to fall through to "No users found", which made a
+           permissions or server failure look like an empty database. */
+        <ErrorState
+          title="The users could not be loaded"
+          body={(error as Error)?.message || "Unknown error"}
+          onRetry={() => refetch()}
+          retrying={isFetching}
+        />
+      ) : users && users.length > 0 && shown.length === 0 ? (
+        <EmptyState
+          kind="filtered"
+          title="No account matches"
+          body="Try another role or search, or reset the filters."
+        />
+      ) : users && users.length > 0 ? (
+        <>
+          <div className="hidden sm:block">
+            <Table caption="Sign-in accounts">
+              <Thead>
+                <tr>
+                  <Th>Email</Th>
+                  <Th>Roles</Th>
+                  <Th>Linked to</Th>
+                  <Th>Created</Th>
+                  <Th>Actions</Th>
+                </tr>
+              </Thead>
+              <Tbody>
+                {shown.map((user: any) => (
+                  <Tr key={user.id}>
+                    <Td className="whitespace-normal break-all font-medium">{user.email}</Td>
+                    <Td>{rolesOf(user)}</Td>
+                    <Td>{linkedOf(user)}</Td>
+                    <Td className="whitespace-nowrap tabular-nums">{shortDate(user.created_at)}</Td>
+                    <Td>{actionsOf(user)}</Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </div>
+          <RowList className="sm:hidden">
+            {shown.map((user: any) => (
+              <RowItem
+                key={user.id}
+                title={<span className="break-all">{user.email}</span>}
+                description={rolesOf(user)}
+                fields={[
+                  { label: "Linked to", value: linkedOf(user) },
+                  { label: "Created", value: shortDate(user.created_at), numeric: true },
+                ]}
+                actions={actionsOf(user)}
+              />
+            ))}
+          </RowList>
+        </>
+      ) : (
+        <EmptyState kind="none" title="No users found" body="Create the first account with Create user." />
+      )}
 
-                      <Dialog
-                        open={isRoleOpen && selectedUserId === user.id}
-                        onOpenChange={(open) => {
-                          setIsRoleOpen(open);
-                          if (open) {
-                            setSelectedUserId(user.id);
-                            setSelectedRole("");
-                          }
-                        }}
-                      >
-                        <DialogTrigger asChild>
-                          <Button variant="ghost" size="sm" title="Change Role">
-                            <Users className="h-4 w-4" />
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent>
-                          <DialogHeader>
-                            <DialogTitle>Update User Role</DialogTitle>
-                          </DialogHeader>
-                          <div>
-                            <Label>Select Role</Label>
-                            <Select value={selectedRole} onValueChange={setSelectedRole}>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select role" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="admin">Admin</SelectItem>
-                                <SelectItem value="teacher">Teacher</SelectItem>
-                                <SelectItem value="student">Student</SelectItem>
-                                <SelectItem value="family">Family</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          <DialogFooter>
-                            <Button onClick={handleUpdateRole}>Update Role</Button>
-                          </DialogFooter>
-                        </DialogContent>
-                      </Dialog>
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create new user</DialogTitle>
+            <DialogDescription>Creates a sign-in account with the role you choose.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
+                type="email"
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                placeholder="user@example.com"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
+                placeholder="Password"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-user-role">Role</Label>
+              <Select value={newUserRole} onValueChange={setNewUserRole}>
+                <SelectTrigger id="new-user-role">
+                  <SelectValue placeholder="Select role" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="teacher">Teacher</SelectItem>
+                  <SelectItem value="family">Family</SelectItem>
+                  <SelectItem value="student">Student</SelectItem>
+                  <SelectItem value="admin">Admin</SelectItem>
+                </SelectContent>
+              </Select>
+              {newUserRole === "admin" && (
+                <p className="mt-1 text-hec-caption text-hec-ink-soft">
+                  While two-administrator approval is on, an administrator account cannot be made here: create it with another role, then change its role to Admin and send that for approval.
+                </p>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button onClick={handleCreate} disabled={createMutation.isPending}>
+              {createMutation.isPending ? "Creating..." : "Create user"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-                      <Dialog
-                        open={isLinkOpen && selectedUserId === user.id}
-                        onOpenChange={(open) => {
-                          setIsLinkOpen(open);
-                          if (open) {
-                            setSelectedUserId(user.id);
-                            setSelectedTeacher("");
-                            setSelectedFamily("");
-                          }
-                        }}
-                      >
-                        <DialogTrigger asChild>
-                          <Button variant="ghost" size="sm" title="Link to Teacher/Family">
-                            <Link className="h-4 w-4" />
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent>
-                          <DialogHeader>
-                            <DialogTitle>Link User</DialogTitle>
-                            <DialogDescription>
-                              Link this user to a teacher or family account
-                            </DialogDescription>
-                          </DialogHeader>
-                          <div className="space-y-4">
-                            <div>
-                              <Label>Link to Teacher</Label>
-                              <Select value={selectedTeacher} onValueChange={setSelectedTeacher}>
-                                <SelectTrigger>
-                                  <SelectValue placeholder="Select teacher" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {teachers?.map((teacher) => (
-                                    <SelectItem key={teacher.id} value={teacher.id}>
-                                      {teacher.full_name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                              <Button
-                                onClick={handleLinkTeacher}
-                                className="mt-2"
-                                disabled={!selectedTeacher}
-                                size="sm"
-                              >
-                                Link to Teacher
-                              </Button>
-                            </div>
-                            <div>
-                              <Label>Link to Family</Label>
-                              <Select value={selectedFamily} onValueChange={setSelectedFamily}>
-                                <SelectTrigger>
-                                  <SelectValue placeholder="Select family" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {families?.map((family) => (
-                                    <SelectItem key={family.id} value={family.id}>
-                                      {family.name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                              <Button
-                                onClick={handleLinkFamily}
-                                className="mt-2"
-                                disabled={!selectedFamily}
-                                size="sm"
-                              >
-                                Link to Family
-                              </Button>
-                            </div>
-                          </div>
-                        </DialogContent>
-                      </Dialog>
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Change email</DialogTitle>
+            <DialogDescription className="break-words">Account: {selectedLabel}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-email">New email</Label>
+            <Input
+              id="edit-email"
+              type="email"
+              value={editEmail}
+              onChange={(e) => setEditEmail(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button onClick={handleUpdateEmail} disabled={updateEmailMutation.isPending}>
+              {updateEmailMutation.isPending ? "Updating..." : "Update email"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button variant="ghost" size="sm">
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Delete User</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              Are you sure you want to delete {user.email}? This action cannot be
-                              undone.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => deleteMutation.mutate(user.id)}>
-                              Delete
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        ) : (
-          <p className="text-center py-8 text-muted-foreground">No users found</p>
-        )}
-      </CardContent>
+      <Dialog open={isRoleOpen} onOpenChange={setIsRoleOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Change role</DialogTitle>
+            <DialogDescription className="break-words">Account: {selectedLabel}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="change-user-role">New role</Label>
+            <Select value={selectedRole} onValueChange={setSelectedRole}>
+              <SelectTrigger id="change-user-role">
+                <SelectValue placeholder="Select role" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="admin">Admin</SelectItem>
+                <SelectItem value="teacher">Teacher</SelectItem>
+                <SelectItem value="student">Student</SelectItem>
+                <SelectItem value="family">Family</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button onClick={handleUpdateRole} disabled={updateRoleMutation.isPending}>
+              {updateRoleMutation.isPending ? "Updating..." : "Update role"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isLinkOpen} onOpenChange={setIsLinkOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Link user</DialogTitle>
+            <DialogDescription className="break-words">
+              Link {selectedLabel} to a teacher or family record. Only records with no login yet are listed.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="link-teacher">Link to teacher</Label>
+              <Select value={selectedTeacher} onValueChange={setSelectedTeacher}>
+                <SelectTrigger id="link-teacher">
+                  <SelectValue placeholder="Select teacher" />
+                </SelectTrigger>
+                <SelectContent>
+                  {teachers?.map((teacher) => (
+                    <SelectItem key={teacher.id} value={teacher.id}>
+                      {teacher.full_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                onClick={handleLinkTeacher}
+                className="mt-2"
+                disabled={!selectedTeacher}
+                size="sm"
+              >
+                Link to teacher
+              </Button>
+            </div>
+            <div>
+              <Label htmlFor="link-family">Link to family</Label>
+              <Select value={selectedFamily} onValueChange={setSelectedFamily}>
+                <SelectTrigger id="link-family">
+                  <SelectValue placeholder="Select family" />
+                </SelectTrigger>
+                <SelectContent>
+                  {families?.map((family) => (
+                    <SelectItem key={family.id} value={family.id}>
+                      {family.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                onClick={handleLinkFamily}
+                className="mt-2"
+                disabled={!selectedFamily}
+                size="sm"
+              >
+                Link to family
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDestructiveDialog
+        open={deleteFor !== null}
+        onOpenChange={(next) => {
+          if (!next) setDeleteFor(null);
+        }}
+        title={deleteFor ? `Delete ${deleteFor.email}?` : "Delete this user?"}
+        description="The sign-in account is removed and this cannot be undone. If the account has history, the system will refuse and offer to block sign-in instead."
+        keepLabel="Keep account"
+        actionLabel="Delete account"
+        busyLabel="Deleting..."
+        onConfirm={() => {
+          if (deleteFor) deleteMutation.mutate(deleteFor.userId);
+        }}
+      />
 
       <AlertDialog open={!!grantFor} onOpenChange={(o) => { if (!o && !grantBusy) setGrantFor(null); }}>
         <AlertDialogContent>
@@ -615,7 +688,7 @@ export function UsersManager() {
           </AlertDialogHeader>
           <ReasonField label="Why this account needs the administrator role (required)" value={grantReason} onChange={setGrantReason} min={REASON_MIN} disabled={grantBusy} />
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={grantBusy}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={grantBusy}>Keep the current role</AlertDialogCancel>
             <Button onClick={() => sendGrant()} disabled={grantBusy || !checkReason(grantReason, REASON_MIN).ok}>
               Send for approval
             </Button>
@@ -632,13 +705,13 @@ export function UsersManager() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={blockMutation.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={blockMutation.isPending}>Keep the account as it is</AlertDialogCancel>
             <Button variant="destructive" onClick={() => blockFor && blockMutation.mutate(blockFor.userId)} disabled={blockMutation.isPending}>
               Block sign-in
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </Section>
   );
 }

@@ -155,7 +155,7 @@ export function keepKey(row: Pick<HeldBillRow, "studentId" | "month" | "savedTot
 
 const tuitionPage = (studentId: string, month: string): ProblemAction => ({
   kind: "open",
-  href: `/students/${studentId}/tuition?month=${month}`,
+  href: `/students/${studentId}?tab=tuition`, // the profile opens on its Tuition tab (ADM-PROFILES reads ?tab=)
   label: "Open the bill",
 });
 
@@ -255,7 +255,7 @@ function attendanceProblem(g: GapRow): Problem {
       key: `att|${g.kind}|${g.session_id}|${g.student_id}`,
       area: "attendance",
       title: `${g.student_name}, ${lesson}: marked ${g.current_status ?? "absent"} but was in the room`,
-      why: `A person marked ${g.student_name} ${g.current_status ?? "absent"}, but the record shows ${proof}. Both cannot be true.${excused ? " Excused lessons are not billed, so if the child was there the family is not charged for a lesson they had." : " The mark is what the child's record and reports show."}`,
+      why: `A person marked ${g.student_name} ${g.current_status ?? "absent"}, but the record shows ${proof.replace(/\.$/, "")}. Both cannot be true.${excused ? " Excused lessons are not billed, so if the child was there the family is not charged for a lesson they had." : " The mark is what the child's record and reports show."}`,
       evidence,
       reasons: [],
       fix: `If ${g.student_name} was there, mark them present${excused ? " (the bill is worked out again)" : ""}. ${removeAward}`,

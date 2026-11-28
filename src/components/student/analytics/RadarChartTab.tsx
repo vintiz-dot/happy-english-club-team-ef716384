@@ -1,30 +1,22 @@
-import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { motion } from "framer-motion";
-import { Book, Pencil, Headphones, MessageSquare, Users, Shield, Trophy, Crown, Star, BarChart3, TrendingUp, TrendingDown, Minus } from "lucide-react";
-import {
-  RadarChart,
-  PolarGrid,
-  PolarAngleAxis,
-  PolarRadiusAxis,
-  Radar,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-} from "recharts";
+import { Book, Pencil, Headphones, MessageSquare, Users, Shield, Trophy, Crown, TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Tooltip } from "recharts";
 import { dayjs } from "@/lib/date";
-import { useIvory } from "@/hooks/useIvory";
+import { ChartFrame, EmptyState, ErrorState, SkeletonRows, chartTheme } from "@/components/aurelia";
+import { DataReveal } from "@/components/fx";
 import { fetchClassSkillFigures } from "@/lib/classSkillPoints";
 import { useAuth } from "@/hooks/useAuth";
 
+// A skill's mark colour comes from the chart tokens (a category, not good or bad: the icon and the name say which).
 const SKILL_COLORS: Record<string, string> = {
-  reading: "hsl(210, 100%, 60%)",
-  writing: "hsl(150, 70%, 50%)",
-  listening: "hsl(45, 90%, 55%)",
-  speaking: "hsl(0, 80%, 60%)",
-  teamwork: "hsl(280, 70%, 60%)",
-  focus: "hsl(180, 60%, 50%)",
+  reading: "hsl(var(--hec-chart-1))",
+  writing: "hsl(var(--hec-chart-3))",
+  listening: "hsl(var(--hec-chart-2))",
+  speaking: "hsl(var(--hec-chart-4))",
+  teamwork: "hsl(var(--hec-chart-5))",
+  focus: "hsl(var(--hec-ink-soft))",
 };
 
 interface RadarChartTabProps {
@@ -53,15 +45,8 @@ const SKILL_ICONS: Record<string, React.ReactNode> = {
 };
 
 export function RadarChartTab({ studentId, classId, selectedMonth }: RadarChartTabProps) {
-  // Opened from the teacher/admin class board too (not migrated yet): old classes there.
-  // Series colours (skills, class best/avg/you) are chart palette and stay in both.
-  const ivory = useIvory();
   const { role: viewerRole } = useAuth();
   const viewerIsStaff = viewerRole === "teacher" || viewerRole === "admin";
-  const iv = (n: string, o: string) => (ivory ? n : o);
-  const INK = "hsl(var(--hec-ink))";
-  const INK_SOFT = "hsl(var(--hec-ink-soft))";
-  const LINE = "hsl(var(--hec-line-strong))";
   // Determine current and previous month boundaries
   const currentMonthStart = selectedMonth 
     ? dayjs(selectedMonth).startOf('month').format('YYYY-MM-DD')
@@ -73,7 +58,7 @@ export function RadarChartTab({ studentId, classId, selectedMonth }: RadarChartT
   const lastMonthEnd = dayjs(currentMonthStart).subtract(1, 'month').endOf('month').format('YYYY-MM-DD');
 
   // Fetch student's total skill points (no averaging, just sum)
-  const { data: studentSkills } = useQuery({
+  const { data: studentSkills, isLoading: loadingSkills, isError: skillsFailed, refetch: refetchSkills } = useQuery({
     queryKey: ["student-skills-total", studentId, classId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -218,203 +203,89 @@ export function RadarChartTab({ studentId, classId, selectedMonth }: RadarChartT
     return highest > 0 && score >= highest && score > 0;
   });
 
-  // Find strongest skill (highest score)
-  const strongestSkill = studentSkills 
-    ? SKILLS.reduce((best, skill) => 
-        (studentSkills[skill] ?? 0) > (studentSkills[best] ?? 0) ? skill : best
-      , SKILLS[0])
-    : null;
-
   const hasLeaderSkills = leaderSkills.length > 0;
+  const t = chartTheme();
 
-  // Animation state for student score growing from 0
-  const [animationProgress, setAnimationProgress] = useState(0);
-  
-  useEffect(() => {
-    if (hasData) {
-      setAnimationProgress(0);
-      const timeout = setTimeout(() => {
-        setAnimationProgress(1);
-      }, 100);
-      return () => clearTimeout(timeout);
-    }
-  }, [hasData, studentId, classId]);
-
-  // Prepare chart data for radar with animated student values
+  // Prepare chart data for the radar (values exactly as computed above)
   const chartData = SKILLS.map(skill => ({
     skill: SKILL_LABELS[skill],
-    student: Math.round((studentSkills?.[skill] ?? 0) * animationProgress),
+    student: studentSkills?.[skill] ?? 0,
     classAvg: classAverage?.[skill] ?? 0,
     classBest: classHighest?.maxPerSkill?.[skill] ?? 0,
   }));
 
+  const summary =
+    `Your skill totals: ${SKILLS.map((skill) => `${SKILL_LABELS[skill]} ${studentSkills?.[skill] ?? 0}`).join(", ")}.` +
+    (classFiguresComplete ? ` The class best total is ${classHighestTotal}.` : "") +
+    (hasLeaderSkills ? ` You lead the class in ${leaderSkills.length} ${leaderSkills.length > 1 ? "skills" : "skill"}.` : "");
+
+  if (loadingSkills) return <SkeletonRows rows={4} figure={false} label="Loading the skills" />;
+  if (skillsFailed) {
+    return (
+      <ErrorState
+        title="The skills could not be loaded."
+        body="Nothing was changed. Check the connection and try again."
+        onRetry={() => { void refetchSkills(); }}
+      />
+    );
+  }
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       {hasData ? (
         <>
-          {/* Radar Chart Visualization */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className={iv("rounded-hec-lg border border-hec-line bg-hec-surface p-4", "bg-card/50 rounded-xl border border-border/50 p-4")}
-          >
-            <div className="flex items-center gap-2 mb-3">
-              <BarChart3 className={iv("h-5 w-5 text-hec-brass", "h-5 w-5 text-primary")} />
-              <span className={iv("text-hec-small font-semibold text-hec-ink", "text-sm font-semibold text-foreground")}>Skill Comparison</span>
-            </div>
-            
-            <div className={ivory
-              ? `relative h-64 rounded-hec-md bg-hec-sunken p-2 overflow-hidden ${hasLeaderSkills ? 'ring-1 ring-hec-brass/40' : ''}`
-              : `relative h-64 bg-gradient-to-br from-slate-900/80 to-blue-950/60 rounded-lg p-2 overflow-hidden ${hasLeaderSkills ? 'ring-2 ring-yellow-500/50' : ''}`}>
-              {/* Animated glow overlay when student leads */}
-              {!ivory && hasLeaderSkills && (
-                <motion.div
-                  className="absolute inset-0 pointer-events-none"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: [0.3, 0.6, 0.3] }}
-                  transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                  style={{
-                    background: `radial-gradient(circle at 50% 50%, rgba(250, 204, 21, 0.15) 0%, transparent 70%)`,
-                  }}
-                />
-              )}
-              
-              {/* Pulsing highlight on strongest skill direction */}
-              {!ivory && strongestSkill && hasData && (
-                <motion.div
-                  className="absolute inset-0 pointer-events-none"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: [0.2, 0.5, 0.2] }}
-                  transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
-                  style={{
-                    background: `conic-gradient(from ${SKILLS.indexOf(strongestSkill) * 60}deg at 50% 50%, rgba(16, 185, 129, 0.2) 0deg, transparent 60deg, transparent 360deg)`,
-                  }}
-                />
-              )}
-              
-              <ResponsiveContainer width="100%" height="100%">
-                <RadarChart data={chartData} cx="50%" cy="50%" outerRadius="75%">
-                  <PolarGrid 
-                    stroke={ivory ? LINE : "#8B5CF6"}
-                    strokeOpacity={ivory ? 1 : 0.6} 
-                    gridType="polygon"
-                  />
-                  <PolarAngleAxis
-                    dataKey="skill"
-                    tick={{ fill: ivory ? INK : '#F8FAFC', fontSize: ivory ? 13 : 12, fontWeight: 600 }}
-                    tickLine={{ stroke: ivory ? LINE : '#8B5CF6', strokeWidth: ivory ? 1 : 2 }}
-                    axisLine={{ stroke: ivory ? LINE : '#8B5CF6', strokeWidth: ivory ? 1 : 2 }}
-                  />
-                  <PolarRadiusAxis
-                    angle={30}
-                    domain={[0, 'auto']}
-                    tick={{ fontSize: ivory ? 13 : 10, fill: ivory ? INK_SOFT : '#A78BFA', fontWeight: 500 }}
-                    tickCount={4}
-                    axisLine={{ stroke: ivory ? LINE : '#A78BFA', strokeWidth: ivory ? 1 : 1.5 }}
-                    stroke={ivory ? LINE : "#A78BFA"}
-                  />
-                  
-                  {/* Class Best - bright orange */}
-                  <Radar
-                    name="Class Best"
-                    dataKey="classBest"
-                    stroke="#FF9500"
-                    fill="#FF9500"
-                    fillOpacity={0.15}
-                    strokeWidth={2.5}
-                  />
-                  
-                  {/* Class Average - vibrant blue dashed */}
-                  <Radar
-                    name="Class Avg"
-                    dataKey="classAvg"
-                    stroke="#A855F7"
-                    fill="#A855F7"
-                    fillOpacity={0.1}
-                    strokeWidth={2}
-                    strokeDasharray="6 3"
-                  />
-                  
-                  {/* Student Score - emerald green filled with CSS transition */}
-                  <Radar
-                    name="Your Score"
-                    dataKey="student"
-                    stroke="#10B981"
-                    fill="#10B981"
-                    fillOpacity={0.45}
-                    strokeWidth={2.5}
-                    isAnimationActive={true}
-                    animationBegin={0}
-                    animationDuration={800}
-                    animationEasing="ease-out"
-                  />
-                  
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: ivory ? 'hsl(var(--hec-raised))' : 'hsl(222, 47%, 11%)',
-                      border: ivory ? '1px solid hsl(var(--hec-line))' : '1px solid #8B5CF6',
-                      borderRadius: ivory ? '10px' : '8px',
-                      fontSize: ivory ? '13px' : '12px',
-                      color: ivory ? INK : '#F8FAFC',
-                    }}
-                    labelStyle={{ fontWeight: 600, marginBottom: 4, color: ivory ? INK : '#F8FAFC' }}
-                  />
-                  <Legend
-                    wrapperStyle={{ 
-                      fontSize: ivory ? '13px' : '12px',
-                      paddingTop: '16px'
-                    }}
-                    iconType="circle"
-                    iconSize={10}
-                    formatter={(value) => (
-                      <span style={{ color: ivory ? INK : '#F8FAFC', fontWeight: 500 }}>{value}</span>
-                    )}
-                  />
-                </RadarChart>
-              </ResponsiveContainer>
-            </div>
-            
-            {/* Leader badge overlay */}
-            {hasLeaderSkills && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex items-center justify-center gap-2 mt-2"
-              >
-                <motion.div
-                  animate={ivory ? undefined : { scale: [1, 1.1, 1] }}
-                  transition={ivory ? undefined : { duration: 1.5, repeat: Infinity }}
-                  className={iv("flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-hec-brass/40 bg-hec-sunken", "flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-yellow-500/50 to-amber-500/40 border-2 border-yellow-400 shadow-lg shadow-yellow-500/30")}
-                >
-                  <Crown className={iv("h-4 w-4 text-hec-brass", "h-4 w-4 text-yellow-300")} />
-                  <span className={iv("text-hec-small font-semibold text-hec-ink", "text-sm font-bold text-yellow-200")}>
-                    Leading in {leaderSkills.length} skill{leaderSkills.length > 1 ? 's' : ''}!
-                  </span>
-                </motion.div>
-              </motion.div>
-            )}
-          </motion.div>
+          {/* Radar chart: the series are the chart tokens; the table below says every figure in words */}
+          <DataReveal id={`radar-${studentId}-${classId}`}>
+            <ChartFrame
+              title="Skill comparison"
+              unit="points"
+              period="All lessons so far"
+              summary={summary}
+              height={288}
+              legend={[
+                { label: "Your score", series: 1 },
+                { label: "Class best", series: 2 },
+                { label: "Class average", series: 5, dashed: true },
+              ]}
+            >
+              <RadarChart data={chartData} cx="50%" cy="50%" outerRadius="75%">
+                <PolarGrid stroke={t.grid} gridType="polygon" />
+                <PolarAngleAxis dataKey="skill" tick={{ fill: t.ink, fontSize: 13, fontWeight: 600 }} />
+                <PolarRadiusAxis angle={30} domain={[0, "auto"]} tick={{ fontSize: 13, fill: t.axis }} tickCount={4} axisLine={false} />
+                <Radar name="Class Best" dataKey="classBest" stroke={t.series[1]} fill={t.series[1]} fillOpacity={0.1} strokeWidth={2} {...t.animationProps} />
+                <Radar name="Class Avg" dataKey="classAvg" stroke={t.series[4]} fill={t.series[4]} fillOpacity={0.08} strokeWidth={2} strokeDasharray="6 3" {...t.animationProps} />
+                <Radar name="Your Score" dataKey="student" stroke={t.series[0]} fill={t.series[0]} fillOpacity={0.3} strokeWidth={2.5} {...t.animationProps} />
+                <Tooltip {...t.tooltipProps} />
+              </RadarChart>
+            </ChartFrame>
+          </DataReveal>
 
-          {/* Skills vs Class Best Header */}
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <Trophy className={iv("h-5 w-5 text-hec-brass", "h-5 w-5 text-yellow-500")} />
-              <span className={iv("text-hec-small font-semibold text-hec-ink", "text-sm font-semibold text-foreground")}>Skills Breakdown</span>
-            </div>
-            <div className={iv("text-hec-caption text-hec-ink-soft tabular-nums", "text-xs text-muted-foreground")}>
-              Total: <span className={iv("font-semibold text-hec-ink", "font-bold text-foreground")}>{studentTotal}</span>
+          {hasLeaderSkills && (
+            <p className="flex items-center gap-2 text-hec-small font-semibold text-hec-ink">
+              <Crown className="h-4 w-4 text-hec-brass" aria-hidden="true" />
+              Leading in {leaderSkills.length} skill{leaderSkills.length > 1 ? "s" : ""}
+            </p>
+          )}
+
+          {/* Skills Breakdown header */}
+          <div className="flex items-center justify-between border-t border-hec-line pt-6">
+            <h3 className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
+              <Trophy className="h-5 w-5 text-hec-brass" aria-hidden="true" />Skills Breakdown
+            </h3>
+            <div className="text-hec-caption tabular-nums text-hec-ink-soft">
+              Total: <span className="font-semibold text-hec-ink">{studentTotal}</span>
               {classFiguresComplete && (
                 <>
                   <span className="mx-1">/</span>
-                  <span className={iv("text-hec-ink", "text-yellow-500")}>{classHighestTotal}</span>
+                  <span className="text-hec-ink">{classHighestTotal}</span>
                 </>
               )}
             </div>
           </div>
 
-          {/* Skill Cards */}
-          <div className="space-y-3">
-            {SKILLS.map((skill, index) => {
+          {/* Skill rows */}
+          <ul className="divide-y divide-hec-line">
+            {SKILLS.map((skill) => {
               const score = studentSkills?.[skill] ?? 0;
               const highest = classHighest?.maxPerSkill?.[skill] ?? 1;
               const avg = classAverage?.[skill] ?? 0;
@@ -422,141 +293,84 @@ export function RadarChartTab({ studentId, classId, selectedMonth }: RadarChartT
               const percentage = highest > 0 ? Math.round((score / highest) * 100) : score > 0 ? 100 : 0;
               const isLeader = hasClassFigure && score >= highest && score > 0;
               const aboveAvg = score > avg;
-              
-              return (
-                <motion.div
-                  key={skill}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: index * 0.05 }}
-                  className={`relative p-4 border transition-all ${ivory ? "rounded-hec-lg" : "rounded-xl"} ${
-                    isLeader
-                      ? iv("bg-hec-sunken border-hec-brass/40", "bg-gradient-to-r from-yellow-500/10 to-amber-500/5 border-yellow-500/30")
-                      : iv("bg-hec-surface border-hec-line", "bg-card/50 border-border/50")
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    {/* Skill Icon */}
-                    <div 
-                      className="flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center"
-                      style={{ backgroundColor: `${SKILL_COLORS[skill]}20` }}
-                    >
-                      <span style={{ color: SKILL_COLORS[skill] }}>{SKILL_ICONS[skill]}</span>
-                    </div>
+              const trend = getSkillTrend(skill);
 
-                    {/* Skill Info */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between mb-1">
-                        <div className="flex items-center gap-2">
-                          <span className={iv("font-semibold text-hec-ink", "font-semibold text-foreground")}>{SKILL_LABELS[skill]}</span>
+              return (
+                <li key={skill} className="py-4">
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken"
+                      style={{ color: SKILL_COLORS[skill] }}
+                    >
+                      {SKILL_ICONS[skill]}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-hec-ink">{SKILL_LABELS[skill]}</span>
                           {isLeader && (
-                            <Crown className={iv("h-4 w-4 text-hec-brass", "h-4 w-4 text-yellow-500")} />
+                            <span className="inline-flex items-center gap-1 text-hec-caption font-medium text-hec-brass">
+                              <Crown className="h-4 w-4" aria-hidden="true" />Class leader
+                            </span>
                           )}
-                          {/* Trend indicator */}
-                          {(() => {
-                            const trend = getSkillTrend(skill);
-                            if (trend === 'up') return (
-                              <motion.div
-                                initial={{ scale: 0 }}
-                                animate={{ scale: 1 }}
-                                className={iv("flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-hec-leaf-tint", "flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-green-500/20")}
-                              >
-                                <TrendingUp className={iv("h-3 w-3 text-hec-leaf", "h-3 w-3 text-green-500")} />
-                                <span className={iv("text-hec-caption font-medium text-hec-leaf", "text-[10px] font-bold text-green-500")}>↑</span>
-                              </motion.div>
-                            );
-                            if (trend === 'down') return (
-                              <motion.div
-                                initial={{ scale: 0 }}
-                                animate={{ scale: 1 }}
-                                className={iv("flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-hec-danger-tint", "flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-red-500/20")}
-                              >
-                                <TrendingDown className={iv("h-3 w-3 text-hec-danger", "h-3 w-3 text-red-500")} />
-                                <span className={iv("text-hec-caption font-medium text-hec-danger", "text-[10px] font-bold text-red-500")}>↓</span>
-                              </motion.div>
-                            );
-                            return (
-                              <div className={iv("flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-hec-sunken", "flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-muted/50")}>
-                                <Minus className={iv("h-3 w-3 text-hec-ink-soft", "h-3 w-3 text-muted-foreground")} />
-                              </div>
-                            );
-                          })()}
+                          {/* Trend: icon and word; a lower month is a plain fact in ink, never red */}
+                          <span className="inline-flex items-center gap-1 text-hec-caption text-hec-ink-soft">
+                            {trend === "up" ? <TrendingUp className="h-3 w-3 text-hec-leaf" aria-hidden="true" />
+                              : trend === "down" ? <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                              : <Minus className="h-3 w-3" aria-hidden="true" />}
+                            {trend === "up" ? "Up on last month" : trend === "down" ? "Down on last month" : "Same as last month"}
+                          </span>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className={iv("text-hec-h3 font-semibold tabular-nums text-hec-ink", "text-lg font-black text-foreground")}>{score}</span>
-                          <span className={iv("text-hec-caption tabular-nums text-hec-ink-soft", "text-xs text-muted-foreground")}>/ {hasClassFigure ? highest : "–"}</span>
+                        <div className="flex items-baseline gap-2 tabular-nums">
+                          <span className="text-hec-h3 font-semibold text-hec-ink">{score}</span>
+                          <span className="text-hec-caption text-hec-ink-soft">/ {hasClassFigure ? highest : "–"}</span>
                         </div>
                       </div>
-                      
-                      {/* Progress Bar with Average marker */}
-                      <div className={iv("relative h-2 rounded-full overflow-hidden bg-hec-sunken", "relative h-2 rounded-full overflow-hidden bg-muted/50")}>
+
+                      {/* Bar with the class average marker */}
+                      <div className="relative h-2 overflow-hidden rounded-full bg-hec-sunken">
                         <motion.div
                           initial={{ width: 0 }}
                           animate={{ width: `${Math.min(percentage, 100)}%` }}
-                          transition={{ delay: index * 0.05 + 0.2, duration: 0.5, ease: "easeOut" }}
+                          transition={{ duration: 0.56, ease: "easeOut" }}
                           className="absolute inset-y-0 left-0 rounded-full"
-                          style={{ 
-                            background: isLeader && !ivory
-                              ? `linear-gradient(90deg, ${SKILL_COLORS[skill]}, hsl(45, 100%, 60%))` 
-                              : SKILL_COLORS[skill] 
-                          }}
+                          style={{ background: SKILL_COLORS[skill] }}
                         />
-                        {/* Average marker */}
                         {highest > 0 && avg > 0 && (
-                          <div 
-                            className={iv("absolute top-0 bottom-0 w-0.5 bg-hec-ink-soft", "absolute top-0 bottom-0 w-0.5 bg-muted-foreground/60")}
+                          <div
+                            className="absolute bottom-0 top-0 w-0.5 bg-hec-ink-soft"
                             style={{ left: `${Math.min((avg / highest) * 100, 100)}%` }}
                             title={`Class avg: ${avg}`}
                           />
                         )}
                       </div>
-                      
-                      {/* Stats row */}
-                      <div className="flex justify-between mt-1">
-                        <span className={`font-medium ${ivory ? "text-hec-caption" : "text-xs"} ${
-                          percentage >= 80 ? iv('text-hec-leaf', 'text-green-500') :
-                          percentage >= 50 ? iv('text-hec-warn', 'text-yellow-500') :
-                          iv('text-hec-ink-soft', 'text-muted-foreground')
-                        }`}>
+
+                      <div className="mt-1 flex justify-between text-hec-caption tabular-nums">
+                        <span className={percentage >= 80 ? "font-medium text-hec-leaf" : "font-medium text-hec-ink-soft"}>
                           {percentage}% of best
                         </span>
-                        <span className={iv("text-hec-caption text-hec-ink-soft", "text-xs text-muted-foreground")}>
-                          Avg: {avg} {aboveAvg && score > 0 && <span className={iv("text-hec-leaf", "text-green-500")}>↑</span>}
+                        <span className="text-hec-ink-soft">
+                          Avg: {avg} {aboveAvg && score > 0 && <span className="text-hec-leaf">(you are above)</span>}
                         </span>
                       </div>
                     </div>
                   </div>
-                </motion.div>
+                </li>
               );
             })}
-          </div>
+          </ul>
 
-          {/* Legend */}
-          <div className="flex flex-wrap items-center justify-center gap-6 pt-3 text-sm">
-            <div className="flex items-center gap-1.5">
-              <Crown className={iv("h-4 w-4 text-hec-brass", "h-4 w-4 text-yellow-400")} />
-              <span className={iv("text-hec-ink font-medium", "text-foreground font-medium")}>= Class Leader</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className={iv("w-4 h-0.5 bg-hec-ink-soft", "w-4 h-0.5 bg-blue-400")} />
-              <span className={iv("text-hec-ink font-medium", "text-foreground font-medium")}>= Class Avg</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <TrendingUp className={iv("h-4 w-4 text-hec-leaf", "h-4 w-4 text-green-500")} />
-              <span className={iv("text-hec-ink font-medium", "text-foreground font-medium")}>= Improving</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <TrendingDown className={iv("h-4 w-4 text-hec-danger", "h-4 w-4 text-red-500")} />
-              <span className={iv("text-hec-ink font-medium", "text-foreground font-medium")}>= Declining</span>
-            </div>
-          </div>
+          {/* Key to the marks */}
+          <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-hec-small text-hec-ink">
+            <li className="flex items-center gap-1.5"><Crown className="h-4 w-4 text-hec-brass" aria-hidden="true" />Class leader</li>
+            <li className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-hec-ink-soft" aria-hidden="true" />Class average</li>
+            <li className="flex items-center gap-1.5"><TrendingUp className="h-4 w-4 text-hec-leaf" aria-hidden="true" />Up on last month</li>
+            <li className="flex items-center gap-1.5"><TrendingDown className="h-4 w-4 text-hec-ink-soft" aria-hidden="true" />Down on last month</li>
+          </ul>
         </>
       ) : (
-        <div className={iv("flex flex-col items-center justify-center py-12 text-hec-ink-soft", "flex flex-col items-center justify-center py-12 text-muted-foreground")}>
-          <Shield className="h-16 w-16 mb-4 opacity-30" />
-          <p className={iv("text-hec-h3 font-medium", "text-lg font-medium")}>No skill data yet</p>
-          <p className={iv("text-hec-small", "text-sm")}>Assessments will appear here as your teacher adds them</p>
-        </div>
+        <EmptyState kind="none" compact title="No skill data yet" body="Assessments will appear here as your teacher adds them." />
       )}
     </div>
   );

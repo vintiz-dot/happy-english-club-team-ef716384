@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- Frames a preview screen at a phone width, for headless screenshots (headless Chrome cannot narrow its
+     window below about 500 px). /phone.html?w=375&h=812&q=<url-encoded query of the preview>, made-up data only. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Phone frame (made-up data)</title>
+    <style>
+      html, body { margin: 0; background: #d9d6cf; }
+      iframe { display: block; margin: 0 auto; border: 0; background: #fff; }
+    </style>
+  </head>
+  <body>
+    <iframe id="frame" title="preview"></iframe>
+    <script>
+      var p = new URLSearchParams(location.search);
+      var f = document.getElementById("frame");
+      f.style.width = (p.get("w") || 375) + "px";
+      f.style.height = (p.get("h") || 812) + "px";
+      f.src = "/?" + (p.get("q") || "");
+    </script>
+  </body>
+</html>

@@ -1,28 +1,147 @@
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
+import AttendanceDrawer from "@/components/admin/class/AttendanceDrawer";
+import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
+import { DaySection } from "@/components/teacher/day/DaySection";
+import { dayjs } from "@/lib/date";
+import { useTodayLessons, type DayLesson } from "@/hooks/useTodayLessons";
+import { TodayRegisterList } from "@/components/teacher/day/TodayRegisterList";
+import { lessonState, registerWaiting } from "@/components/teacher/day/lessonState";
 
 /**
- * Attendance, from the teacher's own schedule.
+ * Attendance, the same task every day: TODAY'S registers first, as large rows
+ * in the order they need the teacher; then the calendar for every other day,
+ * a second region below.
  *
- * Was a month grid with its own prev/next buttons, its own teacher-or-TA
- * resolution and its own attendance drawer. The shared calendar does all
- * three - it opens the attendance drawer itself for any non-student role -
- * so this page is now just the calendar, and gains week, day and list views,
- * per-class colours and the duration-mismatch flag.
+ * "Mark attendance" on the home links here with ?session=<id>. When that lesson
+ * is one of today's, THIS page opens it from today's list (one register sheet,
+ * and today's list rereads when it closes); otherwise the calendar opens it as
+ * before (initialSessionId), for a lesson of another day. Either way the
+ * parameter is dropped when the sheet closes. The contract (?session opens that
+ * register once) is unchanged.
  *
- * The old page also refused to page past the current month. The calendar
- * does not, which is the better behaviour here: attendance is sometimes
- * entered late, and a teacher could not reach a session that had slipped
- * into the next month.
+ * Motion: none. No page entrance, nothing between two marks (teacher budget:
+ * nothing above 200 ms on this page).
  */
 export default function TeacherAttendance() {
-  // "Mark attendance" on the dashboard links here with ?session=<id>.
-  const [searchParams] = useSearchParams();
-  const sessionId = searchParams.get("session") || undefined;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sessionParam = searchParams.get("session") || undefined;
+
+  const today = useTodayLessons();
+  const [open, setOpen] = useState<DayLesson | null>(null);
+
+  // The lesson states (in progress, register opens at ...) follow the clock, every 30 seconds.
+  const [now, setNow] = useState(() => dayjs());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(dayjs()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const todayLessons = today.data ?? [];
+
+  // ?session=<id> for a lesson of today (not cancelled): opened here, once.
+  const linkedToday = sessionParam && today.isSuccess
+    ? todayLessons.find((l) => l.id === sessionParam && l.status !== "Canceled")
+    : undefined;
+  const openedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedToday || openedFor.current === linkedToday.id) return;
+    openedFor.current = linkedToday.id;
+    setOpen(linkedToday);
+  }, [linkedToday]);
+  // The calendar takes the link only once today's read has answered and the lesson is not one of today's
+  // (or today's read failed): never both opening the same register.
+  const calendarSessionId = !sessionParam || today.isPending || linkedToday || openedFor.current === sessionParam
+    ? undefined
+    : sessionParam;
+
+  const dropSessionParam = () => {
+    if (!searchParams.has("session")) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("session");
+    setSearchParams(next, { replace: true });
+  };
+
+  // The answer first: what of today still needs the teacher (from the list itself, no new read).
+  // Only when the read succeeded; a failed read says so below and is never "nothing to mark".
+  const states = todayLessons.map((l) => lessonState(l, now));
+  const late = states.filter((s) => registerWaiting(s) && s.kind === "unmarked").length;
+  const openNow = states.filter((s) => registerWaiting(s) && s.kind !== "unmarked").length;
+  const saved = states.filter((s) => s.held).length;
+  const live = states.filter((s) => s.kind !== "cancelled").length;
+  const nextToOpen = states.find((s) => !s.held && (s.kind === "upcoming" || (s.kind === "in_progress" && !s.registerOpen)));
+  // When registers are waiting, the queue's own heading says how many, in words, and which; this line
+  // then says nothing more (one count on the page, not two).
+  const todaySummary = !today.isSuccess || todayLessons.length === 0
+    ? undefined
+    : late + openNow > 0
+      ? undefined
+      : live === 0
+        ? "Every lesson today was cancelled."
+        : saved === live
+          ? "No register is waiting: every lesson today is held."
+          : nextToOpen
+            ? `No register is waiting. The next opens at ${nextToOpen.opensAt}.`
+            : "No register is waiting.";
+
   return (
     <Layout title="Attendance">
-      <GlobalCalendar role="teacher" initialSessionId={sessionId} />
+      <Page variant="workspace" enter={false}>
+        <PageHeader
+          eyebrow={dayjs().tz().format("dddd D MMMM YYYY")}
+          title="Attendance"
+          description="The registers that need you come first; the rest of today and other days follow."
+        />
+
+        <DaySection title="Today" divided={false} description={todaySummary}>
+          {today.isPending ? (
+            <SkeletonRows rows={3} label="Loading today's lessons" />
+          ) : today.isError ? (
+            <ErrorState
+              title="Today's lessons could not be loaded"
+              body="This is not an empty day: the read failed. The calendar below can still open a register."
+              onRetry={() => void today.refetch()}
+              retrying={today.isFetching}
+            />
+          ) : todayLessons.length === 0 ? (
+            <EmptyState
+              compact
+              title="No lessons today"
+              body="There is no register to mark today. Registers for other days are in the calendar below."
+            />
+          ) : (
+            <TodayRegisterList
+              lessons={todayLessons}
+              now={now}
+              openId={open?.id ?? null}
+              onOpen={(lesson) => setOpen(todayLessons.find((l) => l.id === lesson.id) ?? null)}
+            />
+          )}
+        </DaySection>
+
+        {/* A second region, clearly apart and quieter: other days, to look back or catch up. */}
+        <DaySection
+          title="Other days"
+          className="mt-4"
+          description="Earlier and later lessons. Tap one to open its register; a register can be marked up to 24 hours after its lesson ends."
+        >
+          <GlobalCalendar role="teacher" initialSessionId={calendarSessionId} />
+        </DaySection>
+      </Page>
+
+      {open && (
+        <AttendanceDrawer
+          session={open}
+          onClose={() => {
+            setOpen(null);
+            dropSessionParam();
+            // The register may have flipped the lesson to Held: reread today's list.
+            void today.refetch();
+          }}
+        />
+      )}
     </Layout>
   );
 }

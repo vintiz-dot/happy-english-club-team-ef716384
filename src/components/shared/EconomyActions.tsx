@@ -3,8 +3,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { Check, X, Minus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useIvory } from "@/hooks/useIvory";
@@ -39,7 +39,7 @@ export function EconomyActions({ classId, pendingTransactions }: EconomyActionsP
       if (error) throw error;
     },
     onSuccess: (_, { status }) => {
-      toast.success(`Transaction ${status}`);
+      toast.success(status === "approved" ? "Request approved" : "Request rejected");
       queryClient.invalidateQueries({ queryKey: ["economy-pending", classId] });
       queryClient.invalidateQueries({ queryKey: ["class-board"] });
       queryClient.invalidateQueries({ queryKey: ["economy-cash-data"] });
@@ -55,36 +55,58 @@ export function EconomyActions({ classId, pendingTransactions }: EconomyActionsP
     <div className="space-y-2">
       {pendingTransactions.map((tx) => (
         <div key={tx.id} className={ivory
-          ? "flex items-start gap-2 p-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint text-hec-small text-hec-ink"
+          ? "flex flex-wrap items-center gap-x-3 gap-y-2 p-3 rounded-hec-md border border-hec-line bg-hec-sunken text-hec-small text-hec-ink"
           : "flex items-center gap-2 p-2 rounded-lg bg-warning/10 border border-warning/30 text-xs"}>
-          <div className={ivory ? "flex-1 min-w-0 self-center" : "flex-1 min-w-0"}>
+          <div className={ivory ? "min-w-[10rem] flex-1 self-center" : "flex-1 min-w-0"}>
             <span className={ivory ? "font-medium whitespace-normal break-words hyphens-none" : "font-medium"}>{tx.student_name}</span>
             <span className={ivory ? "text-hec-ink-soft ml-1" : "text-muted-foreground ml-1"}>
-              {tx.type === "convert_to_cash" ? `withdraw ${tx.cash_impact} cash` :
-               tx.type === "deposit_cash" ? `deposit ${Math.abs(tx.cash_impact)} cash` :
-               `spend ${Math.abs(tx.cash_impact)} cash`}
+              {tx.type === "convert_to_cash" ? `asks to withdraw ${tx.cash_impact} cash units` :
+               tx.type === "deposit_cash" ? `asks to deposit ${Math.abs(tx.cash_impact)} cash units` :
+               `spend ${Math.abs(tx.cash_impact)} cash units`}
             </span>
           </div>
-          <Button
-            size="icon"
-            variant="ghost"
-            className={ivory ? "shrink-0 text-hec-leaf hover:bg-hec-leaf-tint hover:text-hec-leaf" : "h-6 w-6 text-green-600 hover:bg-green-100"}
-            onClick={() => processMutation.mutate({ txId: tx.id, status: "approved" })}
-            disabled={processMutation.isPending}
-            aria-label={ivory ? `Approve ${tx.student_name}'s request` : undefined}
-          >
-            <Check className={ivory ? "h-5 w-5" : "h-3.5 w-3.5"} />
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            className={ivory ? "shrink-0 text-hec-danger hover:bg-hec-danger-tint hover:text-hec-danger" : "h-6 w-6 text-red-500 hover:bg-red-100"}
-            onClick={() => processMutation.mutate({ txId: tx.id, status: "rejected" })}
-            disabled={processMutation.isPending}
-            aria-label={ivory ? `Reject ${tx.student_name}'s request` : undefined}
-          >
-            <X className={ivory ? "h-5 w-5" : "h-3.5 w-3.5"} />
-          </Button>
+          {ivory ? (
+            <div className="flex shrink-0 gap-2">
+              <Button
+                size="sm"
+                onClick={() => processMutation.mutate({ txId: tx.id, status: "approved" })}
+                disabled={processMutation.isPending}
+                aria-label={`Approve ${tx.student_name}'s request`}
+              >
+                <Check className="h-4 w-4" aria-hidden /> Approve
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => processMutation.mutate({ txId: tx.id, status: "rejected" })}
+                disabled={processMutation.isPending}
+                aria-label={`Reject ${tx.student_name}'s request`}
+              >
+                <X className="h-4 w-4" aria-hidden /> Reject
+              </Button>
+            </div>
+          ) : (
+            <>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-6 w-6 text-green-600 hover:bg-green-100"
+                onClick={() => processMutation.mutate({ txId: tx.id, status: "approved" })}
+                disabled={processMutation.isPending}
+              >
+                <Check className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-6 w-6 text-red-500 hover:bg-red-100"
+                onClick={() => processMutation.mutate({ txId: tx.id, status: "rejected" })}
+                disabled={processMutation.isPending}
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </>
+          )}
         </div>
       ))}
     </div>
@@ -134,7 +156,7 @@ export function LogSpendButton({ studentId, classId, studentName, cashOnHand }: 
         .update({ cash_on_hand: Math.max(0, cashOnHand - amount) })
         .eq("id", studentId);
 
-      toast.success(`Deducted ${amount} cash from ${studentName}`);
+      toast.success(`Deducted ${amount} cash units from ${studentName}`);
       queryClient.invalidateQueries({ queryKey: ["economy-cash-data"] });
       queryClient.invalidateQueries({ queryKey: ["class-board"] });
       setOpen(false);
@@ -151,9 +173,9 @@ export function LogSpendButton({ studentId, classId, studentName, cashOnHand }: 
       <Button
         size="icon"
         variant="ghost"
-        className={ivory ? "text-hec-danger hover:bg-hec-danger-tint hover:text-hec-danger" : "h-6 w-6 text-red-500 hover:bg-red-100"}
+        className={ivory ? "text-hec-ink-soft hover:text-hec-ink" : "h-6 w-6 text-red-500 hover:bg-red-100"}
         onClick={(e) => { e.stopPropagation(); setOpen(true); }}
-        title="Log Spend"
+        title="Log a spend"
         aria-label={ivory ? `Log spend for ${studentName}` : undefined}
       >
         <Minus className={ivory ? "h-5 w-5" : "h-3.5 w-3.5"} />
@@ -162,12 +184,15 @@ export function LogSpendButton({ studentId, classId, studentName, cashOnHand }: 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-xs" onClick={(e) => e.stopPropagation()}>
           <DialogHeader>
-            <DialogTitle className={ivory ? "break-words" : undefined}>Log Spend — {studentName}</DialogTitle>
+            <DialogTitle className={ivory ? "break-words" : undefined}>Log a spend for {studentName}</DialogTitle>
+            <DialogDescription>Takes cash units off their cash on hand now. It is class play money, not tuition.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <p className={ivory ? "text-hec-small text-hec-ink-soft" : "text-sm text-muted-foreground"}>Cash on hand: <strong className={ivory ? "tabular-nums text-hec-ink" : undefined}>{cashOnHand}</strong></p>
+            <p className={ivory ? "text-hec-small text-hec-ink-soft" : "text-sm text-muted-foreground"}>Cash on hand: <strong className={ivory ? "tabular-nums text-hec-ink" : undefined}>{cashOnHand}</strong> cash units</p>
+            <Label htmlFor="log-spend-amount" className={ivory ? undefined : "sr-only"}>Cash units to deduct</Label>
             <Input
-              aria-label={ivory ? "Amount to deduct" : undefined}
+              id="log-spend-amount"
+              inputMode="numeric"
               type="number"
               min={1}
               max={cashOnHand}
@@ -178,9 +203,9 @@ export function LogSpendButton({ studentId, classId, studentName, cashOnHand }: 
             />
           </div>
           <DialogFooter>
-            <Button onClick={handleSpend} disabled={submitting || amount < 1 || amount > cashOnHand} variant="destructive" size="sm">
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Minus className="h-4 w-4 mr-1" />}
-              Deduct {amount}
+            <Button onClick={handleSpend} disabled={submitting || amount < 1 || amount > cashOnHand} variant={ivory ? "default" : "destructive"}>
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin mr-1" aria-hidden /> : <Minus className="h-4 w-4 mr-1" aria-hidden />}
+              {submitting ? "Deducting..." : `Deduct ${amount} cash units`}
             </Button>
           </DialogFooter>
         </DialogContent>

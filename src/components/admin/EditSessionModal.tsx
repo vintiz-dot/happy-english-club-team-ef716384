@@ -311,9 +311,12 @@ export const EditSessionModal = ({ session, onClose, onSuccess }: EditSessionMod
     <Dialog open={true} onOpenChange={onClose}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Edit Session Time</DialogTitle>
+          <DialogTitle className="whitespace-normal break-words">
+            Edit {session.classes?.name}, {format(new Date(session.date), "MMM dd, yyyy")} at{" "}
+            <span className="tabular-nums">{(session.start_time || "").slice(0, 5)}</span>
+          </DialogTitle>
           <DialogDescription>
-            {session.classes?.name} - {format(new Date(session.date), "MMM dd, yyyy")}
+            Change the teacher, assistants, time or notes. A change of time is checked first, and the check shows what it does to tuition and pay.
           </DialogDescription>
         </DialogHeader>
 
@@ -331,9 +334,9 @@ export const EditSessionModal = ({ session, onClose, onSuccess }: EditSessionMod
 
         <div className="space-y-4 py-4">
           <div className="space-y-2">
-            <Label>Teacher</Label>
+            <Label htmlFor="edit-session-teacher" className="text-hec-small font-medium text-hec-ink">Teacher</Label>
             <Select value={teacherId} onValueChange={setTeacherId}>
-              <SelectTrigger>
+              <SelectTrigger id="edit-session-teacher">
                 <SelectValue placeholder="Select teacher" />
               </SelectTrigger>
               <SelectContent>
@@ -368,22 +371,23 @@ export const EditSessionModal = ({ session, onClose, onSuccess }: EditSessionMod
           />
 
           <div className="space-y-2">
-            <Label htmlFor="notes">Notes (optional)</Label>
+            <Label htmlFor="notes" className="text-hec-small font-medium text-hec-ink">Notes (optional)</Label>
             <Textarea
               id="notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Session notes..."
               rows={3}
+              className="text-base"
             />
           </div>
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
+          <Button variant="outline" autoFocus onClick={onClose} className="w-full sm:w-auto">
+            Keep the lesson as it is
           </Button>
-          <Button onClick={handleSave} disabled={processing}>
+          <Button onClick={handleSave} disabled={processing} className="w-full sm:w-auto">
             {processing ? "Saving..." : "Save Changes"}
           </Button>
         </DialogFooter>

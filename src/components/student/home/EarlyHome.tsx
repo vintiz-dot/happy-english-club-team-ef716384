@@ -5,8 +5,15 @@
  *   the next homework ("My homework": one piece, never a list), "Make my video" and "My stars".
  * A door with nothing behind it today is not drawn. Below them: this week's stickers and one line about the class.
  * Not here: countdowns, streak numbers, ranks, percentages, red, the word "late". Money is behind Grown-ups.
+ * Aurelia STU-HOME: the same forms inside the centred reading column (BandHome), the greeting under the Welcome
+ * (school mark, date, "Hello, {name}"). Round 2: Pip (80 px) sits beside the greeting and the speaker button ends
+ * that row; Pip's line drops below the next thing, so "Open my homework" is on the first screen of a phone
+ * (R1 finding 5). The star jar waits for an answered points read (finding 8).
  */
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { ErrorState, SkeletonCard } from "@/components/aurelia";
+import { SoundToggle } from "@/components/student/home/SoundToggle";
 import { Video, Volume2 } from "lucide-react";
 import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
@@ -20,6 +27,7 @@ import { useSpeech } from "@/components/lessonDecks/speech";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
+import { HomeGreeting } from "./HomeGreeting";
 import type { HomeData } from "./types";
 
 function VideoDoor() {
@@ -45,27 +53,57 @@ function VideoDoor() {
   );
 }
 
+/** "My stars" only from an answered points read: its shape while reading, a failure with Retry, never "0 stars". */
+function Stars({ data }: { data: HomeData }) {
+  const { en } = useCopy();
+  if (data.levelError) {
+    return (
+      <ErrorState
+        title={<Bi k="progress.error" />}
+        body={<Bi k="progress.errorBody" />}
+        onRetry={data.onRetryLevel}
+        retrying={!!data.levelRetrying}
+        retryLabel={en("next.retry")}
+        retryingLabel={en("next.retrying")}
+      />
+    );
+  }
+  if (!data.levelAnswered) return <SkeletonCard figure lines={2} label={en("progress.loading")} />;
+  // answered: the server's figures (a child with no points row yet really has 0 stars)
+  return <StarJar id={data.studentId} progress={data.progress} totalXp={data.totalXp} level={data.level} />;
+}
+
 export function EarlyHome({ data }: { data: HomeData }) {
   // Nothing left to do today: Pip waves goodbye instead of cheering on the next thing.
   const finished = data.homework.ready && !data.homework.next && !data.sessions.some((x) => x.status === "Scheduled" && dayjs(x.date).isSame(dayjs(), "day"));
   const hasVideoHomework = data.homework.all.some((h) => h.submission_type === "video");
+  // Pip's line lands under the next thing, so "Open my homework" is on the first screen of a 375 x 812 phone.
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   return (
-    <div className="space-y-6">
-      <section className="flex flex-col items-center gap-3 text-center">
-        <MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} wave={finished} />
-        <h1 className="font-display text-hec-display font-bold text-hec-ink">
-          <Bi k="hello.name" vars={{ name: data.firstName }} />
-        </h1>
-      </section>
+    <>
+      <HomeGreeting
+        data={data}
+        band="early"
+        leading={<MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} wave={finished} size={80} messageSlot={slot} />}
+        trailing={<SoundToggle />}
+      />
 
       <NextThing data={data} band="early" />
+      <div ref={setSlot} />
 
       {hasVideoHomework && <VideoDoor />}
 
-      <StarJar progress={data.progress} totalXp={data.totalXp} level={data.level} />
-      <WeekStrip week={data.weekActivity} big />
+      <Stars data={data} />
+      <WeekStrip
+        week={data.weekActivity}
+        big
+        ready={data.streakReady}
+        failed={data.streakFailed}
+        retrying={data.streakRetrying}
+        onRetry={data.onRetryStreak}
+      />
       <ClassBlocks band="early" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
-      <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} />
-    </div>
+      <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
+    </>
   );
 }

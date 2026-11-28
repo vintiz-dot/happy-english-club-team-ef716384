@@ -6,14 +6,10 @@ interface HowToEarnXPProps {
   onClose?: () => void;
 }
 
+// No "Daily Check-In +1 XP" row (round 4, R3 finding 1): the check-in's point is refused by the database
+// (point_transactions_type_check has no "engagement" type), so it never reaches the child. The check-in keeps the
+// streak; the tip below says so. The owner decides whether it should pay a point.
 const xpCategories = [
-  {
-    title: "Daily Activities",
-    icon: "🌟",
-    items: [
-      { name: "Daily Check-In", description: "Visit your homework page (automatic!)", xp: "+1 XP", icon: "✅" },
-    ]
-  },
   {
     title: "Class Participation",
     icon: "🎓",
@@ -29,7 +25,8 @@ const xpCategories = [
     icon: "📚",
     items: [
       { name: "Complete Homework", description: "Turn in your assignments (max 100 pts)", xp: "+1-100 XP", icon: "📝" },
-      { name: "Early Submission", description: "Submit before due date", xp: "+5 XP bonus", icon: "⏰" },
+      // "Early Submission +5 XP bonus" is not listed: the bonus has never been recorded for any child (a student's
+      // login may not write a points row), so the page must not promise it (docs/project-aurelia/KNOWN_ISSUES.md A24).
     ]
   },
   {
@@ -56,7 +53,7 @@ const xpCategories = [
   },
 ];
 
-/** How XP is earned, in the "Ivory" design system: quiet lists, the XP figures in ink. */
+/** How XP is earned, in the "Ivory" design system: quiet lists, the XP figures in ink. No emoji drawn (Aurelia STU-HOME). */
 export function HowToEarnXP({ onClose }: HowToEarnXPProps) {
   return (
     <div className="relative">
@@ -68,9 +65,9 @@ export function HowToEarnXP({ onClose }: HowToEarnXPProps) {
           </span>
           <div className="min-w-0">
             <h2 className={CARD_TITLE}>
-              How to Earn XP!
+              How to earn XP
             </h2>
-            <p className="text-hec-small text-hec-ink-soft">Level up by doing awesome things!</p>
+            <p className="text-hec-small text-hec-ink-soft">What earns points, and how many.</p>
           </div>
         </div>
         {onClose && (
@@ -85,7 +82,6 @@ export function HowToEarnXP({ onClose }: HowToEarnXPProps) {
         {xpCategories.map((category) => (
           <section key={category.title}>
             <h3 className="mb-2 flex items-center gap-2 border-b border-hec-line pb-2 text-hec-h3 font-semibold text-hec-ink">
-              <span aria-hidden>{category.icon}</span>
               {category.title}
             </h3>
 
@@ -93,7 +89,6 @@ export function HowToEarnXP({ onClose }: HowToEarnXPProps) {
               {category.items.map((item) => (
                 <li key={item.name} className="flex items-start justify-between gap-3 py-3">
                   <div className="flex min-w-0 items-start gap-3">
-                    <span className="text-xl" aria-hidden>{item.icon}</span>
                     <div className="min-w-0">
                       <p className="font-medium text-hec-ink">{item.name}</p>
                       <p className="text-hec-small text-hec-ink-soft">{item.description}</p>
@@ -109,13 +104,12 @@ export function HowToEarnXP({ onClose }: HowToEarnXPProps) {
         {/* Tips Section */}
         <section className="rounded-hec-md bg-hec-sunken/60 p-4 sm:p-6">
           <h3 className="mb-3 flex items-center gap-2 text-hec-h3 font-semibold text-hec-ink">
-            <span aria-hidden>💡</span>
-            Pro Tips!
+            Tips
           </h3>
           <ul className="space-y-2 text-hec-small text-hec-ink-soft">
             <li className="flex items-start gap-2">
               <Star className="mt-1 h-4 w-4 flex-shrink-0 text-hec-ink-faint" aria-hidden />
-              <span>Check your homework page every day to earn your daily XP!</span>
+              <span>Open your homework page every day to keep your streak going.</span>
             </li>
             <li className="flex items-start gap-2">
               <Star className="mt-1 h-4 w-4 flex-shrink-0 text-hec-ink-faint" aria-hidden />

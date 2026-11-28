@@ -24,11 +24,11 @@ import { ClassScreen, ClassScreenButton } from "./studio/ClassScreen";
 import { useViewport } from "./studio/useViewport";
 
 const PRESETS = [
-  { value: "60", label: "1m" },
-  { value: "180", label: "3m" },
-  { value: "300", label: "5m" },
-  { value: "600", label: "10m" },
-  { value: "900", label: "15m" },
+  { value: "60", label: "1m", srLabel: "1 minute" },
+  { value: "180", label: "3m", srLabel: "3 minutes" },
+  { value: "300", label: "5m", srLabel: "5 minutes" },
+  { value: "600", label: "10m", srLabel: "10 minutes" },
+  { value: "900", label: "15m", srLabel: "15 minutes" },
 ] as const;
 
 function formatTime(secs: number): string {
@@ -95,7 +95,7 @@ function Dial({
         </span>
         <span
           className="mt-1 font-semibold uppercase tracking-[0.18em] text-ink-faint"
-          style={{ fontSize: Math.max(9, size * 0.055) }}
+          style={{ fontSize: Math.max(13, size * 0.055) }}
         >
           {caption}
         </span>
@@ -127,12 +127,15 @@ export function VisualTimer() {
   const [customOpen, setCustomOpen] = useState(false);
   const viewport = useViewport();
 
+  // The state is in words, never only in the ring's colour: the last minute says so.
   const caption = alarming
     ? "Time's up"
     : isFinished
       ? "Finished"
       : running
-        ? "Running"
+        ? remaining <= 60
+          ? "Last minute"
+          : "Running"
         : "Paused";
   const urgent = alarming || isFinished || (running && remaining <= 60);
   const atStart = remaining === totalSeconds;
@@ -186,7 +189,7 @@ export function VisualTimer() {
         </Stage>
 
         {alarming ? (
-          <ActionButton onClick={dismiss} className="animate-pulse">
+          <ActionButton onClick={dismiss} className="animate-pulse motion-reduce:animate-none">
             <BellOff className="h-4 w-4" aria-hidden /> Stop the alarm
           </ActionButton>
         ) : (
@@ -207,7 +210,7 @@ export function VisualTimer() {
               type="button"
               onClick={() => setCustomOpen((v) => !v)}
               aria-expanded={customOpen}
-              className="studio-focus mt-3 self-start rounded-full px-1 text-xs font-semibold text-ink-faint underline-offset-4 hover:text-ink hover:underline"
+              className="mt-3 inline-flex min-h-hec-target items-center self-start rounded-hec-sm px-1 text-hec-small font-medium text-hec-ink-soft underline underline-offset-4 hover:text-hec-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
             >
               {customOpen ? "Hide custom length" : "Custom length…"}
             </button>
@@ -247,7 +250,7 @@ export function VisualTimer() {
             size={Math.max(200, Math.min(viewport.w * 0.8, viewport.h * 0.58))}
           />
           {alarming ? (
-            <ActionButton onClick={dismiss} className="w-auto animate-pulse px-12 text-lg sm:px-20 sm:text-2xl">
+            <ActionButton onClick={dismiss} className="w-auto animate-pulse motion-reduce:animate-none px-12 text-lg sm:px-20 sm:text-2xl">
               <BellOff className="h-5 w-5" aria-hidden /> Stop the alarm
             </ActionButton>
           ) : (

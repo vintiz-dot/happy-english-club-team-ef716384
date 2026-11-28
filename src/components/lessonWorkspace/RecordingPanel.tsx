@@ -1,0 +1,179 @@
+import type { KeyboardEvent } from "react";
+import { Archive, Pause, Play, RotateCcw, RotateCw, VolumeX, type LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
+import { FOCUS } from "@/components/aurelia/shared";
+import { mmss } from "@/lib/lessonMonitor";
+import { AUDIO_WORDS, type LessonAudio } from "@/hooks/useLessonAudio";
+
+/**
+ * The lesson's recording: play / pause, back and forward 5 s, a scrubber, the time and the speed.
+ * Keyboard inside the player: Space plays or pauses, the arrow keys go back or forward 5 s.
+ * It shows only what exists: no waveform (no level data is stored), no "processing now".
+ * The `<audio>` element is always rendered here, so the hook's end-of-chunk handler can find it.
+ */
+export interface RecordingPanelProps {
+  audio: LessonAudio;
+  /** Default "Recording". */
+  title?: string;
+  /** Default "h3". */
+  headingAs?: HeadingLevel;
+  /** The hairline above the section. Default true. */
+  divided?: boolean;
+  className?: string;
+}
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+const BTN = cn(
+  "inline-flex min-h-hec-target min-w-hec-target items-center justify-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-60",
+  FOCUS,
+);
+
+function Note({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
+  return (
+    <p className="mb-4 flex min-w-0 items-start gap-2 text-hec-small text-hec-ink-soft">
+      <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+      <span className="min-w-0"><span className="font-semibold text-hec-ink">{title}.</span> {body}</span>
+    </p>
+  );
+}
+
+/**
+ * Below `lg`: a compact bar fixed to the bottom of the screen while a moment is loaded, so Pause stays in
+ * reach when following the transcript has scrolled the full player away (ruling 8). Play / pause, the time,
+ * back 5 seconds; 44 px targets. It sits above the family / student bottom bar (`--hec-bottom-bar`) and the
+ * safe area, and stops short of the assistant's round button at the right. The caller decides when to show it.
+ * It renders no `<audio>`: RecordingPanel keeps the one element.
+ */
+export function CompactPlayer({ audio, className }: { audio: LessonAudio; className?: string }) {
+  if (!audio.canSeek || audio.position === null) return null;
+  const pos = audio.position;
+  const playing = audio.status === "playing" || audio.status === "loading";
+  return (
+    <div
+      role="group"
+      aria-label="Lesson recording, compact controls"
+      className={cn(
+        "fixed left-4 right-20 z-40 flex items-center gap-2 rounded-hec-lg border border-hec-line bg-hec-raised p-1.5 shadow-hec-2 lg:hidden",
+        "bottom-[calc(var(--hec-bottom-bar,0px)+1rem+env(safe-area-inset-bottom))]",
+        className,
+      )}
+    >
+      <button type="button" className={BTN} onClick={() => audio.seek(pos - 5)} aria-label="Back 5 seconds">
+        <RotateCcw aria-hidden="true" className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        className={cn(BTN, "border-hec-action bg-hec-action text-hec-on-action hover:bg-hec-action/90")}
+        onClick={audio.toggle}
+        aria-label={playing ? "Pause" : "Play"}
+      >
+        {playing ? <Pause aria-hidden="true" className="h-5 w-5" /> : <Play aria-hidden="true" className="h-5 w-5" />}
+        <span>{playing ? "Pause" : "Play"}</span>
+      </button>
+      <p className="ml-auto min-w-0 pr-2 text-hec-small tabular-nums text-hec-ink" aria-live="off">
+        {mmss(pos)}
+        {audio.duration != null ? <span className="text-hec-ink-soft"> / {mmss(audio.duration)}</span> : null}
+      </p>
+    </div>
+  );
+}
+
+export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", divided = true, className }: RecordingPanelProps) {
+  const pos = audio.position ?? 0;
+  const dur = audio.duration;
+  const playing = audio.status === "playing" || audio.status === "loading";
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!audio.canSeek) return;
+    const tag = (e.target as HTMLElement).tagName;
+    if (e.key === " " || e.key === "Spacebar") {
+      // A focused button answers Space itself (a click); a select keeps its own keys.
+      if (tag === "BUTTON" || tag === "SELECT") return;
+      e.preventDefault();
+      audio.toggle();
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      // The scrubber (a range input) keeps its own arrow keys.
+      if (tag === "SELECT" || tag === "INPUT") return;
+      e.preventDefault();
+      audio.seek(pos + (e.key === "ArrowLeft" ? -5 : 5));
+    }
+  };
+
+  return (
+    <Section title={title} as={headingAs} size="md" divided={divided} className={className}>
+      <audio ref={audio.ref} preload="none" className="hidden" />
+      {/* A calm line, left-aligned with the panel: not a centred empty-state block. */}
+      {audio.deleted ? (
+        <Note icon={Archive} title="Recording deleted" body={AUDIO_WORDS.deleted} />
+      ) : null}
+      {audio.mode === "none" ? (
+        <Note icon={VolumeX} title="No audio to play" body={AUDIO_WORDS.noChunks} />
+      ) : null}
+      {audio.canSeek ? (
+        <div
+          role="group"
+          aria-label="Lesson recording player. Space plays or pauses; the arrow keys go back or forward 5 seconds."
+          onKeyDown={onKey}
+          className="space-y-3"
+        >
+          {audio.mode === "simulated" ? (
+            <StatusBadge tone="warn">Preview: no audio, a timer moves the playhead</StatusBadge>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={BTN} onClick={() => audio.seek(pos - 5)} aria-label="Back 5 seconds">
+              <RotateCcw aria-hidden="true" className="h-4 w-4" />
+              <span className="sr-only sm:not-sr-only">5 s</span>
+            </button>
+            <button
+              type="button"
+              className={cn(BTN, "border-hec-action bg-hec-action text-hec-on-action hover:bg-hec-action/90")}
+              onClick={audio.toggle}
+              aria-label={playing ? "Pause" : "Play"}
+            >
+              {playing ? <Pause aria-hidden="true" className="h-5 w-5" /> : <Play aria-hidden="true" className="h-5 w-5" />}
+              <span>{playing ? "Pause" : "Play"}</span>
+            </button>
+            <button type="button" className={BTN} onClick={() => audio.seek(pos + 5)} aria-label="Forward 5 seconds">
+              <RotateCw aria-hidden="true" className="h-4 w-4" />
+              <span className="sr-only sm:not-sr-only">5 s</span>
+            </button>
+            <p className="ml-auto text-hec-small tabular-nums text-hec-ink" aria-live="off">
+              <span>{mmss(pos)}</span>
+              <span className="text-hec-ink-soft"> / {dur != null ? mmss(dur) : "--:--"}</span>
+            </p>
+          </div>
+          <label className="block">
+            <span className="sr-only">Position in the lesson</span>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(1, Math.round(dur ?? Math.max(pos, 1)))}
+              step={1}
+              value={Math.round(pos)}
+              onChange={(e) => audio.seek(Number(e.target.value))}
+              aria-valuetext={`${mmss(pos)} of ${dur != null ? mmss(dur) : "an unknown length"}`}
+              className={cn("min-h-hec-target w-full cursor-pointer accent-hec-brass", FOCUS)}
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-2 text-hec-small text-hec-ink-soft">
+              Speed
+              <select
+                value={String(audio.rate)}
+                onChange={(e) => audio.setRate(Number(e.target.value))}
+                className={cn("min-h-hec-target rounded-hec-md border border-hec-line-strong bg-hec-raised px-2 text-hec-small text-hec-ink", FOCUS)}
+              >
+                {SPEEDS.map((s) => <option key={s} value={String(s)}>{s}x</option>)}
+              </select>
+            </label>
+            {audio.status === "loading" ? (
+              <p role="status" className="text-hec-small text-hec-ink-soft">Loading this part of the recording…</p>
+            ) : null}
+          </div>
+          {audio.error ? <p role="alert" className="text-hec-small text-hec-danger">{audio.error}</p> : null}
+        </div>
+      ) : null}
+    </Section>
+  );
+}

@@ -1,32 +1,23 @@
 import { useState } from "react";
 import { DurationVarianceNotice } from "@/components/shared/DurationVarianceNotice";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  DollarSign,
-  TrendingUp,
-  TrendingDown,
-  Wallet,
-  Receipt,
-  CalendarX,
-  Skull,
-  CheckCircle,
-  Lock,
-  AlertTriangle,
-  Eye,
-  EyeOff,
-} from "lucide-react";
+import { Lock, AlertTriangle, Eye, EyeOff } from "lucide-react";
 import { useFinanceOverview, LOST_REVENUE_THRESHOLD_VND, FinanceMetrics } from "@/hooks/useFinanceOverview";
 import { useEarliestFinanceMonth } from "@/hooks/useEarliestFinanceMonth";
 import { MonthPicker } from "@/components/MonthPicker";
 import { dayjs } from "@/lib/date";
 import { formatVND } from "@/lib/money";
+import { Section, Stat, StatRow, SkeletonRows, ErrorState, Money } from "@/components/aurelia";
 
+
+/** The supporting figures, one step under Owed / Collected and the Net figure (Stat draws text-hec-figure). Size only. */
+const SUPPORTING_FIGURES = "[&_.text-hec-figure]:text-hec-h1";
 
 function formatClosedDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  // "D MMM YYYY", the one date form across finance (R2 m14).
+  return dayjs(iso).format("D MMM YYYY");
 }
 
 export function FinanceSummary() {
@@ -34,7 +25,7 @@ export function FinanceSummary() {
   const [selectedMonth, setSelectedMonth] = useState(() => dayjs().format("YYYY-MM"));
   const [showLiveOnClosed, setShowLiveOnClosed] = useState(false);
 
-  const { data, isLoading } = useFinanceOverview(selectedMonth);
+  const { data, isLoading, isError, refetch, isFetching } = useFinanceOverview(selectedMonth);
 
   // Pick the metrics set to display:
   //   - Open month: always live.
@@ -62,14 +53,24 @@ export function FinanceSummary() {
       : "snapshot"
     : "live";
 
+  // A read that failed falls back to 0 inside the hook. Those zeros are never
+  // shown as figures and never turned into a net (the Executive report's rule).
+  const payrollOut = !!data?.payrollUnavailable;
+  const opsOut = !!data?.expendituresFailed;
+  const netOut = payrollOut || opsOut;
+  const missing = [payrollOut ? "payroll" : null, opsOut ? "the operating costs" : null]
+    .filter(Boolean)
+    .join(" and ");
+  const monthLabel = dayjs(selectedMonth).format("MMMM YYYY");
+
   return (
     <TooltipProvider>
-      <div className="space-y-4">
+      <div className="space-y-8">
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="flex flex-wrap items-center gap-2 font-display text-hec-h1 font-medium text-hec-ink">
-              Finance Summary
+              Summary, {monthLabel}
               {data?.isClosed && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -139,204 +140,215 @@ export function FinanceSummary() {
           </div>
         </div>
 
-        {/* Core 4 metrics */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <MetricCard
-            icon={DollarSign}
-            label="Total Expected Revenue"
-            value={isLoading ? "—" : formatVND(displayed.totalExpectedRevenue)}
-            sub={
-              isLoading
-                ? undefined
-                : `${displayed.studentCount} student${displayed.studentCount === 1 ? "" : "s"} • includes carry-in`
-            }
-            tone="primary"
+        {/* A failed read is never a row of zeros; loading is shaped like the figures. */}
+        {isLoading ? (
+          <SkeletonRows rows={4} label="Loading the finance summary" />
+        ) : isError && !data ? (
+          <ErrorState
+            title={`The finance summary for ${dayjs(selectedMonth).format("MMMM YYYY")} could not be loaded`}
+            body="No figure is shown rather than a zero. Nothing was changed."
+            onRetry={() => { void refetch(); }}
+            retrying={isFetching}
           />
-          <MetricCard
-            icon={CheckCircle}
-            label="Total Collected"
-            value={isLoading ? "—" : formatVND(displayed.totalCollected)}
-            sub={isLoading ? undefined : `${displayed.collectionRate}% of expected`}
-            tone="emerald"
-          />
-          <MetricCard
-            icon={Wallet}
-            label="Total Outstanding"
-            value={isLoading ? "—" : formatVND(displayed.totalOutstanding)}
-            sub="Expected − Collected"
-            tone="amber"
-          />
-          <MetricCard
-            icon={Skull}
-            label="Lost Revenues"
-            value={
-              isLoading
-                ? "—"
-                : `${displayed.lostRevenueCount} student${displayed.lostRevenueCount === 1 ? "" : "s"}`
-            }
-            sub={isLoading ? undefined : `${formatVND(displayed.lostRevenueVnd)} • debt > ${formatVND(LOST_REVENUE_THRESHOLD_VND)}`}
-            tone="destructive"
-          />
-        </div>
+        ) : (
+          <>
+            {/* What is owed and what came in answer the page first, at figure
+                size; the rest of the bills sit one step down (R2 craft). The
+                same figures as before, in a new order. */}
+            <Section title="Owed and collected" size="md" as="h3" divided={false}>
+              <div className="space-y-6">
+                <StatRow columns={2} phoneColumns={1}>
+                  <Stat
+                    label="Outstanding, net of credit"
+                    value={formatVND(displayed.totalOutstanding)}
+                    hint="Expected − Collected, so credit and overpayments are already taken off"
+                  />
+                  <Stat
+                    label="Total Collected"
+                    value={formatVND(displayed.totalCollected)}
+                    hint={`${displayed.collectionRate}% of expected`}
+                  />
+                </StatRow>
+                <StatRow columns={2} phoneColumns={1} className={SUPPORTING_FIGURES}>
+                  <Stat
+                    label="Total Expected Revenue"
+                    value={formatVND(displayed.totalExpectedRevenue)}
+                    hint={`${displayed.studentCount} student${displayed.studentCount === 1 ? "" : "s"} • includes carry-in`}
+                  />
+                  <Stat
+                    label="Lost Revenues"
+                    value={`${displayed.lostRevenueCount} student${displayed.lostRevenueCount === 1 ? "" : "s"}`}
+                    hint={
+                      <>
+                        <Money amount={displayed.lostRevenueVnd} /> • debt &gt; <Money amount={LOST_REVENUE_THRESHOLD_VND} />
+                      </>
+                    }
+                  />
+                </StatRow>
+              </div>
+            </Section>
 
-        {/* Secondary: costs + net */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="font-sans text-hec-small font-medium text-hec-ink-soft">Billed (this month)</CardTitle>
-              <DollarSign className="h-4 w-4 text-hec-ink-soft" />
-            </CardHeader>
-            <CardContent>
-              <div className="whitespace-nowrap font-sans text-2xl font-bold tabular-nums text-hec-ink">
-                {isLoading ? "..." : formatVND(displayed.totalTuitionThisMonth)}
-              </div>
-              <div className="mt-1 space-y-1 text-hec-small tabular-nums text-hec-ink-soft">
-                <p>Gross: {isLoading ? "..." : formatVND(displayed.grossTuition)}</p>
-                <p>Discounts: {isLoading ? "..." : `−${formatVND(displayed.totalDiscounts)}`}</p>
-              </div>
-            </CardContent>
-          </Card>
+            {/* Secondary: what was billed, what it cost, then the net */}
+            <Section title="Billed and costs" size="md" as="h3">
+              <StatRow columns={4} phoneColumns={1} className={SUPPORTING_FIGURES}>
+                <Stat
+                  label="Billed (this month)"
+                  value={formatVND(displayed.totalTuitionThisMonth)}
+                  hint={
+                    <span className="block space-y-1 tabular-nums">
+                      <span className="block">Gross: <Money amount={displayed.grossTuition} /></span>
+                      <span className="block">Discounts: <span className="whitespace-nowrap">{`−${formatVND(displayed.totalDiscounts)}`}</span></span>
+                    </span>
+                  }
+                />
+                <Stat
+                  label="Teacher Salary"
+                  // calculate-payroll failed: the hook reports 0, which is not the wage bill. Say so instead.
+                  value={payrollOut ? <Unavailable /> : formatVND(data?.totalSalaryActual ?? 0)}
+                  hint={
+                    <span className="block space-y-1">
+                      <span className="block tabular-nums">
+                        Projected: {payrollOut ? "figure unavailable" : <Money amount={data?.totalSalaryProjected ?? 0} />}
+                      </span>
+                      {payrollOut && (
+                        <span className="block text-hec-warn">
+                          Payroll could not be calculated. This is not zero.
+                        </span>
+                      )}
+                      <span className="block">
+                        <DurationVarianceNotice
+                          count={data?.payrollDiscrepancies ?? 0}
+                          varianceAmount={data?.payrollVariance}
+                        />
+                      </span>
+                    </span>
+                  }
+                />
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="font-sans text-hec-small font-medium text-hec-ink-soft">Teacher Salary</CardTitle>
-              <TrendingDown className="h-4 w-4 text-hec-ink-soft" />
-            </CardHeader>
-            <CardContent>
-              <div className="whitespace-nowrap font-sans text-2xl font-bold tabular-nums text-hec-ink">
-                {isLoading ? "..." : formatVND(data?.totalSalaryActual ?? 0)}
-              </div>
-              <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                Projected: {isLoading ? "..." : formatVND(data?.totalSalaryProjected ?? 0)}
+                {/* The headline is operating spend, which is what Net Profit
+                    subtracts on top of salary - not the whole ledger. Booking the
+                    payroll to expenditures puts the wage bill in the ledger as
+                    well as on the Teacher Salary card, and for a while net
+                    subtracted both, so pressing the button made the month look
+                    44M worse. The payroll in the ledger is called out underneath
+                    instead, so the two cards still add up to the Expenditures
+                    page total.
+
+                    Excused loss is deliberately NOT added in either: it is
+                    revenue never earned, not money paid out, and summing the two
+                    produced a headline that could read in the millions while
+                    actual spend was zero. */}
+                <Stat
+                  label="Expenditures"
+                  // The expenditures read failed: the hook reports none, which is not the month's costs.
+                  value={opsOut ? <Unavailable /> : formatVND(data?.operatingExpenditures ?? 0)}
+                  hint={
+                    opsOut ? (
+                      <span className="block text-hec-warn">
+                        The month's expenditures could not be loaded. This is not zero.
+                      </span>
+                    ) : (
+                      <span className="block space-y-1">
+                        <span className="block">Operating costs • subtracted from net</span>
+                        {(data?.payrollExpenditures ?? 0) > 0 && (
+                          <span className="block tabular-nums">
+                            + <Money amount={data?.payrollExpenditures ?? 0} /> payroll booked here, counted once
+                            under Teacher Salary
+                          </span>
+                        )}
+                      </span>
+                    )
+                  }
+                  action={opsOut ? { label: isFetching ? "Reading again…" : "Retry", onClick: () => { void refetch(); } } : undefined}
+                />
+                <Stat
+                  label="Excused Loss"
+                  value={data?.excusedLoss === null ? <Unavailable /> : formatVND(data?.excusedLoss ?? 0)}
+                  hint="Revenue forgone to excused absences • not a cost"
+                />
+              </StatRow>
+            </Section>
+
+            {/* Net: the month's bottom line, the only figure under the 2 px ink rule (DS s.14). */}
+            {/* The page's conclusion: the largest figure on it (display size, sans,
+                tabular), while the eight figures above sit one step down at h1 size
+                (R1 m6). Red only together with the word "Loss". */}
+            {/* When payroll or the expenditures could not be read, no net is
+                drawn at all (the Executive report's rule): a sentence says it
+                cannot be worked out yet and why, with Retry. The figure is the
+                page's largest only when every part of it was read. */}
+            <section aria-labelledby="finance-net" className="border-t-2 border-hec-ink pt-4">
+              <h3 id="finance-net" className="text-hec-body font-semibold text-hec-ink">
+                Net Profit, {monthLabel}
+              </h3>
+              <p className="text-hec-small text-hec-ink-soft">
+                Billed this month less teacher salary and operating costs.
               </p>
-              {data?.payrollUnavailable && (
-                <p className="mt-1 text-hec-small text-hec-warn">
-                  Payroll could not be calculated. Showing what was booked to expenditures.
+              {netOut ? (
+                <div role="status" className="mt-2 space-y-3">
+                  <p className="text-hec-h3 font-semibold text-hec-ink">Cannot be worked out yet</p>
+                  <p className="max-w-prose text-hec-small text-hec-ink-soft">
+                    Net profit needs {missing}, which could not be read. Retry when it loads.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="min-h-hec-target"
+                    onClick={() => { void refetch(); }}
+                    disabled={isFetching}
+                  >
+                    {isFetching ? "Reading again…" : "Retry"}
+                  </Button>
+                </div>
+              ) : (
+              <>
+              {showingMode === "live" && data?.isClosed && (
+                // The net is always the closed month's (snapshot) figure, even
+                // while the eight figures above show the live recompute.
+                <p className="mt-1 text-hec-small text-hec-ink-soft">
+                  As closed: this figure is from the month's snapshot, not the live values shown above.
                 </p>
               )}
-              <p className="mt-1">
+              <p className="mt-2 flex flex-wrap items-baseline gap-x-3 text-hec-ink">
+                <span
+                  className={`whitespace-nowrap font-sans text-hec-display font-semibold tabular-nums ${
+                    (data?.netActual ?? 0) < 0 ? "text-hec-danger" : "text-hec-ink"
+                  }`}
+                >
+                  {formatVND(data?.netActual ?? 0)}
+                </span>
+                {(data?.netActual ?? 0) < 0 && (
+                  <span className="inline-flex items-center gap-1 text-hec-small font-medium text-hec-danger">
+                    <AlertTriangle aria-hidden className="h-4 w-4" />
+                    Loss
+                  </span>
+                )}
+              </p>
+              <p className="text-hec-small tabular-nums text-hec-ink-soft">
+                Projected: <Money amount={data?.netProjected ?? 0} />
+              </p>
+              </>
+              )}
+              <div className="mt-1 text-hec-small">
                 <DurationVarianceNotice
                   count={data?.payrollDiscrepancies ?? 0}
                   varianceAmount={data?.payrollVariance}
                 />
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* The headline is operating spend, which is what Net Profit
-              subtracts on top of salary - not the whole ledger. Booking the
-              payroll to expenditures puts the wage bill in the ledger as
-              well as on the Teacher Salary card, and for a while net
-              subtracted both, so pressing the button made the month look
-              44M worse. The payroll in the ledger is called out underneath
-              instead, so the two cards still add up to the Expenditures
-              page total.
-
-              Excused loss is deliberately NOT added in either: it is
-              revenue never earned, not money paid out, and summing the two
-              produced a headline that could read in the millions while
-              actual spend was zero. */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="font-sans text-hec-small font-medium text-hec-ink-soft">Expenditures</CardTitle>
-              <Receipt className="h-4 w-4 text-hec-ink-soft" />
-            </CardHeader>
-            <CardContent>
-              <div className="whitespace-nowrap font-sans text-2xl font-bold tabular-nums text-hec-ink">
-                {isLoading ? "..." : formatVND(data?.operatingExpenditures ?? 0)}
               </div>
-              <p className="mt-1 text-hec-small text-hec-ink-soft">
-                Operating costs • subtracted from net
-              </p>
-              {(data?.payrollExpenditures ?? 0) > 0 && (
-                <p className="mt-1 text-hec-small tabular-nums text-hec-ink-soft">
-                  + {formatVND(data?.payrollExpenditures ?? 0)} payroll booked here, counted once
-                  under Teacher Salary
-                </p>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="font-sans text-hec-small font-medium text-hec-ink-soft">Excused Loss</CardTitle>
-              <CalendarX className="h-4 w-4 text-hec-ink-soft" />
-            </CardHeader>
-            <CardContent>
-              <div className="whitespace-nowrap font-sans text-2xl font-bold tabular-nums text-hec-ink">
-                {isLoading ? "..." : data?.excusedLoss === null ? (
-                  <>
-                    <span aria-hidden>—</span>
-                    <span className="sr-only">Figure unavailable</span>
-                  </>
-                ) : formatVND(data?.excusedLoss ?? 0)}
-              </div>
-              <p className="mt-1 text-hec-small text-hec-ink-soft">
-                Revenue forgone to excused absences • not a cost
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="font-sans text-hec-small font-medium text-hec-ink-soft">Net Profit</CardTitle>
-              <TrendingUp className="h-4 w-4 text-hec-ink-soft" />
-            </CardHeader>
-            <CardContent>
-              <div
-                className={`whitespace-nowrap font-sans text-2xl font-bold tabular-nums ${
-                  (data?.netActual ?? 0) < 0 ? "text-hec-danger" : "text-hec-ink"
-                }`}
-              >
-                {isLoading ? "..." : formatVND(data?.netActual ?? 0)}
-              </div>
-              <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                Projected: {isLoading ? "..." : formatVND(data?.netProjected ?? 0)}
-              </p>
-              <p className="mt-1">
-                <DurationVarianceNotice
-                  count={data?.payrollDiscrepancies ?? 0}
-                  varianceAmount={data?.payrollVariance}
-                />
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+            </section>
+          </>
+        )}
       </div>
     </TooltipProvider>
   );
 }
 
-function MetricCard({
-  icon: Icon,
-  label,
-  value,
-  sub,
-  tone,
-}: {
-  icon: React.ElementType;
-  label: string;
-  value: string;
-  sub?: string;
-  tone: "primary" | "emerald" | "amber" | "destructive";
-}) {
-  // Tone colours the icon only: the amount stays ink (DS s.14), no gradient.
-  const toneClasses: Record<string, string> = {
-    primary: "text-hec-ink-soft",
-    emerald: "text-hec-leaf",
-    amber: "text-hec-warn",
-    destructive: "text-hec-danger",
-  };
+/** A figure that did not arrive: a dash for the eye, the words for a screen reader. Never 0. */
+function Unavailable() {
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
-        <CardTitle className="min-w-0 font-sans text-hec-small font-medium text-hec-ink-soft">{label}</CardTitle>
-        <Icon className={`h-4 w-4 shrink-0 ${toneClasses[tone]}`} />
-      </CardHeader>
-      <CardContent>
-        <div className="whitespace-nowrap font-sans text-2xl font-bold tabular-nums text-hec-ink">{value}</div>
-        {sub && <p className="mt-1 text-hec-small tabular-nums text-hec-ink-soft">{sub}</p>}
-      </CardContent>
-    </Card>
+    <>
+      <span aria-hidden>—</span>
+      <span className="sr-only">Figure unavailable</span>
+    </>
   );
 }

@@ -21,6 +21,7 @@ interface ParticipationPointsProps {
 
 export function ParticipationPoints({ session, students, onClose }: ParticipationPointsProps) {
   const [points, setPoints] = useState<Record<string, string>>({});
+  const [failure, setFailure] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const updatePointsMutation = useMutation({
@@ -63,11 +64,13 @@ export function ParticipationPoints({ session, students, onClose }: Participatio
       onClose();
     },
     onError: (error: any) => {
+      setFailure(error.message || "Failed to update points");
       toast.error(error.message || "Failed to update points");
     },
   });
 
   const handleSubmit = () => {
+    setFailure(null);
     updatePointsMutation.mutate();
   };
 
@@ -75,7 +78,11 @@ export function ParticipationPoints({ session, students, onClose }: Participatio
     <Dialog open={!!session} onOpenChange={onClose}>
       <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Add Participation Points</DialogTitle>
+          <DialogTitle className="whitespace-normal break-words">
+            Participation points{session?.class_name || session?.classes?.name ? `, ${session.class_name || session.classes?.name}` : ""}
+            {session?.date ? `, ${session.date}` : ""}
+            {session?.start_time ? ` at ${String(session.start_time).slice(0, 5)}` : ""}
+          </DialogTitle>
           <DialogDescription>
             Award points for class participation (max 20 points per student per session)
           </DialogDescription>
@@ -84,13 +91,14 @@ export function ParticipationPoints({ session, students, onClose }: Participatio
         <div className="space-y-4">
           {students?.map((student: any) => (
             <div key={student.id} className="flex items-center gap-4">
-              <Label className="flex-1">{student.full_name}</Label>
+              <Label htmlFor={`pp-${student.id}`} className="min-w-0 flex-1 whitespace-normal break-words text-hec-body text-hec-ink">{student.full_name}</Label>
               <Input
+                id={`pp-${student.id}`}
                 type="number"
                 min="0"
                 max="20"
                 placeholder="0-20"
-                className="w-24"
+                className="w-24 text-base tabular-nums"
                 value={points[student.id] || ""}
                 onChange={(e) => setPoints({ ...points, [student.id]: e.target.value })}
               />
@@ -98,10 +106,16 @@ export function ParticipationPoints({ session, students, onClose }: Participatio
           ))}
         </div>
 
+        {failure && (
+          <p role="alert" className="mt-4 text-hec-small font-semibold text-hec-danger break-words">
+            Not saved: {failure}
+          </p>
+        )}
+
         <Button
           onClick={handleSubmit}
           disabled={updatePointsMutation.isPending}
-          className="w-full mt-4"
+          className="mt-4 w-full"
         >
           {updatePointsMutation.isPending ? "Saving..." : "Save Points"}
         </Button>

@@ -1,12 +1,21 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { ChevronRight, ChevronLeft, X, Sparkles, Trophy, Target, Rocket, BookOpen } from "lucide-react";
+import { ChevronRight, ChevronLeft, X, Sparkles, Rocket, BookOpen } from "lucide-react";
+import { useCopy } from "@/lib/copy/useCopy";
+import { useMotionLevel } from "@/components/fx/motion";
+import { Bi } from "@/components/student/band/Bi";
+import type { StudentCopyKey } from "@/lib/copy/student";
 
+/**
+ * The first-visit tour of the not-yet-enrolled home (DemoDashboard). Aurelia STU-HOME: it describes what the child
+ * can DO here (hand in homework, record videos, read about lessons, join a class), with no competition ("Compete
+ * with classmates for the top spot" is gone: brief E4, E7) and no emoji. Words come from the student dictionary.
+ */
 interface TourStep {
   targetId: string;
-  title: string;
-  description: string;
+  title: StudentCopyKey;
+  description: StudentCopyKey;
   icon: React.ReactNode;
   position: "top" | "bottom" | "left" | "right";
 }
@@ -14,37 +23,23 @@ interface TourStep {
 const TOUR_STEPS: TourStep[] = [
   {
     targetId: "demo-hero",
-    title: "Your Profile & Level 🎮",
-    description: "This is your XP ring! As you earn experience points, you'll level up and unlock new achievements.",
-    icon: <Sparkles className="h-5 w-5 text-hec-ink-soft" />,
+    title: "tour.page.title",
+    description: "tour.page.body",
+    icon: <Sparkles className="h-5 w-5 text-hec-ink-soft" aria-hidden />,
     position: "bottom",
   },
   {
-    targetId: "demo-stats",
-    title: "Track Your Progress 📊",
-    description: "See your total XP, rank, homework count, and daily streak at a glance. These update in real time!",
-    icon: <Target className="h-5 w-5 text-hec-ink-soft" />,
+    targetId: "demo-find",
+    title: "tour.find.title",
+    description: "tour.find.body",
+    icon: <BookOpen className="h-5 w-5 text-hec-ink-soft" aria-hidden />,
     position: "bottom",
-  },
-  {
-    targetId: "demo-leaderboard",
-    title: "Class Leaderboard 🏆",
-    description: "Compete with classmates for the top spot! Earn XP from homework, attendance, and participation.",
-    icon: <Trophy className="h-5 w-5 text-hec-ink-soft" />,
-    position: "right",
-  },
-  {
-    targetId: "demo-challenges",
-    title: "Daily Challenges ⚡",
-    description: "Complete daily tasks for bonus XP. Check in, do homework, and attend class to earn rewards every day!",
-    icon: <BookOpen className="h-5 w-5 text-hec-ink-soft" />,
-    position: "left",
   },
   {
     targetId: "demo-enroll",
-    title: "Join a Class! 🚀",
-    description: "Browse available classes below and send an enrollment request. Once approved, your adventure begins!",
-    icon: <Rocket className="h-5 w-5 text-hec-ink-soft" />,
+    title: "tour.join.title",
+    description: "tour.join.body",
+    icon: <Rocket className="h-5 w-5 text-hec-ink-soft" aria-hidden />,
     position: "top",
   },
 ];
@@ -52,13 +47,31 @@ const TOUR_STEPS: TourStep[] = [
 const STORAGE_KEY = "demo_tour_completed";
 
 export function WelcomeTour() {
+  const { en } = useCopy();
+  const motionLevel = useMotionLevel();
   const [currentStep, setCurrentStep] = useState(0);
   const [isActive, setIsActive] = useState(false);
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
   const [arrowDir, setArrowDir] = useState<"top" | "bottom" | "left" | "right">("bottom");
+  const nextRef = useRef<HTMLButtonElement>(null);
+  // The entrance follows the chosen motion level (round 3, R2 finding 11): full rises, Calm fades, Off is instant.
+  const fade = motionLevel === "off" ? { initial: false as const, animate: { opacity: 1 }, transition: { duration: 0 } } : null;
+  const tipEnter =
+    motionLevel === "full"
+      ? { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const } }
+      : motionLevel === "calm"
+        ? { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.24 } }
+        : { initial: false as const, animate: { opacity: 1 }, transition: { duration: 0 } };
 
   useEffect(() => {
-    const completed = localStorage.getItem(STORAGE_KEY);
+    // Blocked storage throws: then the tour cannot remember being closed, so it is not started at all (it would
+    // otherwise come back on every visit). A throw here used to take the page down (R1 finding 18).
+    let completed: string | null = "true";
+    try {
+      completed = localStorage.getItem(STORAGE_KEY);
+    } catch {
+      completed = "true";
+    }
     if (!completed) {
       const timer = setTimeout(() => setIsActive(true), 1200);
       return () => clearTimeout(timer);
@@ -117,12 +130,14 @@ export function WelcomeTour() {
     const el = document.getElementById(step.targetId);
 
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      // smooth only at the motion level "full"; Calm, Off and reduced motion jump (R1 e)
+      const smooth = motionLevel === "full";
+      el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
       // Wait for scroll to settle
-      const timer = setTimeout(() => positionTooltip(step), 400);
+      const timer = setTimeout(() => positionTooltip(step), smooth ? 400 : 0);
       return () => clearTimeout(timer);
     }
-  }, [currentStep, isActive, positionTooltip]);
+  }, [currentStep, isActive, positionTooltip, motionLevel]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -135,10 +150,62 @@ export function WelcomeTour() {
     };
   }, [isActive, currentStep, positionTooltip]);
 
-  const closeTour = () => {
+  const closeTour = useCallback(() => {
     setIsActive(false);
-    localStorage.setItem(STORAGE_KEY, "true");
-  };
+    try {
+      localStorage.setItem(STORAGE_KEY, "true");
+    } catch {
+      /* not remembered on this device */
+    }
+  }, []);
+
+  // A dialog that takes the eye takes the focus too (round 3, R2 finding 11): each step puts the keyboard on its
+  // main button (without scrolling the page under it), and Escape closes the tour, as the close button does.
+  useEffect(() => {
+    if (!isActive) return;
+    const t = setTimeout(() => nextRef.current?.focus({ preventScroll: true }), 0);
+    return () => clearTimeout(t);
+  }, [isActive, currentStep]);
+
+  // Round 4 (R3 finding 13): Tab stays inside the tour while it is open, and focus goes back to where it was when the
+  // tour closes.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isActive) return;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      if (before && document.contains(before)) before.focus({ preventScroll: true });
+    };
+  }, [isActive]);
+
+  useEffect(() => {
+    if (!isActive) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeTour();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const items = Array.from(
+        root.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'),
+      );
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !root.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !root.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isActive, closeTour]);
 
   const nextStep = () => {
     if (currentStep < TOUR_STEPS.length - 1) {
@@ -168,26 +235,29 @@ export function WelcomeTour() {
     <>
       {/* Backdrop overlay */}
       <motion.div
-        initial={{ opacity: 0 }}
+        initial={fade ? fade.initial : { opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
+        transition={fade ? fade.transition : undefined}
         className="fixed inset-0 z-[998] bg-hec-scrim/40"
         onClick={closeTour}
       />
 
       {/* Highlight ring on the target element */}
-      <HighlightRing targetId={step.targetId} />
+      <HighlightRing targetId={step.targetId} instant={motionLevel === "off"} />
 
       {/* Tooltip */}
       <AnimatePresence mode="wait">
         <motion.div
           key={currentStep}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={tipEnter.initial}
+          animate={tipEnter.animate}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          transition={tipEnter.transition}
+          ref={dialogRef}
           role="dialog"
-          aria-label={step.title}
+          aria-modal="true"
+          aria-label={en(step.title)}
           className="fixed z-[1000] w-[320px] max-w-[calc(100vw-2rem)]"
           style={{ top: tooltipPos.top, left: tooltipPos.left, position: "absolute" }}
         >
@@ -201,15 +271,19 @@ export function WelcomeTour() {
             <div className="flex items-start justify-between gap-2 border-b border-hec-line px-5 py-3">
               <div className="flex min-w-0 items-start gap-2">
                 <span className="mt-0.5 shrink-0">{step.icon}</span>
-                <span className="min-w-0 text-hec-small font-semibold text-hec-ink">{step.title}</span>
+                <span className="min-w-0 text-hec-small font-semibold text-hec-ink">
+                  <Bi k={step.title} />
+                </span>
               </div>
-              <Button variant="ghost" size="icon" className="min-h-hec-target min-w-hec-target shrink-0" aria-label="Close tour" onClick={closeTour}>
+              <Button variant="ghost" size="icon" className="min-h-hec-target min-w-hec-target shrink-0" aria-label={en("tour.close")} onClick={closeTour}>
                 <X className="h-5 w-5" />
               </Button>
             </div>
 
             <div className="px-5 py-4 space-y-4">
-              <p className="text-hec-small text-hec-ink-soft">{step.description}</p>
+              <p className="text-hec-small text-hec-ink-soft">
+                <Bi k={step.description} />
+              </p>
 
               <div className="flex items-center justify-between">
                 {/* Step dots */}
@@ -231,12 +305,12 @@ export function WelcomeTour() {
                 {/* Nav buttons */}
                 <div className="flex gap-2">
                   {currentStep > 0 && (
-                    <Button variant="ghost" size="sm" onClick={prevStep} className="min-h-hec-target px-2" aria-label="Previous step">
+                    <Button variant="ghost" size="sm" onClick={prevStep} className="min-h-hec-target px-2" aria-label={en("tour.back")}>
                       <ChevronLeft className="h-4 w-4" />
                     </Button>
                   )}
-                  <Button size="sm" onClick={nextStep} className="min-h-hec-target gap-1">
-                    {isLast ? "Get Started!" : "Next"}
+                  <Button ref={nextRef} size="sm" onClick={nextStep} className="min-h-hec-target gap-1">
+                    {isLast ? en("tour.start") : en("tour.next")}
                     {!isLast && <ChevronRight className="h-4 w-4" />}
                   </Button>
                 </div>
@@ -246,7 +320,7 @@ export function WelcomeTour() {
                 onClick={closeTour}
                 className="min-h-hec-target w-full text-center text-hec-small text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
               >
-                Skip tour
+                {en("tour.skip")}
               </button>
             </div>
           </div>
@@ -256,7 +330,7 @@ export function WelcomeTour() {
   );
 }
 
-function HighlightRing({ targetId }: { targetId: string }) {
+function HighlightRing({ targetId, instant = false }: { targetId: string; instant?: boolean }) {
   const [rect, setRect] = useState<DOMRect | null>(null);
 
   useEffect(() => {
@@ -279,9 +353,9 @@ function HighlightRing({ targetId }: { targetId: string }) {
 
   return (
     <motion.div
-      initial={{ opacity: 0 }}
+      initial={instant ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: 0.24 }}
+      transition={{ duration: instant ? 0 : 0.24 }}
       className="pointer-events-none fixed z-[999] rounded-hec-lg"
       style={{
         top: rect.top - 8,

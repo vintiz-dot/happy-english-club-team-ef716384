@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { toast } from "sonner";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -185,11 +185,12 @@ export function StudentEditDrawer({ student, open, onOpenChange }: any) {
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto">
         <SheetHeader>
-          <SheetTitle>Edit Student</SheetTitle>
+          <SheetTitle>Edit student</SheetTitle>
+          <SheetDescription>Name, contact details, family and status.</SheetDescription>
         </SheetHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 mt-4">
-          <div>
-            <Label htmlFor="full_name">Full Name *</Label>
+        <form onSubmit={handleSubmit} className="mt-6 space-y-6">
+          <div className="space-y-2">
+            <Label htmlFor="full_name">Full name *</Label>
             <Input
               id="full_name"
               value={formData.full_name}
@@ -198,7 +199,7 @@ export function StudentEditDrawer({ student, open, onOpenChange }: any) {
             />
           </div>
 
-          <div>
+          <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input
               id="email"
@@ -208,7 +209,7 @@ export function StudentEditDrawer({ student, open, onOpenChange }: any) {
             />
           </div>
 
-          <div>
+          <div className="space-y-2">
             <Label htmlFor="phone">Phone</Label>
             <Input
               id="phone"
@@ -217,13 +218,13 @@ export function StudentEditDrawer({ student, open, onOpenChange }: any) {
             />
           </div>
 
-          <div>
-            <Label>Date of Birth</Label>
+          <div className="space-y-2">
+            <Label>Date of birth</Label>
             <Popover>
               <PopoverTrigger asChild>
                 <Button type="button" variant="outline" className={cn("w-full justify-start text-left font-normal")}>
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {formData.date_of_birth ? format(formData.date_of_birth, "PPP") : <span>Pick a date</span>}
+                  <CalendarIcon className="h-4 w-4" aria-hidden="true" />
+                  {formData.date_of_birth ? format(formData.date_of_birth, "PPP") : <span>Choose a date</span>}
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-auto p-0">
@@ -242,8 +243,8 @@ export function StudentEditDrawer({ student, open, onOpenChange }: any) {
               value={formData.family_id}
               onValueChange={(value) => setFormData({ ...formData, family_id: value })}
             >
-              <SelectTrigger>
-                <SelectValue placeholder="Select family" />
+              <SelectTrigger id="family_id">
+                <SelectValue placeholder="Choose a family" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NO_FAMILY}>No family</SelectItem>
@@ -275,15 +276,15 @@ export function StudentEditDrawer({ student, open, onOpenChange }: any) {
               </div>
             ) : (
               <Button type="button" variant="outline" size="sm" onClick={() => setShowNewFamily(true)}>
-                <Plus className="h-4 w-4 mr-1" /> New family
+                <Plus className="h-4 w-4" aria-hidden="true" /> New family
               </Button>
             )}
-            <p className="text-xs text-muted-foreground">
+            <p className="text-hec-caption text-hec-ink-soft">
               Students placed in the same family are treated as siblings for discounts and family billing.
             </p>
           </div>
 
-          <div>
+          <div className="space-y-2">
             <Label htmlFor="notes">Notes</Label>
             <Textarea
               id="notes"
@@ -293,13 +294,13 @@ export function StudentEditDrawer({ student, open, onOpenChange }: any) {
             />
           </div>
 
-          <div>
+          <div className="space-y-2">
             <Label htmlFor="is_active">Status</Label>
             <Select
               value={formData.is_active ? "active" : "inactive"}
               onValueChange={(value) => setFormData({ ...formData, is_active: value === "active" })}
             >
-              <SelectTrigger>
+              <SelectTrigger id="is_active">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -310,7 +311,7 @@ export function StudentEditDrawer({ student, open, onOpenChange }: any) {
           </div>
 
           <Button type="submit" className="w-full" disabled={updateMutation.isPending}>
-            {updateMutation.isPending ? "Updating..." : "Update Student"}
+            {updateMutation.isPending ? "Saving..." : "Save changes"}
           </Button>
         </form>
       </SheetContent>

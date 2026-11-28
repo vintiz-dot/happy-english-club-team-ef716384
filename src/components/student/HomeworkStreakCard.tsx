@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
-import { Flame, Zap, Trophy } from "lucide-react";
+import { Flame, Trophy } from "lucide-react";
+import { useAgeBand } from "@/hooks/useAgeBand";
+import { BiText } from "@/components/student/walls/BiText";
+import { studentPagesCopy as P } from "@/lib/copy/studentPages";
 
 interface HomeworkStreakCardProps {
   studentId: string;
@@ -77,93 +78,64 @@ function getStreakXPBonus(streak: number): number {
   return 0;
 }
 
-function getStreakEmoji(streak: number): string {
-  if (streak >= 10) return "🏆";
-  if (streak >= 7) return "💎";
-  if (streak >= 5) return "🔥";
-  if (streak >= 3) return "⚡";
-  if (streak >= 1) return "✨";
-  return "💤";
+/**
+ * Aurelia STU-PAGES-R2 (ruling 7, R1-STUDENT-PAGES finding 7): the card follows the band rules. No emoji and no
+ * exclamation marks in any band, no "on time" pressure, one plain sentence that invites ("Hand in your next homework
+ * to start a run."), never warns. The early band sees no streak numbers at all (G2): the card is not drawn for it.
+ * The counting above (calculateStreak, getStreakXPBonus) is unchanged; only the words and the picture changed.
+ */
+export default function HomeworkStreakCard({ assignments }: HomeworkStreakCardProps) {
+  const { band } = useAgeBand();
+  if (band === "early") return null;
+  return <StreakCardBody assignments={assignments} />;
 }
 
-function getStreakMessage(streak: number): string {
-  if (streak >= 10) return "Legendary streak! You're unstoppable!";
-  if (streak >= 7) return "Diamond streak! Keep crushing it!";
-  if (streak >= 5) return "On fire! Amazing consistency!";
-  if (streak >= 3) return "Great streak! Keep it going!";
-  if (streak >= 1) return "Good start! Build your streak!";
-  return "Submit on time to start a streak!";
-}
-
-export default function HomeworkStreakCard({ studentId, assignments }: HomeworkStreakCardProps) {
-  const { current, best, total } = calculateStreak(assignments);
+function StreakCardBody({ assignments }: { assignments: any[] }) {
+  const { current, best } = calculateStreak(assignments);
   const bonus = getStreakXPBonus(current);
-  const emoji = getStreakEmoji(current);
-  const message = getStreakMessage(current);
+  const nextMark = current < 3 ? 3 : current < 5 ? 5 : current < 7 ? 7 : 10;
+  const fromMark = current < 3 ? 0 : current < 5 ? 3 : current < 7 ? 5 : 7;
 
   return (
     <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6">
-      <div className="flex items-center gap-3">
-        {/* Streak mark */}
-        <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-hec-md border border-hec-line bg-hec-sunken">
-          <span className="text-2xl" aria-hidden>{emoji}</span>
-          {current > 0 && (
-            <div className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-hec-action px-1 text-hec-caption font-medium tabular-nums text-hec-on-action">
-              {current}
-            </div>
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hec-line bg-hec-sunken text-hec-ink-soft"
+        >
+          <Flame className="h-5 w-5" />
+        </span>
+
+        <div className="min-w-0 flex-1 space-y-1">
+          <h3 className="font-display text-hec-h3 font-medium text-hec-ink">
+            <BiText entry={P["streak.title"]} />
+          </h3>
+          {current > 0 ? (
+            <p className="text-hec-body font-semibold tabular-nums text-hec-ink">
+              <BiText entry={P["streak.current"]} vars={{ n: current }} />
+            </p>
+          ) : (
+            <p className="text-hec-small text-hec-ink-soft"><BiText entry={P["streak.none"]} /></p>
           )}
-        </div>
-
-        {/* Streak info */}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <Flame className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-            <h3 className="font-display text-hec-h3 font-medium text-hec-ink">Homework Streak</h3>
-          </div>
-          <p className="mt-0.5 text-hec-small text-hec-ink-soft">{message}</p>
-
-          {/* Streak stats */}
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <div className="flex items-center gap-1 text-hec-caption text-hec-ink-soft">
-              <Trophy className="h-4 w-4" aria-hidden />
-              <span>Best: {best}</span>
-            </div>
-            <div className="flex items-center gap-1 text-hec-caption text-hec-ink-soft">
-              <Zap className="h-4 w-4" aria-hidden />
-              <span>Total on-time: {total}</span>
-            </div>
-            {bonus > 0 && (
-              <div className="flex items-center gap-1 text-hec-caption font-medium text-hec-brass">
-                <span>+{bonus} XP bonus</span>
-              </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-hec-caption text-hec-ink-soft">
+            {best > 0 && (
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <BiText entry={P["streak.best"]} vars={{ n: best }} viClassName="text-hec-caption" />
+              </span>
             )}
+            {bonus > 0 && <span className="font-medium tabular-nums text-hec-brass">+{bonus} XP</span>}
           </div>
         </div>
       </div>
 
-      {/* Next milestone */}
       {current > 0 && current < 10 && (
-        <div className="mt-3">
-          <div className="mb-1 flex items-center justify-between text-hec-caption text-hec-ink-soft">
-            <span>Next milestone</span>
-            <span>
-              {current < 3 ? "3 🔓" : current < 5 ? "5 🔓" : current < 7 ? "7 🔓" : "10 🔓"}
-            </span>
-          </div>
+        <div className="mt-3" aria-hidden="true">
+          <div className="mb-1 flex justify-end text-hec-caption tabular-nums text-hec-ink-soft">{current} / {nextMark}</div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-hec-sunken">
             <div
               className="h-2 rounded-full bg-hec-brass"
-              style={{
-                width: `${
-                  current < 3
-                    ? (current / 3) * 100
-                    : current < 5
-                    ? ((current - 3) / 2) * 100
-                    : current < 7
-                    ? ((current - 5) / 2) * 100
-                    : ((current - 7) / 3) * 100
-                }%`,
-              }}
+              style={{ width: `${((current - fromMark) / (nextMark - fromMark)) * 100}%` }}
             />
           </div>
         </div>

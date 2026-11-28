@@ -57,18 +57,19 @@ export function PayRateFields({
   const error = payRateError(payRateType, rate);
 
   return (
-    <div className="space-y-3 rounded-lg border p-3">
+    <div className="space-y-4 rounded-hec-md border border-hec-line p-3">
       <div>
-        <Label className="text-sm font-medium">How they are paid</Label>
+        <p id={`${idPrefix}-basis-label`} className="text-hec-small font-medium text-hec-ink">How they are paid</p>
         <RadioGroup
           value={payRateType}
           onValueChange={(v) => onPayRateTypeChange(v as PayRateType)}
-          className="mt-2 flex gap-4"
+          className="mt-1 flex flex-wrap gap-x-6"
+          aria-labelledby={`${idPrefix}-basis-label`}
         >
           {PAY_RATE_TYPES.map((t) => (
-            <div key={t} className="flex items-center gap-2">
+            <div key={t} className="flex min-h-hec-target items-center gap-2">
               <RadioGroupItem value={t} id={`${idPrefix}-${t}`} />
-              <Label htmlFor={`${idPrefix}-${t}`} className="font-normal cursor-pointer">
+              <Label htmlFor={`${idPrefix}-${t}`} className="cursor-pointer font-normal">
                 {payRateTypeLabel(t)}
               </Label>
             </div>
@@ -76,8 +77,8 @@ export function PayRateFields({
         </RadioGroup>
       </div>
 
-      <div>
-        <Label htmlFor={`${idPrefix}-rate`}>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-rate`} className="block">
           {payRateType === "per_session" ? "Rate per session (VND)" : "Rate per hour (VND)"}
         </Label>
         <Input
@@ -85,6 +86,7 @@ export function PayRateFields({
           type="number"
           min={0}
           inputMode="numeric"
+          className="text-base tabular-nums"
           value={rate}
           onChange={(e) => onRateChange(e.target.value)}
           aria-invalid={!!error}
@@ -92,7 +94,7 @@ export function PayRateFields({
         />
         <p
           id={`${idPrefix}-rate-note`}
-          className={`mt-1.5 text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}
+          className={`text-hec-caption tabular-nums ${error ? "text-hec-danger" : "text-hec-ink-soft"}`}
         >
           {error ?? (
             payRateType === "per_session"

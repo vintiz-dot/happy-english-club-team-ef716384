@@ -1,13 +1,41 @@
+/**
+ * Admin home > Needs a decision.
+ *
+ * The reads and the arithmetic below are unchanged (overdue balances are
+ * still worked out here from every past bill: see the status file, "Needs
+ * backend"). Only the presentation changed: the rows are grouped by kind
+ * (Money, Admissions, Teaching, Front desk), each with an icon, what it is,
+ * the figure exactly as before and where to act.
+ *
+ * Round 2: Reports > Checks is a Money row, read through the hook the menu's
+ * Reports badge reads (useCheckProblems), so the two numbers are one. Counts
+ * are ITEMS: a row about one family is 1, a queue is its count; a group's
+ * number is the sum of its rows and is left out when any of them is unknown.
+ * Overdue says "may be overdue" in the warn tone, because the browser's sum
+ * does not read the carry balances. A failed read is never an all-clear, and
+ * a count that could not be read says "unavailable".
+ */
+import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { dayjs } from "@/lib/date";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, DollarSign, BookOpen, UserX, ChevronRight, ClipboardCheck, Scale, MessageSquare, UserPlus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import {
+  AlertTriangle,
+  BookOpen,
+  ChevronRight,
+  ClipboardCheck,
+  DollarSign,
+  ListChecks,
+  MessageSquare,
+  Scale,
+  UserPlus,
+  UserX,
+} from "lucide-react";
 import { Link } from "react-router-dom";
+import { cn } from "@/lib/utils";
 import { formatVND } from "@/lib/money";
+import { useCheckProblems } from "@/hooks/useCheckProblems";
+import { EmptyState, ErrorState, FOCUS, Money, NAME, SkeletonRows, StatusBadge } from "@/components/aurelia";
 
 interface Alert {
   id: string;
@@ -17,10 +45,29 @@ interface Alert {
   detail: string;
   icon: typeof AlertTriangle;
   link?: string;
+  /**
+   * How many things this one row stands for (a row about one family is 1; the
+   * ungraded row is its submission count). Presentation only: it feeds the
+   * row's figure, the group's sum and the header's total.
+   */
+  count: number;
+  /**
+   * Overdue rows only, for the row's own layout: the figures the sum below
+   * already worked out, carried as they are (no new arithmetic). `amount` is
+   * the unpaid balance as computed today, `months` the number of past months
+   * with any bill, `owing` the children whose own balance is above 0.
+   */
+  amount?: number;
+  months?: number;
+  owing?: string[];
 }
 
-export function AdminAlerts() {
-  const { data: alerts, isLoading, isError, isFetching, refetch } = useQuery({
+/** "1 billed month", "3 billed months". */
+const billedMonths = (n: number) => `${n} billed month${n === 1 ? "" : "s"}`;
+
+/** Overdue balances, ungraded work and low attendance. Shared with the home's header sentence. */
+export function useAdminAlerts() {
+  return useQuery({
     queryKey: ["admin-alerts"],
     queryFn: async () => {
       const now = dayjs();
@@ -86,10 +133,13 @@ export function AdminAlerts() {
               id: `overdue-${sid}`,
               type: "overdue",
               severity: info.months.size >= 2 ? "high" : "medium",
-              title: `${info.name} — overdue payment`,
-              detail: `${formatVND(netDebt)} across ${info.months.size} month(s)`,
+              title: info.name,
+              detail: `Bills show ${formatVND(netDebt)} unpaid over ${billedMonths(info.months.size)}.`,
               icon: DollarSign,
               link: `/students/${sid}`,
+              count: 1,
+              amount: netDebt,
+              months: info.months.size,
             });
           }
         }
@@ -102,16 +152,20 @@ export function AdminAlerts() {
         const owingStudents = group.students.filter((s) => s.netDebt > 0);
         const allMonths = new Set(group.students.flatMap((s) => [...s.months]));
         const detail = owingStudents.length > 0
-          ? `${owingStudents.map((s) => s.name).join(", ")} — net ${formatVND(group.netBalance)}`
-          : `${formatVND(group.netBalance)} across ${allMonths.size} month(s)`;
+          ? `${owingStudents.map((s) => s.name).join(", ")}: bills show ${formatVND(group.netBalance)} unpaid, net for the family, over ${billedMonths(allMonths.size)}.`
+          : `Bills show ${formatVND(group.netBalance)} unpaid over ${billedMonths(allMonths.size)}.`;
         results.push({
           id: `overdue-family-${familyId}`,
           type: "overdue",
           severity: allMonths.size >= 2 ? "high" : "medium",
-          title: `${familyName} — overdue payment`,
+          title: familyName,
           detail,
           icon: DollarSign,
           link: `/families/${familyId}`,
+          count: 1,
+          amount: group.netBalance,
+          months: allMonths.size,
+          owing: owingStudents.map((s) => s.name),
         });
       }
 
@@ -129,10 +183,11 @@ export function AdminAlerts() {
           id: "ungraded-hw",
           type: "ungraded",
           severity: ungradedCount >= 10 ? "high" : "medium",
-          title: `${ungradedCount} ungraded submission${ungradedCount > 1 ? "s" : ""}`,
-          detail: `Submitted more than 3 days ago and waiting for review`,
+          title: "Ungraded submissions",
+          detail: "Submitted more than 3 days ago and waiting for review",
           icon: BookOpen,
           link: "/admin?tab=assignments",
+          count: ungradedCount,
         });
       }
 
@@ -198,9 +253,10 @@ export function AdminAlerts() {
                 type: "attendance",
                 severity: "medium",
                 title: `${student.name} — low attendance`,
-                detail: `Below 50% attendance rate this month`,
+                detail: "Present at fewer than half of this month's held lessons",
                 icon: UserX,
                 link: `/students/${student.id}`,
+                count: 1,
               });
             }
           } else {
@@ -209,10 +265,11 @@ export function AdminAlerts() {
               id: "low-attendance",
               type: "attendance",
               severity: "high",
-              title: `${lowAttendance.length} students with low attendance`,
-              detail: names.join(", ") + ` and ${lowAttendance.length - 3} more`,
+              title: "Students with low attendance",
+              detail: `${names.join(", ")} and ${lowAttendance.length - 3} more, present at fewer than half of this month's held lessons`,
               icon: UserX,
               link: "/students",
+              count: lowAttendance.length,
             });
           }
         }
@@ -225,10 +282,14 @@ export function AdminAlerts() {
     },
     staleTime: 5 * 60 * 1000,
   });
+}
 
-  // Queues that wait for a person. Each count is read on its own, so one that
-  // fails shows as "unavailable" and is never mistaken for zero.
-  const { data: queues, refetch: refetchQueues } = useQuery({
+/**
+ * Queues that wait for a person. Each count is read on its own, so one that
+ * fails shows as "unavailable" and is never mistaken for zero.
+ */
+export function useAdminQueues() {
+  return useQuery({
     queryKey: ["admin-alerts-queues"],
     queryFn: async () => {
       const db = supabase as any;
@@ -252,182 +313,544 @@ export function AdminAlerts() {
     },
     staleTime: 5 * 60 * 1000,
   });
+}
 
-  const queueRows: { id: string; label: string; count: number | null; icon: typeof AlertTriangle; link: string }[] = queues
-    ? [
-        { id: "q-review", label: `bills needing review (${dayjs(queues.month + "-01").format("MMMM")})`, count: queues.review, icon: ClipboardCheck, link: `/admin/tuition-review?month=${queues.month}` },
-        { id: "q-recon", label: "open audit items (Finance > Audit)", count: queues.recon, icon: Scale, link: "/admin?tab=finance&sub=audit" },
-        { id: "q-feedback", label: "unread reception feedback", count: queues.feedback, icon: MessageSquare, link: "/admin?tab=reception" },
-        { id: "q-enrol", label: "pending enrollment requests", count: queues.enrol, icon: UserPlus, link: "/admin?tab=students" },
-      ]
-    : [];
-  const queueUnavailable = queueRows.filter((r) => r.count === null);
-  const queueOpen = queueRows.filter((r) => r.count !== null && r.count > 0);
-  const queuesLoading = !queues;
+type QueueData = { month: string; review: number | null; recon: number | null; feedback: number | null; enrol: number | null };
+type GroupKey = "money" | "admissions" | "teaching" | "front-desk";
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-hec-ink-soft" aria-hidden /> Alerts
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="animate-pulse space-y-2">
-            {[1, 2].map((i) => <div key={i} className="h-11 rounded-hec-md bg-hec-sunken" />)}
-          </div>
-        </CardContent>
-      </Card>
-    );
+/** Where the Reports badge in the menu opens when it has problems (Layout's Reports entry): the same page. */
+const CHECKS_LINK = "/admin?tab=reports&view=checks";
+
+/**
+ * One row of the decision list, whatever it came from (an alert, a review
+ * queue, Reports > Checks).
+ *
+ * `count` is how many things the row stands for: 1 for a row about one family,
+ * the queue's count for a queue. null when it is not known: `pending` says it
+ * is still being read, otherwise it could not be read.
+ */
+interface DecisionRow {
+  id: string;
+  group: GroupKey;
+  icon: typeof AlertTriangle;
+  iconClass: string;
+  title: ReactNode;
+  detail?: ReactNode;
+  badge?: ReactNode;
+  /** A "may be overdue" balance (one family or child): the Money heading carries its caveat. */
+  overdue?: boolean;
+  /**
+   * The figure column. Absent on a row that is about one thing. Text, because
+   * the checks row prints it exactly as the menu's Reports badge does ("99+").
+   */
+  figure?: number | string;
+  count: number | null;
+  pending?: boolean;
+  /** Quieter text: a count that could not be read, or a check still running. */
+  muted?: boolean;
+  link?: string;
+  /** The verb beside the row: what following its link does. */
+  action?: string;
+  /** The detail in words, for the row's accessible name, when `detail` is not plain text. */
+  spoken?: string;
+}
+
+/**
+ * The row's one accessible name, a single sentence a screen reader hears at
+ * once: "<what it is>, <count>, <detail>, <where it goes>", e.g. "Bills needing
+ * review, 2, November 2026 bills, Review". The figure column stays as it is on
+ * screen; only the name is composed.
+ */
+function rowName(r: DecisionRow): string {
+  const parts: string[] = [];
+  if (typeof r.title === "string") parts.push(r.title);
+  if (r.figure !== undefined) parts.push(String(r.figure));
+  const said = r.spoken ?? (typeof r.detail === "string" ? r.detail : undefined);
+  if (said) parts.push(said.replace(/\.$/, ""));
+  if (r.action) parts.push(r.action);
+  return parts.join(", ");
+}
+
+/** The four review queues. Link targets are exactly the ones the home had. */
+function queueRowsOf(queues: QueueData): DecisionRow[] {
+  const monthLabel = dayjs(queues.month + "-01").format("MMMM YYYY");
+  const defs: { id: string; group: GroupKey; title: string; detail?: string; count: number | null; icon: typeof AlertTriangle; link: string }[] = [
+    { id: "q-review", group: "money", title: "Bills needing review", detail: `${monthLabel} bills`, count: queues.review, icon: ClipboardCheck, link: `/admin/tuition-review?month=${queues.month}` },
+    { id: "q-recon", group: "money", title: "Open audit items", detail: "Finance > Audit", count: queues.recon, icon: Scale, link: "/admin?tab=finance&sub=audit" },
+    { id: "q-enrol", group: "admissions", title: "Pending enrolment requests", count: queues.enrol, icon: UserPlus, link: "/admin/enrollment-requests" },
+    { id: "q-feedback", group: "front-desk", title: "Unread reception feedback", detail: "Reception TV", count: queues.feedback, icon: MessageSquare, link: "/admin?tab=reception" },
+  ];
+  const rows: DecisionRow[] = [];
+  for (const d of defs) {
+    if (d.count === null) {
+      rows.push({
+        id: d.id,
+        group: d.group,
+        icon: d.icon,
+        iconClass: "text-hec-ink-faint",
+        title: d.title,
+        detail: "Count unavailable: this queue could not be read.",
+        count: null,
+        muted: true,
+      });
+    } else if (d.count > 0) {
+      rows.push({
+        id: d.id,
+        group: d.group,
+        icon: d.icon,
+        iconClass: "text-hec-ink-soft",
+        title: d.title,
+        detail: d.detail,
+        figure: d.count,
+        count: d.count,
+        link: d.link,
+        action: "Review",
+      });
+    }
   }
+  return rows;
+}
 
-  if (isError) {
-    return (
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-hec-danger" aria-hidden /> Alerts
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3">
-            <p className="text-hec-small text-hec-ink">Alerts couldn't load. This is not an all-clear.</p>
-            <Button variant="outline" size="sm" onClick={() => { refetch(); refetchQueues(); }} disabled={isFetching}>
-              {isFetching ? "Retrying…" : "Try again"}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+/** The verb on an alert's row: what following its link does. */
+function alertAction(a: Alert): string {
+  if (!a.link) return "";
+  if (a.type === "overdue") return "Check the bills";
+  if (a.link.startsWith("/students/")) return "Open the student";
+  if (a.link === "/students") return "Open students";
+  if (a.link.startsWith("/admin?tab=assignments")) return "Review";
+  return "Open";
+}
 
-  const queueBlock = (
+/*
+ * Overdue is worked out in the browser from the bills alone (see the header
+ * note): it does not read the carry balances, so a family in credit may show.
+ * The row therefore says "may be overdue" in the warn tone, never a verdict in
+ * red, and sends the reader to the bills to check. The caveat is said ONCE,
+ * beside the Money heading (OVERDUE_CAVEAT), not on every row.
+ *
+ * Each row: the family's or child's full name, the balance as computed today,
+ * and how long the family has been billed ("billed for 3 months"), as plain
+ * secondary text. That number is every past month with any bill: it measures
+ * how long the account has existed, NOT how late the family is, so it carries
+ * no emphasis and is never worded as lateness (R3 minor). Months unpaid need
+ * the server read (status file, Needs backend).
+ */
+const OVERDUE_CAVEAT = "Balances estimated from the bills alone; carried credit is not counted.";
+
+/** "billed for 1 month", "billed for 3 months": how long the bills go back, not lateness. */
+const billedFor = (n: number) => `billed for ${n} month${n === 1 ? "" : "s"}`;
+
+function overdueDetail(a: Alert): ReactNode {
+  if (a.amount === undefined || a.months === undefined) return a.detail;
+  return (
     <>
-      {queueOpen.map((r) => {
-        const Icon = r.icon;
-        return (
-          <Link
-            key={r.id}
-            to={r.link}
-            className="flex min-h-hec-target items-center gap-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-          >
-            <Icon aria-hidden className="h-4 w-4 shrink-0 text-hec-warn" />
-            <p className="min-w-0 flex-1 break-words text-hec-small font-medium text-hec-ink">
-              Review <span className="tabular-nums">{r.count}</span> {r.label}
-            </p>
-            <ChevronRight className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-          </Link>
-        );
-      })}
-      {queueUnavailable.map((r) => {
-        const Icon = r.icon;
-        return (
-          <div key={r.id} className="flex min-h-hec-target items-center gap-3 rounded-hec-md border border-hec-line bg-hec-sunken p-3">
-            <Icon aria-hidden className="h-4 w-4 shrink-0 text-hec-ink-soft" />
-            <p className="min-w-0 flex-1 text-hec-small text-hec-ink-soft">Count unavailable: {r.label}</p>
-          </div>
-        );
-      })}
-      {queuesLoading && <p className="text-hec-caption text-hec-ink-soft">Checking review queues…</p>}
+      <span className="block">
+        <Money amount={a.amount} /> unpaid on the bills
+        {a.owing && a.owing.length > 0 ? ", net for the family" : ""}{" "}
+        {/* The separator travels with the words after it, so a line never ends on a lone "·". */}
+        <span className="whitespace-nowrap">
+          <span aria-hidden="true">· </span>
+          <span className="sr-only">, </span>
+          {billedFor(a.months)}
+        </span>
+      </span>
+      {a.owing && a.owing.length > 0 ? (
+        <span className={cn(NAME, "block text-hec-ink-faint")}>{a.owing.join(", ")}</span>
+      ) : null}
     </>
   );
-  const alertCount = (alerts?.length ?? 0) + queueOpen.length;
+}
 
-  if (!alerts || alerts.length === 0) {
-    if (queueOpen.length > 0 || queueUnavailable.length > 0 || queuesLoading) {
-      return (
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-3">
-              <CardTitle className="flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5 text-hec-ink-soft" aria-hidden /> Alerts
-              </CardTitle>
-              {queueOpen.length > 0 && <Badge variant="destructive" className="tabular-nums">{alertCount}</Badge>}
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-2">{queueBlock}</CardContent>
-        </Card>
-      );
+/** The overdue row's badge and detail in words, for its accessible name (the same values the row shows). */
+function overdueSpoken(a: Alert): string {
+  if (a.amount === undefined || a.months === undefined) return `may be overdue, ${a.detail}`;
+  const family = a.owing && a.owing.length > 0;
+  return [
+    "may be overdue",
+    `${formatVND(a.amount)} unpaid on the bills${family ? ", net for the family" : ""}`,
+    billedFor(a.months),
+    family ? (a.owing as string[]).join(", ") : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+function alertRow(a: Alert): DecisionRow {
+  if (a.type === "overdue") {
+    return {
+      id: a.id,
+      group: "money",
+      icon: a.icon,
+      iconClass: "text-hec-warn",
+      title: a.title,
+      detail: overdueDetail(a),
+      overdue: true,
+      spoken: overdueSpoken(a),
+      badge: <StatusBadge tone="warn">May be overdue</StatusBadge>,
+      count: a.count,
+      link: a.link,
+      action: a.link ? alertAction(a) : undefined,
+    };
+  }
+  // Every Teaching row carries its number in the figure column, like the queues, including a
+  // single child's low-attendance row (1): the header's "N more" is then exactly the sum of the
+  // figures a reader can see (R3 minor). Only the balances, named apart in the header, have none.
+  return {
+    id: a.id,
+    group: "teaching",
+    icon: a.icon,
+    iconClass: "text-hec-ink-soft",
+    title: a.title,
+    detail: a.detail,
+    figure: a.count,
+    count: a.count,
+    link: a.link,
+    action: a.link ? alertAction(a) : undefined,
+  };
+}
+
+/**
+ * Reports > Checks, read through the very hook the menu's Reports badge reads
+ * (useCheckProblems), so the two numbers are one number. Its own rules: the
+ * count is `total`; a check that cannot run is a note, never a number.
+ */
+/** What the checks row needs from useCheckProblems (plain values, so the rows can be memoised on them). */
+interface ChecksState {
+  isLoading: boolean;
+  total: number;
+  /** How many notes (checks that could not give an answer). */
+  notes: number;
+}
+
+/** The number exactly as the menu's Reports badge prints it (CheckBadge: "99+" above 99). */
+const badgeFigure = (total: number): number | string => (total > 99 ? "99+" : total);
+
+/*
+ * The row says what the badge says, in every state. The badge is
+ * `CheckBadge total={checks.total}` (Layout's Reports entry) and shows
+ * whenever total > 0, INCLUDING while some checks are still running (total is
+ * then the problems found so far). So:
+ *   loading, total > 0   the same number, marked "so far" (and no header total yet)
+ *   loading, total 0     no number (the badge shows nothing either)
+ *   done, total > 0      the number
+ *   done, total 0, notes a note, no number (the badge shows nothing)
+ *   done, total 0        no row
+ */
+function checksRow(checks: ChecksState): DecisionRow | null {
+  if (checks.isLoading && checks.total > 0) {
+    return {
+      id: "checks",
+      group: "money",
+      icon: ListChecks,
+      iconClass: "text-hec-ink-soft",
+      title: "Problems in Reports > Checks",
+      detail: "Found so far; the other checks are still running, so this number may rise.",
+      figure: badgeFigure(checks.total),
+      count: null,
+      pending: true,
+      link: CHECKS_LINK,
+      action: "Review",
+    };
+  }
+  if (checks.isLoading) {
+    return {
+      id: "checks",
+      group: "money",
+      icon: ListChecks,
+      iconClass: "text-hec-ink-faint",
+      title: "Problems in Reports > Checks",
+      detail: "Still checking the bills, the changes waiting to be repriced and the registers…",
+      count: null,
+      pending: true,
+      muted: true,
+      link: CHECKS_LINK,
+      action: "Open",
+    };
+  }
+  if (checks.total > 0) {
+    return {
+      id: "checks",
+      group: "money",
+      icon: ListChecks,
+      iconClass: "text-hec-ink-soft",
+      title: "Problems in Reports > Checks",
+      detail:
+        checks.notes > 0
+          ? "Bills, changes and lessons waiting for a person. Some checks could not give an answer."
+          : "Bills, changes and lessons waiting for a person",
+      figure: badgeFigure(checks.total),
+      count: checks.total,
+      link: CHECKS_LINK,
+      action: "Review",
+    };
+  }
+  if (checks.notes > 0) {
+    return {
+      id: "checks",
+      group: "money",
+      icon: ListChecks,
+      iconClass: "text-hec-ink-faint",
+      title: "Reports > Checks",
+      detail: "Some checks could not give an answer, so this is not an all-clear. The page says why.",
+      count: null,
+      muted: true,
+      link: CHECKS_LINK,
+      action: "Open",
+    };
+  }
+  return null;
+}
+
+export interface Decisions {
+  /** The alerts' first read is under way: nothing is listed yet. */
+  loading: boolean;
+  /** The alerts could not be read: never an all-clear, never a total. */
+  alertsFailed: boolean;
+  rows: DecisionRow[];
+  /** Something is still being read (the review queues or the checks). */
+  pending: boolean;
+  /** At least one count could not be read. */
+  unavailable: boolean;
+  /** The number of ITEMS (the sum of the rows' counts); null whenever any of it is unknown. */
+  total: number | null;
+  /**
+   * How many of `total` are "may be overdue" balances (one family or child a
+   * row, so no figure on the row). The header names them apart, so the figures
+   * a reader can see add up to the rest.
+   */
+  balances: number;
+  retry: () => void;
+  retrying: boolean;
+}
+
+/** The decision list's rows and totals. Shared by the list and the home's header sentence. */
+export function useDecisions(): Decisions {
+  const alerts = useAdminAlerts();
+  const queues = useAdminQueues();
+  const checks = useCheckProblems(true);
+
+  const alertsFailed = alerts.isError;
+  const alertsData = alerts.data;
+  const queuesData = queues.data;
+  const queuesFailed = queues.isError;
+  const checksLoading = checks.isLoading;
+  const checksTotal = checks.total;
+  const checksNotes = checks.notes.length;
+
+  // The rows are rebuilt only when what they are made of changes (not on every render of a reader).
+  const rows = useMemo(() => {
+    const out: DecisionRow[] = [];
+    if (!alertsFailed) for (const a of alertsData ?? []) out.push(alertRow(a));
+    if (queuesData) out.push(...queueRowsOf(queuesData));
+    else if (queuesFailed) {
+      out.push({
+        id: "q-all",
+        group: "money",
+        icon: ClipboardCheck,
+        iconClass: "text-hec-ink-faint",
+        title: "Review queues",
+        detail: "Count unavailable: the review queues could not be read.",
+        count: null,
+        muted: true,
+      });
     }
+    const c = checksRow({ isLoading: checksLoading, total: checksTotal, notes: checksNotes });
+    if (c) out.push(c);
+    return out;
+  }, [alertsFailed, alertsData, queuesData, queuesFailed, checksLoading, checksTotal, checksNotes]);
 
+  const pending = alerts.isLoading || (!queuesData && !queuesFailed) || checksLoading;
+  const unavailable = rows.some((r) => r.count === null && !r.pending);
+  const total =
+    alertsFailed || pending || unavailable ? null : rows.reduce((sum, r) => sum + (r.count ?? 0), 0);
+
+  return {
+    loading: alerts.isLoading,
+    alertsFailed,
+    rows,
+    pending,
+    unavailable,
+    total,
+    balances: rows.filter((r) => r.overdue).length,
+    retry: () => {
+      void alerts.refetch();
+      void queues.refetch();
+    },
+    retrying: alerts.isFetching || queues.isFetching,
+  };
+}
+
+/**
+ * The home reads the decisions ONCE: the provider runs useDecisions and the
+ * header sentence and the list read its answer. The provider's children are
+ * made by the page, so when a count arrives only those two readers render
+ * again, not the whole home.
+ */
+const DecisionsContext = createContext<Decisions | null>(null);
+
+export function DecisionsProvider({ children }: { children: ReactNode }) {
+  const d = useDecisions();
+  return <DecisionsContext.Provider value={d}>{children}</DecisionsContext.Provider>;
+}
+
+/** The decisions from the nearest DecisionsProvider; null outside one. */
+export function useDecisionsFromHome(): Decisions | null {
+  return useContext(DecisionsContext);
+}
+
+const GROUPS: { key: GroupKey; title: string }[] = [
+  { key: "money", title: "Money" },
+  { key: "admissions", title: "Admissions" },
+  { key: "teaching", title: "Teaching" },
+  { key: "front-desk", title: "Front desk" },
+];
+
+/**
+ * The quiet caption that heads a group of rows ("MONEY 9", and Today's
+ * "LESSONS 2" in TodayAgenda): small capitals in soft ink, its number fainter.
+ * One class, so both columns of the home start on the same rule.
+ */
+export const GROUP_CAPTION =
+  "flex items-baseline gap-2 text-hec-caption font-semibold uppercase tracking-wider text-hec-ink-soft";
+
+/*
+ * Every row is the same four-column grid, in every group, so the icons, the
+ * words, the figures and the actions stand in columns down the whole list:
+ *   icon 20 px | what it is (wraps, never cut) | figure, right-aligned in a
+ *   fixed tabular column | where to act (a fixed column from sm, a chevron on a phone).
+ * A row without a figure or an action keeps the empty cell. Cells sit on the
+ * title's first baseline; the icon is centred on that first line.
+ */
+const ROW_GRID =
+  "grid min-h-hec-target min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_2.75rem_1rem] items-baseline gap-x-3 py-3 sm:grid-cols-[1.25rem_minmax(0,1fr)_3rem_8.5rem]";
+
+const ROW_LINK = cn(
+  ROW_GRID,
+  "-mx-2 rounded-hec-md px-2 transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60 active:bg-hec-sunken",
+  FOCUS,
+);
+
+function RowBody({ row }: { row: DecisionRow }) {
+  const Icon = row.icon;
+  return (
+    <>
+      <Icon aria-hidden className={cn("mt-0.5 h-5 w-5 self-start", row.iconClass)} />
+      <span className="min-w-0">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <span className={cn(NAME, "text-hec-body font-medium", row.muted ? "text-hec-ink-soft" : "text-hec-ink")}>
+            {row.title}
+          </span>
+          {row.badge}
+        </span>
+        {row.detail ? (
+          <span className="mt-0.5 block break-words text-hec-small tabular-nums text-hec-ink-soft">{row.detail}</span>
+        ) : null}
+      </span>
+      {/* The figure column: right-aligned tabular digits in a fixed width, empty on a row about one thing. */}
+      <span className="whitespace-nowrap text-right text-hec-h3 font-semibold tabular-nums text-hec-brass">
+        {row.figure !== undefined ? row.figure : null}
+      </span>
+      {/* The action column: the verb from sm, a chevron alone on a phone; right-aligned in a fixed width. */}
+      <span className="flex justify-end">
+        {row.action ? (
+          <span className="inline-flex items-center gap-1 whitespace-nowrap text-hec-small font-medium text-hec-brass">
+            <span className="hidden sm:inline">{row.action}</span>
+            <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-hec-ink-soft sm:text-current" />
+          </span>
+        ) : null}
+      </span>
+    </>
+  );
+}
+
+/** A group's number: the sum of its rows' counts, or none when any of them is unknown. */
+function groupSum(rows: DecisionRow[]): number | null {
+  let sum = 0;
+  for (const r of rows) {
+    if (r.count === null) return null;
+    sum += r.count;
+  }
+  return sum;
+}
+
+/** The decision list. Inside the home it reads the page's one DecisionsProvider; anywhere else it reads its own. */
+export function AdminAlerts() {
+  const fromHome = useDecisionsFromHome();
+  return fromHome ? <DecisionList d={fromHome} /> : <AdminAlertsOnItsOwn />;
+}
+
+function AdminAlertsOnItsOwn() {
+  const d = useDecisions();
+  return <DecisionList d={d} />;
+}
+
+function DecisionList({ d }: { d: Decisions }) {
+  const groups = useMemo(
+    () =>
+      GROUPS.map((g) => ({ ...g, rows: d.rows.filter((r) => r.group === g.key) })).filter((g) => g.rows.length > 0),
+    [d.rows],
+  );
+
+  if (d.loading) return <SkeletonRows rows={4} figure={false} label="Checking what needs a decision" />;
+
+  const errorBlock = d.alertsFailed ? (
+    <ErrorState
+      title="The alerts could not be checked"
+      body="This is not an all-clear: overdue balances, ungraded work and attendance were not read. Nothing was changed."
+      onRetry={d.retry}
+      retrying={d.retrying}
+    />
+  ) : null;
+
+  const allClear = !d.alertsFailed && !d.pending && !d.unavailable && d.rows.length === 0;
+
+  if (allClear) {
     return (
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-hec-md bg-hec-leaf-tint text-hec-leaf">
-              <AlertTriangle className="h-5 w-5" aria-hidden />
-            </div>
-            Alerts
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="py-4 text-center text-hec-small text-hec-ink-soft">All clear — no issues! ✅</p>
-        </CardContent>
-      </Card>
+      <EmptyState
+        compact
+        title="Nothing needs a decision"
+        body="No balances that may be overdue, no work ungraded for more than three days, no low attendance this month, every review queue is empty and Reports > Checks found no problems."
+      />
     );
   }
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between gap-3">
-          <CardTitle className="flex items-center gap-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-hec-md bg-hec-danger-tint text-hec-danger">
-              <AlertTriangle className="h-5 w-5" aria-hidden />
+    <div className="min-w-0 space-y-8">
+      {errorBlock}
+      {groups.map((g) => {
+        const sum = groupSum(g.rows);
+        // The overdue caveat, said once for the group, on the heading's line (it wraps under it when narrow).
+        const caveat = g.rows.some((r) => r.overdue) ? OVERDUE_CAVEAT : null;
+        return (
+          <div key={g.key} className="min-w-0">
+            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+              <h3 className={GROUP_CAPTION}>
+                {g.title}
+                {sum !== null ? <span className="tabular-nums text-hec-ink-faint">{sum}</span> : null}
+              </h3>
+              {caveat ? <p className="min-w-0 text-hec-caption text-hec-ink-faint">{caveat}</p> : null}
             </div>
-            Alerts
-          </CardTitle>
-          <Badge variant="destructive" className="tabular-nums">
-            {alertCount}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {queueBlock}
-        {alerts.map((alert, i) => {
-          const Icon = alert.icon;
-          const content = (
-            <div
-              key={alert.id}
-              className={cn(
-                "flex min-h-hec-target items-start gap-3 rounded-hec-md border p-3 transition-shadow duration-hec-1 ease-hec",
-                alert.link && "cursor-pointer hover:shadow-hec-1",
-                alert.severity === "high" && "border-hec-danger/30 bg-hec-danger-tint",
-                alert.severity === "medium" && "border-hec-warn/30 bg-hec-warn-tint",
-                alert.severity === "low" && "border-hec-line bg-hec-sunken",
-              )}
-            >
-              <Icon aria-hidden className={cn(
-                "mt-0.5 h-4 w-4 shrink-0",
-                alert.severity === "high" && "text-hec-danger",
-                alert.severity === "medium" && "text-hec-warn",
-                alert.severity === "low" && "text-hec-ink-soft",
-              )} />
-              <div className="min-w-0 flex-1">
-                <p className="whitespace-normal break-words text-hec-small font-medium text-hec-ink">{alert.title}</p>
-                <p className="break-words text-hec-caption tabular-nums text-hec-ink-soft">{alert.detail}</p>
-              </div>
-              {alert.link && (
-                <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-              )}
-            </div>
-          );
-
-          if (alert.link) {
-            return (
-              <Link
-                key={alert.id}
-                to={alert.link}
-                className="block rounded-hec-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-              >
-                {content}
-              </Link>
-            );
-          }
-          return content;
-        })}
-      </CardContent>
-    </Card>
+            <ul className="mt-2 divide-y divide-hec-line border-y border-hec-line">
+              {g.rows.map((r) => (
+                <li key={r.id}>
+                  {r.link ? (
+                    <Link to={r.link} aria-label={rowName(r)} className={ROW_LINK}>
+                      <RowBody row={r} />
+                    </Link>
+                  ) : (
+                    <div className={ROW_GRID}>
+                      <RowBody row={r} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      {d.pending && !d.alertsFailed ? (
+        <p role="status" className="text-hec-small text-hec-ink-soft">Still reading some counts…</p>
+      ) : null}
+    </div>
   );
 }

@@ -5,16 +5,18 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Link as LinkIcon } from "lucide-react";
+import { AlertCircle, Link as LinkIcon, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { StatusBadge } from "@/components/aurelia";
+import { LinkedUserPanel } from "@/components/admin/profile/LinkedUserPanel";
 
 interface FamilyLinkDialogProps {
   family: any;
@@ -108,46 +110,27 @@ export function FamilyLinkDialog({ family, onClose, onSuccess }: FamilyLinkDialo
     <Dialog open={true} onOpenChange={onClose}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Connect Family to User Account</DialogTitle>
+          <DialogTitle>Connect {family.name} to a user account</DialogTitle>
           <DialogDescription>
-            Link this family to a registered user account for portal access
+            Link this family to a registered account for portal access.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-4">
           {family.primary_user_id && linkedUser && (
-            <Alert>
-              <LinkIcon className="h-4 w-4" />
-              <AlertDescription>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <strong>Currently linked to:</strong> {linkedUser.email}
-                    <div className="flex gap-1 mt-1">
-                      {linkedUser.roles?.map((role: string) => (
-                        <Badge key={role} variant="secondary" className="text-xs">
-                          {role}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={handleUnlink}
-                    disabled={unlinkMutation.isPending}
-                  >
-                    Unlink
-                  </Button>
-                </div>
-              </AlertDescription>
-            </Alert>
+            <LinkedUserPanel
+              email={linkedUser.email}
+              roles={linkedUser.roles}
+              onUnlink={handleUnlink}
+              unlinking={unlinkMutation.isPending}
+            />
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="user-select">Select User to Link</Label>
+            <Label htmlFor="user-select">User account</Label>
             <Select value={selectedUserId} onValueChange={setSelectedUserId}>
               <SelectTrigger id="user-select">
-                <SelectValue placeholder="Choose a user..." />
+                <SelectValue placeholder="Choose a user" />
               </SelectTrigger>
               <SelectContent>
                 {isLoading ? (
@@ -157,19 +140,19 @@ export function FamilyLinkDialog({ family, onClose, onSuccess }: FamilyLinkDialo
                 ) : availableUsers && availableUsers.length > 0 ? (
                   availableUsers.map((user: any) => (
                     <SelectItem key={user.id} value={user.id}>
-                      <div className="flex items-center justify-between w-full gap-2">
-                        <span>{user.email}</span>
-                        <span className="text-xs text-muted-foreground">
+                      <div className="flex w-full flex-wrap items-center gap-2">
+                        <span className="break-all">{user.email}</span>
+                        <span className="text-hec-caption text-hec-ink-soft">
                           {user.id.slice(0, 8)}
                         </span>
                         {user.roles?.length > 0 && (
-                          <div className="flex gap-1">
+                          <span className="flex gap-1">
                             {user.roles.map((role: string) => (
-                              <Badge key={role} variant="outline" className="text-xs">
+                              <StatusBadge key={role} icon={null}>
                                 {role}
-                              </Badge>
+                              </StatusBadge>
                             ))}
-                          </div>
+                          </span>
                         )}
                       </div>
                     </SelectItem>
@@ -185,24 +168,28 @@ export function FamilyLinkDialog({ family, onClose, onSuccess }: FamilyLinkDialo
 
           <Alert>
             <AlertCircle className="h-4 w-4" />
-            <AlertDescription className="text-sm">
+            <AlertDescription className="text-hec-small">
               Linking a family allows the user to access all student records and information for this family through the parent portal.
             </AlertDescription>
           </Alert>
-
-          <div className="flex justify-end gap-2 pt-4">
-            <Button variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleLink} 
-              disabled={!selectedUserId || linkMutation.isPending}
-            >
-              <LinkIcon className="h-4 w-4 mr-2" />
-              {linkMutation.isPending ? "Linking..." : "Link Family"}
-            </Button>
-          </div>
         </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleLink}
+            disabled={!selectedUserId || linkMutation.isPending}
+          >
+            {linkMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <LinkIcon className="h-4 w-4" aria-hidden="true" />
+            )}
+            {linkMutation.isPending ? "Linking..." : "Link family"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
