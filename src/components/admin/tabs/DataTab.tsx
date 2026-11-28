@@ -36,9 +36,9 @@ import {
 const VIEWS = [
   { value: "backup", label: "Export and import" },
   { value: "integrity", label: "Integrity scan" },
-  { value: "logs", label: "Activity log" },
-  { value: "users", label: "Student and parent logins" },
-  { value: "account", label: "Admin accounts" },
+  { value: "users", label: "Sign-in accounts" },
+  { value: "account", label: "Administrators" },
+  { value: "logs", label: "Raw log" },
   { value: "demo", label: "Demo access" },
 ];
 
@@ -447,14 +447,9 @@ const DataTab = () => {
           <Section
             divided={false}
             size="md"
-            title="Activity log (raw)"
-            description={
-              <>
-                The same record of changes that the Activity tab shows, here as a raw list you filter by action.
-                For reading who changed what, use{" "}
-                <TextLink to="/admin?tab=activity">the Activity tab</TextLink>.
-              </>
-            }
+            title="Raw activity log"
+            description="The same record of changes the Activity page shows, here as raw entries you filter by action. It only reads. To see who changed what, in words, open the Activity page."
+            action={<TextLink to="/admin?tab=activity">Open the Activity page</TextLink>}
           >
             <div className="space-y-4">
               <div className="flex flex-wrap items-end gap-3">
@@ -583,8 +578,8 @@ const DataTab = () => {
           <Section
             divided={false}
             size="md"
-            title="Admin accounts"
-            description="Create and manage administrator accounts. Each administrator signs in with their own login."
+            title="Administrators"
+            description="Who can open the admin area. Each administrator signs in with their own login, so every change is recorded under a name. Every other account, with its role, is in Sign-in accounts."
           >
             <AdminUsersManager />
           </Section>
