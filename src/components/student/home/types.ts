@@ -33,6 +33,15 @@ export interface HomeData {
   longestStreak: number;
   /** Monday to Sunday: a day the child's homework check was rewarded */
   weekActivity: boolean[];
+  /**
+   * The streak read (useLoginChallenge) answered without an error: only then are streak, longestStreak and
+   * weekActivity real. Before that they are the hook's zeros (round 4, R3 finding 2): loading = their shape,
+   * failed = "could not be loaded" with Retry; "0 days" and "not earned" only after a successful read.
+   */
+  streakReady: boolean;
+  streakFailed: boolean;
+  streakRetrying: boolean;
+  onRetryStreak: () => void;
 
   homework: {
     /** not yet answered: pending, paused offline or first fetch (never "done" while this is true) */

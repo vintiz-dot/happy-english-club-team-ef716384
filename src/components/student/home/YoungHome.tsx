@@ -80,12 +80,13 @@ export function YoungHome({ data }: { data: HomeData }) {
           Retry when either failed, "not earned" only after both answered (R1 finding 8; round 3, R2 finding 4). */}
       <section className={CARD}>
         <BadgeShelf
-          ready={!!data.levelAnswered && data.achievementAnswered}
-          failed={data.classPointsFailed || data.achievementError}
-          retrying={!!data.levelRetrying || data.achievementRetrying}
+          ready={!!data.levelAnswered && data.achievementAnswered && data.streakReady}
+          failed={data.classPointsFailed || data.achievementError || data.streakFailed}
+          retrying={!!data.levelRetrying || data.achievementRetrying || data.streakRetrying}
           onRetry={() => {
             if (data.classPointsFailed) data.onRetryLevel?.();
             if (data.achievementError) data.onRetryAchievement();
+            if (data.streakFailed) data.onRetryStreak();
           }}
           totalXp={data.totalXp}
           homeworkCompleted={data.achievement.homeworkCompleted}
@@ -100,7 +101,14 @@ export function YoungHome({ data }: { data: HomeData }) {
         />
       </section>
 
-      <WeekStrip week={data.weekActivity} best={data.longestStreak} />
+      <WeekStrip
+        week={data.weekActivity}
+        best={data.longestStreak}
+        ready={data.streakReady}
+        failed={data.streakFailed}
+        retrying={data.streakRetrying}
+        onRetry={data.onRetryStreak}
+      />
       <ClassBlocks band="young" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
       <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
     </>

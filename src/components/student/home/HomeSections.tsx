@@ -61,6 +61,9 @@ export function UpNext({ data, className }: { data: HomeData; className?: string
 }
 
 export function StreakLine({ data, className }: { data: HomeData; className?: string }) {
+  // Only from an answered streak read (round 4, R3 finding 2): its zeros otherwise mean "not read", not "no streak".
+  // The week strip around this line shows the loading shape or the failure in that case.
+  if (!data.streakReady) return null;
   // After a break the line welcomes the child back and starts counting again; it never says a streak was lost.
   const welcomeBack = data.streak === 0 && data.longestStreak > 0;
   if (welcomeBack) {

@@ -84,8 +84,10 @@ export default function StudentDashboard() {
     }
   }, [searchParams]);
 
-  // Login challenge hook for real streak data
-  const { streakData } = useLoginChallenge(studentId);
+  // Login challenge hook for real streak data. Round 4 (R3 finding 2): its read's state too, so the streak figures,
+  // the three streak badges and the profile card's streak wait for an answered read and say when it failed.
+  const { streakData, streakLoading, streakFailed, streakRetrying, refetchStreak } = useLoginChallenge(studentId);
+  const streakReady = !streakLoading && !streakFailed;
 
   const { data: monitorClasses } = useStudentMonitorClasses(studentId);
   const isMonitor = (monitorClasses?.length || 0) > 0;
@@ -450,6 +452,12 @@ export default function StudentDashboard() {
     streak: streakData.currentStreak,
     longestStreak: streakData.longestStreak,
     weekActivity: streakData.weekActivity,
+    streakReady,
+    streakFailed,
+    streakRetrying,
+    onRetryStreak: () => {
+      void refetchStreak();
+    },
     homework: {
       loading: homeworkPending,
       error: homeworkError,
@@ -489,10 +497,11 @@ export default function StudentDashboard() {
     },
   };
 
-  // The badge shelf's one retry: whichever of its two reads failed (both when both did).
+  // The badge shelf's one retry: whichever of its three reads failed (all when all did).
   const retryBadges = () => {
     if (pointsError) void refetchPoints();
     if (achievementError) void refetchAchievement();
+    if (streakFailed) void refetchStreak();
   };
 
   /** The points read for the Achievements tab: a skeleton while it is not answered, a failure with Retry, never 0. */
@@ -534,12 +543,13 @@ export default function StudentDashboard() {
               <div className="space-y-3">
                 {/* The medallions read the points AND the badges' own read: "not earned" only after both answered;
                     loading = medallion placeholders; failed = the reason with Retry; the h1 stays in every state
-                    (round 3, R2 findings 4 and 10). */}
+                    (round 3, R2 findings 4 and 10). Round 4 (R3 finding 2): and the streak read, which decides three
+                    badges ("Getting Started", "Week Warrior", "Consistency King"). */}
                 <BadgeShelf
                   headingAs="h1"
-                  ready={pointsAnswered && achievementAnswered}
-                  failed={!!pointsError || !!achievementError}
-                  retrying={pointsFetching || achievementFetching}
+                  ready={pointsAnswered && achievementAnswered && streakReady}
+                  failed={!!pointsError || !!achievementError || streakFailed}
+                  retrying={pointsFetching || achievementFetching || streakRetrying}
                   onRetry={retryBadges}
                   totalXp={totalPoints || 0}
                   homeworkCompleted={achievementData?.homeworkCompleted || 0}
@@ -551,7 +561,7 @@ export default function StudentDashboard() {
                   onFeatureBadge={onFeatureBadge}
                 />
                 {/* the tip is about earned badges: shown once the shelf is real */}
-                {pointsAnswered && achievementAnswered && (
+                {pointsAnswered && achievementAnswered && streakReady && (
                   <p className="text-hec-small text-hec-ink-soft">
                     <Bi k="badges.featureHelp" />
                   </p>
@@ -572,7 +582,8 @@ export default function StudentDashboard() {
                         avatarUrl={studentProfile.avatar_url}
                         level={levelInfo.level}
                         totalXp={totalPoints || 0}
-                        currentStreak={streakData.currentStreak}
+                        currentStreak={streakReady ? streakData.currentStreak : null}
+                        streakFailed={streakFailed}
                         statusMessage={(studentProfile as any).status_message}
                       />
                     ) : pointsError ? (

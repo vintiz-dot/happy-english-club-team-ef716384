@@ -98,7 +98,14 @@ export function TeenHome({ data }: { data: HomeData }) {
               </Section>
             )}
             {view === "mine" && (
-              <WeekStrip week={data.weekActivity} bare>
+              <WeekStrip
+                week={data.weekActivity}
+                bare
+                ready={data.streakReady}
+                failed={data.streakFailed}
+                retrying={data.streakRetrying}
+                onRetry={data.onRetryStreak}
+              >
                 <StreakLine data={data} />
               </WeekStrip>
             )}

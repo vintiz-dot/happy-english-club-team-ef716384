@@ -429,6 +429,27 @@ export const studentCopy = {
   "badges.loading": { en: "Looking at your badges", vi: "Đang xem huy hiệu của con", draft: true },
   "badges.error": { en: "We couldn't load your badges.", vi: "Không tải được huy hiệu của con.", draft: true },
   "badges.errorBody": { en: "Your badges are safe. Nothing was changed. Try again.", vi: "Huy hiệu của con vẫn an toàn. Không có gì bị thay đổi. Hãy thử lại.", draft: true },
+  // ---- Aurelia STU-HOME round 4: the streak read's states, the journey's goal, the card, the open-work rows
+  "week.loading": { en: "Reading your week", vi: "Đang xem tuần của con", draft: true },
+  "week.error": { en: "We couldn't load your week.", vi: "Không tải được tuần của con.", draft: true },
+  "week.errorBody": { en: "Your days are safe. Nothing was changed.", vi: "Các ngày của con vẫn an toàn. Không có gì bị thay đổi.", draft: true },
+  "next.errorBody": { en: "Your homework is safe. Nothing was changed. Try again in a moment.", vi: "Bài tập của con vẫn an toàn. Không có gì bị thay đổi. Hãy thử lại sau giây lát.", draft: true },
+  "progress.errorBody": { en: "Your points are safe. Nothing was changed. Try again in a moment.", vi: "Điểm của con vẫn an toàn. Không có gì bị thay đổi. Hãy thử lại sau giây lát.", draft: true },
+  "journey.nextLevel": { en: "Next level", vi: "Cấp tiếp theo", draft: true },
+  "journey.after": { en: "After that", vi: "Sau đó", draft: true },
+  "journey.goal": { en: "Your goal", vi: "Mục tiêu của con", draft: true },
+  "card.totalXp": { en: "Total XP", vi: "Tổng XP", draft: true },
+  "card.level": { en: "Level", vi: "Cấp", draft: true },
+  "card.streak": { en: "Streak", vi: "Chuỗi ngày", draft: true },
+  "card.streakUnknown": { en: "The streak could not be loaded.", vi: "Không tải được chuỗi ngày.", draft: true },
+  "card.share": { en: "Share profile card", vi: "Chia sẻ thẻ hồ sơ", draft: true },
+  "card.saving": { en: "Saving…", vi: "Đang lưu…", draft: true },
+  "work.open": { en: "Open", vi: "Mở", draft: true },
+  "finish.seeDone": { en: "See what you handed in", vi: "Xem các bài con đã nộp", draft: true },
+  "class.monthYou": { en: "You: {n} points this month", vi: "Tháng này con có {n} điểm", draft: true },
+  "class.monthNear": { en: "Near you this month", vi: "Những bạn gần con trong tháng này", draft: true },
+  "class.monthPodium": { en: "Top three this month", vi: "Ba bạn dẫn đầu tháng này", draft: true },
+  "class.error": { en: "We couldn't load the class board.", vi: "Không tải được bảng của lớp.", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */
