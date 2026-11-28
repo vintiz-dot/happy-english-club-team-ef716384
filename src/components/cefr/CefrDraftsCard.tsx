@@ -26,7 +26,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { StatusBadge } from "@/components/aurelia";
+import { ErrorState, StatusBadge } from "@/components/aurelia";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { givenName } from "@/lib/givenName";
 import { AssistantBadge, dayLabel } from "@/components/cefr/levelDefenseLabels";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -69,7 +70,7 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
   const [confirm, setConfirm] = useState<DraftRow | null>(null);
   const key = ["cefr-drafts", studentId ?? null, classId ?? null];
 
-  const { data: drafts = [], isLoading, error } = useQuery<DraftRow[]>({
+  const { data: drafts = [], isLoading, error, refetch, isFetching } = useQuery<DraftRow[]>({
     queryKey: key,
     enabled: !!(studentId || classId),
     queryFn: async () => {
@@ -103,7 +104,8 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
       toast.success(`Approved ${level} - now on the growth chart, and visible to the student and family`);
       refresh(d.student_id);
     },
-    onError: (e: any) => toast.error("Couldn't approve", { description: e.message }),
+    // No toast on failure: approve runs only from the dialog, which keeps the failure in words
+    // (review R2 m4: it used to be said twice).
   });
 
   const discard = useMutation({
@@ -116,8 +118,10 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
       toast.success("Discarded - nothing was shared");
       refresh(d.student_id);
     },
-    onError: (e: any) => toast.error("Couldn't discard", { description: e.message }),
+    // Discard runs only from its confirmation, which stays open and says a failure in words.
   });
+  /** The draft whose discard is waiting for the teacher's confirmation (review R2 m4). */
+  const [confirmDiscard, setConfirmDiscard] = useState<DraftRow | null>(null);
 
   if (!isLoading && !error && drafts.length === 0) return null;
 
@@ -134,7 +138,14 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
       </CardHeader>
       <CardContent className="space-y-3">
         {isLoading && <Loader2 className="h-4 w-4 animate-spin text-hec-ink-soft" aria-label="Loading" />}
-        {error && <p className="text-hec-small text-hec-danger">Couldn't load the drafts: {(error as Error).message}</p>}
+        {error && (
+          <ErrorState
+            title="The level drafts could not be loaded"
+            body={`This is not an empty list: the drafts did not arrive. Nothing was changed. ${(error as Error).message}`}
+            onRetry={() => { void refetch(); }}
+            retrying={isFetching}
+          />
+        )}
         {drafts.map((d) => {
           const busy = (approve.isPending && approve.variables?.id === d.id) || (discard.isPending && discard.variables?.id === d.id);
           const level = chosen[d.id] ?? d.level;
@@ -164,7 +175,7 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
                 <Button size="sm" className="min-h-hec-target" disabled={busy} onClick={() => { approve.reset(); setConfirm(d); }}>
                   <CheckCircle2 className="h-4 w-4 mr-1" aria-hidden />Approve {level}…
                 </Button>
-                <Button size="sm" variant="outline" className="min-h-hec-target" disabled={busy} onClick={() => discard.mutate(d)}>
+                <Button size="sm" variant="outline" className="min-h-hec-target" disabled={busy} onClick={() => setConfirmDiscard(d)}>
                   <XCircle className="h-4 w-4 mr-1" aria-hidden />Discard
                 </Button>
               </div>
@@ -219,6 +230,21 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
           })() : null}
         </AlertDialogContent>
       </AlertDialog>
+
+      <ConfirmDestructiveDialog
+        open={!!confirmDiscard}
+        onOpenChange={(o) => { if (!o) setConfirmDiscard(null); }}
+        title={
+          confirmDiscard
+            ? `Discard the assistant's ${confirmDiscard.level} draft for ${confirmDiscard.students?.full_name?.trim() || "this child"}?`
+            : "Discard this draft?"
+        }
+        description="Nothing was shared: the child and the family never saw it. The draft cannot be brought back."
+        keepLabel="Keep the draft"
+        actionLabel="Discard the draft"
+        busyLabel="Discarding…"
+        onConfirm={() => (confirmDiscard ? discard.mutateAsync(confirmDiscard) : undefined)}
+      />
     </Card>
   );
 }

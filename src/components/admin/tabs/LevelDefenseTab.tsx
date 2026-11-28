@@ -71,6 +71,32 @@ interface Row {
   testRunning: boolean;
 }
 
+/**
+ * Which of the list's side reads failed (review R2 M2). The enrolment read
+ * decides who is listed, so its failure fails the whole list; each other read
+ * fills one column, and its failure is said in that column ("could not be
+ * loaded"), never as "No level yet" / "None yet". The standardised results
+ * table may not exist before migration 20261128200000: that one case reads as
+ * "not set up yet", not as a failure.
+ */
+interface ReadGaps {
+  claims: boolean;
+  standardized: boolean;
+  standardizedMissingTable: boolean;
+  chart: boolean;
+  tests: boolean;
+}
+
+interface ListData {
+  rows: Row[];
+  gaps: ReadGaps;
+}
+
+const NO_GAPS: ReadGaps = { claims: false, standardized: false, standardizedMissingTable: false, chart: false, tests: false };
+
+/** PostgREST / Postgres answer for a table that is not installed yet. */
+const isMissingTable = (e: { code?: string } | null | undefined) => !!e && (e.code === "PGRST205" || e.code === "42P01");
+
 const invokeDefense = async (body: Record<string, unknown>) => {
   const { data, error } = await supabase.functions.invoke("cefr-defense", { body });
   if (error) {
@@ -104,7 +130,12 @@ const STATUS: Record<string, { label: string; kind: "plain" | "case" | "assistan
   unverified: { label: "Level set", kind: "plain", tone: "neutral", meaning: "A level to defend is set; nothing has been weighed yet" },
 };
 
-function stateOf(r: Row): string {
+/**
+ * "unknown" when the claim or the running-test read failed: the state cannot be
+ * told then, and it is said so instead of guessing "No level yet" or "not running".
+ */
+function stateOf(r: Row, gaps: ReadGaps = NO_GAPS): string {
+  if (gaps.claims || gaps.tests) return "unknown";
   if (!r.claim) return "none";
   if (r.testRunning) return "test";
   if (r.claim.defense_open) return "open";
@@ -131,7 +162,7 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
   /** The bulk action waiting for the person's confirmation: true = open, false = close / keep closed. */
   const [confirmBulk, setConfirmBulk] = useState<boolean | null>(null);
 
-  const { data: rows = [], isLoading, error, refetch, isFetching } = useQuery<Row[]>({
+  const { data, isLoading, error, refetch, isFetching } = useQuery<ListData>({
     queryKey: ["level-defense-admin", scope, user?.id ?? null],
     enabled: scope === "admin" || !!user?.id,
     queryFn: async () => {
@@ -143,6 +174,14 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
         supabase.from("cefr_defense_tests").select("student_id, status").neq("status", "graded"),
       ]);
       if (enr.error) throw enr.error;
+      // Each side read is judged on its own: a failure is kept and said in its column.
+      const gaps: ReadGaps = {
+        claims: !!claims.error,
+        standardized: !!std.error && !isMissingTable(std.error),
+        standardizedMissingTable: isMissingTable(std.error),
+        chart: !!points.error,
+        tests: !!tests.error,
+      };
       let enrolments = (enr.data ?? []) as any[];
       if (scope === "teacher") {
         // A teacher sees only their own classes, whatever else RLS lets them read.
@@ -173,9 +212,20 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
       }
       for (const p of (points.data ?? []) as any[]) { const r = byStudent.get(p.student_id); if (r && !r.chartLevel) r.chartLevel = p; }
       for (const t of (tests.data ?? []) as any[]) { const r = byStudent.get(t.student_id); if (r) r.testRunning = true; }
-      return [...byStudent.values()].sort((a, b) => a.name.localeCompare(b.name));
+      return { rows: [...byStudent.values()].sort((a, b) => a.name.localeCompare(b.name)), gaps };
     },
   });
+  const rows = data?.rows ?? [];
+  const gaps = data?.gaps ?? NO_GAPS;
+  /** The parts of the list that did not arrive, in words, for the panel above it. */
+  const gapWords = [
+    gaps.claims ? "the level each child defends" : null,
+    gaps.tests ? "which tests are under way" : null,
+    gaps.chart ? "the approved levels on the growth chart" : null,
+    gaps.standardized ? "the standardised test results" : null,
+  ].filter((w): w is string => !!w);
+  /** Without the claims or the running tests, a defence cannot be changed safely from the list. */
+  const defenceUnknown = gaps.claims || gaps.tests;
 
   const classes = useMemo(() => {
     const m = new Map<string, string>();
@@ -186,7 +236,7 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
   const shown = rows.filter((r) =>
     (!search || r.name.toLowerCase().includes(search.toLowerCase())) &&
     (classFilter === "all" || r.classes.some((c) => c.id === classFilter)) &&
-    (stateFilter === "all" || stateOf(r) === stateFilter));
+    (stateFilter === "all" || stateOf(r, gaps) === stateFilter));
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["level-defense-admin"] });
 
@@ -232,40 +282,69 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
   const toggleRow = (id: string, v: boolean | "indeterminate") =>
     setSelected((s) => { const n = new Set(s); v ? n.add(id) : n.delete(id); return n; });
 
-  const levelSelect = (r: Row) => (
-    <Select
-      value={rowLevel[r.studentId] ?? r.claim?.claimed_level ?? ""}
-      onValueChange={(v) => {
-        setRowLevel((m) => ({ ...m, [r.studentId]: v }));
-        rowMutation.mutate({ row: r, open: !!r.claim?.defense_open, level: v });
-      }}
-    >
-      <SelectTrigger aria-label={`Level ${r.name} defends`} className="min-h-hec-target w-28"><SelectValue placeholder="Set a level" /></SelectTrigger>
-      <SelectContent>{LEVELS.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent>
-    </Select>
+  /** A cell whose read failed: said, never shown as "none". The Retry is in the panel above the list. */
+  const notLoaded = (what: string) => (
+    <span className="text-hec-small text-hec-danger">
+      Could not be loaded<span className="sr-only">{`: ${what}`}</span>
+    </span>
   );
 
+  const levelSelect = (r: Row) =>
+    gaps.claims ? (
+      // Without the claim, a level chosen here could overwrite one that exists.
+      notLoaded(`the level ${r.name} defends`)
+    ) : (
+      <Select
+        value={rowLevel[r.studentId] ?? r.claim?.claimed_level ?? ""}
+        onValueChange={(v) => {
+          setRowLevel((m) => ({ ...m, [r.studentId]: v }));
+          rowMutation.mutate({ row: r, open: !!r.claim?.defense_open, level: v });
+        }}
+      >
+        <SelectTrigger aria-label={`Level ${r.name} defends`} className="min-h-hec-target w-32 whitespace-nowrap"><SelectValue placeholder="Set a level" /></SelectTrigger>
+        <SelectContent>{LEVELS.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent>
+      </Select>
+    );
+
+  /** Why the switch cannot be used, in words beside it (review R2 m3). */
+  const switchReason = (r: Row): string | null =>
+    !r.claim ? "Set a level first" : r.testRunning ? "A test is under way" : null;
+
   const openSwitch = (r: Row) => {
+    if (defenceUnknown) {
+      return notLoaded(gaps.claims ? `whether ${r.name}'s defence is open` : `whether ${r.name} is taking a test`);
+    }
     const pending = rowMutation.isPending && rowMutation.variables?.row.studentId === r.studentId;
+    const reason = switchReason(r);
+    const reasonId = `level-defense-switch-reason-${r.studentId}`;
     return pending ? (
       <Loader2 className="h-5 w-5 animate-spin text-hec-ink-soft" aria-label="Saving" />
     ) : (
-      <label className="inline-flex min-h-hec-target items-center gap-2 whitespace-nowrap text-hec-small text-hec-ink">
-        <Switch
-          className="data-[state=unchecked]:border-hec-ink-soft data-[state=unchecked]:bg-hec-line"
-          checked={!!r.claim?.defense_open}
-          disabled={!r.claim || r.testRunning}
-          onCheckedChange={(v) => rowMutation.mutate({ row: r, open: v })}
-          aria-label={`Let ${r.name} defend their level`}
-        />
-        <span>{r.claim?.defense_open ? "Open" : "Closed"}</span>
-      </label>
+      <span className="inline-flex flex-col items-start">
+        <label className="inline-flex min-h-hec-target items-center gap-2 whitespace-nowrap text-hec-small text-hec-ink">
+          <Switch
+            // A disabled switch keeps a visible track (the primitive fades it to half).
+            className="data-[state=unchecked]:border-hec-ink-soft data-[state=unchecked]:bg-hec-line disabled:opacity-100 disabled:data-[state=unchecked]:border-dashed"
+            checked={!!r.claim?.defense_open}
+            disabled={!r.claim || r.testRunning}
+            onCheckedChange={(v) => rowMutation.mutate({ row: r, open: v })}
+            aria-label={`Let ${r.name} defend their level`}
+            aria-describedby={reason ? reasonId : undefined}
+          />
+          <span>{r.claim?.defense_open ? "Open" : "Closed"}</span>
+        </label>
+        {reason ? (
+          <span id={reasonId} className="text-hec-caption text-hec-ink-soft">{reason}</span>
+        ) : null}
+      </span>
     );
   };
 
   /** The phone / tablet form: the latest result in full, and how many are recorded. */
   const standardizedCell = (r: Row) =>
-    r.standardized ? (
+    gaps.standardized ? (
+      notLoaded(`${r.name}'s standardised test results`)
+    ) : r.standardized ? (
       <>
         <span className="font-semibold text-hec-ink">{r.standardized.cefr_level}</span>{" "}
         <span className="text-hec-caption text-hec-ink-soft">
@@ -273,22 +352,36 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
           {r.standardizedCount > 1 ? ` · ${r.standardizedCount} results recorded` : ""}
         </span>
       </>
+    ) : gaps.standardizedMissingTable ? (
+      <span className="text-hec-ink-soft">Not set up yet</span>
     ) : (
       <span className="text-hec-ink-soft">None recorded</span>
     );
 
-  /** The table form: the count as a figure, the latest level under it (the full result is in Manage). */
-  const standardizedCount = (r: Row) => (
-    <span className="flex flex-col items-end" title={r.standardized ? `${r.standardized.test_name}, ${dayLabel(r.standardized.test_date)}` : undefined}>
-      <span className="text-hec-body font-semibold tabular-nums text-hec-ink">{r.standardizedCount}</span>
-      {r.standardized ? (
+  /**
+   * The table form: "None", or "1 result" / "3 results" with the latest level
+   * under it (the full result is in Manage). A bare "0" read as a score (review R2 m3).
+   */
+  const standardizedCount = (r: Row) =>
+    gaps.standardized ? (
+      notLoaded(`${r.name}'s standardised test results`)
+    ) : gaps.standardizedMissingTable ? (
+      <span className="whitespace-nowrap text-hec-small text-hec-ink-soft">Not set up yet</span>
+    ) : r.standardizedCount === 0 || !r.standardized ? (
+      <span className="text-hec-small text-hec-ink-soft">None</span>
+    ) : (
+      <span className="flex flex-col items-end" title={`${r.standardized.test_name}, ${dayLabel(r.standardized.test_date)}`}>
+        <span className="whitespace-nowrap text-hec-small font-semibold tabular-nums text-hec-ink">
+          {r.standardizedCount === 1 ? "1 result" : `${r.standardizedCount} results`}
+        </span>
         <span className="whitespace-nowrap text-hec-caption text-hec-ink-soft">latest {r.standardized.cefr_level}</span>
-      ) : null}
-    </span>
-  );
+      </span>
+    );
 
   const chartCell = (r: Row) =>
-    r.chartLevel ? (
+    gaps.chart ? (
+      notLoaded(`${r.name}'s approved level`)
+    ) : r.chartLevel ? (
       <span className="flex flex-col items-start gap-1">
         <ApprovedBadge>{`${r.chartLevel.level} approved`}</ApprovedBadge>
         <span className="whitespace-nowrap text-hec-caption tabular-nums text-hec-ink-soft">{dayLabel(r.chartLevel.assessed_at)}</span>
@@ -299,7 +392,8 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
 
   /** `wrap`: in the narrow RowList column the label may wrap; in the table it stays on one line. */
   const stateBadge = (r: Row, wrap = false) => {
-    const key = stateOf(r);
+    const key = stateOf(r, gaps);
+    if (key === "unknown") return null; // the switch cell already says it could not be loaded
     const st = STATUS[key];
     const meaning = <span className="sr-only">{`: ${st.meaning}`}</span>;
     const space = wrap ? "whitespace-normal" : "whitespace-nowrap";
@@ -323,8 +417,9 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
   return (
     <Page variant="wide" enter={false}>
       <PageHeader
+        eyebrow={scope === "teacher" ? "Class notes & reports" : "Learning"}
         title="Level defence"
-        description="Set the level each child defends and open their defence. A child defends with everything they have learnt here and their standardized test results; once it is open they take the adaptive test from Defend My Level. A level reaches the growth chart, the child and the family only when a teacher approves a draft."
+        description="Set the level each child defends and open their defence. A child defends with everything they have learnt here and their standardised test results; once it is open they take the adaptive test from Defend My Level. A level reaches the growth chart, the child and the family only when a teacher approves a draft."
       />
 
       <div className="space-y-6">
@@ -349,7 +444,7 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
           </div>
           <div className="min-w-0 space-y-2">
             <span className="block text-hec-small font-medium text-hec-ink">Defence state</span>
-            <Select value={stateFilter} onValueChange={setStateFilter}>
+            <Select value={stateFilter} onValueChange={setStateFilter} disabled={defenceUnknown}>
               <SelectTrigger aria-label="Defence state" className="min-h-hec-target w-full sm:w-52"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Every state</SelectItem>
@@ -380,11 +475,18 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
                 <Input id="level-defense-bulk-note" className="min-h-hec-target" value={bulkNote} onChange={(e) => setBulkNote(e.target.value)} maxLength={300} />
               </div>
             </div>
+            {defenceUnknown ? (
+              // Each child's level, line and running test are part of what a bulk change keeps;
+              // without them it could overwrite what is there.
+              <p className="text-hec-small text-hec-danger">
+                The defences cannot be changed in bulk until the whole list has loaded. Use Try again on the list below.
+              </p>
+            ) : null}
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <Button className="min-h-hec-target" disabled={!!bulkProgress || bulkCount === 0} onClick={() => setConfirmBulk(true)}>
+              <Button className="min-h-hec-target" disabled={!!bulkProgress || bulkCount === 0 || defenceUnknown} onClick={() => setConfirmBulk(true)}>
                 {bulkProgress ? <><Loader2 className="h-3.5 w-3.5 animate-spin" />{bulkProgress}</> : bulkLevel ? `Set ${bulkLevel} and open defence` : "Open defence"}
               </Button>
-              <Button className="min-h-hec-target" variant="outline" disabled={!!bulkProgress || bulkCount === 0} onClick={() => setConfirmBulk(false)}>
+              <Button className="min-h-hec-target" variant="outline" disabled={!!bulkProgress || bulkCount === 0 || defenceUnknown} onClick={() => setConfirmBulk(false)}>
                 {bulkLevel ? `Set ${bulkLevel}, keep closed` : "Close defence"}
               </Button>
               <Button className="min-h-hec-target" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
@@ -416,6 +518,16 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
           />
         ) : (
           <>
+            {gapWords.length > 0 ? (
+              <ErrorState
+                title="Part of the list could not be loaded"
+                body={`The children are listed, but ${gapWords.join(", ")} did not arrive. Those columns say "Could not be loaded"; that is not the same as none.${
+                  defenceUnknown ? " Until they load, the level and the defence cannot be changed from the list." : ""
+                } Nothing was changed.`}
+                onRetry={() => { void refetch(); }}
+                retrying={isFetching}
+              />
+            ) : null}
             <LevelKindsKey className="max-w-3xl" />
             {/*
               The table needs about 910 px: checkbox 60, child at least 12rem + 24, level 136, test
@@ -438,7 +550,7 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
                     </Th>
                     <Th className="min-w-[12rem] px-3">Child</Th>
                     <Th className="px-3">Level to defend</Th>
-                    <Th numeric className="px-3">Test results</Th>
+                    <Th numeric className="px-3">Standardised results</Th>
                     <Th className="px-3">Growth chart (approved)</Th>
                     <Th className="px-3">Defence</Th>
                     <Th className="px-3"><span className="sr-only">Manage</span></Th>
@@ -489,7 +601,7 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
                     },
                     { label: "Level to defend", value: levelSelect(r) },
                     { label: "Growth chart (approved)", value: chartCell(r) },
-                    { label: "Standardised test results", value: standardizedCell(r) },
+                    { label: "Standardised results", value: standardizedCell(r) },
                   ]}
                   actions={<Button className="min-h-hec-target w-full" variant="outline" onClick={() => setManage(r)} aria-label={`Manage ${r.name}`}>Manage</Button>}
                 />

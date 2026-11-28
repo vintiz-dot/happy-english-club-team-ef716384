@@ -100,7 +100,7 @@ export function StandardizedTestsCard({ studentId, onChanged }: { studentId: str
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Standardized result recorded");
+      toast.success("Standardised result recorded");
       setAdding(false); setScore(""); setSkills({}); setLevel(""); setCert(""); setNotes(""); setOtherName("");
       done();
     },
@@ -120,7 +120,7 @@ export function StandardizedTestsCard({ studentId, onChanged }: { studentId: str
     <div className="space-y-3 rounded-hec-md border border-hec-line p-3">
       <div className="flex items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-          <Award className="h-3.5 w-3.5" />Standardized test results
+          <Award className="h-3.5 w-3.5" />Standardised test results
         </p>
         {!adding && (
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setAdding(true)}>
@@ -136,7 +136,7 @@ export function StandardizedTestsCard({ studentId, onChanged }: { studentId: str
           Results can't be read yet{String((error as any).message || "").includes("does not exist") || String((error as any).code) === "PGRST205" ? " - migration 20261128200000 is not applied." : `: ${(error as any).message}`}
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-hec-small text-hec-ink-soft">None recorded. A recent standardized result is the strongest evidence in a level defence.</p>
+        <p className="text-hec-small text-hec-ink-soft">None recorded. A recent standardised result is the strongest evidence in a level defence.</p>
       ) : (
         <ul className="divide-y divide-hec-line">
           {rows.map((r) => (

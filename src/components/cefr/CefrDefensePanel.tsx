@@ -14,7 +14,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/aurelia";
+import { ErrorState, StatusBadge } from "@/components/aurelia";
 import { AssistantBadge, CaseBadge, dayLabel } from "@/components/cefr/levelDefenseLabels";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -29,7 +29,7 @@ import { DefensePortfolio } from "@/components/cefr/DefensePortfolio";
 import { StandardizedTestsCard } from "@/components/cefr/StandardizedTestsCard";
 
 const SOURCE_KIND: Record<string, string> = {
-  standardized: "Standardized test",
+  standardized: "Standardised test",
   teacher_level: "Teacher-approved level",
   defense_test: "Adaptive defence test",
   evidence_audit: "Assistant's evidence audit",
@@ -140,7 +140,7 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
         wait: "flex items-center gap-1.5 text-hec-caption text-hec-ink-soft",
       };
 
-  const { data: state, isLoading } = useQuery<any>({
+  const { data: state, isLoading, error: stateError, refetch: refetchState, isFetching: stateFetching } = useQuery<any>({
     queryKey: ["cefr-defense", studentId],
     queryFn: () => invokeDefense({ action: "get_state", student_id: studentId }),
   });
@@ -198,7 +198,7 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
               Level defence
             </CardTitle>
             <CardDescription className="mt-1 text-hec-small">
-              Declare a working level, record standardized results, audit everything the child has learnt - and let the child defend it in an adaptive test.
+              Declare a working level, record standardised results, audit everything the child has learnt - and let the child defend it in an adaptive test.
             </CardDescription>
           </div>
           {claim && (
@@ -217,6 +217,15 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
           <div className="flex items-center gap-2 py-2 text-hec-small text-hec-ink-soft">
             <Loader2 className="h-4 w-4 animate-spin" />Loading…
           </div>
+        ) : stateError ? (
+          // Without the child's state, a level or a defence set here could overwrite what exists:
+          // the controls are not offered until it loads (review R2 M2).
+          <ErrorState
+            title="This child's level defence could not be loaded"
+            body={`The level, the defence and the tests did not arrive, so nothing can be changed here yet. Nothing was changed. ${(stateError as Error).message ?? ""}`}
+            onRetry={() => { void refetchState(); }}
+            retrying={stateFetching}
+          />
         ) : (
           <>
             <div className="flex items-center gap-2 flex-wrap">
