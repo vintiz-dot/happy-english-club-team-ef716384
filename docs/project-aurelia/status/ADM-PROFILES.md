@@ -85,3 +85,19 @@ None.
 
 - `src/components/admin/profile/profileKit.tsx` (tab param hook, skeleton / failed / not-found states, `Fact`, `FactList`, small formatters)
 - `src/components/admin/profile/LinkedUserPanel.tsx` (the shared "Currently linked user" block of the link dialogs)
+
+# Round 2 (branch aurelia/adm-people-classes-r2, base 2c24c2d7; written, not run)
+
+Where I am / next step: committed; the lead renders /students/:id, /teachers/:id, /families/:id at 375 and 1280, and /students/:id?tab=nonsense.
+
+- Ruling 7 `TeacherProfileOverview.tsx`: each figure is shown only when the response sent a finite number, else "Figure unavailable" (in a tile at body size so it wraps); completion and average duration divide only when both figures arrived. Read unchanged.
+- Ruling 8: none of the three profiles draws its own breadcrumb (the shell does). `useTabParam` (`profileKit.tsx`) now also removes an unknown `?tab=` from the address with replace. The tab label "Enrolments" matches the shell crumb.
+- Student Overview (`StudentOverviewTab.tsx`): `Split` with classes now and enrolments in the main column, profile and family in the aside (one-column facts at lg), points charts and leaderboards last under "Points and rankings". Reads and block contents unchanged.
+- `StudentDetail.tsx`: the class rankings board no longer gets `currentStudentId` (it printed "(you)" for the child on an admin page, minor 13); bottom padding on phones for the floating tools button (minor 14).
+- Family page: children rows follow the directory recipe (name links to the profile, "Remove from family..." in More, same confirm and money guard); candidate rows' "Add to family" is an outline button naming the child, "Adding..." on the running row.
+
+## Needs the lead / owner
+- `ClassLeaderboardShared` has no way to highlight a child without calling them "(you)": a `highlightLabel` prop would bring the highlight back on admin pages.
+- `UnderlineTabs` (aurelia): the strip is cut mid-word at 375 with no scroll cue (`admin-student-375.png`); a fade edge, or the active tab scrolled into view.
+- The student Overview still has no attendance, bill or "needs a decision" line: that needs a read the page does not make.
+- `breadcrumbs.ts` prettifies ids as "Detail"; naming the person or class there needs data the shell does not hold.
