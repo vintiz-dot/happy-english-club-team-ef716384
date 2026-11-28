@@ -2,24 +2,19 @@ import { useState } from "react";
 import { useAdminAnnouncements, type Announcement } from "@/hooks/useAnnouncements";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  Megaphone, Plus, Trash2, Pencil, Eye, EyeOff, Upload, Calendar, Users, Monitor,
-} from "lucide-react";
+import { Plus, Upload, Users } from "lucide-react";
 import { format } from "date-fns";
-import { PlaceholderCard } from "@/components/ui/loading";
+import { EmptyState, ErrorState, Page, PageHeader, RowActions, RowItem, RowList, SkeletonRows, StatusBadge, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 
 const DISPLAY_TYPES = [
@@ -91,6 +86,11 @@ const defaultForm: FormState = {
 export const AnnouncementManager = () => {
   const { announcements, isLoading, create, update, remove, toggle, isCreating, isUpdating } = useAdminAnnouncements();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  // The hook does not report a failed read, so watch the same cache entry it
+  // fills (enabled: false means this observer never fetches by itself).
+  const feed = useQuery({ queryKey: ["admin_announcements"], enabled: false });
+  const feedFailed = feed.isError;
   const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
   // The announcement whose trash icon was pressed: deleted only on confirm.
@@ -234,93 +234,117 @@ export const AnnouncementManager = () => {
 
   const getStatusBadge = (a: Announcement) => {
     const now = new Date();
-    if (!a.is_active) return <Badge variant="secondary">Disabled</Badge>;
-    if (a.expires_at && new Date(a.expires_at) < now) return <Badge variant="outline" className="text-hec-ink-soft">Expired</Badge>;
-    if (a.starts_at && new Date(a.starts_at) > now) return <Badge variant="warning">Scheduled</Badge>;
-    return <Badge variant="success">Live</Badge>;
+    if (!a.is_active) return <StatusBadge tone="neutral">Disabled</StatusBadge>;
+    if (a.expires_at && new Date(a.expires_at) < now) return <StatusBadge tone="neutral">Expired</StatusBadge>;
+    if (a.starts_at && new Date(a.starts_at) > now) return <StatusBadge tone="warn">Scheduled</StatusBadge>;
+    return <StatusBadge tone="success">Live</StatusBadge>;
   };
 
+  const audienceLabel = (a: Announcement) =>
+    AUDIENCES.find((x) => x.value === a.target_audience)?.label ?? a.target_audience.replace("_", " ");
+
+  const typeLabel = (a: Announcement) =>
+    DISPLAY_TYPES.find((x) => x.value === a.display_type)?.label ?? a.display_type.replace("_", " ");
+
+  const scheduleLabel = (a: Announcement) =>
+    a.starts_at || a.expires_at
+      ? `${a.starts_at ? format(new Date(a.starts_at), "MMM d, yyyy HH:mm") : "Now"} to ${a.expires_at ? format(new Date(a.expires_at), "MMM d, yyyy HH:mm") : "forever"}`
+      : "Always on";
+
+  const rowActions = (a: Announcement) => (
+    <RowActions>
+      <Button
+        variant="outline"
+        size="sm"
+        className="min-h-hec-target"
+        onClick={() => toggle({ id: a.id, is_active: !a.is_active })}
+      >
+        {a.is_active ? "Disable" : "Enable"}
+        <span className="sr-only"> {a.title}</span>
+      </Button>
+      <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => openEdit(a)}>
+        Edit<span className="sr-only"> {a.title}</span>
+      </Button>
+      <Button variant="destructive-quiet" size="sm" className="min-h-hec-target" onClick={() => setConfirmDelete(a)}>
+        Delete<span className="sr-only"> {a.title}</span>
+      </Button>
+    </RowActions>
+  );
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken">
-            <Megaphone className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="font-display text-hec-h1 font-medium text-hec-ink">Announcements</h2>
-            <p className="text-hec-small text-hec-ink-soft">Manage site-wide notifications</p>
-          </div>
-        </div>
-        <Button onClick={openCreate} className="w-full gap-2 sm:w-auto">
-          <Plus className="h-4 w-4" /> New Announcement
-        </Button>
-      </div>
+    <Page variant="workspace">
+      <PageHeader
+        eyebrow="Settings"
+        title="Announcements"
+        description="Site-wide notices. Each one shows to its audience between its start and end time while it is active."
+        meta={!isLoading && !feedFailed ? <span>{announcements.length} announcements</span> : undefined}
+        actions={
+          <Button onClick={openCreate} className="w-full gap-2 sm:w-auto">
+            <Plus className="h-4 w-4" aria-hidden /> New announcement
+          </Button>
+        }
+      />
 
       {isLoading ? (
-        <PlaceholderCard rows={3} />
+        <SkeletonRows rows={4} label="Loading announcements" />
+      ) : feedFailed ? (
+        <ErrorState
+          title="The announcements could not be loaded"
+          body="Nothing was changed. Try again."
+          onRetry={() => queryClient.invalidateQueries({ queryKey: ["admin_announcements"] })}
+        />
       ) : announcements.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="py-12 text-center text-hec-ink-soft">
-            <Megaphone className="mx-auto mb-3 h-10 w-10 text-hec-ink-faint" aria-hidden="true" />
-            <p>No announcements yet. Create one to get started.</p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          kind="none"
+          title="No announcements yet"
+          body="Create one to show a notice to students, teachers or families."
+          action={<Button onClick={openCreate}>New announcement</Button>}
+        />
       ) : (
-        <div className="space-y-4">
-          <AnimatePresence>
+        <>
+          <div className="hidden sm:block">
+            <Table caption="Announcements">
+              <Thead>
+                <tr>
+                  <Th>Title</Th>
+                  <Th>Audience</Th>
+                  <Th>Schedule</Th>
+                  <Th>State</Th>
+                  <Th>Actions</Th>
+                </tr>
+              </Thead>
+              <Tbody>
+                {announcements.map((a) => (
+                  <Tr key={a.id}>
+                    <Td className="whitespace-normal break-words font-medium">
+                      {a.title}
+                      <span className="block text-hec-caption font-normal text-hec-ink-soft">{typeLabel(a)}</span>
+                    </Td>
+                    <Td className="whitespace-normal">{audienceLabel(a)}</Td>
+                    <Td className="whitespace-normal tabular-nums">{scheduleLabel(a)}</Td>
+                    <Td>{getStatusBadge(a)}</Td>
+                    <Td>{rowActions(a)}</Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </div>
+          <RowList className="sm:hidden">
             {announcements.map((a) => (
-              <motion.div
+              <RowItem
                 key={a.id}
-                layout
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-              >
-                <Card>
-                  <CardContent className="flex flex-wrap items-start gap-2 p-4 sm:flex-nowrap sm:items-center sm:gap-4 sm:p-6">
-                    <div className="min-w-0 flex-1 basis-full sm:basis-auto">
-                      <div className="mb-2 flex flex-wrap items-center gap-2">
-                        <span className="w-full min-w-0 whitespace-normal break-words hyphens-none text-hec-body font-semibold text-hec-ink sm:w-auto">{a.title}</span>
-                        {getStatusBadge(a)}
-                        <Badge variant="outline" className="capitalize">{a.display_type.replace("_", " ")}</Badge>
-                        <Badge variant="outline">
-                          <Users className="h-3 w-3" aria-hidden="true" />
-                          {a.target_audience.replace("_", " ")}
-                        </Badge>
-                      </div>
-                      {a.starts_at || a.expires_at ? (
-                        <p className="flex flex-wrap items-center gap-1 text-hec-caption tabular-nums text-hec-ink-soft">
-                          <Calendar className="h-3 w-3" aria-hidden="true" />
-                          {a.starts_at ? format(new Date(a.starts_at), "MMM d, yyyy HH:mm") : "Now"}
-                          {" → "}
-                          {a.expires_at ? format(new Date(a.expires_at), "MMM d, yyyy HH:mm") : "Forever"}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => toggle({ id: a.id, is_active: !a.is_active })}
-                        title={a.is_active ? "Disable" : "Enable"}
-                        aria-label={a.is_active ? `Disable ${a.title}` : `Enable ${a.title}`}
-                      >
-                        {a.is_active ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5 text-hec-ink-faint" />}
-                      </Button>
-                      <Button variant="ghost" size="icon" aria-label={`Edit ${a.title}`} onClick={() => openEdit(a)}>
-                        <Pencil className="h-5 w-5" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="text-hec-danger hover:bg-hec-danger-tint" aria-label={`Delete ${a.title}`} onClick={() => setConfirmDelete(a)}>
-                        <Trash2 className="h-5 w-5" />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
+                title={a.title}
+                description={typeLabel(a)}
+                trailing={getStatusBadge(a)}
+                fields={[
+                  { label: "Audience", value: audienceLabel(a) },
+                  { label: "Schedule", value: scheduleLabel(a), numeric: true },
+                ]}
+                actions={rowActions(a)}
+              />
             ))}
-          </AnimatePresence>
-        </div>
+          </RowList>
+        </>
       )}
 
       <ConfirmDestructiveDialog
@@ -338,7 +362,10 @@ export const AnnouncementManager = () => {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[85dvh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="break-words">{editingId ? "Edit Announcement" : "New Announcement"}</DialogTitle>
+            <DialogTitle className="break-words">{editingId ? "Edit announcement" : "New announcement"}</DialogTitle>
+            <DialogDescription>
+              Choose who sees it and when. Nothing shows until you save it with Active on.
+            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 mt-2">
@@ -537,12 +564,12 @@ export const AnnouncementManager = () => {
             <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
               <Button variant="outline" className="w-full sm:w-auto" onClick={() => setDialogOpen(false)}>Cancel</Button>
               <Button className="w-full sm:w-auto" onClick={handleSubmit} disabled={isCreating || isUpdating}>
-                {editingId ? "Save Changes" : "Create Announcement"}
+                {isCreating || isUpdating ? "Saving..." : editingId ? "Save changes" : "Create announcement"}
               </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </Page>
   );
 };
