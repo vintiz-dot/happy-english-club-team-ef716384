@@ -55,7 +55,7 @@ export function AssistantLauncher() {
           className={cn(
             "fixed inset-x-4 z-50 mx-auto max-w-sm sm:left-auto sm:right-6 sm:mx-0 sm:w-[380px] sm:max-w-none",
             aboveBar
-              ? "bottom-[calc(8.5rem+env(safe-area-inset-bottom))] md:bottom-24"
+              ? "bottom-[calc(var(--hec-bottom-bar,3.75rem)+4.75rem)] md:bottom-24"
               : "bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-24",
           )}
         >
@@ -91,7 +91,8 @@ export function AssistantLauncher() {
         className={cn(
           "fixed right-4 z-50 inline-flex h-12 w-12 items-center justify-center rounded-full border border-hec-line bg-hec-surface text-hec-ink shadow-hec-2 transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken md:right-6",
           "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
-          aboveBar ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-6" : "bottom-[calc(1rem+env(safe-area-inset-bottom))] md:bottom-6",
+          // The bar publishes its real height (the early band's bar is taller): sit just above it.
+          aboveBar ? "bottom-[calc(var(--hec-bottom-bar,3.75rem)+1rem)] md:bottom-6" : "bottom-[calc(1rem+env(safe-area-inset-bottom))] md:bottom-6",
         )}
       >
         {open ? <X className="h-5 w-5" /> : <Sparkles className="h-5 w-5 text-hec-brass" />}
