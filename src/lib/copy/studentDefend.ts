@@ -25,6 +25,14 @@ export const studentDefendCopy = {
   },
   "defend.start": { en: "Start my defence", vi: "Bắt đầu bảo vệ cấp độ", draft: true },
   "defend.evidence": { en: "My evidence", vi: "Bằng chứng của con", draft: true },
+  // Aurelia STU-PAGES-R2 (ruling 6): the hero when no level is on record yet but one is being defended.
+  "defend.heroDefending": { en: "Level you're defending", vi: "Cấp độ con đang bảo vệ", draft: true },
+  "defend.heroSet": { en: "Your teacher chose this level for you to defend.", vi: "Cô/thầy đã chọn cấp độ này để con bảo vệ.", draft: true },
+  "defend.heroOpen": { en: "Your teacher has opened the defence. You can start it below.", vi: "Cô/thầy đã mở phần bảo vệ. Con có thể bắt đầu ở bên dưới.", draft: true },
+  "defend.heroTest": { en: "Your defence test is waiting for you below.", vi: "Bài kiểm tra bảo vệ đang chờ con ở bên dưới.", draft: true },
+  "defend.heroNotOpen": { en: "Your teacher hasn't opened the defence yet.", vi: "Cô/thầy chưa mở phần bảo vệ.", draft: true },
+  "defend.heroSent": { en: "Your test is with your teacher.", vi: "Bài của con đang được cô/thầy xem.", draft: true },
+  "defend.standing": { en: "Where your defence stands", vi: "Phần bảo vệ của con đến đâu rồi", draft: true },
 } satisfies Record<string, CopyEntry>;
 
 export type StudentDefendKey = keyof typeof studentDefendCopy;

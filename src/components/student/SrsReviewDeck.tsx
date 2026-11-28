@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { Lightbulb, RotateCcw, Volume2 } from "lucide-react";
-import { EmptyState, SkeletonCard, StatusBadge, Surface } from "@/components/aurelia";
+import { EmptyState, ErrorState, SkeletonCard, StatusBadge, Surface } from "@/components/aurelia";
 import { InkCheck } from "@/components/fx/InkCheck";
 import { dur, ease, useMotionLevel } from "@/components/fx/motion";
 import { pressClass } from "@/components/fx/Pressable";
@@ -115,21 +115,29 @@ export function SrsReviewDeck() {
     vi: fill(studentVocabCopy[key].vi, vars),
   });
 
-  const { data: studentId, isLoading: idLoading } = useQuery<string | null>({
+  // STU-PAGES-R2 (ruling 3): both reads stop on their error. "No account" is said only when the lookup succeeded
+  // and found none; "nothing to review" only when the cards read succeeded and returned none. Same tables, filters
+  // and columns.
+  const {
+    data: studentId, isLoading: idLoading, isError: idError, refetch: refetchId, isFetching: idFetching,
+  } = useQuery<string | null>({
     queryKey: ["srs-student-id", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("students").select("id").eq("linked_user_id", user!.id).maybeSingle();
+      if (error) throw error;
       return data?.id ?? null;
     },
   });
 
-  const { data: dueCards = [], isLoading } = useQuery<SrsCard[]>({
+  const {
+    data: dueCards = [], isLoading, isError: cardsError, refetch: refetchCards, isFetching: cardsFetching,
+  } = useQuery<SrsCard[]>({
     queryKey: ["srs-due-cards", studentId],
     enabled: !!studentId,
     queryFn: async () => {
-      const { data } = await (supabase as any)
+      const { data, error } = await (supabase as any)
         .from("srs_cards")
         .select("*")
         .eq("student_id", studentId)
@@ -137,6 +145,7 @@ export function SrsReviewDeck() {
         .lte("due_date", new Date().toISOString())
         .order("due_date", { ascending: true })
         .limit(30);
+      if (error) throw error;
       return data || [];
     },
   });
@@ -177,6 +186,21 @@ export function SrsReviewDeck() {
   // One pass: the account lookup and the cards read, shaped like the card they stand in for.
   if (idLoading || isLoading) {
     return <SkeletonCard lines={3} label={en("srs.loading")} className="mx-auto max-w-xl" />;
+  }
+
+  // A failed read, in the child's words, with the same queries' Retry. Before "no account" and "nothing today".
+  if (idError || cardsError) {
+    const title = words("vocab.loadFail.title");
+    const body = words("vocab.loadFail.body");
+    return (
+      <ErrorState
+        className="mx-auto max-w-xl"
+        title={<>{title.en}{viBeneath ? <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">{title.vi}</span> : null}</>}
+        body={<>{body.en}{viBeneath ? <span lang="vi" className="block">{body.vi}</span> : null}</>}
+        onRetry={() => { void (idError ? refetchId() : refetchCards()); }}
+        retrying={idFetching || cardsFetching}
+      />
+    );
   }
 
   // The lookup finished and found no student record for this sign-in (a family or a shared login, or a member of staff).

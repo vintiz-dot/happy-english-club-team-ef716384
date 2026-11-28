@@ -18,6 +18,7 @@ import { FOCUS } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
 import { shrinkPhoto } from "@/lib/shrinkPhoto";
+import { studentPagesCopy } from "@/lib/copy/studentPages";
 import VideoHomeworkSubmission, { useVideoHomework } from "@/components/video-homework/VideoHomeworkSubmission";
 import LessonQuizPlayer, { useLessonQuiz } from "@/components/homework/LessonQuizPlayer";
 
@@ -63,9 +64,14 @@ function WrittenHomeworkSubmission({
   const [file, setFile] = useState<File | null>(null);
   const [thanked, setThanked] = useState(false);
   const [showCheckmark, setShowCheckmark] = useState(false);
+  // STU-PAGES-R2 (ruling 9, minor 15): after a hand-in the server accepted, the form is locked ("Handed in") until
+  // the refetched submission arrives (its submitted_at changes), so a second tap cannot send again and meet the
+  // unique key as a false "We couldn't send". The write itself is unchanged.
+  const [lockedAt, setLockedAt] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const answerId = useId();
   const { en } = useCopy();
+  const handedLock = lockedAt !== null && (existingSubmission?.submitted_at ?? "none") === lockedAt;
 
   // Check if student already thanked
   const { data: existingReaction } = useQuery({
@@ -94,7 +100,7 @@ function WrittenHomeworkSubmission({
     onSuccess: () => {
       setThanked(true);
       soundManager.play("success");
-      toast.success("Thank you sent to your teacher!");
+      toast.success("Thank you sent to your teacher.");
     },
     onError: () => {
       toast.error("Could not send reaction");
@@ -207,11 +213,13 @@ function WrittenHomeworkSubmission({
               point_transaction_id: pointTx?.id
             });
 
-          toast.success("🌅 Early Bird Bonus! +5 XP");
+          // STU-PAGES-R2 (ruling 7, minor 16): no emoji and no exclamation in any band.
+          toast.success(studentPagesCopy["streak.earlyBird"].en);
         }
       }
     },
     onSuccess: () => {
+      setLockedAt(existingSubmission?.submitted_at ?? "none");
       // Show checkmark animation
       setShowCheckmark(true);
       soundManager.play("questComplete");
@@ -389,7 +397,7 @@ function WrittenHomeworkSubmission({
                   <button
                     type="button"
                     onClick={() => setFile(null)}
-                    disabled={sending}
+                    disabled={sending || handedLock}
                     className={cn("min-h-hec-target shrink-0 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink hover:bg-hec-sunken disabled:opacity-50", FOCUS)}
                   >
                     {en("hwd.remove")}
@@ -437,7 +445,7 @@ function WrittenHomeworkSubmission({
             <button
               type="button"
               onClick={() => uploadMutation.mutate()}
-              disabled={sending || (!submissionText && !file)}
+              disabled={sending || handedLock || (!submissionText && !file)}
               className={cn(
                 "inline-flex min-h-hec-target w-full items-center justify-center gap-2 rounded-hec-md bg-hec-action px-6 text-hec-body font-medium text-hec-on-action transition-colors duration-hec-hover ease-hec hover:bg-hec-action/90 disabled:cursor-not-allowed disabled:opacity-50",
                 pressClass,
@@ -446,12 +454,14 @@ function WrittenHomeworkSubmission({
             >
               {sending ? (
                 en("hwd.sending")
+              ) : handedLock ? (
+                <span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />{en("hwl.badge.handed")}</span>
               ) : (
                 <Bi k={isSent ? "hwd.sendAgain" : "hwd.send"} viClassName="text-hec-on-action/80" />
               )}
             </button>
-            <span role="status" aria-live="polite" className="sr-only">{sending ? en("hwd.sending") : ""}</span>
-            {!submissionText && !file && (
+            <span role="status" aria-live="polite" className="sr-only">{sending ? en("hwd.sending") : handedLock ? en("hwl.badge.handed") : ""}</span>
+            {!submissionText && !file && !handedLock && (
               <p className="-mt-1 text-center text-hec-small text-hec-ink-soft">
                 <Bi k="hwd.sendHint" />
               </p>

@@ -29,6 +29,7 @@ import { MascotCompanion } from "@/components/student/MascotCompanion";
 import { BiText } from "@/components/student/lessons/BiText";
 import { LkText } from "@/components/student/looking/LkText";
 import { LOOK_FIT } from "@/components/student/looking/frame";
+import { pageRef } from "@/components/student/looking/pageRef";
 import { studentLessonsCopy } from "@/lib/copy/studentLessons";
 import { dayjs } from "@/lib/date";
 
@@ -43,24 +44,29 @@ export default function StudentLessons() {
     queryKey: ["student-lessons-all", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
-      const { data: student } = await supabase
+      // STU-PAGES-R2 (ruling 3): each read stops on its error, so a failed read shows the ErrorState, never
+      // "No lessons yet". Same tables, filters and columns.
+      const { data: student, error: studentError } = await supabase
         .from("students").select("id").eq("linked_user_id", user!.id).maybeSingle();
+      if (studentError) throw studentError;
       if (!student) return [];
       const today = new Date().toISOString().slice(0, 10);
-      const { data: enrollments } = await (supabase as any)
+      const { data: enrollments, error: enrollmentsError } = await (supabase as any)
         .from("enrollments")
         .select("class_id")
         .eq("student_id", student.id)
         .or(`end_date.is.null,end_date.gte.${today}`);
+      if (enrollmentsError) throw enrollmentsError;
       const classIds = [...new Set((enrollments || []).map((e: any) => e.class_id))];
       if (!classIds.length) return [];
 
-      const { data } = await (supabase as any)
+      const { data, error } = await (supabase as any)
         .from("lesson_overviews")
         .select("id, title, lesson_date, summary, materials, homework, classes(name)")
         .in("class_id", classIds)
         .order("lesson_date", { ascending: false })
         .limit(60);
+      if (error) throw error;
       return data || [];
     },
   });
@@ -125,7 +131,7 @@ export default function StudentLessons() {
                         <p className="break-words text-hec-caption text-hec-ink-soft">
                           <LkText k="lk.lesson.materials" className="font-medium" />
                           {": "}
-                          {materials.map((m: any) => `${m.name}${m.pages ? ` · p.${m.pages}` : ""}`).join(", ")}
+                          {materials.map((m: any) => `${m.name}${pageRef(m.pages) ? ` · ${pageRef(m.pages)}` : ""}`).join(", ")}
                         </p>
                       ) : null}
                       {l.homework ? (

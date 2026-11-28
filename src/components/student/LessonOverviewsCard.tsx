@@ -21,6 +21,7 @@ import { ChevronDown, NotebookPen } from "lucide-react";
 import { ErrorState, Section, SkeletonRows, StatusBadge } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { LkText } from "@/components/student/looking/LkText";
+import { pageRef } from "@/components/student/looking/pageRef";
 import { useCopy } from "@/lib/copy/useCopy";
 
 export function LessonOverviewsCard({ studentId }: { studentId: string }) {
@@ -32,20 +33,23 @@ export function LessonOverviewsCard({ studentId }: { studentId: string }) {
     enabled: !!studentId,
     queryFn: async () => {
       const today = new Date().toISOString().slice(0, 10);
-      const { data: enrollments } = await (supabase as any)
+      // STU-PAGES-R2 (ruling 3): both reads stop on their error (same tables, filters, columns).
+      const { data: enrollments, error: enrollmentsError } = await (supabase as any)
         .from("enrollments")
         .select("class_id")
         .eq("student_id", studentId)
         .or(`end_date.is.null,end_date.gte.${today}`);
+      if (enrollmentsError) throw enrollmentsError;
       const classIds = [...new Set((enrollments || []).map((e: any) => e.class_id))];
       if (!classIds.length) return [];
 
-      const { data } = await (supabase as any)
+      const { data, error } = await (supabase as any)
         .from("lesson_overviews")
         .select("*, classes(name)")
         .in("class_id", classIds)
         .order("lesson_date", { ascending: false })
         .limit(6);
+      if (error) throw error;
       return data || [];
     },
   });
@@ -110,7 +114,7 @@ export function LessonOverviewsCard({ studentId }: { studentId: string }) {
                   {materials.length > 0 && (
                     <p className="break-words text-hec-caption text-hec-ink-soft">
                       <span className="font-medium">Used in class: </span>
-                      {materials.map((m: any) => `${m.name}${m.pages ? ` · p.${m.pages}` : ""}`).join(", ")}
+                      {materials.map((m: any) => `${m.name}${pageRef(m.pages) ? ` · ${pageRef(m.pages)}` : ""}`).join(", ")}
                     </p>
                   )}
                   {l.homework && (

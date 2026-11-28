@@ -24,6 +24,8 @@ import { FadeImage, MediaBox, MediaGridSkeleton, TILE_BUTTON } from "@/component
 import { MediaLightbox } from "@/components/student/looking/Lightbox";
 import { useCopy } from "@/lib/copy/useCopy";
 import { wallsCopy } from "@/lib/copy/studentWalls";
+import { studentPagesCopy } from "@/lib/copy/studentPages";
+import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { dayjs } from "@/lib/date";
 import { isImagePath, studentNames, type ClassWorkItem } from "@/lib/workGallery";
 
@@ -101,6 +103,7 @@ function SharedPicture({ item, onOpenBig }: { item: ClassWorkItem; onOpenBig: (u
 
 export function ClassWorkGallery({ studentId }: { studentId?: string }) {
   const { en } = useCopy();
+  const { isHydrated } = useStudentProfile();
   const [big, setBig] = useState<{ url: string; alt: string; caption: string } | null>(null);
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["class-work-gallery", studentId],
@@ -112,7 +115,14 @@ export function ClassWorkGallery({ studentId }: { studentId?: string }) {
     },
   });
 
-  if (isLoading || !studentId) return <MediaGridSkeleton label={en("lk.loading")} />;
+  // STU-PAGES-R2 (minor 23): no child chosen is a state of its own, not an endless skeleton. Before the saved choice
+  // of child has been read, wait; after it, ask for a child (as the videos and class reports pages do).
+  if (!studentId) {
+    return isHydrated
+      ? <EmptyState kind="none" title={<BiText entry={studentPagesCopy["gallery.pick"]} />} body={<BiText entry={studentPagesCopy["gallery.pickBody"]} />} />
+      : <MediaGridSkeleton label={en("lk.loading")} />;
+  }
+  if (isLoading) return <MediaGridSkeleton label={en("lk.loading")} />;
   if (isError) {
     return (
       <ErrorState

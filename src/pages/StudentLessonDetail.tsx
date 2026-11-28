@@ -13,9 +13,15 @@
  * above it, then sections divided by hairlines (no stack of cards). The published text has a clear type ladder
  * (body for what we did, small for the rest). Pictures open in the lightbox. The queries are unchanged.
  *
+ * STU-PAGES-R2: the participation fields (contribution, feedback, next step, CEFR, counts, talk share) are written by
+ * analyze-transcript from a model's answer, so they sit under one heading that says so and are never labelled as
+ * the teacher's words. Section titles carry the Vietnamese beneath for the younger bands. Every read stops on its
+ * error.
+ *
  * Not shown, because the row carries neither: "From <teacher>, <date>" (lesson_overviews has no teacher and no
  * published date: status file, "Needs backend"). Nothing is made up in its place.
  */
+import type * as React from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Compass, ExternalLink, NotebookPen } from "lucide-react";
@@ -24,8 +30,10 @@ import { files as fileStore } from "@/lib/files";
 import { useAuth } from "@/hooks/useAuth";
 import Layout from "@/components/Layout";
 import {
-  EmptyState, ErrorState, Page, PageHeader, Section, SkeletonText, Stat, StatRow, StatusBadge, TextLink,
+  EmptyState, ErrorState, Page, PageHeader, Section, SkeletonText, StatusBadge, TextLink,
 } from "@/components/aurelia";
+import { studentLessonsCopy } from "@/lib/copy/studentLessons";
+import { pageRef } from "@/components/student/looking/pageRef";
 import { safeHttpUrl } from "@/lib/safeUrl";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
@@ -45,15 +53,20 @@ export default function StudentLessonDetail() {
     queryKey: ["student-lesson-detail", id, user?.id],
     enabled: !!id && !!user?.id,
     queryFn: async () => {
-      const { data: student } = await supabase
+      // Aurelia STU-PAGES-R2 (ruling 3): every read stops on its error, so a failed read shows the ErrorState
+      // with Retry instead of "this lesson isn't available" or an empty section. Tables, filters and columns
+      // are as they were.
+      const { data: student, error: studentError } = await supabase
         .from("students").select("id, full_name").eq("linked_user_id", user!.id).maybeSingle();
+      if (studentError) throw studentError;
       if (!student) return null;
 
-      const { data: overview } = await (supabase as any)
+      const { data: overview, error: overviewError } = await (supabase as any)
         .from("lesson_overviews")
         .select("*, classes(name)")
         .eq("id", id)
         .maybeSingle();
+      if (overviewError) throw overviewError;
       if (!overview) return { student, overview: null };
 
       const [metricsRes, errorsRes, pointsRes, workRes, resourcesRes] = await Promise.all([
@@ -95,6 +108,9 @@ export default function StudentLessonDetail() {
               .order("created_at", { ascending: true })
           : Promise.resolve({ data: [] }),
       ]);
+      for (const res of [metricsRes, errorsRes, pointsRes, workRes, resourcesRes] as any[]) {
+        if (res?.error) throw res.error;
+      }
 
       // Signed URLs for the resource images the teacher attached.
       const resources = await Promise.all(
@@ -211,11 +227,10 @@ export default function StudentLessonDetail() {
         <PageHeader
           eyebrow={[overview.classes?.name, dateText].filter(Boolean).join(" · ")}
           title={<span style={{ viewTransitionName: carry(`lesson-${id}`) }}>{overview.title || "Lesson"}</span>}
-          meta={m?.cefr_estimate ? <StatusBadge tone="brass">Your level this lesson: {m.cefr_estimate}</StatusBadge> : undefined}
         />
 
         {hasWhatWeDid && (
-          <Section title="What we did" divided={false}>
+          <Section title={<BiText k="lesson.whatWeDid" />} divided={false}>
             <div className="space-y-4">
               {overview.summary && <p className="max-w-prose whitespace-pre-line break-words text-hec-body text-hec-ink">{overview.summary}</p>}
               {materials.length > 0 && (
@@ -223,7 +238,7 @@ export default function StudentLessonDetail() {
                   <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft"><LkText k="lk.lesson.materials" /></p>
                   <ul className="space-y-1 text-hec-small text-hec-ink">
                     {materials.map((mat: any, i: number) => (
-                      <li key={i} className="break-words">{mat.name}{mat.pages ? <span className="tabular-nums text-hec-ink-soft"> · p.{mat.pages}</span> : null}</li>
+                      <li key={i} className="break-words">{mat.name}{pageRef(mat.pages) ? <span className="tabular-nums text-hec-ink-soft"> · {pageRef(mat.pages)}</span> : null}</li>
                     ))}
                   </ul>
                 </div>
@@ -232,7 +247,7 @@ export default function StudentLessonDetail() {
                 <div className="flex items-start gap-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-4 py-3">
                   <NotebookPen className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
                   <p className="min-w-0 break-words text-hec-small text-hec-ink">
-                    <span className="font-medium">Homework: </span>{overview.homework}
+                    <span className="block font-medium"><BiText k="lesson.homeworkLabel" /></span>{overview.homework}
                   </p>
                 </div>
               )}
@@ -241,30 +256,49 @@ export default function StudentLessonDetail() {
         )}
 
         {resourceItems.length > 0 && (
-          <Section title="What we used in class">
-            <PictureGrid items={resourceItems} title="What we used in class" />
+          <Section title={<BiText k="lesson.usedInClass" />}>
+            <PictureGrid items={resourceItems} title={studentLessonsCopy["lesson.usedInClass"].en} />
           </Section>
         )}
 
+        {/* Aurelia STU-PAGES-R2 (ruling 1, R1-STUDENT-PAGES finding 1). Everything in this block was written or counted
+            by analyze-transcript from the model's answer (transcript_speaker_metrics), so it is never shown as the
+            teacher's words: one heading says it is the computer's notes from the recording, not checked by the
+            teacher, and may be wrong. The counted figures are back at the size and place they had before Aurelia
+            (small tiles at the top of this block, a553c4d7), labelled as the computer's estimate, and are never the
+            page's lead figure. The level estimate moved here from the page header for the same reason. Same row,
+            same reader; whether a child should see it at all is the owner's decision (status file). */}
         {m && (
-          <Section title="How you did">
-            <div className="space-y-6">
-              <StatRow columns={calmTone ? 2 : 3} phoneColumns={calmTone ? 2 : 1}>
-                <Stat label="Times you spoke" value={m.utterance_count ?? 0} />
-                <Stat label="Questions asked" value={m.questions_asked ?? 0} />
-                {!calmTone && <Stat label="Share of class talk" value={`${Math.round((m.participation_share || 0) * 100)}%`} />}
-              </StatRow>
+          <Section
+            title={<BiText k="lesson.machine.title" />}
+            description={<BiText k="lesson.machine.body" />}
+          >
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <p className="text-hec-caption font-medium text-hec-ink-soft"><BiText k="lesson.machine.estimate" /></p>
+                <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+                  <MachineFigure value={m.utterance_count ?? 0} label={<BiText k="lesson.machine.spoke" />} />
+                  <MachineFigure value={m.questions_asked ?? 0} label={<BiText k="lesson.machine.questions" />} />
+                  {!calmTone && (
+                    <MachineFigure
+                      value={`${Math.round((m.participation_share || 0) * 100)}%`}
+                      label={<BiText k="lesson.machine.share" />}
+                    />
+                  )}
+                  {m.cefr_estimate ? (
+                    <MachineFigure value={m.cefr_estimate} label={<BiText k="lesson.machine.level" />} />
+                  ) : null}
+                </div>
+              </div>
               {m.contribution && <p className="max-w-prose break-words text-hec-body text-hec-ink-soft">{m.contribution}</p>}
-              {m.teacher_feedback && (
-                <blockquote className="max-w-prose border-l-2 border-hec-brass pl-4">
-                  <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">Your teacher says</p>
-                  <p className="mt-1 break-words text-hec-body text-hec-ink">{m.teacher_feedback}</p>
-                </blockquote>
-              )}
+              {m.teacher_feedback && <p className="max-w-prose break-words text-hec-body text-hec-ink-soft">{m.teacher_feedback}</p>}
               {m.recommendation && (
                 <p className="flex max-w-prose items-start gap-2 text-hec-body">
-                  <Compass className="mt-1 h-4 w-4 shrink-0 text-hec-leaf" aria-hidden="true" />
-                  <span className="min-w-0 break-words"><span className="font-medium text-hec-ink">Try next: </span><span className="text-hec-ink-soft">{m.recommendation}</span></span>
+                  <Compass className="mt-1 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+                  <span className="min-w-0 break-words">
+                    <span className="block font-medium text-hec-ink"><BiText k="lesson.machine.tryNext" /></span>
+                    <span className="text-hec-ink-soft">{m.recommendation}</span>
+                  </span>
                 </p>
               )}
             </div>
@@ -273,7 +307,7 @@ export default function StudentLessonDetail() {
 
         {points.length > 0 && (
           <Section
-            title="Points this lesson"
+            title={<BiText k="lesson.points" />}
             action={<span className="text-hec-body font-semibold tabular-nums text-hec-ink">{signed(totalPoints)}</span>}
           >
             <ul className="divide-y divide-hec-line">
@@ -288,7 +322,7 @@ export default function StudentLessonDetail() {
         )}
 
         {errors.length > 0 && (
-          <Section title="Practice these" description="Small fixes from this lesson. They are also on your Fix-It flashcards.">
+          <Section title={<BiText k="lesson.practice" />} description={<BiText k="lesson.practiceHelp" />}>
             <ul className="space-y-3">
               {errors.map((e: any, i: number) => (
                 <li key={i} className="space-y-1 border-l-2 border-hec-line pl-4">
@@ -305,15 +339,15 @@ export default function StudentLessonDetail() {
         )}
 
         {workRows.length > 0 && (
-          <Section title="Your work from this lesson">
+          <Section title={<BiText k="lesson.yourWork" />}>
             <div className="space-y-4">
-              {workPictures.length > 0 && <PictureGrid items={workPictures} title="Your work from this lesson" />}
+              {workPictures.length > 0 && <PictureGrid items={workPictures} title={studentLessonsCopy["lesson.yourWork"].en} />}
               {workLinks.length > 0 && (
                 <ul className="space-y-1">
                   {workLinks.map((w: any) => (
                     <li key={w.id}>
                       <TextLink href={safeHttpUrl(w.external_url)} external>
-                        <span className="inline-flex items-center gap-1">Open the link<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></span>
+                        <span className="inline-flex items-center gap-1"><BiText k="lesson.openLink" /><ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></span>
                       </TextLink>
                       {w.teacher_notes ? <p className="break-words text-hec-caption text-hec-ink-soft">{w.teacher_notes}</p> : null}
                     </li>
@@ -325,5 +359,15 @@ export default function StudentLessonDetail() {
         )}
       </Page>
     </Layout>
+  );
+}
+
+/** One counted figure from the recording: the small sunken tile these figures had before Aurelia (a553c4d7). */
+function MachineFigure({ value, label }: { value: React.ReactNode; label: React.ReactNode }) {
+  return (
+    <div className="min-w-0 rounded-hec-md bg-hec-sunken p-3">
+      <p className="font-sans text-hec-h3 font-medium tabular-nums text-hec-ink">{value}</p>
+      <p className="text-hec-caption text-hec-ink-soft">{label}</p>
+    </div>
   );
 }

@@ -29,8 +29,10 @@ const ACTION = cn(
   "inline-flex min-h-hec-target items-center justify-center gap-2 rounded-hec-md border px-4 text-hec-small font-medium transition-colors duration-hec-hover ease-hec disabled:cursor-not-allowed disabled:opacity-60",
   FOCUS,
 );
-const ACTION_PRIMARY = cn(ACTION, "border-hec-action bg-hec-action text-hec-on-action hover:bg-hec-action/90");
+// STU-PAGES-R2 (minor 13): every row's action is secondary, so a list of resources is not a column of navy
+// primaries; the page keeps one quiet weight and the title leads.
 const ACTION_SECONDARY = cn(ACTION, "border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-sunken");
+const ACTION_PRIMARY = ACTION_SECONDARY;
 
 export function ResourceRow({ resource, classNameMap }: { resource: Resource; classNameMap?: Map<string, string> }) {
   const { en } = useCopy();

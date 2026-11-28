@@ -5,7 +5,7 @@ import { format, isPast, parse, startOfMonth, endOfMonth } from "date-fns";
 import { CheckCircle, Clock, BookOpen, Calendar, Target, ChevronRight, NotebookPen } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import HomeworkDetailDialog from "@/components/student/HomeworkDetailDialog";
-import { ErrorState, SkeletonRows, StatusBadge } from "@/components/aurelia";
+import { ErrorState, SkeletonRows, SkeletonText, StatusBadge } from "@/components/aurelia";
 
 interface QuestLogTabProps {
   studentId: string;
@@ -103,7 +103,12 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
   });
 
   // Fetch attendance summary (filtered by month)
-  const { data: attendance } = useQuery({
+  // STU-PAGES-R2 (ruling 3): this read already throws on its error; the figures below now read its state, so a failed
+  // read is an ErrorState with Retry and never "0 Absent".
+  const {
+    data: attendance, isLoading: loadingAttendance, isError: attendanceFailed,
+    refetch: refetchAttendance, isFetching: fetchingAttendance,
+  } = useQuery({
     queryKey: ["student-attendance-summary", studentId, classId, selectedMonth],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -145,14 +150,21 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
           <h3 id="quest-progress" className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
             <BookOpen className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />Mission Progress
           </h3>
-          <div className="space-y-2">
-            <div className="flex justify-between text-hec-small">
-              <span className="text-hec-ink-soft">Completed</span>
-              <span className="font-semibold tabular-nums text-hec-ink">{completed} / {total}</span>
+          {loadingMissions ? (
+            <SkeletonText lines={2} label="Loading mission progress" />
+          ) : missionsFailed ? (
+            // The quest log below carries the error and its Retry; no 0 / 0 is drawn from a failed read.
+            <p className="text-hec-small text-hec-ink-soft">Mission progress could not be loaded.</p>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex justify-between text-hec-small">
+                <span className="text-hec-ink-soft">Completed</span>
+                <span className="font-semibold tabular-nums text-hec-ink">{completed} / {total}</span>
+              </div>
+              <Progress value={completionRate} className="h-3" />
+              <p className="text-right text-hec-caption tabular-nums text-hec-ink-soft">{completionRate}% completion rate</p>
             </div>
-            <Progress value={completionRate} className="h-3" />
-            <p className="text-right text-hec-caption tabular-nums text-hec-ink-soft">{completionRate}% completion rate</p>
-          </div>
+          )}
         </section>
 
         {/* Attendance keeps its meaning: Absent is the one red, with its word */}
@@ -160,20 +172,31 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
           <h3 id="quest-attendance" className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
             <Calendar className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />Attendance Record
           </h3>
-          <dl className="grid grid-cols-3 gap-2 text-center">
-            <div>
-              <dd className="text-hec-h1 font-semibold tabular-nums text-hec-leaf">{attendance?.present ?? 0}</dd>
-              <dt className="text-hec-caption text-hec-ink-soft">Present</dt>
-            </div>
-            <div>
-              <dd className="text-hec-h1 font-semibold tabular-nums text-hec-danger">{attendance?.absent ?? 0}</dd>
-              <dt className="text-hec-caption text-hec-ink-soft">Absent</dt>
-            </div>
-            <div>
-              <dd className="text-hec-h1 font-semibold tabular-nums text-hec-ink">{attendance?.excused ?? 0}</dd>
-              <dt className="text-hec-caption text-hec-ink-soft">Excused</dt>
-            </div>
-          </dl>
+          {loadingAttendance ? (
+            <SkeletonText lines={2} label="Loading attendance" />
+          ) : attendanceFailed || !attendance ? (
+            <ErrorState
+              title="Attendance could not be loaded."
+              body="Nothing was changed. Check the connection and try again."
+              onRetry={() => { void refetchAttendance(); }}
+              retrying={fetchingAttendance}
+            />
+          ) : (
+            <dl className="grid grid-cols-3 gap-2 text-center">
+              <div>
+                <dd className="text-hec-h1 font-semibold tabular-nums text-hec-leaf">{attendance.present}</dd>
+                <dt className="text-hec-caption text-hec-ink-soft">Present</dt>
+              </div>
+              <div>
+                <dd className="text-hec-h1 font-semibold tabular-nums text-hec-danger">{attendance.absent}</dd>
+                <dt className="text-hec-caption text-hec-ink-soft">Absent</dt>
+              </div>
+              <div>
+                <dd className="text-hec-h1 font-semibold tabular-nums text-hec-ink">{attendance.excused}</dd>
+                <dt className="text-hec-caption text-hec-ink-soft">Excused</dt>
+              </div>
+            </dl>
+          )}
         </section>
       </div>
 

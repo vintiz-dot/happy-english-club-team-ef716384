@@ -41,8 +41,18 @@ import {
   type Bilingual, type LessonReportView,
 } from "@/lib/lessonReportView";
 import { BUTTON_SECONDARY, LABEL } from "@/components/student/nova/ivory";
+import { shortDate } from "@/components/student/homework/homeworkLook";
+import { fillPages, studentPagesCopy as P } from "@/lib/copy/studentPages";
 
 const PAGE = 10;
+
+/** Who reads the page: the child's own login ("child") or a family / anyone else ("family", the default). */
+export type ReportAudience = "child" | "family";
+
+/** A due date as the homework list prints it ("Tue 1 Dec"); anything that is not a date stays as it came. */
+function dueText(value: string): string {
+  return /^\d{4}-\d{2}-\d{2}/.test(value) && dayjs(value).isValid() ? shortDate(value) : value;
+}
 
 /** YYYY-MM-DD of the day after, or null for a date it cannot read. */
 function dayAfter(date: string | undefined): string | null {
@@ -163,10 +173,17 @@ function AttendanceChip({ attendance }: { attendance: NonNullable<NonNullable<Le
   );
 }
 
-function LessonReportCard({ v, studentId, open, onToggle, onOpenBig }: {
+function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience }: {
   v: LessonReportView; studentId: string; open: boolean; onToggle: () => void; onOpenBig: (url: string, alt: string) => void;
+  audience: ReportAudience;
 }) {
   const c = v.child;
+  // STU-PAGES-R2 (ruling 5): the child's own page speaks to the child; the family's page keeps its words exactly.
+  const kid = audience === "child";
+  const childToday = kid ? P["rep.child.today"] : { en: "Your child today", vi: "Con hôm nay" };
+  const tipsTitle = kid ? P["rep.child.tryAtHome"] : { en: "Tips for home", vi: "Gợi ý ở nhà" };
+  const askTitle = kid ? P["rep.child.tellFamily"] : { en: "Ask your child", vi: "Hỏi con" };
+  const workAlt = kid ? P["rep.child.work"].en : "Your child's work";
   const bodyId = `report-${v.reportId}`;
   const when = v.date ? dayjs(v.date).format("ddd D MMM YYYY") : "";
   return (
@@ -279,7 +296,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig }: {
 
           {c && (
             <Surface tone="sunken" padding="md" className="space-y-4">
-              <SectionTitle icon={Star} en="Your child today" vi="Con hôm nay" />
+              <SectionTitle icon={Star} en={childToday.en} vi={childToday.vi} />
               {c.points !== null && c.points !== 0 && (
                 <StatusBadge tone="brass" icon={Star} className="tabular-nums">
                   {c.points > 0 ? `+${c.points}` : c.points} points · <span lang="vi">điểm</span>
@@ -291,8 +308,8 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig }: {
                   {c.workIds.map((id) => (
                     <li key={id} className="min-w-0">
                       <ReportPicture
-                        kind="work" id={id} studentId={studentId} ratio="aspect-square" alt="Your child's work"
-                        onOpenBig={(url) => onOpenBig(url, "Your child's work")}
+                        kind="work" id={id} studentId={studentId} ratio="aspect-square" alt={workAlt}
+                        onOpenBig={(url) => onOpenBig(url, workAlt)}
                       />
                     </li>
                   ))}
@@ -324,7 +341,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig }: {
 
           {v.tips.length > 0 && (
             <section className="space-y-3">
-              <SectionTitle icon={Home} en="Tips for home" vi="Gợi ý ở nhà" />
+              <SectionTitle icon={Home} en={tipsTitle.en} vi={tipsTitle.vi} />
               <ul className="list-disc space-y-1 pl-5">
                 {v.tips.map((t, i) => <li key={i}><Bi text={t} className="text-hec-small text-hec-ink" viClassName="text-hec-caption" /></li>)}
               </ul>
@@ -333,7 +350,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig }: {
 
           {v.askYourChild.length > 0 && (
             <section className="space-y-3">
-              <SectionTitle icon={HelpCircle} en="Ask your child" vi="Hỏi con" />
+              <SectionTitle icon={HelpCircle} en={askTitle.en} vi={askTitle.vi} />
               <ul className="space-y-2">
                 {v.askYourChild.map((t, i) => (
                   <li key={i} className="border-l-2 border-hec-line pl-3">
@@ -351,7 +368,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig }: {
                 <ul className="space-y-1">
                   {v.homework.map((h, i) => (
                     <li key={i} className="text-hec-small text-hec-ink">
-                      {h.title}{h.dueDate && <span className="tabular-nums text-hec-ink-soft"> · due {h.dueDate}</span>}
+                      {h.title}{h.dueDate && <span className="tabular-nums text-hec-ink-soft"> · {fillPages(P["rep.due"].en, { date: dueText(h.dueDate) })}</span>}
                     </li>
                   ))}
                 </ul>
@@ -378,7 +395,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig }: {
   );
 }
 
-export function LessonReports({ studentId }: { studentId?: string }) {
+export function LessonReports({ studentId, audience = "family" }: { studentId?: string; audience?: ReportAudience }) {
   const { en } = useCopy();
   const { isHydrated } = useStudentProfile();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -445,6 +462,7 @@ export function LessonReports({ studentId }: { studentId?: string }) {
           open={first === v.reportId}
           onToggle={() => setOpenId(first === v.reportId ? "" : v.reportId)}
           onOpenBig={(url, alt) => setBig({ url, alt })}
+          audience={audience}
         />
       ))}
       {q.hasNextPage && (

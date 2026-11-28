@@ -199,6 +199,14 @@ export default function StudentDefendLevel() {
   const currentLevel: { level: string; assessed_at: string; source: string } | null = state?.current_level ?? null;
   const summary: ChildSummary | null = gradedTest?.summary ?? null;
   const defendedIt = !!approved && !!claim && levelRank(approved.level) >= levelRank(claim.claimed_level);
+  // The hero's state line when a level is being defended and none is on record yet (STU-PAGES-R2 ruling 6).
+  const heroStateKey: StudentDefendKey = activeTest
+    ? "defend.heroTest"
+    : defense?.open
+      ? "defend.heroOpen"
+      : gradedTest || claim?.status === "submitted"
+        ? "defend.heroSent"
+        : "defend.heroNotOpen";
 
   const startMutation = useMutation({
     mutationFn: () => invokeDefense({ action: "start_test" }),
@@ -325,21 +333,44 @@ export default function StudentDefendLevel() {
           />
         ) : (
           <>
-            {/* The hero: the level a teacher approved or set. */}
+            {/* The hero: the level a teacher approved or set. STU-PAGES-R2 (ruling 6): with no level on record but a
+                level being defended, the hero shows THAT level and whether the teacher has opened the defence, so it
+                never says "no level" above "Level you're defending: B1". "Not recorded" only when there is neither.
+                Fields already on the page only (claim, defense.open, the tests' status); never the case, the audit
+                or a test estimate. */}
             <Surface tone="raised" padding="lg" className="flex flex-col items-center gap-6 text-center sm:flex-row sm:text-left">
-              <LevelMedal level={currentLevel?.level} />
+              <LevelMedal level={currentLevel?.level ?? claim?.claimed_level} />
               <div className="min-w-0 space-y-2">
-                <p className={EYEBROW}><Bi k="dfn.levelNow" /></p>
                 {currentLevel ? (
                   <>
+                    <p className={EYEBROW}><Bi k="dfn.levelNow" /></p>
                     <p className="font-display text-hec-h1 font-medium text-hec-ink">{currentLevel.level}</p>
                     <p className="text-hec-body text-hec-ink-soft">
                       {SOURCE_WORDS[currentLevel.source] ?? "checked by your teacher"}
                       {shortDate(currentLevel.assessed_at) && <span className="tabular-nums">, {shortDate(currentLevel.assessed_at)}</span>}
                     </p>
                   </>
+                ) : claim ? (
+                  <>
+                    <p className={EYEBROW}>
+                      {studentDefendCopy["defend.heroDefending"].en}
+                      <ViBeneath k="defend.heroDefending" show={viBeneath} />
+                    </p>
+                    <p className="font-display text-hec-h1 font-medium text-hec-ink">{claim.claimed_level}</p>
+                    <p className="text-hec-body text-hec-ink-soft">
+                      {studentDefendCopy["defend.heroSet"].en}
+                      <ViBeneath k="defend.heroSet" show={viBeneath} />
+                    </p>
+                    <p className="text-hec-body text-hec-ink">
+                      {studentDefendCopy[heroStateKey].en}
+                      <ViBeneath k={heroStateKey} show={viBeneath} />
+                    </p>
+                  </>
                 ) : (
-                  <p className="text-hec-body text-hec-ink-soft"><Bi k="dfn.noLevel" /></p>
+                  <>
+                    <p className={EYEBROW}><Bi k="dfn.levelNow" /></p>
+                    <p className="text-hec-body text-hec-ink-soft"><Bi k="dfn.noLevel" /></p>
+                  </>
                 )}
               </div>
             </Surface>
@@ -349,16 +380,22 @@ export default function StudentDefendLevel() {
             ) : (
               <>
                 {/* The level being defended, and where it stands */}
-                <Section divided={false} size="md" title={<>Level you're defending: {claim.claimed_level}</>}>
+                <Section
+                  divided={false}
+                  size="md"
+                  title={currentLevel ? <>Level you're defending: {claim.claimed_level}</> : (
+                    <>{studentDefendCopy["defend.standing"].en}<ViBeneath k="defend.standing" show={viBeneath} /></>
+                  )}
+                >
                   <div className="flex items-start gap-4">
-                    <LevelMedal level={claim.claimed_level} size="md" />
+                    {currentLevel ? <LevelMedal level={claim.claimed_level} size="md" /> : null}
                     <div className="min-w-0 flex-1 space-y-2">
                       <p className="text-hec-body text-hec-ink">
                         {claim.status === "reviewed" && approved ? `Your teacher reviewed your test: your level is ${approved.level}.`
                           : claim.status === "reviewed" ? "Your teacher has reviewed your test."
                           : claim.status === "set_by_teacher" && teacherLevel ? `Your teacher set your level: ${teacherLevel.level}.`
                           : claim.status === "submitted" ? "Test submitted — your teacher will review it."
-                          : claim.status === "test_assigned" ? "A defense test is waiting for you below."
+                          : claim.status === "test_assigned" ? "A defence test is waiting for you below."
                           : "Show what you can do to prove it."}
                       </p>
                       {claim.status === "reviewed" && (

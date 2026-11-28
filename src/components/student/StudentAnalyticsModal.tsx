@@ -37,10 +37,21 @@ interface StudentAnalyticsModalProps {
   selectedMonth: string; // YYYY-MM format
   /** Staff only: open the list of this child's awards to correct one. */
   onManagePoints?: () => void;
+  /**
+   * Aurelia STU-PAGES-R2: the pop-up is opened from a child's or a family's class board (StudentClassLeaderboard).
+   * Then: no rank title and no rank number on the avatar (the board beside it already shows positions), no
+   * sparkles, plain tab names with the Vietnamese beneath for the younger bands. Left out (staff boards), the
+   * pop-up is exactly as before.
+   */
+  childView?: boolean;
 }
 
 import { levelTitleFor } from "@/components/student/levelTitle";
 import { useAgeBand } from "@/hooks/useAgeBand";
+import { useMotionLevel } from "@/components/fx/motion";
+import { BiText } from "@/components/student/walls/BiText";
+import type { CopyEntry } from "@/lib/copy/student";
+import { studentPagesCopy as P } from "@/lib/copy/studentPages";
 
 /** A plain ring, brass for the first three. No glow. */
 function getRankGlow(rank: number): string {
@@ -56,9 +67,20 @@ function getRankBadge(rank: number): React.ReactNode {
   );
 }
 
-export function StudentAnalyticsModal({ open, onOpenChange, student, classId, selectedMonth, onManagePoints }: StudentAnalyticsModalProps) {
+export function StudentAnalyticsModal({ open, onOpenChange, student, classId, selectedMonth, onManagePoints, childView = false }: StudentAnalyticsModalProps) {
   const monthLabel = format(parse(selectedMonth, "yyyy-MM", new Date()), "MMMM yyyy");
   const { user } = useAuth();
+  // R1-STUDENT-PAGES minor 17: the entrances follow the motion level. Full: as before. Calm: one fade, no rise and no
+  // stagger. Off: nothing moves.
+  const motionLevel = useMotionLevel();
+  const enter = (delay: number, rise = 0) =>
+    motionLevel === "off"
+      ? { initial: false as const, animate: { opacity: 1, y: 0 }, transition: { duration: 0 } }
+      : motionLevel === "calm"
+        ? { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.2 } }
+        : { initial: { opacity: 0, y: rise }, animate: { opacity: 1, y: 0 }, transition: delay ? { delay } : { duration: 0.24 } };
+  const tabName = (entry: CopyEntry, staffWord: string) =>
+    childView ? <BiText entry={entry} viClassName="text-hec-caption" /> : staffWord;
   // one rule for level titles (levelTitle.ts): a teen viewer sees "Level N" only; staff (outside the student shell) keep the title
   const { band: viewerBand } = useAgeBand();
   // Fetch the current viewer's student ID to determine if viewing own profile or classmate's
@@ -107,10 +129,8 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
         <Dialog open={open} onOpenChange={onOpenChange}>
           <DialogContent className={"max-w-3xl max-h-[85dvh] overflow-y-auto p-0 gap-0"}>
             <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.24 }}
+              {...enter(0, 8)}
+              exit={motionLevel === "off" ? undefined : { opacity: 0 }}
             >
               {/* Header Section - Character Profile */}
               <div className={"relative p-4 pb-8 sm:p-6 sm:pb-8 bg-hec-surface border-b border-hec-line"}>
@@ -125,12 +145,10 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
                 <div className="relative flex flex-col items-center">
                   {/* Avatar with glow */}
                   <motion.div
-                    className="relative mb-6"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ duration: 0.24 }}
+                    className={childView ? "relative mb-4" : "relative mb-6"}
+                    {...enter(0)}
                   >
-                    <Avatar className={`h-28 w-28 ${getRankGlow(student.rank)} transition-all`}>
+                    <Avatar className={`h-28 w-28 ${childView ? "ring-1 ring-hec-line-strong" : getRankGlow(student.rank)} transition-all`}>
                       <AvatarImage
                         src={getAvatarUrl(student.avatarUrl) || getRandomAvatarUrl(student.id)}
                         alt={student.name}
@@ -144,40 +162,39 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
                         />
                       </AvatarFallback>
                     </Avatar>
-                    {getRankBadge(student.rank)}
+                    {/* No rank title ("#1 CHAMPION") and no rank number on a child's pop-up (ruling 4, G1). */}
+                    {childView ? null : getRankBadge(student.rank)}
                   </motion.div>
 
                   {/* Name and Level */}
                   <motion.h2
                     className={"font-display text-hec-h1 font-medium text-hec-ink mb-1 text-center whitespace-normal break-words hyphens-none text-balance"}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.2 }}
+                    {...enter(0.2, 10)}
                   >
                     {student.name}
                   </motion.h2>
-                  
-                  <Badge variant="outline" className={"mb-2 text-hec-caption"}>
-                    {monthLabel}
-                  </Badge>
+
+                  {childView ? (
+                    <p className="mb-2 text-hec-caption text-hec-ink-soft">{monthLabel}</p>
+                  ) : (
+                    <Badge variant="outline" className={"mb-2 text-hec-caption"}>
+                      {monthLabel}
+                    </Badge>
+                  )}
 
                   <motion.div
                     className="flex items-center gap-2 mb-4"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 0.3 }}
+                    {...enter(0.3)}
                   >
-                    <Sparkles className={"h-4 w-4 text-hec-brass"} />
+                    {childView ? null : <Sparkles className={"h-4 w-4 text-hec-brass"} />}
                     <span className={"text-hec-small font-semibold text-hec-ink"}>{lvl ? (levelTitleFor(lvl.level, viewerBand) ? `Level ${lvl.level} — ${levelTitleFor(lvl.level, viewerBand)}` : `Level ${lvl.level}`) : "Level"}</span>
-                    <Sparkles className={"h-4 w-4 text-hec-brass"} />
+                    {childView ? null : <Sparkles className={"h-4 w-4 text-hec-brass"} />}
                   </motion.div>
 
                   {/* XP Progress Bar */}
                   <motion.div
                     className="w-full max-w-xs"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.4 }}
+                    {...enter(0.4, 10)}
                   >
                     <div className={"flex justify-between text-hec-caption text-hec-ink-soft tabular-nums mb-1"}>
                       <span>All points: {student.allTime ?? "—"}</span>
@@ -191,9 +208,7 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
                   {/* Points Breakdown */}
                   <motion.div
                     className={"flex flex-wrap justify-center gap-2 mt-4"}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.5 }}
+                    {...enter(0.5, 10)}
                   >
                     <div className={"flex items-center gap-1.5 bg-hec-sunken rounded-full px-3 py-1.5"}>
                       <BookOpen className={"h-4 w-4 text-hec-ink-soft"} />
@@ -239,21 +254,22 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
                 ) : (
                 <Tabs defaultValue="attributes" className="w-full">
                   <TabsList className="grid w-full grid-cols-4 mb-6">
-                    <TabsTrigger value="attributes" className="flex items-center gap-2">
-                      <Sword className="h-4 w-4" />
-                      <span className="hidden sm:inline">Attributes</span>
+                    {/* Minor 18: each trigger has a name even when its word is hidden below `sm`. */}
+                    <TabsTrigger value="attributes" className="flex items-center gap-2" aria-label={childView ? P["an.tab.skills"].en : "Attributes"}>
+                      <Sword className="h-4 w-4" aria-hidden="true" />
+                      <span className="hidden sm:inline">{tabName(P["an.tab.skills"], "Attributes")}</span>
                     </TabsTrigger>
-                    <TabsTrigger value="heatmap" className="flex items-center gap-2">
-                      <TrendingUp className="h-4 w-4" />
-                      <span className="hidden sm:inline">Performance</span>
+                    <TabsTrigger value="heatmap" className="flex items-center gap-2" aria-label={childView ? P["an.tab.progress"].en : "Performance"}>
+                      <TrendingUp className="h-4 w-4" aria-hidden="true" />
+                      <span className="hidden sm:inline">{tabName(P["an.tab.progress"], "Performance")}</span>
                     </TabsTrigger>
-                    <TabsTrigger value="quests" className="flex items-center gap-2">
-                      <BookOpen className="h-4 w-4" />
-                      <span className="hidden sm:inline">Quest Log</span>
+                    <TabsTrigger value="quests" className="flex items-center gap-2" aria-label={childView ? P["an.tab.homework"].en : "Quest Log"}>
+                      <BookOpen className="h-4 w-4" aria-hidden="true" />
+                      <span className="hidden sm:inline">{tabName(P["an.tab.homework"], "Quest Log")}</span>
                     </TabsTrigger>
-                    <TabsTrigger value="history" className="flex items-center gap-2">
-                      <History className="h-4 w-4" />
-                      <span className="hidden sm:inline">History</span>
+                    <TabsTrigger value="history" className="flex items-center gap-2" aria-label={childView ? P["an.tab.points"].en : "History"}>
+                      <History className="h-4 w-4" aria-hidden="true" />
+                      <span className="hidden sm:inline">{tabName(P["an.tab.points"], "History")}</span>
                     </TabsTrigger>
                   </TabsList>
 
