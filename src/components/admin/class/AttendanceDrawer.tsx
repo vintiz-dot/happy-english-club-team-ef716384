@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Save, Award, Settings, ArrowLeftRight, FileText, Mic } from "lucide-react";
+import { Users, Save, Award, Settings, ArrowLeftRight, FileText, Mic, Camera, ChevronDown } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import { toast } from "sonner";
@@ -461,7 +461,9 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
 
   return (
     <Sheet open={!!session} onOpenChange={(open) => { if (!open) requestClose(); }}>
-      <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+      {/* 200 ms in and out (the shared sheet opens in 500 ms; the teacher's budget is 200 ms). tailwind-merge
+          lets these replace the sheet's own duration classes for this sheet only. */}
+      <SheetContent className="w-full sm:max-w-lg overflow-y-auto data-[state=closed]:duration-200 data-[state=open]:duration-200">
         <SheetHeader>
           <SheetTitle>Mark attendance</SheetTitle>
           <SheetDescription>
@@ -473,12 +475,13 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
             detail as a caption, so nothing is cut at 375 px: they stack on a phone, sit side by side from sm. */}
         {(role === "admin" || role === "teacher") && (
           <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {/* Schedule -> class report (25 Nov 2026): the lesson's report, plan, talk time, each child and the transcript. */}
+            {/* The lesson report (one page since 25 Nov 2026: /class-report/:id only redirects here): plan, talk
+                time, each child, transcript. The ONE link to it in this sheet (the photo part below no longer repeats it). */}
             <Button asChild variant="outline" className="h-auto min-h-hec-target w-full justify-start whitespace-normal py-3 text-left">
-              <Link to={`/class-report/${session.id}`} onClick={leaveTo(`/class-report/${session.id}`)}>
+              <Link to={`/teacher/lesson-report/${session.id}`} onClick={leaveTo(`/teacher/lesson-report/${session.id}`)}>
                 <FileText className="h-5 w-5 shrink-0" aria-hidden />
                 <span className="flex min-w-0 flex-col">
-                  <span className="font-medium">Class report</span>
+                  <span className="font-medium">Lesson report</span>
                   <span className="text-hec-caption font-normal text-hec-ink-soft">Plan, talk time, each child, transcript</span>
                 </span>
               </Link>
@@ -771,16 +774,20 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           )}
         </div>
 
+        {/* Photos for the lesson report, folded away: the register is this sheet's task, and the photo
+            tool's own filled "Take photo" (LessonPhotoCapture, not this package's) would otherwise sit
+            beside Save as a second filled button. Opened with one tap; nothing it does touches the register. */}
         {session.status !== 'Canceled' && (role === "admin" || role === "teacher") && (
-          <section className="mt-6 space-y-3 border-t pt-4" aria-label="Lesson report">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-medium flex items-center gap-2"><FileText className="h-4 w-4" /> Lesson report</h3>
-              <Button asChild size="sm" variant="outline">
-                <Link to={`/teacher/lesson-report/${session.id}`} onClick={leaveTo(`/teacher/lesson-report/${session.id}`)}>Open lesson report</Link>
-              </Button>
+          <details className="group mt-6 border-t border-hec-line pt-2">
+            <summary className="flex min-h-hec-target cursor-pointer list-none items-center gap-2 rounded-hec-md text-hec-body font-medium text-hec-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring [&::-webkit-details-marker]:hidden">
+              <Camera className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
+              <span className="flex-1">Photos for the lesson report</span>
+              <ChevronDown className="h-5 w-5 shrink-0 text-hec-ink-soft group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="pb-2 pt-3">
+              <LessonPhotoCapture sessionId={session.id} classId={session.class_id} compact />
             </div>
-            <LessonPhotoCapture sessionId={session.id} classId={session.class_id} compact />
-          </section>
+          </details>
         )}
       </SheetContent>
 

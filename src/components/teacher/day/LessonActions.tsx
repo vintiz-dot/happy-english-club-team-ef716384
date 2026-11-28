@@ -2,9 +2,9 @@
  * A lesson's two real actions: its register and its lesson report.
  *
  * - Register: `/teacher/attendance?session=<id>` (the page opens the sheet).
- *   Enabled only when registerWindow says it can be marked. Before that there
- *   is no heavy button: a quiet disabled control and, beside it, the time the
- *   register opens as plain text. A cancelled lesson has neither.
+ *   Offered only when registerWindow says it can be marked. Before that there
+ *   is no button at all, only the time the register opens as quiet text (the
+ *   NOW / NEXT card says it in its own sentence). A cancelled lesson has neither.
  * - Lesson report: `/teacher/lesson-report/<id>` (the one report page). Not
  *   offered for a lesson that has not started (there is nothing to report yet;
  *   R1 review, Minor 11): from the moment it starts, it is.
@@ -59,23 +59,14 @@ export function LessonActions({ sessionId, state, emphasis = "secondary", stretc
         {marked ? "Open register" : "Mark attendance"}
       </Link>
     </Button>
-  ) : (
-    // Not open: a quiet disabled control, and when it opens as words beside it (not a filled grey block).
-    <span key="register" className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", width)}>
-      <Button
-        type="button"
-        disabled
-        variant="ghost"
-        aria-describedby={`register-when-${sessionId}`}
-        className="border border-dashed border-hec-line text-hec-ink-soft"
-      >
-        <ClipboardCheck aria-hidden="true" />
-        Mark attendance
-      </Button>
-      <span id={`register-when-${sessionId}`} className="text-hec-small tabular-nums text-hec-ink-soft">
-        {state.window.notYet ? `Register opens at ${state.opensAt}` : "Register closed (24 hours after the lesson)"}
-      </span>
-    </span>
+  ) : marked || emphasis === "primary" ? null : (
+    // (The NOW / NEXT card says when the register opens in its own sentence, so it is not repeated there.)
+    // Not open: no control at all (a disabled button is noise), only the reason as quiet text with its icon.
+    // A held lesson whose window has closed needs nothing here.
+    <p key="register" className="inline-flex min-h-hec-target items-center gap-2 text-hec-small tabular-nums text-hec-ink-soft">
+      <ClipboardCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+      {state.window.notYet ? `Register opens at ${state.opensAt}` : "Register closed (24 hours after the lesson)"}
+    </p>
   );
 
   const report = showReport ? (

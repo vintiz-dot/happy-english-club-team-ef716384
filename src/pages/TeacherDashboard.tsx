@@ -305,6 +305,14 @@ function TeacherDashboardInner() {
   const name: string | undefined = teacherProfile?.full_name || undefined;
   const hour = now.tz().hour();
 
+  // "See them" (phones): scroll to Needs you AND move focus there, so a keyboard or screen reader follows.
+  const goToNeedsYou = () => {
+    const el = document.getElementById("needs-you");
+    if (!el) return;
+    el.scrollIntoView({ block: "start" });
+    el.focus({ preventScroll: true });
+  };
+
   /* ------------------------------------------------------------ regions */
 
   // The NOW / NEXT card's lesson: the timeline marks it and leaves its buttons to the card.
@@ -322,6 +330,17 @@ function TeacherDashboardInner() {
   ) : (
     <div className="space-y-8">
       <NowNext lessons={lessons} now={now} />
+      {/* Phones: "Needs you" comes after the whole day, so its counts are said here, in one line, right
+          after the card (the order stays now, the day, needs you). Only counts from reads that succeeded;
+          nothing when there is nothing to report. The link moves focus to the list, not only the view. */}
+      {needsYouSummary.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-2 border-l-2 border-hec-brass pl-3 text-hec-small text-hec-ink lg:hidden">
+          <span className="tabular-nums">{`Needs you: ${needsYouSummary.join(" · ")}`}</span>
+          <TextLink onClick={goToNeedsYou} arrow>
+            See them
+          </TextLink>
+        </p>
+      )}
       {/* The whole day. Left out when its only lesson is the one in the card above (it would be the same lesson twice).
           No date line: the page's eyebrow already says the date. */}
       {lessons.length > 0 && !(lessons.length === 1 && focus) && (
@@ -475,21 +494,7 @@ function TeacherDashboardInner() {
           }
         />
 
-        {/* Phones: "Needs you" comes after the whole day, so its counts are said here first, in one line
-            (only counts from reads that succeeded; nothing when there is nothing to report). */}
-        {needsYouSummary.length > 0 && (
-          <p className="flex flex-wrap items-center gap-x-2 text-hec-small text-hec-ink lg:hidden">
-            <span className="tabular-nums">{needsYouSummary.join(" · ")}</span>{" "}
-            <TextLink
-              onClick={() => document.getElementById("needs-you")?.scrollIntoView({ block: "start" })}
-              arrow
-            >
-              See what needs you
-            </TextLink>
-          </p>
-        )}
-
-        <Split phoneOrder="main-first" asideLabel="Needs you" main={dayRegion} aside={<div id="needs-you">{needsYou}</div>} />
+        <Split phoneOrder="main-first" asideLabel="Needs you" main={dayRegion} aside={<div id="needs-you" tabIndex={-1} className="scroll-mt-4 outline-none">{needsYou}</div>} />
 
         {/* My classes: compact rows, the class name never cut. */}
         <Section title="My classes" size="md">
@@ -550,7 +555,7 @@ function TeacherDashboardInner() {
         <Section
           title="Earnings"
           size="md"
-          description="This month, as calculate-payroll reports them for you."
+          description="This month, from payroll."
           action={<FinancialPrivacyToggle />}
         >
           {payrollLoading && !!teacherId ? (
