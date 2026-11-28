@@ -277,8 +277,10 @@ export default function StudentDashboard() {
   const achievementAnswered = achievementData !== undefined && !achievementError;
 
   // The day's challenges, each only as true as the page can know it (R1 finding 7, round 2):
-  //  1 check-in: the one award that exists in code: useLoginChallenge.ts inserts point_transactions with points: 1
-  //    (and daily_login_rewards.xp_awarded 1). Its "+1 XP" stays.
+  //  1 check-in: NO XP figure (round 4, R3 finding 1). useLoginChallenge.ts tries to insert a point_transactions row
+  //    with type "engagement", which point_transactions_type_check refuses (migration 20261023090000), and the error
+  //    is not read, so the point never reaches the child; daily_login_rewards.xp_awarded feeds no total. The check-in
+  //    stays as today's thing to do that keeps the streak. Whether it should pay a point is the owner's decision.
   //  2 homework: NO award for it exists in src/ or supabase/ (grep "Homework Hero", "xp_awarded"), so no XP figure.
   //    Done only when the page's own homework list shows a hand-in dated today (Hanoi day). Shown only when the read
   //    answered and there is open work or a hand-in today: a child with no homework is not "done" with it.
@@ -298,8 +300,7 @@ export default function StudentDashboard() {
       {
         id: "1",
         title: "Daily check-in",
-        description: "Open your homework page",
-        xpReward: 1,
+        description: "Open your homework page to keep your streak",
         progress: streakData.hasCheckedHomeworkToday ? 1 : 0,
         target: 1,
         completed: !streakData.canClaimReward && streakData.hasCheckedHomeworkToday,

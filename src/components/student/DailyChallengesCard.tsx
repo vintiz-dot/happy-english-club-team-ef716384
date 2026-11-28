@@ -3,9 +3,10 @@
  * and an ink tick.
  *
  * Only what is true (R1-STUDENT-HOME finding 7, round 2):
- *   - an XP figure is shown only for a challenge whose award exists in code: the daily check-in's 1 point
- *     (src/hooks/useLoginChallenge.ts, the point_transactions insert with `points: 1`). The home passes
- *     `xpReward` only for that one; the others carry none and show none.
+ *   - an XP figure is shown only for a challenge whose award really reaches the child's points. None does today:
+ *     the check-in's point_transactions insert (src/hooks/useLoginChallenge.ts, `type: "engagement"`) is refused by
+ *     point_transactions_type_check (R3 finding 1, round 4), so the check-in NEVER prints an XP figure here, whatever
+ *     it is passed; it is today's thing to do that keeps the streak. The owner decides whether it should pay.
  *   - a challenge the page cannot check (`tracked: false`, e.g. coming to today's lesson: the page knows a lesson was
  *     held, not that this child was in it) is never marked "Done" and is left out of the "N of M done" count.
  * Removed in round 1: the "Bonus Reward Unlocked! +10 XP" panel and the summed "N/M XP" badge.
@@ -82,7 +83,11 @@ export function DailyChallengesCard({ challenges, onChallengeClick, bare = false
             const known = KNOWN[challenge.id];
             const Icon = known?.icon ?? Target;
             const done = challenge.tracked !== false && challenge.completed;
-            const xp = typeof challenge.xpReward === "number" && challenge.xpReward > 0 ? challenge.xpReward : null;
+            // the check-in (id "1") never shows XP: its point is refused by the database (header)
+            const xp =
+              challenge.id !== "1" && typeof challenge.xpReward === "number" && challenge.xpReward > 0
+                ? challenge.xpReward
+                : null;
             return (
               <li
                 key={challenge.id}
