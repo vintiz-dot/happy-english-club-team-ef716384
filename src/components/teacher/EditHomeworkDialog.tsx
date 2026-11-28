@@ -5,8 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2 } from "lucide-react";
+import { CircleAlert, Loader2, Trash2 } from "lucide-react";
 import { RichTextEditor } from "@/components/rich-text";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { ErrorState, SkeletonText } from "@/components/aurelia";
 
 interface EditHomeworkDialogProps {
   homeworkId: string | null;
@@ -20,7 +22,12 @@ export function EditHomeworkDialog({ homeworkId, isOpen, onClose, onSuccess }: E
   const [body, setBody] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [loading, setLoading] = useState(false);
+  // A failed read: the form is not shown, so a save can never overwrite the homework with empty fields.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -31,8 +38,10 @@ export function EditHomeworkDialog({ homeworkId, isOpen, onClose, onSuccess }: E
 
   const loadHomework = async () => {
     if (!homeworkId) return;
-    
+
     setLoading(true);
+    setLoadError(null);
+    setTitleError(null);
     try {
       const { data, error } = await supabase
         .from("homeworks")
@@ -46,11 +55,7 @@ export function EditHomeworkDialog({ homeworkId, isOpen, onClose, onSuccess }: E
       setBody(data.body || "");
       setDueDate(data.due_date || "");
     } catch (error: any) {
-      toast({
-        title: "Error loading assignment",
-        description: error.message,
-        variant: "destructive",
-      });
+      setLoadError(error?.message || "The homework could not be loaded.");
     } finally {
       setLoading(false);
     }
@@ -58,13 +63,10 @@ export function EditHomeworkDialog({ homeworkId, isOpen, onClose, onSuccess }: E
 
   const handleSave = async () => {
     if (!homeworkId || !title) {
-      toast({
-        title: "Missing fields",
-        description: "Please provide a title",
-        variant: "destructive",
-      });
+      setTitleError("Give the homework a title.");
       return;
     }
+    setTitleError(null);
 
     setSaving(true);
     try {
@@ -80,15 +82,15 @@ export function EditHomeworkDialog({ homeworkId, isOpen, onClose, onSuccess }: E
       if (error) throw error;
 
       toast({
-        title: "Success",
-        description: "Assignment updated successfully",
+        title: "Homework saved",
+        description: "Your changes are saved.",
       });
 
       onSuccess();
       onClose();
     } catch (error: any) {
       toast({
-        title: "Error updating assignment",
+        title: "Your changes were not saved",
         description: error.message,
         variant: "destructive",
       });
@@ -97,14 +99,11 @@ export function EditHomeworkDialog({ homeworkId, isOpen, onClose, onSuccess }: E
     }
   };
 
+  // Runs after the confirm dialog's "Delete the homework". The delete itself is unchanged.
   const handleDelete = async () => {
     if (!homeworkId) return;
-    
-    if (!confirm("Are you sure you want to delete this assignment? This action cannot be undone.")) {
-      return;
-    }
 
-    setSaving(true);
+    setDeleting(true);
     try {
       const { error } = await supabase
         .from("homeworks")
@@ -114,85 +113,128 @@ export function EditHomeworkDialog({ homeworkId, isOpen, onClose, onSuccess }: E
       if (error) throw error;
 
       toast({
-        title: "Success",
-        description: "Assignment deleted successfully",
+        title: "Homework deleted",
+        description: `"${title}" is deleted.`,
       });
 
       onSuccess();
       onClose();
     } catch (error: any) {
       toast({
-        title: "Error deleting assignment",
+        title: "The homework was not deleted",
         description: error.message,
         variant: "destructive",
       });
     } finally {
-      setSaving(false);
+      setDeleting(false);
     }
   };
 
+  const busy = saving || deleting;
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[85dvh] w-[calc(100vw-2rem)] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Edit Assignment</DialogTitle>
-          <DialogDescription>Update assignment details</DialogDescription>
+          <DialogTitle>Edit homework</DialogTitle>
+          <DialogDescription>Change the title, the instructions or the due date. Who the homework is for stays the same.</DialogDescription>
         </DialogHeader>
 
         {loading ? (
-          <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-8 w-8 animate-spin text-hec-ink-faint" />
-          </div>
+          <SkeletonText heading lines={5} label="Loading the homework" />
+        ) : loadError ? (
+          <ErrorState
+            title="This homework could not be loaded"
+            body={`Nothing was changed. ${loadError}`}
+            onRetry={() => void loadHomework()}
+            retrying={loading}
+          />
         ) : (
-          <div className="space-y-4">
+          <form
+            className="space-y-5"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSave();
+            }}
+          >
             <div className="space-y-2">
-              <Label htmlFor="edit-title">Title *</Label>
+              <Label htmlFor="edit-title" className="text-hec-small font-medium text-hec-ink">Title (required)</Label>
               <Input
                 id="edit-title"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Assignment title"
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (titleError) setTitleError(null);
+                }}
+                placeholder="e.g. Unit 5 reading log"
+                aria-invalid={titleError ? true : undefined}
+                aria-describedby={titleError ? "edit-title-error" : undefined}
+                className="text-hec-body"
               />
+              {titleError ? (
+                <p id="edit-title-error" className="flex items-center gap-1 text-hec-caption text-hec-danger">
+                  <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {titleError}
+                </p>
+              ) : null}
             </div>
 
             <div className="space-y-2">
-              <Label id="edit-description-label" htmlFor="edit-description">Description</Label>
+              <Label id="edit-description-label" htmlFor="edit-description" className="text-hec-small font-medium text-hec-ink">Instructions</Label>
               <RichTextEditor
                 id="edit-description"
                 ariaLabelledBy="edit-description-label"
                 toolbar="full"
                 value={body}
                 onChange={setBody}
-                placeholder="Assignment instructions and details..."
-                fallback={<div className="flex h-40 items-center justify-center rounded-hec-md border border-hec-line-strong text-hec-ink-faint"><Loader2 className="h-5 w-5 animate-spin mr-2" />Loading editor...</div>}
+                placeholder="What to do, and how to hand it in"
+                fallback={<div className="flex h-40 items-center justify-center gap-2 rounded-hec-md border border-hec-line-strong text-hec-ink-faint"><Loader2 className="h-5 w-5 motion-safe:animate-spin" aria-hidden="true" />Loading the editor...</div>}
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="edit-due-date">Due Date</Label>
+              <Label htmlFor="edit-due-date" className="text-hec-small font-medium text-hec-ink">Due date</Label>
               <Input
                 id="edit-due-date"
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
+                className="text-hec-body"
               />
             </div>
 
-            <div className="flex flex-wrap gap-2 pt-4">
-              <Button onClick={handleSave} disabled={saving} className="flex-1">
-                {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                Save Changes
+            <div className="flex flex-col-reverse gap-3 border-t border-hec-line pt-4 sm:flex-row sm:items-center">
+              <Button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                disabled={busy}
+                variant="destructive-quiet"
+                className="w-full sm:mr-auto sm:w-auto"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {deleting ? "Deleting..." : "Delete the homework"}
               </Button>
-              <Button onClick={handleDelete} disabled={saving} variant="destructive-quiet">
-                Delete
+              <Button type="button" onClick={onClose} variant="outline" disabled={busy} className="w-full sm:w-auto">
+                Close without saving
               </Button>
-              <Button onClick={onClose} variant="outline" disabled={saving}>
-                Cancel
+              <Button type="submit" disabled={busy} className="w-full sm:w-auto">
+                {saving ? "Saving..." : "Save the changes"}
               </Button>
             </div>
-          </div>
+          </form>
         )}
       </DialogContent>
+      <ConfirmDestructiveDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={title ? `Delete "${title}"?` : "Delete this homework?"}
+        description="The homework is removed for the whole class. This cannot be undone."
+        keepLabel="Keep the homework"
+        actionLabel="Delete the homework"
+        busyLabel="Deleting..."
+        onConfirm={handleDelete}
+      />
     </Dialog>
   );
 }
