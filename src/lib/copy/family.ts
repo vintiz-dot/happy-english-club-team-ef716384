@@ -187,8 +187,8 @@ export const familyCopy = {
   "sec.pagesTitle": { en: "Homework, reports and tuition", vi: "Bài tập, báo cáo và học phí", draft: true },
   "sec.pagesFact": { en: "Homework and daily reports open for {name}; tuition is for the family.", vi: "Bài tập và báo cáo hằng ngày mở cho {name}; học phí là của cả gia đình.", draft: true },
   // A failed region: what could not be read, and that the child's record itself is fine.
-  "err.recordSafe": { en: "Nothing is wrong with {name}'s record: this page could not read it just now.", vi: "Hồ sơ của {name} không có vấn đề gì: chỉ là trang này tạm thời chưa đọc được.", draft: true },
-  "home.failedSafe": { en: "Nothing is wrong with your children's records: this page could not read them just now. Nothing was changed.", vi: "Hồ sơ của các con không có vấn đề gì: chỉ là trang này tạm thời chưa đọc được. Không có gì bị thay đổi.", draft: true },
+  "err.recordSafe": { en: "We could not read {name}'s record just now. Nothing on this page has changed it. Try again in a moment.", vi: "Hiện chưa đọc được hồ sơ của {name}. Trang này không thay đổi gì trong hồ sơ. Vui lòng thử lại sau ít phút.", draft: true },
+  "home.failedSafe": { en: "We could not read your children's records just now. Nothing on this page has changed them. Try again in a moment.", vi: "Hiện chưa đọc được hồ sơ của các con. Trang này không thay đổi gì trong hồ sơ. Vui lòng thử lại sau ít phút.", draft: true },
 
   // ---- Aurelia FAM-SHELL (29 Nov 2026): child picker, switcher, assistant panel
   "picker.title": { en: "Who is this for?", vi: "Dành cho con nào?", draft: true },
