@@ -246,9 +246,19 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     onClose();
   };
 
-  // What a screen reader hears after a mark changes ("Nguyễn An: Absent"), in the sheet's one polite
-  // live region (the status line). The focused chip's own label changes too, but most readers do not re-read it.
+  // What a screen reader hears after a mark changes: "<child's name>: <state>" and nothing else, in a
+  // live region of its own (the status line is no longer one, so its sentence is not re-read per mark).
+  // Cleared first, then set, so the same child set to the same mark twice is said again.
   const [announcement, setAnnouncement] = useState("");
+  const announceTimer = useRef<number | null>(null);
+  const announce = (text: string) => {
+    setAnnouncement("");
+    if (announceTimer.current !== null) window.clearTimeout(announceTimer.current);
+    announceTimer.current = window.setTimeout(() => setAnnouncement(text), 60);
+  };
+  useEffect(() => () => {
+    if (announceTimer.current !== null) window.clearTimeout(announceTimer.current);
+  }, []);
 
   const toggleAttendance = (studentId: string, name?: string) => {
     if (session.status === 'Canceled') return;
@@ -257,19 +267,20 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       ...prev,
       [studentId]: nextStatus(prev[studentId] || "Present", proof.locked(studentId)),
     }));
-    if (name) setAnnouncement(`${name}: ${next}`);
+    if (name) announce(`${name}: ${next}`);
   };
 
-  // Number keys set a mark directly. Same local state as a tap, same lock: a child with
-  // proof of being in class cannot be set Absent or Excused. Nothing is saved until Save.
+  // A mark set directly (a tap on one of the child's marks, or 1 / 2 / 3). Same local state, same lock:
+  // a child with proof of being in class cannot be set Absent or Excused (the lock is shown beside the
+  // name; the child keeps their mark, which is what is said). Nothing is saved until Save.
   const setMark = (studentId: string, status: string, name?: string) => {
     if (session.status === 'Canceled') return;
     if (proof.locked(studentId) && statusIsLockedOut(status)) {
-      if (name) setAnnouncement(`${name}: stays ${attendance[studentId] || "Present"}. There is proof they were in this lesson.`);
+      if (name) announce(`${name}: ${attendance[studentId] || "Present"}`);
       return;
     }
     setAttendance((prev) => ({ ...prev, [studentId]: status }));
-    if (name) setAnnouncement(`${name}: ${status}`);
+    if (name) announce(`${name}: ${status}`);
   };
 
   // Up / down arrows move between the children's marks.
@@ -698,9 +709,11 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
             <>
             {/* Kept in view at the bottom of the sheet while the list scrolls, so Save is always one thumb away. */}
             <div className="sticky bottom-0 z-10 -mx-6 space-y-3 border-t border-hec-line bg-hec-raised px-6 pb-2 pt-4">
-              {/* The honest line: never saved, changes not saved, saving, saved and unchanged. It is also the
-                  sheet's one polite live region: a mark changed by a tap or a key is announced here. */}
-              <p role="status" aria-live="polite" className="text-hec-small tabular-nums text-hec-ink-soft">
+              {/* Marks changed by a tap or a key: "<name>: <state>", said and nothing else. */}
+              <span aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</span>
+              {/* The honest line: never saved, changes not saved, saving, saved and unchanged. Not a live
+                  region (it would be re-read with every mark); a failed save is said by the alert below. */}
+              <p className="text-hec-small tabular-nums text-hec-ink-soft">
                 {saveAllMutation.isPending ? (
                   "Saving the register…"
                 ) : isFutureSession ? (
@@ -721,7 +734,6 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                 ) : (
                   "Saved: the lesson is held. Nothing changed since the register was loaded."
                 )}
-                <span className="sr-only">{announcement ? ` ${announcement}` : ""}</span>
               </p>
               {saveAllMutation.isError && !saveAllMutation.isPending && (
                 <p role="alert" className="text-hec-small font-medium text-hec-danger">
