@@ -141,7 +141,8 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
             </div>
           ) : (
             <div className="space-y-2 rounded-hec-md border border-hec-line bg-hec-sunken p-4">
-              <Row label="Active students with enrollments" value={totalTargets} />
+              {/* The same set the sentence above names (R2 m12); the count is unchanged. */}
+              <Row label="Billed students" value={totalTargets} />
               <Row label="Already closed" value={alreadyClosedCount} hint="Skipped unless re-close is enabled" />
               <Row label="To be snapshotted" value={willActuallyWrite} bold />
             </div>

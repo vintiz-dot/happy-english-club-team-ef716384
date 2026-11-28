@@ -20,17 +20,20 @@ import { QuickPayPanel } from "@/components/admin/QuickPayPanel";
 import { CloseMonthDialog } from "@/components/admin/CloseMonthDialog";
 import { PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 
-// The nine views, in the order of the old strip. The `sub` values are deep-link contracts (AdminAlerts: ?sub=audit).
+// The nine views, ordered by use (R2 "what it would take"): money in (Summary,
+// Tuition, Recorded, Quick Pay), money out (Expenditures), then the tools
+// (Audit, Discounts, Siblings, Bulk Download). Only the order changed: the
+// `sub` values are deep-link contracts (AdminAlerts: ?sub=audit).
 const FINANCE_VIEWS = [
   { value: "summary", label: "Summary" },
   { value: "overview", label: "Tuition" },
-  { value: "quickpay", label: "Quick Pay" },
-  { value: "bulk", label: "Bulk Download" },
   { value: "recorded", label: "Recorded" },
-  { value: "audit", label: "Audit" },
+  { value: "quickpay", label: "Quick Pay" },
   { value: "expenditures", label: "Expenditures" },
+  { value: "audit", label: "Audit" },
   { value: "discounts", label: "Discounts" },
   { value: "sibling", label: "Siblings" },
+  { value: "bulk", label: "Bulk Download" },
 ];
 
 const FinanceTab = () => {
