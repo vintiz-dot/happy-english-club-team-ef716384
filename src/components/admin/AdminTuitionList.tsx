@@ -418,7 +418,10 @@ function TuitionStudentRow({
             {/* Right side: balance + chevron */}
             <div className="text-right shrink-0">
               <p className={`whitespace-nowrap font-sans text-hec-body font-semibold tabular-nums ${cells.headerBalance.tone === "quiet" ? "text-hec-ink-soft" : "text-hec-ink"}`}>
-                {cells.headerBalance.text}
+                {/* One word for a 0 balance across the admin tuition screens
+                    (Finance > Tuition says "Nothing owed"); display only, the
+                    row cells themselves are unchanged. */}
+                {cells.headerBalance.text === "Settled" ? "Nothing owed" : cells.headerBalance.text}
               </p>
               <p className="text-hec-caption text-hec-ink-soft">{cells.headerBalance.tone === "credit" ? "Credit (overpaid)" : cells.headerBalance.tone === "owed" ? "Balance owed" : "Balance"}</p>
             </div>
@@ -441,9 +444,9 @@ function TuitionStudentRow({
 
             {/* Actions */}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={onRecordPay} disabled={!cells.canRecordPay || refreshing} className="min-h-hec-target flex-1 sm:flex-none gap-1.5">
+              <Button size="sm" variant="outline" onClick={onRecordPay} disabled={!cells.canRecordPay || refreshing} className="min-h-hec-target flex-1 sm:flex-none gap-1.5">
                 <CreditCard className="h-3.5 w-3.5" />
-                Record Pay
+                Record payment
               </Button>
               <Button size="sm" variant="outline" onClick={onView} className="min-h-hec-target flex-1 sm:flex-none gap-1.5" aria-label={`Open ${studentName}'s page`}>
                 <Eye className="h-3.5 w-3.5" />

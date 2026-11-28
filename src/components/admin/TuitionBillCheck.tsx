@@ -231,7 +231,7 @@ export function TuitionBillCheck({ month }: { month: string }) {
             Nothing is saved until you confirm. The list above is what it will work on.
           </p>
           <Button onClick={() => setConfirming(true)} disabled={running} className="min-h-hec-target w-full gap-2 sm:w-auto">
-            {running ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden className="h-4 w-4" />}
+            {running ? <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" /> : <RefreshCw aria-hidden className="h-4 w-4" />}
             {running ? "Recalculating (about 2 seconds a child)..." : recalcLabel}
           </Button>
           <ConfirmApply

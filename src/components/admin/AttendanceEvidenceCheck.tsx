@@ -205,7 +205,7 @@ export function AttendanceEvidenceCheck() {
     g.kind === "proof_contradicts_person" ? (
       <Button size="sm" variant="outline" className="min-h-hec-target" disabled={busy !== null} onClick={() => markPresent(g)}>
         {busy === g.session_id + g.student_id ? (
-          <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
+          <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" />
         ) : (
           <>
             Mark present<span className="sr-only"> for {g.student_name}</span>
@@ -331,7 +331,7 @@ export function AttendanceEvidenceCheck() {
             </p>
             {!plan && (
               <Button onClick={preview} disabled={busy !== null} variant="outline" className="min-h-hec-target w-full gap-2 sm:w-auto">
-                {busy === "apply" && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
+                {busy === "apply" && <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" />}
                 Check what proof would fill in
               </Button>
             )}
@@ -385,7 +385,7 @@ export function AttendanceEvidenceCheck() {
               <div className="flex flex-wrap gap-2 pt-1">
                 {months.filter((m) => m === current || m === previous).map((m) => (
                   <Button key={m} size="sm" variant="outline" className="min-h-hec-target gap-2" disabled={busy !== null} onClick={() => refreshMonth(m)}>
-                    {busy === "month" + m ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden className="h-4 w-4" />}
+                    {busy === "month" + m ? <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" /> : <RefreshCw aria-hidden className="h-4 w-4" />}
                     Refresh bills for {monthWords(m)}
                   </Button>
                 ))}

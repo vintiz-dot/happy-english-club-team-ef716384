@@ -553,10 +553,10 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                   <AlertDescription>
                     <div className="space-y-3">
                       <p className="font-medium tabular-nums">
-                        Leftover amount: {formatVND(leftoverAmount)}
+                        Leftover amount: <span className="whitespace-nowrap">{formatVND(leftoverAmount)}</span>
                       </p>
                       <p className="text-hec-small text-hec-ink">
-                        The extra {formatVND(leftoverAmount)} will show as credit on{" "}
+                        The extra <span className="whitespace-nowrap">{formatVND(leftoverAmount)}</span> will show as credit on{" "}
                         {siblings[0]?.name ?? "the first child"}'s next bill.
                       </p>
                       <p className="text-hec-small text-hec-ink-soft">

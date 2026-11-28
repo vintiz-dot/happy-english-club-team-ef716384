@@ -213,7 +213,7 @@ export function TuitionStudentTable({
                 />
               ) : undefined
             }
-            trailing={<span className="text-hec-body font-semibold text-hec-ink">{balanceText(balance)}</span>}
+            trailing={<span className="whitespace-nowrap text-hec-body font-semibold tabular-nums text-hec-ink">{balanceText(balance)}</span>}
             fields={[
               { label: "Status", value: getIvoryTuitionStatusBadge(status, item.settled_in_month) },
               { label: "Payable", value: formatVND(item.finalPayable), numeric: true },

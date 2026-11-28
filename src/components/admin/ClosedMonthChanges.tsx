@@ -63,11 +63,11 @@ function WhatChanged({ row }: { row: HeldBillRow }) {
               <div className={CAP}>Charged</div>
               {cl.charged ? (
                 <div className="tabular-nums">
-                  {cl.charged.lessons} lesson{cl.charged.lessons === 1 ? "" : "s"} at {formatVND(cl.charged.rate_vnd)} ={" "}
-                  {formatVND(cl.charged.amount_vnd)}
+                  {cl.charged.lessons} lesson{cl.charged.lessons === 1 ? "" : "s"} at <span className="whitespace-nowrap">{formatVND(cl.charged.rate_vnd)}</span> ={" "}
+                  <span className="whitespace-nowrap">{formatVND(cl.charged.amount_vnd)}</span>
                   {cl.charged.net_amount_vnd !== cl.charged.amount_vnd && (
                     <div className="text-hec-ink-soft">
-                      {formatVND(cl.charged.net_amount_vnd)} after the enrolment's own discount
+                      <span className="whitespace-nowrap">{formatVND(cl.charged.net_amount_vnd)}</span> after the enrolment's own discount
                     </div>
                   )}
                 </div>
@@ -84,16 +84,16 @@ function WhatChanged({ row }: { row: HeldBillRow }) {
                   {cl.today.prices.length === 0 && <div>No lesson is billed.</div>}
                   {cl.today.prices.map((p, j) => (
                     <div key={j}>
-                      {p.lessons} lesson{p.lessons === 1 ? "" : "s"} at {formatVND(p.price_vnd)}
+                      {p.lessons} lesson{p.lessons === 1 ? "" : "s"} at <span className="whitespace-nowrap">{formatVND(p.price_vnd)}</span>
                       {p.custom_rate && (
-                        <span className="text-hec-ink-soft"> (custom rate; class fee {formatVND(p.class_fee_vnd)})</span>
+                        <span className="text-hec-ink-soft"> (custom rate; class fee <span className="whitespace-nowrap">{formatVND(p.class_fee_vnd)}</span>)</span>
                       )}
                     </div>
                   ))}
-                  {cl.today.prices.length > 0 && <div>= {formatVND(cl.today.amount_vnd)}</div>}
+                  {cl.today.prices.length > 0 && <div>= <span className="whitespace-nowrap">{formatVND(cl.today.amount_vnd)}</span></div>}
                   {cl.today.net_amount_vnd !== cl.today.amount_vnd && (
                     <div className="text-hec-ink-soft">
-                      {formatVND(cl.today.net_amount_vnd)} after the enrolment's own discount
+                      <span className="whitespace-nowrap">{formatVND(cl.today.net_amount_vnd)}</span> after the enrolment's own discount
                     </div>
                   )}
                 </div>
@@ -141,7 +141,7 @@ function WhatChanged({ row }: { row: HeldBillRow }) {
         <div className="mt-3 grid gap-4 md:grid-cols-2">
           <div>
             <div className={CAP}>Charged</div>
-            <div className="tabular-nums">{formatVND(c.discounts.charged_total_vnd)} taken off</div>
+            <div className="tabular-nums"><span className="whitespace-nowrap">{formatVND(c.discounts.charged_total_vnd)}</span> taken off</div>
             {c.discounts.charged_names.length > 0 ? (
               <div className="text-hec-ink-soft">
                 {c.discounts.charged_names.join(", ")} (the bill saved the names and the total, not each amount)
@@ -154,12 +154,12 @@ function WhatChanged({ row }: { row: HeldBillRow }) {
           </div>
           <div>
             <div className={CAP}>Today's pricing</div>
-            <div className="tabular-nums">{formatVND(c.discounts.today_total_vnd)} taken off</div>
+            <div className="tabular-nums"><span className="whitespace-nowrap">{formatVND(c.discounts.today_total_vnd)}</span> taken off</div>
             {c.discounts.today.map((d, j) => (
               <div key={j} className="tabular-nums text-hec-ink-soft">
                 {d.name}
                 {d.type === "percent" ? ` ${d.value}%` : ""}
-                {d.class_name ? ` on ${d.class_name}` : ""}: {formatVND(d.amount_vnd)}
+                {d.class_name ? ` on ${d.class_name}` : ""}: <span className="whitespace-nowrap">{formatVND(d.amount_vnd)}</span>
               </div>
             ))}
           </div>
@@ -169,11 +169,11 @@ function WhatChanged({ row }: { row: HeldBillRow }) {
       <div className="grid gap-4 md:grid-cols-2">
         <div className="tabular-nums">
           <span className="text-hec-ink-soft">Charged: </span>
-          {formatVND(c.charged.base_vnd)} of lessons, less {formatVND(c.charged.discount_vnd)} = {formatVND(c.charged.total_vnd)}
+          <span className="whitespace-nowrap">{formatVND(c.charged.base_vnd)}</span> of lessons, less <span className="whitespace-nowrap">{formatVND(c.charged.discount_vnd)}</span> = <span className="whitespace-nowrap">{formatVND(c.charged.total_vnd)}</span>
         </div>
         <div className="tabular-nums">
           <span className="text-hec-ink-soft">Today: </span>
-          {formatVND(c.today.base_vnd)} of lessons, less {formatVND(c.today.discount_vnd)} = {formatVND(c.today.total_vnd)}
+          <span className="whitespace-nowrap">{formatVND(c.today.base_vnd)}</span> of lessons, less <span className="whitespace-nowrap">{formatVND(c.today.discount_vnd)}</span> = <span className="whitespace-nowrap">{formatVND(c.today.total_vnd)}</span>
         </div>
       </div>
     </div>
@@ -304,7 +304,7 @@ export function ClosedMonthChanges() {
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <Button onClick={check} disabled={checking} variant="outline" className="min-h-hec-target gap-2">
-              {checking && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
+              {checking && <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" />}
               {checking ? progress || "Checking..." : rows === null ? "Check the closed months" : "Check again"}
             </Button>
             {rows !== null && !checking && (
@@ -470,8 +470,8 @@ export function ClosedMonthChanges() {
                 confirmRow ? (
                   <>
                     <p>
-                      The closed bill changes from {formatVND(confirmRow.savedTotal)} to {formatVND(confirmRow.newTotal)} ({diffText(confirmRow)}).
-                      The {formatVND(confirmRow.paid)} already recorded stays; the difference becomes credit or a balance owed.
+                      The closed bill changes from <span className="whitespace-nowrap">{formatVND(confirmRow.savedTotal)}</span> to <span className="whitespace-nowrap">{formatVND(confirmRow.newTotal)}</span> ({diffText(confirmRow)}).
+                      The <span className="whitespace-nowrap">{formatVND(confirmRow.paid)}</span> already recorded stays; the difference becomes credit or a balance owed.
                     </p>
                     <p>Your reason is recorded on the bill with your name: "{reason.trim()}".</p>
                   </>

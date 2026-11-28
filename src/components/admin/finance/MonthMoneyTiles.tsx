@@ -4,6 +4,7 @@
  * come from monthTotals (src/lib/finance/paymentChecks.ts); nothing is
  * worked out here.
  */
+import { AlertCircle } from "lucide-react";
 import { formatVND } from "@/lib/money";
 import type { MonthTotals } from "@/lib/finance/paymentChecks";
 import { Stat, StatRow, Money } from "@/components/aurelia";
@@ -39,14 +40,29 @@ export function MonthMoneyTiles({ totals }: { totals: MonthTotals }) {
       <Stat
         label="Received this month"
         value={formatVND(receipts)}
-        hint={<>Cash {formatVND(totals.cash)} · Bank {formatVND(totals.bank)}{totals.openingBalances ? <> · opening {formatVND(totals.openingBalances)}</> : null}</>}
+        hint={<>Cash <Money amount={totals.cash} /> · Bank <Money amount={totals.bank} />{totals.openingBalances ? <> · opening <Money amount={totals.openingBalances} /></> : null}</>}
       />
-      <Stat label="Payable" value={formatVND(totals.payable)} hint={`Charged ${formatVND(totals.charged)} + carry`} />
+      <Stat label="Payable" value={formatVND(totals.payable)} hint={<>Charged <Money amount={totals.charged} /> + carry</>} />
       <Stat
         label="Still owed"
-        // Red only with its word (Money tone "owed"); the figure is formatVND's, as before.
-        value={totals.outstanding > 0 ? <Money amount={totals.outstanding} tone="owed" /> : formatVND(totals.outstanding)}
-        hint={totals.creditAhead ? `Credit ahead ${formatVND(totals.creditAhead)}` : "no credit ahead"}
+        // Unpaid money is one tone and one word across finance (the warning of
+        // src/lib/tuitionStatus.tsx, as in every list): the figure stays ink,
+        // the word "Unpaid" beside it carries the tone. Not red: it is this
+        // month's balance, not an overdue one. The figure is formatVND's, as before.
+        value={
+          totals.outstanding > 0 ? (
+            <span className="inline-flex flex-wrap items-baseline gap-x-2">
+              <Money amount={totals.outstanding} />
+              <span className="inline-flex items-center gap-1 text-hec-small font-medium text-hec-warn">
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Unpaid
+              </span>
+            </span>
+          ) : (
+            formatVND(totals.outstanding)
+          )
+        }
+        hint={totals.creditAhead ? <>Credit ahead <Money amount={totals.creditAhead} /></> : "no credit ahead"}
       />
       <Stat
         label={`Bills (${totals.bills})`}

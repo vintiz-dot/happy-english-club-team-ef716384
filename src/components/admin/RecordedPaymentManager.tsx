@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,8 +24,33 @@ import { PaymentChecksPanel, SEVERITY_BADGE } from "@/components/admin/finance/P
 import { MonthMoneyTiles } from "@/components/admin/finance/MonthMoneyTiles";
 import { fetchEnrolledStudentIds } from "@/lib/finance/studentsInMonth";
 import { billShownInMonth } from "@/lib/finance/monthRoster";
-import { ErrorState, RowList, RowItem } from "@/components/aurelia";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { ErrorState, RowList, RowItem, Table, Thead, Tbody, Th, Tr, Td, TdNum } from "@/components/aurelia";
+
+/**
+ * True below Tailwind's `xl` (1280 px). The eight-column table needs that much
+ * room for whole figures and names (R2 Major 3: at 1280 with the sidebar every
+ * amount broke as "1.800.000 / ₫"), so below it the rows are the RowList.
+ * Display only: a width, not data. Read on the first render, like useIsMobile.
+ */
+const XL_BREAKPOINT = 1280;
+function useBelowXl(): boolean {
+  const [below, setBelow] = useState<boolean>(() =>
+    typeof window === "undefined" ? false : window.innerWidth < XL_BREAKPOINT,
+  );
+  useEffect(() => {
+    const mql = window.matchMedia(`(max-width: ${XL_BREAKPOINT - 1}px)`);
+    const onChange = () => setBelow(window.innerWidth < XL_BREAKPOINT);
+    mql.addEventListener("change", onChange);
+    onChange();
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return below;
+}
+
+/** The bill's label as a badge: "unpaid" is the warning tone, as in every finance list (src/lib/tuitionStatus.tsx). */
+function labelVariant(label: string): "success" | "warning" | "brass" | "secondary" {
+  return label === "paid" ? "success" : label === "partial" || label === "issued" ? "warning" : label === "credit" ? "brass" : "secondary";
+}
 
 type RowFilter = "all" | "flagged" | "owing" | "partial" | "paid";
 
@@ -54,7 +78,9 @@ interface EditingInvoice {
 
 export function RecordedPaymentManager() {
   const queryClient = useQueryClient();
-  const isMobile = useIsMobile();
+  // The list form below xl, the table from xl; only one is mounted, so the
+  // edit form's fields (and the month confirmation) exist once.
+  const isMobile = useBelowXl();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   // Hanoi's month: toISOString() is UTC and read the wrong month for the
   // first seven hours of every month.
@@ -98,7 +124,7 @@ export function RecordedPaymentManager() {
     <div className="space-y-1 text-left">
       <Label htmlFor={id} className="text-xs">Money in / out by (required)</Label>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="h-8 w-40"><SelectValue placeholder="Choose cash or bank" /></SelectTrigger>
+        <SelectTrigger id={id} className="min-h-hec-target w-full sm:w-56"><SelectValue placeholder="Choose cash or bank" /></SelectTrigger>
         <SelectContent>
           <SelectItem value="Cash">Cash</SelectItem>
           <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
@@ -410,7 +436,7 @@ export function RecordedPaymentManager() {
                 </SelectContent>
               </Select>
             </div>
-            <Button variant="outline" size="sm" className="ml-auto" onClick={() => { loadInvoices(); checks.refetch(); }} disabled={loading || checks.isFetching}>
+            <Button variant="outline" size="sm" className="ml-auto min-h-hec-target" onClick={() => { loadInvoices(); checks.refetch(); }} disabled={loading || checks.isFetching}>
               {checks.isFetching ? "Checking…" : "Re-check"}
             </Button>
           </div>
@@ -445,7 +471,7 @@ export function RecordedPaymentManager() {
             />
           ) : null}
 
-          {/* Phone (below 768 px): the same rows as a list, each label above its value,
+          {/* Below xl (1280 px): the same rows as a list, each label above its value,
               with the same buttons and the same edit form. Only one of the two forms is
               mounted, so the edit fields exist once. Display only. */}
           {isMobile ? (
@@ -470,13 +496,39 @@ export function RecordedPaymentManager() {
                       key={invoice.id}
                       title={name}
                       trailing={
-                        <Badge variant={label === "paid" ? "success" : label === "partial" ? "warning" : label === "credit" ? "brass" : "secondary"}>
+                        <Badge variant={labelVariant(label)}>
                           {label === "issued" ? "unpaid" : label}
                         </Badge>
                       }
                       fields={[
-                        { label: "Charged", value: formatVND(invoice.total_amount), numeric: true },
-                        { label: "Payable", value: formatVND(payable), numeric: true },
+                        {
+                          label: "Charged",
+                          // The same base and carry lines the table shows under its figures (R2 m8).
+                          value: (
+                            <>
+                              {formatVND(invoice.total_amount)}
+                              {(invoice.discount_amount || 0) > 0 && (
+                                <span className="block text-hec-caption text-hec-ink-soft">base {formatVND(invoice.base_amount)}</span>
+                              )}
+                            </>
+                          ),
+                          numeric: true,
+                        },
+                        {
+                          label: "Payable",
+                          value: (
+                            <>
+                              {formatVND(payable)}
+                              {payable !== (invoice.total_amount || 0) && (
+                                <span className="block text-hec-caption text-hec-ink-soft">
+                                  {(invoice.carry_in_debt || 0) > 0 ? `+${formatVND(invoice.carry_in_debt)} debt ` : ""}
+                                  {(invoice.carry_in_credit || 0) > 0 ? `−${formatVND(invoice.carry_in_credit)} credit` : ""}
+                                </span>
+                              )}
+                            </>
+                          ),
+                          numeric: true,
+                        },
                         { label: "Recorded", value: formatVND(recordedPayment), numeric: true },
                         { label: "Left to pay", value: left > 0 ? formatVND(left) : left < 0 ? `${formatVND(-left)} ahead` : "—", numeric: true },
                       ]}
@@ -516,24 +568,24 @@ export function RecordedPaymentManager() {
                                 rows={2}
                               />
                               <div className="flex flex-col-reverse gap-2">
-                                <Button variant="outline" className="w-full" onClick={handleCancelEdit}>
+                                <Button variant="outline" className="min-h-hec-target w-full" onClick={handleCancelEdit}>
                                   Close without saving
                                 </Button>
-                                <Button className="w-full" onClick={handleSaveEdit} disabled={loading}>
+                                <Button className="min-h-hec-target w-full" onClick={handleSaveEdit} disabled={loading}>
                                   {loading ? "Saving..." : "Save the recorded payment"}
                                 </Button>
                               </div>
                             </div>
                           ) : (
                             <div className="flex flex-wrap gap-2">
-                              <Button variant="outline" className="gap-2" onClick={() => handleStartEdit(invoice)}>
+                              <Button variant="outline" className="min-h-hec-target gap-2" onClick={() => handleStartEdit(invoice)}>
                                 <Edit2 className="h-4 w-4" aria-hidden="true" />
                                 Change
                               </Button>
                               {recordedPayment > 0 && (
                                 <Button
                                   variant="destructive-quiet"
-                                  className="gap-2"
+                                  className="min-h-hec-target gap-2"
                                   onClick={() => {
                                     setReverseMethod("");
                                     setReverseError(null);
@@ -555,41 +607,42 @@ export function RecordedPaymentManager() {
               </RowList>
             )
           ) : (
-          <div className="border rounded-lg">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Student</TableHead>
-                  <TableHead className="text-right">Charged</TableHead>
-                  <TableHead className="text-right">Payable</TableHead>
-                  <TableHead className="text-right">Recorded</TableHead>
-                  <TableHead className="text-right">Left to pay</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Checks</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            // From xl: the Aurelia table parts. Figures sit in TdNum (right,
+            // tabular, never wrapped, R2 Major 3); names wrap whole in Td.
+            <Table caption={`Recorded payments, ${monthLabel}`}>
+              <Thead>
+                <Tr className="text-hec-caption uppercase tracking-wider text-hec-ink-soft">
+                  <Th className="align-bottom">Student</Th>
+                  <Th numeric className="align-bottom">Charged</Th>
+                  <Th numeric className="align-bottom">Payable</Th>
+                  <Th numeric className="align-bottom">Recorded</Th>
+                  <Th numeric className="align-bottom">Left to pay</Th>
+                  <Th className="align-bottom">Status</Th>
+                  <Th className="align-bottom">Checks</Th>
+                  <Th numeric className="align-bottom pr-6">Actions</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
                 {loadFailed && !loading ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center text-hec-ink-soft">
+                  <Tr>
+                    <Td colSpan={8} className="text-center text-hec-ink-soft">
                       The bills for {monthLabel} could not be loaded (see above).
-                    </TableCell>
-                  </TableRow>
+                    </Td>
+                  </Tr>
                 ) : loading && monthInvoices.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center text-hec-ink-soft">
+                  <Tr>
+                    <Td colSpan={8} className="text-center text-hec-ink-soft">
                       <Loading size="sm" className="py-6" />
-                    </TableCell>
-                  </TableRow>
+                    </Td>
+                  </Tr>
                 ) : rows.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center text-hec-ink-soft">
+                  <Tr>
+                    <Td colSpan={8} className="text-center text-hec-ink-soft">
                       {monthInvoices.length === 0
                         ? `No bills for ${monthLabel}`
                         : "No bills match this filter"}
-                    </TableCell>
-                  </TableRow>
+                    </Td>
+                  </Tr>
                 ) : (
                   rows.map((invoice) => {
                     const isEditing = editingInvoice?.id === invoice.id;
@@ -602,26 +655,27 @@ export function RecordedPaymentManager() {
                     const hasError = flags.some((f) => f.severity === "error");
 
                     return (
-                      <TableRow key={invoice.id} className={hasError ? "bg-hec-danger-tint/40" : ""}>
-                        <TableCell className="font-medium">
+                      <Tr key={invoice.id} className={hasError ? "bg-hec-danger-tint/40" : ""}>
+                        <Td className="min-w-[10rem] font-medium">
                           {invoice.students.full_name}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
+                        </Td>
+                        <TdNum>
                           {formatVND(invoice.total_amount)}
                           {(invoice.discount_amount || 0) > 0 && (
-                            <div className="text-xs text-hec-ink-soft">base {formatVND(invoice.base_amount)}</div>
+                            <div className="text-hec-caption text-hec-ink-soft">base {formatVND(invoice.base_amount)}</div>
                           )}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
+                        </TdNum>
+                        <TdNum>
                           {formatVND(payable)}
                           {payable !== (invoice.total_amount || 0) && (
-                            <div className="text-xs text-hec-ink-soft">
+                            <div className="text-hec-caption text-hec-ink-soft">
                               {(invoice.carry_in_debt || 0) > 0 ? `+${formatVND(invoice.carry_in_debt)} debt ` : ""}
                               {(invoice.carry_in_credit || 0) > 0 ? `−${formatVND(invoice.carry_in_credit)} credit` : ""}
                             </div>
                           )}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
+                        </TdNum>
+                        {/* Td, not TdNum: while editing the cell holds the month confirmation, whose words must wrap; the figure itself never does. */}
+                        <Td className="text-right tabular-nums">
                           {isEditing ? (
                             <div className="space-y-2">
                               {editMonth.field}
@@ -650,21 +704,21 @@ export function RecordedPaymentManager() {
                               />
                             </div>
                           ) : (
-                            <span className={hasError ? "font-semibold text-hec-ink" : ""}>
+                            <span className={`whitespace-nowrap ${hasError ? "font-semibold text-hec-ink" : ""}`}>
                               {formatVND(recordedPayment)}
                             </span>
                           )}
-                        </TableCell>
+                        </Td>
                         {/* Ink, not red or green: "left to pay" this month is not overdue, and "ahead" is not "fully paid" (DS s.14). */}
-                        <TableCell className={`text-right tabular-nums whitespace-nowrap ${left > 0 ? "text-hec-ink" : "text-hec-ink-soft"}`}>
+                        <TdNum className={left > 0 ? "text-hec-ink" : "text-hec-ink-soft"}>
                           {left > 0 ? formatVND(left) : left < 0 ? `${formatVND(-left)} ahead` : "—"}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={label === "paid" ? "success" : label === "partial" ? "warning" : label === "credit" ? "brass" : "secondary"}>
+                        </TdNum>
+                        <Td>
+                          <Badge variant={labelVariant(label)} className="whitespace-nowrap">
                             {label === "issued" ? "unpaid" : label}
                           </Badge>
-                        </TableCell>
-                        <TableCell>
+                        </Td>
+                        <Td>
                           <div className="flex max-w-[16rem] flex-wrap gap-1">
                             {flags.length === 0 ? (
                               <span className="text-xs text-hec-ink-soft">{checks.data?.month === selectedMonth ? "OK" : "…"}</span>
@@ -676,13 +730,13 @@ export function RecordedPaymentManager() {
                               ))
                             )}
                           </div>
-                        </TableCell>
-                        <TableCell className="text-right">
+                        </Td>
+                        <Td className="pr-6 text-right">
                           {isEditing ? (
-                            <div className="flex gap-1 justify-end">
+                            <div className="flex justify-end gap-1">
                               <Button
                                 size="sm"
-                                variant="ghost"
+                                variant="ghost" className="min-h-hec-target min-w-hec-target"
                                 onClick={handleSaveEdit}
                                 disabled={loading}
                                 aria-label={loading ? "Saving..." : `Save the new recorded payment for ${invoice.students.full_name}`}
@@ -691,7 +745,7 @@ export function RecordedPaymentManager() {
                               </Button>
                               <Button
                                 size="sm"
-                                variant="ghost"
+                                variant="ghost" className="min-h-hec-target min-w-hec-target"
                                 onClick={handleCancelEdit}
                                 aria-label={`Close the edit without saving, ${invoice.students.full_name}`}
                               >
@@ -702,7 +756,7 @@ export function RecordedPaymentManager() {
                             <div className="flex gap-1 justify-end">
                               <Button
                                 size="sm"
-                                variant="ghost"
+                                variant="ghost" className="min-h-hec-target min-w-hec-target"
                                 onClick={() => handleStartEdit(invoice)}
                                 aria-label={`Change the recorded payment for ${invoice.students.full_name}`}
                               >
@@ -711,7 +765,7 @@ export function RecordedPaymentManager() {
                               {recordedPayment > 0 && (
                                 <Button
                                   size="sm"
-                                  variant="ghost"
+                                  variant="ghost" className="min-h-hec-target min-w-hec-target"
                                   onClick={() => {
                                     setReverseMethod("");
                                     setReverseError(null);
@@ -728,14 +782,13 @@ export function RecordedPaymentManager() {
                               )}
                             </div>
                           )}
-                        </TableCell>
-                      </TableRow>
+                        </Td>
+                      </Tr>
                     );
                   })
                 )}
-              </TableBody>
+              </Tbody>
             </Table>
-          </div>
           )}
         </CardContent>
       </Card>

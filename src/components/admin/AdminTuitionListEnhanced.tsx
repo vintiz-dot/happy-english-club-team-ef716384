@@ -7,6 +7,7 @@ import { dayjs } from "@/lib/date";
 import { getPaymentStatus } from "@/lib/tuitionStatus";
 import { largestFirst } from "@/lib/tuitionRows";
 import { motion, AnimatePresence } from "framer-motion";
+import { motionDur, ease, useMotionLevel } from "@/components/fx";
 import { CheckSquare, X, CreditCard, LayoutGrid, Rows } from "lucide-react";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
 import { useLiveTuitionData } from "@/hooks/useLiveTuitionData";
@@ -38,7 +39,7 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const summaryRef = useRef<HTMLDivElement>(null);
+  const motionLevel = useMotionLevel();
   const [density, setDensity] = useState<Density>(() => {
     if (typeof window === "undefined") return "card";
     const saved = localStorage.getItem(DENSITY_KEY) as Density | null;
@@ -207,13 +208,11 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
     }
     setActiveFilter("carried");
     setSortBy("balance");
-    // Land with the toolbar just under the sticky summary strip, not behind it.
-    const toolbar = toolbarRef.current;
-    if (toolbar) {
-      const strip = summaryRef.current?.getBoundingClientRect().bottom ?? 0;
-      window.scrollTo({ top: toolbar.getBoundingClientRect().top + window.scrollY - strip - 8, behavior: "smooth" });
-    }
-  }, [activeFilter]);
+    // Land on the toolbar and the list under it (the summary is no longer
+    // sticky, so there is nothing to clear but the app bar: `scroll-mt-24`).
+    // No smooth scroll when the person asked for less motion.
+    toolbarRef.current?.scrollIntoView({ block: "start", behavior: motionLevel === "full" ? "smooth" : "auto" });
+  }, [activeFilter, motionLevel]);
 
   const reviewQueueCount = useMemo(() => {
     return tuitionData?.filter((i) => i.confirmation_status === 'needs_review').length || 0;
@@ -247,12 +246,15 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
   }, [tuitionData, selectedIds]);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
+    // While selecting, the fixed bar sits over the end of the list: room under
+    // the last rows so none is hidden behind it.
+    <div className={`space-y-6 ${selectionMode ? "pb-28" : ""}`}>
+      {/* Header: one title system across the Finance views ("<view>, <month>",
+          serif h2 under the page's PageHeader), as on Summary. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="font-display text-hec-h1 font-medium text-hec-ink">Tuition Overview</h2>
-          <p className="text-hec-body text-hec-ink-soft">{dayjs(month).format("MMMM YYYY")}</p>
+          <h2 className="font-display text-hec-h1 font-medium text-hec-ink">Tuition, {dayjs(month).format("MMMM YYYY")}</h2>
+          <p className="text-hec-small text-hec-ink-soft">Every child's bill for the month.</p>
         </div>
         <div className="flex items-center gap-2">
           <ToggleGroup
@@ -274,7 +276,7 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
             variant={selectionMode ? "secondary" : "outline"}
             size="sm"
             onClick={() => selectionMode ? exitSelectionMode() : setSelectionMode(true)}
-            className="gap-2"
+            className="min-h-hec-target gap-2"
           >
             {selectionMode ? <X className="h-4 w-4" /> : <CheckSquare className="h-4 w-4" />}
             {selectionMode ? "Stop selecting" : "Select"}
@@ -301,19 +303,15 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
 
       {/* Summary: in the flow, not sticky. It is two rows of figures (a whole
           screen at 375 px), so pinned it covered the list and the table's header. */}
-      <div ref={summaryRef}>
-        <div>
-          <TuitionSummaryCards
-            stats={stats}
-            isLoading={isLoading}
-            onShowCarriedOver={showCarriedOver}
-            carriedOverActive={activeFilter === "carried"}
-          />
-        </div>
-      </div>
+      <TuitionSummaryCards
+        stats={stats}
+        isLoading={isLoading}
+        onShowCarriedOver={showCarriedOver}
+        carriedOverActive={activeFilter === "carried"}
+      />
 
       {/* Toolbar */}
-      <div ref={toolbarRef}>
+      <div ref={toolbarRef} className="scroll-mt-24">
       <TuitionToolbar
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -401,10 +399,12 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
       <AnimatePresence>
         {selectionMode && (
           <motion.div
-            initial={{ y: 8, opacity: 0 }}
+            // A sheet: the overlay token; Calm drops the rise, Off (or the OS
+            // reduced-motion request) shows and hides it at once.
+            initial={motionLevel === "off" ? false : { y: motionLevel === "full" ? 8 : 0, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 8, opacity: 0 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            exit={motionLevel === "off" ? { opacity: 0, transition: { duration: 0 } } : { y: motionLevel === "full" ? 8 : 0, opacity: 0 }}
+            transition={{ duration: motionLevel === "off" ? 0 : motionDur.overlay, ease }}
             className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-2xl pb-[env(safe-area-inset-bottom)]"
           >
             <div className="flex flex-wrap items-center gap-3 rounded-hec-lg border border-hec-line bg-hec-raised px-4 py-3 shadow-hec-2">
@@ -425,7 +425,7 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
                 variant="ghost"
                 size="sm"
                 onClick={exitSelectionMode}
-                className="gap-1.5"
+                className="min-h-hec-target gap-1.5"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                 Stop selecting
@@ -434,7 +434,7 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
                 size="sm"
                 onClick={() => setBatchDialogOpen(true)}
                 disabled={selectedIds.size === 0}
-                className="gap-2"
+                className="min-h-hec-target gap-2"
               >
                 <CreditCard className="h-4 w-4" />
                 Batch Pay

@@ -86,7 +86,7 @@ export function ForensicPaymentTrail() {
       <span className="text-hec-ink-soft">none (credit / leftover)</span>
     ) : (
       r.bills.map((b) => (
-        <div key={b.month}>{dayjs(`${b.month}-01`).format("MMM YYYY")}: {formatVND(b.amount)}</div>
+        <div key={b.month}>{dayjs(`${b.month}-01`).format("MMM YYYY")}: <span className="whitespace-nowrap">{formatVND(b.amount)}</span></div>
       ))
     );
   const ledgerOf = (r: TrailRow) => {
@@ -134,7 +134,7 @@ export function ForensicPaymentTrail() {
         description={
           <>
             {monthLabel}, in VND. Every receipt dated in the month and every opening balance on its bills: where the money landed and whether the cash / bank ledger agrees.
-            {d && <> Receipts shown: <span className="tabular-nums">{formatVND(total)}</span> (opening balances are not receipts and are left out of this sum).</>}
+            {d && <> Receipts shown: <span className="tabular-nums"><span className="whitespace-nowrap">{formatVND(total)}</span></span> (opening balances are not receipts and are left out of this sum).</>}
           </>
         }
         action={

@@ -91,3 +91,25 @@ Answers R1-FINANCE-PAYROLL-REPORTS (Majors 3, 4, 5; Minors 1, 2, 7, 8, 9).
 - Minor 9: table headings bottom-aligned (a two-line heading now sits on the line of the others), last column `pr-6` in head, rows and total. Left: the lead should look at 1024 px with the sidebar open; if the eight columns do not fit, move the table breakpoint from `lg` to `xl`.
 - Craft: 44 px targets on Reopen, Send for approval and Carry; the carry icon `aria-hidden`.
 - `git diff 59204c4f -- <file>` read for PayrollTab, PayrollMonthLock, ClosePayrollMonthDialog, TeacherPayroll, TeacherPayrollCalendar, PayRateHistory: no server call, argument, query key, mutation, reduce, rounding, fallback or CSV line changed; the changed lines carrying `mutateAsync` differ only in `className` / `disabled`.
+
+## Round 3 (FIN-R3, branch `aurelia/fin-r3`, base `d6a3f30e`; written, not run)
+
+| Finding | State | Where |
+|---|---|---|
+| Minor 7 empty month grid when the list is missing | done | `TeacherPayrollCalendar.tsx`: the `grid-cols-7` block gets no `sm:block` while `listMissing`, so only the note shows; the statement surface on `pages/TeacherPayroll.tsx` is `max-w-3xl` (was `2xl`). A Split with banking on the right not done (speculative) |
+| Minor 14 dates | done | teacher session list and phone rows "D MMM YYYY" |
+| M3 figures never wrap | done | `PayrollTab.tsx`: the variance comparison and the phone row's Earned in nowrap; `PayrollMonthLock.tsx`: the close sentence and drift lines' figures in nowrap spans; teacher page projected line; calendar day amount nowrap (look at 640 px: a seven-column cell is narrow) |
+
+### Money (from `git diff d6a3f30e -- src`, every hunk read)
+
+| File | State |
+|---|---|
+| `admin/tabs/PayrollTab.tsx` | two class changes and a span; `figuresUnsafe`, booking, CSV, `payrollRows` unchanged |
+| `admin/payroll/PayrollMonthLock.tsx` | spans around the existing `vnd(...)` / `signed(...)`; the close action and `live` comparison unchanged |
+| `pages/TeacherPayroll.tsx`, `teacher/TeacherPayrollCalendar.tsx` | a width, a date format, a span, a class; `teacherPayrollView` and the CSV unchanged |
+
+No write, argument or calculation changed.
+
+### Needs the lead (round 3)
+
+- Fixture: calculate-payroll for the teacher with `sessionDetailsActual: []` and six held sessions -> at 1280 the note only, no grid of empty days.

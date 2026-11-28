@@ -77,6 +77,12 @@ export interface FinanceOverviewData {
   payrollExpenditures: number;
   /** totalExpenditures - payrollExpenditures. What net subtracts on top of salary. */
   operatingExpenditures: number;
+  /**
+   * The month's expenditures could not be read. The three expenditure figures
+   * above then fall back exactly as before (to none, so 0), and so do the
+   * nets, so a caller that shows costs or a net must read this first.
+   */
+  expendituresFailed?: boolean;
   /** calculate-tuition-bulk's excusedLessons summed; null = figure unavailable. */
   excusedLoss: number | null;
 
@@ -249,7 +255,7 @@ export function useFinanceOverview(month: string) {
 
       // category and source_kind come back so the payroll rows can be told
       // apart from the rest - see expenditureSplit for why that matters.
-      const { data: expenditures } = await supabase
+      const { data: expenditures, error: expendituresError } = await supabase
         .from("expenditures")
         .select("amount, category, source_kind")
         .gte("date", monthStart)
@@ -295,6 +301,7 @@ export function useFinanceOverview(month: string) {
         totalExpenditures: spend.total,
         payrollExpenditures: spend.payroll,
         operatingExpenditures: spend.operating,
+        expendituresFailed: !!expendituresError,
         excusedLoss,
         netActual,
         netProjected,

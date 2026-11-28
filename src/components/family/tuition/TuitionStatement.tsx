@@ -42,21 +42,28 @@ export function TuitionStatementSkeleton({ label }: { label: string }) {
 }
 
 /** The family discount is still being worked out: a warning panel in words, never a number (DS s.14). */
-export function UnresolvedPanel({ monthLabel, viMonthLabel }: { monthLabel: string; viMonthLabel?: string }) {
+/**
+ * `children`: anything else the family must know while the discount is open
+ * (the page passes "the bill can be downloaded once..."), folded into this
+ * one panel instead of a section of its own (R2 m9). The title is the
+ * panel's heading (it was a plain paragraph).
+ */
+export function UnresolvedPanel({ monthLabel, viMonthLabel, children }: { monthLabel: string; viMonthLabel?: string; children?: ReactNode }) {
   return (
     <div role="status" className="flex items-start gap-3 rounded-hec-lg border border-hec-warn/30 bg-hec-warn-tint p-4 sm:p-6">
       <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-hec-warn" />
       <div className="min-w-0 space-y-2">
-        <p className="text-hec-body font-semibold text-hec-ink">
+        <h2 className="text-hec-body font-semibold text-hec-ink">
           <TuitionBi
             k="tuition.unresolved.title"
             vars={{ month: monthLabel }}
             viVars={viMonthLabel ? { month: viMonthLabel } : undefined}
           />
-        </p>
+        </h2>
         <p className="text-hec-small text-hec-ink-soft">
           <TuitionBi k="tuition.unresolved.body" />
         </p>
+        {children}
       </div>
     </div>
   );

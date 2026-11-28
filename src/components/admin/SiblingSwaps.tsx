@@ -113,7 +113,7 @@ export function SiblingSwaps() {
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <MonthPicker value={month} onChange={(m) => { setMonth(m); setChecked(null); }} maxMonth={dayjs().format("YYYY-MM")} minMonth="2025-08" />
             <Button onClick={() => run(true)} disabled={busy !== null} variant="outline" className="min-h-hec-target gap-2">
-              {busy === "check" && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
+              {busy === "check" && <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" />}
               Check {monthLabel(month)}
             </Button>
           </div>
@@ -140,7 +140,7 @@ export function SiblingSwaps() {
           <Step n={2} title="Move the discounts">
             <p className="text-hec-small text-hec-ink-soft">Nothing moves until you confirm.</p>
             <Button onClick={() => setConfirming(true)} disabled={busy !== null} className="min-h-hec-target gap-2">
-              {busy === "move" && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
+              {busy === "move" && <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" />}
               {moveLabel}
             </Button>
             <ConfirmApply

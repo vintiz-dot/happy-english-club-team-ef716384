@@ -138,8 +138,8 @@ export function ReconciliationRegister() {
                   <TableRow key={p}>
                     <TableCell><Badge variant="outline" className="mr-2">{p}</Badge>{PATTERNS[p]}</TableCell>
                     <TableCell className="text-right">{whole.byPattern[p].items}</TableCell>
-                    <TableCell className="text-right tabular-nums">{signed(whole.byPattern[p].net)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{vnd(whole.byPattern[p].gross)}</TableCell>
+                    <TableCell className="text-right tabular-nums"><span className="whitespace-nowrap">{signed(whole.byPattern[p].net)}</span></TableCell>
+                    <TableCell className="text-right tabular-nums"><span className="whitespace-nowrap">{vnd(whole.byPattern[p].gross)}</span></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -179,7 +179,7 @@ export function ReconciliationRegister() {
                   key={i.id}
                   title={who(i, data!.names)}
                   description={`${i.month} · ${i.pattern} (${PATTERNS[i.pattern]})`}
-                  trailing={<span className="tabular-nums">{signed(i.difference)}</span>}
+                  trailing={<span className="tabular-nums"><span className="whitespace-nowrap">{signed(i.difference)}</span></span>}
                   fields={[
                     { label: "Sheet", value: vnd(i.sheet_amount), numeric: true },
                     { label: "App recorded", value: vnd(i.app_recorded), numeric: true },
@@ -228,9 +228,9 @@ export function ReconciliationRegister() {
                         {i.evidence && <div className="text-xs text-hec-ink-soft max-w-md">{i.evidence}</div>}
                       </TableCell>
                       <TableCell><Badge variant="outline" title={PATTERNS[i.pattern]}>{i.pattern}</Badge></TableCell>
-                      <TableCell className="text-right tabular-nums">{vnd(i.sheet_amount)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{vnd(i.app_recorded)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{vnd(i.app_billed)}</TableCell>
+                      <TableCell className="text-right tabular-nums"><span className="whitespace-nowrap">{vnd(i.sheet_amount)}</span></TableCell>
+                      <TableCell className="text-right tabular-nums"><span className="whitespace-nowrap">{vnd(i.app_recorded)}</span></TableCell>
+                      <TableCell className="text-right tabular-nums"><span className="whitespace-nowrap">{vnd(i.app_billed)}</span></TableCell>
                       <TableCell className="whitespace-nowrap text-right tabular-nums">{signed(i.difference)}</TableCell>
                       <TableCell>
                         {i.status === "decided" ? (
@@ -350,8 +350,8 @@ function DecideDialog({ item, names, onClose }: { item: ReconciliationItem; name
         <DialogHeader>
           <DialogTitle>{who(item, names)} · {item.month}</DialogTitle>
           <DialogDescription>
-            Sheet {vnd(item.sheet_amount)}, app recorded {vnd(item.app_recorded)}, billed {vnd(item.app_billed)} ·
-            pattern {item.pattern} ({PATTERNS[item.pattern]}). Sheet − app {signed(item.difference)}.
+            Sheet <span className="whitespace-nowrap">{vnd(item.sheet_amount)}</span>, app recorded <span className="whitespace-nowrap">{vnd(item.app_recorded)}</span>, billed <span className="whitespace-nowrap">{vnd(item.app_billed)}</span> ·
+            pattern {item.pattern} ({PATTERNS[item.pattern]}). Sheet − app <span className="whitespace-nowrap">{signed(item.difference)}</span>.
           </DialogDescription>
         </DialogHeader>
 
@@ -391,7 +391,7 @@ function DecideDialog({ item, names, onClose }: { item: ReconciliationItem; name
               <div className="space-y-2">
                 <Label>{decision === "not_received" ? "Not received, per child" : "Amount moved, per child"}</Label>
                 {decision === "not_received" && (
-                  <p className="text-xs text-hec-ink-soft">The app holds {vnd(Math.max(item.app_recorded - item.sheet_amount, 0))} over the sheet for this family-month.</p>
+                  <p className="text-xs text-hec-ink-soft">The app holds <span className="whitespace-nowrap">{vnd(Math.max(item.app_recorded - item.sheet_amount, 0))}</span> over the sheet for this family-month.</p>
                 )}
                 {item.student_ids.map((id) => (
                   <div key={id} className="flex items-center gap-3">
@@ -437,7 +437,7 @@ function DecideDialog({ item, names, onClose }: { item: ReconciliationItem; name
               <div className="font-medium">This will write</div>
               {legs.map((l, n) => (
                 <div key={n} className="tabular-nums">
-                  {l.kind === "correction" ? "Correction" : "Payment"} {l.kind === "correction" ? "−" : "+"}{vnd(l.amount)} on {names.students[l.student_id] ?? "?"}'s {l.month} bill
+                  {l.kind === "correction" ? "Correction" : "Payment"} {l.kind === "correction" ? "−" : "+"}<span className="whitespace-nowrap">{vnd(l.amount)}</span> on {names.students[l.student_id] ?? "?"}'s {l.month} bill
                 </div>
               ))}
             </div>

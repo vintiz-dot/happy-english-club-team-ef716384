@@ -349,8 +349,11 @@ export function PayrollTab() {
                 comparison={
                   grandVariance !== 0 ? (
                     <span className="font-medium text-hec-warn">
-                      {grandVariance > 0 ? "+" : "−"}
-                      {formatVND(Math.abs(grandVariance))} against the scheduled lengths
+                      <span className="whitespace-nowrap tabular-nums">
+                        {grandVariance > 0 ? "+" : "−"}
+                        {formatVND(Math.abs(grandVariance))}
+                      </span>{" "}
+                      against the scheduled lengths
                     </span>
                   ) : undefined
                 }
@@ -522,7 +525,7 @@ export function PayrollTab() {
                         trailing={
                           <div className="text-right">
                             <p className="text-hec-caption font-medium text-hec-ink-soft">Earned</p>
-                            <p className="text-hec-body font-semibold text-hec-ink">{formatVND(payroll.totalEarned)}</p>
+                            <p className="whitespace-nowrap text-hec-body font-semibold tabular-nums text-hec-ink">{formatVND(payroll.totalEarned)}</p>
                           </div>
                         }
                         fields={[
