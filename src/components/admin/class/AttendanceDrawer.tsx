@@ -107,20 +107,17 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       // rows identical: .maybeSingle() answered null when a child had more
       // than one row, so a child with !== 1 row here falls back the same way.
       const ids = validEnrollments.map((e: any) => e.student_id as string);
-      // `marked_by` (same rows, one more column) tells a mark a person saved from the
-      // row the database seeds as 'Present' with marked_by NULL when a lesson is created
-      // (_attendance_seed_for_class_dates). Only used to say whether the register was saved.
-      const rowsByStudent = new Map<string, Array<{ status: string | null; marked_by: string | null }>>();
+      const rowsByStudent = new Map<string, Array<{ status: string | null }>>();
       if (ids.length > 0) {
         const { data: marks, error: marksError } = await supabase
           .from("attendance")
-          .select("student_id, status, marked_by")
+          .select("student_id, status")
           .eq("session_id", session.id)
           .in("student_id", ids);
         if (marksError) throw marksError;
         for (const m of marks || []) {
           const list = rowsByStudent.get(m.student_id) ?? [];
-          list.push({ status: m.status, marked_by: m.marked_by ?? null });
+          list.push({ status: m.status });
           rowsByStudent.set(m.student_id, list);
         }
       }
@@ -132,8 +129,6 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           id: enrollment.student_id,
           full_name: enrollment.students.full_name,
           status: session.status === 'Canceled' ? 'Excused' : attendanceRecord?.status || "Present",
-          // A mark a person saved for this child (mark-attendance writes marked_by).
-          stored: !!attendanceRecord?.marked_by,
         };
       });
 
@@ -291,13 +286,20 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     (s: any) => attendance[s.id] !== undefined && attendance[s.id] !== s.status,
   ).length;
 
-  // Has this register EVER been saved? A new lesson's rows are seeded 'Present' by the database
-  // with no marked_by, so "nothing changed" must never be read as "saved". Saved = the lesson is
-  // Held, or at least one child's mark was written by a person. (A cached list without `stored`,
-  // from another drawer sharing the key, counts as not saved: the safe side, it only asks for a Save.)
-  const registerEverSaved =
-    session.status === 'Held' || (students || []).some((s: any) => s.stored === true);
-  const notSavedYet = !!students && students.length > 0 && !registerEverSaved;
+  // "SAVED" (lead, round 3): a person saved this register. Decided from the LESSON, never from the
+  // rows: a register is saved when the lesson's stored status is 'Held'. Why that is sound:
+  //  - mark-attendance (this sheet's Save, and the only path a teacher has) upserts every mark and then
+  //    sets the lesson 'Held' where it was 'Scheduled' (supabase/functions/mark-attendance, after the
+  //    upsert); for a lesson that has started, nothing reverts it.
+  //  - the other writers of 'Held' write marks too (Stars sync, the checked set_marks path), or are an
+  //    admin's deliberate "hold" from Session Actions; no teacher action sets 'Held' without saving marks.
+  //  - rows are NOT used: new lessons are seeded 'Present' with no marked_by, and pause_enrollment stamps
+  //    an admin's marked_by on Excused rows of FUTURE lessons, so a row can look saved when nobody marked.
+  // Safe side: when the Held flip is refused (a closed payroll month, an admin's earlier un-hold) or the
+  // lesson has not started (an admin saving early; the database keeps a future lesson 'Scheduled'), the
+  // register reads "not saved" although the marks are stored. Saving again changes nothing.
+  const registerSaved = session.status === 'Held';
+  const notSavedYet = !!students && students.length > 0 && !registerSaved;
 
   const filteredStudents = students?.filter((s: any) =>
     s.full_name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -701,16 +703,23 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
               <p role="status" aria-live="polite" className="text-hec-small tabular-nums text-hec-ink-soft">
                 {saveAllMutation.isPending ? (
                   "Saving the register…"
+                ) : isFutureSession ? (
+                  // An admin before the lesson starts: the lesson cannot be held yet, so "saved" cannot be told.
+                  unsavedCount > 0
+                    ? `${unsavedCount} change${unsavedCount === 1 ? "" : "s"} not saved. The lesson has not started, so saving does not mark it held.`
+                    : "The lesson has not started, so saving records the marks but does not mark it held."
                 ) : notSavedYet ? (
                   <span className="font-medium text-hec-ink">
-                    {`Not saved yet. Nothing has been recorded for this lesson: the marks shown are the starting values${unsavedCount > 0 ? ` plus ${unsavedCount} change${unsavedCount === 1 ? "" : "s"} of yours` : ""}. Save records them${!isFutureSession ? " and marks the lesson held" : ""}.`}
+                    {unsavedCount > 0
+                      ? `Not saved yet, with ${unsavedCount} change${unsavedCount === 1 ? "" : "s"} of yours. Save records the register and marks the lesson held.`
+                      : "Not saved yet. Save records these marks and marks the lesson held."}
                   </span>
                 ) : unsavedCount > 0 ? (
                   <span className="font-medium text-hec-ink">
                     {`${unsavedCount} change${unsavedCount === 1 ? "" : "s"} not saved yet.`}
                   </span>
                 ) : (
-                  "Saved. Nothing changed since the register was loaded."
+                  "Saved: the lesson is held. Nothing changed since the register was loaded."
                 )}
                 <span className="sr-only">{announcement ? ` ${announcement}` : ""}</span>
               </p>
