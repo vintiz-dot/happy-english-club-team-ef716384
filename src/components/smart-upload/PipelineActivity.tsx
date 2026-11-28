@@ -26,7 +26,16 @@ const WORD_STATE: Record<string, string> = {
 
 /** Step 3: this session's uploads and the stage each one is at, in words (presentational). */
 export function PipelineActivity({ activeJobs, rescanVocab }: PipelineActivityProps) {
-  if (activeJobs.length === 0) return null;
+  // Always drawn, so the steps read 1, 2, 3, 4 (R2 ruling M6). With nothing running it shows its resting line.
+  if (activeJobs.length === 0) {
+    return (
+      <Section as="h2" size="md" title="3. What is happening to your photos">
+        <p className="text-hec-small text-hec-ink-soft">
+          Nothing is uploading. Photos you add in step 2 appear here while they are uploaded and read.
+        </p>
+      </Section>
+    );
+  }
   return (
     <Section as="h2" size="md" title="3. What is happening to your photos" description="Newest first. Each photo moves from uploading to reading to ready to review.">
       <ul className="space-y-3">
