@@ -207,6 +207,36 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   return { steps, current, headline, tone, canPaste: r?.canPaste ?? i.recordingRead !== "unreadable", caveat };
 }
 
+/** The recorder's side of a lesson, in the lifecycle's own words, for one row of a list (LI-INTEGRATION). */
+export interface RecordingRowState {
+  step: LifecycleStep["id"];
+  state: StepState;
+  title: string;
+  stateWord: string;
+  /** The step's own sentence (lessonLifecycle's `detail`). */
+  detail: string;
+  tone: "success" | "warn" | "danger" | "neutral";
+}
+
+/**
+ * The recording steps (record, upload, Lark, transcribe) of a lifecycle reduced to the one that matters:
+ * a failure first, then work under way, then a step that will not happen, then one not reached; when every
+ * one is done, the last. Null when the lesson has no recording the caller can read (nothing to say in a
+ * list: "no recording" on every unrecorded lesson would be noise, and an unreadable read is not "none").
+ * Adds no wording: the title, state word and sentence are lessonLifecycle's.
+ */
+export function recordingRowState(l: Lifecycle): RecordingRowState | null {
+  const rec = l.steps.filter((s) => s.id === "record" || s.id === "upload" || s.id === "lark" || s.id === "transcribe");
+  if (!rec.length || rec[0].state === "skipped" || (rec.length === 1 && rec[0].state === "blocked")) return null;
+  const s = rec.find((x) => x.state === "failed")
+    ?? rec.find((x) => x.state === "current")
+    ?? rec.find((x) => x.state === "blocked")
+    ?? rec.find((x) => x.state === "later")
+    ?? rec[rec.length - 1];
+  const tone: RecordingRowState["tone"] = s.state === "failed" ? "danger" : s.state === "blocked" ? "warn" : s.state === "done" ? "success" : "neutral";
+  return { step: s.id, state: s.state, title: s.title, stateWord: s.stateWord, detail: s.detail, tone };
+}
+
 // ---------------------------------------------------------------- 2. the monitor view
 
 /** The database's "names nobody" list (lesson_monitor_save_report, 20261128180000): no such KEY anywhere. */

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Loader2, Lock, Plus, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
@@ -11,7 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import LessonPlanPicker from "@/components/lessonReports/LessonPlanPicker";
-import LessonRecord from "@/components/lessonReports/LessonRecord";
+import { Page, PageHeader, TextLink } from "@/components/aurelia";
+import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspace/LessonWorkspace";
 import { ReportStage, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
 import { Download } from "lucide-react";
 import { mmss } from "@/lib/lessonMonitor";
@@ -31,6 +32,11 @@ import {
  * anything reaches a family; what it sends is decided by
  * src/lib/lessonReportApproval.ts, which keeps staff-only parts out of what
  * families read. A TA sees the draft and adds photos but cannot build or approve.
+ *
+ * Project Aurelia (LI-INTEGRATION): the page is the lesson workspace. The editor below is unchanged and is
+ * its first region ("Report"); the recording, what the monitor noticed, who spoke and processing are the
+ * other regions (src/components/lessonWorkspace/LessonWorkspace.tsx, `?view=`), and "What was recorded"
+ * (LessonRecord) moved into the Recording region.
  */
 const card = "rounded-hec-md border border-hec-line bg-hec-surface p-4 space-y-3";
 const MET: Met[] = ["yes", "partly", "no", "unknown"];
@@ -159,40 +165,9 @@ export default function TeacherLessonReportReview() {
   if (!sessionId) return null;
   const L = lesson.data;
 
-  return (
-    <Layout title="Lesson report">
-      <div className="max-w-4xl mx-auto p-4 md:p-6 space-y-4">
-        <Link to="/teacher/attendance" className="inline-flex items-center gap-1 text-sm text-hec-ink-soft hover:underline">
-          <ArrowLeft className="h-4 w-4" /> Lessons
-        </Link>
-        <header className="flex flex-wrap items-center gap-3">
-          <div className="min-w-0 flex-1 basis-56">
-            <h1 className="text-2xl font-semibold">Lesson report</h1>
-            <p className="text-sm text-hec-ink-soft">
-              {L ? `${L.class_name} · ${L.date} · ${String(L.start_time).slice(0, 5)}-${String(L.end_time).slice(0, 5)}` : lesson.isLoading ? "Loading…" : "Lesson not found"}
-            </p>
-          </div>
-          {approved.data && (
-            <Badge className="gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> Approved {new Date(approved.data.approved_at).toLocaleString()}</Badge>
-          )}
-          {approved.data && (
-            <Button variant="outline" onClick={() => download.run(sessionId)} disabled={download.busy}>
-              {download.busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
-              {download.busy && download.progress?.total
-                ? `Building ${download.progress.done + (download.progress.done < download.progress.total ? 1 : 0)} of ${download.progress.total}…`
-                : "Download all children's reports"}
-            </Button>
-          )}
-          <ReportStage stageRef={download.stageRef} />
-          {canEdit && (
-            <Button onClick={() => onBuild()} disabled={buildDraft.isPending || row?.status === "building"}>
-              {buildDraft.isPending || row?.status === "building" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                : row ? <RefreshCw className="h-4 w-4 mr-2" /> : <Sparkles className="h-4 w-4 mr-2" />}
-              {row ? "Rebuild" : "Build report"}
-            </Button>
-          )}
-        </header>
-
+  // The lesson report editor, exactly as it was: the first region of the lesson workspace.
+  const editor = (
+      <div className="space-y-4">
         {L && (
           <Section title="What this lesson covered" staff>
             <LessonPlanPicker sessionId={sessionId} classId={L.class_id} date={L.date} canEdit={canEdit} />
@@ -427,14 +402,52 @@ export default function TeacherLessonReportReview() {
             )}
           </fieldset>
         )}
-
-        {sessionId && (
-          <section aria-label="What was recorded" className="space-y-3 pt-2">
-            <h2 className="text-lg font-semibold">What was recorded</h2>
-            <LessonRecord sessionId={sessionId} />
-          </section>
-        )}
       </div>
+  );
+
+  return (
+    <Layout title="Lesson report">
+      <Page variant="reading" className="max-w-4xl">
+        <div className="space-y-4">
+          <TextLink to="/teacher/class-reports">
+            <span className="inline-flex items-center gap-1"><ArrowLeft aria-hidden="true" className="h-4 w-4" /> All lesson reports</span>
+          </TextLink>
+          <PageHeader
+            title="Lesson report"
+            description={L ? `${L.class_name} · ${L.date} · ${String(L.start_time).slice(0, 5)}-${String(L.end_time).slice(0, 5)}` : lesson.isLoading ? "Loading…" : "Lesson not found"}
+            meta={(
+              <>
+                <LessonLifecycleChip sessionId={sessionId} />
+                {approved.data && (
+                  <Badge className="gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> Approved {new Date(approved.data.approved_at).toLocaleString()}</Badge>
+                )}
+              </>
+            )}
+            actions={(approved.data || canEdit) ? (
+              <>
+                {canEdit && (
+                  <Button onClick={() => onBuild()} disabled={buildDraft.isPending || row?.status === "building"}>
+                    {buildDraft.isPending || row?.status === "building" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      : row ? <RefreshCw className="h-4 w-4 mr-2" /> : <Sparkles className="h-4 w-4 mr-2" />}
+                    {row ? "Rebuild" : "Build report"}
+                  </Button>
+                )}
+                {approved.data && (
+                  <Button variant="outline" onClick={() => download.run(sessionId)} disabled={download.busy}>
+                    {download.busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
+                    {download.busy && download.progress?.total
+                      ? `Building ${download.progress.done + (download.progress.done < download.progress.total ? 1 : 0)} of ${download.progress.total}…`
+                      : "Download all children's reports"}
+                  </Button>
+                )}
+              </>
+            ) : undefined}
+          />
+          <ReportStage stageRef={download.stageRef} />
+        </div>
+
+        <LessonWorkspace sessionId={sessionId} report={editor} />
+      </Page>
     </Layout>
   );
 }
