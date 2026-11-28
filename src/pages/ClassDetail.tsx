@@ -1,6 +1,7 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { nowBangkok } from "@/lib/date";
 import Layout from "@/components/Layout";
 import {
   EmptyState,
@@ -75,11 +76,23 @@ const ClassDetail = () => {
     },
   });
 
-  // The number of children enrolled now is already loaded by the calendar tab
-  // (same key, same rows). This only reads that cache and never fetches.
-  const { data: enrolledNow } = useQuery<unknown[]>({
-    queryKey: ["class-enrolled-students", id],
-    enabled: false,
+  // How many children are enrolled TODAY, by the dated rule a month's lists use (AGENTS.md "Who is in a
+  // month's lists"): the enrolment has started and has not ended. Its own small count; it used to borrow
+  // another component's cache, which two readers fill with different rows and which ignores dates.
+  const todayHanoi = nowBangkok().format("YYYY-MM-DD");
+  const { data: enrolledNow } = useQuery<number>({
+    queryKey: ["class-enrolled-today", id, todayHanoi],
+    enabled: !!id,
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from("enrollments")
+        .select("id", { count: "exact", head: true })
+        .eq("class_id", id!)
+        .lte("start_date", todayHanoi)
+        .or(`end_date.is.null,end_date.gte.${todayHanoi}`);
+      if (error) throw error;
+      return count ?? 0;
+    },
   });
 
   const handleTabChange = (value: string) => setTab(value);
@@ -152,9 +165,9 @@ const ClassDetail = () => {
           meta={
             <>
               {slotsText ? <span>{slotsText}</span> : null}
-              {Array.isArray(enrolledNow) ? (
+              {typeof enrolledNow === "number" ? (
                 <span>
-                  {enrolledNow.length} {enrolledNow.length === 1 ? "child" : "children"} enrolled now
+                  {enrolledNow} {enrolledNow === 1 ? "child" : "children"} enrolled today
                 </span>
               ) : null}
               {classData.curriculum ? <span>{classData.curriculum}</span> : null}
