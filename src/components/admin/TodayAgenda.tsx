@@ -17,7 +17,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { todayKey } from "@/lib/date";
+import { useHanoiDayKey } from "@/components/admin/home/useHanoiDay";
 import { cn } from "@/lib/utils";
 import { EmptyState, ErrorState, FOCUS, NAME, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
 import { GROUP_CAPTION } from "@/components/admin/AdminAlerts";
@@ -42,7 +42,9 @@ export interface AgendaSession {
 /** Today's lessons. Shared by the agenda and the home's header sentence (one query, one cache entry). */
 export function useTodayAgenda() {
   // Today in Hanoi, the same clock that decides "in progress" below (was the device's day).
-  const today = todayKey();
+  // Held as state that changes only at Hanoi midnight: a home left open overnight moves to the
+  // new day's lessons (new key, new read) without re-rendering anything every minute.
+  const today = useHanoiDayKey();
   return useQuery({
     queryKey: ["today-agenda", today],
     queryFn: async () => {

@@ -13,9 +13,10 @@
  * nothing it does not know. It counts ITEMS (the sum of the rows' counts), in
  * digits, and gives no total when any count could not be read.
  *
- * Rendering: this component holds no state and subscribes to nothing, so a
- * count arriving, or the agenda's minute clock, re-renders only the part that
- * shows it, never the whole home. Nothing below the fold reads before it is
+ * Rendering: this component holds only the Hanoi day and part of day (state
+ * that changes at midnight, 12:00 and 18:00: useHanoiDay), so a count
+ * arriving, or the agenda's minute clock, re-renders only the part that shows
+ * it, never the whole home. Nothing below the fold reads before it is
  * near (WhenNear) or opened (HomeDisclosure).
  *
  * The Admin page already cross-fades its tabs, so this Page does not add its
@@ -28,16 +29,22 @@ import { AdminAlerts, DecisionsProvider, useDecisionsFromHome } from "@/componen
 import { PointsSection } from "@/components/admin/home/PointsSection";
 import { WhenNear } from "@/components/admin/home/WhenNear";
 import { Page, PageHeader, Section, Split } from "@/components/aurelia";
-import { nowBangkok } from "@/lib/date";
+import { dayjs } from "@/lib/date";
+import { useHanoiDayKey, useHanoiPartOfDay } from "@/components/admin/home/useHanoiDay";
 
-/** The greeting word and the date, by the school's clock (Hanoi), not the device's. */
+const GREETING = { morning: "Good morning", afternoon: "Good afternoon", evening: "Good evening" } as const;
+
+/**
+ * The greeting word and the date, by the school's clock (Hanoi), not the
+ * device's. Both follow the day: the date changes at Hanoi midnight, the word
+ * at 12:00 and 18:00, and nothing here re-renders the home every minute.
+ */
 function useGreeting() {
-  return useMemo(() => {
-    const now = nowBangkok();
-    const h = now.hour();
-    const word = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-    return { word, date: now.format("dddd, MMMM D") };
-  }, []);
+  const dayKey = useHanoiDayKey();
+  const part = useHanoiPartOfDay();
+  // The key is already Hanoi's date, so formatting it as a plain date names that day.
+  const date = useMemo(() => dayjs(dayKey).format("dddd, MMMM D"), [dayKey]);
+  return { word: GREETING[part], date };
 }
 
 /** "1 lesson today.", "12 lessons today.": digits, as the rows below show them. */
