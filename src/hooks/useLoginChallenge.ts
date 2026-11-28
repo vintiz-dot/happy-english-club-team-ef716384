@@ -180,7 +180,9 @@ export function useLoginChallenge(studentId: string | undefined) {
         soundManager.play("checkin", { classroom: true });
         toast({
           title: "🎉 Daily Check-In Complete!",
-          description: `+1 XP earned! Streak: ${data.newStreak} days`,
+          // No "+1 XP": the point insert above is refused by the table's type check, so no point is
+          // recorded (docs/project-aurelia/KNOWN_ISSUES.md A5). The streak is what was saved.
+          description: `Streak: ${data.newStreak} ${data.newStreak === 1 ? "day" : "days"}`,
         });
       }
       queryClient.invalidateQueries({ queryKey: ["login-streak", studentId] });
