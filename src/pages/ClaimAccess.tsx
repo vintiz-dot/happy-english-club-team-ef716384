@@ -33,8 +33,8 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { FOCUS } from "@/components/student/nova/ivory";
 import { authCopy, type AuthCopyKey } from "@/lib/copy/auth";
+import { BRASS_LINK, SUBMIT_DISABLED } from "@/components/auth/recipes";
 import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
 import { BiLine, authText, type BiText } from "@/components/auth/BiLine";
@@ -188,7 +188,8 @@ function StepLabel({ n, k }: { n: number; k: AuthCopyKey }) {
   );
 }
 
-const SUBMIT_DISABLED = "disabled:border disabled:border-hec-line disabled:bg-hec-sunken disabled:text-hec-ink-faint disabled:opacity-100";
+/** The page's brass links (one recipe, round 3 Minor 12). */
+const CLAIM_LINK = BRASS_LINK;
 
 export default function ClaimAccess() {
   const navigate = useNavigate();
@@ -199,6 +200,9 @@ export default function ClaimAccess() {
   const [failure, setFailure] = useState<ClaimFailure | null>(null);
   // An earlier try in this visit got no answer: it may have gone through and used the code.
   const lostEarlier = useRef(false);
+  // Round 3 (R2-AUTH Minor 2): the login the answer returned once the password was saved, so the "saved, not signed
+  // in" link can hand it to the sign-in page (router state, as the signInErr branch does; never the URL).
+  const savedEmail = useRef<string | null>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -234,6 +238,7 @@ export default function ClaimAccess() {
         return;
       }
       saved = data?.success === true;
+      savedEmail.current = saved && typeof data?.email === "string" && data.email ? data.email : null;
 
       // Sign them straight in — a locked-out parent should not have to
       // remember what to do next.
@@ -318,6 +323,19 @@ export default function ClaimAccess() {
             />
           )}
         </AuthField>
+        {/* Round 3 (R2-AUTH Minor 10): "your earlier try may have gone through, try signing in first" now has its way
+            there, right under it. The sign-in page then says to use the login printed on the card. */}
+        {codeError?.extra ? (
+          <p className="-mt-4">
+            <Link
+              to="/auth"
+              state={{ claimArrival: { saved: false, email: null } } satisfies ClaimArrivalState}
+              className={cn(CLAIM_LINK, "underline")}
+            >
+              <BiLine k="claim.signInNow" viClassName="text-hec-caption font-normal text-hec-brass" />
+            </Link>
+          </p>
+        ) : null}
 
         <AuthField
           id="password"
@@ -387,10 +405,9 @@ export default function ClaimAccess() {
               ) : failure?.kind === "savedNotSignedIn" ? (
                 <Link
                   to="/auth"
-                  className={cn(
-                    "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 font-semibold text-hec-brass underline underline-offset-4",
-                    FOCUS,
-                  )}
+                  // the password is saved: the sign-in page says so and fills in the login (Minor 2)
+                  state={{ claimArrival: { saved: true, email: savedEmail.current } } satisfies ClaimArrivalState}
+                  className={cn(CLAIM_LINK, "px-1 underline")}
                 >
                   <BiLine k="claim.signIn" viClassName="text-hec-caption font-normal text-hec-brass" />
                 </Link>
@@ -423,13 +440,7 @@ export default function ClaimAccess() {
         </p>
         <p className="flex flex-wrap items-center gap-x-2">
           <BiLine k="claim.already" viClassName="text-hec-caption" />
-          <Link
-            to="/auth"
-            className={cn(
-              "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 font-semibold text-hec-brass underline underline-offset-4",
-              FOCUS,
-            )}
-          >
+          <Link to="/auth" className={cn(CLAIM_LINK, "px-1 underline")}>
             <BiLine k="claim.signIn" viClassName="text-hec-caption font-normal text-hec-brass" />
           </Link>
         </p>

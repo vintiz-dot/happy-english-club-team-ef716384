@@ -70,6 +70,9 @@ const Auth = () => {
   const [bootstrapping, setBootstrapping] = useState(false);
   const [formError, setFormError] = useState<FormError | null>(null);
   const [notice, setNotice] = useState<BiText | null>(null);
+  // the always-mounted notice region (round 3), and whether the next mode change should focus it
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const focusNotice = useRef(false);
   const navigate = useNavigate();
   const { user } = useAuth();
   const nextParam = new URLSearchParams(location.search).get("next");
@@ -85,6 +88,18 @@ const Auth = () => {
       navigate(afterAuth(), { replace: true });
     }
   }, [user, navigate, location]);
+
+  // Round 3 (R2-AUTH Minor 4, lead's G1): the claimed login and the "forgot" mode arrive in router state, which the
+  // browser keeps with this history entry (Back, reload). They were read into this page's state on mount; the entry's
+  // copy is cleared once, so on a shared phone Back or reload after a sign-out does not show "Your login: ..." again.
+  // A navigation to this same address with no state: no auth call, no new history entry.
+  useEffect(() => {
+    if (arrival || initialMode(location.state) === "forgot") {
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+    // once, on arrival
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const checkForAdmins = async () => {
     try {
@@ -185,6 +200,8 @@ const Auth = () => {
         });
         if (error) throw error;
         // Said once, in place and in both languages, by the notice below (it was also a toast: said twice).
+        // Round 3 (Minor 3): focus goes to that notice, not to the email field, so it is what a screen reader says.
+        focusNotice.current = true;
         setMode("login");
         setNotice(authText("notice.resetSent"));
       } else {
@@ -224,6 +241,11 @@ const Auth = () => {
     if (firstRender.current) {
       firstRender.current = false;
       if (arrival?.email) passwordRef.current?.focus();
+      return;
+    }
+    if (focusNotice.current) {
+      focusNotice.current = false;
+      noticeRef.current?.focus();
       return;
     }
     emailRef.current?.focus();
@@ -300,7 +322,12 @@ const Auth = () => {
                 required
                 minLength={6}
                 autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                aria-describedby={describedBy}
+                // round 3 (Minor 3): on arrival from the card page the notice (which login, password saved) is part
+                // of the password field's description, since focus lands here
+                aria-describedby={
+                  [describedBy, arrival && mode === "login" ? "claim-arrival-notice" : null].filter(Boolean).join(" ") ||
+                  undefined
+                }
               />
             )}
           </AuthField>
@@ -385,10 +412,16 @@ const Auth = () => {
         />
       </motion.div>
 
+      {/* Round 3 (R2-AUTH Minor 3): ONE always-mounted polite region for the page's notices; the notices are rendered
+          into it (no role of their own), so a notice that appears is announced, and after "Send reset link" focus
+          comes here (tabIndex -1) instead of to the email field. Empty, it takes no space. */}
+      <div ref={noticeRef} tabIndex={-1} role="status" aria-live="polite" className="outline-none">
       {/* From the access-card page: the password IS set; say so, and which login to use (ruling 3). */}
       {arrival && mode === "login" ? (
         <FormAlert
           tone="notice"
+          live={false}
+          id="claim-arrival-notice"
           className="mb-6"
           text={arrival.saved ? authText("arrive.saved") : authText("arrive.unsure")}
           next={
@@ -401,6 +434,8 @@ const Auth = () => {
           }
         />
       ) : null}
+      {notice && <FormAlert tone="notice" live={false} text={notice} className="mb-6" />}
+      </div>
 
       {/* Bootstrap notice: appears only when the background admin check answers that none exists. */}
       {!checkingAdmins && showBootstrap && (
@@ -425,8 +460,6 @@ const Auth = () => {
           </div>
         </div>
       )}
-
-      {notice && <FormAlert tone="notice" text={notice} className="mb-6" />}
 
       {mode === "forgot" ? (
         form

@@ -115,7 +115,16 @@ export function FormAlert({
   detail,
   action,
   className,
+  id,
+  live = true,
 }: {
+  /** so a field can name it in aria-describedby (round 3: the claim arrival notice beside the password) */
+  id?: string;
+  /**
+   * false: no role of its own, because it is rendered INTO an always-mounted live region (round 3, R2-AUTH Minor 3:
+   * a region born together with its text is not reliably announced; the page keeps one region and fills it).
+   */
+  live?: boolean;
   tone: "error" | "notice";
   text: BiText;
   /** what to do next, when the message itself does not say */
@@ -131,7 +140,8 @@ export function FormAlert({
   const error = tone === "error";
   return (
     <div
-      role={error ? "alert" : "status"}
+      id={id}
+      role={live ? (error ? "alert" : "status") : undefined}
       className={cn(
         "flex items-start gap-3 rounded-hec-md border p-3 text-hec-small",
         error ? "border-hec-danger/30 bg-hec-danger-tint text-hec-ink" : "border-hec-leaf/30 bg-hec-leaf-tint text-hec-ink",
