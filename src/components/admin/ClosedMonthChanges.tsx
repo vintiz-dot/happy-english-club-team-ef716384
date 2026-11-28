@@ -304,7 +304,7 @@ export function ClosedMonthChanges() {
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <Button onClick={check} disabled={checking} variant="outline" className="min-h-hec-target gap-2">
-              {checking && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
+              {checking && <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" />}
               {checking ? progress || "Checking..." : rows === null ? "Check the closed months" : "Check again"}
             </Button>
             {rows !== null && !checking && (

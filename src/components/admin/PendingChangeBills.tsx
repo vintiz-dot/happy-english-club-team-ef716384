@@ -185,7 +185,7 @@ export function PendingChangeBills() {
       <Step n={2} title="Work the bills out again">
         <p className="text-hec-small text-hec-ink-soft">Nothing is repriced until you confirm.</p>
         <Button onClick={() => setConfirming(true)} disabled={running} variant="outline" className="gap-2">
-          {running ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden className="h-4 w-4" />}
+          {running ? <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" /> : <RefreshCw aria-hidden className="h-4 w-4" />}
           {running ? "Working the bills out again..." : finishLabel}
         </Button>
         <ConfirmApply

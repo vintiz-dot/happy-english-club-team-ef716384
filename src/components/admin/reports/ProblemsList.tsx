@@ -29,7 +29,11 @@ const AREA: Record<Problem["area"], { word: string; icon: LucideIcon }> = {
   attendance: { word: "Attendance", icon: UserCheck },
 };
 
-function ProblemCard({ p, busy, run }: { p: Problem; busy: string | null; run: (p: Problem, a: ProblemAction, reason?: string) => Promise<void> }) {
+/**
+ * `primary`: only the first problem on the screen gets a filled button (R2 m10:
+ * three dark buttons in view). Every other card's actions are outline. Display only.
+ */
+function ProblemCard({ p, busy, run, primary = false }: { p: Problem; busy: string | null; run: (p: Problem, a: ProblemAction, reason?: string) => Promise<void>; primary?: boolean }) {
   const [reason, setReason] = useState("");
   const [approving, setApproving] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -93,7 +97,7 @@ function ProblemCard({ p, busy, run }: { p: Problem; busy: string | null; run: (
           <Textarea id={`reason-${p.key}`} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Write the reason" />
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <Button className="min-h-hec-target" disabled={!!busy || reason.trim().length < 3} onClick={() => setConfirming(true)}>
-              {mine ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : null}
+              {mine ? <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" /> : null}
               {mine ? "Working..." : "Approve with this reason"}
             </Button>
             <Button className="min-h-hec-target" variant="ghost" disabled={!!busy} onClick={() => setApproving(false)}>Close without approving</Button>
@@ -129,12 +133,12 @@ function ProblemCard({ p, busy, run }: { p: Problem; busy: string | null; run: (
             ) : (
               <Button
                 key={i}
-                variant={i === 0 ? "default" : "outline"}
+                variant={primary && i === 0 ? "default" : "outline"}
                 disabled={!!busy}
                 onClick={() => (a.kind === "approve_closed" ? setApproving(true) : run(p, a))}
                 className="min-h-hec-target gap-2"
               >
-                {busy === `${p.key}#${a.kind}` && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
+                {busy === `${p.key}#${a.kind}` && <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" />}
                 {busy === `${p.key}#${a.kind}` ? "Working..." : label(a)}
               </Button>
             ),
@@ -289,8 +293,8 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
       {couldNotRun}
       {answerLine}
       <ol className="space-y-4">
-        {checks.problems.slice(0, shown).map((p) => (
-          <ProblemCard key={p.key} p={p} busy={busy} run={run} />
+        {checks.problems.slice(0, shown).map((p, index) => (
+          <ProblemCard key={p.key} p={p} busy={busy} run={run} primary={index === 0} />
         ))}
       </ol>
       {checks.problems.length > shown && (
