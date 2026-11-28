@@ -20,6 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { todayKey } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import { EmptyState, ErrorState, FOCUS, NAME, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
+import { GROUP_CAPTION } from "@/components/admin/AdminAlerts";
 import { LiveDot } from "@/components/fx/LiveDot";
 import { NowLine, nowFraction } from "@/components/fx/NowLine";
 
@@ -155,9 +156,14 @@ function marksLine(s: AgendaSession): string | null {
   return parts.join(" · ");
 }
 
-/** The lesson's state, in words (also the row's accessible name). */
-function stateWords(s: AgendaSession, phase: LessonPhase | null): string {
+/**
+ * The lesson's state, in words (also the row's accessible name). A lesson
+ * without both times makes no claim about the clock: it is not "Upcoming"
+ * all day. It says only what the database says (Held, Cancelled), or nothing.
+ */
+function stateWords(s: AgendaSession, phase: LessonPhase | null): string | null {
   if (s.status === "Cancelled") return "Cancelled";
+  if (phase === null) return s.status === "Held" ? "Held" : null;
   const unmarked = !s.marksUnavailable && marksTaken(s) === 0;
   if (phase === "live") return "In progress";
   if (phase === "after" && unmarked) return s.status === "Held" ? "Held, register not taken" : "Register not taken";
@@ -168,6 +174,7 @@ function stateWords(s: AgendaSession, phase: LessonPhase | null): string {
 
 function StateBadge({ s, phase }: { s: AgendaSession; phase: LessonPhase | null }) {
   if (s.status === "Cancelled") return <StatusBadge tone="neutral">Cancelled</StatusBadge>;
+  if (phase === null) return s.status === "Held" ? <StatusBadge tone="success">Held</StatusBadge> : null;
   const unmarked = !s.marksUnavailable && marksTaken(s) === 0;
   if (phase === "live") {
     return (
@@ -190,14 +197,19 @@ function StateBadge({ s, phase }: { s: AgendaSession; phase: LessonPhase | null 
   return <StatusBadge tone="neutral">Upcoming</StatusBadge>;
 }
 
+/*
+ * The same row rhythm as the decision list (py-3, cells on the first
+ * baseline), so the first lesson sits level with the first decision:
+ *   time in a fixed tabular column | class, teacher, state (wraps, never cut) | chevron.
+ */
 const ROW_LINK = cn(
-  "relative -mx-2 flex min-h-hec-target min-w-0 items-start gap-4 rounded-hec-md px-2 py-4 transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60",
+  "relative -mx-2 grid min-h-hec-target min-w-0 grid-cols-[5.5rem_minmax(0,1fr)_1rem] items-baseline gap-x-3 rounded-hec-md px-2 py-3",
+  "transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60 active:bg-hec-sunken",
   FOCUS,
 );
 
 export function TodayAgenda() {
   const { data, isLoading, isError, isFetching, refetch } = useTodayAgenda();
-  const now = useMinuteClock();
 
   if (isLoading) return <SkeletonRows rows={3} figure={false} label="Loading today's lessons" />;
 
@@ -225,10 +237,20 @@ export function TodayAgenda() {
     );
   }
 
+  return <AgendaList sessions={sessions} />;
+}
+
+/**
+ * The list itself: the one part that follows the clock. The minute clock
+ * lives here, so its tick re-renders these rows only (each live row's NowLine
+ * keeps its own 30-second tick), never the agenda's read or the home.
+ */
+function AgendaList({ sessions }: { sessions: AgendaSession[] }) {
+  const now = useMinuteClock();
   return (
     <div className="min-w-0">
       {/* Same caption line as the first group under "Needs a decision", so both columns start on one rule. */}
-      <h3 className="flex items-baseline gap-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+      <h3 className={GROUP_CAPTION}>
         Lessons
         <span className="tabular-nums text-hec-ink-faint">{sessions.length}</span>
       </h3>
@@ -238,24 +260,40 @@ export function TodayAgenda() {
           const live = phase === "live";
           const marks = marksLine(s);
           const words = stateWords(s, phase);
-          const name = `${s.className}, ${s.startTime}–${s.endTime}, ${s.teacherName}. ${words}${marks ? `, ${marks}` : ""}. Open the class`;
+          const timeWords =
+            s.startTime && s.endTime ? `${s.startTime}–${s.endTime}` : s.startTime ? `From ${s.startTime}` : "Time not set";
+          const name = `${s.className}, ${timeWords}, ${s.teacherName}.${words ? ` ${words}` : ""}${marks ? `, ${marks}` : ""}. Open the class`;
+          // The state line only when there is something to say (a lesson without times may have nothing).
+          const hasState = words !== null || marks !== null;
           return (
             <li key={s.id} className="min-w-0">
               <Link to={`/admin/classes/${s.classId}`} aria-label={name} className={ROW_LINK}>
-                <span className="shrink-0 whitespace-nowrap pt-0.5 text-hec-small tabular-nums text-hec-ink-soft">
-                  <time>{s.startTime}</time>–<time>{s.endTime}</time>
+                <span className="whitespace-nowrap text-hec-small tabular-nums text-hec-ink-soft">
+                  {s.startTime && s.endTime ? (
+                    <>
+                      <time>{s.startTime}</time>–<time>{s.endTime}</time>
+                    </>
+                  ) : s.startTime ? (
+                    <time>{s.startTime}</time>
+                  ) : (
+                    <span className="text-hec-ink-faint">Time not set</span>
+                  )}
                 </span>
-                <span className="block min-w-0 flex-1 space-y-1">
+                <span className="block min-w-0">
                   <span className={cn(NAME, "block text-hec-body font-medium text-hec-ink")}>{s.className}</span>
-                  <span className={cn(NAME, "block text-hec-small text-hec-ink-soft")}>{s.teacherName}</span>
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-                    <StateBadge s={s} phase={phase} />
-                    {marks && (
-                      <span className="text-hec-caption tabular-nums text-hec-ink-soft">{marks}</span>
-                    )}
-                  </span>
+                  <span className={cn(NAME, "mt-0.5 block text-hec-small text-hec-ink-soft")}>{s.teacherName}</span>
+                  {hasState ? (
+                    <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <StateBadge s={s} phase={phase} />
+                      {marks && (
+                        <span className="text-hec-caption tabular-nums text-hec-ink-soft">{marks}</span>
+                      )}
+                    </span>
+                  ) : null}
                 </span>
-                <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-hec-ink-soft" />
+                <span className="flex justify-end">
+                  <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-hec-ink-soft" />
+                </span>
                 {live && <NowLine start={s.startTime} end={s.endTime} />}
               </Link>
             </li>
@@ -263,7 +301,7 @@ export function TodayAgenda() {
         })}
       </ol>
       <p className="mt-2">
-        <TextLink to="/schedule" arrow>Open the schedule</TextLink>
+        <TextLink to="/schedule" arrow className="[&>span]:whitespace-nowrap">Open the schedule</TextLink>
       </p>
     </div>
   );

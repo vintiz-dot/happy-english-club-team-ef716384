@@ -1,6 +1,7 @@
 /**
- * Admin home > The school's figures: one StatRow, each figure with its
- * period in words and a link to its list.
+ * Admin home > The school's figures: "Collected" on a band of its own, then
+ * the four counts in one row of equal columns, each with its context in a few
+ * words and a link to its list, the links on one baseline.
  *
  * The reads are unchanged. A figure whose read failed is "Unavailable", never
  * 0 (each count is judged on its own response). Counts move with CountTo from
@@ -11,9 +12,8 @@ import { useEffect, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { dayjs } from "@/lib/date";
-import { cn } from "@/lib/utils";
 import { useFinanceSummary } from "@/hooks/useFinanceSummary";
-import { ErrorState, Money, Stat, StatRow, type StatDirection } from "@/components/aurelia";
+import { ErrorState, Money, Stat, StatRow, TextLink, type StatDirection } from "@/components/aurelia";
 import { CountTo, DataReveal } from "@/components/fx";
 
 /** Each figure is null when its own read failed. */
@@ -95,21 +95,69 @@ function CountValue({ id, value }: { id: string; value: number | null }) {
 
 /**
  * The comparison says what it compares: children with a current or upcoming
- * enrolment now, against children enrolled on any day of last month.
+ * enrolment now, against children enrolled on any day of last month. A
+ * complete phrase that never wraps (short enough for the narrowest column),
+ * or nothing at all when the data has no comparison.
  */
-function studentComparison(delta: number | null, lastMonth: string): { text?: string; direction?: StatDirection } {
+function studentComparison(delta: number | null, lastMonth: string): { text?: ReactNode; direction?: StatDirection } {
   if (delta === null) return {};
-  if (delta > 0) return { text: `Up ${delta}% on those enrolled in ${lastMonth}`, direction: "up" };
-  if (delta < 0) return { text: `Down ${Math.abs(delta)}% on those enrolled in ${lastMonth}`, direction: "down" };
-  return { text: `As many as were enrolled in ${lastMonth}`, direction: "same" };
+  let words: string;
+  let direction: StatDirection;
+  // At most "Down 12% on September" (21 characters): fits half a 375 px phone on one line.
+  if (delta > 0) {
+    words = `Up ${delta}% on ${lastMonth}`;
+    direction = "up";
+  } else if (delta < 0) {
+    words = `Down ${Math.abs(delta)}% on ${lastMonth}`;
+    direction = "down";
+  } else {
+    words = `Same as ${lastMonth}`;
+    direction = "same";
+  }
+  return { text: <span className="whitespace-nowrap">{words}</span>, direction };
+}
+
+/*
+ * Each count is a column of the same shape: label, figure, one short line of
+ * context, then its link. The Stat fills its grid cell (grid items stretch)
+ * and its last child, the link, is pushed to the bottom, so the four links
+ * share one baseline however many lines the context above takes; the link's
+ * words never wrap away from their arrow.
+ */
+const COUNT_COLUMN = "h-full [&>*:last-child]:mt-auto [&>*:last-child]:pt-2 [&_a>span]:whitespace-nowrap";
+
+/** Loading: the band, then four columns, shaped like what replaces them. Also the home's placeholder until this part is scrolled near. */
+export function FiguresSkeleton() {
+  return (
+    <div role="status" aria-live="polite" className="space-y-8">
+      <span className="sr-only">Loading the school's figures</span>
+      <div aria-hidden="true" className="space-y-3 border-t border-hec-line pt-4">
+        <span className="hec-skeleton block h-4 w-20 rounded-hec-sm bg-hec-sunken" />
+        <span className="hec-skeleton block h-9 w-44 rounded-hec-sm bg-hec-sunken" />
+        <span className="hec-skeleton block h-3 w-72 max-w-full rounded-hec-sm bg-hec-sunken" />
+      </div>
+      <div aria-hidden="true" className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="space-y-3 border-t border-hec-line pt-4">
+            <span className="hec-skeleton block h-4 w-20 rounded-hec-sm bg-hec-sunken" />
+            <span className="hec-skeleton block h-9 w-12 rounded-hec-sm bg-hec-sunken" />
+            <span className="hec-skeleton block h-3 w-28 max-w-full rounded-hec-sm bg-hec-sunken" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function OverviewStats() {
   const queryClient = useQueryClient();
-  // The month keys feed the existing reads and are left exactly as they were.
+  // The month key feeds the existing read and is left exactly as it was. The
+  // words are made FROM that key, so the label always names the month whose
+  // bills are shown (the key is still the device's month: status file, Needs the lead).
   const currentMonth = dayjs().format("YYYY-MM");
-  const monthLabel = dayjs().format("MMMM YYYY");
-  const lastMonthName = dayjs().subtract(1, "month").format("MMMM");
+  const monthStart = dayjs(`${currentMonth}-01`);
+  const monthLabel = monthStart.format("MMMM YYYY");
+  const lastMonthName = monthStart.subtract(1, "month").format("MMMM");
   const finance = useFinanceSummary(currentMonth);
   useEffect(() => {
     const channels = ["students", "enrollments", "sessions", "teachers"].map((table) =>
@@ -125,24 +173,7 @@ export function OverviewStats() {
 
   const { data: stats, isLoading, isError, isFetching, refetch } = useOverviewFigures();
 
-  if (isLoading) {
-    return (
-      <div role="status" aria-live="polite" className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4 lg:grid-cols-6">
-        <span className="sr-only">Loading the school's figures</span>
-        {[0, 1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            aria-hidden="true"
-            className={cn("space-y-3 border-t border-hec-line pt-4", i === 4 && "col-span-2 sm:col-span-4 lg:col-span-2")}
-          >
-            <span className="hec-skeleton block h-4 w-24 rounded-hec-sm bg-hec-sunken" />
-            <span className="hec-skeleton block h-9 w-20 rounded-hec-sm bg-hec-sunken" />
-            <span className="hec-skeleton block h-3 w-28 rounded-hec-sm bg-hec-sunken" />
-          </div>
-        ))}
-      </div>
-    );
-  }
+  if (isLoading) return <FiguresSkeleton />;
 
   if (isError || !stats) {
     return (
@@ -163,69 +194,79 @@ export function OverviewStats() {
     !!summary && !billsFailed && (summary.totalTuition || 0) === 0 && (summary.totalCollected || 0) === 0;
 
   let revenueValue: ReactNode;
-  let revenueHint: ReactNode = undefined;
+  let revenueLine: ReactNode;
   if (finance.isLoading) {
     revenueValue = <Unavailable>Loading…</Unavailable>;
+    revenueLine = `Reading ${monthLabel}'s bills…`;
   } else if (finance.isError || !summary || billsFailed) {
     revenueValue = <Unavailable />;
-    revenueHint = `${monthLabel}'s bills could not be read, so nothing is shown.`;
+    revenueLine = `${monthLabel}'s bills could not be read, so nothing is shown.`;
   } else if (nothingBilled) {
     revenueValue = <Unavailable>Nothing billed yet</Unavailable>;
-    revenueHint = `No bills are saved for ${monthLabel} yet.`;
+    revenueLine = `No bills are saved for ${monthLabel} yet.`;
   } else {
     revenueValue = <Money amount={summary.totalCollected} />;
-    revenueHint = (
+    revenueLine = (
       <>
-        <span className="tabular-nums">{summary.collectionRate}%</span> of the{" "}
-        <Money amount={summary.totalTuition} /> billed
+        Recorded on {monthLabel}'s bills: <span className="tabular-nums">{summary.collectionRate}%</span> of the{" "}
+        <Money amount={summary.totalTuition} /> billed.
       </>
     );
   }
 
   /*
-   * One row of five from lg: a six-column grid where the four counts take one
-   * column each and Collected takes two (a VND figure needs the width). Below
-   * lg the four counts sit in a row (2 x 2 on a phone) and Collected takes the
-   * full width under them, so no cell is ever left empty.
+   * Collected first, on a band of its own (the only money figure; a VND amount
+   * needs the width): the label and the amount, then ONE line beneath with its
+   * month and the share of what was billed, and the link at the band's right
+   * on that line's baseline. Then the four counts in one row of four equal
+   * columns (two by two below sm). No empty cell at any width.
    */
   return (
     <DataReveal id="admin-home-figures">
-      <StatRow columns={4} phoneColumns={2} className="sm:grid-cols-4 lg:grid-cols-6">
-        <Stat
-          label="Active students"
-          value={<CountValue id="admin-home-students" value={stats.students} />}
-          period="With a current or upcoming enrolment"
-          comparison={comparison.text}
-          direction={comparison.direction}
-          action={{ label: "See students", to: "/students" }}
-        />
-        <Stat
-          label="Active teachers"
-          value={<CountValue id="admin-home-teachers" value={stats.teachers} />}
-          period="Marked active"
-          action={{ label: "See teachers", to: "/teachers" }}
-        />
-        <Stat
-          label="Active classes"
-          value={<CountValue id="admin-home-classes" value={stats.classes} />}
-          period="Marked active"
-          action={{ label: "See classes", to: "/admin?tab=classes" }}
-        />
-        <Stat
-          label="Lessons scheduled"
-          value={<CountValue id="admin-home-upcoming" value={stats.upcomingSessions} />}
-          period="Every future lesson on the timetable"
-          action={{ label: "Open the schedule", to: "/schedule" }}
-        />
-        <Stat
-          className="col-span-2 sm:col-span-4 lg:col-span-2"
-          label="Collected"
-          value={revenueValue}
-          period={`Recorded on ${monthLabel}'s bills`}
-          hint={revenueHint}
-          action={{ label: "Open Finance", to: "/admin?tab=finance" }}
-        />
-      </StatRow>
+      <div className="space-y-8">
+        <div className="grid min-w-0 gap-x-6 gap-y-1 border-t border-hec-line pt-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          <Stat label="Collected" value={revenueValue} className="sm:col-span-2" />
+          <p className="min-w-0 text-hec-small text-hec-ink-soft">{revenueLine}</p>
+          <p className="sm:text-right">
+            <TextLink to="/admin?tab=finance" arrow className="[&>span]:whitespace-nowrap">
+              Open Finance
+            </TextLink>
+          </p>
+        </div>
+
+        <StatRow columns={4} phoneColumns={2} className="sm:grid-cols-4">
+          <Stat
+            className={COUNT_COLUMN}
+            label="Students"
+            value={<CountValue id="admin-home-students" value={stats.students} />}
+            period="Enrolled now or upcoming"
+            comparison={comparison.text}
+            direction={comparison.direction}
+            action={{ label: "See students", to: "/students" }}
+          />
+          <Stat
+            className={COUNT_COLUMN}
+            label="Teachers"
+            value={<CountValue id="admin-home-teachers" value={stats.teachers} />}
+            period="Marked active"
+            action={{ label: "See teachers", to: "/teachers" }}
+          />
+          <Stat
+            className={COUNT_COLUMN}
+            label="Classes"
+            value={<CountValue id="admin-home-classes" value={stats.classes} />}
+            period="Marked active"
+            action={{ label: "See classes", to: "/admin?tab=classes" }}
+          />
+          <Stat
+            className={COUNT_COLUMN}
+            label="Lessons ahead"
+            value={<CountValue id="admin-home-upcoming" value={stats.upcomingSessions} />}
+            period="Scheduled from today on"
+            action={{ label: "See the schedule", to: "/schedule" }}
+          />
+        </StatRow>
+      </div>
     </DataReveal>
   );
 }

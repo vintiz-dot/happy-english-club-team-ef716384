@@ -1,4 +1,4 @@
-Where I am / next step: round 2 (corrective, branch `aurelia/adm-home-r2` from `238ead0f`) written and committed, see "Round 2" at the end; waiting for the lead's type-check, render and eye check. Written, not run.
+Where I am / next step: round 3 (craft, branch `aurelia/adm-home-r3` from `24c2b5ba`) written and committed, see "Round 3" at the end; waiting for the lead's type-check, render at 375 / 768 / 1024 / 1280 / 1440 (light and dark) and eye check. Written, not run.
 
 # ADM-HOME status (package P2 - Home, "The Executive Pulse")
 
@@ -127,3 +127,54 @@ Branch `aurelia/adm-home-r2`, base `238ead0f`. Nothing type-checked, built, test
 ### Files deleted
 
 None.
+
+## Round 3 (craft, after R2-ADMIN-HOME, 75/100)
+
+Branch `aurelia/adm-home-r3`, base `24c2b5ba`. Nothing type-checked, built, tested or rendered on this machine. Written, not run. No query, filter, write, money arithmetic or link target changed.
+
+### The lead's items
+
+| # | Item | What I did | Result |
+|---|---|---|---|
+| 1 | Figures | `OverviewStats.tsx`: "Collected" is its own full-width band first (label, `Money` figure; ONE line beneath: "Recorded on November 2026's bills: 40% of the 6.000.000 ₫ billed."; "Open Finance →" at the band's right on that line's baseline, `sm:items-end`). Then the four counts in one `StatRow` of four equal columns (`sm:grid-cols-4`, 2 x 2 below sm). Labels shortened: Students / Teachers / Classes / Lessons ahead; context "Enrolled now or upcoming", "Marked active", "Marked active", "Scheduled from today on". Comparison is a whole phrase that never wraps ("Up 5% on October", "Down 3% on October", "Same as October", max 21 characters so it fits half a 375 px phone), omitted when the data has none. Each Stat gets `h-full [&>*:last-child]:mt-auto` so the four links sit on one baseline at the column's foot; link words `whitespace-nowrap` with their arrow. Widths: at 1280 with the sidebar open the content is ~930-990 px, so a column is ~215-230 px; the longest context (24 characters) fits one line. At 1024 (~720 px) a column is ~160 px: context may take two lines, links still share a baseline. Skeleton reshaped to band + four. | done |
+| 2 | Overdue rows | Caveat ONCE, on the Money heading's line, right-aligned ("Balances estimated from the bills alone; carried credit is not counted."), only when an overdue row exists. Each row: full name (wraps, never cut), "May be overdue" badge, "600.000 ₫ unpaid on the bills · 3 billed months" with the month count in ink and medium weight from 2 months, and for a family the owing children on a second quiet line. Values carried on the Alert as `amount` / `months` / `owing`: the SAME numbers the sum already produced (netDebt, group.netBalance, months.size, owingStudents); query, sums, thresholds, sort and links untouched. Header now names the balances apart ("18 items are waiting for a decision: 2 balances to check and 16 more."), so the visible figures add up to "the rest" (R2 minor). | done |
+| 3 | Leaderboard off the middle | New `home/PointsSection.tsx`: one Section "Points" at the bottom with two closed rows (`home/HomeDisclosure.tsx`, fx `Disclosure`): "Points and leaderboards" (PointsCentre, unchanged) and "Points administration" (the two tools, unchanged). Closed, each is one 44 px+ row: name, one line of what is inside, "Open" + chevron. `PointsAdministration.tsx` now renders through HomeDisclosure. | done |
+| 4 | Performance | (a) `HomeDisclosure` mounts its content only on first open (then keeps it for the closing animation): PointsCentre's board / audit / terms queries and PointsResetControl's class and child lists do not run until opened. (b) `home/WhenNear.tsx` (IntersectionObserver, one screen-height ahead) mounts OverviewStats only when scrolled near: its count query, `useFinanceSummary` (calculate-payroll) and the four realtime channels start then. Placeholder = the figures skeleton. (c) `OverviewTab` holds no state and no subscribing hook: the header sentence is its own `PulseSentence`; `DecisionsProvider` (in AdminAlerts) runs `useDecisions` once for the header and the list (was twice, so `useCheckProblems` drops from three instances to two: Layout + home); a count arriving re-renders only the two readers. (d) The agenda's minute clock lives in `AgendaList` (the rows only); NowLine keeps its own 30 s tick inside a live row; nothing on a clock re-renders the home. (e) `useMemo` for the decision rows (on plain values) and the groups. | done; the invoice read: Needs backend |
+| 5 | Lesson without times | `phaseOf` null -> no clock claim: the time column says "Time not set" (or "From 15:00" if only a start exists), no Upcoming / Ended badge, only Held or Cancelled when the database says so; the state line is left out when there is nothing to say. | done |
+| 6 | Checks row vs badge | The badge is `CheckBadge total={checks.total}` (`Layout.tsx:173,361`), shown whenever total > 0, including while checks are still loading (partial count), "99+" above 99. The row now mirrors it in every state: loading with total > 0 -> the same figure with "Found so far; the other checks are still running, so this number may rise." (count withheld from the group and header totals while pending); loading with 0 -> "Still checking…", no number (badge: nothing); done -> the number, printed "99+" above 99 like the badge; notes only -> a note, no number (badge: nothing). They cannot show different numbers now. | done |
+| 7 | R2 minors | see below | |
+
+### R2 minors
+
+- Badge and home disagree while loading: fixed on the home side (item 6). The lead may still prefer the badge to wait (`Layout.tsx`: `badge: section.id === "/admin?tab=reports" && !checks.isLoading ? checks.total : 0`); not needed for agreement.
+- Visible figures do not add up: fixed (item 2, header in two parts). A group heading still sums the balances with the queues ("MONEY 9" over 2 balances + 7 in figures); the caveat beside it names the balances.
+- "Register not taken" opens the class, not the register: NOT done. `/teacher/attendance?session=<id>` accepts an admin (`App.tsx:204` allows admin; `TeacherAttendance.tsx:30-31` reads `session` and opens that lesson's register), but it is a link target change, which this round's limits forbid. One line for the lead if named, in `TodayAgenda.tsx` `AgendaList`: `to={phase === "after" && !s.marksUnavailable && marksTaken(s) === 0 && s.status !== "Cancelled" ? \`/teacher/attendance?session=${s.id}\` : \`/admin/classes/${s.classId}\`}` (and "Open the register" in the aria-label).
+- Lesson without times says Upcoming: fixed (item 5).
+- Figures and queue month on the device clock: labels now made FROM the month key the data was read with (`OverviewStats`: `dayjs(\`${currentMonth}-01\`)`; queues already used `queues.month`), so a label always names the month shown. The keys themselves are still `dayjs()` (device): switching them to `monthKey()` (Hanoi) changes a filter value; Needs the lead to name it (`OverviewStats.tsx` `currentMonth`, `AdminAlerts.tsx` `useAdminAlerts` `now` and `useAdminQueues` `month`).
+- Leaderboard in the middle: fixed (item 3).
+- "Lessons scheduled" answers no question: relabelled "Lessons ahead / Scheduled from today on" (true to the read); bounding it to a week is a filter change (`.lt("date", today + 7)`), Needs the lead.
+
+### Craft pass
+
+- One row grid for every decision row in every group (`ROW_GRID`): icon 20 px | words (wrap) | figure in a fixed 3 rem right-aligned tabular column (2.75 rem on a phone) | action in a fixed 8.5 rem right-aligned column from sm (a chevron alone on a phone). Empty cells kept, so figures and verbs stand in columns down the whole list. Cells on the title's first baseline. Hover (`sunken/60`), pressed (`sunken`) and the FOCUS ring on every linked row; muted rows are not links.
+- Today rows on the same rhythm (py-3, first baseline, time in a fixed 5.5 rem tabular column, chevron column), so the first lesson sits level with the first decision; "MONEY" and "LESSONS" share one caption class (`GROUP_CAPTION`, exported from AdminAlerts, semibold: quiet but distinct from rows).
+- Lists close with a hairline under the last row in both columns (`border-y`).
+- Section rhythm left to `Page` (space-y-12 at lg) and `Section` (hairline + heading); every section heading is the lg serif.
+- Tints used: `hec-sunken` (hover), `hec-warn` (overdue icon/badge), `hec-brass` (figures, verbs), ink shades: all tokens with dark values; nothing raw.
+
+### Needs the lead (round 3)
+
+- `src/components/aurelia/Stat.tsx`: an `actionAlign="bottom"` (or `fill`) prop would replace my `[&>*:last-child]:mt-auto` override; and `TextLink` could take `nowrap` instead of `[&>span]:whitespace-nowrap`.
+- `src/components/fx/Disclosure.tsx` keeps content mounted while closed by design; a `lazy` prop would make `HomeDisclosure`'s mount-on-open reusable.
+- The register deep link, the Hanoi month keys, the week bound: above.
+- Preview fixtures: one overdue family with 3 billed months and two owing children; one lesson with `start_time` null; `useCheckProblems` loading with total 3; checks total 120 (99+).
+
+### Needs backend (round 3)
+
+The overdue rows still read EVERY past invoice (`invoices` where `month < current`, with the student join) and EVERY family on each home load, and net them in the browser. The server answer that would replace it, an rpc such as `admin_balances_to_check()` (admin only, STABLE):
+- inputs: none (or `p_as_of date`, default today in Hanoi);
+- outputs, one row per family (and per child with no family) whose balance is above 0: `family_id` or `student_id`, display name, owing children's names, `payable_vnd` from the trigger-kept `carry_*` balances and `recorded_payment` (the `carry.payable` rule in `_lib/invoice-status.ts`), `months_unpaid` (months with an unpaid balance, not months with any bill), `oldest_unpaid_month`, the link target. With it the row can drop "may be" and the caveat, and the home stops downloading the whole invoice history.
+
+### Files deleted
+
+None. New: `src/components/admin/home/HomeDisclosure.tsx`, `PointsSection.tsx`, `WhenNear.tsx`.
