@@ -1,6 +1,6 @@
 # Implementation ledger
 
-The inventories proposed packages portal by portal; several files appeared in two proposals. This table is the resolved ownership: one writer per file. States: Not started, Assigned, In progress, Awaiting integration, Awaiting independent review, Needs refinement, Passed, Externally blocked.
+The inventories proposed packages portal by portal; several files appeared in two proposals. This table is the resolved ownership: one writer per file. States: Merged; awaiting independent review, Merged; awaiting independent review, Merged; awaiting independent review, Awaiting integration, Awaiting independent review, Needs refinement, Passed, Externally blocked.
 
 ## Foundations
 
@@ -8,7 +8,7 @@ The inventories proposed packages portal by portal; several files appeared in tw
 |---|---|---|---|---|---|
 | T02 | Design system | Opus | `aurelia/design-system` | Awaiting independent review | merged ac073925; token check PASS (80 pairs x 2 themes); app type-check clean; kit showcase rendered and judged by the lead (`?screen=aurelia-kit`) |
 | T03 | Motion | Opus | `aurelia/motion` | Awaiting independent review | merged 07040161; type-check clean; showcase rendered (`?screen=aurelia-motion`); `scripts/aureliaMotion.test.ts` not yet run |
-| T11 | Navigation and reachability (the shell's only writer) | Opus | `aurelia/navigation` | In progress | - |
+| T11 | Navigation and reachability (the shell's only writer) | Opus | `aurelia/navigation` | Merged; awaiting independent review | - |
 
 ## Ownership rules that settle the overlaps
 
@@ -25,9 +25,9 @@ The inventories proposed packages portal by portal; several files appeared in tw
 
 | Id | Scope (inventory section) | Model | Wave | State |
 |---|---|---|---|---|
-| ADM-HOME | Admin home: overview, alerts, agenda, points, activity, AI actions (A2 P2) | Opus | C1 | Assigned |
-| TCH-DAILY | Teacher home, attendance, register, class list hook (A4 P1) | Opus | C1 | Assigned |
-| FAM-HOME | Family home, child portrait, parent videos (A5 F1 less the shell, plus ParentVideos) | Opus | C1 | Assigned |
+| ADM-HOME | Admin home: overview, alerts, agenda, points, activity, AI actions (A2 P2) | Opus | C1 | Merged; awaiting independent review |
+| TCH-DAILY | Teacher home, attendance, register, class list hook (A4 P1) | Opus | C1 | Merged; awaiting independent review |
+| FAM-HOME | Family home, child portrait, parent videos (A5 F1 less the shell, plus ParentVideos) | Opus | C1 | In progress |
 | STU-HOME | Student home in four bands, onboarding, achievements (A5 S2 plus S1 less the nav bar) | Opus | C1 | Assigned |
 | FIN-PAY | Payments, ledgers, expenditures, discounts, documents (A3 P2) | Opus | C1 | Assigned |
 | LI-WORKSPACE | Lesson workspace data and recording panels, new files only (A6 P1 + P2) | Opus | C1 | Assigned |
@@ -56,3 +56,6 @@ The inventories proposed packages portal by portal; several files appeared in tw
 | When | What | Checks |
 |---|---|---|
 | 29 Nov | merged `aurelia/motion`, `aurelia/design-system`; registered the two showcases in the preview | token check PASS; `tsc -p tsconfig.app.json` clean (12 min on a busy machine) |
+| 29 Nov | merged `aurelia/navigation`; nav tests updated; reachability test registered | nav suites pass; `tsc` clean |
+| 29 Nov | merged Wave C1: `fam-home`, `adm-home` (one conflict in AdminAlerts.tsx resolved: new layout, navigation thread's link), `tch-daily`, `stu-home`, `li-workspace`, `fin-pay` (the lead read every changed line around a write: same handlers and arguments) | one type error fixed (TeacherAttendance setter); `lesson-workspace.test.mjs` 136 passed; full type-check and suites of the batch: see TEST_MATRIX.md |
+| 29 Nov | baseline before any change: `node scripts/pgtest/run.mjs` | 31,956 assertions across 129 suites, 0 failed |
