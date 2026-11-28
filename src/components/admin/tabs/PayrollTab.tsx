@@ -1,24 +1,33 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
-import { Download, Receipt } from "lucide-react";
+import { Download, Lock, LockOpen, Receipt } from "lucide-react";
 import { dayjs } from "@/lib/date";
 import { toast } from "sonner";
 import {
+  EmptyState,
+  ErrorState,
+  Page,
+  PageHeader,
+  RowItem,
+  RowList,
+  Section,
+  SkeletonCard,
+  SkeletonRows,
+  Stat,
+  StatRow,
+  Surface,
   Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { PageHero } from "@/components/quest/PageHero";
+  Tbody,
+  Td,
+  TdNum,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
 import { PayrollMonthLock } from "@/components/admin/payroll/PayrollMonthLock";
-import { SectionHeader } from "@/components/quest/SectionHeader";
 import { formatMinutes, formatSignedMinutes } from "@/lib/sessionDuration";
 import { AlertTriangle } from "lucide-react";
 import { describeRate, effectiveRateVnd } from "@/lib/payRate";
@@ -57,7 +66,7 @@ export function PayrollTab() {
   const [selectedMonth, setSelectedMonth] = useState(dayjs().format("YYYY-MM"));
   const queryClient = useQueryClient();
 
-  const { data: period, isSuccess: periodLoaded } = useQuery({
+  const { data: period, isSuccess: periodLoaded, isError: periodFailed } = useQuery({
     queryKey: ["payroll-period", selectedMonth],
     queryFn: async () => {
       const { data, error } = await supabase.from("payroll_periods")
@@ -69,7 +78,7 @@ export function PayrollTab() {
   });
   const bookingAllowed = canBookPayroll(period?.status, periodLoaded);
 
-  const { data: payrollData, isLoading, error: payrollError } = useQuery({
+  const { data: payrollData, isLoading, error: payrollError, refetch: refetchPayroll, isFetching: payrollFetching } = useQuery({
     queryKey: ["admin-payroll", selectedMonth],
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke("calculate-payroll", {
@@ -185,291 +194,378 @@ export function PayrollTab() {
   ) || [];
   const freeMismatches = allMismatches.filter((m) => !m.costsMoney).length;
 
-  if (isLoading) return <div>Loading payroll data...</div>;
+  const monthLabel = dayjs(selectedMonth).format("MMMM YYYY");
 
-  // Every figure on this screen now comes from one call, so a failed call
-  // has to say so. Rendering the empty state instead would tell an admin
-  // that nobody worked this month.
-  if (payrollError) {
-    return (
-      <Card className="border-hec-danger/30">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-hec-h3">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-hec-danger" />
-            Payroll could not be calculated
-          </CardTitle>
-          <CardDescription>
-            {payrollError instanceof Error ? payrollError.message : "The payroll service did not answer."}
-            {" "}No figures are shown rather than figures that might be wrong.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+  // The month's state, in words: the sentence the earlier pass put above
+  // the rows, now in the header so it is read before any figure.
+  const periodState = !periodLoaded ? (
+    periodFailed ? "Could not check whether this month is closed" : "Checking whether this month is closed…"
+  ) : period?.status === "locked" ? (
+    "Closed - figures are as closed; recomputed values are shown for comparison"
+  ) : (
+    "Open - figures can still change"
+  );
+  const PeriodIcon = periodLoaded && period?.status === "locked" ? Lock : LockOpen;
+
+  // The "vs schedule" cell, shared by the table and the phone list. Same
+  // words, same figure (the function's varianceAmount), same tooltips.
+  const vsSchedule = (payroll: NonNullable<typeof payrollData>[number]) =>
+    payroll.mismatchedSessions.length === 0 ? (
+      <span className="text-hec-caption text-hec-ink-soft">matches</span>
+    ) : !payroll.lengthCostsMoney ? (
+      <span
+        className="inline-flex items-center gap-1 whitespace-nowrap text-hec-caption text-hec-ink-soft"
+        title={`${payroll.mismatchedSessions.length} session(s) differ from the configured class length, but this person is paid per session so the pay is unaffected`}
+      >
+        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+        {payroll.mismatchedSessions.length} off-length
+      </span>
+    ) : (
+      <span
+        className="inline-flex items-center gap-1 whitespace-nowrap text-hec-caption font-semibold tabular-nums text-hec-warn"
+        title={`${payroll.mismatchedSessions.length} session(s) differ from the configured class length`}
+      >
+        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+        {payroll.varianceAmount > 0 ? "+" : "−"}
+        {formatVND(Math.abs(payroll.varianceAmount))}
+      </span>
     );
-  }
 
   return (
-    <div className="space-y-6">
-      <PageHero
+    <Page variant="wide">
+      <PageHeader
         eyebrow="People"
         title="Payroll"
-        subtitle="Earned vs projected pay for teachers and assistants."
-        variant="mint"
-      />
-
-      <SectionHeader title="This Month" subtitle={dayjs(selectedMonth).format("MMMM YYYY")} />
-
-      <div className="flex flex-wrap items-center gap-2" role="status">
-        <span className="text-hec-body font-semibold text-hec-ink">{dayjs(selectedMonth).format("MMMM YYYY")}</span>
-        {!periodLoaded ? (
-          <Badge variant="secondary">Checking whether this month is closed…</Badge>
-        ) : period?.status === "locked" ? (
-          <Badge variant="secondary">Closed - figures are as closed; recomputed values are shown for comparison</Badge>
-        ) : (
-          <Badge variant="secondary">Open - figures can still change</Badge>
-        )}
-      </div>
-
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-          <SelectTrigger className="w-full sm:w-[200px]" aria-label="Month">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {monthOptions.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => addToExpendituresMutation.mutateAsync().catch(() => {})} variant="outline" size="sm" disabled={!bookingAllowed || addToExpendituresMutation.isPending || !payrollData?.some(p => p.totalEarned > 0)}>
-            <Receipt className="h-4 w-4 mr-2" />
-            Add to Expenditures
-          </Button>
-          <Button onClick={exportPayroll} variant="outline" size="sm">
-            <Download className="h-4 w-4 mr-2" />
-            Export CSV
-          </Button>
-        </div>
-      </div>
-
-      <PayrollMonthLock
-        month={selectedMonth}
-        liveReady={!!payrollData}
-        live={(payrollData ?? []).map((p) => ({
-          id: p.staff.id,
-          staffType: p.staffType,
-          name: p.staff.full_name,
-          totalEarned: p.totalEarned,
-        }))}
-      />
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Total Earned (Held Sessions)</CardDescription>
-            <CardTitle className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums text-hec-ink">{formatVND(grandTotalEarned)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Total Projected (Held + Scheduled)</CardDescription>
-            <CardTitle className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums text-hec-ink">{formatVND(grandTotalProjected)}</CardTitle>
-          </CardHeader>
-        </Card>
-        {/* The same month with every wrong-length session re-costed at the
-            length its day is scheduled for. When this differs from Projected,
-            a session runs a length its class never holds, and either the
-            times or the weekly schedule is wrong. */}
-        <Card className={grandVariance !== 0 ? "border-hec-warn/30" : undefined}>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5">
-              {grandVariance !== 0 && <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-hec-warn" />}
-              Projected at scheduled lengths
-            </CardDescription>
-            <CardTitle className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums text-hec-ink">{formatVND(grandTotalExpected)}</CardTitle>
-            {grandVariance !== 0 && (
-              <p className="pt-1 text-hec-caption font-medium tabular-nums text-hec-warn">
-                {grandVariance > 0 ? "+" : "−"}
-                {formatVND(Math.abs(grandVariance))} against the scheduled lengths
-              </p>
-            )}
-          </CardHeader>
-        </Card>
-      </div>
-
-      {allMismatches.length > 0 && (
-        <Card className="border-hec-warn/30 bg-hec-warn-tint">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-start gap-2 text-hec-h3">
-              <AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-hec-warn" />
-              {allMismatches.length} session{allMismatches.length === 1 ? "" : "s"} do not match their
-              class length
-            </CardTitle>
-            <CardDescription>
-              {grandVariance !== 0 ? (
-                <>
-                  For staff paid by the hour these change this month's total by{" "}
-                  <strong className="whitespace-nowrap tabular-nums text-hec-ink">
-                    {grandVariance > 0 ? "+" : "−"}
-                    {formatVND(Math.abs(grandVariance))}
-                  </strong>
-                  .{" "}
-                </>
-              ) : null}
-              {freeMismatches > 0 && (
-                <>
-                  {freeMismatches === allMismatches.length ? "These" : `${freeMismatches} of these`}{" "}
-                  cost nothing extra — that staff member is paid per session — but the
-                  times still disagree with the schedule.{" "}
-                </>
-              )}
-              Either the session times or the class setting is wrong.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="max-h-56 space-y-1 overflow-y-auto">
-              {allMismatches.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-hec-sm bg-hec-surface px-3 py-1.5 text-hec-caption text-hec-ink"
-                >
-                  <span className="min-w-0 break-words font-medium">
-                    {dayjs(m.date).format("ddd D MMM")} · {m.className}
-                  </span>
-                  <span className="min-w-0 break-words text-hec-ink-soft">{m.staffName}</span>
-                  <span className="tabular-nums">
-                    {formatMinutes(m.actualMinutes)} vs {formatMinutes(m.expectedMinutes)} set
-                  </span>
-                  <span className="whitespace-nowrap font-semibold tabular-nums text-hec-warn">
-                    {formatSignedMinutes(m.deltaMinutes)}
-                    {/* No money shown for per-session staff: "+0 ₫" would
-                        read as a rounding artefact rather than as "the
-                        length does not change what this costs". */}
-                    {m.costsMoney ? (
-                      <>
-                        {" · "}
-                        {m.deltaAmount > 0 ? "+" : "−"}
-                        {formatVND(Math.abs(m.deltaAmount))}
-                      </>
-                    ) : (
-                      <span className="font-normal text-hec-ink-soft"> · no cost</span>
-                    )}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Staff Payroll Summary</CardTitle>
-          <CardDescription>Payroll for {dayjs(selectedMonth).format("MMMM YYYY")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {!payrollData || payrollData.length === 0 ? (
-            <p className="py-8 text-center text-hec-body text-hec-ink-soft">No payroll data available</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Staff</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Rate</TableHead>
-                  <TableHead className="text-center">Held</TableHead>
-                  <TableHead className="text-center">Scheduled</TableHead>
-                  <TableHead className="text-right">Earned</TableHead>
-                  <TableHead className="text-right">Projected</TableHead>
-                  <TableHead className="text-right">Total Projected</TableHead>
-                  <TableHead className="text-right">vs schedule</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {payrollData.map((payroll) => (
-                  <TableRow key={`${payroll.staffType}-${payroll.staff.id}`}>
-                    <TableCell className="min-w-40 whitespace-normal break-words font-medium">
-                      {payroll.staff.full_name}
-                      {payroll.staff.is_active === false && (
-                        <Badge variant="outline" className="ml-2 font-normal">
-                          Archived
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={payroll.staffType === "ta" ? "secondary" : "default"}>
-                        {payroll.staffType === "ta" ? "TA" : "Teacher"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-hec-caption text-hec-ink-soft tabular-nums">
-                      {describeRate(payroll.staff)}
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <Badge variant="default">{payroll.heldSessions}</Badge>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <Badge variant="secondary">{payroll.scheduledSessions}</Badge>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{formatVND(payroll.totalEarned)}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums text-hec-ink-soft">
-                      +{formatVND(payroll.projectedEarnings)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">
-                      {formatVND(payroll.totalProjected)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {payroll.mismatchedSessions.length === 0 ? (
-                        <span className="text-hec-caption text-hec-ink-soft">matches</span>
-                      ) : !payroll.lengthCostsMoney ? (
-                        <span
-                          className="inline-flex items-center gap-1 whitespace-nowrap text-hec-caption text-hec-ink-soft"
-                          title={`${payroll.mismatchedSessions.length} session(s) differ from the configured class length, but this person is paid per session so the pay is unaffected`}
-                        >
-                          <AlertTriangle className="h-3 w-3" />
-                          {payroll.mismatchedSessions.length} off-length
-                        </span>
-                      ) : (
-                        <span
-                          className="inline-flex items-center gap-1 whitespace-nowrap text-hec-caption font-semibold tabular-nums text-hec-warn"
-                          title={`${payroll.mismatchedSessions.length} session(s) differ from the configured class length`}
-                        >
-                          <AlertTriangle className="h-3 w-3" />
-                          {payroll.varianceAmount > 0 ? "+" : "−"}
-                          {formatVND(Math.abs(payroll.varianceAmount))}
-                        </span>
-                      )}
-                    </TableCell>
-                  </TableRow>
+        description="Earned vs projected pay for teachers and assistants."
+        meta={
+          <>
+            <span className="font-semibold text-hec-ink">{monthLabel}</span>
+            <span role="status" className="inline-flex min-w-0 items-center gap-1.5">
+              <PeriodIcon className="h-4 w-4 shrink-0 text-hec-ink" aria-hidden="true" />
+              <span className="min-w-0 whitespace-normal break-words">{periodState}</span>
+            </span>
+          </>
+        }
+        actions={
+          <>
+            <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+              <SelectTrigger className="min-h-hec-target w-full sm:w-[200px]" aria-label="Month">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {monthOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
                 ))}
-                <TableRow className="border-t-2 border-hec-ink font-semibold">
-                  <TableCell colSpan={3}>Total</TableCell>
-                  <TableCell className="text-center tabular-nums">
-                    {payrollData.reduce((sum, p) => sum + p.heldSessions, 0)}
-                  </TableCell>
-                  <TableCell className="text-center tabular-nums">
-                    {payrollData.reduce((sum, p) => sum + p.scheduledSessions, 0)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right tabular-nums">{formatVND(grandTotalEarned)}</TableCell>
-                  <TableCell className="whitespace-nowrap text-right tabular-nums">
-                    +{formatVND(grandTotalProjected - grandTotalEarned)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right tabular-nums">{formatVND(grandTotalProjected)}</TableCell>
-                  <TableCell className="text-right">
-                    {grandVariance === 0 ? (
-                      <span className="text-hec-caption font-normal text-hec-ink-soft">matches</span>
-                    ) : (
-                      <span className="whitespace-nowrap tabular-nums text-hec-warn">
-                        {grandVariance > 0 ? "+" : "−"}
-                        {formatVND(Math.abs(grandVariance))}
-                      </span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
+              </SelectContent>
+            </Select>
+            <Button onClick={() => addToExpendituresMutation.mutateAsync().catch(() => {})} variant="outline" size="sm" className="min-h-hec-target" disabled={!bookingAllowed || addToExpendituresMutation.isPending || !payrollData?.some(p => p.totalEarned > 0)}>
+              <Receipt className="h-4 w-4 mr-2" aria-hidden="true" />
+              Add to Expenditures
+            </Button>
+            {/* Not offered until the figures are on screen: before this pass
+                the button did not exist while loading or after a failure. */}
+            <Button onClick={exportPayroll} variant="outline" size="sm" className="min-h-hec-target" disabled={!payrollData}>
+              <Download className="h-4 w-4 mr-2" aria-hidden="true" />
+              Export CSV
+            </Button>
+          </>
+        }
+      />
+
+      {isLoading ? (
+        // Shaped like what follows: the month panel, three totals, the staff rows.
+        <div className="space-y-6">
+          <p className="text-hec-small text-hec-ink-soft" role="status">
+            Waiting for the payroll function to work out {monthLabel}…
+          </p>
+          <SkeletonCard lines={1} label="Loading the month's close panel" />
+          <div className="grid gap-6 md:grid-cols-3">
+            <SkeletonCard figure lines={0} label="Loading the total earned" />
+            <SkeletonCard figure lines={0} label="Loading the total projected" />
+            <SkeletonCard figure lines={0} label="Loading the projection at scheduled lengths" />
+          </div>
+          <Surface padding="sm">
+            <SkeletonRows rows={6} label="Loading the staff payroll" />
+          </Surface>
+        </div>
+      ) : payrollError ? (
+        // Every figure on this screen comes from one call, so a failed call
+        // has to say so. Rendering the empty state instead would tell an
+        // admin that nobody worked this month.
+        <ErrorState
+          title="Payroll could not be calculated"
+          body={
+            <>
+              {payrollError instanceof Error ? payrollError.message : "The payroll service did not answer."}
+              {" "}No figures are shown rather than figures that might be wrong.
+            </>
+          }
+          onRetry={() => { void refetchPayroll(); }}
+          retrying={payrollFetching}
+          retryLabel="Ask the payroll function again"
+          retryingLabel="Asking again…"
+        />
+      ) : (
+        <>
+          <PayrollMonthLock
+            month={selectedMonth}
+            liveReady={!!payrollData}
+            live={(payrollData ?? []).map((p) => ({
+              id: p.staff.id,
+              staffType: p.staffType,
+              name: p.staff.full_name,
+              totalEarned: p.totalEarned,
+            }))}
+          />
+
+          <Section title="This month" description={monthLabel} divided={false}>
+            <StatRow columns={3} phoneColumns={1}>
+              <Stat label="Total Earned (Held Sessions)" value={formatVND(grandTotalEarned)} />
+              <Stat label="Total Projected (Held + Scheduled)" value={formatVND(grandTotalProjected)} />
+              {/* The same month with every wrong-length session re-costed at the
+                  length its day is scheduled for. When this differs from Projected,
+                  a session runs a length its class never holds, and either the
+                  times or the weekly schedule is wrong. */}
+              <Stat
+                label={
+                  <span className="inline-flex items-center gap-1.5">
+                    {grandVariance !== 0 && <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-hec-warn" aria-hidden="true" />}
+                    Projected at scheduled lengths
+                  </span>
+                }
+                value={formatVND(grandTotalExpected)}
+                comparison={
+                  grandVariance !== 0 ? (
+                    <span className="font-medium text-hec-warn">
+                      {grandVariance > 0 ? "+" : "−"}
+                      {formatVND(Math.abs(grandVariance))} against the scheduled lengths
+                    </span>
+                  ) : undefined
+                }
+              />
+            </StatRow>
+          </Section>
+
+          {allMismatches.length > 0 && (
+            <section
+              aria-labelledby="payroll-mismatch-title"
+              className="space-y-3 rounded-hec-lg border border-hec-warn/30 bg-hec-warn-tint p-4 sm:p-6"
+            >
+              <h3 id="payroll-mismatch-title" className="flex items-start gap-2 text-hec-h3 font-semibold text-hec-ink">
+                <AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
+                {allMismatches.length} session{allMismatches.length === 1 ? "" : "s"} do not match their
+                class length
+              </h3>
+              <p className="text-hec-small text-hec-ink-soft">
+                {grandVariance !== 0 ? (
+                  <>
+                    For staff paid by the hour these change this month's total by{" "}
+                    <strong className="whitespace-nowrap tabular-nums text-hec-ink">
+                      {grandVariance > 0 ? "+" : "−"}
+                      {formatVND(Math.abs(grandVariance))}
+                    </strong>
+                    .{" "}
+                  </>
+                ) : null}
+                {freeMismatches > 0 && (
+                  <>
+                    {freeMismatches === allMismatches.length ? "These" : `${freeMismatches} of these`}{" "}
+                    cost nothing extra — that staff member is paid per session — but the
+                    times still disagree with the schedule.{" "}
+                  </>
+                )}
+                Either the session times or the class setting is wrong.
+              </p>
+              <ul className="max-h-56 space-y-1 overflow-y-auto">
+                {allMismatches.map((m) => (
+                  <li
+                    key={m.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-hec-sm bg-hec-surface px-3 py-1.5 text-hec-caption text-hec-ink"
+                  >
+                    <span className="min-w-0 break-words font-medium">
+                      {dayjs(m.date).format("ddd D MMM")} · {m.className}
+                    </span>
+                    <span className="min-w-0 break-words text-hec-ink-soft">{m.staffName}</span>
+                    <span className="tabular-nums">
+                      {formatMinutes(m.actualMinutes)} vs {formatMinutes(m.expectedMinutes)} set
+                    </span>
+                    <span className="whitespace-nowrap font-semibold tabular-nums text-hec-warn">
+                      {formatSignedMinutes(m.deltaMinutes)}
+                      {/* No money shown for per-session staff: "+0 ₫" would
+                          read as a rounding artefact rather than as "the
+                          length does not change what this costs". */}
+                      {m.costsMoney ? (
+                        <>
+                          {" · "}
+                          {m.deltaAmount > 0 ? "+" : "−"}
+                          {formatVND(Math.abs(m.deltaAmount))}
+                        </>
+                      ) : (
+                        <span className="font-normal text-hec-ink-soft"> · no cost</span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
-        </CardContent>
-      </Card>
-    </div>
+
+          <Section title="Staff Payroll Summary" description={`Payroll for ${monthLabel}`}>
+            {!payrollData || payrollData.length === 0 ? (
+              <EmptyState
+                title="No payroll data available"
+                body={`The payroll function returned no staff for ${monthLabel}.`}
+              />
+            ) : (
+              <>
+                {/* From lg: the table. Below lg: one row per person (eight
+                    columns of figures do not fit a phone or a narrow window). */}
+                <div className="hidden lg:block">
+                  <Table caption={`Staff payroll for ${monthLabel}`}>
+                    <Thead>
+                      <tr>
+                        <Th>Staff</Th>
+                        <Th>Rate</Th>
+                        <Th numeric>Held</Th>
+                        <Th numeric>Scheduled</Th>
+                        <Th numeric>Earned</Th>
+                        <Th numeric>Projected</Th>
+                        <Th numeric>Total Projected</Th>
+                        <Th numeric>vs schedule</Th>
+                      </tr>
+                    </Thead>
+                    <Tbody>
+                      {payrollData.map((payroll) => (
+                        <Tr key={`${payroll.staffType}-${payroll.staff.id}`}>
+                          <Td className="min-w-40 font-medium">
+                            {payroll.staff.full_name}
+                            <span className="mt-0.5 block text-hec-caption font-normal text-hec-ink-soft">
+                              {payroll.staffType === "ta" ? "TA" : "Teacher"}
+                              {payroll.staff.is_active === false && " · Archived"}
+                            </span>
+                          </Td>
+                          <Td className="whitespace-nowrap text-hec-caption text-hec-ink-soft tabular-nums">
+                            {describeRate(payroll.staff)}
+                          </Td>
+                          <TdNum>{payroll.heldSessions}</TdNum>
+                          <TdNum className="text-hec-ink-soft">{payroll.scheduledSessions}</TdNum>
+                          <TdNum>{formatVND(payroll.totalEarned)}</TdNum>
+                          <TdNum className="text-hec-ink-soft">
+                            +{formatVND(payroll.projectedEarnings)}
+                          </TdNum>
+                          <TdNum className="font-semibold">
+                            {formatVND(payroll.totalProjected)}
+                          </TdNum>
+                          <TdNum>{vsSchedule(payroll)}</TdNum>
+                        </Tr>
+                      ))}
+                      <Tr className="border-t-2 border-hec-ink font-semibold">
+                        <Td colSpan={2}>Total</Td>
+                        <TdNum>
+                          {payrollData.reduce((sum, p) => sum + p.heldSessions, 0)}
+                        </TdNum>
+                        <TdNum>
+                          {payrollData.reduce((sum, p) => sum + p.scheduledSessions, 0)}
+                        </TdNum>
+                        <TdNum>{formatVND(grandTotalEarned)}</TdNum>
+                        <TdNum>
+                          +{formatVND(grandTotalProjected - grandTotalEarned)}
+                        </TdNum>
+                        <TdNum>{formatVND(grandTotalProjected)}</TdNum>
+                        <TdNum>
+                          {grandVariance === 0 ? (
+                            <span className="text-hec-caption font-normal text-hec-ink-soft">matches</span>
+                          ) : (
+                            <span className="whitespace-nowrap tabular-nums text-hec-warn">
+                              {grandVariance > 0 ? "+" : "−"}
+                              {formatVND(Math.abs(grandVariance))}
+                            </span>
+                          )}
+                        </TdNum>
+                      </Tr>
+                    </Tbody>
+                  </Table>
+                </div>
+
+                <div className="space-y-4 lg:hidden">
+                  <RowList aria-label={`Staff payroll for ${monthLabel}`}>
+                    {payrollData.map((payroll) => (
+                      <RowItem
+                        key={`${payroll.staffType}-${payroll.staff.id}`}
+                        title={payroll.staff.full_name}
+                        description={
+                          <>
+                            {payroll.staffType === "ta" ? "TA" : "Teacher"}
+                            {payroll.staff.is_active === false && " · Archived"}
+                          </>
+                        }
+                        trailing={
+                          <div className="text-right">
+                            <p className="text-hec-caption font-medium text-hec-ink-soft">Earned</p>
+                            <p className="text-hec-body font-semibold text-hec-ink">{formatVND(payroll.totalEarned)}</p>
+                          </div>
+                        }
+                        fields={[
+                          { label: "Rate", value: describeRate(payroll.staff), numeric: true },
+                          { label: "Held", value: payroll.heldSessions, numeric: true },
+                          { label: "Scheduled", value: payroll.scheduledSessions, numeric: true },
+                          { label: "Projected", value: `+${formatVND(payroll.projectedEarnings)}`, numeric: true },
+                          { label: "Total Projected", value: formatVND(payroll.totalProjected), numeric: true },
+                          { label: "vs schedule", value: vsSchedule(payroll), numeric: true },
+                        ]}
+                      />
+                    ))}
+                  </RowList>
+
+                  <Surface padding="sm" aria-label={`Totals for ${monthLabel}`}>
+                    <dl className="space-y-2 text-hec-small text-hec-ink">
+                      <div className="flex items-baseline justify-between gap-4">
+                        <dt className="min-w-0 text-hec-ink-soft">Held</dt>
+                        <dd className="shrink-0 whitespace-nowrap tabular-nums">
+                          {payrollData.reduce((sum, p) => sum + p.heldSessions, 0)}
+                        </dd>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-4">
+                        <dt className="min-w-0 text-hec-ink-soft">Scheduled</dt>
+                        <dd className="shrink-0 whitespace-nowrap tabular-nums">
+                          {payrollData.reduce((sum, p) => sum + p.scheduledSessions, 0)}
+                        </dd>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-4">
+                        <dt className="min-w-0 text-hec-ink-soft">Projected</dt>
+                        <dd className="shrink-0 whitespace-nowrap tabular-nums">
+                          +{formatVND(grandTotalProjected - grandTotalEarned)}
+                        </dd>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-4">
+                        <dt className="min-w-0 text-hec-ink-soft">Total Projected</dt>
+                        <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(grandTotalProjected)}</dd>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-4">
+                        <dt className="min-w-0 text-hec-ink-soft">vs schedule</dt>
+                        <dd className="shrink-0">
+                          {grandVariance === 0 ? (
+                            <span className="text-hec-caption font-normal text-hec-ink-soft">matches</span>
+                          ) : (
+                            <span className="whitespace-nowrap tabular-nums text-hec-warn">
+                              {grandVariance > 0 ? "+" : "−"}
+                              {formatVND(Math.abs(grandVariance))}
+                            </span>
+                          )}
+                        </dd>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
+                        <dt className="min-w-0 font-semibold">Total Earned</dt>
+                        <dd className="shrink-0 whitespace-nowrap text-hec-h2 font-semibold tabular-nums">{formatVND(grandTotalEarned)}</dd>
+                      </div>
+                    </dl>
+                  </Surface>
+                </div>
+              </>
+            )}
+          </Section>
+        </>
+      )}
+    </Page>
   );
 }
