@@ -224,7 +224,8 @@ function PageRow({
           <FamilyBi k={label} className="block text-hec-body font-medium" viClassName="text-hec-caption text-hec-ink-faint" />
           {note ? (
             <span className="mt-1 block text-hec-small text-hec-ink-soft">
-              <FamilyBi k={note} inline viClassName="text-hec-caption" />
+              {/* stacked, like every other pair on the page (round 5, R4 design consistency) */}
+              <FamilyBi k={note} viClassName="text-hec-caption text-hec-ink-faint" />
             </span>
           ) : null}
         </span>
