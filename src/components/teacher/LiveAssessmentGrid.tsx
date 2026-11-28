@@ -235,8 +235,11 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
       });
     },
     onError: (error, vars: AwardArgs) => {
-      console.error("Failed to award skill:", error);
-      toast.error("Failed to award skill");
+      console.error("Award got no clear answer:", error);
+      // The same true thing the card says (R3 N2): the page cannot know whether the award was saved.
+      toast.error("This award may or may not have been saved", {
+        description: "Check the points on the card before you give it again.",
+      });
       soundManager.play("error", { classroom: true });
       // One card per child, each with the figure the grid showed when the award failed.
       const before = new Map(studentsRef.current.map((s) => [s.id, s.todayPoints] as const));

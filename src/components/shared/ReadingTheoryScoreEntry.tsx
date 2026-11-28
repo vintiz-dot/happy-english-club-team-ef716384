@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { dayjs } from "@/lib/date";
@@ -150,8 +150,13 @@ export function ReadingTheoryScoreEntry({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studentsWithScores, mode]);
 
+  // Presentation only (R3 N2): whether this attempt reached awardPoints. Before it, a thrown error is a
+  // check that stopped the send ("not sent" is true); after it, some or all scores may have been saved.
+  const sentRef = useRef(false);
+
   const submitMutation = useMutation({
     mutationFn: async () => {
+      sentRef.current = false;
       if (!selectedReason) {
         throw new Error("Please select a reason");
       }
@@ -185,6 +190,7 @@ export function ReadingTheoryScoreEntry({
         const newScore = student.currentScore + difference;
 
         if (difference !== 0) {
+          sentRef.current = true;
           await awardPoints({
             studentIds: [student.id],
             classId,
@@ -218,7 +224,13 @@ export function ReadingTheoryScoreEntry({
       onSuccess?.();
     },
     onError: (error: any) => {
-      toast.error("Failed to update scores", { description: error.message });
+      if (!sentRef.current) {
+        toast.error("Not sent", { description: error?.message });
+        return;
+      }
+      toast.error("These scores may or may not have been saved", {
+        description: `${error?.message || "No answer from the server"}. Check the points before you save them again.`,
+      });
     },
   });
 
@@ -393,11 +405,17 @@ export function ReadingTheoryScoreEntry({
               </p>
             </div>
           )}
-          {submitMutation.isError && (
+          {submitMutation.isError && !sentRef.current && (
+            <p role="alert" className="text-hec-small font-medium text-hec-danger">
+              {/* A check before the send stopped it: nothing reached the server. */}
+              Not sent: {(submitMutation.error as Error)?.message}
+            </p>
+          )}
+          {submitMutation.isError && sentRef.current && (
             <p role="alert" className="text-hec-small font-medium text-hec-danger">
               {/* Not knowable from here, so not claimed (R2 ruling M2). */}
-              These scores may or may not have been saved ({(submitMutation.error as Error)?.message || "no answer from the server"}).
-              Check the class board before you save them again.
+              These scores may or may not have been saved, for some or all of these children (
+              {(submitMutation.error as Error)?.message || "no answer from the server"}). Check the points before you save them again.
             </p>
           )}
 
