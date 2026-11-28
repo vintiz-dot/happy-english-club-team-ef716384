@@ -104,8 +104,8 @@ export function FamilyMembersManager({ familyId, onChanged }: Props) {
           <EmptyState
             kind={search.trim() ? "filtered" : "none"}
             compact
-            title={search.trim() ? "No student matches" : "No students to add"}
-            body={search.trim() ? "Try another name." : "Every active student is already in this family."}
+            title={search.trim() ? "No student matches" : "No students to show"}
+            body={search.trim() ? "Try another name." : "Type a name to look for a student outside this family."}
           />
         )}
       </div>
