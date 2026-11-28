@@ -1,15 +1,14 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { 
-  Users, 
-  CheckCircle2, 
-  AlertCircle, 
+import {
+  CheckCircle2,
+  AlertCircle,
   TrendingUp,
   Wallet,
-  BadgePercent,
   ChevronRight
 } from "lucide-react";
 import { formatVND } from "@/lib/money";
+import { Stat, StatRow } from "@/components/aurelia";
 
 interface TuitionStats {
   totalStudents: number;
@@ -42,35 +41,6 @@ interface TuitionSummaryCardsProps {
 }
 
 
-const StatCard = ({ 
-  icon: Icon, 
-  label, 
-  value, 
-  subValue, 
-}: { 
-  icon: React.ElementType; 
-  label: string; 
-  value: string | number; 
-  subValue?: string;
-}) => {
-  return (
-    <Card>
-      <CardContent className="p-4 sm:p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0 space-y-1">
-            <p className="text-hec-small font-medium text-hec-ink-soft">{label}</p>
-            <p className="font-sans text-hec-h2 font-semibold tabular-nums text-hec-ink">{value}</p>
-            {subValue && (
-              <p className="text-hec-caption text-hec-ink-soft">{subValue}</p>
-            )}
-          </div>
-          <Icon className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden="true" />
-        </div>
-      </CardContent>
-    </Card>
-  );
-};
-
 export function TuitionSummaryCards({ stats, isLoading, onShowCarriedOver, carriedOverActive }: TuitionSummaryCardsProps) {
   // Guard against a null stats object (query still loading, or errored) —
   // the cards below dereference stats.* and would otherwise crash the tab.
@@ -98,32 +68,14 @@ export function TuitionSummaryCards({ stats, isLoading, onShowCarriedOver, carri
   return (
     <div className="space-y-4">
       {/* Primary Stats Row */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          icon={Users}
-          label="Total Students"
-          value={stats.totalStudents}
-          subValue={`${stats.discountStudents} with discounts`}
-        />
-        <StatCard
-          icon={CheckCircle2}
-          label="Fully Paid"
-          value={stats.settledCount + stats.overpaidCount}
-          subValue={`${stats.overpaidCount} overpaid`}
-        />
-        <StatCard
-          icon={AlertCircle}
-          label="Outstanding"
-          value={stats.underpaidCount + stats.unpaidCount}
-          subValue={`${stats.unpaidCount} unpaid`}
-        />
-        <StatCard
-          icon={BadgePercent}
-          label="Sibling Discounts"
-          value={stats.siblingStudents}
-          subValue="Active sibling rates"
-        />
-      </div>
+      {/* Counts as a hairline StatRow, the same form as Finance > Summary
+          (four boxed cards before). The same figures and words. */}
+      <StatRow columns={4} phoneColumns={2}>
+        <Stat label="Total Students" value={stats.totalStudents} hint={`${stats.discountStudents} with discounts`} />
+        <Stat label="Fully Paid" value={stats.settledCount + stats.overpaidCount} hint={`${stats.overpaidCount} overpaid`} />
+        <Stat label="Outstanding" value={stats.underpaidCount + stats.unpaidCount} hint={`${stats.unpaidCount} unpaid`} />
+        <Stat label="Sibling Discounts" value={stats.siblingStudents} hint="Active sibling rates" />
+      </StatRow>
 
       {/* Financial Overview Row */}
       {(
