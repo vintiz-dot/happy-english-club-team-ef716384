@@ -6,17 +6,10 @@ import { toast } from "sonner";
 import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { StaleRows } from "@/components/admin/people/StaleRows";
+import { RowMoreMenu } from "@/components/admin/people/RowMoreMenu";
+import { DIRECTORY_ACTIONS_CELL, DIRECTORY_NAME_LINK } from "@/components/admin/people/directoryStyles";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarUrl } from "@/lib/avatars";
 import { inputErrorText, needsInputDialog } from "@/lib/moneyInputs";
@@ -51,11 +44,37 @@ interface StudentsListProps {
   onCreate?: () => void;
   /** "Clear filters" in the filtered-empty state. */
   onClearFilters?: () => void;
-  /** Tells the page what is on screen, for its result count; undefined while there are no rows yet. */
-  onSummary?: (summary: { shown: number; noDob: number } | undefined) => void;
+  /**
+   * The page has typed text it has not asked for yet (the pause before a
+   * search). The rows on screen are then the previous search's, so they are
+   * shown as stale and cannot be acted on.
+   */
+  pending?: boolean;
+  /**
+   * Tells the page what is on screen, for its result count. Undefined while
+   * there are no rows yet or the read failed; `stale` while the rows shown are
+   * not yet the answer to the current search and filters.
+   */
+  onSummary?: (summary: StudentsSummary | undefined) => void;
 }
 
-const BUTTON_QUIET_TEXT = "px-3 text-hec-small";
+export interface StudentsSummary {
+  shown: number;
+  noDob: number;
+  stale: boolean;
+  /** Which search and filters these figures answer (`studentsSummaryKey`); the page shows them only when it matches. */
+  forKey: string;
+}
+
+/** The search and filters a summary answers, so a figure is never shown beside a different search. */
+export const studentsSummaryKey = (searchQuery: string, sortBy: string, filterClass: string, showInactive: boolean, noDobOnly: boolean) =>
+  JSON.stringify([searchQuery, sortBy, filterClass, showInactive, noDobOnly]);
+
+/** The child a confirm dialog is about, captured when it opened (never looked up again). */
+interface Target {
+  id: string;
+  name: string;
+}
 
 export function StudentsList({
   searchQuery = "",
@@ -63,6 +82,7 @@ export function StudentsList({
   filterClass = "all",
   showInactive = false,
   noDobOnly = false,
+  pending = false,
   onCreate,
   onClearFilters,
   onSummary,
@@ -71,8 +91,9 @@ export function StudentsList({
   // Carry: the pressed row's name travels to the profile heading. Only that row holds the name.
   const carryNavigate = useCarryNavigate();
   const [carrying, setCarrying] = useState<string | null>(null);
+  const [confirmDeactivate, setConfirmDeactivate] = useState<Target | null>(null);
 
-  const { data: students, isLoading, isError, isFetching, refetch } = useQuery({
+  const { data: students, isLoading, isError, isFetching, isPlaceholderData, refetch } = useQuery({
     queryKey: ["students-list", searchQuery, sortBy, filterClass, showInactive],
     placeholderData: keepPreviousData,
     queryFn: async () => {
@@ -216,10 +237,18 @@ export function StudentsList({
   const noDobCount = rows.filter((s) => !s.date_of_birth).length;
   const shown = noDobOnly ? rows.filter((s) => !s.date_of_birth) : rows;
 
+  // Ruling 1 (Aurelia ADM r2): the rows on screen are the previous search's or
+  // the previous filter's while a newer read is on its way (`isPlaceholderData`)
+  // or while typed text has not been asked for yet (`pending`). Then they are
+  // dimmed and inert, every row action is disabled, and the page says
+  // "Searching..." instead of a count.
+  const stale = pending || isPlaceholderData;
+
   useEffect(() => {
     if (!onSummary) return;
-    onSummary(students ? { shown: shown.length, noDob: noDobCount } : undefined);
-  }, [onSummary, students, shown.length, noDobCount]);
+    const forKey = studentsSummaryKey(searchQuery, sortBy, filterClass, showInactive, noDobOnly);
+    onSummary(students && !isError ? { shown: shown.length, noDob: noDobCount, stale, forKey } : undefined);
+  }, [onSummary, students, isError, shown.length, noDobCount, stale, searchQuery, sortBy, filterClass, showInactive, noDobOnly]);
 
   if (isLoading) {
     return <SkeletonRows rows={6} avatar figure={false} label="Loading students" />;
@@ -249,43 +278,54 @@ export function StudentsList({
     carryNavigate(`/students/${studentId}`);
   };
 
-  const rowAction = (student: any) =>
-    showInactive ? (
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => reactivateMutation.mutate(student.id)}
-        disabled={reactivateMutation.isPending}
-        aria-label={`Reactivate ${student.full_name}`}
-      >
-        {reactivateMutation.isPending ? "Saving..." : "Reactivate"}
-      </Button>
-    ) : (
-      <AlertDialog>
-        <AlertDialogTrigger asChild>
-          <Button variant="quiet" size="sm" className={BUTTON_QUIET_TEXT} aria-label={`Deactivate ${student.full_name}`}>
-            Deactivate
-          </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Deactivate Student</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to deactivate {student.full_name}? They can be reactivated later.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => deleteMutation.mutate(student.id)}>Deactivate</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+  // Ruling 2: a row's action comes from THAT ROW's own `is_active`, never from
+  // the "Show inactive" switch, and only the row whose write is running says
+  // "Saving..." and is disabled.
+  const savingId: string | null = reactivateMutation.isPending
+    ? (reactivateMutation.variables as string | undefined) ?? null
+    : deleteMutation.isPending
+      ? (deleteMutation.variables as string | undefined) ?? null
+      : null;
+
+  const rowAction = (student: any) => {
+    const saving = savingId === student.id;
+    if (!student.is_active) {
+      return (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => reactivateMutation.mutate(student.id)}
+          disabled={stale || saving}
+          aria-label={`Reactivate ${student.full_name}`}
+        >
+          {saving ? "Saving..." : "Reactivate"}
+        </Button>
+      );
+    }
+    return (
+      <RowMoreMenu
+        name={student.full_name}
+        disabled={stale || saving}
+        items={[
+          {
+            label: saving ? "Saving..." : "Deactivate...",
+            destructive: true,
+            disabled: saving,
+            onSelect: () => setConfirmDeactivate({ id: student.id, name: student.full_name }),
+          },
+        ]}
+      />
     );
+  };
 
   const filtered = searchQuery !== "" || filterClass !== "all" || noDobOnly;
+  const caption = stale ? "Students (updating)" : showInactive ? "Inactive students" : "Active students";
 
   let body: React.ReactNode;
-  if (shown.length === 0) {
+  if (shown.length === 0 && stale) {
+    // An empty previous answer is not this search's answer either: wait for it.
+    body = <SkeletonRows rows={4} avatar figure={false} label="Searching students" />;
+  } else if (shown.length === 0) {
     body = filtered ? (
       <EmptyState
         kind="filtered"
@@ -311,9 +351,9 @@ export function StudentsList({
     );
   } else {
     body = (
-      <>
+      <StaleRows stale={stale}>
         <div className="hidden sm:block">
-          <Table caption={showInactive ? "Inactive students" : "Active students"}>
+          <Table caption={caption}>
             <Thead>
               <tr>
                 <Th>Student</Th>
@@ -341,7 +381,7 @@ export function StudentsList({
                           to={`/students/${student.id}`}
                           onClick={(e) => open(e, student.id)}
                           style={carrying === student.id ? { viewTransitionName: carry(`student-${student.id}`) } : undefined}
-                          className="whitespace-normal break-words font-medium text-hec-ink underline-offset-4 [hyphens:none] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                          className={DIRECTORY_NAME_LINK}
                         >
                           {student.full_name}
                         </Link>
@@ -356,7 +396,7 @@ export function StudentsList({
                       {student.is_active ? "Active" : "Inactive"}
                     </StatusBadge>
                   </Td>
-                  <Td>
+                  <Td className={DIRECTORY_ACTIONS_CELL}>
                     <RowActions>{rowAction(student)}</RowActions>
                   </Td>
                 </Tr>
@@ -364,7 +404,7 @@ export function StudentsList({
             </Tbody>
           </Table>
         </div>
-        <RowList className="sm:hidden" aria-label={showInactive ? "Inactive students" : "Active students"}>
+        <RowList className="sm:hidden" aria-label={caption}>
           {shown.map((student) => (
             <RowItem
               key={student.id}
@@ -391,13 +431,32 @@ export function StudentsList({
             />
           ))}
         </RowList>
-      </>
+      </StaleRows>
     );
   }
 
   return (
     <>
       {body}
+      <ConfirmDestructiveDialog
+        open={confirmDeactivate !== null}
+        onOpenChange={(next) => {
+          if (!next) setConfirmDeactivate(null);
+        }}
+        title={confirmDeactivate ? `Deactivate ${confirmDeactivate.name}?` : "Deactivate this student?"}
+        description={
+          <>
+            Every class enrolment {confirmDeactivate?.name ?? "this child"} has open ends today. They leave the
+            active list, and the family's sibling discount no longer counts them. If a bill that is already signed
+            off is affected, you will be asked for a reason before anything changes. Their records stay, and they
+            can be reactivated later.
+          </>
+        }
+        keepLabel={confirmDeactivate ? `Keep ${confirmDeactivate.name} active` : "Keep them active"}
+        actionLabel="Deactivate"
+        busyLabel="Deactivating..."
+        onConfirm={() => (confirmDeactivate ? deleteMutation.mutateAsync(confirmDeactivate.id) : undefined)}
+      />
       <MoneyInputDialog
         guard={money.guard}
         subject={students?.find((s) => s.id === money.guard.request?.args?.student_id)?.full_name}

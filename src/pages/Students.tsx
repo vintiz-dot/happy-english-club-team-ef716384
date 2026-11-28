@@ -5,7 +5,7 @@ import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Page, PageHeader } from "@/components/aurelia";
 import { StudentForm } from "@/components/admin/StudentForm";
-import { StudentsList } from "@/components/admin/StudentsList";
+import { StudentsList, type StudentsSummary } from "@/components/admin/StudentsList";
 import { StudentsPageFilters } from "@/components/admin/StudentsPageFilters";
 import { CreateDialog } from "@/components/admin/people/CreateDialog";
 
@@ -24,7 +24,7 @@ const Students = () => {
   const [showInactive, setShowInactive] = useState(false);
   const [noDobOnly, setNoDobOnly] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [summary, setSummary] = useState<{ shown: number; noDob: number } | undefined>(undefined);
+  const [summary, setSummary] = useState<StudentsSummary | undefined>(undefined);
 
   useEffect(() => {
     if (searchInput === searchQuery) return;
@@ -33,6 +33,12 @@ const Students = () => {
   }, [searchInput, searchQuery]);
 
   const filtered = searchInput !== "" || filterClass !== "all" || noDobOnly;
+  // Ruling 1 (Aurelia ADM r2): typed text not asked for yet, or rows on screen
+  // that answer an older search or filter. Then no count is shown or spoken:
+  // the line says "Searching..." until the read for what is asked now answers.
+  const pending = searchInput !== searchQuery;
+  const searching = pending || summary?.stale === true;
+  const current = summary && !searching ? summary : undefined;
   const clearFilters = () => {
     setSearchInput("");
     setSearchQuery("");
@@ -47,10 +53,10 @@ const Students = () => {
           title="Students"
           description="Every child on the school's books: who they are, which classes they are in, and which family they belong to."
           meta={
-            summary && !filtered ? (
+            current && !filtered ? (
               <span>
-                {summary.shown.toLocaleString("en-US")} {showInactive ? "inactive" : "active"}{" "}
-                {summary.shown === 1 ? "student" : "students"}
+                {current.shown.toLocaleString("en-US")} {showInactive ? "inactive" : "active"}{" "}
+                {current.shown === 1 ? "student" : "students"}
               </span>
             ) : undefined
           }
@@ -74,8 +80,9 @@ const Students = () => {
             onShowInactiveChange={setShowInactive}
             noDobOnly={noDobOnly}
             onNoDobChange={setNoDobOnly}
-            noDobCount={summary?.noDob}
-            resultCount={summary?.shown}
+            noDobCount={current?.noDob}
+            resultCount={current?.shown}
+            searching={searching}
             onReset={filtered ? clearFilters : undefined}
           />
           <StudentsList
@@ -84,6 +91,7 @@ const Students = () => {
             filterClass={filterClass}
             showInactive={showInactive}
             noDobOnly={noDobOnly}
+            pending={pending}
             onCreate={() => setCreating(true)}
             onClearFilters={clearFilters}
             onSummary={setSummary}

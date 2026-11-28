@@ -1,8 +1,13 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { FilterBar } from "@/components/aurelia";
+import {
+  DIRECTORY_CHECKBOX,
+  DIRECTORY_CHECK_LABEL,
+  DIRECTORY_FIELD_LABEL,
+  searchingCount,
+} from "@/components/admin/people/directoryStyles";
 
 interface StudentsPageFiltersProps {
   /** What is typed in the box right now (the page applies it to the list after a short pause). */
@@ -20,11 +25,13 @@ interface StudentsPageFiltersProps {
   noDobCount?: number;
   /** Rows shown now; undefined while loading, so no wrong count is announced. */
   resultCount?: number;
+  /** The rows on screen are being replaced: the count line says "Searching..." instead of a number. */
+  searching?: boolean;
   /** Shown only when something is filtered. */
   onReset?: () => void;
 }
 
-const FIELD_LABEL = "block text-hec-small font-medium text-hec-ink";
+const FIELD_LABEL = DIRECTORY_FIELD_LABEL;
 
 export const StudentsPageFilters = ({
   searchQuery,
@@ -39,6 +46,7 @@ export const StudentsPageFilters = ({
   onNoDobChange,
   noDobCount,
   resultCount,
+  searching = false,
   onReset,
 }: StudentsPageFiltersProps) => {
   const { data: classes } = useQuery({
@@ -60,7 +68,8 @@ export const StudentsPageFilters = ({
       onQueryChange={onSearchChange}
       searchLabel="Search students"
       placeholder="Name, email or family"
-      resultCount={resultCount}
+      resultCount={searching ? 0 : resultCount}
+      formatResultCount={searching ? searchingCount : undefined}
       onReset={onReset}
     >
       <div className="min-w-0 space-y-2 sm:w-52">
@@ -99,23 +108,25 @@ export const StudentsPageFilters = ({
         </Select>
       </div>
 
-      <div className="flex min-h-hec-target items-center gap-2">
-        <Switch id="show-inactive" checked={showInactive} onCheckedChange={onShowInactiveChange} />
-        <label htmlFor="show-inactive" className="cursor-pointer text-hec-small font-medium text-hec-ink">
-          Show inactive
-        </label>
-      </div>
+      {/* A plain checkbox like the one beside it: the old switch's "off" was nearly invisible (review R1). */}
+      <label htmlFor="show-inactive" className={DIRECTORY_CHECK_LABEL}>
+        <input
+          id="show-inactive"
+          type="checkbox"
+          checked={showInactive}
+          onChange={(e) => onShowInactiveChange(e.target.checked)}
+          className={DIRECTORY_CHECKBOX}
+        />
+        <span>Show inactive</span>
+      </label>
 
-      <label
-        htmlFor="students-no-dob"
-        className="inline-flex min-h-hec-target cursor-pointer items-center gap-2 text-hec-small text-hec-ink"
-      >
+      <label htmlFor="students-no-dob" className={DIRECTORY_CHECK_LABEL}>
         <input
           id="students-no-dob"
           type="checkbox"
           checked={noDobOnly}
           onChange={(e) => onNoDobChange(e.target.checked)}
-          className="h-5 w-5 rounded-hec-sm border-hec-line-strong accent-hec-ink"
+          className={DIRECTORY_CHECKBOX}
         />
         <span className="tabular-nums">
           No date of birth{noDobCount !== undefined ? ` (${noDobCount})` : ""}
