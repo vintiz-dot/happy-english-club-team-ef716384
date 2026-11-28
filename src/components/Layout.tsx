@@ -12,6 +12,7 @@ import { useIdentity, initialsOf } from "@/hooks/useIdentity";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipProvider, TooltipTrigger, RichTooltipContent } from "@/components/ui/tooltip";
 import { StudentNavBar } from "@/components/student/StudentNavBar";
+import { FamilyNav } from "@/components/family/FamilyNav";
 import { AdminTopBar } from "@/components/AdminTopBar";
 import { ClassroomToolsLauncher } from "@/components/classroom-tools/ClassroomToolsLauncher";
 import { PWAInstallButton } from "./PWAInstallButton";
@@ -163,9 +164,11 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
             </div>
           </header>
           {role === "student" && <StudentNavBar />}
+          {/* A parent's navigation (Project Aurelia T11): a bottom bar on a phone, a row under the header from md. */}
+          {role === "family" && <FamilyNav />}
           <main
             className={
-              role === "student"
+              role === "student" || role === "family"
                 ? // Room below for the fixed bottom bar, the assistant button above it and the home indicator.
                   // lg:pb-24 too: lg:py-8 otherwise wins at 1024+ and the assistant button sat on the last card (R08).
                   "container mx-auto overflow-x-clip px-4 py-4 md:py-6 lg:py-8 pb-[calc(9rem+env(safe-area-inset-bottom))] md:pb-24 lg:pb-24"

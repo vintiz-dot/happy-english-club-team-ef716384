@@ -3,6 +3,8 @@
 // names here and become components in components/navIcons.ts. Used by Layout (sidebar and
 // mobile menu), SectionTabs and CommandPalette.
 
+import type { NavCopyKey } from "@/lib/copy/navigation";
+
 export type NavRole = "admin" | "teacher";
 
 export interface NavMember {
@@ -157,3 +159,54 @@ export const groupOfPath = (groups: NavGroup[], pathname: string, search = ""): 
 
 /** Every page a role can reach by name (the command palette's list). */
 export const allMembers = (groups: NavGroup[]): NavMember[] => groups.flatMap((g) => g.sections.flatMap((s) => s.members));
+
+// ---------------------------------------------------------------------------------------------------------
+// Family navigation (Project Aurelia T11, 29 Nov 2026). A parent had no navigation: 3 of 14 destinations were
+// reachable. Every child page here reads the child chosen in the header switcher (StudentProfileContext);
+// pages that find the child only through `students.linked_user_id` (Lessons, Lesson detail, My work,
+// Vocabulary) show nothing to a parent's login and are deliberately NOT listed (NAVIGATION_STATUS.md).
+// `/schedule` is not listed either: its calendar has no family branch; the child's own timetable is the
+// student dashboard's schedule tab, which reads the selected child.
+//
+// place: "bar" = phone bottom bar and the desktop row; "row" = the desktop row from md, phone More;
+//        "more" = the desktop row from lg (More menu between md and lg), phone More.
+
+export type FamilyNavPlace = "bar" | "row" | "more";
+export interface FamilyNavItem {
+  id: string;
+  /** Key in src/lib/copy/navigation.ts (English with the Vietnamese beneath). */
+  copy: NavCopyKey;
+  path: string;
+  icon: string;
+  place: FamilyNavPlace;
+}
+
+export const FAMILY_NAV: FamilyNavItem[] = [
+  { id: "home", copy: "family.home", path: "/family/dashboard", icon: "Home", place: "bar" },
+  { id: "schedule", copy: "family.schedule", path: "/student/dashboard?tab=schedule", icon: "CalendarDays", place: "bar" },
+  { id: "homework", copy: "family.homework", path: "/student/assignments", icon: "BookOpenCheck", place: "bar" },
+  { id: "reports", copy: "family.reports", path: "/student/lesson-reports", icon: "ClipboardList", place: "bar" },
+  { id: "tuition", copy: "family.tuition", path: "/tuition", icon: "Wallet", place: "row" },
+  { id: "exam-reports", copy: "family.examReports", path: "/student/dashboard?tab=reports", icon: "FileBarChart2", place: "more" },
+  { id: "journal", copy: "family.journal", path: "/student/journal", icon: "NotebookPen", place: "more" },
+  { id: "videos", copy: "family.videos", path: "/student/videos", icon: "Video", place: "more" },
+  { id: "class-gallery", copy: "family.classGallery", path: "/student/class-gallery", icon: "Images", place: "more" },
+  { id: "resources", copy: "family.resources", path: "/student/resources", icon: "FolderOpen", place: "more" },
+];
+
+/**
+ * Is a nav item (path, optionally with a query) the page being shown? With a query, the page and every
+ * parameter of the item's query must match (the page may carry more); without one, the page or a page
+ * beneath it matches whatever its query (`/student/lesson-reports?student=..` is still Reports).
+ */
+export function linkActive(itemPath: string, pathname: string, search: string): boolean {
+  const [path, query] = itemPath.split("?");
+  const here = pathname.replace(/\/+$/, "") || "/";
+  if (query) {
+    if (here !== path) return false;
+    const have = new URLSearchParams(search);
+    for (const [k, v] of new URLSearchParams(query)) if (have.get(k) !== v) return false;
+    return true;
+  }
+  return here === path || here.startsWith(path + "/");
+}
