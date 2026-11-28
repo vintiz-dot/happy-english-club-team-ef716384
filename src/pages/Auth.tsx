@@ -18,6 +18,7 @@ import { BiLine, authEn, authText, type BiText } from "@/components/auth/BiLine"
 import { describeAuthError } from "@/components/auth/authErrors";
 import { readClaimArrival } from "@/components/auth/claimArrival";
 import { authCopy } from "@/lib/copy/auth";
+import { LINK_BUTTON } from "@/components/auth/recipes";
 
 // What a visitor may say they are when they join. It is a note for the school
 // and nothing more: the database gives every self-made account the student
@@ -48,10 +49,6 @@ function isSchoolIssuedHandle(email: string): boolean {
 /** An error said in place: tied to one field (`aria-describedby`) or to the whole form (`role="alert"`). */
 type FormError = { text: BiText; next?: BiText | null; detail?: string | null; field?: "email" };
 
-const LINK_BUTTON = cn(
-  "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-left text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline",
-  FOCUS,
-);
 
 /** Another page may open the sign-in page in "forgot" mode (Reset's "Request a new link"), through router state. */
 function initialMode(state: unknown): "login" | "forgot" {

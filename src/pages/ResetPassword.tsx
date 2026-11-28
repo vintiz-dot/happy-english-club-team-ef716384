@@ -11,13 +11,8 @@ import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
 import { BiLine, authEn, authText } from "@/components/auth/BiLine";
 import { describeAuthError, type AuthErrorWords } from "@/components/auth/authErrors";
-
-const LINK_BUTTON = cn(
-  "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-left text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline",
-  FOCUS,
-);
-
-const SUBMIT_DISABLED = "disabled:border disabled:border-hec-line disabled:bg-hec-sunken disabled:text-hec-ink-faint disabled:opacity-100";
+import { ChangePassword } from "@/components/auth/ChangePassword";
+import { LINK_BUTTON, SUBMIT_DISABLED } from "@/components/auth/recipes";
 
 /**
  * How long the page waits for the recovery after Supabase has answered `getSession` without a session.
@@ -50,12 +45,62 @@ function linkErrorFromUrl(): { present: true } | null {
   return null;
 }
 
+/**
+ * Round 3 (R2-AUTH item 14, lead's ruling G2): is this session a RECOVERY session, made by a reset link?
+ *
+ * Before, ANY session opened the new-password form, so on a shared phone signed in as account A, opening a link meant
+ * for account B (or simply this address) offered to change A's password with no word about whose it was. Supabase
+ * writes how a session was made into its access token's `amr` claim ("password" for a sign-in, "recovery" for a reset
+ * link), so the token the page already holds says which it is. Nothing is called and nothing is sent: the payload is
+ * only read here, to choose what the page shows (the server still decides whether `updateUser` is allowed).
+ * A recovery claim older than RECOVERY_FRESH_S (the link's own lifetime is an hour) is treated as an ordinary session.
+ *
+ * Why not the PASSWORD_RECOVERY event alone: this page is lazy-loaded, and the client handles the link (and fires
+ * that event, and clears the address) as the app starts, often before this page's listener exists; that is why the
+ * page has always also asked getSession. The event still counts when the page does see it.
+ */
+const RECOVERY_FRESH_S = 60 * 60;
+function isRecoverySession(accessToken: string | undefined | null, nowS: number): boolean {
+  if (!accessToken) return false;
+  try {
+    const part = accessToken.split(".")[1];
+    if (!part) return false;
+    const json = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    const payload = JSON.parse(json) as { amr?: Array<{ method?: string; timestamp?: number }> };
+    return (payload.amr ?? []).some(
+      (a) => a?.method === "recovery" && typeof a.timestamp === "number" && nowS - a.timestamp <= RECOVERY_FRESH_S,
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** "Account · Tài khoản", then the login itself: whose password this page is about (round 3). */
+function AccountLine({ email, className }: { email: string; className?: string }) {
+  return (
+    <p className={cn("text-hec-small text-hec-ink", className)}>
+      <span className="block text-hec-caption font-medium text-hec-ink-soft">
+        {authEn("reset.account")}
+        <span lang="vi" className="font-normal"> · {authCopy["reset.account"].vi}</span>
+      </span>
+      <span className="block break-all font-mono">{email}</span>
+    </p>
+  );
+}
+
 const ResetPassword = () => {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  // ready = this is a recovery session (the event, or a recovery token): the form may open
   const [ready, setReady] = useState(false);
+  // the PASSWORD_RECOVERY event itself was seen on this visit (it outranks an error in the address)
+  const [recoveryEvent, setRecoveryEvent] = useState(false);
+  // a session that a reset link did NOT make: the person is simply signed in (round 3, G2)
+  const [signedIn, setSignedIn] = useState(false);
+  // whose password this page would change, named above the form (round 3)
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [failure, setFailure] = useState<AuthErrorWords | null>(null);
   const navigate = useNavigate();
   // Round 2: the checking state ends. The address may already say the link is bad; otherwise getSession's
@@ -71,18 +116,24 @@ const ResetPassword = () => {
   // can call updateUser.
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event) => {
+      (event, session) => {
         if (event === "PASSWORD_RECOVERY") {
           setReady(true);
+          setRecoveryEvent(true);
+          setSignedIn(false);
+          setAccountEmail(session?.user?.email ?? null);
         }
       },
     );
 
     // Also check if we already have a session (e.g. page refresh after
-    // the recovery token was consumed).
+    // the recovery token was consumed). Round 3 (G2): only a RECOVERY session opens the form; an ordinary one means
+    // the person is signed in and is sent to Change password instead.
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) {
-        setReady(true);
+        setAccountEmail(data.session.user?.email ?? null);
+        if (isRecoverySession(data.session.access_token, Math.floor(Date.now() / 1000))) setReady(true);
+        else setSignedIn(true);
       }
       // Read only: the answer has come (with or without a session).
       setSessionChecked(true);
@@ -93,17 +144,17 @@ const ResetPassword = () => {
 
   // No session after getSession answered: a short grace, then the link is named as expired or used.
   useEffect(() => {
-    if (ready || !sessionChecked || urlError) return;
+    if (ready || signedIn || !sessionChecked || urlError) return;
     const t = window.setTimeout(() => setGaveUp((g) => g ?? "expired"), GRACE_MS);
     return () => window.clearTimeout(t);
-  }, [ready, sessionChecked, urlError]);
+  }, [ready, signedIn, sessionChecked, urlError]);
 
   // No answer at all: stop showing a loader that promises a form, and say so plainly.
   useEffect(() => {
-    if (ready || urlError) return;
+    if (ready || signedIn || urlError) return;
     const t = window.setTimeout(() => setGaveUp((g) => g ?? "slow"), SLOW_MS);
     return () => window.clearTimeout(t);
-  }, [ready, urlError]);
+  }, [ready, signedIn, urlError]);
 
   // After success the form unmounts: focus goes to the message, not to the page body.
   useEffect(() => {
@@ -144,7 +195,15 @@ const ResetPassword = () => {
   const requestNewLink = () => navigate("/auth", { state: { mode: "forgot" } });
 
   // ---- The link cannot be used: said by name, with one way on ----
-  const linkState: "expired" | "slow" | null = ready ? null : urlError ? "expired" : gaveUp;
+  // Round 3 (G2): an address that carries an error is that link's answer, so it wins over a session that is already
+  // there (an earlier recovery, or an ordinary sign-in); only the recovery event of THIS visit outranks it.
+  const linkState: "expired" | "slow" | null = recoveryEvent
+    ? null
+    : urlError
+      ? "expired"
+      : ready || signedIn
+        ? null
+        : gaveUp;
   if (linkState) {
     const expired = linkState === "expired";
     return (
@@ -181,6 +240,34 @@ const ResetPassword = () => {
             <KeyRound aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-hec-brass" />
             <BiLine k="reset.expiredCard" viClassName="text-hec-caption" />
           </Link>
+        </div>
+      </AuthFrame>
+    );
+  }
+
+  // ---- Signed in, but not by a reset link (round 3, G2): not this page's form ----
+  // The person is simply signed in (or the session is not a fresh recovery). Their password is changed where the app
+  // already changes it: Change password, in the account menu (the round button at the top right), which is also
+  // offered right here. This page names the account so nobody changes the wrong one on a shared phone.
+  if (signedIn && !ready && !success) {
+    return (
+      <AuthFrame>
+        <div role="status" className="space-y-6">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-hec-line bg-hec-sunken">
+            <KeyRound aria-hidden="true" className="h-6 w-6 text-hec-ink-soft" />
+          </span>
+          <AuthHeading
+            title={<BiLine k="reset.signedInTitle" viClassName="mt-1 font-sans text-hec-small" />}
+            sub={<BiLine k="reset.signedInBody" viClassName="text-hec-caption" />}
+          />
+          {accountEmail ? <AccountLine email={accountEmail} /> : null}
+        </div>
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          {/* the app's own Change password (the same dialog the account menu opens) */}
+          <ChangePassword />
+          <Button type="button" variant="outline" onClick={() => navigate("/dashboard", { replace: true })} className="h-auto whitespace-normal py-2">
+            <BiLine k="reset.toHome" className="text-center" viClassName="text-hec-caption font-normal" />
+          </Button>
         </div>
       </AuthFrame>
     );
@@ -247,6 +334,9 @@ const ResetPassword = () => {
         title={<BiLine k="reset.title" viClassName="mt-1 font-sans text-hec-small" />}
         sub={<BiLine k="reset.sub" viClassName="text-hec-caption" />}
       />
+
+      {/* Whose password this changes (round 3, R2-AUTH item 14): the account the reset link signed in. */}
+      {accountEmail ? <AccountLine email={accountEmail} className="mb-6" /> : null}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* New password: no placeholder (dots in an empty field read as a saved password); the rule beneath. */}

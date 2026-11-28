@@ -38,7 +38,6 @@ export const authCopy = {
   "field.password": { en: "Password", vi: "Mật khẩu", draft: true },
   "field.passwordRule6": { en: "At least 6 characters.", vi: "Ít nhất 6 ký tự.", draft: true },
   "field.showPassword": { en: "Show password", vi: "Hiện mật khẩu", draft: true },
-  "field.hidePassword": { en: "Hide password", vi: "Ẩn mật khẩu", draft: true },
 
   "role.legend": { en: "I am", vi: "Tôi là", draft: true },
   "role.student": { en: "A student", vi: "Học sinh", draft: true },
@@ -270,16 +269,18 @@ export const authCopy = {
 
   // ---------------------------------------------------------------- claim access (printed card)
   "claim.title": { en: "Set up your account", vi: "Thiết lập tài khoản", draft: true },
+  // round 3 (R2-AUTH Minor 9): one short sentence; the numbered steps already say "code, then password"
   "claim.sub": {
-    en: "Enter the one-time code from the card the school gave you, then choose your own password.",
-    vi: "Nhập mã một lần trên thẻ nhà trường đã cấp, rồi tự đặt mật khẩu.",
+    en: "Use the code on the card the school gave you.",
+    vi: "Dùng mã trên thẻ nhà trường đã cấp.",
     draft: true,
   },
   // The step number is drawn beside each label (ClaimAccess `StepLabel`), so the labels carry no number.
   "claim.code": { en: "The code on your card", vi: "Mã trên thẻ của bạn", draft: true },
   "claim.codeHelp": {
-    en: "Type it as it is printed. Letters become capitals by themselves.",
-    vi: "Nhập đúng như in trên thẻ. Chữ cái sẽ tự chuyển thành chữ in hoa.",
+    // round 3 (Minor 9): one line
+    en: "Capitals are added for you.",
+    vi: "Chữ in hoa được tự thêm.",
     draft: true,
   },
   "claim.password": { en: "Choose a password", vi: "Chọn mật khẩu", draft: true },
@@ -358,8 +359,9 @@ export const authCopy = {
   },
   // The request did not reach the function, or no usable answer came back.
   "claim.error.unreachable": {
-    en: "We could not reach the school's system. Check your connection and try again.",
-    vi: "Không kết nối được tới hệ thống của trường. Hãy kiểm tra kết nối mạng rồi thử lại.",
+    // round 3 (Minor 13): the same words as sign-in's `error.network`
+    en: "We could not reach the school's server. Check your internet connection and try again.",
+    vi: "Không kết nối được tới máy chủ của trường. Hãy kiểm tra kết nối mạng rồi thử lại.",
     draft: true,
   },
   "claim.error.unreachableNext": {
@@ -451,6 +453,20 @@ export const authCopy = {
   "notFound.home": { en: "Go to my home page", vi: "Về trang chính", draft: true },
   "notFound.back": { en: "Go back", vi: "Quay lại", draft: true },
   "notFound.signIn": { en: "Go to sign in", vi: "Đến trang đăng nhập", draft: true },
+
+  // ---------------------------------------------------------------- Aurelia AUTH round 3 (R2-AUTH)
+  // The reset page opened while simply signed in (no reset link): the new-password form is not shown (item 14, G2).
+  "reset.signedInTitle": { en: "You are already signed in", vi: "Bạn đã đăng nhập rồi", draft: true },
+  "reset.signedInBody": {
+    en: "This page is for a reset link from an email. To change this account's password, use Change password (also in the menu under your picture, at the top right).",
+    vi: "Trang này dành cho đường dẫn đặt lại mật khẩu gửi qua email. Để đổi mật khẩu của tài khoản này, hãy dùng Đổi mật khẩu (cũng có trong menu dưới ảnh của bạn, ở góc trên bên phải).",
+    draft: true,
+  },
+  // whose password the page would change, beside the account's login
+  "reset.account": { en: "Account", vi: "Tài khoản", draft: true },
+  "reset.toHome": { en: "Go to my home page", vi: "Về trang chủ của tôi", draft: true },
+  // Claim: "your earlier try may have gone through" gets its own way to sign in (Minor 10)
+  "claim.signInNow": { en: "Sign in now", vi: "Đăng nhập ngay", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 export type AuthCopyKey = keyof typeof authCopy;
