@@ -106,3 +106,31 @@ Also in `pages/Index.tsx` (role-less note): "Bạn đã đăng nhập, nhưng nh
 8. A1 thread: a role-less account still gets a blank `/dashboard` (a redirect there would flash a wrong page right after sign-in, because the role arrives after the user in `useAuth`).
 
 What to check by eye (preview harness `preview/visual-ux`): `?screen=family` at 375 px (bar, More sheet, safe area, the bubble overlap of item 4) and at 768 / 1280 px (row, More menu below xl, "Viewing:" with two children); `?screen=teacher` (Home lit, tab strip fade on a phone); `?screen=admin-overview` (new entries, 7 headings, account menu item); `?screen=student-home&born=2020`, `&born=2016`, `&born=2013`, `&born=2009` at 1280 px (grouped rail, menus) and 375 px (junior bar of five).
+
+# Round 2 (corrective, branch `aurelia/navigation-r2`, base `b38d1a50`)
+
+Written, not run: nothing type-checked, tested or rendered on this machine.
+
+| # | Item | State | Where |
+|---|---|---|---|
+| 1 | Admin regrouping | done | `navSections.ts` ADMIN_GROUPS: Home (no heading), People 4, Classes & lessons 8, Learning 8, Materials 3, Money 4, Front desk 2, System 6 = 36, none twice. "Enrolments" is "Move or end enrolments". Sentence case. Home lit on `/admin` with any query but `tab` (`currentWithout`) and on `?tab=overview`; detail pages light their list (`alsoOn` "/x/*", new "/x?*" = any query). Mobile menu has the brass mark |
+| 2 | One name per page | done in the shell | `breadcrumbs.ts` `pageTitle` / `isHomePage`: header, breadcrumb and `document.title` say "Home" on the four homes, the tab's name on a home's tab; the recorder's "● RECORDING - " prefix is kept, `/teacher/recorder` keeps its own title |
+| 3 | Admin landing after sign-in | unchanged | `Dashboard.tsx` still `/schedule` (owner) |
+| 4 | One arrival | done | Layout's `motion.main` fade removed; pages arrive via `Page` or Admin's tab fade. Student/family header and desktop nav are one sticky block (no fixed 57/65 px offsets) |
+| 5 | Offline | done | `App.tsx` never unmounts the app when the connection drops; `OfflineNotice.tsx` (new) is a fixed status panel (Hide; "Back online" for 4 s); no reload on reconnect (`useNetworkStatus`, which reloaded, is no longer used). `OfflineFallback` only on a cold start offline, reloading once online |
+| 6 | Pilot reader link | done | `TeacherLessonReports.tsx` "Open this lesson's report" -> `/teacher/lesson-report/:session?view=recording` |
+| 7 | Deep links | done | breadcrumb tabs per page (`TAB_LABELS_BY_PAGE`) and views (`?sub=` Finance, `?view=` Reports / lesson report); `PALETTE_SHORTCUTS` (Grade homework, Homework calendar, Transcripts; Checks, Tuition audit, Teaching assistants, Transcripts); Assignments and Record lit on any of their `?tab=` |
+| 8 | Family nav | done | desktop row Home, Schedule, Homework, Reports, Tuition, More at every width (no ten-item wall at xl); phone More is a Radix Sheet (modal, focus trap, Escape, focus back); assistant bubble hidden on `/family/dashboard` |
+| 9 | Student nav | done | group names bilingual per band; "My work" -> "Make"; My Classes under Me on both forms, Class Reports under Class; More = Radix Sheet with the rail's headings (`studentMoreGroups`); smooth scroll only at motion "full"; bar height in `--hec-bottom-bar` on `<html>` (`src/components/bottomBar.ts`, measured, removed when no bar) |
+| 10 | Shortcut key | done | `shortcutLabel()`: "⌘K" on Apple, "Ctrl K" elsewhere; `aria-keyshortcuts` |
+| 11 | 375 px header | done | 44 px menu button, title wraps, bell + account menu; Change password gone from every Ivory header, now "Change password" in the account menu (opens ChangePassword's own dialog; focus returns to the menu button); the old look keeps its button (it has no account menu); Install icon-only in the student/family header, ghost 44 px rows in the sidebar |
+| - | Enrolment requests wrapper | done | `App.tsx`: Layout + manager only |
+
+Test expectations changed: `nav-sections.test.mjs` headings now `['People','Classes & lessons','Learning','Materials','Money','Front desk','System']` with Home unlabelled (asserted apart), plus new checks (8 max, monitor tools together, sentence case, Home lit, detail pages lit, Assignments on `?tab=grade`). `breadcrumbs.test.mjs`: `/admin?tab=finance` -> `[["Home","/admin"],["Finance",null]]` (was "Admin"), plus home pages, Finance > Audit, Reports > Checks, profile tab, unknown tab, teacher Grade, `pageTitle`. `navigation-reachability.test.mjs`: More groups = More, Me holds the schedule, no group named like its item, palette shortcuts open allowed routes.
+
+Needs the lead:
+- Page titles the shell now maps (one-word change if wanted): `TeacherDashboard.tsx:430` "Dashboard", `FamilyDashboard.tsx:434` "Family Dashboard", `StudentDashboard.tsx:299,311,334,363,369,441` "Dashboard" -> "Home".
+- `AssistantLauncher.tsx`: the student/family bubble (`bottom-[calc(4.75rem+...)]`) sits on the early band's taller bar; use `bottom-[calc(var(--hec-bottom-bar,4.75rem)+0.5rem)]`.
+- `PWAInstallButton.tsx` (auth): the native `<install>` branch is browser-drawn (the grey bar in dark).
+- `src/hooks/useNetworkStatus.tsx` is unused now; its owner may delete it.
+- Offline + lazy chunk: opening a page not loaded yet while offline fails its import and `chunkReload` reloads once (the recorder-busy guard still holds); an offline branch there would be safer.
