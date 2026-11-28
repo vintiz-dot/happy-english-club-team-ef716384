@@ -19,16 +19,40 @@ const MARK: Record<string, { icon: LucideIcon; tone: string }> = {
   Excused: { icon: CircleMinus, tone: "border-hec-line bg-hec-sunken text-hec-ink-soft" },
 };
 
+/** The keys of a key press that matter to the register (a React or DOM keyboard event fits). */
+export interface RegisterKeyPress {
+  key: string;
+  ctrlKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+}
+
+/** Ctrl, Alt or Meta held: the press belongs to the browser or the system (Ctrl+1 = first tab), never to the register. */
+export function hasCommandModifier(e: RegisterKeyPress): boolean {
+  return e.ctrlKey || e.altKey || e.metaKey;
+}
+
 /** The number keys the register understands. Only marks the register's own cycle offers. */
-export function markForKey(key: string): "Present" | "Absent" | "Excused" | null {
-  if (key === "1") return "Present";
-  if (key === "2") return "Absent";
-  if (key === "3") return "Excused";
+export function markForKey(e: RegisterKeyPress): "Present" | "Absent" | "Excused" | null {
+  if (hasCommandModifier(e)) return null;
+  if (e.key === "1") return "Present";
+  if (e.key === "2") return "Absent";
+  if (e.key === "3") return "Excused";
   return null;
 }
 
-export const REGISTER_KEYS_HINT =
-  "Tap a mark to change it. On a keyboard: 1 Present, 2 Absent, 3 Excused; up and down arrows move between children.";
+/** Up / down arrow without Ctrl, Alt or Meta: +1 / -1; anything else: null. */
+export function stepForKey(e: RegisterKeyPress): 1 | -1 | null {
+  if (hasCommandModifier(e)) return null;
+  if (e.key === "ArrowDown") return 1;
+  if (e.key === "ArrowUp") return -1;
+  return null;
+}
+
+/** Shown to everyone. */
+export const REGISTER_TAP_HINT = "Tap a mark to change it.";
+/** Shown only where there is a fine pointer (a keyboard is likely): the sheet hides it on phones. */
+export const REGISTER_KEYS_HINT = "Keyboard: 1 Present, 2 Absent, 3 Excused; up and down arrows move between children.";
 
 export interface MarkChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
   status: string;
