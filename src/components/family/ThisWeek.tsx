@@ -11,7 +11,7 @@
  */
 import { dayjs, todayKey } from "@/lib/date";
 import { familyCopy } from "@/lib/copy/family";
-import { weekSentence } from "@/components/family/weekSentence";
+import { weekSentence, type ShortCause } from "@/components/family/weekSentence";
 import { cn } from "@/lib/utils";
 
 /**
@@ -30,8 +30,11 @@ export function ThisWeek({
   latestLessonDate,
   attendance,
   mayBeShort = false,
+  shortCause = null,
   className,
 }: {
+  /** why the register may be short (round 5): "unread" = the enrolments could not be read */
+  shortCause?: ShortCause | null;
   /** the child's full name (the sentence uses the given name) */
   fullName: string;
   latestLessonDate: string | null;
@@ -45,8 +48,12 @@ export function ThisWeek({
     fullName,
     marks: attendance ? attendance.filter((r) => inHanoiWeek(r.date)) : null,
     mayBeShort,
-    noteDay: latestLessonDate && inHanoiWeek(latestLessonDate) ? String(latestLessonDate).slice(0, 10) : null,
+    shortCause,
+    // Round 5 (R4 Minor 7): no "A class note from the lesson on {day} is below." here: the lesson part right under the
+    // band opens with the same fact, so the first screen said it twice. `latestLessonDate` stays in the props.
+    noteDay: null,
   });
+  void latestLessonDate;
   if (!sentence) return null;
 
   return (
