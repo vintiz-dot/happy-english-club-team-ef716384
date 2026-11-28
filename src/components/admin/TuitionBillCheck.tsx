@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  ErrorState, RowItem, RowList, Section, SkeletonRows, Table, Tbody, Td, TdNum, Th, Thead, Tr,
+} from "@/components/aurelia";
+import { ConfirmApply, Notice, Step } from "@/components/admin/reports/checkParts";
 import { dayjs } from "@/lib/date";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { formatVND } from "@/lib/money";
 import { fetchBillGaps, fetchBillRun } from "@/hooks/useCheckProblems";
 import { heldBillMessages, wrongBills, type BillGap as Gap } from "@/lib/checkProblems";
@@ -27,6 +30,7 @@ const PROBLEM: Record<Gap["problem"], string> = {
 export function TuitionBillCheck({ month }: { month: string }) {
   const queryClient = useQueryClient();
   const [running, setRunning] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const current = dayjs().tz().format("YYYY-MM");
   const previous = dayjs().tz().subtract(1, "month").format("YYYY-MM");
   const canRecalculate = month === current || month === previous;
@@ -73,20 +77,31 @@ export function TuitionBillCheck({ month }: { month: string }) {
 
   if (future) return null;
 
+  const shell = (body: ReactNode) => (
+    <Section
+      title="Bills against the register"
+      description="Checks that every child with lessons this month has a saved bill and that it matches the register. The database lists the gaps; this screen only shows them."
+    >
+      {body}
+    </Section>
+  );
+
   if (gaps.isError) {
     const msg = String((gaps.error as any)?.message ?? "");
     const notInstalled = /tuition_bill_gaps|PGRST202|schema cache/i.test(msg) || (gaps.error as any)?.code === "PGRST202";
-    return (
-      <Card role="alert" className="border-hec-warn/40">
-        <CardContent className="flex items-start gap-3 py-4 text-hec-small">
-          <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" />
-          <span>
-            {notInstalled
-              ? "The bill check is not installed yet: migration 20261123090000_tuition_bill_check.sql still has to be pasted into the Supabase SQL editor."
-              : `The bill check could not run: ${msg}`}
-          </span>
-        </CardContent>
-      </Card>
+    return shell(
+      notInstalled ? (
+        <Notice tone="warn" alert>
+          <p>The bill check is not installed yet: migration 20261123090000_tuition_bill_check.sql still has to be pasted into the Supabase SQL editor.</p>
+        </Notice>
+      ) : (
+        <ErrorState
+          title="The bill check could not run"
+          body={msg}
+          onRetry={() => { void gaps.refetch(); }}
+          retrying={gaps.isFetching}
+        />
+      ),
     );
   }
 
@@ -97,24 +112,15 @@ export function TuitionBillCheck({ month }: { month: string }) {
     : "No automatic check has run for this month yet.";
 
   if (gaps.isLoading) {
-    return (
-      <Card>
-        <CardContent className="flex items-center gap-2 py-4 text-hec-small text-hec-ink-soft">
-          <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> Checking every bill for {month} against the register...
-        </CardContent>
-      </Card>
-    );
+    return shell(<SkeletonRows rows={4} label={`Checking every bill for ${month} against the register`} />);
   }
 
   if (rows.length === 0) {
-    return (
-      <Card>
-        <CardContent className="flex flex-wrap items-center gap-2 py-4 text-hec-small">
-          <CheckCircle2 aria-hidden className="h-4 w-4 text-hec-leaf" />
-          <span>Every child with lessons in {month} has a bill that matches the register.</span>
-          <span className="text-hec-ink-soft">{runLine}</span>
-        </CardContent>
-      </Card>
+    return shell(
+      <Notice tone="success">
+        <p>Every child with lessons in {month} has a bill that matches the register.</p>
+        <p className="text-hec-ink-soft">{runLine}</p>
+      </Notice>,
     );
   }
 
@@ -123,89 +129,129 @@ export function TuitionBillCheck({ month }: { month: string }) {
   const wrong = wrongBills(rows, run);
   if (wrong.length === 0) {
     // Every listed child is held: the bill stays as charged until the register is fixed.
-    return (
-      <Card>
-        <CardContent className="space-y-2 py-4 text-hec-small">
-          <div className="flex items-center gap-2">
-            <AlertTriangle aria-hidden className="h-4 w-4 text-hec-warn" />
-            <span>
-              {rows.length} {rows.length === 1 ? "bill has" : "bills have"} lessons with no mark in the register for {month}.
-            </span>
-          </div>
-          <ul className="list-disc pl-6 text-hec-ink-soft">
-            {rows.map((g) => (
-              <li key={g.student_id}>
-                {g.full_name}: {heldById.get(g.student_id)}
-              </li>
-            ))}
-          </ul>
-          <span className="text-hec-ink-soft">{runLine}</span>
-        </CardContent>
-      </Card>
+    return shell(
+      <Notice tone="warn">
+        <p className="font-medium">
+          {rows.length} {rows.length === 1 ? "bill has" : "bills have"} lessons with no mark in the register for {month}.
+        </p>
+        <ul className="list-disc space-y-1 pl-5 text-hec-ink-soft">
+          {rows.map((g) => (
+            <li key={g.student_id}>
+              {g.full_name}: {heldById.get(g.student_id)}
+            </li>
+          ))}
+        </ul>
+        <p className="text-hec-ink-soft">{runLine}</p>
+      </Notice>,
     );
   }
-  return (
-    <Card role="alert" className="border-hec-danger/40">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <AlertTriangle aria-hidden className="h-5 w-5 text-hec-danger" />
+
+  const problemCell = (g: Gap) => (
+    <>
+      {PROBLEM[g.problem]}
+      {g.confirmation_status === "confirmed" && <span className="text-hec-ink-soft"> - confirmed</span>}
+      {heldById.has(g.student_id) && <div className="text-hec-warn">{heldById.get(g.student_id)}</div>}
+      {failedById.has(g.student_id) && <div className="text-hec-danger">Last try: {failedById.get(g.student_id)}</div>}
+    </>
+  );
+  const recalcLabel = `Recalculate ${wrong.length === 1 ? "this bill" : `these ${wrong.length} bills`}`;
+
+  return shell(
+    <div className="space-y-8">
+      <Notice tone="danger" alert>
+        <p className="font-medium">
           {wrong.length} {wrong.length === 1 ? "bill is" : "bills are"} missing or wrong for {month}
-        </CardTitle>
-        <CardDescription>
+        </p>
+        <p className="text-hec-ink-soft">
           These children have lessons the register says are owed for, and their saved bill is missing or does not
           match. Families see and pay the saved bill, so until it is saved they are not charged and any credit they
           paid ahead is not used. {runLine}
           {!canRecalculate && " This is an earlier month: it is never recalculated automatically. Check each child and recalculate them one by one (Automation > Manual Tuition Recalculation) if the register is right."}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[36rem] text-hec-small">
-            <thead>
-              <tr className="border-b border-hec-line text-left text-hec-ink-soft">
-                <th className="py-2 pr-3 font-medium">Child</th>
-                <th className="py-2 pr-3 font-medium">Problem</th>
-                <th className="py-2 pr-3 text-right font-medium">Lessons</th>
-                <th className="py-2 pr-3 text-right font-medium">Register says</th>
-                <th className="py-2 text-right font-medium">Saved bill</th>
-              </tr>
-            </thead>
-            <tbody>
+        </p>
+      </Notice>
+
+      <Step n={1} title="What the check found">
+        <div className="hidden sm:block">
+          <Table caption={`Bills missing or wrong for ${month}`}>
+            <Thead>
+              <Tr className="text-left text-hec-caption uppercase tracking-wider text-hec-ink-soft">
+                <Th>Child</Th>
+                <Th>Problem</Th>
+                <Th numeric>Lessons</Th>
+                <Th numeric>Register says</Th>
+                <Th numeric>Saved bill</Th>
+              </Tr>
+            </Thead>
+            <Tbody>
               {rows.map((g) => (
-                <tr key={g.student_id} className="border-b border-hec-line/60 align-top">
-                  <td className="py-2 pr-3">
+                <Tr key={g.student_id}>
+                  <Td>
                     {g.full_name}
                     {!g.is_active && <span className="text-hec-ink-soft"> (inactive)</span>}
-                  </td>
-                  <td className="py-2 pr-3">
-                    {PROBLEM[g.problem]}
-                    {g.confirmation_status === "confirmed" && <span className="text-hec-ink-soft"> - confirmed</span>}
-                    {heldById.has(g.student_id) && (
-                      <div className="text-hec-warn">{heldById.get(g.student_id)}</div>
-                    )}
-                    {failedById.has(g.student_id) && (
-                      <div className="text-hec-danger">Last try: {failedById.get(g.student_id)}</div>
-                    )}
-                  </td>
-                  <td className="py-2 pr-3 text-right tabular-nums">{g.billable_lessons}</td>
-                  <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{vnd(g.expected_base)}</td>
-                  <td className="whitespace-nowrap py-2 text-right tabular-nums">{g.saved_base == null ? "none" : vnd(g.saved_base)}</td>
-                </tr>
+                  </Td>
+                  <Td>{problemCell(g)}</Td>
+                  <TdNum>{g.billable_lessons}</TdNum>
+                  <TdNum>{vnd(g.expected_base)}</TdNum>
+                  <TdNum>{g.saved_base == null ? "none" : vnd(g.saved_base)}</TdNum>
+                </Tr>
               ))}
-            </tbody>
-          </table>
+            </Tbody>
+          </Table>
         </div>
+        <RowList className="sm:hidden">
+          {rows.map((g) => (
+            <RowItem
+              key={g.student_id}
+              title={
+                <>
+                  {g.full_name}
+                  {!g.is_active && <span className="text-hec-ink-soft"> (inactive)</span>}
+                </>
+              }
+              description={problemCell(g)}
+              fields={[
+                { label: "Lessons", value: g.billable_lessons, numeric: true },
+                { label: "Register says", value: vnd(g.expected_base), numeric: true },
+                { label: "Saved bill", value: g.saved_base == null ? "none" : vnd(g.saved_base), numeric: true },
+              ]}
+            />
+          ))}
+        </RowList>
         <p className="text-hec-caption text-hec-ink-soft">
           Amounts are before discounts (the lessons at the class fee). Recalculating applies every discount, keeps
           payments, and leaves frozen bills as they are; a confirmed bill whose figures change goes back to review.
         </p>
-        {canRecalculate && (
-          <Button onClick={recalculate} disabled={running} className="gap-2">
+      </Step>
+
+      {canRecalculate && (
+        <Step n={2} title="Save the bills again">
+          <p className="text-hec-small text-hec-ink-soft">
+            Nothing is saved until you confirm. The list above is what it will work on.
+          </p>
+          <Button onClick={() => setConfirming(true)} disabled={running} className="gap-2">
             {running ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden className="h-4 w-4" />}
-            {running ? "Recalculating (about 2 seconds a child)..." : `Recalculate ${wrong.length === 1 ? "this bill" : `these ${wrong.length} bills`}`}
+            {running ? "Recalculating (about 2 seconds a child)..." : recalcLabel}
           </Button>
-        )}
-      </CardContent>
-    </Card>
+          <ConfirmApply
+            open={confirming}
+            onOpenChange={setConfirming}
+            title={`${recalcLabel} for ${month}?`}
+            description={
+              <>
+                <p>
+                  Each bill is worked out again from the register with every discount. Payments are kept and frozen
+                  bills are left as they are.
+                </p>
+                <p>A confirmed bill whose figures change goes back to review.</p>
+              </>
+            }
+            keepLabel="Keep the bills as they are"
+            actionLabel={recalcLabel}
+            busyLabel="Recalculating..."
+            onConfirm={recalculate}
+          />
+        </Step>
+      )}
+    </div>,
   );
 }
