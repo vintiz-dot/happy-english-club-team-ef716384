@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { CircleAlert, Loader2 } from "lucide-react";
 import { isChunkLoadError, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
+import { authCopy } from "@/lib/copy/auth";
 
 interface Props {
   children: ReactNode;
@@ -48,41 +49,97 @@ export class ErrorBoundary extends Component<Props, State> {
 
   private retry = () => this.setState({ error: null, reloading: false });
 
+  // Aurelia (AUTH): human words in English with the Vietnamese beneath, 44 px actions, the way home, no
+  // stack trace on screen (the console log above keeps it). This boundary can render outside the router
+  // and the theme scope (App.tsx wraps everything in one), so it uses plain elements and carries the theme
+  // attribute itself. "Go to my home page" is a link the person chooses, never an automatic redirect, and
+  // it is not offered while a lesson is being recorded.
   render() {
     const { error, reloading } = this.state;
     if (!error) return this.props.children;
     if (reloading) {
+      const words = authCopy["error.reloading"];
       return (
-        <div className="min-h-[50vh] flex items-center justify-center bg-background" role="status">
-          <div className="text-center space-y-4">
-            <Loader2 className="h-10 w-10 motion-safe:animate-spin text-primary mx-auto" aria-hidden />
-            <p className="text-lg font-semibold text-foreground">Loading the new version of this page...</p>
+        <div data-hec-theme="ivory" className="flex min-h-[50vh] items-center justify-center bg-hec-paper p-4 text-hec-ink" role="status">
+          <div className="space-y-4 text-center">
+            <Loader2 className="mx-auto h-6 w-6 text-hec-ink-soft motion-safe:animate-spin" aria-hidden />
+            <p className="text-hec-body font-medium text-hec-ink">
+              <span className="block">{words.en}</span>
+              <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">{words.vi}</span>
+            </p>
           </div>
         </div>
       );
     }
     const chunk = isChunkLoadError(error);
     const busy = recorderBusy();
+    const title = chunk ? authCopy["error.chunkTitle"] : authCopy["error.title"];
+    const body = chunk ? authCopy["error.chunkBody"] : authCopy["error.body"];
     return (
-      <div className="min-h-[50vh] flex items-center justify-center bg-background p-4" role="alert">
-        <div className="max-w-md text-center space-y-4">
-          <h2 className="text-lg font-semibold text-foreground">
-            {chunk ? "The app was updated: this page needs a reload" : "Something went wrong on this page"}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {busy
-              ? "A lesson is being recorded and it carries on. Reloading resumes the recording by itself after a few seconds; or press Back and reload after the lesson."
-              : chunk ? "Reload to open it." : "Try again, or reload the page. You stay on this page."}
-          </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {!chunk ? <button type="button" className="h-10 rounded-md border px-4 text-sm font-semibold" onClick={this.retry}>Try again</button> : null}
-            {this.props.resetKey !== undefined ? <button type="button" className="h-10 rounded-md border px-4 text-sm font-semibold" onClick={() => window.history.back()}>Back</button> : null}
-            <button type="button" className="h-10 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground" onClick={() => window.location.reload()}>
-              {busy ? "Reload (the recording resumes)" : "Reload this page"}
+      <div data-hec-theme="ivory" className="flex min-h-[50vh] items-center justify-center bg-hec-paper px-4 py-8 text-hec-ink" role="alert">
+        <div className="w-full max-w-md space-y-6">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-hec-danger/30 bg-hec-danger-tint">
+            <CircleAlert aria-hidden="true" className="h-6 w-6 text-hec-danger" />
+          </span>
+          <div className="space-y-3">
+            <h2 className="font-display text-hec-h2 font-medium text-hec-ink">
+              <span className="block">{title.en}</span>
+              <span lang="vi" className="mt-1 block font-sans text-hec-body font-normal text-hec-ink-soft">{title.vi}</span>
+            </h2>
+            {busy ? (
+              <p className="text-hec-body text-hec-ink-soft">
+                A lesson is being recorded and it carries on. Reloading resumes the recording by itself after a few seconds; or press Back and reload after the lesson.
+              </p>
+            ) : (
+              <p className="text-hec-body text-hec-ink-soft">
+                <span className="block">{body.en}</span>
+                <span lang="vi" className="mt-1 block text-hec-small">{body.vi}</span>
+              </p>
+            )}
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <button type="button" className={PRIMARY} onClick={() => window.location.reload()}>
+              {busy ? (
+                "Reload (the recording resumes)"
+              ) : (
+                <span>
+                  <span className="block">{authCopy["error.reload"].en}</span>
+                  <span lang="vi" className="block text-hec-caption font-normal">{authCopy["error.reload"].vi}</span>
+                </span>
+              )}
             </button>
+            {!chunk ? (
+              <button type="button" className={SECONDARY} onClick={this.retry}>
+                <span>
+                  <span className="block">{authCopy["error.tryAgain"].en}</span>
+                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{authCopy["error.tryAgain"].vi}</span>
+                </span>
+              </button>
+            ) : null}
+            {this.props.resetKey !== undefined ? (
+              <button type="button" className={SECONDARY} onClick={() => window.history.back()}>
+                <span>
+                  <span className="block">{authCopy["error.back"].en}</span>
+                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{authCopy["error.back"].vi}</span>
+                </span>
+              </button>
+            ) : null}
+            {!busy ? (
+              <a href="/dashboard" className={SECONDARY}>
+                <span>
+                  <span className="block">{authCopy["error.home"].en}</span>
+                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{authCopy["error.home"].vi}</span>
+                </span>
+              </a>
+            ) : null}
           </div>
         </div>
       </div>
     );
   }
 }
+
+const FOCUS_RING =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
+const PRIMARY = `inline-flex min-h-hec-target items-center justify-center rounded-hec-md bg-hec-action px-5 py-2 text-center text-hec-body font-medium text-hec-on-action transition-colors duration-hec-hover ease-hec hover:bg-hec-action/90 ${FOCUS_RING}`;
+const SECONDARY = `inline-flex min-h-hec-target items-center justify-center rounded-hec-md border border-hec-line-strong bg-hec-raised px-5 py-2 text-center text-hec-body font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken ${FOCUS_RING}`;
