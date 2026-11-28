@@ -191,7 +191,8 @@ const FamilyDetail = () => {
 
   return (
     <Layout title={family.name}>
-      <Page variant="workspace">
+      {/* Round 3 (review finding 9): room for the floating tools button on a phone. */}
+      <Page variant="workspace" className="pb-24 sm:pb-16">
         <PageHeader
           eyebrow="Family"
           title={
@@ -221,19 +222,11 @@ const FamilyDetail = () => {
                   <span className="text-hec-ink">None yet</span>
                 )}
               </span>
-              {family.email ? (
-                <span className="min-w-0 break-all">
-                  <span className="text-hec-ink-faint">Email </span>
-                  <span className="text-hec-ink">{family.email}</span>
-                </span>
-              ) : null}
-              {family.phone ? (
-                <span>
-                  <span className="text-hec-ink-faint">Phone </span>
-                  <span className="text-hec-ink">{family.phone}</span>
-                </span>
-              ) : null}
-              {family.primary_user_id && family.linkedUserEmail ? (
+              {/* Round 3 (review finding 12): the e-mail and phone are said once, under "Family
+                  information"; the login is shown only when it is a different address. */}
+              {family.primary_user_id &&
+              family.linkedUserEmail &&
+              String(family.linkedUserEmail).trim().toLowerCase() !== String(family.email ?? "").trim().toLowerCase() ? (
                 <span className="min-w-0 break-all">
                   <span className="text-hec-ink-faint">Login </span>
                   <span className="text-hec-ink">{family.linkedUserEmail}</span>
@@ -249,9 +242,13 @@ const FamilyDetail = () => {
           }
         />
 
-        <Section title="Family information" description="Contact details and billing settings" size="md" divided={false}>
+        <Section title="Family information" description="Contact details" size="md" divided={false}>
           <FactList>
             <Fact label="Email">{family.email}</Fact>
+            {family.primary_user_id && family.linkedUserEmail &&
+            String(family.linkedUserEmail).trim().toLowerCase() === String(family.email ?? "").trim().toLowerCase() ? (
+              <Fact label="Login">The same address</Fact>
+            ) : null}
             <Fact label="Phone" numeric>{family.phone}</Fact>
             <Fact label="Address">{family.address}</Fact>
             {family.sibling_percent_override !== null && (
@@ -269,7 +266,7 @@ const FamilyDetail = () => {
                     <tr>
                       <Th>Student</Th>
                       <Th>Contact</Th>
-                      <Th>State</Th>
+                      <Th>Status</Th>
                       <Th>
                         <span className="sr-only">Actions</span>
                       </Th>

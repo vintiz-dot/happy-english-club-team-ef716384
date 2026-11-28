@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { StudentOverviewTab } from "@/components/student/StudentOverviewTab";
+import { ProfilePictureUpload } from "@/components/student/ProfilePictureUpload";
 import { StudentTuitionTab } from "@/components/student/StudentTuitionTab";
 import { FamilyTuitionExplainer } from "@/components/admin/FamilyTuitionExplainer";
 import { StudentAttendanceTab } from "@/components/student/StudentAttendanceTab";
@@ -157,15 +158,27 @@ const StudentDetail = () => {
 
   return (
     <Layout title={student.full_name}>
-      {/* Room under the last control for the shell's floating tools button on a phone (review R1 minor 14). */}
-      <Page variant="workspace" className="pb-24 sm:pb-0">
+      {/* Round 3 (review finding 9): room for the floating tools button on a phone, and the page's own
+          bottom padding kept from 640 px up (sm:pb-0 had removed it). */}
+      <Page variant="workspace" className="pb-24 sm:pb-16">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          <Avatar className="h-14 w-14 shrink-0 ring-1 ring-hec-line sm:mt-2">
-            <AvatarImage src={getAvatarUrl(student.avatar_url) || undefined} alt="" className="object-cover" />
-            <AvatarFallback className="bg-hec-sunken text-hec-h3 text-hec-ink-soft">
-              {initialsOf(student.full_name)}
-            </AvatarFallback>
-          </Avatar>
+          {/* Round 3 (ruling M4): the photo lives here once, with a quiet "Change photo" under it
+              (the Overview no longer shows a second, larger avatar with a filled button). */}
+          <div className="flex shrink-0 flex-row items-center gap-3 sm:mt-2 sm:flex-col sm:items-start sm:gap-1">
+            <Avatar className="h-14 w-14 shrink-0 ring-1 ring-hec-line">
+              <AvatarImage src={getAvatarUrl(student.avatar_url) || undefined} alt="" className="object-cover" />
+              <AvatarFallback className="bg-hec-sunken text-hec-h3 text-hec-ink-soft">
+                {initialsOf(student.full_name)}
+              </AvatarFallback>
+            </Avatar>
+            <ProfilePictureUpload
+              variant="quiet"
+              studentId={student.id}
+              currentAvatarUrl={student.avatar_url}
+              studentName={student.full_name}
+              onUploaded={() => void refetch()}
+            />
+          </div>
           <PageHeader
             className="min-w-0 flex-1"
             eyebrow="Student"

@@ -106,3 +106,48 @@ Where I am / next step: committed; the lead renders /admin/classes/:id (Calendar
 ## Needs the lead
 - `ScheduleStatusCard.tsx` (read-only here): label "Run the schedule check" / Retry "Run it again" (minor 17).
 - Not mine this round (another agent): ClassEnrollments hidden ticks (11), RecurringSessions remove by index (16), SessionDrawer "Canceled" (12), useIsPhone remounts (18).
+
+# Round 3 (ADM-PC-R3, branch aurelia/adm-pc-r3, base d6a3f30e; written, not run)
+
+Where I am / next step: committed; the lead type-checks and renders /admin/classes/:id (Calendar list and month, Enrolments, Settings), /admin?tab=classes and /schedule (week, month, list) at 375 and 1280, with the fixtures below.
+
+| Finding | State | Where |
+|---|---|---|
+| M1a header "enrolled today" counts children, refreshed after enrolment changes | done | `ClassDetail.tsx` query; invalidations in `ClassEnrollments.tsx` (money onDone, start-date save, bulk enrol, realtime), `ClassAdminActions.tsx` `invalidateClassQueries`, `ClassFeeHistory.tsx` `afterChange`, `ClassSettings.tsx` save |
+| M1b lesson row shows no roster count | done: the "· N children" (today's open-ended roster) is gone; the row shows "· N marked" from the lesson's own `attendance` rows, nothing when 0. The month figure "Children enrolled now" is dropped (the header answers it) | `ClassCalendarEnhanced.tsx` |
+| M1c classes list says what it counts | done: column and phone field "Open enrolments", header description says "open enrolments (not yet ended, later starts included)" | `people/ClassesDirectory.tsx`, `tabs/ClassesTab.tsx` |
+| M2 cancelled today reads Cancelled first | done: state from the Schedule's own `getStatusKey` (Cancelled, Holiday, Held, Needs attendance, Today, Scheduled in that order); "Today" is a separate brass word beside the badge and "(today)" in the month chip's name; struck date unchanged | `ClassCalendarEnhanced.tsx` |
+| Finding 15 past unmarked lesson "Scheduled" | done: "Needs attendance", warn tone, warn chip; legend gains it | `ClassCalendarEnhanced.tsx` |
+| M3 week grid names never cut | done: each block measures itself before paint: all lines; then without the time line; then without the teacher line; and if the class name alone is taller than the box, the box grows to the name (z-10, shadow) instead of clipping. Only a width change restarts it. Hover title is the whole label (variance after the name, never instead) | `calendar/TimeGridView.tsx` |
+| M3 month chips | done: chip is two lines (40 px), "17:30 Class name" wraps at word boundaries; if not enough, the time goes; if still not, the chip grows and reports its extra height to its day, which counts chips by real heights and shows "+N more". Phone (compact) chips show the time and the class colour only, the name in the accessible name and on opening | `calendar/MonthView.tsx` |
+| Finding 5 phone week loses hour labels | done: gutter and its header corner `sticky left-0 z-30 bg-hec-surface` on a phone | `TimeGridView.tsx` |
+| Finding 6 / R1 #12 "Canceled" shown | done (display only, stored value unchanged) | `class/SessionDrawer.tsx`, `class/SessionDetailDrawer.tsx` |
+| R1 #11 hidden ticks | done: "N ticked children are hidden by the search. Show them" beside the button (clears the search) | `ClassEnrollments.tsx` |
+| R1 #16 remove slot by index | done: the slot is captured at Remove, found again at confirm time by day, start, end and teacher; if gone, the dialog says so and removes nothing; the dialog stays open with "Removing..." until the save answers; failure in the dialog. The write is the same `updateTemplateMutation.mutate(slots without that index)` | `RecurringSessionsManager.tsx` |
+| R1 #18 rows remount across 640 px | done where it lost something: `EnrollmentRow` is now stateless; the start-date editor (which row, typed date, saving) and its reason dialog live in the list, rendered once. One row edits at a time. `ClassFeeHistory` and `RecurringSessionsManager` rows hold no state (their dialogs were already at list level), so their remount loses nothing; left as is | `ClassEnrollments.tsx` |
+| Check (h) class pickers | done: BulkRebuild, BulkSessionDelete and the students' class filter say "The classes could not be loaded" with Try again under the picker | `BulkRebuildSessions.tsx`, `BulkSessionDelete.tsx`, `StudentsPageFilters.tsx` |
+| Schedule craft: labelled view switch at 375 | done: word under the icon on a phone | `calendar/PremiumCalendar.tsx` |
+| Schedule craft: legend item splits | done: label and note are one wrapping sentence | `schedule/GlobalCalendar.tsx` |
+| Agenda "N students" | done: "N marked" (the Schedule fills `enrolled_count` with attendance rows) | `calendar/AgendaView.tsx` |
+| Schedule: open at the first lesson, needs-attendance first | not done: the grid has no vertical scroll container of its own (the page scrolls); the "N need attendance" chip already sits above the grid | - |
+| Past-lesson contrast | not done: the opacity is in `src/lib/classColors.ts` `statusTreatment` (not mine) | Needs the lead |
+| Staff pay invokes calculate-payroll per month | not done (needs backend) | - |
+
+## Reads changed (before -> after)
+- `ClassDetail.tsx` "enrolled today": `enrollments.select("id", { count: "exact", head: true })` with `class_id = id`, `start_date <= today`, `end_date is null or >= today` -> `enrollments.select("student_id")` with the same three filters, counted as distinct non-null `student_id`s in the browser. Same table, same filters, same key `["class-enrolled-today", id, today]`.
+- No other read changed in this package. New invalidations only (reads refetched): `["class-enrolled-today", classId]` and `["class-enrolled-students", classId]`.
+
+## Writes
+From `git diff d6a3f30e -- src` (read in full): no insert, update, delete, upsert, rpc or function call changed its table, arguments or order. Changes in how a write is triggered only: the enrolment start date (`enrollment / set_start_date / {enrollment_id, start_date}`) is now run from the list's `dateMoney` instead of the row's own hook, same request; remove-slot calls `updateTemplateMutation.mutate(updatedSlots, { onSuccess, onError })` with the same slots array the old `handleDeleteSession(index)` built. Session cancel, move and delete flows, `AttendanceDrawer.tsx` and `session-guard/**` untouched.
+
+## Needs the lead
+- Preview fixtures:
+  - "enrolled today" distinct: class `cls-a1` with enrolments `{student_id: "stu-1", start_date: "2026-09-01", end_date: "2026-11-30"}` and `{student_id: "stu-1", start_date: "2026-11-15", end_date: null}` plus `{student_id: "stu-2", start_date: "2026-09-01", end_date: null}`: header must read "2 children enrolled today".
+  - Cancelled today: a session `{date: <today>, start_time: "17:30:00", end_time: "19:00:00", status: "Canceled"}`: list row "Cancelled" badge, struck date, brass "Today" beside it.
+  - Needs attendance: a session last week `{status: "Scheduled", attendance: []}`.
+  - Marked count: a held session with 3 `attendance` rows: "· 3 marked"; one with none: no count.
+  - Long names: class "Starters Stars (Saturday morning, Room 2)", teacher "Thầy Phạm Văn Sơn", a 60-minute and a 30-minute session on the same day; week grid at 1280 and 375, month grid at 1280 (two chips plus a third that grows) and 375 (time-only chips).
+  - Remove slot after a refetch: open Remove on Monday 17:30, make the fixture's `schedule_template.weeklySlots` lose that slot, confirm: dialog must say it is no longer there.
+  - Failed class picker: make `classes?select=id,name&is_active=eq.true` answer 500 on the Students page and the Bulk tools.
+  - Hidden ticks: tick two children, type a name matching neither.
+- `src/lib/classColors.ts` `statusTreatment` (past lessons `opacity-55/60/70`): text on past events needs 4.5:1; suggest dimming the tint and rail only, not the text.

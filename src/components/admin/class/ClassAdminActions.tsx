@@ -142,6 +142,8 @@ const invalidateClassQueries = (queryClient: ReturnType<typeof useQueryClient>, 
   queryClient.invalidateQueries({ queryKey: ["archived-classes"] });
   queryClient.invalidateQueries({ queryKey: ["class", classId] });
   queryClient.invalidateQueries({ queryKey: ["class-dependents", classId] });
+  // Round 3 (ruling M1a): the class header's dated head-count refreshes with the class.
+  queryClient.invalidateQueries({ queryKey: ["class-enrolled-today", classId] });
 };
 
 /* ------------------------------------------------------------------ rename */

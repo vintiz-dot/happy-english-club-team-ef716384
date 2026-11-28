@@ -77,21 +77,28 @@ const ClassDetail = () => {
   });
 
   // How many children are enrolled TODAY, by the dated rule a month's lists use (AGENTS.md "Who is in a
-  // month's lists"): the enrolment has started and has not ended. Its own small count; it used to borrow
+  // month's lists"): the enrolment has started and has not ended. Its own small read; it used to borrow
   // another component's cache, which two readers fill with different rows and which ignores dates.
+  // Round 3 (ruling M1a): it counts CHILDREN, not enrolment rows. Same table, same dated filter; the
+  // student ids come back and a child with two rows covering today is counted once. Enrolment changes
+  // on the Enrolments tab invalidate ["class-enrolled-today", id] so it refreshes.
   const todayHanoi = nowBangkok().format("YYYY-MM-DD");
   const { data: enrolledNow } = useQuery<number>({
     queryKey: ["class-enrolled-today", id, todayHanoi],
     enabled: !!id,
     queryFn: async () => {
-      const { count, error } = await supabase
+      const { data, error } = await supabase
         .from("enrollments")
-        .select("id", { count: "exact", head: true })
+        .select("student_id")
         .eq("class_id", id!)
         .lte("start_date", todayHanoi)
         .or(`end_date.is.null,end_date.gte.${todayHanoi}`);
       if (error) throw error;
-      return count ?? 0;
+      const children = new Set<string>();
+      for (const row of (data ?? []) as Array<{ student_id: string | null }>) {
+        if (row.student_id) children.add(row.student_id);
+      }
+      return children.size;
     },
   });
 

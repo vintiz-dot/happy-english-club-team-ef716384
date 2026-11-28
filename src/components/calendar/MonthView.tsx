@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Plus, AlertTriangle } from "lucide-react";
@@ -26,7 +26,12 @@ import {
  * container is measured, and we render exactly the number that fit. Nothing
  * is ever clipped because nothing is ever overdrawn.
  */
-const CHIP_H = 22;
+// Round 3 (ruling M3): a chip is two lines high, so a class name wraps instead
+// of being cut; a phone's one-line chip shows the time only. A chip whose name
+// needs more than two lines grows and reports by how much, and the count of
+// chips that fit is worked out from those real heights.
+const CHIP_H = 40;
+const CHIP_H_COMPACT = 22;
 const CHIP_GAP = 3;
 const MORE_H = 18;
 
@@ -41,10 +46,11 @@ const FOCUS =
  * arithmetic accounts for the gap above that row too, so the result is always
  * a layout that fits rather than one that merely nearly fits.
  */
-function planChips(available: number, total: number): { shown: number; hidden: number } {
+function planChips(available: number, heights: number[]): { shown: number; hidden: number } {
+  const total = heights.length;
   if (total === 0) return { shown: 0, hidden: 0 };
 
-  const allHeight = total * CHIP_H + (total - 1) * CHIP_GAP;
+  const allHeight = heights.reduce((sum, h) => sum + h, 0) + (total - 1) * CHIP_GAP;
   if (allHeight <= available) return { shown: total, hidden: 0 };
 
   // Too small to draw even the "+N more" row legibly. Drawing it anyway would
@@ -55,9 +61,13 @@ function planChips(available: number, total: number): { shown: number; hidden: n
   if (available < MORE_H) return { shown: 0, hidden: 0 };
 
   // k chips plus a "+N more" row means k gaps.
-  const k = Math.max(0, Math.floor((available - MORE_H) / (CHIP_H + CHIP_GAP)));
-  const shown = Math.min(total, k);
-  return { shown, hidden: total - shown };
+  let used = MORE_H;
+  let k = 0;
+  while (k < total && used + heights[k] + CHIP_GAP <= available) {
+    used += heights[k] + CHIP_GAP;
+    k += 1;
+  }
+  return { shown: k, hidden: total - k };
 }
 
 /** Measures a node and reports its height, kept current across resizes. */
@@ -89,9 +99,11 @@ interface ChipProps {
   draggable?: boolean;
   compact?: boolean;
   colorFor: ColorFor;
+  /** Told how many px taller than its row the chip had to grow to show its whole name (0 when it fits). */
+  onExtraHeight?: (id: string, extra: number) => void;
 }
 
-function EventChip({ event, onSelect, draggable, compact, colorFor }: ChipProps) {
+function EventChip({ event, onSelect, draggable, compact, colorFor, onExtraHeight }: ChipProps) {
   const statusKey = getStatusKey(event);
   const meta = STATUS_META[statusKey];
   // Colour identifies the CLASS; status is applied on top as treatment.
@@ -105,17 +117,79 @@ function EventChip({ event, onSelect, draggable, compact, colorFor }: ChipProps)
     data: { event },
   });
 
-  // The chip shows "17:30 Starters 1" (and the count when not compact): the
-  // name starts with exactly that, then adds the teacher and status.
+  // Round 3 (ruling M3): a name is never cut. On a phone (compact) a day is
+  // about 45 px wide, too narrow for any class name, so the chip shows the
+  // time and the class's colour rail only; the name is in the accessible name
+  // and in full when the lesson or the day is opened. Elsewhere the chip has
+  // room for two lines: "17:30 Starters Stars" wraps at word boundaries. If
+  // that does not fit, the time goes first (it stays in the accessible name);
+  // if the name alone needs more than two lines, the chip grows to it and
+  // tells its day, which then draws fewer chips and an honest "+N more".
+  const chipH = compact ? CHIP_H_COMPACT : CHIP_H;
+  const [showTime, setShowTime] = useState(true);
+  const [grown, setGrown] = useState(false);
+  const boxRef = useRef<HTMLButtonElement | null>(null);
+  const lastWidth = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    setShowTime(true);
+    setGrown(false);
+  }, [event.class_name, event.start_time, compact]);
+
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    if (grown) {
+      onExtraHeight?.(event.id, Math.max(0, el.offsetHeight - chipH));
+      return;
+    }
+    onExtraHeight?.(event.id, 0);
+    if (compact) return;
+    if (el.scrollHeight <= el.clientHeight + 1) return;
+    if (showTime) setShowTime(false);
+    else setGrown(true);
+  });
+
+  // Only a change of WIDTH starts the fitting again (a grown chip changes only its height).
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0]?.contentRect.width ?? 0);
+      if (lastWidth.current !== null && lastWidth.current !== w) {
+        setShowTime(true);
+        setGrown(false);
+      }
+      lastWidth.current = w;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // The accessible name starts with exactly what the chip shows, then adds
+  // what it does not (the time or the class, the teacher, the status, a note).
   const showCount = !compact && !!event.enrolled_count;
+  const timeShown = compact || showTime;
+  const visibleText = [timeShown ? formatTime(event.start_time) : "", compact ? "" : event.class_name]
+    .filter((p) => p.length > 0)
+    .join(" ");
   const label = eventAccessibleName(
-    [`${formatTime(event.start_time)} ${event.class_name}`, showCount && String(event.enrolled_count)],
-    [event.teacher_name, meta.label, variance ? describeVariance(variance) : null],
+    [visibleText, showCount && String(event.enrolled_count)],
+    [
+      !timeShown && formatTime(event.start_time),
+      compact && event.class_name,
+      event.teacher_name,
+      meta.label,
+      variance ? describeVariance(variance) : null,
+    ],
   );
 
   return (
     <button
-      ref={setNodeRef}
+      ref={(node) => {
+        boxRef.current = node;
+        setNodeRef(node);
+      }}
       type="button"
       {...(draggable ? attributes : {})}
       {...(draggable ? listeners : {})}
@@ -123,12 +197,12 @@ function EventChip({ event, onSelect, draggable, compact, colorFor }: ChipProps)
       // A real button, so sessions are reachable by keyboard. The old cards
       // were motion.divs with onClick and could not be tabbed to at all.
       aria-label={label}
-      // The chip has one fixed line (the month grid counts rows by it), so a long name is cut: the whole
-      // label is the hover title, and opening the day shows every name in full.
-      title={variance ? describeVariance(variance) : label}
-      style={{ height: CHIP_H }}
+      // The whole label (the name first, any variance after it) is also the hover title.
+      title={label}
+      style={grown ? { minHeight: chipH } : { height: chipH }}
       className={cn(
-        "group/chip relative flex w-full items-center gap-1 overflow-hidden rounded-hec-sm pl-2 pr-1 text-left",
+        "group/chip relative block w-full shrink-0 rounded-hec-sm py-0.5 pl-2 pr-1 text-left text-hec-caption leading-tight",
+        !grown && "overflow-hidden",
         "border transition-colors duration-hec-1 ease-hec",
         FOCUS,
         color.tint,
@@ -143,30 +217,33 @@ function EventChip({ event, onSelect, draggable, compact, colorFor }: ChipProps)
         aria-hidden
         className={cn("absolute inset-y-0 left-0 w-[3px] rounded-l-hec-sm", color.rail)}
       />
-      <span className="shrink-0 text-hec-caption font-semibold leading-none tabular-nums text-hec-ink-soft">
-        {formatTime(event.start_time)}
-      </span>
+      {variance || treatment.showWarning || showCount ? (
+        <span className="float-right ml-1 flex items-center gap-1 pt-px">
+          {variance && (
+            <AlertTriangle
+              className="h-3.5 w-3.5 text-hec-warn"
+              aria-hidden
+            />
+          )}
+          {treatment.showWarning && !variance && (
+            <span aria-hidden className="h-2 w-2 rounded-full bg-hec-warn" />
+          )}
+          {showCount ? (
+            <span className="tabular-nums text-hec-ink-soft">{event.enrolled_count}</span>
+          ) : null}
+        </span>
+      ) : null}
+      {timeShown ? (
+        <span className="font-semibold tabular-nums text-hec-ink-soft">{formatTime(event.start_time)}</span>
+      ) : null}
       {/* A space between the pieces, so their text reads "17:30 Starters 1", not
-          "17:30Starters 1" (WCAG 2.5.3). White space between flex items is not drawn. */}
-      {" "}
-      <span className={cn("truncate text-hec-caption font-medium leading-none", color.text, treatment.label)}>
-        {event.class_name}
-      </span>
-      {" "}
-      <span className="ml-auto flex shrink-0 items-center gap-1">
-        {variance && (
-          <AlertTriangle
-            className="h-3.5 w-3.5 text-hec-warn"
-            aria-hidden
-          />
-        )}
-        {treatment.showWarning && !variance && (
-          <span aria-hidden className="h-2 w-2 rounded-full bg-hec-warn" />
-        )}
-        {!compact && event.enrolled_count ? (
-          <span className="text-hec-caption leading-none tabular-nums text-hec-ink-soft">{event.enrolled_count}</span>
-        ) : null}
-      </span>
+          "17:30Starters 1" (WCAG 2.5.3). */}
+      {timeShown && !compact ? " " : null}
+      {!compact ? (
+        <span className={cn("whitespace-normal break-words font-medium [hyphens:none]", color.text, treatment.label)}>
+          {event.class_name}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -207,7 +284,16 @@ function DayCell({
     data: { date: dateStr },
   });
 
-  const { shown, hidden } = planChips(listHeight, events.length);
+  // How much taller than its row each chip grew to show its whole name (ruling M3).
+  const [extra, setExtra] = useState<Record<string, number>>({});
+  const reportExtra = useCallback((id: string, px: number) => {
+    setExtra((prev) => ((prev[id] ?? 0) === px ? prev : { ...prev, [id]: px }));
+  }, []);
+  const rowH = dense ? CHIP_H_COMPACT : CHIP_H;
+  const { shown, hidden } = planChips(
+    listHeight,
+    events.map((e) => rowH + (extra[e.id] ?? 0)),
+  );
 
   return (
     <div
@@ -273,6 +359,7 @@ function DayCell({
             draggable={isAdmin}
             compact={dense}
             colorFor={colorFor}
+            onExtraHeight={reportExtra}
           />
         ))}
 

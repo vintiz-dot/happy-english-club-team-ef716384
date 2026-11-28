@@ -100,6 +100,8 @@ export default function ClassFeeHistory({ classId }: { classId: string }) {
     queryClient.invalidateQueries({ queryKey: ["class-fee-history", classId] });
     queryClient.invalidateQueries({ queryKey: ["class", classId] });
     queryClient.invalidateQueries({ queryKey: ["classes"] });
+    // Round 3 (ruling M1a): with every ["classes"] refresh in the class workspace.
+    queryClient.invalidateQueries({ queryKey: ["class-enrolled-today", classId] });
   };
 
   const guard = useMoneyChange(() => {

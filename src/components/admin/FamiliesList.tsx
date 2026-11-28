@@ -9,7 +9,7 @@ import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
-import { RowMoreMenu } from "@/components/admin/people/RowMoreMenu";
+import { RowMoreMenu, focusRowMore } from "@/components/admin/people/RowMoreMenu";
 import { DIRECTORY_ACTIONS_CELL, DIRECTORY_NAME_LINK } from "@/components/admin/people/directoryStyles";
 import {
   EmptyState,
@@ -104,6 +104,7 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
     family.is_active ? (
       <RowMoreMenu
         name={family.name}
+        rowId={family.id}
         disabled={savingId === family.id}
         items={[
           {
@@ -115,9 +116,10 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
       />
     ) : null;
 
-  const badge = (family: any) => (
-    <StatusBadge tone={family.is_active ? "success" : "neutral"}>{family.is_active ? "Active" : "Inactive"}</StatusBadge>
-  );
+  // Round 3 (review finding 11): almost every family is active, so "Active" on
+  // every row said nothing. Only the exception is marked: "Inactive", beside the name.
+  const badge = (family: any) =>
+    family.is_active ? null : <StatusBadge tone="neutral">Inactive</StatusBadge>;
 
   let body: React.ReactNode;
   if (isLoading) {
@@ -161,7 +163,6 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
                 <Th>Family</Th>
                 <Th>Email</Th>
                 <Th>Phone</Th>
-                <Th>Status</Th>
                 <Th>
                   <span className="sr-only">Actions</span>
                 </Th>
@@ -179,10 +180,10 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
                     >
                       {family.name}
                     </Link>
+                    {!family.is_active ? <div className="mt-1">{badge(family)}</div> : null}
                   </Td>
                   <Td className="break-all">{family.email || <span className="text-hec-ink-soft">No email</span>}</Td>
                   <Td className="tabular-nums">{family.phone || <span className="text-hec-ink-soft">No phone</span>}</Td>
-                  <Td>{badge(family)}</Td>
                   <Td className={DIRECTORY_ACTIONS_CELL}>
                     <RowActions>{rowAction(family)}</RowActions>
                   </Td>
@@ -197,7 +198,7 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
               key={family.id}
               to={`/families/${family.id}`}
               title={family.name}
-              trailing={badge(family)}
+              trailing={badge(family) ?? undefined}
               fields={[
                 { label: "Email", value: <span className="break-all">{family.email || "No email"}</span> },
                 { label: "Phone", value: family.phone || "No phone", numeric: true },
@@ -224,7 +225,12 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
       <ConfirmDestructiveDialog
         open={confirmInactive !== null}
         onOpenChange={(next) => {
-          if (!next) setConfirmInactive(null);
+          if (!next) {
+            const id = confirmInactive?.id;
+            setConfirmInactive(null);
+            // Back to the row's More button (review finding 17).
+            focusRowMore(id);
+          }
         }}
         title={confirmInactive ? `Mark ${confirmInactive.name} inactive?` : "Mark this family inactive?"}
         description={

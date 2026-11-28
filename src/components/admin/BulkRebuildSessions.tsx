@@ -17,7 +17,8 @@ export function BulkRebuildSessions() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
 
-  const { data: classes } = useQuery({
+  // Round 3 (review check h): a failed read is said under the picker, never an empty list.
+  const { data: classes, isError: classesError, refetch: refetchClasses, isFetching: classesFetching } = useQuery({
     // Shared only with readers of the same select (active classes, id and name).
     queryKey: ["classes", "active-names"],
     queryFn: async () => {
@@ -92,6 +93,20 @@ export function BulkRebuildSessions() {
                 ))}
               </SelectContent>
             </Select>
+            {classesError ? (
+              <p role="alert" className="flex flex-wrap items-center gap-x-2 text-hec-small text-hec-danger">
+                <span>The classes could not be loaded, so none can be chosen.</span>
+                <Button
+                  type="button"
+                  variant="link"
+                  className="min-h-hec-target px-0"
+                  disabled={classesFetching}
+                  onClick={() => { void refetchClasses(); }}
+                >
+                  {classesFetching ? "Trying again..." : "Try again"}
+                </Button>
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-2">

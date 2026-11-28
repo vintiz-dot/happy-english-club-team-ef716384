@@ -77,8 +77,19 @@ export function CreateDialog({ open, onOpenChange, title, description, children 
   const markClean = useCallback(() => setDirty(false), []);
   const controls = useMemo<CreateDialogControls>(() => ({ setLocked, markClean }), [markClean]);
 
+  // Round 3 (review finding 16): Escape or the X on a locked dialog used to do
+  // nothing and say nothing. Now a pressed close while locked is answered in
+  // the header's live line.
+  const [closeRefused, setCloseRefused] = useState(false);
+  useEffect(() => {
+    if (!locked) setCloseRefused(false);
+  }, [locked]);
+
   const requestClose = () => {
-    if (locked) return;
+    if (locked) {
+      setCloseRefused(true);
+      return;
+    }
     if (dirty) {
       setAsking(true);
       return;
@@ -110,6 +121,11 @@ export function CreateDialog({ open, onOpenChange, title, description, children 
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
+            <p aria-live="polite" className="min-h-0 text-hec-small font-medium text-hec-ink">
+              {locked && closeRefused
+                ? "This form is saving, or waiting for a reason. It can be closed when that has finished."
+                : ""}
+            </p>
           </DialogHeader>
           {/* Any typing, ticking or choosing inside the form (portalled pickers included) marks it as typed. */}
           <div onInputCapture={markDirty} onChangeCapture={markDirty}>

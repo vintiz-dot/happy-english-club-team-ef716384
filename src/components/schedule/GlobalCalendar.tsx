@@ -100,11 +100,14 @@ const LEGEND: { key: keyof typeof STATUS_META_IVORY; icon: typeof CalendarClock;
 const StatusLegend = () => (
   <ul aria-label="What the lesson states mean" className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">
     {LEGEND.map(({ key, icon: Icon, note }) => (
-      <li key={key} className="flex items-center gap-2">
-        <span aria-hidden="true" className={`h-4 w-1 shrink-0 rounded-full ${STATUS_META_IVORY[key].rail}`} />
-        <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-        <span className="font-medium text-hec-ink">{STATUS_META_IVORY[key].label}</span>
-        <span>{note}</span>
+      <li key={key} className="flex min-w-0 items-start gap-2">
+        <span aria-hidden="true" className={`mt-0.5 h-4 w-1 shrink-0 rounded-full ${STATUS_META_IVORY[key].rail}`} />
+        <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+        {/* Round 3 (schedule craft): the word and its note are one line of text that wraps as a
+            sentence, instead of two flex columns that split "Needs attendance" from its note at 375 px. */}
+        <span className="min-w-0">
+          <span className="font-medium text-hec-ink">{STATUS_META_IVORY[key].label}</span> {note}
+        </span>
       </li>
     ))}
   </ul>

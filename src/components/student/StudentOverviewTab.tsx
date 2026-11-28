@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { StudentEditDrawer } from "@/components/admin/StudentEditDrawer";
 import { StudentClassLeaderboard } from "./StudentClassLeaderboard";
-import { ProfilePictureUpload } from "./ProfilePictureUpload";
 import { PointsBreakdownChart } from "./PointsBreakdownChart";
 import { describePattern, parseWeeklySlots } from "@/lib/classSchedule";
 import {
@@ -17,7 +16,6 @@ import {
   Section,
   SkeletonRows,
   Split,
-  StatusBadge,
   Table,
   Tbody,
   Td,
@@ -96,14 +94,38 @@ export function StudentOverviewTab({ student }: { student: any }) {
   const enrolledClasses = classesQuery.data;
 
   const enrollments: any[] = student.enrollments || [];
+  /** A joined class can come back as an object or a one-item array. */
+  const classOf = (enrollment: any): any =>
+    Array.isArray(enrollment?.class) ? enrollment.class[0] ?? null : enrollment?.class ?? null;
+  // Round 3 (ruling M4): each enrolment is said once. An open enrolment (no end
+  // date) is told inside its class below ("Enrolled since", rate, discount);
+  // an enrolment with an end date is listed under "Ended or ending".
+  const openEnrollmentsFor = (classId: string) =>
+    enrollments.filter((e: any) => !e.end_date && classOf(e)?.id === classId);
+  const datedEnrollments = enrollments.filter((e: any) => !!e.end_date);
+  const discountWords = (enrollment: any) =>
+    enrollment.discount_type ? (
+      <span className="tabular-nums">
+        {enrollment.discount_type === "percent" ? (
+          `${enrollment.discount_value}%`
+        ) : (
+          <Money amount={enrollment.discount_value} />
+        )}{" "}
+        off, {enrollment.discount_cadence}
+      </span>
+    ) : null;
 
-  // Craft pass (Aurelia ADM r2): the Overview reads as a workspace about one
-  // child. Main column: the classes they are in now and their enrolments; the
-  // aside: who they are and their family. Points and rankings come last, under
-  // one heading, instead of a chart and a podium between every class's facts.
-  // Every read and every block's content is as before; only the order moved.
+  // Round 3 (ruling M4): the Overview does not repeat the header. The header
+  // already says the child's name, status, classes and family, and carries the
+  // photo (with a quiet "Change photo"); the Overview says what the header
+  // does not: each class's facts and terms, the child's contact details, the
+  // family's siblings, and points. Its one filled action is "Edit details":
+  // every fact on this page an admin can change (contact, date of birth,
+  // notes, family) is changed there, and the page's other two buttons opened
+  // the same drawer. Both columns start at the same line and points sit in the
+  // main column, so the columns end closer together. Every read is as before.
   const classesNow = (
-      <Section title="Classes now" divided={false}>
+      <Section title="In class now" divided={false}>
         {classesQuery.isLoading ? (
           <SkeletonRows rows={2} label="Loading the classes" />
         ) : classesQuery.isError ? (
@@ -136,6 +158,23 @@ export function StudentOverviewTab({ student }: { student: any }) {
                     {/* A class running 2h on Wednesday and 90m on Saturday would otherwise
                         advertise a single wrong number: the pattern is shown whole. */}
                     {pattern ? <Fact label="Pattern">{pattern}</Fact> : null}
+                    {openEnrollmentsFor(cls.id).map((enrollment: any) => (
+                      <Fact key={`since-${enrollment.id}`} label="Enrolled since" numeric>
+                        {shortDate(enrollment.start_date)}
+                      </Fact>
+                    ))}
+                    {openEnrollmentsFor(cls.id).slice(0, 1).map((enrollment: any) => (
+                      <Fact key={`rate-${enrollment.id}`} label="Session rate" numeric>
+                        <Money amount={classOf(enrollment)?.session_rate_vnd} />
+                      </Fact>
+                    ))}
+                    {openEnrollmentsFor(cls.id).map((enrollment: any) =>
+                      discountWords(enrollment) ? (
+                        <Fact key={`discount-${enrollment.id}`} label="Discount">
+                          {discountWords(enrollment)}
+                        </Fact>
+                      ) : null,
+                    )}
                   </FactList>
                   {cls.teacherBio && (
                     <p className="max-w-prose border-l-2 border-hec-line pl-3 text-hec-small italic text-hec-ink-soft">
@@ -184,12 +223,12 @@ export function StudentOverviewTab({ student }: { student: any }) {
         main={
           <>
             {classesNow}
-            {/* Enrolments as the profile query loaded them */}
-            <Section title="Enrolments">
-              {enrollments.length > 0 ? (
+            {/* Enrolments with an end date, as the profile query loaded them (the open ones are told above). */}
+            {datedEnrollments.length > 0 ? (
+              <Section title="Ended or ending" size="md">
                 <>
                   <div className="hidden sm:block">
-                    <Table caption="Enrolments of this student">
+                    <Table caption="Enrolments of this student with an end date">
                       <Thead>
                         <tr>
                           <Th>Class</Th>
@@ -200,7 +239,7 @@ export function StudentOverviewTab({ student }: { student: any }) {
                         </tr>
                       </Thead>
                       <Tbody>
-                        {enrollments.map((enrollment: any) => (
+                        {datedEnrollments.map((enrollment: any) => (
                           <Tr key={enrollment.id}>
                             <Td>{enrollment.class?.name}</Td>
                             <Td>{enrollment.class?.default_teacher?.full_name || "Not set"}</Td>
@@ -231,7 +270,7 @@ export function StudentOverviewTab({ student }: { student: any }) {
                     </Table>
                   </div>
                   <RowList className="sm:hidden">
-                    {enrollments.map((enrollment: any) => (
+                    {datedEnrollments.map((enrollment: any) => (
                       <RowItem
                         key={enrollment.id}
                         title={enrollment.class?.name || "Class"}
@@ -265,42 +304,29 @@ export function StudentOverviewTab({ student }: { student: any }) {
                     ))}
                   </RowList>
                 </>
-              ) : (
-                <EmptyState kind="none" compact title="No enrolments" body="This child has not been enrolled in a class." />
-              )}
-            </Section>
+              </Section>
+            ) : null}
+            {pointsAndRankings}
           </>
         }
         aside={
           <>
-            {/* Profile */}
+            {/* Details the header does not carry; the one filled action of the Overview. */}
             <Section
-              title="Profile"
+              title="Details"
+              divided={false}
               action={
-                <Button variant="outline" size="sm" onClick={() => setIsEditOpen(true)}>
-                  Edit
+                <Button size="sm" onClick={() => setIsEditOpen(true)}>
+                  Edit details
                 </Button>
               }
             >
-              <div className="space-y-6">
-                <ProfilePictureUpload
-                  studentId={student.id}
-                  currentAvatarUrl={student.avatar_url}
-                  studentName={student.full_name}
-                />
-                <FactList className="lg:grid-cols-1">
-                  <Fact label="Full name">{student.full_name}</Fact>
-                  <Fact label="Email">{student.email}</Fact>
-                  <Fact label="Phone" numeric>{student.phone}</Fact>
-                  <Fact label="Date of birth" numeric>{shortDate(student.date_of_birth)}</Fact>
-                  <Fact label="Status">
-                    <StatusBadge tone={student.is_active ? "success" : "neutral"}>
-                      {student.is_active ? "Active" : "Inactive"}
-                    </StatusBadge>
-                  </Fact>
-                  {student.notes ? <Fact label="Notes" className="sm:col-span-2">{student.notes}</Fact> : null}
-                </FactList>
-              </div>
+              <FactList className="lg:grid-cols-1">
+                <Fact label="Email">{student.email}</Fact>
+                <Fact label="Phone" numeric>{student.phone}</Fact>
+                <Fact label="Date of birth" numeric>{shortDate(student.date_of_birth)}</Fact>
+                {student.notes ? <Fact label="Notes" className="sm:col-span-2">{student.notes}</Fact> : null}
+              </FactList>
             </Section>
             {/* Family & siblings */}
             <Section
@@ -320,15 +346,11 @@ export function StudentOverviewTab({ student }: { student: any }) {
                 />
               ) : (
                 <FactList className="lg:grid-cols-1">
-                  <Fact label="Family">
-                    {familyData ? (
-                      <Link to={`/families/${familyData.id}`} className="underline-offset-4 hover:underline">
-                        {familyData.name}
-                      </Link>
-                    ) : (
-                      "Not in a family yet"
-                    )}
-                  </Fact>
+                  {/* The family's name is in the header; here, what the header does not say. */}
+                  {!familyData ? <Fact label="Family">Not in a family yet</Fact> : null}
+                  {familyData && (familyData.students?.length ?? 0) <= 1 ? (
+                    <Fact label="Siblings">No other child in {familyData.name}</Fact>
+                  ) : null}
                   {familyData?.students && familyData.students.length > 1 && (
                     <Fact label="Siblings">
                       <ul className="flex flex-wrap gap-x-4 gap-y-1">
@@ -350,8 +372,6 @@ export function StudentOverviewTab({ student }: { student: any }) {
           </>
         }
       />
-
-      {pointsAndRankings}
 
       <StudentEditDrawer
         student={student}

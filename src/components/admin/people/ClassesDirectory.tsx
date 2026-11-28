@@ -129,8 +129,10 @@ export function ClassesDirectory({
               <tr>
                 <Th>Class</Th>
                 {showTeacher ? <Th>Teacher</Th> : null}
+                {/* Round 3 (ruling M1c): the figure is open enrolments (rows with no end date, a later
+                    start included), not children enrolled today; the column says what it counts. */}
                 {showStudents ? (
-                  <Th numeric>Students</Th>
+                  <Th numeric>Open enrolments</Th>
                 ) : null}
                 <Th>Schedule</Th>
                 <Th numeric>Rate per session</Th>
@@ -179,7 +181,7 @@ export function ClassesDirectory({
               trailing={<Money amount={cls.rate} />}
               fields={[
                 ...(showStudents
-                  ? [{ label: "Students", value: cls.students === undefined ? <NotLoaded /> : String(cls.students), numeric: true }]
+                  ? [{ label: "Open enrolments", value: cls.students === undefined ? <NotLoaded /> : String(cls.students), numeric: true }]
                   : []),
                 { label: "Schedule", value: scheduleLines(cls).join(", ") || "Not scheduled" },
               ]}
