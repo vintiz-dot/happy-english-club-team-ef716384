@@ -36,7 +36,7 @@ export interface TranscriptPlayerProps {
 
 type Item = { kind: "line"; line: WorkspaceLine } | { kind: "band"; band: WorkspaceBand };
 
-/** Not WORDING.readOnly ("...you can delete it"): this page cannot delete a report; the lesson monitor can. */
+/** Not the pilot reader's read-only line ("...you can delete it"): this page cannot delete a report; the lesson monitor can. */
 const READ_ONLY_HERE = "This is the computer's draft; it cannot be edited here.";
 
 const Row = memo(function Row({

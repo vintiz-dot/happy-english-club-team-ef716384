@@ -34,8 +34,9 @@ console.log("=== lifecycle: every recorder state ===");
 const rec = { status: "complete", audioDeleted: false, hasReport: false, run: null, recordedS: 3000, lessonS: 3600 };
 const life = (over, extra = {}) => {
   const r = R.recordedLessonState({ ...rec, ...over });
+  // Default: the lesson's own teacher, who may listen and could read the report (round 2 inputs).
   return W.lessonLifecycle({ recording: r, recordingRead: "ok", recordedS: over.recordedS ?? rec.recordedS, abandonReason: over.abandonReason ?? null,
-    runReason: over.run?.reason ?? null, lark: null, draft: null, approvedAt: null, runsVisible: false, ...extra });
+    runReason: over.run?.reason ?? null, lark: null, draft: null, approvedAt: null, runsVisible: false, canListen: "yes", reportReadable: "yes", ...extra });
 };
 const st = (l, id) => l.steps.find((s) => s.id === id)?.state ?? "absent";
 const keysSeen = new Set();
@@ -90,7 +91,7 @@ console.log("=== lifecycle: draft, approval, Lark, nothing readable ===");
   eq("Lark importing: current", st(life(ready, { lark: { importing: 1, complete: 2 } }), "lark"), "current");
   ok("Lark importing: says how many", /2 of 3 mic tracks/.test(life(ready, { lark: { importing: 1, complete: 2 } }).steps.find((s) => s.id === "lark").detail));
   eq("Lark complete: done", st(life(ready, { lark: { importing: 0, complete: 4 } }), "lark"), "done");
-  const none = W.lessonLifecycle({ recording: null, recordingRead: "none", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  const none = W.lessonLifecycle({ recording: null, recordingRead: "none", canListen: "yes", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
   eq("no recording: record skipped, no upload or transcribe steps", [st(none, "record"), st(none, "upload"), st(none, "transcribe")], ["skipped", "absent", "absent"]);
   const unread = W.lessonLifecycle({ recording: null, recordingRead: "unreadable", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
   ok("unreadable recording: says this account cannot read it, never 'no recording'", /cannot read/.test(unread.steps[0].detail) && !/No recording/.test(unread.steps[0].detail));
@@ -98,7 +99,7 @@ console.log("=== lifecycle: draft, approval, Lark, nothing readable ===");
 console.log("=== recordingRowState: one line per list row, in the lifecycle's own words ===");
 {
   const row = (over, extra = {}) => W.recordingRowState(life(over, extra));
-  const none = W.lessonLifecycle({ recording: null, recordingRead: "none", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  const none = W.lessonLifecycle({ recording: null, recordingRead: "none", canListen: "yes", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
   const unread = W.lessonLifecycle({ recording: null, recordingRead: "unreadable", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
   eq("no recording: nothing to say", W.recordingRowState(none), null);
   eq("unreadable recording: nothing claimed", W.recordingRowState(unread), null);
@@ -211,7 +212,9 @@ eq("a key that only contains the word is not refused", W.childPointingKey({ stud
 console.log("=== monitor view: seconds, mics and 'probably one of' ===");
 {
   const s = mv.speaking;
-  eq("children's seconds by id, largest first", s.childrenS, [{ childId: BEE, seconds: 40.2 }, { childId: MAX, seconds: 12 }]);
+  eq("children's seconds by id (never ranked by seconds)", s.childrenS, [{ childId: BEE, seconds: 40.2 }, { childId: MAX, seconds: 12 }]);
+  const flipped = W.monitorView({ body: { ...BODY, mics: { ...BODY.mics, speaking: { ...BODY.mics.speaking, children_s: { [MAX]: 50, [BEE]: 3 } } } }, groups: [], nameOf });
+  eq("a child with more seconds is not moved first", flipped.speaking.childrenS.map((c) => c.childId), [BEE, MAX]);
   eq("per-mic buckets are unattributed, with the board's seats as a hint", s.byMic, [{ mic: "mic2", seconds: 33.3, seatedHint: [ZOE, ANN] }, { mic: "mic4", seconds: 5, seatedHint: [] }]);
   const named = s.childrenS.map((c) => c.childId);
   ok("no seat-hint child gains seconds from a 'probably one of' bucket", !named.includes(ZOE) && !named.includes(ANN));
@@ -245,6 +248,134 @@ console.log("=== playback helpers ===");
   const mc = M.chunkAt(chunks, 12, 50);
   eq("the same chunk and position as lessonMonitor.chunkAt", [chunks[W.chunkIndexAt(chunks, 12, 50).index].storage_path, W.chunkIndexAt(chunks, 12, 50).at], [mc.path, mc.at]);
   eq("staff roles", [W.isStaffRole("admin"), W.isStaffRole("teacher"), W.isStaffRole("family"), W.isStaffRole("student"), W.isStaffRole(null)], [true, true, false, false, false]);
+}
+
+// ------------------------------------------------------------------ round 2 (R1 review, lead's rulings 1-5)
+console.log("=== round 2: who may see recordings (class_recordings_read = recorder_can_listen) ===");
+const T_ME = "11111111-0000-4000-8000-000000000001", T_COVER = "22222222-0000-4000-8000-000000000002", T_OTHER = "33333333-0000-4000-8000-000000000003";
+const facts = (over = {}) => ({
+  isAdmin: false, callerTeachers: [{ id: T_ME, active: true }], sessionTeacherId: T_ME,
+  classTeacherIds: [T_ME], classDefaultTeacherId: T_ME, lessonDate: "2026-11-20", today: "2026-11-29", ...over,
+});
+{
+  eq("admin: may listen", W.canListenFor(facts({ isAdmin: true, callerTeachers: [] })), "yes");
+  eq("the session's own teacher: may listen", W.canListenFor(facts()), "yes");
+  eq("a standing teacher (default teacher) of a covered lesson: may listen",
+    W.canListenFor(facts({ sessionTeacherId: T_COVER, classTeacherIds: [T_ME], classDefaultTeacherId: T_ME })), "yes");
+  eq("a weekly-slot teacher, ids compared without case", W.canListenFor(facts({ sessionTeacherId: T_COVER, classTeacherIds: [T_OTHER, T_ME.toUpperCase()], classDefaultTeacherId: T_OTHER })), "yes");
+  eq("a teaching assistant (no teacher row): may not listen", W.canListenFor(facts({ callerTeachers: [], sessionTeacherId: T_COVER, classTeacherIds: [T_COVER] })), "no");
+  eq("another class's teacher: may not listen", W.canListenFor(facts({ sessionTeacherId: T_COVER, classTeacherIds: [T_OTHER], classDefaultTeacherId: T_OTHER })), "no");
+  eq("an archived teacher row does not count", W.canListenFor(facts({ callerTeachers: [{ id: T_ME, active: false }] })), "no");
+  eq("own teacher rows unreadable: cannot tell", W.canListenFor(facts({ callerTeachers: null })), "unknown");
+  eq("not the session's teacher, class row unreadable: cannot tell", W.canListenFor(facts({ sessionTeacherId: T_COVER, classTeacherIds: null })), "unknown");
+  eq("classTeacherIdsOf reads default and weekly slots", W.classTeacherIdsOf({ default_teacher_id: T_ME, schedule_template: { weeklySlots: [{ teacherId: T_COVER }, { day: 2 }] } }), [T_ME, T_COVER]);
+  eq("classTeacherIdsOf: no row is unknown, not empty", W.classTeacherIdsOf(null), null);
+
+  const empty = (canListen) => W.lessonLifecycle({ recording: null, recordingRead: "none", canListen, recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  const ta = empty("no"), unsure = empty("unknown"), dflt = W.lessonLifecycle({ recording: null, recordingRead: "none", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  for (const [name, l] of [["a login that may not listen", ta], ["a login the page cannot place", unsure], ["no canListen given", dflt]]) {
+    ok(`${name}: never "nothing was recorded"`, l.steps.every((s) => !/No recording was made|Nothing was recorded|no recording for this lesson/i.test(`${s.detail} ${s.next ?? ""}`)));
+    eq(`${name}: the record step is "not visible", nothing more`, [l.steps.length > 0 && l.steps[0].state, st(l, "upload"), st(l, "transcribe")], ["hidden", "absent", "absent"]);
+    eq(`${name}: no paste offered, no list line`, [l.canPaste, W.recordingRowState(l)], [false, null]);
+    ok(`${name}: says who recordings open for`, l.steps[0].detail.includes(W.RECORDINGS_OPEN_FOR));
+  }
+  eq("recordingSeen: hidden for a login that may not listen, unknown when the page cannot tell, none when it could", [ta.recordingSeen, unsure.recordingSeen, empty("yes").recordingSeen], ["hidden", "unknown", "none"]);
+  ok("cannot tell: says so", /cannot tell whether this lesson was recorded/.test(unsure.steps[0].detail));
+  eq("only a login that may listen hears 'No recording was made'", empty("yes").steps[0].detail, "No recording was made for this lesson.");
+  eq("an unreadable read stays unreadable whatever canListen says", W.lessonLifecycle({ recording: null, recordingRead: "unreadable", canListen: "yes", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false }).recordingSeen, "unreadable");
+}
+
+console.log("=== round 2: could this login read the report (lesson_monitor_can_read_report) ===");
+{
+  eq("own teacher inside 30 days: could read", W.reportReadableFor(facts()), "yes");
+  eq("own teacher after 30 days: could not", W.reportReadableFor(facts({ lessonDate: "2026-10-20" })), "no");
+  eq("own teacher on day 30 exactly: could read", W.reportReadableFor(facts({ lessonDate: "2026-10-30" })), "yes");
+  eq("standing teacher, a cover teacher's lesson (the cover's report): could not",
+    W.reportReadableFor(facts({ sessionTeacherId: T_COVER, classTeacherIds: [T_ME], classDefaultTeacherId: T_ME })), "no");
+  eq("admin, not the lesson's teacher: could not", W.reportReadableFor(facts({ isAdmin: true, callerTeachers: [], sessionTeacherId: T_COVER })), "no");
+  eq("admin who teaches the lesson: could read", W.reportReadableFor(facts({ isAdmin: true })), "yes");
+  eq("no session teacher, caller is the class's default teacher: could read", W.reportReadableFor(facts({ sessionTeacherId: null })), "yes");
+  eq("a teaching assistant: could not", W.reportReadableFor(facts({ callerTeachers: [], sessionTeacherId: T_COVER, classTeacherIds: [T_COVER] })), "no");
+  eq("own teacher rows unreadable: cannot tell", W.reportReadableFor(facts({ callerTeachers: null })), "unknown");
+
+  const gone = (reportReadable, extra = {}) => life({ audioDeleted: true }, { reportReadable, ...extra });
+  const tr = (l) => l.steps.find((s) => s.id === "transcribe");
+  eq("gone, the report readable and none: 'deleted before a transcript was made'", tr(gone("yes")).detail, "The audio was deleted before a transcript was made.");
+  for (const [who, rr] of [["standing teacher with a cover teacher's report", "no"], ["own teacher after 30 days", "no"], ["admin", "no"], ["cannot tell", "unknown"]]) {
+    const g = gone(rr);
+    ok(`gone, ${who}: never "before a transcript was made"`, !/before a transcript was made/.test(tr(g).detail));
+    ok(`gone, ${who}: says the audio is deleted and no report is visible, and who can open one`,
+      /audio has been deleted/.test(tr(g).detail) && /no lesson monitor report is visible to this login/.test(tr(g).detail) && tr(g).detail.includes(W.REPORTS_OPEN_FOR));
+    eq(`gone, ${who}: "not visible", not "will not happen"; neutral, not warn`, [tr(g).state, g.tone], ["hidden", "neutral"]);
+    eq(`gone, ${who}: the list line is the same sentence, neutral`, [W.recordingRowState(g).detail, W.recordingRowState(g).tone], [tr(g).detail, "neutral"]);
+  }
+  ok("the 30-day window is said as 'up to 30 days'", /up to 30 days after the lesson/.test(W.REPORTS_OPEN_FOR));
+  const q = life({}, { reportReadable: "no" });
+  ok("queued, report not readable: the caveat names a transcript made for another teacher", /already transcribed for another teacher/.test(q.caveat ?? ""));
+  ok("queued, report readable: the original caveat", /cannot see the processing log, so a lesson that will not be transcribed/.test(life({}).caveat ?? ""));
+  ok("round-2 sentences claim nothing about where audio goes or how long it is kept",
+    [gone("no"), q, W.lessonLifecycle({ recording: null, recordingRead: "none", canListen: "no", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false })]
+      .every((l) => l.steps.every((s) => !/laptop|never leaves|hours|overnight|tonight/i.test(`${s.detail} ${s.next ?? ""}`)) && !/laptop|hours/i.test(l.caveat ?? "")));
+}
+
+console.log("=== round 2: Next, not Now, for a step not started ===");
+{
+  const ready = { hasReport: true };
+  eq("transcribed, no draft: Next: build the draft", life(ready).nextWord, "Next: build the lesson report draft.");
+  eq("draft ready, not approved: Next: approve", life(ready, { draft: "ready" }).nextWord, "Next: approve the report for families.");
+  eq("work under way: no Next line", life({}).nextWord, null);
+  eq("every step done: no Next line", life(ready, { draft: "ready", approvedAt: "2026-11-20T10:00:00Z" }).nextWord, null);
+}
+
+console.log("=== round 2: speaking time is not a ranking ===");
+{
+  const s = { childrenS: [{ childId: MAX, seconds: 50 }, { childId: BEE, seconds: 3 }, { childId: ZOE, seconds: 21 }], unknownS: 40, byMic: [{ seconds: 30 }] };
+  const rows = W.childSpeakingRows(s, nameOf, 600);
+  eq("ordered by name, not by seconds", rows.map((r) => r.name), ["Bee", "Max", "Zoe"]);
+  eq("one scale for every child: the lesson's length", rows.map((r) => r.ofLesson), [3 / 600, 50 / 600, 21 / 600]);
+  ok("no child is the full bar", rows.every((r) => r.ofLesson < 1));
+  eq("no lesson length: no scale at all", W.childSpeakingRows(s, nameOf, null).map((r) => r.ofLesson), [null, null, null]);
+  eq("minutes and seconds", [W.clock(0), W.clock(21), W.clock(65.4), W.clock(3600)], ["0:00", "0:21", "1:05", "60:00"]);
+  eq("the closed panel's summary", W.childSpeakingSummary(s), "3 children matched by voice, 1:14 in all; 0:40 not attributed");
+  eq("summary with nobody matched", W.childSpeakingSummary({ childrenS: [], unknownS: null, byMic: [{ seconds: 5 }] }), "No child matched by voice; 0:05 not attributed");
+  eq("a tap is 'in class', never 'by you'", [W.KIND_WORD.tapped, /you/i.test(W.KIND_MEANING.tapped)], ["Tapped in class", false]);
+}
+
+console.log("=== round 2: microphones in words ===");
+{
+  eq("a known reason code in words", W.alignReasonWord("too_few_windows"), "too few moments were heard on both this mic and the room");
+  ok("every align.py code has words", ["track_too_short", "no_first_guess", "too_few_shared_windows", "no_line", "windows_disagree", "residual_too_large", "drift_implausible", "claps_off_the_line"]
+    .every((c) => !/_/.test(W.alignReasonWord(c)) && W.alignReasonWord(c) !== "another reason the report names"));
+  eq("an unknown code is never shown raw", W.alignReasonWord("weird_code_9"), "another reason the report names");
+  eq("figures rounded: offset to 0.1 s, drift whole ppm, residual 0.1 ms",
+    W.fitFigures({ method: "gcc", residualMs: 4.236, driftPpm: 3.1, offsetS: 2.4113, windows: 30, inliers: 28 }),
+    "lined up by gcc, timing within 4.2 ms, clock drift 3 ppm, offset 2.4 s, 28 of 30 moments agreed");
+}
+
+console.log("=== round 2: the components keep the rulings ===");
+{
+  const read = (f) => { try { return readFileSync(resolve(repo, f), "utf8"); } catch { return ""; } };
+  const wsx = read("src/components/lessonWorkspace/LessonWorkspace.tsx");
+  const rec = read("src/components/lessonReports/LessonRecord.tsx");
+  const lm = read("src/hooks/useLessonMonitor.ts");
+  const cs = read("src/components/lessonWorkspace/ChildSpeaking.tsx");
+  const pl = read("src/components/lessonWorkspace/ProcessingLifecycle.tsx");
+  const tp = read("src/components/lessonWorkspace/TranscriptPlayer.tsx");
+  const list = read("src/pages/TeacherClassReports.tsx");
+  ok("LessonRecord: quietWhenEmpty is optional and off by default", /quietWhenEmpty = false/.test(rec) && /quietWhenEmpty\?: boolean/.test(rec));
+  ok("the workspace passes quietWhenEmpty", /<LessonRecord[^>]*quietWhenEmpty/.test(wsx));
+  ok("'No recording for this lesson' only behind recordingSeen === \"none\"", /seen === "none"\) \{\s*return <EmptyState compact kind="none" title="No recording for this lesson"/.test(wsx));
+  ok("a failed voice-group read is an error with Retry", /voiceGroupsReadFailed\(groupsQ\.data\)/.test(wsx) && /groupsQ\.refetch\(\)/.test(wsx));
+  ok("voice groups come before speaking time on Who spoke", wsx.indexOf("<VoiceGroups") > 0 && wsx.indexOf("<VoiceGroups") < wsx.indexOf("<ChildSpeaking"));
+  ok("speaking time is closed by default in the workspace", /<ChildSpeaking[^>]*collapsible=\{visible\}/.test(wsx) && /useState\(!collapsible\)/.test(cs));
+  ok("useVoiceGroups reads the same table and columns", /from\("lesson_monitor_voice_groups"\)\s*\.select\("group_key, seconds, line_count, suggested_student, suggested_score, answer, student_id"\)/.test(lm));
+  ok("ChildSpeaking never scales to the top child", !/Math\.max\(1, \.\.\.s\.childrenS/.test(cs) && !/bg-hec-chart-3/.test(cs));
+  ok("no bar-shaped progress marker", !/w-1\/3|w-1\/6/.test(pl));
+  ok("the transcript does not say it can be deleted here", !/WORDING\.readOnly/.test(tp) && /cannot be edited here/.test(tp));
+  ok("list: titled Lesson reports, ready is brass, a group for what needs the teacher",
+    /title="Lesson reports"/.test(list) && /ready: \{ text: "Draft ready to review", tone: "brass" \}/.test(list) && /Ready for you to review \(/.test(list));
+  ok("the compact player is phone only and sits above the bottom bar and safe area",
+    /lg:hidden/.test(read("src/components/lessonWorkspace/RecordingPanel.tsx")) && /var\(--hec-bottom-bar,0px\)\+1rem\+env\(safe-area-inset-bottom\)/.test(read("src/components/lessonWorkspace/RecordingPanel.tsx")));
 }
 
 console.log("=== the hook and the panels ===");
