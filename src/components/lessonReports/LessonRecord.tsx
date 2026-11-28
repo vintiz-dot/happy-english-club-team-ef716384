@@ -41,7 +41,12 @@ const Bar = ({ pct, tone = "bg-hec-ink" }: { pct: number; tone?: string }) => (
 const List = ({ items }: { items: ReactNode[] }) => (items.length ? <ul className="list-disc pl-5 text-sm space-y-1">{items.map((x, i) => <li key={i}>{x}</li>)}</ul> : null);
 
 
-export default function LessonRecord({ sessionId, classId }: { sessionId: string; classId?: string | null }) {
+/**
+ * `quietWhenEmpty` (Project Aurelia LI r2): a part with nothing to show renders nothing at all, instead of
+ * "Nothing recorded for this lesson." The lesson workspace passes it, because it says above, in its own
+ * words, what this login can and cannot see. Every other caller keeps the default.
+ */
+export default function LessonRecord({ sessionId, classId, quietWhenEmpty = false }: { sessionId: string; classId?: string | null; quietWhenEmpty?: boolean }) {
   const { role } = useAuth() as any;
   const q = useSessionClassReport(sessionId);
   const [all, setAll] = useState(false);
@@ -49,6 +54,9 @@ export default function LessonRecord({ sessionId, classId }: { sessionId: string
   const L = d?.lesson;
   const r = d?.report;
   const paste = `/teacher/recorder?tab=transcripts&lesson=${sessionId}${classId ?? L?.class_id ? `&class=${classId ?? L?.class_id}` : ""}`;
+  const noTalk = !d?.talk.monitor && !d?.talk.share && !d?.talk.marks;
+  const noKids = (d?.students.length ?? 0) === 0;
+  const noTranscript = d?.transcript.kind === null;
 
   return (
     <div className="space-y-4">
@@ -60,6 +68,7 @@ export default function LessonRecord({ sessionId, classId }: { sessionId: string
             <Button asChild variant="outline" size="sm"><Link to={paste}>{d.transcript.kind === null ? "Paste a transcript" : "Paste another transcript"}</Link></Button>
             <Button asChild variant="ghost" size="sm"><Link to="/transcript-matching">Match transcripts</Link></Button>
           </div>
+            {!(quietWhenEmpty && noTalk) && (
             <Section title="Share of talk time" staff
               note={d.talk.monitor ? "From the lesson monitor" : d.talk.share ? "Share of words, from the transcript" : d.talk.marks ? "From who's-speaking taps" : undefined}>
               {!d.talk.monitor && !d.talk.share && !d.talk.marks && EMPTY}
@@ -95,7 +104,9 @@ export default function LessonRecord({ sessionId, classId }: { sessionId: string
                 </div>
               )}
             </Section>
+            )}
 
+            {!(quietWhenEmpty && noKids) && (
             <Section title={`Each child${d.students.length ? ` (${d.students.length})` : ""}`} staff>
               {d.students.length === 0 && EMPTY}
               <div className="space-y-2">
@@ -103,7 +114,12 @@ export default function LessonRecord({ sessionId, classId }: { sessionId: string
                   <div key={s.studentId ?? s.name} className="rounded-hec-md border p-3 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{s.name}</span>
-                      {s.attendance && <Badge variant="outline">{s.attendance}</Badge>}
+                      {s.attendance && (
+                        <Badge variant="outline"
+                          className={/^absent$/i.test(s.attendance) ? "border-hec-danger/30 bg-hec-danger-tint text-hec-danger" : undefined}>
+                          {s.attendance}
+                        </Badge>
+                      )}
                       {s.points !== null && s.points !== 0 && <Badge variant="outline">{s.points} pts</Badge>}
                       {s.wordPct !== null && <Badge variant="secondary">{s.wordPct} % of the words</Badge>}
                       {s.tappedS !== null && <Badge variant="secondary">spoke about {duration(s.tappedS)} (taps)</Badge>}
@@ -118,7 +134,9 @@ export default function LessonRecord({ sessionId, classId }: { sessionId: string
                 ))}
               </div>
             </Section>
+            )}
 
+            {!(quietWhenEmpty && noTranscript) && (
             <Section title="Transcript" staff
               note={d.transcript.kind === "monitor" ? "Written by the lesson monitor. Words may be wrong or missing." : d.transcript.note ?? (d.transcript.kind === "spoken" ? "Saved transcript" : undefined)}>
               {d.transcript.kind === null && EMPTY}
@@ -152,6 +170,7 @@ export default function LessonRecord({ sessionId, classId }: { sessionId: string
                 <Button variant="outline" size="sm" onClick={() => setAll(true)}>Show the whole transcript</Button>
               )}
             </Section>
+            )}
 
 
             {role === "admin" && (
