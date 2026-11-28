@@ -1,4 +1,4 @@
-import { Ban, CircleCheck, CircleDashed, CircleDot, CircleX, EyeOff, Hourglass, type LucideIcon } from "lucide-react";
+import { Ban, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleX, EyeOff, Hourglass, RotateCw, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
@@ -12,10 +12,16 @@ import type { Lifecycle, StepState } from "@/lib/lessonWorkspace";
  */
 export interface ProcessingLifecycleProps {
   lifecycle: Lifecycle;
-  /** The audio's own state, from useLessonWorkspace().audio. */
-  audio?: "present" | "deleted" | "none";
+  /**
+   * The audio line to show, as processingAudio (src/lib/lessonWorkspace.ts) decides it from what was read.
+   * null / omitted: no audio line ("deleted" says the transcript remains, so it is passed only with it in hand).
+   */
+  audio?: "present" | "deleted" | "none" | null;
   /** Shown as "Paste a transcript" when the lifecycle allows it. Omit to hide the button. */
   onPaste?: () => void;
+  /** Retry for a step whose read failed ("Could not be loaded"). Omit to hide the button. */
+  onRetry?: () => void;
+  retrying?: boolean;
   /** Default "Processing". */
   title?: string;
   headingAs?: HeadingLevel;
@@ -33,6 +39,7 @@ const MARK: Record<StepState, { icon: LucideIcon; cls: string }> = {
   later: { icon: CircleDashed, cls: "text-hec-ink-faint" },
   skipped: { icon: CircleDot, cls: "text-hec-ink-faint" },
   hidden: { icon: EyeOff, cls: "text-hec-ink-soft" },
+  unread: { icon: CircleAlert, cls: "text-hec-warn" },
 };
 
 const AUDIO_WORD = {
@@ -41,8 +48,9 @@ const AUDIO_WORD = {
   none: "Audio: no recording for this lesson.",
 } as const;
 
-export function ProcessingLifecycle({ lifecycle, audio, onPaste, title = "Processing", headingAs = "h3", divided = true, className, showChip = true }: ProcessingLifecycleProps) {
+export function ProcessingLifecycle({ lifecycle, audio, onPaste, onRetry, retrying = false, title = "Processing", headingAs = "h3", divided = true, className, showChip = true }: ProcessingLifecycleProps) {
   const cur = lifecycle.current;
+  const unread = lifecycle.steps.some((s) => s.state === "unread");
   return (
     <Section
       title={title}
@@ -93,11 +101,22 @@ export function ProcessingLifecycle({ lifecycle, audio, onPaste, title = "Proces
       </ol>
       {audio ? <p className="mt-4 text-hec-small text-hec-ink-soft">{AUDIO_WORD[audio]}</p> : null}
       {lifecycle.caveat ? <p className="mt-2 text-hec-caption text-hec-ink-soft">{lifecycle.caveat}</p> : null}
-      {lifecycle.canPaste && onPaste ? (
-        <button type="button" onClick={onPaste}
-          className={cn("mt-4 inline-flex min-h-hec-target items-center rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink hover:bg-hec-sunken", FOCUS)}>
-          Paste a transcript
-        </button>
+      {(unread && onRetry) || (lifecycle.canPaste && onPaste) ? (
+        <div className="mt-4 flex flex-wrap gap-3">
+          {unread && onRetry ? (
+            <button type="button" onClick={onRetry} disabled={retrying} aria-busy={retrying || undefined}
+              className={cn("inline-flex min-h-hec-target items-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-60", FOCUS)}>
+              <RotateCw aria-hidden="true" className="h-4 w-4" />
+              {retrying ? "Trying again…" : "Try loading again"}
+            </button>
+          ) : null}
+          {lifecycle.canPaste && onPaste ? (
+            <button type="button" onClick={onPaste}
+              className={cn("inline-flex min-h-hec-target items-center rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
+              Paste a transcript
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </Section>
   );
