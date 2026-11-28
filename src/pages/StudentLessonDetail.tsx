@@ -8,38 +8,40 @@
  * points flagged for them, the points they earned that day, and any work
  * artifacts (theirs or their team's) from that lesson. RLS guarantees a
  * student only ever sees their own rows.
+ *
+ * Project Aurelia (STU-LOOKING): the lesson reads as one article at reading width: a serif title, the class and date
+ * above it, then sections divided by hairlines (no stack of cards). The published text has a clear type ladder
+ * (body for what we did, small for the rest). Pictures open in the lightbox. The queries are unchanged.
+ *
+ * Not shown, because the row carries neither: "From <teacher>, <date>" (lesson_overviews has no teacher and no
+ * published date: status file, "Needs backend"). Nothing is made up in its place.
  */
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, Compass, ExternalLink, NotebookPen } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { files as fileStore } from "@/lib/files";
 import { useAuth } from "@/hooks/useAuth";
 import Layout from "@/components/Layout";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import {
+  EmptyState, ErrorState, Page, PageHeader, Section, SkeletonText, Stat, StatRow, StatusBadge, TextLink,
+} from "@/components/aurelia";
 import { safeHttpUrl } from "@/lib/safeUrl";
 import { useAgeBand } from "@/hooks/useAgeBand";
-import { Arrive } from "@/components/fx/Arrive";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { BiText } from "@/components/student/lessons/BiText";
-import { Rise } from "@/components/student/lessons/Rise";
-import { cn } from "@/lib/utils";
-import {
-  ArrowLeft, Loader2, BookOpen, NotebookPen, Sparkles, MessageSquareText,
-  HelpCircle, AlertTriangle, TrendingUp, Coins, FileImage, Link2, Users,
-  ExternalLink, Compass, Star,
-} from "lucide-react";
+import { LkText } from "@/components/student/looking/LkText";
+import { LOOK_FIT } from "@/components/student/looking/frame";
+import { PictureGrid, type PictureItem } from "@/components/student/looking/PictureGrid";
+import { dayjs } from "@/lib/date";
 
 export default function StudentLessonDetail() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const { user } = useAuth();
   const carryNavigate = useCarryNavigate();
   const { band } = useAgeBand();
-  const little = band === "early" || band === "young";
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["student-lesson-detail", id, user?.id],
     enabled: !!id && !!user?.id,
     queryFn: async () => {
@@ -125,10 +127,18 @@ export default function StudentLessonDetail() {
     },
   });
 
+  const back = (
+    <TextLink onClick={() => carryNavigate("/student/lessons")}>
+      <span className="inline-flex items-center gap-1"><ArrowLeft className="h-4 w-4" aria-hidden="true" /><BiText k="lesson.back" /></span>
+    </TextLink>
+  );
+
   if (isLoading) {
     return (
       <Layout title="Lesson">
-        <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-hec-ink-faint" /></div>
+        <Page variant="reading" className={LOOK_FIT}>
+          <SkeletonText heading lines={5} label="Opening your lesson" />
+        </Page>
       </Layout>
     );
   }
@@ -137,236 +147,183 @@ export default function StudentLessonDetail() {
   if (!overview) {
     return (
       <Layout title="Lesson">
-        <div className="max-w-3xl mx-auto p-4 text-center py-16 space-y-3">
-          <p className="text-hec-body text-hec-ink-soft">
-            <BiText k={isError ? "lesson.error" : "lesson.unavailable"} />
-          </p>
-          <Button variant="outline" className="min-h-hec-target" onClick={() => carryNavigate("/student/lessons")}>
-            <BiText k="lesson.backToList" />
-          </Button>
-        </div>
+        <Page variant="reading" className={LOOK_FIT}>
+          {back}
+          {isError ? (
+            <ErrorState
+              title={<BiText k="lesson.error" />}
+              body={<LkText k="lk.loadFailedBody" />}
+              onRetry={() => { void refetch(); }}
+              retrying={isFetching}
+            />
+          ) : (
+            <EmptyState
+              kind="none"
+              title={<BiText k="lesson.unavailable" />}
+              action={<TextLink onClick={() => carryNavigate("/student/lessons")} arrow><BiText k="lesson.backToList" /></TextLink>}
+            />
+          )}
+        </Page>
       </Layout>
     );
   }
 
   const m = data?.metric;
-  const totalPoints = (data?.points || []).reduce((s: number, p: any) => s + (p.points || 0), 0);
+  const points: any[] = data?.points || [];
+  const errors: any[] = data?.errors || [];
+  const totalPoints = points.reduce((s: number, p: any) => s + (p.points || 0), 0);
   // The early band sees no percentage of the class and no red: the same facts, in a calmer tone.
   const calmTone = band === "early";
+  const materials: any[] = Array.isArray(overview.materials) ? overview.materials : [];
+  const hasWhatWeDid = !!overview.summary || materials.length > 0 || !!overview.homework;
+  const dateText = overview.lesson_date ? dayjs(overview.lesson_date).format("dddd D MMMM YYYY") : "";
+  const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+  const resourceItems: PictureItem[] = ((data?.resources as any[]) || []).map((r: any) => ({
+    id: r.id,
+    url: r.url,
+    alt: r.caption || "Picture used in class",
+    caption: r.caption || undefined,
+  }));
+
+  // Work: a photo opens in the lightbox, a link opens through safeHttpUrl, nothing else is drawn as a picture.
+  const workRows: any[] = data?.work || [];
+  const workPictures: PictureItem[] = workRows
+    .filter((w: any) => w.url || !w.external_url)
+    .map((w: any) => ({
+      id: w.id,
+      url: w.url,
+      alt: `Your work${w.workflow ? `, ${w.workflow}` : ""}`,
+      caption: (w.is_teamwork || w.teacher_notes) ? (
+        <span className="space-y-1">
+          {w.is_teamwork ? <span className="block"><StatusBadge tone="neutral">Team work</StatusBadge></span> : null}
+          {w.teacher_notes ? <span className="block">{w.teacher_notes}</span> : null}
+        </span>
+      ) : undefined,
+    }));
+  const workLinks = workRows.filter((w: any) => !w.url && w.external_url && safeHttpUrl(w.external_url));
 
   return (
     <Layout title="Lesson">
-      <Arrive scope="student-lesson-detail" userId={user?.id} className="max-w-3xl mx-auto space-y-4">
-        <Rise index={0}>
-          <Button variant="quiet" size="sm" className="min-h-hec-target gap-1.5 -ml-2" onClick={() => carryNavigate("/student/lessons")}>
-            <ArrowLeft className="h-4 w-4" aria-hidden /><BiText k="lesson.back" />
-          </Button>
-        </Rise>
+      <Page variant="reading" className={LOOK_FIT}>
+        <div className="-mb-4">{back}</div>
 
-        {/* Hero */}
-        <Rise index={1}>
-        <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6">
-          <p className="break-words text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-            {overview.classes?.name} · {overview.lesson_date}
-          </p>
-          <h1
-            style={{ viewTransitionName: carry(`lesson-${id}`) }}
-            className="mt-1 break-words font-display text-hec-h1 font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold"
-          >
-            {overview.title || "Lesson"}
-          </h1>
-          {m?.cefr_estimate && (
-            <Badge variant="brass" className="mt-2">Your level this lesson: {m.cefr_estimate}</Badge>
-          )}
-        </div>
-        </Rise>
+        <PageHeader
+          eyebrow={[overview.classes?.name, dateText].filter(Boolean).join(" · ")}
+          title={<span style={{ viewTransitionName: carry(`lesson-${id}`) }}>{overview.title || "Lesson"}</span>}
+          meta={m?.cefr_estimate ? <StatusBadge tone="brass">Your level this lesson: {m.cefr_estimate}</StatusBadge> : undefined}
+        />
 
-        {/* Lesson summary + materials + homework */}
-        {(overview.summary || (overview.materials?.length ?? 0) > 0 || overview.homework) && (
-          <Rise index={2}>
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-hec-ink-soft" />What we did</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2.5">
-              {overview.summary && <p className="text-hec-body text-hec-ink-soft">{overview.summary}</p>}
-              {Array.isArray(overview.materials) && overview.materials.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <BookOpen className="h-3.5 w-3.5 text-hec-ink-soft" />
-                  {overview.materials.map((mat: any, i: number) => (
-                    <Badge key={i} variant="secondary" className="font-normal">
-                      {mat.name}{mat.pages ? ` · p.${mat.pages}` : ""}
-                    </Badge>
-                  ))}
+        {hasWhatWeDid && (
+          <Section title="What we did" divided={false}>
+            <div className="space-y-4">
+              {overview.summary && <p className="max-w-prose whitespace-pre-line break-words text-hec-body text-hec-ink">{overview.summary}</p>}
+              {materials.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft"><LkText k="lk.lesson.materials" /></p>
+                  <ul className="space-y-1 text-hec-small text-hec-ink">
+                    {materials.map((mat: any, i: number) => (
+                      <li key={i} className="break-words">{mat.name}{mat.pages ? <span className="tabular-nums text-hec-ink-soft"> · p.{mat.pages}</span> : null}</li>
+                    ))}
+                  </ul>
                 </div>
               )}
               {overview.homework && (
-                <p className="flex items-start gap-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-3 py-2 text-hec-small">
-                  <NotebookPen className="h-4 w-4 text-hec-warn shrink-0 mt-0.5" />
-                  <span><span className="font-medium text-hec-ink">Homework:</span> <span className="text-hec-ink-soft">{overview.homework}</span></span>
-                </p>
-              )}
-            </CardContent>
-          </Card></Rise>
-        )}
-
-        {/* Resource photos from the lesson */}
-        {(data?.resources?.length ?? 0) > 0 && (
-          <Rise index={3}><Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-hec-ink-soft" />What we used in class
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {data!.resources.map((r: any) => (
-                  <a
-                    key={r.id}
-                    href={r.url || "#"}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block overflow-hidden rounded-hec-md border border-hec-line shadow-hec-1 transition-shadow duration-hec-1 ease-hec hover:shadow-hec-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                  >
-                    {r.url ? (
-                      <img src={r.url} alt={r.caption || "lesson resource"} loading="lazy" className="h-28 w-full object-cover" />
-                    ) : (
-                      <div className="h-28 w-full bg-hec-sunken" />
-                    )}
-                    {r.caption && (
-                      <p className="p-2 text-hec-caption text-hec-ink-soft break-words">{r.caption}</p>
-                    )}
-                  </a>
-                ))}
-              </div>
-            </CardContent>
-          </Card></Rise>
-        )}
-
-        {/* Your participation */}
-        {m && (
-          <Rise index={4}><Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><TrendingUp className="h-4 w-4 text-hec-ink-soft" />How you did</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className={cn("grid gap-2 text-center", calmTone ? "grid-cols-2" : "grid-cols-3")}>
-                <Stat icon={MessageSquareText} tone="text-hec-ink-soft" value={m.utterance_count ?? 0} label="times you spoke" />
-                <Stat icon={HelpCircle} tone="text-hec-ink-soft" value={m.questions_asked ?? 0} label="questions asked" />
-                {!calmTone && (
-                  <Stat icon={TrendingUp} tone="text-hec-ink-soft" value={`${Math.round((m.participation_share || 0) * 100)}%`} label="of class talk" />
-                )}
-              </div>
-              {m.contribution && (
-                <p className="text-hec-body text-hec-ink-soft">{m.contribution}</p>
-              )}
-              {m.teacher_feedback && (
-                <div className="rounded-hec-md border border-hec-line bg-hec-sunken px-3 py-3">
-                  <p className="flex items-center gap-1 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-                    <Sparkles className="h-3 w-3" />Your teacher says
+                <div className="flex items-start gap-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-4 py-3">
+                  <NotebookPen className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
+                  <p className="min-w-0 break-words text-hec-small text-hec-ink">
+                    <span className="font-medium">Homework: </span>{overview.homework}
                   </p>
-                  <p className="mt-1 text-hec-body text-hec-ink">{m.teacher_feedback}</p>
                 </div>
+              )}
+            </div>
+          </Section>
+        )}
+
+        {resourceItems.length > 0 && (
+          <Section title="What we used in class">
+            <PictureGrid items={resourceItems} title="What we used in class" />
+          </Section>
+        )}
+
+        {m && (
+          <Section title="How you did">
+            <div className="space-y-6">
+              <StatRow columns={calmTone ? 2 : 3} phoneColumns={calmTone ? 2 : 1}>
+                <Stat label="Times you spoke" value={m.utterance_count ?? 0} />
+                <Stat label="Questions asked" value={m.questions_asked ?? 0} />
+                {!calmTone && <Stat label="Share of class talk" value={`${Math.round((m.participation_share || 0) * 100)}%`} />}
+              </StatRow>
+              {m.contribution && <p className="max-w-prose break-words text-hec-body text-hec-ink-soft">{m.contribution}</p>}
+              {m.teacher_feedback && (
+                <blockquote className="max-w-prose border-l-2 border-hec-brass pl-4">
+                  <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">Your teacher says</p>
+                  <p className="mt-1 break-words text-hec-body text-hec-ink">{m.teacher_feedback}</p>
+                </blockquote>
               )}
               {m.recommendation && (
-                <p className="flex items-start gap-2 text-hec-body">
-                  <Compass className="h-4 w-4 text-hec-leaf shrink-0 mt-1" />
-                  <span><span className="font-medium text-hec-leaf">Try next:</span>{" "}
-                  <span className="text-hec-ink-soft">{m.recommendation}</span></span>
+                <p className="flex max-w-prose items-start gap-2 text-hec-body">
+                  <Compass className="mt-1 h-4 w-4 shrink-0 text-hec-leaf" aria-hidden="true" />
+                  <span className="min-w-0 break-words"><span className="font-medium text-hec-ink">Try next: </span><span className="text-hec-ink-soft">{m.recommendation}</span></span>
                 </p>
               )}
-            </CardContent>
-          </Card></Rise>
+            </div>
+          </Section>
         )}
 
-        {/* Points earned this lesson */}
-        {(data?.points?.length ?? 0) > 0 && (
-          <Rise index={5}><Card>
-            <CardHeader>
-              <CardTitle className="flex flex-wrap items-center gap-2">
-                <Coins className="h-4 w-4 text-hec-brass" />Points this lesson
-                <Badge variant={totalPoints >= 0 ? "success" : calmTone ? "secondary" : "destructive"} className="tabular-nums">
-                  {totalPoints > 0 ? `+${totalPoints}` : totalPoints}
-                </Badge>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-1.5">
-              {data!.points.map((p: any, i: number) => (
-                <div key={i} className="flex items-start gap-2 text-hec-body">
-                  <Star className={`mt-1 h-3.5 w-3.5 shrink-0 ${p.points > 0 ? "text-hec-brass fill-current" : calmTone ? "text-hec-ink-faint" : "text-hec-danger"}`} aria-hidden />
-                  <span className="w-10 shrink-0 font-medium tabular-nums text-hec-ink">{p.points > 0 ? `+${p.points}` : p.points}</span>
+        {points.length > 0 && (
+          <Section
+            title="Points this lesson"
+            action={<span className="text-hec-body font-semibold tabular-nums text-hec-ink">{signed(totalPoints)}</span>}
+          >
+            <ul className="divide-y divide-hec-line">
+              {points.map((p: any, i: number) => (
+                <li key={i} className="flex items-baseline gap-4 py-2 text-hec-body">
+                  <span className="w-12 shrink-0 font-semibold tabular-nums text-hec-ink">{signed(p.points || 0)}</span>
                   <span className="min-w-0 break-words text-hec-ink-soft">{p.notes || p.type}</span>
-                </div>
+                </li>
               ))}
-            </CardContent>
-          </Card></Rise>
+            </ul>
+          </Section>
         )}
 
-        {/* Things to practice (your flagged points) */}
-        {(data?.errors?.length ?? 0) > 0 && (
-          <Rise index={6}><Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-hec-warn" />Practice these</CardTitle>
-              <CardDescription>Small fixes from this lesson — they're also on your Fix-It flashcards.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {data!.errors.map((e: any, i: number) => (
-                <div key={i} className="rounded-hec-md border border-hec-line p-3">
-                  <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <Badge variant="outline" className="capitalize">{e.error_type}</Badge>
-                    {e.cefr_topic && <Badge variant="outline">{e.cefr_topic}</Badge>}
-                  </div>
-                  <p className={cn("break-words text-hec-small line-through", calmTone ? "text-hec-ink-soft" : "text-hec-danger")}>{e.error_text}</p>
-                  <p className="text-hec-small text-hec-leaf">{e.corrected_text}</p>
-                </div>
+        {errors.length > 0 && (
+          <Section title="Practice these" description="Small fixes from this lesson. They are also on your Fix-It flashcards.">
+            <ul className="space-y-3">
+              {errors.map((e: any, i: number) => (
+                <li key={i} className="space-y-1 border-l-2 border-hec-line pl-4">
+                  <p className="flex flex-wrap items-center gap-2 text-hec-caption uppercase tracking-wider text-hec-ink-soft">
+                    <span>{String(e.error_type || "").replace(/_/g, " ")}</span>
+                    {e.cefr_topic ? <span>· {e.cefr_topic}</span> : null}
+                  </p>
+                  <p className="break-words text-hec-small text-hec-ink-soft line-through"><span className="sr-only">You said: </span>{e.error_text}</p>
+                  <p className="break-words text-hec-body text-hec-ink"><span className="sr-only">Better: </span>{e.corrected_text}</p>
+                </li>
               ))}
-            </CardContent>
-          </Card></Rise>
+            </ul>
+          </Section>
         )}
 
-        {/* Work artifacts from this lesson */}
-        {(data?.work?.length ?? 0) > 0 && (
-          <Rise index={7}><Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><FileImage className="h-4 w-4 text-hec-ink-soft" />Your work from this lesson</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {data!.work.map((w: any) => (
-                  <div key={w.id} className="overflow-hidden rounded-hec-md border border-hec-line">
-                    {w.url ? (
-                      <a href={w.url} target="_blank" rel="noreferrer"><img src={w.url} alt="work" loading="lazy" className="h-28 w-full object-cover" /></a>
-                    ) : w.external_url ? (
-                      <a href={safeHttpUrl(w.external_url)} target="_blank" rel="noreferrer" className="flex h-28 min-h-hec-target w-full flex-col items-center justify-center gap-1 bg-hec-sunken hover:bg-hec-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
-                        <Link2 className="h-6 w-6 text-hec-ink-soft" />
-                        <span className="flex items-center gap-0.5 text-hec-caption font-medium text-hec-brass">Open <ExternalLink className="h-3 w-3" /></span>
-                      </a>
-                    ) : (
-                      <div className="flex h-28 w-full items-center justify-center bg-hec-sunken"><FileImage className="h-6 w-6 text-hec-ink-faint" /></div>
-                    )}
-                    <div className="p-2 space-y-1">
-                      {w.is_teamwork && (
-                        <Badge variant="secondary"><Users className="h-3 w-3" />team</Badge>
-                      )}
-                      {w.teacher_notes && <p className="text-hec-caption text-hec-ink-soft break-words">{w.teacher_notes}</p>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card></Rise>
+        {workRows.length > 0 && (
+          <Section title="Your work from this lesson">
+            <div className="space-y-4">
+              {workPictures.length > 0 && <PictureGrid items={workPictures} title="Your work from this lesson" />}
+              {workLinks.length > 0 && (
+                <ul className="space-y-1">
+                  {workLinks.map((w: any) => (
+                    <li key={w.id}>
+                      <TextLink href={safeHttpUrl(w.external_url)} external>
+                        <span className="inline-flex items-center gap-1">Open the link<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></span>
+                      </TextLink>
+                      {w.teacher_notes ? <p className="break-words text-hec-caption text-hec-ink-soft">{w.teacher_notes}</p> : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </Section>
         )}
-      </Arrive>
+      </Page>
     </Layout>
-  );
-}
-
-function Stat({ icon: Icon, tone, value, label }: { icon: any; tone: string; value: React.ReactNode; label: string }) {
-  return (
-    <div className="rounded-hec-md bg-hec-sunken p-3">
-      <Icon className={`h-4 w-4 mx-auto ${tone}`} />
-      <p className="mt-0.5 font-sans text-hec-h3 font-medium tabular-nums text-hec-ink">{value}</p>
-      <p className="text-hec-caption text-hec-ink-soft">{label}</p>
-    </div>
   );
 }
