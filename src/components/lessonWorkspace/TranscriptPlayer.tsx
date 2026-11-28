@@ -117,6 +117,13 @@ export function TranscriptPlayer({
     if (Date.now() - userScrolledAt.current < 4000) return;
     const c = box.current, r = rows.current.get(active);
     if (!c || !r) return;
+    // Below lg the box does not scroll (the page does, LI-INTEGRATION): bring the line into the page's view.
+    if (c.scrollHeight <= c.clientHeight + 1) {
+      const lr = r.getBoundingClientRect();
+      if (lr.top >= 0 && lr.bottom <= window.innerHeight) return;
+      r.scrollIntoView({ block: "center", behavior: motion === "full" ? "smooth" : "auto" });
+      return;
+    }
     const cr = c.getBoundingClientRect(), rr = r.getBoundingClientRect();
     const top = rr.top - cr.top;
     if (top >= 0 && top + rr.height <= cr.height) return;
@@ -124,6 +131,16 @@ export function TranscriptPlayer({
   }, [active, playing, motion]);
 
   const markScroll = () => { userScrolledAt.current = Date.now(); };
+  // The page scrolls the transcript on a phone, so a scroll anywhere on the page counts as the person's.
+  useEffect(() => {
+    const mark = () => { userScrolledAt.current = Date.now(); };
+    window.addEventListener("wheel", mark, { passive: true });
+    window.addEventListener("touchmove", mark, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", mark);
+      window.removeEventListener("touchmove", mark);
+    };
+  }, []);
   // Rebuilt only when the playing line changes, not on every playhead tick.
   const listItems = useMemo(() => (
     shown.map((it, k) => it.kind === "band" ? (
@@ -184,7 +201,7 @@ export function TranscriptPlayer({
             ref={box}
             onWheel={markScroll}
             onTouchMove={markScroll}
-            className="max-h-[32rem] overflow-y-auto overscroll-contain rounded-hec-md border border-hec-line bg-hec-surface p-1"
+            className="rounded-hec-md border border-hec-line bg-hec-surface p-1 lg:max-h-[32rem] lg:overflow-y-auto lg:overscroll-contain"
           >
             <ol className="space-y-0.5" aria-label="Transcript lines">
               {listItems}
