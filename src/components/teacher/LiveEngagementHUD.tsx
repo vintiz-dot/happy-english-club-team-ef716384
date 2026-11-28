@@ -203,17 +203,33 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
 
   // Round 2 (R1 m6): one sentence and one list. The badges ("N active / N quiet") and
   // the line naming every quiet child again are gone; each chip says its own state in
-  // words for a screen reader, and on a phone the chips fold away behind one button so
-  // the lesson's calendar is not pushed off the first screen.
+  // words for a screen reader, and the chips fold away behind one button (every width since
+  // round 3) so the lesson's tabs are not pushed off the first screen.
   return (
     <Surface as="section" padding="sm" aria-labelledby={`hud-title-${classId}`} className="space-y-3">
-      {/* Sentence, then its meter right under it, then (phone only) the toggle: the meter is never
-          detached from the figure it draws (R2 N9). */}
+      {/* Round 3 (R2 N9 and the class page's hierarchy): one heading row with the toggle at its end, then
+          the sentence with its meter right under it. The chips fold at every width, so below the page header
+          the lesson's tabs come first and the HUD is its one sentence until asked for. */}
       <div className="min-w-0 space-y-2">
-        <h2 id={`hud-title-${classId}`} className="flex items-center gap-2 font-sans text-hec-h3 font-semibold text-hec-ink">
-          <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-hec-leaf" aria-hidden />
-          Live engagement
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <h2 id={`hud-title-${classId}`} className="flex items-center gap-2 font-sans text-hec-h3 font-semibold text-hec-ink">
+            <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-hec-leaf" aria-hidden />
+            Live engagement
+          </h2>
+          <button
+            type="button"
+            aria-expanded={showChips}
+            aria-controls={`hud-chips-${classId}`}
+            onClick={() => setShowChips((open) => !open)}
+            className={cn(
+              "inline-flex min-h-hec-target items-center gap-1 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink-soft hover:bg-hec-sunken hover:text-hec-ink",
+              FOCUS,
+            )}
+          >
+            {showChips ? "Hide the children" : `Show the children (${students.length})`}
+            <ChevronDown aria-hidden="true" className={cn("h-4 w-4 transition-transform duration-hec-tab ease-hec", showChips && "rotate-180")} />
+          </button>
+        </div>
         {/* The meter in words: colour is never the only carrier of the figure. */}
         <p className="text-hec-small tabular-nums text-hec-ink-soft">
           {active.length} of {presentCount} {presentCount === 1 ? "child" : "children"} engaged in the last {QUIET_MINUTES} minutes
@@ -229,21 +245,8 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
           />
         </div>
       </div>
-      <button
-        type="button"
-        aria-expanded={showChips}
-        aria-controls={`hud-chips-${classId}`}
-        onClick={() => setShowChips((open) => !open)}
-        className={cn(
-          "inline-flex min-h-hec-target items-center gap-1 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink-soft hover:bg-hec-sunken hover:text-hec-ink sm:hidden",
-          FOCUS,
-        )}
-      >
-        {showChips ? "Hide the children" : `Show the children (${students.length})`}
-        <ChevronDown aria-hidden="true" className={cn("h-4 w-4 transition-transform duration-hec-tab ease-hec", showChips && "rotate-180")} />
-      </button>
       <div>
-        <div id={`hud-chips-${classId}`} className={cn("flex-wrap gap-2", showChips ? "flex" : "hidden sm:flex")}>
+        <div id={`hud-chips-${classId}`} className={cn("flex-wrap gap-2", showChips ? "flex" : "hidden")}>
           {students.map((s) => {
             const mins = minutesSince(s.lastActivityAt);
             const isAbsent = (s.attendance || "").toLowerCase() === "absent";
