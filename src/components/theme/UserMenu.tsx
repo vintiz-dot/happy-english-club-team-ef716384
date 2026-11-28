@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
-import { Ban, LogOut, Monitor, Moon, ShieldCheck, Sparkles, Sun, UserRound, Volume2, VolumeX, Wind } from "lucide-react";
+import { ChangePassword } from "@/components/auth/ChangePassword";
+import { Ban, KeyRound, LogOut, Monitor, Moon, ShieldCheck, Sparkles, Sun, UserRound, Volume2, VolumeX, Wind } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,10 +56,31 @@ export function UserMenu({
   const motionLocked = useMotionLocked();
   // Sound on or off for this device: the same stored setting the speaker button on the young homes writes.
   const soundOn = useSyncExternalStore(soundManager.subscribe, () => soundManager.isEnabled(), () => false);
+
+  // Change password (round 2): one way in, here, labelled; it used to be a large button in the header of every
+  // page. The dialog and its call are ChangePassword's own (auth package), mounted outside the menu so closing the
+  // menu does not close it. Its own trigger is hidden; the menu item presses it once the menu has closed, and when
+  // the dialog closes and hands focus back to that hidden trigger, focus goes on to this menu's button.
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const passwordSlot = useRef<HTMLSpanElement>(null);
+  const openPassword = useRef(false);
+  useEffect(() => {
+    passwordSlot.current?.querySelector("button")?.setAttribute("tabindex", "-1");
+  }, []);
   return (
-    // modal={false}: the page behind stays in the accessibility tree (no aria-hidden over focusable content).
+    <>
+    <span
+      ref={passwordSlot}
+      className="sr-only"
+      aria-hidden="true"
+      onFocusCapture={() => accountButton.current?.focus()}
+    >
+      <ChangePassword />
+    </span>
+    {/* modal={false}: the page behind stays in the accessibility tree (no aria-hidden over focusable content). */}
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
+        ref={accountButton}
         aria-label={name ? `Account menu, signed in as ${name}` : "Account menu"}
         className={`inline-flex min-h-hec-target min-w-hec-target shrink-0 items-center justify-center rounded-full text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken ${FOCUS}`}
       >
@@ -72,7 +94,17 @@ export function UserMenu({
           </AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-2rem)]">
+      <DropdownMenuContent
+        align="end"
+        className="w-72 max-w-[calc(100vw-2rem)]"
+        onCloseAutoFocus={(e) => {
+          if (!openPassword.current) return;
+          // Opening the password dialog: let it take focus instead of the menu's button.
+          openPassword.current = false;
+          e.preventDefault();
+          passwordSlot.current?.querySelector("button")?.click();
+        }}
+      >
         {name && (
           <>
             <DropdownMenuLabel className="flex flex-col gap-1 px-3 py-2 font-normal">
@@ -150,11 +182,16 @@ export function UserMenu({
             Account &amp; security
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem onSelect={() => { openPassword.current = true; }}>
+          <KeyRound className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+          Change password
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={onSignOut}>
           <LogOut className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
           Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    </>
   );
 }
