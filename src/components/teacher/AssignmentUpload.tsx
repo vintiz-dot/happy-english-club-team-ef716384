@@ -528,8 +528,15 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
                 type="date"
                 value={formData.due_date}
                 onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
+                aria-describedby={formData.due_date ? "due_date-read" : undefined}
                 className="text-hec-body"
               />
+              {/* The browser's own field may show mm/dd/yyyy; the date in the page's own form (R1 design consistency). */}
+              {/^\d{4}-\d{2}-\d{2}$/.test(formData.due_date || "") ? (
+                <p id="due_date-read" className="text-hec-caption text-hec-ink-soft tabular-nums">
+                  Due {format(new Date(`${formData.due_date}T00:00:00`), "d MMM yyyy")}
+                </p>
+              ) : null}
             </div>
 
             <div className="space-y-2">
