@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ErrorState, Section, SkeletonRows, Stat, StatRow } from "@/components/aurelia";
-import { Fact, FactList } from "@/components/admin/profile/profileKit";
+import { ErrorState, SkeletonRows, Stat, StatRow } from "@/components/aurelia";
 
 /** The figure as the payroll calculation sent it, or null when it did not send one (never NaN, never a silent 0). */
 const figure = (value: unknown): number | null =>
@@ -64,7 +63,11 @@ export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+      {/* Round 3 (review finding 19): the month is said once, beside its picker, not on every figure. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-hec-small text-hec-ink-soft">
+          Figures for <span className="font-medium text-hec-ink">{monthName}</span>, from the payroll calculation.
+        </p>
         <Select value={selectedMonth} onValueChange={onMonthChange}>
           <SelectTrigger className="w-full sm:w-48" aria-label="Month">
             <SelectValue />
@@ -90,43 +93,31 @@ export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange
         />
       ) : (
         <>
-          <StatRow columns={4} phoneColumns={2}>
+          {/* The six figures in one row of facts (the two summary figures used to be a second section). */}
+          <StatRow columns={3} phoneColumns={2}>
+            <Stat label="Scheduled sessions" value={projected ?? unavailableTile} hint="Total sessions planned" />
+            <Stat label="Held sessions" value={actual ?? unavailableTile} hint="Sessions completed" />
             <Stat
-              label="Scheduled sessions"
-              value={projected ?? unavailableTile}
-              period={monthName}
-              hint="Total sessions planned"
-            />
-            <Stat
-              label="Held sessions"
-              value={actual ?? unavailableTile}
-              period={monthName}
-              hint="Sessions completed"
+              label="Completion rate"
+              value={completion === UNAVAILABLE ? unavailableTile : completion}
+              hint="Held of scheduled"
             />
             <Stat
               label="Scheduled hours"
               value={hoursProjected !== null ? hoursProjected.toFixed(1) : unavailableTile}
-              period={monthName}
               hint="Total hours planned"
             />
             <Stat
               label="Held hours"
               value={hoursActual !== null ? hoursActual.toFixed(1) : unavailableTile}
-              period={monthName}
               hint="Hours completed"
             />
+            <Stat
+              label="Average session"
+              value={averageMinutes === UNAVAILABLE ? unavailableTile : averageMinutes}
+              hint="Held hours per held session"
+            />
           </StatRow>
-
-          <Section title="Monthly summary" description={monthName} size="md">
-            <FactList>
-              <Fact label="Completion rate" numeric>
-                {completion}
-              </Fact>
-              <Fact label="Average session duration" numeric>
-                {averageMinutes}
-              </Fact>
-            </FactList>
-          </Section>
         </>
       )}
     </div>
