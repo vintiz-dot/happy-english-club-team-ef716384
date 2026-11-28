@@ -159,7 +159,10 @@ export function StudentActionPopover({
       setPanel("main");
     },
     onError: (error: any) => {
-      toast.error("Failed to add points", { description: error.message });
+      // The same true thing as the grid and the dialogs (R3 N2): the answer may have been lost after a save.
+      toast.error("These points may or may not have been saved", {
+        description: `${error?.message || "No answer from the server"}. Check the points before you give them again.`,
+      });
     },
   });
 
