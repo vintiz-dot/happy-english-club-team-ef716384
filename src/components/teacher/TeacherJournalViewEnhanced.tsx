@@ -143,7 +143,7 @@ export function TeacherJournalViewEnhanced() {
 
   if (isCreating || editingId) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <JournalEditor
           type={activeTab === "private" ? "personal" : activeTab === "student" ? "student" : "class"}
           studentId={activeTab === "student" ? selectedStudentId : undefined}
@@ -175,7 +175,7 @@ export function TeacherJournalViewEnhanced() {
   ) : null;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       {justSaved ? (
         <div role="status">
           <StatusBadge tone="success">Entry saved</StatusBadge>
