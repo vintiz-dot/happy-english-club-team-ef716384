@@ -5,7 +5,7 @@ import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Page, PageHeader } from "@/components/aurelia";
 import { StudentForm } from "@/components/admin/StudentForm";
-import { StudentsList, type StudentsSummary } from "@/components/admin/StudentsList";
+import { StudentsList, studentsSummaryKey, type StudentsSummary } from "@/components/admin/StudentsList";
 import { StudentsPageFilters } from "@/components/admin/StudentsPageFilters";
 import { CreateDialog } from "@/components/admin/people/CreateDialog";
 
@@ -37,7 +37,8 @@ const Students = () => {
   // that answer an older search or filter. Then no count is shown or spoken:
   // the line says "Searching..." until the read for what is asked now answers.
   const pending = searchInput !== searchQuery;
-  const searching = pending || summary?.stale === true;
+  const askedKey = studentsSummaryKey(searchQuery, sortBy, filterClass, showInactive, noDobOnly);
+  const searching = pending || summary?.stale === true || (summary !== undefined && summary.forKey !== askedKey);
   const current = summary && !searching ? summary : undefined;
   const clearFilters = () => {
     setSearchInput("");
