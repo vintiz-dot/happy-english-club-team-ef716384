@@ -42,32 +42,117 @@ const VIEWS = [
   { value: "demo", label: "Demo access" },
 ];
 
-/** What the chosen file holds, as a plain list: "3 families, 41 students". Read only. */
-function describeImportFile(text: string): string[] | null {
+/**
+ * The tables admin-data-import writes, copied from that function
+ * (`supabase/functions/admin-data-import/index.ts`, `IMPORTABLE`). The server
+ * reads only `body.tables`, writes only these, and skips every other table in
+ * the file. This list only DESCRIBES the file before the person confirms; it
+ * decides nothing (the server's own list does). Keep it the same as the
+ * function's.
+ */
+const SERVER_IMPORTS = ["families", "students", "teachers", "classes", "bank_info"];
+
+interface ImportFileSummary {
+  /** Tables the server will write, with their row counts, in the server's order. */
+  imported: { table: string; rows: number }[];
+  /** Tables in the file that the server skips, with their row counts. */
+  skipped: { table: string; rows: number }[];
+}
+
+type ImportFileReading =
+  | { ok: true; summary: ImportFileSummary }
+  | { ok: false; problem: string };
+
+const tableName = (key: string) => key.replace(/_/g, " ");
+const rowsWord = (n: number) => `${n} ${n === 1 ? "record" : "records"}`;
+
+/**
+ * What the chosen file holds, read the way the import function reads it: the
+ * rows sit under a `tables` key (the app's own export is
+ * `{ exported_at, tables: { families: [...], ... } }`). Read only.
+ */
+function readImportFile(text: string): ImportFileReading {
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== "object") return null;
-    const lines: string[] = [];
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (Array.isArray(value)) lines.push(`${value.length} ${key.replace(/_/g, " ")}`);
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, problem: "The file is not valid JSON, so it cannot be read." };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, problem: "The file does not hold a backup: it is not a JSON object." };
+  }
+  const tables = (parsed as Record<string, unknown>).tables;
+  if (!tables || typeof tables !== "object" || Array.isArray(tables)) {
+    return {
+      ok: false,
+      problem:
+        "The file has no \"tables\" part, which is where the app's own export keeps its records. The server would import nothing from it.",
+    };
+  }
+  const imported: { table: string; rows: number }[] = [];
+  const skipped: { table: string; rows: number }[] = [];
+  for (const [key, value] of Object.entries(tables as Record<string, unknown>)) {
+    if (!Array.isArray(value) || value.some((row) => !row || typeof row !== "object" || Array.isArray(row))) {
+      return {
+        ok: false,
+        problem: `The "${tableName(key)}" part is not a list of records, so the server would refuse the whole file.`,
+      };
+    }
+    if (!SERVER_IMPORTS.includes(key)) skipped.push({ table: key, rows: value.length });
+  }
+  for (const key of SERVER_IMPORTS) {
+    const value = (tables as Record<string, unknown>)[key];
+    if (Array.isArray(value)) imported.push({ table: key, rows: value.length });
+  }
+  if (imported.length === 0) {
+    return {
+      ok: false,
+      problem:
+        "The file holds none of the tables the server imports (families, students, teachers, classes, bank details), so nothing would be imported.",
+    };
+  }
+  return { ok: true, summary: { imported, skipped } };
+}
+
+/** One readable line per table from the server's answer. Only what the answer says. */
+function describeServerAnswer(result: any, wasDryRun: boolean): string[] {
+  const lines: string[] = [];
+  if (!result || typeof result !== "object") return lines;
+  if (wasDryRun) {
+    const counts = result.counts && typeof result.counts === "object" ? result.counts : {};
+    const notImported = result.not_imported && typeof result.not_imported === "object" ? result.not_imported : {};
+    for (const [table, n] of Object.entries(counts as Record<string, unknown>)) {
+      if (table in notImported) continue;
+      lines.push(`${tableName(table)}: ${rowsWord(Number(n))} would be imported`);
+    }
+    for (const [table, n] of Object.entries(notImported as Record<string, unknown>)) {
+      lines.push(`${tableName(table)}: ${rowsWord(Number(n))} in the file, not imported`);
     }
     return lines;
-  } catch {
-    return null;
   }
+  const results = result.results && typeof result.results === "object" ? result.results : {};
+  for (const [table, r] of Object.entries(results as Record<string, any>)) {
+    if (r && typeof r === "object" && "error" in r) lines.push(`${tableName(table)}: not imported, the server said "${String(r.error)}"`);
+    else if (r && typeof r === "object" && "imported" in r) lines.push(`${tableName(table)}: ${rowsWord(Number(r.imported))} imported`);
+    else if (r && typeof r === "object" && "skipped" in r) lines.push(`${tableName(table)}: ${rowsWord(Number(r.rows))} in the file, not imported`);
+  }
+  return lines;
 }
 
 const DataTab = () => {
   const [loading, setLoading] = useState(false);
   const [dryRun, setDryRun] = useState(true);
-  const [importResult, setImportResult] = useState<any>(null);
+  /** The server's answer AND whether the run that produced it was a dry run (never the box's state now). */
+  const [importResult, setImportResult] = useState<{ result: any; dryRun: boolean; fileName: string } | null>(null);
+  /** A file that could not be understood: said plainly, and no import is offered. */
+  const [importProblem, setImportProblem] = useState<{ fileName: string; problem: string } | null>(null);
   const [integrityResult, setIntegrityResult] = useState<any>(null);
   const [logs, setLogs] = useState<any[]>([]);
   const [logQuery, setLogQuery] = useState("");
   const [logLimit, setLogLimit] = useState("100");
   const [logsLoaded, setLogsLoaded] = useState(false);
   const [logsFailed, setLogsFailed] = useState(false);
-  const [pendingImport, setPendingImport] = useState<{ file: File; lines: string[] | null } | null>(null);
+  const [pendingImport, setPendingImport] = useState<{ file: File; summary: ImportFileSummary } | null>(null);
   const { toast } = useToast();
 
   const exportData = async () => {
@@ -103,8 +188,11 @@ const DataTab = () => {
   };
 
   const importData = async (file: File) => {
+    // The mode of THIS run, kept with its answer: the box may be changed later.
+    const runWasDry = dryRun;
     setLoading(true);
     setImportResult(null);
+    setImportProblem(null);
     try {
       const text = await file.text();
       const data = JSON.parse(text);
@@ -117,7 +205,7 @@ const DataTab = () => {
 
       if (error) throw error;
 
-      setImportResult(result);
+      setImportResult({ result, dryRun: runWasDry, fileName: file.name });
       toast({
         title: dryRun ? "Dry run complete" : "Import successful",
         description: dryRun ? "Review results below" : "Data imported successfully",
@@ -135,19 +223,26 @@ const DataTab = () => {
 
   // A real import changes records, so the file is read and described first and
   // the person confirms. A dry run only validates, so it goes straight through
-  // exactly as before. The import call itself (importData) is unchanged.
+  // exactly as before. The import call itself (importData) is unchanged. A file
+  // that cannot be understood is said to be so, and no import is offered.
   const chooseImportFile = async (file: File) => {
+    setImportProblem(null);
     if (dryRun) {
       importData(file);
       return;
     }
-    let lines: string[] | null = null;
+    let reading: ImportFileReading;
     try {
-      lines = describeImportFile(await file.text());
+      reading = readImportFile(await file.text());
     } catch {
-      lines = null;
+      reading = { ok: false, problem: "The file could not be opened in this browser." };
     }
-    setPendingImport({ file, lines });
+    if (!reading.ok) {
+      setImportResult(null);
+      setImportProblem({ fileName: file.name, problem: reading.problem });
+      return;
+    }
+    setPendingImport({ file, summary: reading.summary });
   };
 
   const runIntegrityScan = async () => {
@@ -267,16 +362,43 @@ const DataTab = () => {
                 <p role="status" className="text-hec-small text-hec-ink-soft">Working...</p>
               ) : null}
 
+              {importProblem && (
+                <ErrorState
+                  title={`${importProblem.fileName} was not imported`}
+                  body={`${importProblem.problem} Nothing was sent and no record was changed.`}
+                />
+              )}
+
               {importResult && (
-                <div className="space-y-1.5">
+                <div className="space-y-2" role="status">
+                  {/* Titled from the run that produced it, never from the box now. */}
                   <p className="text-hec-small font-medium text-hec-ink">
-                    {dryRun ? "What the dry run found (nothing was changed)" : "What the server returned"}
+                    {importResult.dryRun
+                      ? `Dry run of ${importResult.fileName}: what it found. Nothing was changed.`
+                      : `Import of ${importResult.fileName}: what the server wrote.`}
                   </p>
-                  <div className="rounded-hec-md bg-hec-sunken p-4">
-                    <pre className="max-h-64 overflow-auto text-hec-caption text-hec-ink">
-                      {JSON.stringify(importResult, null, 2)}
+                  {(() => {
+                    const lines = describeServerAnswer(importResult.result, importResult.dryRun);
+                    return lines.length > 0 ? (
+                      <ul className="list-disc space-y-1 pl-5 text-hec-small text-hec-ink">
+                        {lines.map((line) => (
+                          <li key={line} className="break-words">{line}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-hec-small text-hec-ink-soft">
+                        The server's answer lists no tables. Its full answer is below.
+                      </p>
+                    );
+                  })()}
+                  <details className="rounded-hec-md bg-hec-sunken p-4">
+                    <summary className="flex min-h-hec-target cursor-pointer items-center rounded-hec-sm text-hec-caption text-hec-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+                      The server's full answer
+                    </summary>
+                    <pre className="mt-2 max-h-64 overflow-auto text-hec-caption text-hec-ink">
+                      {JSON.stringify(importResult.result, null, 2)}
                     </pre>
-                  </div>
+                  </details>
                 </div>
               )}
             </div>
@@ -478,13 +600,37 @@ const DataTab = () => {
         onOpenChange={(next) => {
           if (!next) setPendingImport(null);
         }}
-        title={pendingImport ? `Import ${pendingImport.file.name}?` : "Import?"}
+        title={pendingImport ? `Import ${pendingImport.file.name} into the live data?` : "Import into the live data?"}
         description={
-          pendingImport
-            ? pendingImport.lines && pendingImport.lines.length > 0
-              ? `This applies the file to the live data and cannot be undone from here. The file holds: ${pendingImport.lines.join(", ")}.`
-              : "This applies the file to the live data and cannot be undone from here. The file's contents could not be counted before sending."
-            : ""
+          pendingImport ? (
+            <>
+              <span className="block">
+                Records with the same id are overwritten. This cannot be undone from here.
+              </span>
+              <span className="mt-3 block font-medium text-hec-ink">Will be written</span>
+              {pendingImport.summary.imported.map((t) => (
+                <span key={t.table} className="block tabular-nums">
+                  {tableName(t.table)}: {rowsWord(t.rows)}
+                </span>
+              ))}
+              {pendingImport.summary.imported.some((t) => t.table === "classes") ? (
+                <span className="mt-1 block">A class's fee is left as it is: the server drops it from imported classes.</span>
+              ) : null}
+              {pendingImport.summary.skipped.length > 0 ? (
+                <>
+                  <span className="mt-3 block font-medium text-hec-ink">In the file, not imported</span>
+                  <span className="block break-words tabular-nums">
+                    {pendingImport.summary.skipped.map((t) => `${tableName(t.table)} (${rowsWord(t.rows)})`).join(", ")}
+                  </span>
+                  <span className="mt-1 block">
+                    The server imports only families, students, teachers, classes and bank details. Everything else, such as enrolments, lessons and attendance, which decide bills and pay, is entered from its own screen.
+                  </span>
+                </>
+              ) : null}
+            </>
+          ) : (
+            ""
+          )
         }
         keepLabel="Keep data as it is"
         actionLabel="Import into live data"
