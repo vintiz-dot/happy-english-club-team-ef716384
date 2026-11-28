@@ -1,16 +1,18 @@
 import Layout from "@/components/Layout";
 import { TeacherJournalViewEnhanced } from "@/components/teacher/TeacherJournalViewEnhanced";
+import { Page, PageHeader } from "@/components/aurelia";
 
 export default function TeacherJournal() {
   return (
     <Layout title="Student Journals">
-      <div className="space-y-4">
-        <div>
-          <h1 className="font-display text-hec-h1 font-medium text-hec-ink">Student Journals</h1>
-          <p className="text-hec-small text-hec-ink-soft">View and manage student journal entries</p>
-        </div>
+      <Page variant="workspace">
+        <PageHeader
+          eyebrow="Class notes and reports"
+          title="Student journals"
+          description="Read and write journal entries for a student, for a class, or for yourself."
+        />
         <TeacherJournalViewEnhanced />
-      </div>
+      </Page>
     </Layout>
   );
 }

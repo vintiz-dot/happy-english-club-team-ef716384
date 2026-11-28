@@ -2,19 +2,23 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Plus, FileText, Pencil, Trash2, Search } from "lucide-react";
+import { Plus, FileText, Pencil, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { ExamReportEditor } from "./ExamReportEditor";
 import { useToast } from "@/hooks/use-toast";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { RichTextView } from "@/components/rich-text";
-import { PlaceholderCard } from "@/components/ui/loading";
+import {
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  PageHeader,
+  SkeletonRows,
+  StatusBadge,
+  Surface,
+  NAME,
+} from "@/components/aurelia";
+import { cn } from "@/lib/utils";
 
 interface ExamReportsManagerProps {
   /** Pass when used inside a single class context (limits to that class). */
@@ -28,6 +32,8 @@ interface ExamReportsManagerProps {
   /** Current user id, used to determine ownership-based edit rights. */
   currentUserId?: string;
   title?: string;
+  /** True when this is the whole page (the teacher's Exam reports): the heading is the page title (h1). */
+  pageHeading?: boolean;
 }
 
 export function ExamReportsManager({
@@ -37,6 +43,7 @@ export function ExamReportsManager({
   isAdmin = false,
   currentUserId,
   title = "Exam Reports",
+  pageHeading = false,
 }: ExamReportsManagerProps) {
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -45,7 +52,7 @@ export function ExamReportsManager({
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
 
-  const { data: reports, isLoading } = useQuery({
+  const { data: reports, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["exam-reports", { fixedClassId, fixedStudentId, staffClassIds }],
     queryFn: async () => {
       let q = supabase
@@ -96,84 +103,123 @@ export function ExamReportsManager({
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 font-display text-hec-h1 font-medium text-hec-ink">
-            <FileText className="h-6 w-6 shrink-0 text-hec-ink-soft" aria-hidden={true} />
-            {title}
-          </h2>
-          <p className="mt-2 text-hec-small text-hec-ink-soft">Create, edit and share exam reports with students.</p>
-        </div>
-        <Button className="min-h-hec-target w-full md:w-auto" onClick={() => { setEditing(null); setEditorOpen(true); }}>
-          <Plus className="h-4 w-4" aria-hidden={true} /> New report
-        </Button>
-      </div>
+  const toDelete = deleteId ? (reports || []).find((x: any) => x.id === deleteId) : null;
+  const newReport = () => { setEditing(null); setEditorOpen(true); };
+  const searchable = !fixedStudentId && !fixedClassId;
 
-      {!fixedStudentId && !fixedClassId && (
-        <div className="relative w-full sm:max-w-md">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-hec-ink-faint" aria-hidden={true} />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by title, student or class…"
-            aria-label="Search by title, student or class"
-            className="pl-9"
-          />
-        </div>
-      )}
-
-      {isLoading ? (
-        <PlaceholderCard rows={3} />
-      ) : filtered.length === 0 ? (
-        <Card>
-          <CardContent className="p-8 text-center text-hec-body text-hec-ink-soft">
-            No exam reports yet. Click "New report" to create the first one.
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((r: any) => (
-            <Card key={r.id}>
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <CardTitle className="break-words">{r.title}</CardTitle>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {r.students?.full_name && <Badge variant="secondary" className="whitespace-normal break-words">{r.students.full_name}</Badge>}
-                      {r.classes?.name && <Badge variant="outline" className="whitespace-normal break-words">{r.classes.name}</Badge>}
-                      {r.exam_date && <Badge variant="outline" className="tabular-nums">Exam: {format(new Date(r.exam_date), "MMM d, yyyy")}</Badge>}
-                      {r.file_name && <Badge variant="outline" className="gap-1"><FileText className="h-3 w-3" aria-hidden={true} /> PDF</Badge>}
-                    </div>
-                  </div>
-                  {canEdit(r) && (
-                    <div className="flex shrink-0 gap-2">
-                      <Button variant="ghost" size="icon" className="min-h-hec-target min-w-hec-target" aria-label={`Edit ${r.title}`} onClick={() => { setEditing(r); setEditorOpen(true); }}>
-                        <Pencil className="h-5 w-5" aria-hidden={true} />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="min-h-hec-target min-w-hec-target text-hec-danger hover:bg-hec-danger-tint hover:text-hec-danger" aria-label={`Delete ${r.title}`} onClick={() => setDeleteId(r.id)}>
-                        <Trash2 className="h-5 w-5" aria-hidden={true} />
-                      </Button>
-                    </div>
-                  )}
+  let body;
+  if (isLoading) {
+    body = <SkeletonRows rows={3} figure={false} label="Loading exam reports" />;
+  } else if (isError) {
+    body = (
+      <ErrorState
+        title="Exam reports could not be loaded"
+        body="Nothing was changed. This is not the same as having no reports."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    );
+  } else if ((reports || []).length === 0) {
+    body = (
+      <EmptyState
+        kind="none"
+        title="No exam reports yet"
+        body="A report you write here is visible to the student it is for. Start with New report."
+        action={<Button className="min-h-hec-target" onClick={newReport}><Plus className="h-4 w-4" aria-hidden={true} /> New report</Button>}
+      />
+    );
+  } else if (filtered.length === 0) {
+    body = (
+      <EmptyState
+        kind="filtered"
+        title="No report matches"
+        action={<Button variant="outline" className="min-h-hec-target" onClick={() => setSearch("")}>Clear the search</Button>}
+      />
+    );
+  } else {
+    body = (
+      <ul className="space-y-3">
+        {filtered.map((r: any) => (
+          <li key={r.id}>
+            <Surface padding="md" className="space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  {r.students?.full_name ? (
+                    <p className={cn(NAME, "text-hec-body font-semibold text-hec-ink")}>{r.students.full_name}</p>
+                  ) : null}
+                  <h3 className={cn(NAME, "font-display text-hec-h2 font-medium text-hec-ink")}>{r.title}</h3>
+                  <p className="text-hec-small text-hec-ink-soft tabular-nums">
+                    {[
+                      r.classes?.name ? r.classes.name : null,
+                      r.exam_date ? `Exam on ${format(new Date(r.exam_date), "d MMM yyyy")}` : null,
+                      `Written ${format(new Date(r.created_at), "d MMM yyyy")}`,
+                    ].filter(Boolean).join(" · ")}
+                  </p>
+                  {r.file_name ? (
+                    <StatusBadge tone="neutral" icon={FileText}>PDF attached</StatusBadge>
+                  ) : null}
                 </div>
-              </CardHeader>
+                {canEdit(r) && (
+                  <div className="flex shrink-0 gap-1">
+                    <Button variant="ghost" size="icon" className="min-h-hec-target min-w-hec-target" aria-label={`Edit ${r.title}`} onClick={() => { setEditing(r); setEditorOpen(true); }}>
+                      <Pencil className="h-5 w-5" aria-hidden={true} />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="min-h-hec-target min-w-hec-target text-hec-danger hover:bg-hec-danger-tint hover:text-hec-danger" aria-label={`Delete ${r.title}`} onClick={() => setDeleteId(r.id)}>
+                      <Trash2 className="h-5 w-5" aria-hidden={true} />
+                    </Button>
+                  </div>
+                )}
+              </div>
               {r.content_html && (
-                <CardContent className="pt-0">
-                  <RichTextView
-                    className="prose prose-sm max-w-none break-words text-hec-ink"
-                    html={r.content_html}
-                  />
-                </CardContent>
+                <RichTextView
+                  className="prose prose-sm max-w-none break-words text-hec-ink"
+                  html={r.content_html}
+                />
               )}
-              <CardContent className="pt-0 text-hec-caption text-hec-ink-soft tabular-nums">
-                Created {format(new Date(r.created_at), "MMM d, yyyy")}
-              </CardContent>
-            </Card>
-          ))}
+            </Surface>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  const newButton = (
+    <Button className="min-h-hec-target w-full md:w-auto" onClick={newReport}>
+      <Plus className="h-4 w-4" aria-hidden={true} /> New report
+    </Button>
+  );
+
+  return (
+    <div className="space-y-6">
+      {pageHeading ? (
+        <PageHeader
+          eyebrow="Class notes and reports"
+          title={title}
+          description="Write a report for one student. Once it is saved the student can read it; you can edit or delete it at any time."
+          actions={newButton}
+        />
+      ) : (
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h2 className="font-display text-hec-h1 font-medium text-hec-ink">{title}</h2>
+            <p className="mt-2 text-hec-small text-hec-ink-soft">Write a report for a student. Once it is saved the student can read it.</p>
+          </div>
+          {newButton}
         </div>
       )}
+
+      {searchable && !isLoading && !isError && (reports || []).length > 0 ? (
+        <FilterBar
+          query={search}
+          onQueryChange={setSearch}
+          searchLabel="Search exam reports"
+          placeholder="Title, student or class"
+          resultCount={filtered.length}
+          onReset={search ? () => setSearch("") : undefined}
+        />
+      ) : null}
+
+      {body}
 
       <ExamReportEditor
         open={editorOpen}
@@ -184,18 +230,20 @@ export function ExamReportsManager({
         report={editing}
       />
 
-      <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this report?</AlertDialogTitle>
-            <AlertDialogDescription>This cannot be undone. The attached PDF will also be removed.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{"Keep the report"}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-hec-danger-fill text-hec-on-danger hover:bg-hec-danger-fill/90">{"Delete the report"}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDestructiveDialog
+        open={!!deleteId}
+        onOpenChange={(o) => { if (!o) setDeleteId(null); }}
+        title={toDelete ? `Delete "${toDelete.title}"?` : "Delete this report?"}
+        description={
+          toDelete
+            ? `${toDelete.students?.full_name ? `The report for ${toDelete.students.full_name}` : "This report"} will be removed and the student can no longer read it. This cannot be undone.${toDelete.file_name ? " The attached PDF will also be removed." : ""}`
+            : "This cannot be undone."
+        }
+        keepLabel="Keep the report"
+        actionLabel="Delete the report"
+        busyLabel="Deleting..."
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { ExamReportsManager } from "@/components/exam-reports/ExamReportsManager";
-import { Loader2 } from "lucide-react";
+import { ErrorState, SkeletonRows } from "@/components/aurelia";
 
 /**
  * Wraps ExamReportsManager for teachers / TAs:
@@ -11,7 +11,7 @@ import { Loader2 } from "lucide-react";
 export function TeacherExamReportsSection() {
   const { user } = useAuth();
 
-  const { data: staffClassIds, isLoading } = useQuery({
+  const { data: staffClassIds, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["teacher-class-ids", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
@@ -53,10 +53,19 @@ export function TeacherExamReportsSection() {
   });
 
   if (isLoading) {
+    return <SkeletonRows rows={3} figure={false} label="Loading your classes" />;
+  }
+
+  // A failed read of the teacher's classes must not turn into "no classes"
+  // (the list below would then read as unfiltered), so it stops here.
+  if (isError) {
     return (
-      <div className="flex items-center justify-center py-8">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
+      <ErrorState
+        title="Your classes could not be loaded"
+        body="Nothing was changed. The exam reports are not shown until your classes are known."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
     );
   }
 
@@ -65,6 +74,7 @@ export function TeacherExamReportsSection() {
       staffClassIds={staffClassIds || []}
       isAdmin={false}
       currentUserId={user?.id}
+      pageHeading
     />
   );
 }

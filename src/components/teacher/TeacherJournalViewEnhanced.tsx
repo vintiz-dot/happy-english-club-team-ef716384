@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { getStaffClassIdsForUser } from "@/hooks/useStaffProfile";
 import { useToast } from "@/hooks/use-toast";
@@ -10,6 +10,7 @@ import { JournalViewer } from "@/components/journal/JournalViewer";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { EmptyState, ErrorState, StatusBadge, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 
 interface Student {
   id: string;
@@ -38,23 +39,38 @@ export function TeacherJournalViewEnhanced() {
   const { user } = useAuth();
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<Class[]>([]);
+  // A failed read of the pickers is shown as a failure, never as an empty picker.
+  const [pickersFailed, setPickersFailed] = useState(false);
+  const [pickersLoading, setPickersLoading] = useState(true);
   const [selectedStudentId, setSelectedStudentId] = useState<string>("");
   const [selectedClassId, setSelectedClassId] = useState<string>("");
   const [isCreating, setIsCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewingEntry, setViewingEntry] = useState<JournalEntry | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [justSaved, setJustSaved] = useState(false);
   const [activeTab, setActiveTab] = useState<"student" | "class" | "private">("student");
   const { toast } = useToast();
 
   useEffect(() => {
-    loadStudents();
-    loadClasses();
+    void loadPickers();
   }, [user]);
+
+  const loadPickers = async () => {
+    setPickersFailed(false);
+    setPickersLoading(true);
+    try {
+      await Promise.all([loadStudents(), loadClasses()]);
+    } catch {
+      setPickersFailed(true);
+    } finally {
+      setPickersLoading(false);
+    }
+  };
 
   const loadStudents = async () => {
     if (!user) return;
-    
+
     const classIds = await getStaffClassIdsForUser(user.id);
     if (classIds.length === 0) return;
 
@@ -76,6 +92,7 @@ export function TeacherJournalViewEnhanced() {
       .order("full_name");
 
     if (error) {
+      setPickersFailed(true);
       toast({
         title: "Error loading students",
         description: error.message,
@@ -101,6 +118,7 @@ export function TeacherJournalViewEnhanced() {
       .order("name");
 
     if (error) {
+      setPickersFailed(true);
       toast({
         title: "Error loading classes",
         description: error.message,
@@ -114,39 +132,72 @@ export function TeacherJournalViewEnhanced() {
   const handleSave = () => {
     setIsCreating(false);
     setEditingId(null);
+    setJustSaved(true);
     setRefreshKey((k) => k + 1);
+  };
+
+  const newEntry = () => {
+    setJustSaved(false);
+    setIsCreating(true);
   };
 
   if (isCreating || editingId) {
     return (
-      <JournalEditor
-        type={activeTab === "private" ? "personal" : activeTab === "student" ? "student" : "class"}
-        studentId={activeTab === "student" ? selectedStudentId : undefined}
-        classId={activeTab === "class" ? selectedClassId : undefined}
-        entryId={editingId || undefined}
-        onSave={handleSave}
-        onCancel={() => {
-          setIsCreating(false);
-          setEditingId(null);
-        }}
-      />
+      <div className="mx-auto max-w-3xl">
+        <JournalEditor
+          type={activeTab === "private" ? "personal" : activeTab === "student" ? "student" : "class"}
+          studentId={activeTab === "student" ? selectedStudentId : undefined}
+          classId={activeTab === "class" ? selectedClassId : undefined}
+          entryId={editingId || undefined}
+          onSave={handleSave}
+          onCancel={() => {
+            setIsCreating(false);
+            setEditingId(null);
+          }}
+        />
+      </div>
     );
   }
 
-  return (
-    <div className="space-y-4">
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)}>
-        <TabsList className="h-auto w-full flex-wrap sm:w-auto">
-          <TabsTrigger value="student">Student Journals</TabsTrigger>
-          <TabsTrigger value="class">Class Journals</TabsTrigger>
-          <TabsTrigger value="private">Private Journals</TabsTrigger>
-        </TabsList>
+  const newEntryButton = (
+    <Button className="min-h-hec-target w-full sm:w-auto" onClick={newEntry}>
+      <Plus className="h-4 w-4" aria-hidden={true} /> New entry
+    </Button>
+  );
 
-        <TabsContent value="student" className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0 flex-1">
+  const pickerNote = pickersFailed ? (
+    <ErrorState
+      title="Your students and classes could not be loaded"
+      body="Nothing was changed. The pickers below may be incomplete until this loads."
+      onRetry={() => void loadPickers()}
+      retrying={pickersLoading}
+    />
+  ) : null;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      {justSaved ? (
+        <div role="status">
+          <StatusBadge tone="success">Entry saved</StatusBadge>
+        </div>
+      ) : null}
+      {pickerNote}
+      <UnderlineTabs
+        label="Journal kinds"
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as "student" | "class" | "private")}
+        items={[
+          { value: "student", label: "Student journals" },
+          { value: "class", label: "Class journals" },
+          { value: "private", label: "Private journals" },
+        ]}
+      >
+        <UnderlineTabsContent value="student" className="space-y-6 pt-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0 flex-1 space-y-2 sm:max-w-sm">
+              <Label htmlFor="journal-student-picker">Student</Label>
               <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
-                <SelectTrigger aria-label="Student">
+                <SelectTrigger id="journal-student-picker">
                   <SelectValue placeholder="Select a student" />
                 </SelectTrigger>
                 <SelectContent>
@@ -158,9 +209,10 @@ export function TeacherJournalViewEnhanced() {
                 </SelectContent>
               </Select>
             </div>
+            {newEntryButton}
           </div>
 
-          {selectedStudentId && (
+          {selectedStudentId ? (
             <>
               <JournalList
                 key={refreshKey}
@@ -170,14 +222,22 @@ export function TeacherJournalViewEnhanced() {
               />
               <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
             </>
+          ) : (
+            <EmptyState
+              kind="none"
+              title="Choose a student"
+              body="Pick a student to read the journal entries written about them."
+              compact
+            />
           )}
-        </TabsContent>
+        </UnderlineTabsContent>
 
-        <TabsContent value="class" className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0 flex-1">
+        <UnderlineTabsContent value="class" className="space-y-6 pt-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0 flex-1 space-y-2 sm:max-w-sm">
+              <Label htmlFor="journal-class-picker">Class</Label>
               <Select value={selectedClassId} onValueChange={setSelectedClassId}>
-                <SelectTrigger aria-label="Class">
+                <SelectTrigger id="journal-class-picker">
                   <SelectValue placeholder="Select a class" />
                 </SelectTrigger>
                 <SelectContent>
@@ -189,9 +249,10 @@ export function TeacherJournalViewEnhanced() {
                 </SelectContent>
               </Select>
             </div>
+            {newEntryButton}
           </div>
 
-          {selectedClassId && (
+          {selectedClassId ? (
             <>
               <JournalList
                 key={refreshKey}
@@ -201,10 +262,21 @@ export function TeacherJournalViewEnhanced() {
               />
               <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
             </>
+          ) : (
+            <EmptyState
+              kind="none"
+              title="Choose a class"
+              body="Pick a class to read the journal entries written for it."
+              compact
+            />
           )}
-        </TabsContent>
+        </UnderlineTabsContent>
 
-        <TabsContent value="private" className="space-y-4">
+        <UnderlineTabsContent value="private" className="space-y-6 pt-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-hec-small text-hec-ink-soft">Your private journal entries.</p>
+            {newEntryButton}
+          </div>
           <JournalList
             key={refreshKey}
             type="personal"
@@ -212,8 +284,8 @@ export function TeacherJournalViewEnhanced() {
             onView={setViewingEntry}
           />
           <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
-        </TabsContent>
-      </Tabs>
+        </UnderlineTabsContent>
+      </UnderlineTabs>
     </div>
   );
 }

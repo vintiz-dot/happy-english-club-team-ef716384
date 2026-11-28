@@ -1,4 +1,4 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { RichTextView } from "@/components/rich-text";
 
@@ -24,14 +24,14 @@ export function JournalViewer({ entry, onClose }: JournalViewerProps) {
     <Dialog open={!!entry} onOpenChange={onClose}>
       <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-2xl">{entry.title}</DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            {format(new Date(entry.created_at), "PPP")}
-            {entry.updated_at !== entry.created_at && " (edited)"}
-          </p>
+          <DialogTitle className="break-words">{entry.title}</DialogTitle>
+          <DialogDescription className="tabular-nums">
+            <time dateTime={entry.created_at}>{format(new Date(entry.created_at), "EEEE d MMMM yyyy")}</time>
+            {entry.updated_at !== entry.created_at && ` · edited ${format(new Date(entry.updated_at), "d MMM yyyy")}`}
+          </DialogDescription>
         </DialogHeader>
         <RichTextView
-          className="prose prose-sm max-w-none mt-4"
+          className="prose prose-sm max-w-none mt-4 break-words text-hec-ink"
           html={entry.content_rich}
         />
       </DialogContent>

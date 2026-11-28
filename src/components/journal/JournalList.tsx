@@ -1,24 +1,13 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { 
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { format } from "date-fns";
 import { Pencil, Trash2, Eye, LogOut } from "lucide-react";
 import { toast } from "sonner";
-import { PlaceholderCard } from "@/components/ui/loading";
+import { EmptyState, ErrorState, FilterBar, SkeletonRows, NAME } from "@/components/aurelia";
+import { cn } from "@/lib/utils";
 
 type JournalType = "personal" | "student" | "class" | "collab_student_teacher";
 
@@ -43,10 +32,19 @@ interface JournalListProps {
   onView?: (entry: JournalEntry) => void;
 }
 
+const KIND_WORDS: Record<JournalType, string> = {
+  personal: "Personal",
+  student: "About a student",
+  class: "About a class",
+  collab_student_teacher: "Shared with a teacher",
+};
+
 export function JournalList({ type, studentId, classId, onEdit, onView }: JournalListProps) {
   const { user, role } = useAuth();
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  // A failed read is its own state: it must never read as "no entries".
+  const [loadFailed, setLoadFailed] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isOwner, setIsOwner] = useState<Record<string, boolean>>({});
@@ -58,6 +56,7 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
 
   const loadEntries = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       if (!user) {
         setLoading(false);
@@ -89,10 +88,10 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
       // Check ownership and membership in batch
       const ownershipMap: Record<string, boolean> = {};
       const membershipMap: Record<string, boolean> = {};
-      
+
       const entries = (data || []) as any as JournalEntry[];
       const journalIds = entries.map(e => e.id);
-      
+
       // Batch query for all memberships
       if (journalIds.length > 0) {
         const { data: memberships } = await supabase
@@ -101,18 +100,19 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
           .in("journal_id", journalIds)
           .eq("user_id", user.id)
           .eq("status", "active");
-        
+
         const memberJournalIds = new Set((memberships as any)?.map((m: any) => m.journal_id) || []);
-        
+
         for (const entry of entries) {
           ownershipMap[entry.id] = entry.owner_user_id === user.id;
           membershipMap[entry.id] = memberJournalIds.has(entry.id);
         }
       }
-      
+
       setIsOwner(ownershipMap);
       setIsMember(membershipMap);
     } catch (error: any) {
+      setLoadFailed(true);
       toast.error("Error loading entries", { description: error.message });
     } finally {
       setLoading(false);
@@ -158,55 +158,76 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
     }
   };
 
-  const getTypeBadge = (type: JournalType) => {
-    // Ivory: the kind of journal is a label, not a state - one neutral badge (a red "collab" read as an error).
-    return <Badge variant="outline" className="shrink-0 self-start capitalize">{type.replace(/_/g, " ")}</Badge>;
-  };
-
   const filteredEntries = entries.filter((entry) =>
     entry.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
+  const toDelete = deleteId ? entries.find((e) => e.id === deleteId) : null;
 
   if (loading) {
-    return <PlaceholderCard rows={3} />;
+    return <SkeletonRows rows={3} figure={false} label="Loading journal entries" />;
+  }
+
+  if (loadFailed) {
+    return (
+      <ErrorState
+        title="The journal entries could not be loaded"
+        body="Nothing was changed. This is not the same as having no entries."
+        onRetry={() => void loadEntries()}
+      />
+    );
   }
 
   return (
-    <>
-      <div className="mb-4">
-        <Input
-          placeholder="Search journals..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+    <div className="space-y-6">
+      {entries.length > 0 ? (
+        <FilterBar
+          query={searchQuery}
+          onQueryChange={setSearchQuery}
+          searchLabel="Search entries by title"
+          placeholder="Title"
+          resultCount={filteredEntries.length}
+          formatResultCount={(n) => (n === 1 ? "1 entry" : `${n} entries`)}
+          onReset={searchQuery ? () => setSearchQuery("") : undefined}
         />
-      </div>
+      ) : null}
 
-      {filteredEntries.length === 0 ? (
-        <Card>
-          <CardContent className="p-6 text-center text-hec-body text-hec-ink-soft">
-            No journal entries found.
-          </CardContent>
-        </Card>
+      {entries.length === 0 ? (
+        <EmptyState
+          kind="none"
+          title="No journal entries yet"
+          body="Entries you write here are listed newest first."
+          compact
+        />
+      ) : filteredEntries.length === 0 ? (
+        <EmptyState
+          kind="filtered"
+          title="No entry matches"
+          action={<Button variant="outline" className="min-h-hec-target" onClick={() => setSearchQuery("")}>Clear the search</Button>}
+          compact
+        />
       ) : (
-        filteredEntries.map((entry) => {
-          const truncatedContent = entry.content_rich.replace(/<[^>]*>/g, "").substring(0, 150);
-          
-          return (
-            <Card key={entry.id} className="mb-3 md:mb-4 overflow-hidden">
-              <CardHeader className="pb-3">
-                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-                  <CardTitle className="min-w-0 break-words text-hec-h3">{entry.title}</CardTitle>
-                  {getTypeBadge(entry.type)}
-                </div>
-                <p className="text-hec-small text-hec-ink-soft">
-                  📅 {format(new Date(entry.created_at), "MMM d, yyyy")}
-                </p>
-              </CardHeader>
-              <CardContent className="pt-3">
-                <p className="mb-4 line-clamp-3 break-words text-hec-small text-hec-ink-soft">
-                  {truncatedContent}
-                  {entry.content_rich.length > 150 && "..."}
-                </p>
+        <div className="space-y-8">
+          {filteredEntries.map((entry) => {
+            const plain = entry.content_rich.replace(/<[^>]*>/g, "");
+            const truncatedContent = plain.substring(0, 150);
+
+            return (
+              <article key={entry.id} className="space-y-3 border-t border-hec-line pt-6 first:border-t-0 first:pt-0">
+                <header className="space-y-1">
+                  <p className="text-hec-caption text-hec-ink-soft tabular-nums">
+                    <time dateTime={entry.created_at}>{format(new Date(entry.created_at), "EEEE d MMMM yyyy")}</time>
+                    {" · "}
+                    {KIND_WORDS[entry.type] ?? entry.type.replace(/_/g, " ")}
+                    {entry.updated_at !== entry.created_at ? " · edited" : ""}
+                  </p>
+                  <h3 className={cn(NAME, "font-display text-hec-h2 font-medium text-hec-ink")}>{entry.title}</h3>
+                </header>
+                {truncatedContent ? (
+                  <p className="break-words text-hec-body text-hec-ink-soft">
+                    {truncatedContent}
+                    {plain.length > 150 && "..."}
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap gap-2">
                   {onView && (
                     <Button
@@ -214,9 +235,10 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
                       size="sm"
                       onClick={() => onView(entry)}
                       className="min-h-hec-target flex-1 sm:flex-none"
+                      aria-label={`Read ${entry.title}`}
                     >
-                      <Eye className="h-4 w-4 mr-2" />
-                      View
+                      <Eye className="h-4 w-4 mr-2" aria-hidden={true} />
+                      Read
                     </Button>
                   )}
                   {onEdit && isOwner[entry.id] && (
@@ -225,8 +247,9 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
                       size="sm"
                       onClick={() => onEdit(entry.id)}
                       className="min-h-hec-target flex-1 sm:flex-none"
+                      aria-label={`Edit ${entry.title}`}
                     >
-                      <Pencil className="h-4 w-4 mr-2" />
+                      <Pencil className="h-4 w-4 mr-2" aria-hidden={true} />
                       Edit
                     </Button>
                   )}
@@ -236,47 +259,45 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
                       size="sm"
                       onClick={() => setDeleteId(entry.id)}
                       className="min-h-hec-target flex-1 sm:flex-none"
+                      aria-label={`Delete ${entry.title}`}
                     >
-                      <Trash2 className="h-4 w-4 mr-2" />
+                      <Trash2 className="h-4 w-4 mr-2" aria-hidden={true} />
                       Delete
                     </Button>
                   ) : (
                     // Only show Leave button for teachers who are members of collaborative journals
                     role === "teacher" &&
-                    isMember[entry.id] && 
+                    isMember[entry.id] &&
                     entry.type === "collab_student_teacher" && (
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => handleLeave(entry.id)}
                         className="min-h-hec-target flex-1 sm:flex-none"
+                        aria-label={`Leave ${entry.title}`}
                       >
-                        <LogOut className="h-4 w-4 mr-2" />
+                        <LogOut className="h-4 w-4 mr-2" aria-hidden={true} />
                         Leave
                       </Button>
                     )
                   )}
                 </div>
-              </CardContent>
-            </Card>
-          );
-        })
+              </article>
+            );
+          })}
+        </div>
       )}
 
-      <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Entry</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to delete this journal entry? This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-hec-danger-fill text-hec-on-danger hover:bg-hec-danger-fill/90">Delete</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+      <ConfirmDestructiveDialog
+        open={!!deleteId}
+        onOpenChange={(o) => { if (!o) setDeleteId(null); }}
+        title={toDelete ? `Delete "${toDelete.title}"?` : "Delete this entry?"}
+        description="The entry is removed from every list. This cannot be undone."
+        keepLabel="Keep the entry"
+        actionLabel="Delete the entry"
+        busyLabel="Deleting..."
+        onConfirm={handleDelete}
+      />
+    </div>
   );
 }

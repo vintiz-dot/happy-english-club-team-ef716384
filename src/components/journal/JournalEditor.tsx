@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { RichTextEditor } from "@/components/rich-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ErrorState, Surface } from "@/components/aurelia";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
@@ -30,6 +30,11 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
   const [students, setStudents] = useState<Array<{ id: string; full_name: string }>>([]);
   const [classes, setClasses] = useState<Array<{ id: string; name: string }>>([]);
   const [teachers, setTeachers] = useState<Array<{ id: string; full_name: string; user_id: string }>>([]);
+  // What the page can honestly say about saving: nothing is saved until Save is pressed (no autosave).
+  const [touched, setTouched] = useState(false);
+  const [saveFailed, setSaveFailed] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [entryLoadFailed, setEntryLoadFailed] = useState(false);
 
   useEffect(() => {
     loadOptions();
@@ -65,6 +70,7 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
   };
 
   const loadEntry = async () => {
+    setEntryLoadFailed(false);
     const { data, error } = await supabase
       .from("journals" as any)
       .select("*")
@@ -72,6 +78,7 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
       .single();
 
     if (error) {
+      setEntryLoadFailed(true);
       toast.error("Error loading entry", { description: error.message });
       return;
     }
@@ -89,22 +96,18 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
   };
 
   const handleSave = async () => {
-    if (!title.trim()) {
-      toast.error("Missing title", { description: "Please enter a title" });
-      return;
-    }
-
+    const found: Record<string, string> = {};
+    if (!title.trim()) found.title = "Give the entry a title.";
     // Validate required fields based on type
-    if (journalType === "student" && !selectedStudentId) {
-      toast.error("Missing student", { description: "Please select a student" });
-      return;
-    }
-    if (journalType === "class" && !selectedClassId) {
-      toast.error("Missing class", { description: "Please select a class" });
+    if (journalType === "student" && !selectedStudentId) found.student = "Pick the student this entry is about.";
+    if (journalType === "class" && !selectedClassId) found.class = "Pick the class this entry is about.";
+    setErrors(found);
+    if (Object.keys(found).length > 0) {
       return;
     }
 
     setLoading(true);
+    setSaveFailed(null);
 
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -170,21 +173,45 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
       setContent("");
       onSave?.();
     } catch (error: any) {
+      setSaveFailed(error?.message ? String(error.message) : "The entry was not saved.");
       toast.error("Error saving entry", { description: error.message });
     } finally {
       setLoading(false);
     }
   };
 
+  const dirty = touched;
+  const statusLine = loading
+    ? { tone: "neutral" as const, word: "Saving..." }
+    : saveFailed
+      ? { tone: "danger" as const, word: `Not saved: ${saveFailed}. Your text is still here; press Save entry to try again.` }
+      : dirty
+        ? { tone: "warn" as const, word: "Unsaved changes. Nothing is saved until you press Save entry." }
+        : { tone: "neutral" as const, word: entryId ? "No changes since you opened this entry." : "Nothing written yet. Nothing is saved until you press Save entry." };
+
+  if (entryId && entryLoadFailed) {
+    return (
+      <ErrorState
+        title="This entry could not be loaded"
+        body="Nothing was changed. The editor stays closed so an empty form cannot overwrite the entry."
+        onRetry={() => void loadEntry()}
+        retryLabel="Try again"
+      />
+    );
+  }
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{entryId ? "Edit" : "New"} Journal Entry</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <Surface padding="lg" className="space-y-6">
+      <div className="space-y-1">
+        <h2 className="font-display text-hec-h1 font-medium text-hec-ink">{entryId ? "Edit journal entry" : "New journal entry"}</h2>
+        <p role="status" aria-live="polite" className={`text-hec-small ${statusLine.tone === "danger" ? "text-hec-danger" : "text-hec-ink-soft"}`}>
+          {statusLine.word}
+        </p>
+      </div>
+      <div className="space-y-4">
         {!entryId && !initialType && (
           <div className="space-y-2">
-            <Label htmlFor="journal-editor-type">Journal Type</Label>
+            <Label htmlFor="journal-editor-type">Journal type</Label>
             <Select value={journalType} onValueChange={(v) => setJournalType(v as JournalType)}>
               <SelectTrigger id="journal-editor-type">
                 <SelectValue />
@@ -201,9 +228,9 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
 
         {journalType === "student" && !entryId && (
           <div className="space-y-2">
-            <Label htmlFor="journal-editor-student">Student</Label>
+            <Label htmlFor="journal-editor-student">Student (required)</Label>
             <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
-              <SelectTrigger id="journal-editor-student">
+              <SelectTrigger id="journal-editor-student" aria-invalid={!!errors.student} aria-describedby={errors.student ? "journal-editor-student-error" : undefined}>
                 <SelectValue placeholder="Select a student" />
               </SelectTrigger>
               <SelectContent>
@@ -212,14 +239,15 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
                 ))}
               </SelectContent>
             </Select>
+            {errors.student ? <p id="journal-editor-student-error" role="alert" className="text-hec-small text-hec-danger">{errors.student}</p> : null}
           </div>
         )}
 
         {journalType === "class" && !entryId && (
           <div className="space-y-2">
-            <Label htmlFor="journal-editor-class">Class</Label>
+            <Label htmlFor="journal-editor-class">Class (required)</Label>
             <Select value={selectedClassId} onValueChange={setSelectedClassId}>
-              <SelectTrigger id="journal-editor-class">
+              <SelectTrigger id="journal-editor-class" aria-invalid={!!errors.class} aria-describedby={errors.class ? "journal-editor-class-error" : undefined}>
                 <SelectValue placeholder="Select a class" />
               </SelectTrigger>
               <SelectContent>
@@ -228,12 +256,13 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
                 ))}
               </SelectContent>
             </Select>
+            {errors.class ? <p id="journal-editor-class-error" role="alert" className="text-hec-small text-hec-danger">{errors.class}</p> : null}
           </div>
         )}
 
         {journalType === "collab_student_teacher" && !entryId && (
           <div className="space-y-2">
-            <Label htmlFor="journal-editor-teacher">Invite Teacher</Label>
+            <Label htmlFor="journal-editor-teacher">Invite a teacher</Label>
             <Select value={selectedTeacherId} onValueChange={setSelectedTeacherId}>
               <SelectTrigger id="journal-editor-teacher">
                 <SelectValue placeholder="Select a teacher" />
@@ -248,13 +277,16 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
         )}
 
         <div className="space-y-2">
-          <Label htmlFor="journal-editor-title">Title</Label>
+          <Label htmlFor="journal-editor-title">Title (required)</Label>
           <Input
             id="journal-editor-title"
             placeholder="Entry title..."
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => { setTitle(e.target.value); setTouched(true); }}
+            aria-invalid={!!errors.title}
+            aria-describedby={errors.title ? "journal-editor-title-error" : undefined}
           />
+          {errors.title ? <p id="journal-editor-title-error" role="alert" className="text-hec-small text-hec-danger">{errors.title}</p> : null}
         </div>
 
         <div className="space-y-2">
@@ -264,22 +296,22 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
             ariaLabelledBy="journal-editor-content-label"
             toolbar="full"
             value={content}
-            onChange={setContent}
+            onChange={(html: string) => { if (html !== content) { setContent(html); setTouched(true); } }}
             minHeight="250px"
           />
         </div>
 
         <div className="flex flex-wrap gap-2 pt-2">
-          <Button onClick={handleSave} disabled={loading}>
-            {loading ? "Saving..." : "Save Entry"}
+          <Button className="min-h-hec-target" onClick={handleSave} disabled={loading}>
+            {loading ? "Saving..." : "Save entry"}
           </Button>
           {onCancel && (
-            <Button variant="outline" onClick={onCancel}>
-              Cancel
+            <Button variant="outline" className="min-h-hec-target" onClick={onCancel} disabled={loading}>
+              {dirty ? "Close without saving" : "Close"}
             </Button>
           )}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </Surface>
   );
 }
