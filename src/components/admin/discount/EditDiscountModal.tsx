@@ -149,7 +149,7 @@ export function EditDiscountModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle>Edit {isReferralBonus ? "Referral Bonus" : "Discount"}</DialogTitle>
           <DialogDescription>
@@ -233,7 +233,7 @@ export function EditDiscountModal({
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="sm:flex-wrap">
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}

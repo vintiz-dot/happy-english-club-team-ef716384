@@ -371,7 +371,7 @@ export function LedgerBalanceInspector() {
               open={!!reversingPayment}
               onOpenChange={(open) => { if (!open && !reversing) { setReversingPayment(null); setReversingEntry(null); } }}
             >
-              <AlertDialogContent>
+              <AlertDialogContent className="grid-cols-[minmax(0,1fr)]">
                 <AlertDialogHeader>
                   <AlertDialogTitle className="break-words">
                     {reversingEntry
@@ -407,7 +407,7 @@ export function LedgerBalanceInspector() {
                     The reverse button stays off until a reason is written.
                   </p>
                 </div>
-                <AlertDialogFooter>
+                <AlertDialogFooter className="sm:flex-wrap">
                   <AlertDialogCancel autoFocus disabled={reversing} onClick={() => setDeleteReason("")}>
                     Keep the payment
                   </AlertDialogCancel>

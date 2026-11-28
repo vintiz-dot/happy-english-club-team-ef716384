@@ -194,7 +194,7 @@ export function ExpendituresManager({ selectedMonth }: { selectedMonth: string }
               Add Expenditure
             </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent className="grid-cols-[minmax(0,1fr)]">
             <DialogHeader>
               <DialogTitle>{editingId ? "Edit" : "Add"} Expenditure</DialogTitle>
             </DialogHeader>

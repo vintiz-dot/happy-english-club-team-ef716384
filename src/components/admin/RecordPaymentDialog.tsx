@@ -186,7 +186,7 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && !saving && handleClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CreditCard className="h-5 w-5" />
@@ -331,7 +331,7 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
           </div>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="sm:flex-wrap">
           <Button variant="ghost" autoFocus onClick={handleClose} disabled={saving}>
             Close without saving
           </Button>

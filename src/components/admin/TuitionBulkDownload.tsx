@@ -474,7 +474,7 @@ export function TuitionBulkDownload({ month }: { month: string }) {
       </Card>
 
       <Dialog open={showPreview} onOpenChange={setShowPreview}>
-        <DialogContent className="max-w-[95vw] max-h-[95vh] overflow-auto">
+        <DialogContent className="max-w-[95vw] max-h-[95vh] overflow-auto grid-cols-[minmax(0,1fr)]">
           <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-3">
             <div className="text-hec-small tabular-nums text-hec-ink">
               {building ? (

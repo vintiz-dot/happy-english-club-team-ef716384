@@ -610,7 +610,7 @@ export function RecordedPaymentManager() {
         open={!!reversingInvoice}
         onOpenChange={(open) => { if (!open && !loading) setReversingInvoice(null); }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="grid-cols-[minmax(0,1fr)]">
           <AlertDialogHeader>
             <AlertDialogTitle className="break-words">
               Reverse the recorded payment for{" "}
@@ -650,7 +650,7 @@ export function RecordedPaymentManager() {
               </p>
             </div>
           </div>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="sm:flex-wrap">
             <AlertDialogCancel autoFocus disabled={loading} onClick={() => setReversalReason("")}>Keep the payment</AlertDialogCancel>
             <Button
               variant="destructive"
