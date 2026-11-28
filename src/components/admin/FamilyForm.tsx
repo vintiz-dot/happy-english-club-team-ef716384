@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -15,6 +14,7 @@ import { canSubmitMoney, moneyAck, type MoneyForm, type MoneyPlan } from "@/lib/
 import { functionErrorBody, functionErrorText, needsInputDialogBody } from "@/lib/moneyInputs";
 import { MoneyInputDialogView } from "@/components/admin/money-guard/MoneyInputDialog";
 import { FormShell } from "@/components/admin/people/FormShell";
+import { useCreateDialogControls, useCreateDialogLock } from "@/components/admin/people/CreateDialog";
 
 interface StudentEnrollment {
   classId: string;
@@ -49,6 +49,14 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
   const [ackPlan, setAckPlan] = useState<(MoneyPlan & { items?: any[] }) | null>(null);
   const [ackForm, setAckForm] = useState<MoneyForm>({ reason: "", confirm: false, correctionReason: "" });
   const [ackError, setAckError] = useState<string | null>(null);
+  // Ruling 4 (Aurelia ADM r2): what a save made when not every enrolment was
+  // made. Said inside the dialog, which stays open, so the family is not
+  // created a second time.
+  const [createdNote, setCreatedNote] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const dialogControls = useCreateDialogControls();
+  // While the save runs or the reason dialog is open, the New family dialog cannot be closed.
+  useCreateDialogLock(isSubmitting || ackPlan !== null);
 
   const { data: classes } = useQuery({
     queryKey: ["classes-active"],
@@ -150,8 +158,14 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
       if (data?.error) throw new Error(data.error);
 
       setAckPlan(null);
+      const createdFamily = name;
       if (data?.partial) {
         const failed = (data.enrollment_errors ?? []) as Array<{ student_name?: string; message?: string }>;
+        setCreatedNote(
+          `${createdFamily || "The family"} was created, but not every enrolment was made. `
+            + failed.map((f) => `${f.student_name ?? "A child"}: ${f.message ?? "not enrolled"}.`).join(" ")
+            + ` Enrol them from the class's Enrollments tab. Do not create ${createdFamily || "the family"} again.`,
+        );
         toast({
           title: "The family was created, but not every enrolment",
           description: failed.map((f) => `${f.student_name ?? "A child"}: ${f.message ?? "not enrolled"}`).join(" ")
@@ -159,6 +173,7 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
           variant: "destructive",
         });
       } else {
+        setCreatedNote(null);
         toast({
           title: "Success",
           description: `Family created successfully${students.length > 0 ? ` with ${students.length} student(s)` : ""}`,
@@ -171,7 +186,13 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
       setPhone("");
       setAddress("");
       setStudents([]);
-      onSuccess?.();
+      if (data?.partial) {
+        // The dialog stays open to say what was made; the list still shows the new family.
+        queryClient.invalidateQueries({ queryKey: ["families-list"] });
+        dialogControls?.markClean();
+      } else {
+        onSuccess?.();
+      }
     } catch (error: any) {
       toast({
         title: "Error",
@@ -222,9 +243,17 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
       }
     >
         <form onSubmit={handleSubmit} className="space-y-6">
+          {createdNote ? (
+            <p
+              role="status"
+              className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small text-hec-ink"
+            >
+              {createdNote}
+            </p>
+          ) : null}
           {/* Family Information */}
           <div className="space-y-4">
-            <h3 className="font-medium">Family Information</h3>
+            <h3 className="text-hec-body font-medium text-hec-ink">Family information</h3>
             <div className="grid gap-4 md:grid-cols-2">
               <div>
                 <Label htmlFor="name">Family Name *</Label>
@@ -284,27 +313,33 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
 
               {/* Family Members Section */}
               <div className="space-y-4">
-                <h3 className="font-medium">Family Members</h3>
+                <h3 className="text-hec-body font-medium text-hec-ink">Children</h3>
 
                 {students.map((student, studentIndex) => (
-              <Card key={studentIndex} className="border-2">
-                <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-base flex items-center gap-2">
-                      <UserPlus className="h-4 w-4" />
-                      Student {studentIndex + 1}
-                    </CardTitle>
+              <fieldset
+                key={studentIndex}
+                aria-labelledby={`family-child-${studentIndex}-title`}
+                className="min-w-0 space-y-4 rounded-hec-md border border-hec-line p-4"
+              >
+                  <div className="flex items-center justify-between gap-3">
+                    <p id={`family-child-${studentIndex}-title`} className="flex min-w-0 items-center gap-2 text-hec-body font-medium text-hec-ink">
+                      <UserPlus className="h-4 w-4" aria-hidden="true" />
+                      {student.fullName.trim() ? (
+                        <span className="whitespace-normal break-words [hyphens:none]">{student.fullName}</span>
+                      ) : (
+                        `Child ${studentIndex + 1}`
+                      )}
+                    </p>
                     <Button
                       type="button"
-                      variant="ghost"
-                      size="sm"
+                      variant="quiet"
+                      size="icon"
+                      aria-label={`Remove ${student.fullName.trim() || `child ${studentIndex + 1}`} from this form`}
                       onClick={() => removeStudent(studentIndex)}
                     >
                       <X className="h-4 w-4" />
                     </Button>
                   </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
                   <div className="grid gap-3 md:grid-cols-2">
                     <div>
                       <Label>Student Name *</Label>
@@ -357,7 +392,7 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
                     </div>
 
                     {student.enrollments.map((enrollment, enrollmentIndex) => (
-                      <div key={enrollmentIndex} className="flex gap-2 items-start bg-muted/50 p-3 rounded">
+                      <div key={enrollmentIndex} className="flex items-start gap-2 rounded-hec-md bg-hec-sunken p-3">
                         <div className="flex-1 grid gap-2 md:grid-cols-2">
                           <div>
                             <Label className="text-xs">Class *</Label>
@@ -453,8 +488,9 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
                         </div>
                         <Button
                           type="button"
-                          variant="ghost"
-                          size="sm"
+                          variant="quiet"
+                          size="icon"
+                          aria-label={`Remove class ${enrollmentIndex + 1} of ${student.fullName.trim() || `child ${studentIndex + 1}`}`}
                           onClick={() => removeEnrollment(studentIndex, enrollmentIndex)}
                         >
                           <X className="h-4 w-4" />
@@ -462,8 +498,7 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
                       </div>
                     ))}
                   </div>
-                </CardContent>
-              </Card>
+              </fieldset>
             ))}
               </div>
             </>

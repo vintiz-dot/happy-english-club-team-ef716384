@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { FormShell } from "@/components/admin/people/FormShell";
+import { useCreateDialogLock } from "@/components/admin/people/CreateDialog";
 import { useToast } from "@/hooks/use-toast";
 import { UserPlus } from "lucide-react";
 import { PayRateFields } from "@/components/admin/staff/PayRateFields";
@@ -23,6 +24,8 @@ export function TeachingAssistantForm({ onSuccess, embedded = false }: { onSucce
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
+  // Ruling 4 (Aurelia ADM r2): the New ... dialog cannot be closed while the save runs.
+  useCreateDialogLock(isSubmitting);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

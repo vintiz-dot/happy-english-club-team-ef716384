@@ -13,6 +13,22 @@ import { UserPlus } from "lucide-react";
 import { format } from "date-fns";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
+import { useCreateDialogControls, useCreateDialogLock } from "@/components/admin/people/CreateDialog";
+
+/**
+ * What a save made when it could not make everything (Aurelia ADM r2,
+ * ruling 4): the child exists, an enrolment does not. Shown inside the
+ * dialog, which stays open, so nobody creates the child a second time.
+ */
+interface CreatedNote {
+  name: string;
+  /** The sentence for what was made and what was not, from what the save already knew. */
+  text: string;
+  /** Enrolments still waiting for their reason dialog when the save finished. */
+  waitingForReason: number;
+  /** Some enrolment was refused or failed outright: the dialog stays open even after the reasons. */
+  partial: boolean;
+}
 
 export function StudentForm({ onSuccess, embedded = false }: { onSuccess?: () => void; embedded?: boolean }) {
   const { toast } = useToast();
@@ -27,6 +43,9 @@ export function StudentForm({ onSuccess, embedded = false }: { onSuccess?: () =>
   const [startDate, setStartDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [createdNote, setCreatedNote] = useState<CreatedNote | null>(null);
+  const partial = useRef(false);
+  const dialogControls = useCreateDialogControls();
 
   const { data: families } = useQuery({
     queryKey: ["families"],
@@ -64,8 +83,15 @@ export function StudentForm({ onSuccess, embedded = false }: { onSuccess?: () =>
     queryClient.invalidateQueries({ queryKey: ["class-enrollments", classId] });
     queryClient.invalidateQueries({ queryKey: ["available-students", classId] });
     waiting.current -= 1;
-    if (waiting.current <= 0) onSuccess?.();
+    // A save that also had a refused enrolment keeps the dialog open to say so.
+    if (waiting.current <= 0 && !partial.current) onSuccess?.();
   });
+
+  // Ruling 4: while the save runs, or a reason dialog is open or about to
+  // open, the New student dialog cannot be closed at all (closing it would
+  // leave the child without the enrolment that was asked for).
+  const reasonOpen = money.guard.request !== null;
+  useCreateDialogLock(isSubmitting || reasonOpen || money.running);
 
   const toggleClass = (id: string) =>
     setClassIds((prev) => (prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]));
@@ -152,6 +178,29 @@ export function StudentForm({ onSuccess, embedded = false }: { onSuccess?: () =>
         });
       }
 
+      // What was made and what was not, said inside the dialog (ruling 4).
+      const createdName = fullName;
+      const enrolledPart =
+        enrolledCount > 0 ? ` and enrolled in ${enrolledCount} class${enrolledCount === 1 ? "" : "es"}` : "";
+      partial.current = enrolErrorMessage !== null;
+      if (enrolErrorMessage) {
+        setCreatedNote({
+          name: createdName,
+          partial: true,
+          waitingForReason: needReason,
+          text: `${createdName} was created${enrolledPart}, but not enrolled in every class ticked (${enrolErrorMessage}). Add the missing class from the class's Enrollments tab. Do not create ${createdName} again.`,
+        });
+      } else if (needReason > 0) {
+        setCreatedNote({
+          name: createdName,
+          partial: false,
+          waitingForReason: needReason,
+          text: `${createdName} was created${enrolledPart}. ${needReason} enrolment${needReason === 1 ? "" : "s"} start in a month already taught and ${needReason === 1 ? "is" : "are"} made only when you give the reason.`,
+        });
+      } else {
+        setCreatedNote(null);
+      }
+
       // Reset form
       setFullName("");
       setEmail("");
@@ -162,7 +211,12 @@ export function StudentForm({ onSuccess, embedded = false }: { onSuccess?: () =>
       setClassIds([]);
       // With a reason dialog still open the form stays until it is answered.
       waiting.current = needReason;
-      if (needReason === 0) onSuccess?.();
+      if (needReason === 0 && !enrolErrorMessage) onSuccess?.();
+      else {
+        // The dialog stays open to say what was made; the list still shows the new child.
+        queryClient.invalidateQueries({ queryKey: ["students-list"] });
+        dialogControls?.markClean();
+      }
     } catch (error: any) {
       toast({
         title: "Error",
@@ -187,6 +241,25 @@ export function StudentForm({ onSuccess, embedded = false }: { onSuccess?: () =>
       }
     >
         <form onSubmit={handleSubmit} className="space-y-4">
+          {createdNote ? (
+            <div
+              role="status"
+              className={
+                createdNote.partial || (!reasonOpen && !money.running && waiting.current > 0)
+                  ? "rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small text-hec-ink"
+                  : "rounded-hec-md border border-hec-line bg-hec-sunken p-4 text-hec-small text-hec-ink"
+              }
+            >
+              <p className="break-words">{createdNote.text}</p>
+              {!reasonOpen && !money.running && waiting.current > 0 ? (
+                <p className="mt-2 break-words font-medium">
+                  {waiting.current} enrolment{waiting.current === 1 ? " was" : "s were"} not made here: the reason
+                  dialog was closed or the change was sent for approval. Enrol {createdNote.name} from the class's
+                  Enrollments tab. Do not create {createdNote.name} again.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <Label htmlFor="fullName">Full Name *</Label>

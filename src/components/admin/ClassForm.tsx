@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormShell } from "@/components/admin/people/FormShell";
+import { useCreateDialogLock } from "@/components/admin/people/CreateDialog";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, X } from "lucide-react";
 import { fallbackLengthFromSlots, slotLengthMinutes } from "@/lib/classSchedule";
@@ -44,6 +45,8 @@ export function ClassForm({ onSuccess, embedded = false }: { onSuccess?: () => v
   const [ageRange, setAgeRange] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // Ruling 4 (Aurelia ADM r2): the New ... dialog cannot be closed while the save runs.
+  useCreateDialogLock(isSubmitting);
 
   const { data: teachers } = useQuery({
     queryKey: ["teachers"],
@@ -71,6 +74,15 @@ export function ClassForm({ onSuccess, embedded = false }: { onSuccess?: () => v
     updated[index] = { ...updated[index], [field]: value };
     setWeeklySlots(updated);
   };
+
+  // Review R1 minor 15: the "Still needed" line follows the fields as they are
+  // filled, and goes when nothing is missing (it is set only by a submit).
+  const missingNow = [
+    !name ? "a class name" : null,
+    !teacherId ? "a teacher" : null,
+    weeklySlots.length === 0 ? "at least one weekly session" : null,
+  ].filter(Boolean);
+  const shownFormError = formError && missingNow.length > 0 ? `Still needed: ${missingNow.join(", ")}.` : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -282,9 +294,9 @@ export function ClassForm({ onSuccess, embedded = false }: { onSuccess?: () => v
             ))}
           </div>
 
-          {formError ? (
+          {shownFormError ? (
             <p role="alert" className="text-hec-small text-hec-danger">
-              {formError}
+              {shownFormError}
             </p>
           ) : null}
 
