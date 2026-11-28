@@ -4,7 +4,8 @@ import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import Layout from "@/components/Layout";
-import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState, Page } from "@/components/aurelia";
+import { Bi } from "@/components/student/band/Bi";
 import { useLoginChallenge } from "@/hooks/useLoginChallenge";
 import { fetchStudentHomework, groupHomework, studentHomeworkKey } from "@/lib/studentHomework";
 import { usePagedList } from "@/components/shared/PagedListControls";
@@ -57,7 +58,9 @@ export default function StudentAssignments() {
   if (!studentId) {
     return (
       <Layout title="Homework">
-        <Card><CardContent className="py-12 text-center"><p className="text-hec-ink-soft">Please select a student profile</p></CardContent></Card>
+        <Page variant="reading" className="px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2">
+          <EmptyState kind="none" as="h1" title={<Bi k="hw.title" />} body={<Bi k="hwl.pick" />} />
+        </Page>
       </Layout>
     );
   }
