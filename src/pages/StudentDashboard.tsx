@@ -187,7 +187,10 @@ export default function StudentDashboard() {
     isFetching: homeworkFetching,
   } = useQuery({
     queryKey: [...studentHomeworkKey(studentId), "with-graded"],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
+      // Round 5 (R4 finding 5): when this read started, so its list is written into the homework page's entry only
+      // when nothing newer has landed there since (below).
+      const startedAt = Date.now();
       let raw: any = null;
       // the real client, called as a method (keeps `this`), with its answer kept for the graded count
       const capture = {
@@ -200,7 +203,13 @@ export default function StudentDashboard() {
       const list = await fetchStudentHomework(capture, studentId!);
       const submissions: any[] = raw?.submissions || [];
       const gradedCount = submissions.filter((s: any) => s.status === "graded").length;
-      queryClient.setQueryData(studentHomeworkKey(studentId), list);
+      // Written only when this answer is still the newest: the read was not cancelled or superseded, and the homework
+      // page's entry was last written BEFORE this read started. An older answer landing late (slow network, a hand-in
+      // during a refetch) can no longer stamp that entry fresh with the pre-hand-in list (R4 finding 5).
+      const pageEntryUpdatedAt = queryClient.getQueryState(studentHomeworkKey(studentId))?.dataUpdatedAt ?? 0;
+      if (!signal?.aborted && pageEntryUpdatedAt < startedAt) {
+        queryClient.setQueryData(studentHomeworkKey(studentId), list);
+      }
       return { list, gradedCount };
     },
     enabled: !!studentId,
@@ -330,16 +339,21 @@ export default function StudentDashboard() {
       });
     const lessonToday = (upcomingSessions ?? []).find((s: any) => dayjs(s.date).isSame(dayjs(), "day"));
 
-    const list: any[] = [
-      {
-        id: "1",
-        title: "Daily check-in",
-        description: "Open your homework page to keep your streak",
-        progress: streakData.hasCheckedHomeworkToday ? 1 : 0,
-        target: 1,
-        completed: !streakData.canClaimReward && streakData.hasCheckedHomeworkToday,
-      },
-    ];
+    // Round 5 (R4 finding 4): the check-in is drawn from the streak read, so it appears only once that read has
+    // answered. While it is out, or after it failed, it is left out (never "not done" from the hook's zeros; the week
+    // strip beside it already says when the streak could not be loaded), so "N of M done" counts only what is known.
+    const list: any[] = streakReady
+      ? [
+          {
+            id: "1",
+            title: "Daily check-in",
+            description: "Opening your homework page adds today's sticker",
+            progress: streakData.hasCheckedHomeworkToday ? 1 : 0,
+            target: 1,
+            completed: !streakData.canClaimReward && streakData.hasCheckedHomeworkToday,
+          },
+        ]
+      : [];
     // only while the homework read has answered AND there is something to finish or something handed in today
     if (homeworkReady && (homeworkTodo > 0 || handedInToday)) {
       list.push({
@@ -364,7 +378,7 @@ export default function StudentDashboard() {
       });
     }
     return list;
-  }, [homeworkReady, homeworkTodo, homeworkList, upcomingSessions, streakData]);
+  }, [homeworkReady, homeworkTodo, homeworkList, upcomingSessions, streakData, streakReady]);
 
   // localStorage can throw (blocked site data, some private windows): the choice then lives for this visit only.
   const onFeatureBadge = (id: string | null) => {
