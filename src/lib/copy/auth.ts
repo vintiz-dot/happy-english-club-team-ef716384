@@ -397,8 +397,8 @@ export const authCopy = {
 
   "offline.title": { en: "You are offline", vi: "Bạn đang mất kết nối mạng", draft: true },
   "offline.body": {
-    en: "This device has lost its internet connection. When it comes back, this page reloads by itself at the same address.",
-    vi: "Thiết bị này đã mất kết nối internet. Khi có mạng trở lại, trang sẽ tự tải lại đúng địa chỉ này.",
+    en: "This device has no internet connection. When it comes back, this page reloads by itself at the same address.",
+    vi: "Thiết bị này không có kết nối internet. Khi có mạng trở lại, trang sẽ tự tải lại đúng địa chỉ này.",
     draft: true,
   },
   "offline.retry": { en: "Try again", vi: "Thử lại", draft: true },
@@ -429,6 +429,17 @@ export const authCopy = {
   "error.back": { en: "Back", vi: "Quay lại", draft: true },
   "error.reload": { en: "Reload this page", vi: "Tải lại trang", draft: true },
   "error.home": { en: "Go to my home page", vi: "Về trang chính", draft: true },
+  // While a lesson records (the English is the sentence the boundary always showed, word for word).
+  "error.recording": {
+    en: "A lesson is being recorded and it carries on. Reloading resumes the recording by itself after a few seconds; or press Back and reload after the lesson.",
+    vi: "Buổi học đang được ghi âm và vẫn tiếp tục. Tải lại trang thì việc ghi âm sẽ tự tiếp tục sau vài giây; hoặc bấm Quay lại và tải lại sau buổi học.",
+    draft: true,
+  },
+  "error.reloadRecording": {
+    en: "Reload (the recording resumes)",
+    vi: "Tải lại (việc ghi âm sẽ tiếp tục)",
+    draft: true,
+  },
 
   "notFound.title": { en: "This page does not exist", vi: "Trang này không tồn tại", draft: true },
   "notFound.body": {
@@ -439,6 +450,7 @@ export const authCopy = {
   "notFound.address": { en: "Address", vi: "Địa chỉ", draft: true },
   "notFound.home": { en: "Go to my home page", vi: "Về trang chính", draft: true },
   "notFound.back": { en: "Go back", vi: "Quay lại", draft: true },
+  "notFound.signIn": { en: "Go to sign in", vi: "Đến trang đăng nhập", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 export type AuthCopyKey = keyof typeof authCopy;

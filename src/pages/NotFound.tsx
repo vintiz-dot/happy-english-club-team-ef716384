@@ -3,25 +3,30 @@ import { useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FOCUS } from "@/components/student/nova/ivory";
+import { useAuth } from "@/hooks/useAuth";
 import { SchoolName } from "@/components/auth/AuthFrame";
 import { BiLine } from "@/components/auth/BiLine";
 
 /**
  * The page for an address the app does not have. It says so in words (English with the Vietnamese
  * beneath), shows the address that was asked for, and offers the way home: /dashboard, which sends each
- * person to their own home by role (and a signed-out visitor to sign-in). A link inside the app, not a
- * full page load.
+ * person to their own home by role (and a signed-out visitor to sign-in, so for them the button says
+ * "Go to sign in"). A link inside the app, not a full page load.
+ *
+ * Round 2: "Go back" only when the previous entry is a page of this app (`location.key` is "default" on the
+ * first page the app loaded in this tab, where going back would leave HEC for another site).
  */
 const NotFound = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, loading } = useAuth();
 
   useEffect(() => {
     console.error("404 Error: User attempted to access non-existent route:", location.pathname);
   }, [location.pathname]);
 
-  // "Go back" only when there is a page in this tab to go back to.
-  const canGoBack = typeof window !== "undefined" && window.history.length > 1;
+  const canGoBack = location.key !== "default";
+  const signedOut = !loading && !user;
 
   return (
     <main className="min-h-screen bg-hec-paper px-4 py-6 text-hec-ink sm:px-8 sm:py-12">
@@ -29,8 +34,8 @@ const NotFound = () => {
         <SchoolName size="sm" />
         <div className="space-y-6">
           <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft tabular-nums">404</p>
-          <h1 className="font-display text-hec-h1 font-medium text-hec-ink sm:text-hec-display">
-            <BiLine k="notFound.title" viClassName="mt-2 font-sans text-hec-body" />
+          <h1 className="font-display text-hec-h1 font-medium text-hec-ink [text-wrap:balance]">
+            <BiLine k="notFound.title" viClassName="mt-1 font-sans text-hec-small" />
           </h1>
           <p className="text-hec-body text-hec-ink-soft">
             <BiLine k="notFound.body" viClassName="text-hec-small" />
@@ -49,7 +54,10 @@ const NotFound = () => {
                 FOCUS,
               )}
             >
-              <BiLine k="notFound.home" viClassName="text-hec-caption text-current font-normal" />
+              <BiLine
+                k={signedOut ? "notFound.signIn" : "notFound.home"}
+                viClassName="text-hec-caption text-current font-normal"
+              />
             </Link>
             {canGoBack ? (
               <button
