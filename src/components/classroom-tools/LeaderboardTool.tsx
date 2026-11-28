@@ -45,7 +45,14 @@ export function LeaderboardTool() {
   const [remainingTime, setRemainingTime] = useState<string | null>(null);
   const today = dayjs().format("YYYY-MM-DD");
 
-  const { data: classes = [], isLoading } = useQuery({
+  // fetchAccessibleClasses throws on a failed read: that is a failure with Try again, never "No classes yet".
+  const {
+    data: classes = [],
+    isLoading,
+    isError: classesFailed,
+    refetch: refetchClasses,
+    isFetching: classesFetching,
+  } = useQuery({
     queryKey: ["leaderboard-tool-classes", user?.id],
     enabled: !!user,
     queryFn: async () => (user ? fetchAccessibleClasses(user.id) : []),
@@ -139,7 +146,25 @@ export function LeaderboardTool() {
         ) : undefined
       }
     >
-      {isLoading || classes.length === 0 ? (
+      {classesFailed ? (
+        <Stage className="min-h-[140px] p-6 text-center">
+          <div role="alert" className="flex flex-col items-center gap-3">
+            <p className="text-sm text-ink">
+              Your classes could not be loaded, so no board is shown. This is not the same as having no classes.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-hec-target"
+              onClick={() => void refetchClasses()}
+              disabled={classesFetching}
+            >
+              {classesFetching ? "Trying again…" : "Try again"}
+            </Button>
+          </div>
+        </Stage>
+      ) : isLoading || classes.length === 0 ? (
         <Stage className="min-h-[140px] p-6 text-center">
           <p className="text-sm text-ink-faint">
             {isLoading

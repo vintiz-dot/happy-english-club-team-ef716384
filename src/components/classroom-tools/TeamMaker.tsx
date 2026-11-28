@@ -43,6 +43,7 @@ import {
 } from "./studio/tokens";
 import { ClassScreen, ClassScreenButton } from "./studio/ClassScreen";
 import { playChime } from "./audio";
+import { Button } from "@/components/ui/button";
 
 interface Member {
   id: string;
@@ -177,7 +178,14 @@ export function TeamMaker() {
   const ivory = useIvory();
   const labelCls = ivory ? "mb-2 block text-hec-small font-medium text-hec-ink" : "mb-1.5 block text-xs font-semibold text-ink-soft";
 
-  const { data: classes = [], isLoading: classesLoading } = useQuery({
+  // fetchAccessibleClasses throws on a failed read: shown as a failure with Try again, never "No classes yet".
+  const {
+    data: classes = [],
+    isLoading: classesLoading,
+    isError: classesFailed,
+    refetch: refetchClasses,
+    isFetching: classesFetching,
+  } = useQuery({
     queryKey: ["team-maker-classes", user?.id],
     enabled: !!user,
     staleTime: 60_000,
@@ -365,7 +373,25 @@ export function TeamMaker() {
           </div>
 
           {/* Results */}
-          {teams ? (
+          {classesFailed ? (
+            <Stage className="min-h-[200px] p-6 text-center">
+              <div role="alert" className="flex flex-col items-center gap-3">
+                <p className={ivory ? "max-w-[32ch] text-hec-small text-hec-ink" : "max-w-[32ch] text-sm text-ink"}>
+                  Your classes could not be loaded, so no teams can be made. This is not the same as having no classes.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-h-hec-target"
+                  onClick={() => void refetchClasses()}
+                  disabled={classesFetching}
+                >
+                  {classesFetching ? "Trying again…" : "Try again"}
+                </Button>
+              </div>
+            </Stage>
+          ) : teams ? (
             <div className="grid auto-rows-min gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {teams.map((t, i) => (
                 <TeamCard key={i} index={i} members={t} />
