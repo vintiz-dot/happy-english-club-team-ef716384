@@ -38,6 +38,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import Layout from "@/components/Layout";
+import { Button } from "@/components/ui/button";
 import {
   EmptyState,
   ErrorState,
@@ -181,15 +182,11 @@ function notesInEnrolment(rows: NoteRow[], enr: Enr[]): ChildSummary["lessons"] 
 const ATT_COLUMNS = "status, sessions!inner(date, status)";
 const NOTE_COLUMNS = "class_id, lesson_date, title, summary, homework";
 
-/** One child at a time: five requests per child. The fallback when a batched read fails or is cut at the row cap. */
+/** One child at a time: up to four requests per child. The fallback when a batched read fails or is cut at the row cap. */
 async function fetchChildrenPerChild(client: Db, children: Kid[], since: string, today: string): Promise<ChildSummary[]> {
   return Promise.all(
     children.map(async (kid): Promise<ChildSummary> => {
-      const [profile, points, att, enr] = await Promise.all([
-        client
-          .from("student_learning_profiles")
-          .select("summary, cefr_estimate")
-          .eq("student_id", kid.id).maybeSingle(),
+      const [points, att, enr] = await Promise.all([
         client
           .from("student_points")
           .select("total_points").eq("student_id", kid.id).maybeSingle(),
@@ -224,8 +221,9 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string,
         id: kid.id,
         full_name: kid.full_name,
         avatar_url: kid.avatar_url,
-        cefr: profile.data?.cefr_estimate ?? null,
-        journey: profile.data?.summary ?? null,
+        // the approved level is set by withApprovedLevels; no AI profile is read (staff-only since 20261117152000)
+        cefr: null,
+        journey: null,
         total_points: points.data?.total_points ?? 0,
         attendance: {
           present: attRows.filter((a) => a.status === "Present" || a.status === "Late").length,
@@ -247,8 +245,7 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string,
  */
 async function fetchChildrenBatched(client: Db, children: Kid[], since: string, today: string): Promise<ChildSummary[] | null> {
   const ids = children.map((k) => k.id);
-  const [profiles, points, att, enr] = await Promise.all([
-    client.from("student_learning_profiles").select("student_id, summary, cefr_estimate").in("student_id", ids),
+  const [points, att, enr] = await Promise.all([
     client.from("student_points").select("student_id, total_points").in("student_id", ids),
     client
       .from("attendance")
@@ -259,7 +256,7 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string, 
       .eq("sessions.status", HELD),
     client.from("enrollments").select("student_id, class_id, start_date, end_date").in("student_id", ids),
   ]);
-  for (const r of [profiles, points, att, enr]) {
+  for (const r of [points, att, enr]) {
     if (r.error || !Array.isArray(r.data) || r.data.length >= POSTGREST_ROW_CAP) return null;
   }
 
@@ -271,7 +268,6 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string, 
     }
     return m;
   };
-  const profBy = group<{ student_id: string; summary: string | null; cefr_estimate: string | null }>(profiles.data);
   const ptsBy = group<{ student_id: string; total_points: number }>(points.data);
   const attBy = group<{ student_id: string } & AttJoined>(att.data);
   const enrBy = group<{ student_id: string } & Enr>(enr.data);
@@ -309,15 +305,14 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string, 
         lessons = notesInEnrolment(got.rows, enrolments);
         lessonsFailed = got.failed;
       }
-      const profile = single(profBy, kid.id);
       const pts = single(ptsBy, kid.id);
       const attRows = registerRows(attBy.get(kid.id) || [], since, today);
       return withPortraitExtra({
         id: kid.id,
         full_name: kid.full_name,
         avatar_url: kid.avatar_url,
-        cefr: profile?.cefr_estimate ?? null,
-        journey: profile?.summary ?? null,
+        cefr: null,
+        journey: null,
         total_points: pts?.total_points ?? 0,
         attendance: {
           present: attRows.filter((a) => a.status === "Present" || a.status === "Late").length,
@@ -351,9 +346,8 @@ export async function fetchChildren(client: Db, now: number = Date.now()): Promi
  * only published points - a teacher's own, or a model's once a teacher
  * approved it: 20261117151000), and no model-written summary. The learning
  * profile (an AI summary and estimate no teacher approves) is staff-only
- * since 20261117152000; fetchChildren still asks for it and now gets nothing,
- * and whatever it returns is dropped here so a stale policy could not put it
- * back on the card.
+ * since 20261117152000; since Aurelia FAM-HOME round 3 fetchChildren no longer
+ * asks for it (cefr and journey arrive null), and the level is set only here.
  * Aurelia FAM-HOME: keeps the row's assessed_at (already selected) as the
  * level's date, and marks a failed read instead of showing no level.
  */
@@ -432,6 +426,7 @@ function Loading() {
 
 const RETRY_LABEL = `${familyCopy["home.retry"].en} · ${familyCopy["home.retry"].vi}`;
 const RETRYING_LABEL = `${familyCopy["home.retrying"].en} · ${familyCopy["home.retrying"].vi}`;
+const CHECK_AGAIN_LABEL = `${familyCopy["home.checkAgain"].en} · ${familyCopy["home.checkAgain"].vi}`;
 
 export default function FamilyDashboard() {
   const { user } = useAuth();
@@ -513,7 +508,20 @@ export default function FamilyDashboard() {
             as="h2"
             kind="none"
             title={<FamilyBi k="home.noChildren" viClassName="font-sans text-hec-small" />}
-            body={<FamilyBi k="home.noChildrenBody" viClassName="text-hec-caption" />}
+            body={<FamilyBi k="home.noChildrenSteps" viClassName="text-hec-caption" />}
+            // The one thing the page can do: look again once the office has linked the account (no contact is
+            // invented: the app holds no school phone or Zalo link).
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-hec-target"
+                onClick={() => refetch()}
+                disabled={isFetching}
+              >
+                {isFetching ? RETRYING_LABEL : CHECK_AGAIN_LABEL}
+              </Button>
+            }
           />
         )}
 

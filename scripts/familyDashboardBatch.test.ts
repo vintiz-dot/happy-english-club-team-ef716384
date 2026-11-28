@@ -6,7 +6,9 @@
 // rows now have the REAL shape (types.ts `attendance`: no date; the lesson's date and status come embedded through
 // `sessions!inner(date, status)`), and:
 //   - batched == per-child, byte for byte, symbol-carried extras included;
-//   - the fields the register fix did not touch (names, avatars, profile, points) still equal the original's;
+//   - the fields the register fix did not touch (names, avatars, points) still equal the original's;
+//   - the learning profile (an AI summary families may not read) is no longer requested (round 3): cefr and journey
+//     leave fetchChildren as null (withApprovedLevels sets the approved level);
 //   - only a HELD lesson's mark counts (round 3): a scheduled lesson (today or past, seeded "Present") never does;
 //   - the attendance select names only real columns (types.ts), so a missing column cannot pass again (round 3);
 //   - a failed register read is reported as failed (null on the extras), never as 0 of 0;
@@ -167,23 +169,27 @@ for (const n of [1, 2, 6]) {
 test("fields the register fix did not touch still equal the original read's", async () => {
   const db = family(6);
   const before = await loadBefore()(fakeClient(db));
+  requests = [];
   const after = await loadAfter()(fakeClient(db));
-  const keep = (c: any) => ({ id: c.id, full_name: c.full_name, avatar_url: c.avatar_url, cefr: c.cefr, journey: c.journey, total_points: c.total_points });
+  const keep = (c: any) => ({ id: c.id, full_name: c.full_name, avatar_url: c.avatar_url, total_points: c.total_points });
   expect(JSON.stringify(after.map(keep))).toBe(JSON.stringify(before.map(keep)));
+  // Round 3: the dead learning-profile request is gone; the fields stay, as null (the original filled them from it)
+  expect(requests.some((q) => q.table === "student_learning_profiles")).toBe(false);
+  for (const c of after) { expect(c.cefr).toBeNull(); expect(c.journey).toBeNull(); }
   // The original asked attendance for a `date` the rows do not have: on real-shaped rows it saw no marks at all.
   for (const c of before) expect(c.attendance.total).toBe(0);
   for (const c of after) expect(c.attendance.total).toBe(4);
 });
 
-test("edge rows: no profile (s1), no points (s2), no enrolment (s3) appear in the output", async () => {
+test("edge rows: no points (s2), no enrolment (s3) appear in the output; no child carries a profile", async () => {
   const out = JSON.parse(JSON.stringify(await loadAfter()(fakeClient(family(6)))));
   const by = Object.fromEntries(out.map((c: any) => [c.id, c]));
-  expect(by.s1.cefr).toBeNull(); expect(by.s1.journey).toBeNull();
+  for (const c of out) { expect(c.cefr).toBeNull(); expect(c.journey).toBeNull(); }
   expect(by.s2.total_points).toBe(0);
   expect(by.s3.lessons).toEqual([]);
 });
 
-test("a duplicate profile/points row gives null/0 exactly as maybeSingle did", async () => {
+test("a duplicate points row gives 0 exactly as maybeSingle did (a duplicate profile row is not read at all)", async () => {
   const db = family(2);
   db.student_points.push({ student_id: "s0", total_points: 99 });
   db.student_learning_profiles.push({ student_id: "s0", summary: "dup", cefr_estimate: "B2" });

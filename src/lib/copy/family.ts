@@ -149,6 +149,9 @@ export const familyCopy = {
   "points.cat.reading_theory": { en: "Reading", vi: "Đọc", draft: true },
   "points.cat.vocabulary_quiz": { en: "Vocabulary", vi: "Từ vựng", draft: true },
   "points.cat.other": { en: "Points", vi: "Điểm thưởng", draft: true },
+  // "No children linked": what the parent can do, without inventing a phone number (R2 Minor 6).
+  "home.noChildrenSteps": { en: "The school office links your account to your child. Tell the office your child's full name and the phone number or email you sign in with. When they have linked it, press Check again.", vi: "Văn phòng nhà trường sẽ liên kết tài khoản của bạn với con. Hãy báo cho văn phòng họ tên đầy đủ của con và số điện thoại hoặc email bạn dùng để đăng nhập. Khi văn phòng đã liên kết xong, hãy bấm Kiểm tra lại.", draft: true },
+  "home.checkAgain": { en: "Check again", vi: "Kiểm tra lại", draft: true },
   "week.nothingMaybe": { en: "No lesson notes yet this week. The register below may be incomplete.", vi: "Tuần này chưa có ghi chú buổi học. Phần điểm danh bên dưới có thể chưa đầy đủ.", draft: true },
 
   // ---- Aurelia FAM-SHELL (29 Nov 2026): child picker, switcher, assistant panel
