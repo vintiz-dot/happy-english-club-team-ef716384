@@ -7,8 +7,14 @@
  * ...") has focus first and is what Escape does; the destructive one runs
  * `onConfirm` - the caller's own handler, unchanged - says what is happening
  * while it runs, and the dialog closes when it has finished.
+ *
+ * If the handler's promise rejects (the server said no, or the request
+ * failed), the dialog STAYS OPEN and says so in words, with the safe button
+ * still there: a destructive action must never look done when it was not
+ * (Aurelia, 29 Nov 2026; it used to close and leave the failure to a toast).
+ * A handler that returns nothing (a plain `mutate`) closes at once, as before.
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -42,16 +48,25 @@ export function ConfirmDestructiveDialog({
   onConfirm,
 }: ConfirmDestructiveDialogProps) {
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  // A dialog opened again starts clean.
+  useEffect(() => {
+    if (open) setFailure(null);
+  }, [open]);
 
   const confirm = async () => {
     setBusy(true);
+    setFailure(null);
     try {
       await onConfirm();
-    } catch {
-      // The handler reports its own failure (a toast); the dialog just closes.
+      onOpenChange(false);
+    } catch (error) {
+      // The handler may also report its failure (a toast); the dialog stays open and says it too.
+      const message = error instanceof Error && error.message ? error.message : "";
+      setFailure(message ? `It did not work: ${message}` : "It did not work. Check what was saved before trying again.");
     } finally {
       setBusy(false);
-      onOpenChange(false);
     }
   };
 
@@ -62,6 +77,11 @@ export function ConfirmDestructiveDialog({
           <AlertDialogTitle className="break-words">{title}</AlertDialogTitle>
           <AlertDialogDescription className="break-words">{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {failure && (
+          <p role="alert" className="break-words rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {failure}
+          </p>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{keepLabel}</AlertDialogCancel>
           <Button
