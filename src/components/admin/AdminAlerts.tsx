@@ -15,7 +15,7 @@
  * does not read the carry balances. A failed read is never an all-clear, and
  * a count that could not be read says "unavailable".
  */
-import type { ReactNode } from "react";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { dayjs } from "@/lib/date";
@@ -35,7 +35,7 @@ import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { formatVND } from "@/lib/money";
 import { useCheckProblems, type CheckProblems } from "@/hooks/useCheckProblems";
-import { EmptyState, ErrorState, FOCUS, NAME, SkeletonRows, StatusBadge } from "@/components/aurelia";
+import { EmptyState, ErrorState, FOCUS, Money, NAME, SkeletonRows, StatusBadge } from "@/components/aurelia";
 
 interface Alert {
   id: string;
@@ -51,6 +51,15 @@ interface Alert {
    * row's figure, the group's sum and the header's total.
    */
   count: number;
+  /**
+   * Overdue rows only, for the row's own layout: the figures the sum below
+   * already worked out, carried as they are (no new arithmetic). `amount` is
+   * the unpaid balance as computed today, `months` the number of past months
+   * with any bill, `owing` the children whose own balance is above 0.
+   */
+  amount?: number;
+  months?: number;
+  owing?: string[];
 }
 
 /** "1 billed month", "3 billed months". */
@@ -129,6 +138,8 @@ export function useAdminAlerts() {
               icon: DollarSign,
               link: `/students/${sid}`,
               count: 1,
+              amount: netDebt,
+              months: info.months.size,
             });
           }
         }
@@ -152,6 +163,9 @@ export function useAdminAlerts() {
           icon: DollarSign,
           link: `/families/${familyId}`,
           count: 1,
+          amount: group.netBalance,
+          months: allMonths.size,
+          owing: owingStudents.map((s) => s.name),
         });
       }
 
@@ -323,8 +337,13 @@ interface DecisionRow {
   title: ReactNode;
   detail?: ReactNode;
   badge?: ReactNode;
-  /** The figure column. Absent on a row that is about one thing. */
-  figure?: number;
+  /** A "may be overdue" balance (one family or child): the Money heading carries its caveat. */
+  overdue?: boolean;
+  /**
+   * The figure column. Absent on a row that is about one thing. Text, because
+   * the checks row prints it exactly as the menu's Reports badge does ("99+").
+   */
+  figure?: number | string;
   count: number | null;
   pending?: boolean;
   /** Quieter text: a count that could not be read, or a check still running. */
@@ -388,8 +407,34 @@ function alertAction(a: Alert): string {
  * Overdue is worked out in the browser from the bills alone (see the header
  * note): it does not read the carry balances, so a family in credit may show.
  * The row therefore says "may be overdue" in the warn tone, never a verdict in
- * red, and sends the reader to the bills to check.
+ * red, and sends the reader to the bills to check. The caveat is said ONCE,
+ * beside the Money heading (OVERDUE_CAVEAT), not on every row.
+ *
+ * Each row: the family's or child's full name, the balance as computed today,
+ * and the number of billed months in words, in ink when it is two or more, so
+ * a family three months behind does not read like one a week late.
  */
+const OVERDUE_CAVEAT = "Balances estimated from the bills alone; carried credit is not counted.";
+
+function overdueDetail(a: Alert): ReactNode {
+  if (a.amount === undefined || a.months === undefined) return a.detail;
+  const several = a.months >= 2;
+  return (
+    <>
+      <span className="block">
+        <Money amount={a.amount} /> unpaid on the bills
+        {a.owing && a.owing.length > 0 ? ", net for the family" : ""}
+        <span aria-hidden="true"> · </span>
+        <span className="sr-only">, </span>
+        <span className={cn("whitespace-nowrap", several && "font-medium text-hec-ink")}>{billedMonths(a.months)}</span>
+      </span>
+      {a.owing && a.owing.length > 0 ? (
+        <span className={cn(NAME, "block text-hec-ink-faint")}>{a.owing.join(", ")}</span>
+      ) : null}
+    </>
+  );
+}
+
 function alertRow(a: Alert): DecisionRow {
   if (a.type === "overdue") {
     return {
@@ -398,14 +443,8 @@ function alertRow(a: Alert): DecisionRow {
       icon: a.icon,
       iconClass: "text-hec-warn",
       title: a.title,
-      detail: (
-        <>
-          {a.detail}
-          <span className="block text-hec-ink-faint">
-            Estimated from the bills alone; credit carried between months is not counted.
-          </span>
-        </>
-      ),
+      detail: overdueDetail(a),
+      overdue: true,
       badge: <StatusBadge tone="warn">May be overdue</StatusBadge>,
       count: a.count,
       link: a.link,
@@ -495,6 +534,12 @@ export interface Decisions {
   unavailable: boolean;
   /** The number of ITEMS (the sum of the rows' counts); null whenever any of it is unknown. */
   total: number | null;
+  /**
+   * How many of `total` are "may be overdue" balances (one family or child a
+   * row, so no figure on the row). The header names them apart, so the figures
+   * a reader can see add up to the rest.
+   */
+  balances: number;
   retry: () => void;
   retrying: boolean;
 }
@@ -536,6 +581,7 @@ export function useDecisions(): Decisions {
     pending,
     unavailable,
     total,
+    balances: rows.filter((r) => r.overdue).length,
     retry: () => {
       void alerts.refetch();
       void queues.refetch();
@@ -551,8 +597,28 @@ const GROUPS: { key: GroupKey; title: string }[] = [
   { key: "front-desk", title: "Front desk" },
 ];
 
+/**
+ * The quiet caption that heads a group of rows ("MONEY 9", and Today's
+ * "LESSONS 2" in TodayAgenda): small capitals in soft ink, its number fainter.
+ * One class, so both columns of the home start on the same rule.
+ */
+export const GROUP_CAPTION =
+  "flex items-baseline gap-2 text-hec-caption font-semibold uppercase tracking-wider text-hec-ink-soft";
+
+/*
+ * Every row is the same four-column grid, in every group, so the icons, the
+ * words, the figures and the actions stand in columns down the whole list:
+ *   icon 20 px | what it is (wraps, never cut) | figure, right-aligned in a
+ *   fixed tabular column | where to act (a fixed column from sm, a chevron on a phone).
+ * A row without a figure or an action keeps the empty cell. Cells sit on the
+ * title's first baseline; the icon is centred on that first line.
+ */
+const ROW_GRID =
+  "grid min-h-hec-target min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_2.75rem_1rem] items-baseline gap-x-3 py-3 sm:grid-cols-[1.25rem_minmax(0,1fr)_3rem_8.5rem]";
+
 const ROW_LINK = cn(
-  "-mx-2 flex min-h-hec-target min-w-0 items-start gap-3 rounded-hec-md px-2 py-3 transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60",
+  ROW_GRID,
+  "-mx-2 rounded-hec-md px-2 transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60 active:bg-hec-sunken",
   FOCUS,
 );
 
@@ -560,8 +626,8 @@ function RowBody({ row }: { row: DecisionRow }) {
   const Icon = row.icon;
   return (
     <>
-      <Icon aria-hidden className={cn("mt-0.5 h-5 w-5 shrink-0", row.iconClass)} />
-      <span className="min-w-0 flex-1">
+      <Icon aria-hidden className={cn("mt-0.5 h-5 w-5 self-start", row.iconClass)} />
+      <span className="min-w-0">
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <span className={cn(NAME, "text-hec-body font-medium", row.muted ? "text-hec-ink-soft" : "text-hec-ink")}>
             {row.title}
@@ -572,21 +638,19 @@ function RowBody({ row }: { row: DecisionRow }) {
           <span className="mt-0.5 block break-words text-hec-small tabular-nums text-hec-ink-soft">{row.detail}</span>
         ) : null}
       </span>
-      {/* The figure column: right-aligned digits, the same width on every row that has one. */}
-      {row.figure !== undefined ? (
-        <span className="min-w-[2.5rem] shrink-0 whitespace-nowrap pt-0.5 text-right text-hec-h3 font-semibold tabular-nums text-hec-brass">
-          {row.figure}
-        </span>
-      ) : null}
-      {row.action ? (
-        <>
-          <span className="hidden shrink-0 items-center gap-1 pt-0.5 text-hec-small font-medium text-hec-brass sm:inline-flex">
-            {row.action}
-            <ChevronRight aria-hidden className="h-4 w-4" />
+      {/* The figure column: right-aligned tabular digits in a fixed width, empty on a row about one thing. */}
+      <span className="whitespace-nowrap text-right text-hec-h3 font-semibold tabular-nums text-hec-brass">
+        {row.figure !== undefined ? row.figure : null}
+      </span>
+      {/* The action column: the verb from sm, a chevron alone on a phone; right-aligned in a fixed width. */}
+      <span className="flex justify-end">
+        {row.action ? (
+          <span className="inline-flex items-center gap-1 whitespace-nowrap text-hec-small font-medium text-hec-brass">
+            <span className="hidden sm:inline">{row.action}</span>
+            <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-hec-ink-soft sm:text-current" />
           </span>
-          <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-hec-ink-soft sm:hidden" />
-        </>
-      ) : null}
+        ) : null}
+      </span>
     </>
   );
 }
@@ -636,13 +700,18 @@ export function AdminAlerts() {
       {errorBlock}
       {groups.map((g) => {
         const sum = groupSum(g.rows);
+        // The overdue caveat, said once for the group, on the heading's line (it wraps under it when narrow).
+        const caveat = g.rows.some((r) => r.overdue) ? OVERDUE_CAVEAT : null;
         return (
           <div key={g.key} className="min-w-0">
-            <h3 className="flex items-baseline gap-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-              {g.title}
-              {sum !== null ? <span className="tabular-nums text-hec-ink-faint">{sum}</span> : null}
-            </h3>
-            <ul className="mt-2 divide-y divide-hec-line border-t border-hec-line">
+            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+              <h3 className={GROUP_CAPTION}>
+                {g.title}
+                {sum !== null ? <span className="tabular-nums text-hec-ink-faint">{sum}</span> : null}
+              </h3>
+              {caveat ? <p className="min-w-0 text-hec-caption text-hec-ink-faint">{caveat}</p> : null}
+            </div>
+            <ul className="mt-2 divide-y divide-hec-line border-y border-hec-line">
               {g.rows.map((r) => (
                 <li key={r.id}>
                   {r.link ? (
@@ -650,7 +719,7 @@ export function AdminAlerts() {
                       <RowBody row={r} />
                     </Link>
                   ) : (
-                    <div className="flex min-h-hec-target min-w-0 items-start gap-3 py-3">
+                    <div className={ROW_GRID}>
                       <RowBody row={r} />
                     </div>
                   )}

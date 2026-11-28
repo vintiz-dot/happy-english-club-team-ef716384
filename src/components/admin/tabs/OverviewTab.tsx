@@ -60,9 +60,18 @@ function usePulseSentence(): string | null {
     } else if (decisions.total === 0) {
       parts.push("Nothing is waiting for a decision.");
     } else {
-      parts.push(
-        `${decisions.total} ${decisions.total === 1 ? "item is" : "items are"} waiting for a decision.`,
-      );
+      // The balances are one family or child a row and carry no figure, so they are named apart:
+      // what is left is exactly what the figures in the list add up to.
+      const b = decisions.balances;
+      const rest = decisions.total - b;
+      const head = `${decisions.total} ${decisions.total === 1 ? "item is" : "items are"} waiting for a decision`;
+      if (b > 0 && rest > 0) {
+        parts.push(`${head}: ${b} ${b === 1 ? "balance" : "balances"} to check and ${rest} more.`);
+      } else if (b > 0) {
+        parts.push(`${head}: ${b === 1 ? "a balance" : `${b} balances`} to check.`);
+      } else {
+        parts.push(`${head}.`);
+      }
     }
   }
 
