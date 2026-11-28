@@ -155,7 +155,7 @@ export function keepKey(row: Pick<HeldBillRow, "studentId" | "month" | "savedTot
 
 const tuitionPage = (studentId: string, month: string): ProblemAction => ({
   kind: "open",
-  href: `/students/${studentId}`,
+  href: `/students/${studentId}?tab=tuition`, // the profile opens on its Tuition tab (ADM-PROFILES reads ?tab=)
   label: "Open the bill",
 });
 
