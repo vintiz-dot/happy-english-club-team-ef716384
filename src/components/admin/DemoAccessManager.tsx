@@ -64,7 +64,8 @@ export function DemoAccessManager() {
   });
 
   const suggest = () => {
-    // Readable but unguessable, generated client-side and shown once.
+    // A readable suggestion (two words and four digits, about 580,000 combinations), generated in this browser.
+    // It is easy to type, not strong: type a longer password of your own when that matters.
     const words = ["harbor", "lantern", "meadow", "copper", "willow", "quartz", "cobalt", "cedar"];
     const w = () => words[Math.floor(Math.random() * words.length)];
     setPw(`${w()}-${w()}-${Math.floor(1000 + Math.random() * 9000)}`);
@@ -96,15 +97,17 @@ export function DemoAccessManager() {
 
         {isLoading ? (
           <SkeletonRows rows={3} label="Loading the demo account" />
-        ) : isError ? (
-          <ErrorState
-            title="The demo account could not be read"
-            body="Its state is unknown, so nothing is shown as enabled or disabled. Nothing was changed."
-            onRetry={() => { void refetch(); }}
-            retrying={isFetching}
-          />
         ) : (
           <>
+            {isError ? (
+              /* The state is unknown, but setting a password does not depend on reading it, so the form stays below. */
+              <ErrorState
+                title="The demo account could not be read"
+                body="Its state is unknown, so nothing is shown as enabled or disabled. Nothing was changed. You can still set a new password below, which enables the demo."
+                onRetry={() => { void refetch(); }}
+                retrying={isFetching}
+              />
+            ) : (
             <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
               <div>
                 <dt className="text-hec-caption text-hec-ink-soft">Demo sign-in email</dt>
@@ -130,6 +133,7 @@ export function DemoAccessManager() {
                 </dd>
               </div>
             </dl>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="demo-pw">
@@ -148,7 +152,8 @@ export function DemoAccessManager() {
               </div>
               <p className="text-hec-small text-hec-ink-soft">
                 Visitors type this on the login page. It is set directly on the account and never
-                stored in the database. If you forget it, set a new one.
+                stored in the database. If you forget it, set a new one. A suggested password is easy to
+                type, not strong.
               </p>
             </div>
 

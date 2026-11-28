@@ -364,7 +364,7 @@ export function StudentAccessManager({ className }: { className?: string }) {
                 </div>
                 <div>
                   <p className="text-hec-caption uppercase tracking-wider text-hec-ink-soft">One-time code</p>
-                  <p className="select-all whitespace-nowrap font-mono text-hec-h1 font-semibold tabular-nums tracking-widest text-hec-ink">{issued.code}</p>
+                  <p className="max-w-full select-all overflow-x-auto whitespace-nowrap font-mono text-hec-h2 font-semibold tabular-nums tracking-widest text-hec-ink sm:text-hec-h1">{issued.code}</p>
                 </div>
               </div>
 
