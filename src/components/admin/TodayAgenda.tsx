@@ -262,6 +262,9 @@ export function TodayAgenda() {
           );
         })}
       </ol>
+      <p className="mt-2">
+        <TextLink to="/schedule" arrow>Open the schedule</TextLink>
+      </p>
     </div>
   );
 }
