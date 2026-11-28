@@ -15,7 +15,8 @@ import { Button } from "@/components/ui/button";
 import { useIvory } from "@/hooks/useIvory";
 import { useAuth } from "@/hooks/useAuth";
 import { OPEN_GENERAL_PALETTE_EVENT, paletteFor } from "@/lib/paletteOwner";
-import { buildCrumbs } from "@/lib/breadcrumbs";
+import { buildCrumbs, pageTitle } from "@/lib/breadcrumbs";
+import { shortcutLabel } from "@/lib/navSections";
 
 const KBD_CLASS =
   "ml-1 hidden lg:inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground";
@@ -46,7 +47,6 @@ import {
   CalendarDays,
   ListTodo,
   School,
-  PiggyBank,
   Receipt,
   TrendingUp,
   HardDrive,
@@ -82,7 +82,9 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
   const { role } = useAuth();
 
   const tab = searchParams.get("tab");
-  const crumbs = useMemo(() => buildCrumbs(location.pathname, tab), [location.pathname, tab]);
+  const crumbs = useMemo(() => buildCrumbs(location.pathname, tab, location.search), [location.pathname, tab, location.search]);
+  // The key the person's own keyboard has: the command symbol on Apple devices, Ctrl elsewhere.
+  const shortcut = useMemo(() => shortcutLabel(), []);
 
   // Cmd/Ctrl+K opens this (admin) palette only for an admin on an admin page;
   // everywhere else CommandPalette answers the key (lib/paletteOwner).
@@ -128,7 +130,7 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
             <BreadcrumbList>
               {crumbs.length === 0 ? (
                 <BreadcrumbItem>
-                  <BreadcrumbPage>{title || "Dashboard"}</BreadcrumbPage>
+                  <BreadcrumbPage>{pageTitle(location.pathname, location.search, title)}</BreadcrumbPage>
                 </BreadcrumbItem>
               ) : (
                 crumbs.map((c, idx) => {
@@ -174,12 +176,13 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
             size="sm"
             className={ivory ? "gap-2 px-3 text-hec-ink-soft" : "h-9 gap-2 text-muted-foreground"}
             onClick={openPalette}
+            aria-keyshortcuts={shortcut === "⌘K" ? "Meta+K" : "Control+K"}
           >
             <Search className="h-3.5 w-3.5" />
             <span className="hidden lg:inline">Quick jump…</span>
             {/* Ivory: below lg the label is hidden, so the button keeps a name for screen readers. */}
             {ivory && <span className="sr-only lg:hidden">Quick jump</span>}
-            <kbd className={ivory ? KBD_CLASS_IVORY : KBD_CLASS}>⌘K</kbd>
+            <kbd aria-hidden="true" className={ivory ? KBD_CLASS_IVORY : KBD_CLASS}>{shortcut}</kbd>
           </Button>
           {rightSlot}
         </div>
@@ -201,13 +204,14 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
             <PaletteItem icon={CalendarDays} label="Schedule" onSelect={() => go("/schedule")} />
             <PaletteItem icon={ListTodo} label="Assignments" onSelect={() => go("/admin?tab=assignments")} />
             <PaletteItem icon={NotebookPen} label="Journal" onSelect={() => go("/admin?tab=journal")} />
-            <PaletteItem icon={FileBarChart2} label="Exam Reports" onSelect={() => go("/admin?tab=exam-reports")} />
-            <PaletteItem icon={PiggyBank} label="Finance Summary" onSelect={() => go("/admin?tab=finance")} />
+            <PaletteItem icon={FileBarChart2} label="Exam reports" onSelect={() => go("/admin?tab=exam-reports")} />
             <PaletteItem icon={Receipt} label="Payroll" onSelect={() => go("/admin?tab=payroll")} />
             <PaletteItem icon={TrendingUp} label="Reports" onSelect={() => go("/admin?tab=reports")} />
+            {/* The problems waiting for a person (Reports > Checks), one step closer than the menu. */}
+            <PaletteItem icon={TrendingUp} label="Checks (Reports > Checks)" onSelect={() => go("/admin?tab=reports&view=checks")} />
             <PaletteItem icon={Settings2} label="Automation" onSelect={() => go("/admin?tab=automation")} />
             <PaletteItem icon={HardDrive} label="Data" onSelect={() => go("/admin?tab=data")} />
-            <PaletteItem icon={Plug} label="Stars Sync" onSelect={() => go("/admin?tab=stars-sync")} />
+            <PaletteItem icon={Plug} label="Stars sync" onSelect={() => go("/admin?tab=stars-sync")} />
             <PaletteItem icon={Megaphone} label="Announcements" onSelect={() => go("/admin?tab=announcements")} />
             {/* Every other page of the admin menu, from the sidebar's own definition (nothing is findable only by scrolling). */}
             {allMembers(ADMIN_GROUPS)

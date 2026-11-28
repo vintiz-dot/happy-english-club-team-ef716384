@@ -20,6 +20,7 @@ import { GraduationCap, School, Sparkles } from "lucide-react";
 import { allMembers, navGroupsFor } from "@/lib/navSections";
 import { navIcon } from "@/components/navIcons";
 import { useMyPilotClasses } from "@/hooks/useLessonMonitor";
+import { shortcutLabel } from "@/lib/navSections";
 
 // ui/command has no ivory branch: on a listed route the palette's parts take the
 // system's menu recipe from here (DESIGN_SYSTEM s.15); elsewhere nothing is passed.
@@ -46,6 +47,7 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const ivory = useIvory();
   const pilotClasses = useMyPilotClasses(role === "teacher");
+  const shortcut = useMemo(() => shortcutLabel(), []);
 
   const enabled = role === "admin" || role === "teacher";
   // On an admin page an admin's Ctrl+K is AdminTopBar's; this bar answers it
@@ -178,8 +180,8 @@ export function CommandPalette() {
         <CommandGroup heading="Tips" className={ivory ? GROUP_IVORY : undefined}>
           <CommandItem value="shortcut help keyboard" onSelect={() => setOpen(false)} className={ivory ? ITEM_IVORY : undefined}>
             <Sparkles className={ivory ? ICON_IVORY : "mr-2 h-4 w-4 text-violet-500"} />
-            Press Ctrl+K anywhere to open this bar
-            <CommandShortcut className={ivory ? "pl-2 text-hec-caption tracking-wider text-hec-ink-soft" : undefined}>Ctrl K</CommandShortcut>
+            {`Press ${shortcut === "⌘K" ? "⌘K" : "Ctrl+K"} anywhere to open this bar`}
+            <CommandShortcut className={ivory ? "pl-2 text-hec-caption tracking-wider text-hec-ink-soft" : undefined}>{shortcut}</CommandShortcut>
           </CommandItem>
         </CommandGroup>
       </CommandList>

@@ -53,7 +53,20 @@ eq("an admin's class: Admin, then Classes on the classes tab", B.buildCrumbs("/a
 eq("a lesson report: back to the list of lesson reports", B.buildCrumbs("/teacher/lesson-report/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/teacher/dashboard", "/teacher/class-reports", null]);
 eq("a level with no page is plain text", B.buildCrumbs("/watch/sometoken", null).map((c) => c.href ?? null), [null, null]);
 eq("a student's tuition: Students and the student link, the page does not", B.buildCrumbs("/students/abc-1234567890abcdef1234/tuition", null).map((c) => c.href ?? null), ["/students", "/students/abc-1234567890abcdef1234", null]);
-eq("an admin tab is the leaf", B.buildCrumbs("/admin", "finance").map((c) => [c.label, c.href ?? null]), [["Admin", "/admin"], ["Finance", null]]);
+// Round 2: /admin is the admin's Home (one name per page); tabs and views the pages keep in the address are named.
+eq("an admin tab is the leaf, under Home", B.buildCrumbs("/admin", "finance").map((c) => [c.label, c.href ?? null]), [["Home", "/admin"], ["Finance", null]]);
+eq("every home page is one crumb, Home", ["/admin", "/teacher/dashboard", "/family/dashboard", "/student/dashboard"].map((p) => B.buildCrumbs(p, null)), [[{ label: "Home" }], [{ label: "Home" }], [{ label: "Home" }], [{ label: "Home" }]]);
+eq("the admin's Overview tab is Home too", B.buildCrumbs("/admin", "overview"), [{ label: "Home" }]);
+eq("a view inside a tab: Finance links back, Audit is the leaf", B.buildCrumbs("/admin", "finance", "?tab=finance&sub=audit").map((c) => [c.label, c.href ?? null]), [["Home", "/admin"], ["Finance", "/admin?tab=finance"], ["Audit", null]]);
+eq("Reports > Checks", B.buildCrumbs("/admin", "reports", "?tab=reports&view=checks").map((c) => c.label), ["Home", "Reports", "Checks"]);
+eq("a profile tab is named", B.buildCrumbs("/students/abc-1234567890abcdef1234", "tuition").map((c) => c.label), ["Students", "Detail", "Tuition"]);
+eq("an unknown tab adds nothing", B.buildCrumbs("/students", "finance").map((c) => c.label), ["Students"]);
+eq("a teacher's grading tab", B.buildCrumbs("/teacher/assignments", "grade").map((c) => c.label), ["Teacher", "Assignments", "Grade"]);
+eq("page titles: one name per page", [
+  B.pageTitle("/admin", ""), B.pageTitle("/admin", "?tab=overview"), B.pageTitle("/teacher/dashboard", "", "Dashboard"),
+  B.pageTitle("/family/dashboard", "", "Family Dashboard"), B.pageTitle("/student/dashboard", "", "Dashboard"),
+  B.pageTitle("/admin", "?tab=finance"), B.pageTitle("/student/dashboard", "?tab=schedule", "Dashboard"), B.pageTitle("/students", "", "Students"),
+], ["Home", "Home", "Home", "Home", "Home", "Finance", "Schedule", "Students"]);
 ok("the module's matcher agrees: /teacher is not a page", !B.isAppRoute("/teacher") && B.isAppRoute("/teacher/dashboard") && B.isAppRoute("/admin?tab=classes"));
 
 // Nobody else draws breadcrumb links by hand: every file that renders BreadcrumbLink builds its trail with buildCrumbs.

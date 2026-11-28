@@ -176,6 +176,16 @@ export const ADMIN_GROUPS: NavGroup[] = [
   ] },
 ];
 
+/** True on a Mac, iPhone or iPad, where the palette's key is the command key (round 2: no ⌘K on Windows). */
+export function isApplePlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const p = nav.userAgentData?.platform || nav.platform || nav.userAgent || "";
+  return /mac|iphone|ipad|ipod/i.test(p);
+}
+/** The palette's key as the person's own keyboard shows it. */
+export const shortcutLabel = (): string => (isApplePlatform() ? "⌘K" : "Ctrl K");
+
 /** The groups a role sees; a pilot-only member is dropped unless `pilot`, and a section left empty is dropped. */
 export function navGroupsFor(role: string | null | undefined, opts: { pilot?: boolean } = {}): NavGroup[] {
   const src = role === "admin" ? ADMIN_GROUPS : role === "teacher" ? TEACHER_GROUPS : [];
