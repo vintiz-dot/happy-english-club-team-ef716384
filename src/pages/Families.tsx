@@ -1,22 +1,48 @@
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import Layout from "@/components/Layout";
+import { Button } from "@/components/ui/button";
+import { Page, PageHeader } from "@/components/aurelia";
 import { FamilyForm } from "@/components/admin/FamilyForm";
 import { FamiliesList } from "@/components/admin/FamiliesList";
+import { CreateDialog } from "@/components/admin/people/CreateDialog";
 
 const Families = () => {
   const queryClient = useQueryClient();
+  const [creating, setCreating] = useState(false);
 
   return (
     <Layout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="font-display text-hec-h1 font-medium text-hec-ink">Families</h1>
-          <p className="text-hec-small text-hec-ink-soft">Manage family accounts and information</p>
-        </div>
+      <Page variant="wide">
+        <PageHeader
+          title="Families"
+          description="The households behind the bills: who the contact is, which children belong to them, and whether the account is active."
+          actions={
+            <Button onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" />
+              New family
+            </Button>
+          }
+        />
 
-        <FamilyForm onSuccess={() => queryClient.invalidateQueries({ queryKey: ["families-list"] })} />
-        <FamiliesList />
-      </div>
+        <FamiliesList onCreate={() => setCreating(true)} />
+
+        <CreateDialog
+          open={creating}
+          onOpenChange={setCreating}
+          title="New family"
+          description="Add a household, and its children if you have them now."
+        >
+          <FamilyForm
+            embedded
+            onSuccess={() => {
+              queryClient.invalidateQueries({ queryKey: ["families-list"] });
+              setCreating(false);
+            }}
+          />
+        </CreateDialog>
+      </Page>
     </Layout>
   );
 };

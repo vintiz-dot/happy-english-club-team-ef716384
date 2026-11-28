@@ -1,16 +1,33 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Users, Archive } from "lucide-react";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 import { describeRate } from "@/lib/payRate";
 import { flushSync } from "react-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
+import {
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  RowItem,
+  RowList,
+  SkeletonRows,
+  StatusBadge,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
 
-export function TeachersList() {
+interface TeachersListProps {
+  /** The page's "New teacher" action, offered when there are no teachers at all. */
+  onCreate?: () => void;
+}
+
+export function TeachersList({ onCreate }: TeachersListProps) {
   // Carry: the pressed row's name travels to the profile heading. Only that row holds the name.
   const carryNavigate = useCarryNavigate();
   const [carrying, setCarrying] = useState<string | null>(null);
@@ -20,8 +37,10 @@ export function TeachersList() {
   // anything, and not to put them back. That dead end is why a Delete button
   // looked like the only way to tidy up the list.
   const [showArchived, setShowArchived] = useState(false);
+  // A search over the rows already held: nothing is fetched for it.
+  const [query, setQuery] = useState("");
 
-  const { data: teachers, isLoading } = useQuery({
+  const { data: teachers, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["teachers", showArchived],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -34,8 +53,8 @@ export function TeachersList() {
     },
   });
 
-  // Fetched separately from the list so the count on the tab is right even
-  // while the other tab is showing.
+  // Fetched separately from the list so the count on the toggle is right even
+  // while the other view is showing.
   const { data: archivedCount = 0 } = useQuery({
     queryKey: ["teachers-archived-count"],
     queryFn: async () => {
@@ -47,75 +66,143 @@ export function TeachersList() {
     },
   });
 
+  const needle = query.trim().toLowerCase();
+  const shown = (teachers ?? []).filter(
+    (t) =>
+      needle === "" ||
+      t.full_name?.toLowerCase().includes(needle) ||
+      t.email?.toLowerCase().includes(needle) ||
+      t.phone?.toLowerCase().includes(needle),
+  );
+
+  const open = (e: React.MouseEvent, id: string) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    flushSync(() => setCarrying(id));
+    carryNavigate(`/teachers/${id}`);
+  };
+
+  let body: React.ReactNode;
   if (isLoading) {
-    return <p className="text-muted-foreground">Loading teachers...</p>;
+    body = <SkeletonRows rows={5} figure={false} label="Loading teachers" />;
+  } else if (isError) {
+    body = (
+      <ErrorState
+        title="The teacher list could not be loaded"
+        body="Nothing has been changed. Check the connection and try again."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    );
+  } else if (shown.length === 0) {
+    body =
+      needle !== "" ? (
+        <EmptyState
+          kind="filtered"
+          title="No teacher matches"
+          action={
+            <Button variant="outline" onClick={() => setQuery("")}>
+              Clear filters
+            </Button>
+          }
+        />
+      ) : showArchived ? (
+        <EmptyState kind="none" title="Nobody has been archived" />
+      ) : (
+        <EmptyState
+          kind="none"
+          title="No teachers yet"
+          body="Add the first teacher to start building the timetable."
+          action={onCreate ? <Button onClick={onCreate}>New teacher</Button> : undefined}
+        />
+      );
+  } else {
+    body = (
+      <>
+        <div className="hidden sm:block">
+          <Table caption={showArchived ? "Archived teachers" : "Teachers on the staff"}>
+            <Thead>
+              <tr>
+                <Th>Teacher</Th>
+                <Th>Phone</Th>
+                <Th>Pay rate</Th>
+                <Th>Status</Th>
+              </tr>
+            </Thead>
+            <Tbody>
+              {shown.map((teacher) => (
+                <Tr key={teacher.id}>
+                  <Td>
+                    <Link
+                      to={`/teachers/${teacher.id}`}
+                      onClick={(e) => open(e, teacher.id)}
+                      style={carrying === teacher.id ? { viewTransitionName: carry(`teacher-${teacher.id}`) } : undefined}
+                      className="whitespace-normal break-words font-medium text-hec-ink underline-offset-4 [hyphens:none] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                    >
+                      {teacher.full_name}
+                    </Link>
+                    {teacher.email ? <p className="break-all text-hec-ink-soft">{teacher.email}</p> : null}
+                  </Td>
+                  <Td className="tabular-nums">{teacher.phone || <span className="text-hec-ink-soft">No phone</span>}</Td>
+                  <Td className="tabular-nums">{describeRate(teacher)}</Td>
+                  <Td>
+                    <StatusBadge tone={teacher.is_active ? "success" : "neutral"}>
+                      {teacher.is_active ? "Active" : "Archived"}
+                    </StatusBadge>
+                  </Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        </div>
+        <RowList className="sm:hidden" aria-label={showArchived ? "Archived teachers" : "Teachers on the staff"}>
+          {shown.map((teacher) => (
+            <RowItem
+              key={teacher.id}
+              to={`/teachers/${teacher.id}`}
+              title={teacher.full_name}
+              description={teacher.email}
+              trailing={
+                <StatusBadge tone={teacher.is_active ? "success" : "neutral"}>
+                  {teacher.is_active ? "Active" : "Archived"}
+                </StatusBadge>
+              }
+              fields={[
+                { label: "Phone", value: teacher.phone || "No phone", numeric: true },
+                { label: "Pay rate", value: describeRate(teacher) },
+              ]}
+            />
+          ))}
+        </RowList>
+      </>
+    );
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Users className="h-5 w-5" />
-          All Teachers
-        </CardTitle>
-        <CardDescription>Manage your teaching staff</CardDescription>
-        <Tabs
-          value={showArchived ? "archived" : "active"}
-          onValueChange={(v) => setShowArchived(v === "archived")}
-          className="pt-2"
+    <div className="space-y-4">
+      <FilterBar
+        query={query}
+        onQueryChange={setQuery}
+        searchLabel="Search teachers"
+        placeholder="Name, email or phone"
+        resultCount={isLoading || isError ? undefined : shown.length}
+        onReset={query !== "" ? () => setQuery("") : undefined}
+      >
+        <label
+          htmlFor="teachers-show-archived"
+          className="inline-flex min-h-hec-target cursor-pointer items-center gap-2 text-hec-small text-hec-ink"
         >
-          <TabsList>
-            <TabsTrigger value="active" aria-controls="teachers-list">On the staff</TabsTrigger>
-            <TabsTrigger value="archived" className="gap-1.5" aria-controls="teachers-list">
-              <Archive className="h-3.5 w-3.5" />
-              Archived
-              {archivedCount > 0 && (
-                <span className="text-xs text-muted-foreground">({archivedCount})</span>
-              )}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </CardHeader>
-      <CardContent id="teachers-list">
-        {teachers?.length === 0 ? (
-          <p className="text-muted-foreground text-center py-8">
-            {showArchived ? "Nobody has been archived." : "No teachers found"}
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {teachers?.map((teacher) => (
-              <Link
-                key={teacher.id}
-                to={`/teachers/${teacher.id}`}
-                onClick={(e) => {
-                  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                  e.preventDefault();
-                  flushSync(() => setCarrying(teacher.id));
-                  carryNavigate(`/teachers/${teacher.id}`);
-                }}
-              >
-                <div className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 cursor-pointer transition-colors">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <p style={carrying === teacher.id ? { viewTransitionName: carry(`teacher-${teacher.id}`) } : undefined} className="font-medium">{teacher.full_name}</p>
-                      <Badge variant={teacher.is_active ? "default" : "secondary"}>
-                        {teacher.is_active ? "Active" : "Archived"}
-                      </Badge>
-                    </div>
-                    <p className="text-sm text-muted-foreground">{teacher.email}</p>
-                    {teacher.phone && (
-                      <p className="text-sm text-muted-foreground">📱 {teacher.phone}</p>
-                    )}
-                    <p className="text-sm font-medium tabular-nums text-primary">
-                      {describeRate(teacher)}
-                    </p>
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+          <input
+            id="teachers-show-archived"
+            type="checkbox"
+            checked={showArchived}
+            onChange={(e) => setShowArchived(e.target.checked)}
+            className="h-5 w-5 rounded-hec-sm border-hec-line-strong accent-hec-ink"
+          />
+          <span className="tabular-nums">Show archived ({archivedCount})</span>
+        </label>
+      </FilterBar>
+      {body}
+    </div>
   );
 }
