@@ -249,7 +249,7 @@ export function buildDb() {
     tables.homeworks = [];
     tables.homework_submissions = [];
     tables.session_participants = [];
-    tables.classes = [c1, c2, c3].map((c) => ({ ...c, default_teacher_id: teacherId, schedule_template: null }));
+    tables.classes = [c1, c2, c3].map((c) => ({ ...c, default_teacher_id: teacherId, schedule_template: null, is_active: true }));
     const kids = [
       ["kid-an", "Nguyễn Minh Anh"], ["kid-binh", "Trần Gia Bình"], ["kid-chi", "Lê Bảo Chi"], ["kid-dung", "Phạm Hoàng Dũng"],
       ["kid-giang", "Vũ Hương Giang"], ["kid-hai", "Đỗ Quang Hải"], ["kid-khanh", "Bùi Ngọc Khánh"], ["kid-linh", "Hoàng Thuỳ Linh"],
