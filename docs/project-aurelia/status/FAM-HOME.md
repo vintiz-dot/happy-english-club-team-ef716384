@@ -1,4 +1,4 @@
-Where I am / next step: round 2 (corrections from R1-FAMILY-HOME) committed on `aurelia/fam-home-r2` (base 15bcf479); waiting for the lead's type-check, `bun test scripts/familyDashboardBatch.test.ts`, render and review. Written, not run. Round 2 is at the end of this file.
+Where I am / next step: round 3 committed (see "Round 3" at the end); round 2 (corrections from R1-FAMILY-HOME) committed on `aurelia/fam-home-r2` (base 15bcf479); waiting for the lead's type-check, `bun test scripts/familyDashboardBatch.test.ts`, render and review. Written, not run. Round 2 is at the end of this file.
 
 # FAM-HOME status (package F1, "The Learning Portrait")
 
@@ -113,3 +113,85 @@ Changed: `week.lessonNote`, `child.more`, `home.failedBody`, `portrait.pointsLev
 - `fetchChildren` still asks for `student_learning_profiles` (blanked by withApprovedLevels); the reviewer recommends removing the request; not a named read fix, so left.
 - Hide `AssistantLauncher` on `/family/dashboard`; make the More sheet modal; the Install button in dark; a school contact (phone / Zalo) for the "No children linked" state.
 - `docs/VIETNAMESE_DRAFTS.md`: add the round 2 keys.
+
+# Round 3 (corrective, 29 Nov 2026; branch `aurelia/fam-home-r3`, base `fcd3a550`)
+
+Where I am / next step: round 3 committed on `aurelia/fam-home-r3`; waiting for the lead's type-check, `bun test scripts/familyDashboardBatch.test.ts`, render (phone first) and review. Written, not run: nothing here was type-checked, tested or rendered.
+
+## 1. The register counts only lessons really held (lead decision 1)
+
+Stored spelling: `sessions.status` enum `session_status` = "Scheduled" | "Held" | "Canceled" (types.ts:6793); the register's save sets `status: 'Held'` (`teacher/AttendanceMarking.tsx:223`). Every scheduled lesson carries a seeded "Present" row nobody made (`supabase/AGENTS.md`), so the old read counted a lesson later today, and any past lesson whose register was never saved, as attended.
+
+Before (round 2):
+- batched: `from("attendance").select("student_id, status, sessions!inner(date, status)").in("student_id", ids).gte("sessions.date", since).lte("sessions.date", today).neq("sessions.status", "Canceled")`
+- per child: `from("attendance").select("status, sessions!inner(date, status)").eq("student_id", kid.id).gte("sessions.date", since).lte("sessions.date", today).neq("sessions.status", "Canceled")`
+- `registerRows` dropped a row with no lesson, a cancelled lesson, or a date outside `since..today`.
+
+After (round 3, `src/pages/FamilyDashboard.tsx`, fetchChildren region):
+- batched: `... .gte("sessions.date", since).lte("sessions.date", today).eq("sessions.status", "Held")`
+- per child: `... .gte("sessions.date", since).lte("sessions.date", today).eq("sessions.status", "Held")`
+- `registerRows` drops every row whose lesson's status is not `"Held"` (constant `HELD`), plus no lesson / outside the window as before. Same window: the last 30 days up to today, Hanoi.
+- "This week", the strip, the rows and both counts read only these rows, so a scheduled or cancelled lesson contributes nothing whatever its date and rows. A held lesson marked Absent counts as held, not attended.
+
+Test (`scripts/familyDashboardBatch.test.ts`): the old "today: counts" case is replaced. Both paths: held last week (counts), held today (counts), scheduled today with seeded Present (not counted), scheduled 6 days ago with seeded Present (not counted), held Absent (held, not attended), scheduled future, Held but future-dated, cancelled, older than 30 days -> `{ present: 2, total: 3 }`. A second case: a scheduled lesson today counts 0 of 0, the same lesson once Held counts 1 of 1.
+
+## 2. The register may be short: say so (lead decision 2)
+
+The family's read of `sessions` is "Enrolled or teaching users view sessions" (`20260711235255`) through `is_student_enrolled_in_class` (`20260515144649`), which requires an enrolment in that class with `end_date IS NULL`. `sessions!inner` drops a lesson the family cannot read, with no error.
+
+Page side (no query change; the enrolments are already read with their dates): `registerMayBeShort(enrolments, since, today)` is true when the child has an enrolment with an `end_date` on or after `since`, that started by today, and no open-ended enrolment in the same class; also true when the enrolments could not be read. It rides on the portrait extras in both paths (same value, the batched == per-child test still compares them byte for byte). When true:
+- under the register: "Lessons of a class your child has left, or is due to leave, may be missing from this list." (the page holds no class names: enrolments are read without them, so no name is shown);
+- the empty register says "No register marks to show for the last 30 days." (never "No register marks in the last 30 days") followed by that line;
+- "This week" with no marks says "No register marks to show yet this week. The register below may be incomplete."
+Test: six enrolment shapes, both paths; a failed enrolments read; the ordinary family is not flagged.
+
+## 3. Points history bilingual (lead decision 3)
+
+`PointsHistoryDialog.tsx`: title (FamilyBi, name), a "Period · Khoảng thời gian" caption over the picker, loading label, failure (title + "Nothing was changed."), empty, the total line ("{period}: {total} points from {count} awards", singular form), "Only the newest {n} are listed.", chart title / unit / period, tooltip ("Week of 16/11 · Tuần bắt đầu 16/11", "{n} points · {n} điểm"), the chart's summary (English spoken; the Vietnamese sentence visible under the chart), category words (six keys with Vietnamese), row dates ("Fri 20 Nov · T6 20/11"). The Vietnamese period is built from `from_date` / `to_date` only (`periodVi`: "tháng 11/2026", "tuần 23/11/2026 - 29/11/2026", "học kỳ ...", "từ trước đến nay"); the server's English label is never inside a Vietnamese line. Axis labels are numeric ("16/11"). The query is unchanged (the dates were already read; the result now also carries `labelVi`).
+
+## 4. Homework point (lead decision 4)
+Not mine; untouched.
+
+## 5. Remaining bilingual gaps, empty state, dead request (lead decision 5)
+
+- Strip: each mark's date is English over the Vietnamese numeric date ("20 Nov" / "20/11"); Absent stays red with "Absent" over "Vắng mặt" under its mark; the key (now directly under the strip, above the count) gives each state English over Vietnamese; sr-only Vietnamese per mark; bilingual list labels. Rows: the date column is fixed and the mark sits beside its word (no wide gap).
+- "No children linked": says what to do ("Tell the office your child's full name and the phone number or email you sign in with. When they have linked it, press Check again.") with one action, "Check again · Kiểm tra lại" (refetch). No phone number invented.
+- `student_learning_profiles` is no longer requested in either path; `cefr` / `journey` leave fetchChildren as null (the result shape is unchanged; withApprovedLevels sets the approved level). Test: the untouched-fields case now compares id, name, avatar and points with the original, asserts no profile request and null cefr / journey.
+
+## 6. Other R2 Minors
+
+| Minor | Done | What |
+|---|---|---|
+| 1 select string unchecked | done | the fake records each select; a new test parses types.ts and asserts every attendance select (both paths) names only `attendance.Row` columns and embeds `sessions!inner(...)` with `sessions.Row` columns |
+| 2 This week on the device clock | done | `ThisWeek.tsx` `inHanoiWeek` from `todayKey()` (Monday-Sunday) |
+| 3 level date a day off | done | `familyDates.ts`: a timestamp with a zone is moved to the Hanoi day before formatting |
+| 4 strip Vietnamese | done | item 5 |
+| 5 craft | done | tuition row `rounded-none`; aside sticky from lg (`stickyAside`) and Homework moved into the aside so the columns balance; note badge one line (English) with its Vietnamese as a caption beside it, wrapping alone at phone width; initials = the given name's (last word) initial |
+| 6 empty state | done | item 5 |
+| 7 class notes may name children | no code | the teacher's approval screen is not mine: Needs the lead |
+| 8 dead profile request | done | item 5 |
+
+## Craft pass (portrait)
+
+- The band is the page's visual peak: a lifted surface (`surfaceClass("raised", "lg")`) with one brass rule on top, avatar, the name at display size, the approved level, then "This week" under a hairline.
+- "This week" states the register only. Its "There is a note from the lesson on {date}" line is gone: "The latest lesson" right below states that date with the note (a fact said once). With no marks it says "No register marks yet this week." when a note this week exists below, else the round-2 sentence.
+- Phone order: [unread], band, tuition row, The latest lesson, Attendance, Points, Homework, Daily class reports, Earlier lesson notes. Each section: one heading, one fact, at most one action.
+- Desktop: main = lesson + attendance; aside = points, homework, reports, sticky from lg; both start at the Split's top edge.
+
+## Strings (round 3, all `draft: true`)
+
+`att.mayBeShort`, `att.noneMaybe`, `week.nothingMaybe`, `week.noMarks`, `home.noChildrenSteps`, `home.checkAgain`, `points.periodLabel`, `points.total`, `points.totalOne`, `points.truncated`, `points.chartSummary`, `points.week`, `points.cat.homework|video|participation|streak|reading_theory|vocabulary_quiz|other`. No longer shown: `week.lessonNote`, `home.noChildrenBody` (kept in the module).
+
+## Needs the lead (round 3)
+
+- POLICY (raise with the owner): families read `sessions` only through `is_student_enrolled_in_class(auth.uid(), class_id)`, which requires `e.end_date IS NULL`. So a lesson of a class the child left (or whose enrolment has any end date, even a future one) is invisible to the family, and the register silently loses it. Exact condition to add, in a new migration (a new helper, the policy OR-ed): the caller can view the student (`can_view_student`) AND that student has an enrolment `e` with `e.class_id = sessions.class_id AND sessions.date BETWEEN e.start_date AND coalesce(e.end_date, 'infinity')`. Then `registerMayBeShort` can go.
+- Policy `family_read_children_lesson_overviews` (carried from round 2): add the lesson-date-inside-enrolment condition.
+- `src/components/leaderboard/PeriodPicker.tsx` is English only (Week / Month / Term / All time, month names, aria-labels); the dialog captions it bilingually. A `labels` prop (or Vietnamese captions) there would finish it.
+- Teacher approval screen for class notes: say "every family in this class will read this" (R2 Minor 7).
+- `docs/VIETNAMESE_DRAFTS.md`: add the round 3 keys.
+- Preview fixtures (`preview/visual-ux/fixtures.ts`), attendance rows in the real shape `{ id, session_id, student_id, status, notes: null, marked_at, marked_by, sessions: { date, status } }`:
+  - a held lesson: `sessions: { date: <a day in the last 30, Hanoi>, status: "Held" }`, status "Present" / "Late" / "Absent" (shown, counted);
+  - a scheduled lesson today: `sessions: { date: <today, Hanoi>, status: "Scheduled" }`, status "Present", `marked_by: null` (must NOT show or count);
+  - an ended enrolment: an `enrollments` row `{ student_id, class_id: "cOld", start_date: <~120 days ago>, end_date: <~10 days ago> }` and no open-ended `cOld` row (shows the "may be missing" line); a child whose only rows are of that class shows "No register marks to show for the last 30 days." plus the line.
+  - The fake must apply `.eq("sessions.status", "Held")` on the embedded row (dotted filter), as it already does `.gte` / `.lte` on `sessions.date`. It no longer needs `student_learning_profiles`.
+- Look at by eye: family home at 375 (band surface, strip with Absent over "Vắng mặt", key under the strip), 1280 (columns level, sticky aside), the points dialog in a month with 2+ weeks of awards and in an empty week, the empty family.

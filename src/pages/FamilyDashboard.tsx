@@ -23,6 +23,10 @@
  *    enrolled in today, and a note is used only when its lesson date falls inside an enrolment of that class.
  * A failed read is shown as a failure with Retry, never as "no children" or an empty part.
  *
+ * Round 3: the register reads a mark ONLY when its lesson's stored status is "Held" (`.eq("sessions.status", "Held")`
+ * in both paths, and `registerRows`), so a lesson later today or a past lesson whose register was never saved (both
+ * carry a seeded "Present" nobody made) counts for nothing.
+ *
  * Phone order (the primary canvas, parents mostly read this in the Zalo in-app browser): one greeting line, the
  * children's tabs (2+), then the selected child's portrait: an unread-messages alert only when there is one, the
  * portrait band (name, approved level, this week), the tuition row, then the lesson, the register and the rest.
@@ -34,6 +38,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import Layout from "@/components/Layout";
+import { Button } from "@/components/ui/button";
 import {
   EmptyState,
   ErrorState,
@@ -85,10 +90,16 @@ interface ChildSummary {
  */
 const PORTRAIT_EXTRA = Symbol.for("hec.family.portraitExtra");
 type AttRow = { date: string; status: string };
-function withPortraitExtra(c: ChildSummary, attendance: AttRow[] | null, lessonsFailed: boolean): ChildSummary {
+function withPortraitExtra(
+  c: ChildSummary,
+  attendance: AttRow[] | null,
+  lessonsFailed: boolean,
+  registerMayBeShort: boolean,
+): ChildSummary {
   (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] = {
     attendance: attendance ? attendance.map((r) => ({ date: r.date, status: r.status })) : null,
     lessonsFailed,
+    registerMayBeShort,
   };
   return c;
 }
@@ -101,8 +112,14 @@ interface Db { from(table: string): Query }
 /** PostgREST returns at most this many rows per request unless told otherwise. */
 const POSTGREST_ROW_CAP = 1000;
 
-/** The stored spelling of a cancelled lesson (sessions.status, enum session_status). */
-const CANCELED = "Canceled";
+/**
+ * The stored spelling of a lesson that was really held (sessions.status, enum session_status
+ * "Scheduled" | "Held" | "Canceled"; the register's save sets it: teacher/AttendanceMarking.tsx `status: 'Held'`).
+ * Aurelia FAM-HOME round 3: ONLY a held lesson's mark is read. Every scheduled lesson carries a seeded "Present" row
+ * nobody made (supabase/AGENTS.md), so a lesson later today, or a past lesson whose register was never saved, would
+ * otherwise count as attended. A scheduled or cancelled lesson contributes nothing, whatever its date and rows.
+ */
+const HELD = "Held";
 
 /** A calendar day on the Hanoi clock (UTC+7, no daylight saving; the same day as todayKey() in src/lib/date.ts). */
 function hanoiDay(now: number, daysBack: number): string {
@@ -111,15 +128,15 @@ function hanoiDay(now: number, daysBack: number): string {
 
 /**
  * A register mark as read through its lesson. `attendance` has no date column: the date, and whether the lesson was
- * cancelled, are the session's. The read already filters on both; this repeats the rule so a row can never count
- * for a lesson in the future or a cancelled one, whatever comes back.
+ * held, are the session's. The read already filters on both; this repeats the rule so a row can never count for a
+ * lesson that was not held (scheduled, cancelled) or one outside the window, whatever comes back.
  */
 type AttJoined = { status: string; sessions: { date: string; status: string } | null };
 function registerRows(rows: AttJoined[], since: string, today: string): AttRow[] {
   const out: AttRow[] = [];
   for (const r of rows) {
     const s = r.sessions;
-    if (!s || !s.date || s.status === CANCELED) continue;
+    if (!s || !s.date || s.status !== HELD) continue;
     if (s.date < since || s.date > today) continue;
     out.push({ date: s.date, status: r.status });
   }
@@ -135,6 +152,25 @@ function covers(e: Enr, day: string): boolean {
 function currentClassIds(enr: Enr[], today: string): string[] {
   return [...new Set(enr.filter((e) => covers(e, today)).map((e) => e.class_id))];
 }
+/**
+ * Aurelia FAM-HOME round 3: can the register be short? A family reads a lesson (sessions) only through
+ * `is_student_enrolled_in_class`, which requires an enrolment in that class with NO end_date
+ * (migrations 20260515144649, 20260711235255). A lesson the family cannot read is dropped by `sessions!inner` with no
+ * error. So when the child has an enrolment with an end date that reaches into the window (it ended, or is due to end,
+ * on or after `since`; it started by today) and no open-ended enrolment in the same class, that class's lessons may be
+ * missing. Then the page never presents the register as complete. When the enrolments could not be read, nobody can
+ * tell, so it says the same. Conservative on purpose: a sibling's open enrolment can make the lessons readable anyway.
+ */
+function registerMayBeShort(enr: Enr[] | null, since: string, today: string): boolean {
+  if (!enr) return true;
+  return enr.some(
+    (e) =>
+      !!e.end_date &&
+      e.end_date >= since &&
+      (!e.start_date || e.start_date <= today) &&
+      !enr.some((o) => o.class_id === e.class_id && !o.end_date),
+  );
+}
 type NoteRow = { class_id: string; lesson_date: string; title: string | null; summary: string | null; homework: string | null };
 /** A note is the child's only when its lesson date falls inside one of the child's enrolments of that class. */
 function notesInEnrolment(rows: NoteRow[], enr: Enr[]): ChildSummary["lessons"] {
@@ -146,15 +182,11 @@ function notesInEnrolment(rows: NoteRow[], enr: Enr[]): ChildSummary["lessons"] 
 const ATT_COLUMNS = "status, sessions!inner(date, status)";
 const NOTE_COLUMNS = "class_id, lesson_date, title, summary, homework";
 
-/** One child at a time: five requests per child. The fallback when a batched read fails or is cut at the row cap. */
+/** One child at a time: up to four requests per child. The fallback when a batched read fails or is cut at the row cap. */
 async function fetchChildrenPerChild(client: Db, children: Kid[], since: string, today: string): Promise<ChildSummary[]> {
   return Promise.all(
     children.map(async (kid): Promise<ChildSummary> => {
-      const [profile, points, att, enr] = await Promise.all([
-        client
-          .from("student_learning_profiles")
-          .select("summary, cefr_estimate")
-          .eq("student_id", kid.id).maybeSingle(),
+      const [points, att, enr] = await Promise.all([
         client
           .from("student_points")
           .select("total_points").eq("student_id", kid.id).maybeSingle(),
@@ -164,7 +196,7 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string,
           .eq("student_id", kid.id)
           .gte("sessions.date", since)
           .lte("sessions.date", today)
-          .neq("sessions.status", CANCELED),
+          .eq("sessions.status", HELD),
         client
           .from("enrollments").select("class_id, start_date, end_date").eq("student_id", kid.id),
       ]);
@@ -189,15 +221,16 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string,
         id: kid.id,
         full_name: kid.full_name,
         avatar_url: kid.avatar_url,
-        cefr: profile.data?.cefr_estimate ?? null,
-        journey: profile.data?.summary ?? null,
+        // the approved level is set by withApprovedLevels; no AI profile is read (staff-only since 20261117152000)
+        cefr: null,
+        journey: null,
         total_points: points.data?.total_points ?? 0,
         attendance: {
           present: attRows.filter((a) => a.status === "Present" || a.status === "Late").length,
           total: attRows.length,
         },
         lessons,
-      }, att.error ? null : attRows, lessonsFailed);
+      }, att.error ? null : attRows, lessonsFailed, registerMayBeShort(enr.error ? null : enrolments, since, today));
     }),
   );
 }
@@ -212,8 +245,7 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string,
  */
 async function fetchChildrenBatched(client: Db, children: Kid[], since: string, today: string): Promise<ChildSummary[] | null> {
   const ids = children.map((k) => k.id);
-  const [profiles, points, att, enr] = await Promise.all([
-    client.from("student_learning_profiles").select("student_id, summary, cefr_estimate").in("student_id", ids),
+  const [points, att, enr] = await Promise.all([
     client.from("student_points").select("student_id, total_points").in("student_id", ids),
     client
       .from("attendance")
@@ -221,10 +253,10 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string, 
       .in("student_id", ids)
       .gte("sessions.date", since)
       .lte("sessions.date", today)
-      .neq("sessions.status", CANCELED),
+      .eq("sessions.status", HELD),
     client.from("enrollments").select("student_id, class_id, start_date, end_date").in("student_id", ids),
   ]);
-  for (const r of [profiles, points, att, enr]) {
+  for (const r of [points, att, enr]) {
     if (r.error || !Array.isArray(r.data) || r.data.length >= POSTGREST_ROW_CAP) return null;
   }
 
@@ -236,7 +268,6 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string, 
     }
     return m;
   };
-  const profBy = group<{ student_id: string; summary: string | null; cefr_estimate: string | null }>(profiles.data);
   const ptsBy = group<{ student_id: string; total_points: number }>(points.data);
   const attBy = group<{ student_id: string } & AttJoined>(att.data);
   const enrBy = group<{ student_id: string } & Enr>(enr.data);
@@ -274,22 +305,21 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string, 
         lessons = notesInEnrolment(got.rows, enrolments);
         lessonsFailed = got.failed;
       }
-      const profile = single(profBy, kid.id);
       const pts = single(ptsBy, kid.id);
       const attRows = registerRows(attBy.get(kid.id) || [], since, today);
       return withPortraitExtra({
         id: kid.id,
         full_name: kid.full_name,
         avatar_url: kid.avatar_url,
-        cefr: profile?.cefr_estimate ?? null,
-        journey: profile?.summary ?? null,
+        cefr: null,
+        journey: null,
         total_points: pts?.total_points ?? 0,
         attendance: {
           present: attRows.filter((a) => a.status === "Present" || a.status === "Late").length,
           total: attRows.length,
         },
         lessons,
-      }, attRows, lessonsFailed);
+      }, attRows, lessonsFailed, registerMayBeShort(enrolments, since, today));
     }),
   );
 }
@@ -316,9 +346,8 @@ export async function fetchChildren(client: Db, now: number = Date.now()): Promi
  * only published points - a teacher's own, or a model's once a teacher
  * approved it: 20261117151000), and no model-written summary. The learning
  * profile (an AI summary and estimate no teacher approves) is staff-only
- * since 20261117152000; fetchChildren still asks for it and now gets nothing,
- * and whatever it returns is dropped here so a stale policy could not put it
- * back on the card.
+ * since 20261117152000; since Aurelia FAM-HOME round 3 fetchChildren no longer
+ * asks for it (cefr and journey arrive null), and the level is set only here.
  * Aurelia FAM-HOME: keeps the row's assessed_at (already selected) as the
  * level's date, and marks a failed read instead of showing no level.
  */
@@ -375,12 +404,12 @@ function useChildren(userId?: string) {
 }
 
 /** The register rows and read failures fetchChildren carried on its symbol key (see PORTRAIT_EXTRA). */
-function portraitExtraOf(c: ChildSummary): { attendance: AttendanceMark[] | null; lessonsFailed: boolean } {
-  const raw = (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] as
-    | { attendance: AttendanceMark[] | null; lessonsFailed: boolean }
-    | undefined;
-  if (!raw) return { attendance: [], lessonsFailed: false };
-  return { attendance: raw.attendance, lessonsFailed: raw.lessonsFailed };
+type PortraitExtra = { attendance: AttendanceMark[] | null; lessonsFailed: boolean; registerMayBeShort: boolean };
+function portraitExtraOf(c: ChildSummary): PortraitExtra {
+  const raw = (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] as PortraitExtra | undefined;
+  // No extras at all: nothing was read about the register, so it is never presented as complete.
+  if (!raw) return { attendance: [], lessonsFailed: false, registerMayBeShort: true };
+  return { attendance: raw.attendance, lessonsFailed: raw.lessonsFailed, registerMayBeShort: raw.registerMayBeShort === true };
 }
 
 function Loading() {
@@ -397,6 +426,7 @@ function Loading() {
 
 const RETRY_LABEL = `${familyCopy["home.retry"].en} · ${familyCopy["home.retry"].vi}`;
 const RETRYING_LABEL = `${familyCopy["home.retrying"].en} · ${familyCopy["home.retrying"].vi}`;
+const CHECK_AGAIN_LABEL = `${familyCopy["home.checkAgain"].en} · ${familyCopy["home.checkAgain"].vi}`;
 
 export default function FamilyDashboard() {
   const { user } = useAuth();
@@ -418,6 +448,7 @@ export default function FamilyDashboard() {
         marks={extra.attendance ?? []}
         attendanceFailed={extra.attendance === null}
         lessonsFailed={extra.lessonsFailed}
+        registerMayBeShort={extra.registerMayBeShort}
         onOpenPoints={() => setHistoryFor({ id: kid.id, name: kid.full_name })}
         onRetry={() => refetch()}
         retrying={isFetching}
@@ -477,7 +508,20 @@ export default function FamilyDashboard() {
             as="h2"
             kind="none"
             title={<FamilyBi k="home.noChildren" viClassName="font-sans text-hec-small" />}
-            body={<FamilyBi k="home.noChildrenBody" viClassName="text-hec-caption" />}
+            body={<FamilyBi k="home.noChildrenSteps" viClassName="text-hec-caption" />}
+            // The one thing the page can do: look again once the office has linked the account (no contact is
+            // invented: the app holds no school phone or Zalo link).
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-hec-target"
+                onClick={() => refetch()}
+                disabled={isFetching}
+              >
+                {isFetching ? RETRYING_LABEL : CHECK_AGAIN_LABEL}
+              </Button>
+            }
           />
         )}
 

@@ -85,7 +85,8 @@ export function TuitionRow({ className }: { className?: string }) {
     <Link
       to="/tuition"
       className={cn(
-        "flex min-h-hec-target min-w-0 items-center justify-between gap-3 rounded-hec-md border-y border-hec-line py-2 text-hec-small text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
+        // square ends: a radius curls the two hairlines at both ends (R2 Minor 5)
+        "flex min-h-hec-target min-w-0 items-center justify-between gap-3 rounded-none border-y border-hec-line py-2 text-hec-small text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
         FOCUS,
         className,
       )}

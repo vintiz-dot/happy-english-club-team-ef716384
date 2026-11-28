@@ -11,8 +11,11 @@
  *    cut, line height for Vietnamese marks), the approved English level with its date (or "No approved level yet"),
  *    and "This week" in one or two plain lines. The approved CEFR level is the only thing called a level up here.
  *  - Then the `Split` starts at once: "The latest lesson" and the points card share the same top edge.
- *  - Phone order: [unread alert], band, [tuition row], the latest lesson, attendance, homework, points, class
- *    reports, earlier lesson notes. Nothing is orphaned: the aside's two items follow the main column directly.
+ *  - Phone order: [unread alert], band, [tuition row], the latest lesson, attendance, points, homework, class
+ *    reports, earlier lesson notes (round 3: homework joined the aside so the desktop columns balance; the aside
+ *    stays in view from lg). Nothing is orphaned: the aside's items follow the main column directly.
+ *  - Round 3: the band is a lifted surface with one brass rule (the page's visual peak); "This week" sits inside it
+ *    and states only the register, so the lesson's date is said once, in "The latest lesson".
  *  - Points carry their ladder as "Points level 4", visually below the figure, never beside the approved level.
  *  - Every visible label and control has its Vietnamese; dates in a Vietnamese line are numeric ("29/11/2026").
  *
@@ -32,6 +35,7 @@ import {
   StatusBadge,
   Surface,
   SurfaceLink,
+  surfaceClass,
 } from "@/components/aurelia";
 import { FOCUS, NAME } from "@/components/aurelia/shared";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -76,8 +80,14 @@ export function lessonDay(d: string): string {
   return dayEn(d);
 }
 
+/**
+ * The initial a family uses: a Vietnamese name is family name first and given name last ("Lê Minh Khôi" is Khôi), so
+ * the fallback is the LAST word's initial, not "LM" (R2 Minor 5).
+ */
 function initials(name: string): string {
-  return name.split(" ").filter(Boolean).map((n) => n[0]).join("").toUpperCase().slice(0, 2);
+  const words = name.split(" ").filter(Boolean);
+  const given = words[words.length - 1] ?? "";
+  return given.charAt(0).toUpperCase();
 }
 
 /** The newest lesson first (lesson_overviews arrive newest first; sort anyway). */
@@ -135,6 +145,7 @@ export function ChildPortrait({
   marks,
   attendanceFailed,
   lessonsFailed,
+  registerMayBeShort = false,
   onOpenPoints,
   onRetry,
   retrying,
@@ -147,6 +158,8 @@ export function ChildPortrait({
   marks: AttendanceMark[];
   /** the register read failed for this child (not "no marks") */
   attendanceFailed?: boolean;
+  /** some of the child's lessons may be hidden from the family's read: the register is never presented as complete */
+  registerMayBeShort?: boolean;
   /** the lesson-note read failed for this child (not "no note") */
   lessonsFailed?: boolean;
   onOpenPoints: () => void;
@@ -194,8 +207,11 @@ export function ChildPortrait({
     </p>
   );
 
+  // Round 3: the band is the cover of the report and the page's visual peak: a lifted surface with the one brass rule,
+  // the name at display size, the approved level, then "This week" under a hairline.
   const band = (
-    <header className="min-w-0 space-y-5">
+    <header className={cn(surfaceClass("raised", "lg"), "relative overflow-hidden")}>
+      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-hec-brass" />
       <div className="flex min-w-0 items-start gap-4 sm:gap-6">
         <Avatar className="mt-1 h-14 w-14 shrink-0 border border-hec-line sm:h-20 sm:w-20">
           <AvatarImage src={child.avatar_url || undefined} alt="" />
@@ -211,7 +227,13 @@ export function ChildPortrait({
           {levelLine}
         </div>
       </div>
-      <ThisWeek latestLessonDate={latest?.lesson_date ?? null} attendance={attendanceFailed ? undefined : marks} />
+      <div className="mt-6 border-t border-hec-line pt-5">
+        <ThisWeek
+          latestLessonDate={latest?.lesson_date ?? null}
+          attendance={attendanceFailed ? undefined : marks}
+          mayBeShort={registerMayBeShort}
+        />
+      </div>
     </header>
   );
 
@@ -226,9 +248,12 @@ export function ChildPortrait({
             <p className={EYEBROW}>
               <BiDay d={latest.lesson_date} />
             </p>
-            <StatusBadge tone="neutral" icon={BadgeCheck}>
-              <FamilyBi k="lesson.approved" inline />
-            </StatusBadge>
+            <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <StatusBadge tone="neutral" icon={BadgeCheck}>
+                {familyCopy["lesson.approved"].en}
+              </StatusBadge>
+              <span lang="vi" className="text-hec-caption text-hec-ink-faint">{familyCopy["lesson.approved"].vi}</span>
+            </span>
           </div>
           {latest.title ? <p className={cn(NAME, "font-display text-hec-h2 font-medium text-hec-ink")}>{latest.title}</p> : null}
           {latest.summary ? <LessonNote id={`note-${child.id}`} summary={latest.summary} /> : null}
@@ -266,14 +291,19 @@ export function ChildPortrait({
       {attendanceFailed ? (
         <ErrorState title={<FamilyBi k="err.register" viClassName="text-hec-caption" />} body={<FamilyBi k="err.nothingChanged" viClassName="text-hec-caption" />} retryLabel={retryLabel} retryingLabel={retryingLabel} onRetry={onRetry} retrying={retrying} />
       ) : (
-        <AttendanceStrip marks={marks} present={child.attendance.present} total={child.attendance.total} />
+        <AttendanceStrip
+          marks={marks}
+          present={child.attendance.present}
+          total={child.attendance.total}
+          mayBeShort={registerMayBeShort}
+        />
       )}
     </Section>
   );
 
   // ---- homework: the page holds no homework rows, so it says where they are, for this child
   const homeworkPart = (
-    <Section as="h3" size="md" title={<FamilyBi k="links.homework" viClassName="font-sans text-hec-caption" />}>
+    <Section as="h3" size="md" divided={false} title={<FamilyBi k="links.homework" viClassName="font-sans text-hec-caption" />}>
       <SurfaceLink to="/student/assignments" tone="quiet" padding="sm" className="flex items-center gap-3">
         <NotebookPen className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
         <span className="min-w-0 flex-1 text-balance text-hec-body">
@@ -335,16 +365,17 @@ export function ChildPortrait({
         phoneOrder="main-first"
         ratio="8-4"
         asideLabel={fill(familyCopy["portrait.asideLabel"].en, { name: child.full_name })}
+        stickyAside
         main={
           <>
             {lessonPart}
             {attendancePart}
-            {homeworkPart}
           </>
         }
         aside={
           <>
             <Surface tone="plain" padding="md">{pointsPart}</Surface>
+            {homeworkPart}
             {reportsPart}
           </>
         }

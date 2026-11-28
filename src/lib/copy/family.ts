@@ -130,6 +130,31 @@ export const familyCopy = {
   "att.summaryOne": { en: "{present} of 1 marked lesson attended (present or late).", vi: "Có mặt {present} trên 1 buổi đã điểm danh (đúng giờ hoặc đến muộn).", draft: true },
   "att.periodRows": { en: "Last 30 days", vi: "30 ngày qua", draft: true },
 
+  // ---- Aurelia FAM-HOME round 3 (29 Nov 2026)
+  // The register can be short when an enrolment has an end date (the lesson read needs an open enrolment). Calm, plain.
+  "att.mayBeShort": { en: "Lessons of a class your child has left, or is due to leave, may be missing from this list.", vi: "Danh sách này có thể thiếu các buổi học của lớp mà con đã nghỉ hoặc sắp nghỉ.", draft: true },
+  "att.noneMaybe": { en: "No register marks to show for the last 30 days.", vi: "Không có điểm danh nào để hiển thị trong 30 ngày qua.", draft: true },
+  // The points history, every visible string with its Vietnamese (R2 Major 3). {period} in a Vietnamese line is built
+  // from the period's dates in numbers, never the server's English label.
+  "points.periodLabel": { en: "Period", vi: "Khoảng thời gian", draft: true },
+  "points.total": { en: "{period}: {total} points from {count} awards", vi: "{period}: {total} điểm từ {count} lần được thưởng", draft: true },
+  "points.totalOne": { en: "{period}: {total} points from 1 award", vi: "{period}: {total} điểm từ 1 lần được thưởng", draft: true },
+  "points.truncated": { en: "Only the newest {n} are listed.", vi: "Chỉ liệt kê {n} lần thưởng mới nhất.", draft: true },
+  "points.chartSummary": { en: "{total} points in {period}, over {weeks} weeks with awards. The most in one week was {top}, in the week of {week}.", vi: "{total} điểm trong {period}, qua {weeks} tuần có điểm thưởng. Tuần nhiều nhất được {top} điểm, tuần bắt đầu ngày {week}.", draft: true },
+  "points.week": { en: "Week of {date}", vi: "Tuần bắt đầu {date}", draft: true },
+  "points.cat.homework": { en: "Homework", vi: "Bài tập về nhà", draft: true },
+  "points.cat.video": { en: "Video", vi: "Video", draft: true },
+  "points.cat.participation": { en: "Class points", vi: "Điểm trên lớp", draft: true },
+  "points.cat.streak": { en: "Streak", vi: "Chuỗi ngày học", draft: true },
+  "points.cat.reading_theory": { en: "Reading", vi: "Đọc", draft: true },
+  "points.cat.vocabulary_quiz": { en: "Vocabulary", vi: "Từ vựng", draft: true },
+  "points.cat.other": { en: "Points", vi: "Điểm thưởng", draft: true },
+  // "No children linked": what the parent can do, without inventing a phone number (R2 Minor 6).
+  "home.noChildrenSteps": { en: "The school office links your account to your child. Tell the office your child's full name and the phone number or email you sign in with. When they have linked it, press Check again.", vi: "Văn phòng nhà trường sẽ liên kết tài khoản của bạn với con. Hãy báo cho văn phòng họ tên đầy đủ của con và số điện thoại hoặc email bạn dùng để đăng nhập. Khi văn phòng đã liên kết xong, hãy bấm Kiểm tra lại.", draft: true },
+  "home.checkAgain": { en: "Check again", vi: "Kiểm tra lại", draft: true },
+  "week.nothingMaybe": { en: "No register marks to show yet this week. The register below may be incomplete.", vi: "Tuần này chưa có điểm danh nào để hiển thị. Phần điểm danh bên dưới có thể chưa đầy đủ.", draft: true },
+  "week.noMarks": { en: "No register marks yet this week.", vi: "Tuần này chưa có điểm danh.", draft: true },
+
   // ---- Aurelia FAM-SHELL (29 Nov 2026): child picker, switcher, assistant panel
   "picker.title": { en: "Who is this for?", vi: "Dành cho con nào?", draft: true },
   "picker.body": { en: "Choose a child to see their pages. You can change this at any time from the top of the page.", vi: "Chọn một con để xem các trang của con. Bạn có thể đổi bất cứ lúc nào ở đầu trang.", draft: true },
