@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { FileText, Save } from "lucide-react";
+import { Save } from "lucide-react";
+import { EmptyState, Section } from "@/components/aurelia";
 
 interface TeacherProfileFilesNotesProps {
   teacherId: string;
@@ -22,9 +22,10 @@ export function TeacherProfileFilesNotes({ teacherId }: TeacherProfileFilesNotes
       // In a real implementation, this would save to a teacher_notes table
       // For now, we'll just show a success message
       await new Promise((resolve) => setTimeout(resolve, 500));
+      // Said plainly: nothing was written anywhere, so no success is claimed.
       toast({
-        title: "Success",
-        description: "Notes saved successfully",
+        title: "Notes are not stored yet",
+        description: "This tab has no database table to save to, so nothing was kept.",
       });
     } catch (error: any) {
       toast({
@@ -38,19 +39,22 @@ export function TeacherProfileFilesNotes({ teacherId }: TeacherProfileFilesNotes
   };
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5" />
-            Admin Notes
-          </CardTitle>
-          <CardDescription>Private notes about this teacher (admin only)</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+    <div className="space-y-10">
+      <p role="note" className="max-w-prose text-hec-small text-hec-ink-soft">
+        Notes and document links on this tab are not saved yet: there is no table behind them.
+      </p>
+
+      <Section
+        title="Admin notes"
+        description="Private notes about this teacher (admin only)"
+        size="md"
+        divided={false}
+      >
+        <div className="max-w-2xl space-y-4">
           <div className="space-y-2">
-            <Label>Notes</Label>
+            <Label htmlFor="teacher-admin-notes">Notes</Label>
             <Textarea
+              id="teacher-admin-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Add notes about performance, schedule preferences, etc."
@@ -58,33 +62,26 @@ export function TeacherProfileFilesNotes({ teacherId }: TeacherProfileFilesNotes
             />
           </div>
           <Button onClick={handleSave} disabled={saving}>
-            <Save className="h-4 w-4 mr-2" />
-            Save Notes
+            <Save className="h-4 w-4" aria-hidden="true" />
+            Save notes
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Document Links</CardTitle>
-          <CardDescription>Add links to contracts, certificates, etc.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <Section title="Document links" description="Add links to contracts, certificates, etc." size="md">
+        <div className="max-w-2xl space-y-4">
           <div className="space-y-2">
-            <Label>Document Name</Label>
-            <Input placeholder="e.g. Teaching Certificate" />
+            <Label htmlFor="teacher-doc-name">Document name</Label>
+            <Input id="teacher-doc-name" placeholder="e.g. Teaching Certificate" />
           </div>
           <div className="space-y-2">
-            <Label>URL</Label>
-            <Input placeholder="https://..." />
+            <Label htmlFor="teacher-doc-url">URL</Label>
+            <Input id="teacher-doc-url" placeholder="https://..." />
           </div>
-          <Button variant="outline">Add Document Link</Button>
-          
-          <div className="mt-4 text-center py-8 text-muted-foreground border-t">
-            No documents added yet
-          </div>
-        </CardContent>
-      </Card>
+          <Button variant="outline">Add document link</Button>
+        </div>
+        <EmptyState kind="none" compact title="No documents added" />
+      </Section>
     </div>
   );
 }
