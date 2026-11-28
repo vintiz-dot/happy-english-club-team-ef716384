@@ -1,7 +1,8 @@
-// The sidebar's one definition (pure, no React). A SECTION is one sidebar entry; its member
+// The navigation's one definition (pure, no React). A SECTION is one sidebar entry; its member
 // pages show a shared tab strip (SectionTabs), so every page keeps its own URL. Icons are
 // names here and become components in components/navIcons.ts. Used by Layout (sidebar and
-// mobile menu), SectionTabs and CommandPalette.
+// mobile menu), SectionTabs, CommandPalette, the family navigation (FAMILY_NAV) and the
+// reachability graph (src/lib/navGraph.ts, held by scripts/pgtest/navigation-reachability.test.mjs).
 
 import type { NavCopyKey } from "@/lib/copy/navigation";
 
@@ -14,12 +15,19 @@ export interface NavMember {
   keywords?: string;
   /** Shown only to a teacher of a lesson-monitor pilot class. */
   pilotOnly?: boolean;
+  /**
+   * Other pages on which this member is the current one: an exact path, or a prefix ending in "/*"
+   * ("Home" goes to /dashboard, which redirects to /teacher/dashboard, where it must still light up).
+   */
+  alsoOn?: string[];
 }
 export interface NavSection {
   id: string;
   label: string;
   icon: string;
   members: NavMember[];
+  /** The member the sidebar entry opens when the person has no remembered tab (default: the first). */
+  entry?: string;
 }
 export interface NavGroup {
   id: string;
@@ -28,28 +36,43 @@ export interface NavGroup {
   sections: NavSection[];
 }
 
-const one = (label: string, path: string, icon: string, keywords?: string): NavSection => ({
-  id: path, label, icon, members: [{ label, path, icon, keywords }],
+const one = (label: string, path: string, icon: string, keywords?: string, alsoOn?: string[]): NavSection => ({
+  id: path, label, icon, members: [{ label, path, icon, keywords, ...(alsoOn ? { alsoOn } : {}) }],
 });
 
 const OCR = "ocr scan photo vision bulk upload";
 const REC = "record recording microphone lapel s500 audio lesson transcript analysis engagement";
 const LANG = "picture pictures sentence esl symbols arasaac widgit reader";
+const SPEAKERS = "who's speaking speaker tap talk time teaching assistant";
+const VIDEOS = "video homework progress recordings talk";
 
 export const TEACHER_GROUPS: NavGroup[] = [{
   id: "teacher",
   sections: [
-    one("Dashboard", "/dashboard", "TrendingUp"),
+    // "Home" in every role (was "Dashboard"); /dashboard sends a teacher to /teacher/dashboard.
+    one("Home", "/dashboard", "Home", "dashboard", ["/teacher/dashboard"]),
     {
       id: "schedule-attendance", label: "Schedule & attendance", icon: "CalendarDays",
+      // The register is what a teacher opens this section for (inventory A4 P3).
+      entry: "/teacher/attendance",
       members: [
         { label: "Schedule", path: "/schedule", icon: "CalendarDays" },
         { label: "Attendance", path: "/teacher/attendance", icon: "ListTodo" },
+        // Today's lessons to tap who is speaking; the per-lesson page lights the same tab.
+        { label: "Who's speaking", path: "/teacher/speakers", icon: "MessagesSquare", keywords: SPEAKERS, alsoOn: ["/teacher/speakers/*"] },
       ],
     },
-    one("Assignments", "/teacher/assignments", "BookOpenCheck"),
+    {
+      id: "assignments", label: "Assignments", icon: "BookOpenCheck",
+      members: [
+        { label: "Assignments", path: "/teacher/assignments", icon: "BookOpenCheck" },
+        { label: "Video homework", path: "/teacher/videos", icon: "Video", keywords: VIDEOS },
+      ],
+    },
     {
       id: "class-notes", label: "Class notes & reports", icon: "NotebookPen",
+      // Lesson reports are what this section is opened for (inventory A4 P3).
+      entry: "/teacher/class-reports",
       members: [
         { label: "Journal", path: "/teacher/journal", icon: "NotebookPen" },
         { label: "Lesson reports", path: "/teacher/class-reports", icon: "ClipboardList" },
@@ -75,6 +98,7 @@ export const TEACHER_GROUPS: NavGroup[] = [{
         { label: "Language support", path: "/teacher/language-support", icon: "Languages", keywords: LANG },
       ],
     },
+    // Kept a single page: the recorder runs during lessons, so no tab strip is drawn above it.
     one("Record & transcripts", "/teacher/recorder", "Mic", REC),
     one("Leaderboard", "/teacher/leaderboards", "Trophy", "points award"),
     one("Payroll", "/teacher/payroll", "PiggyBank"),
@@ -82,28 +106,40 @@ export const TEACHER_GROUPS: NavGroup[] = [{
 }];
 
 export const ADMIN_GROUPS: NavGroup[] = [
-  { id: "overview", label: "Overview", sections: [one("Dashboard", "/admin", "LayoutGrid")] },
+  { id: "overview", label: "Overview", sections: [one("Home", "/admin", "LayoutGrid", "dashboard overview")] },
   { id: "people", label: "People", sections: [
     one("Students", "/students", "UsersRound"),
     one("Teachers", "/teachers", "UserCog"),
     one("Families", "/families", "Building2"),
     one("Classes", "/admin?tab=classes", "School"),
+    // The Classes page with the enrolment manager (move a child between classes, end an enrolment).
+    one("Enrolments", "/classes", "UserCheck", "enrollment enrol enroll manager move class"),
+    // A family asking for a class (ClassCatalog); the admin alert opens this page.
+    one("Enrolment requests", "/admin/enrollment-requests", "UserPlus", "enrollment request join class approve"),
   ] },
   { id: "teaching", label: "Teaching", sections: [
     one("Schedule", "/schedule", "CalendarDays"),
     one("Assignments", "/admin?tab=assignments", "ListTodo"),
+    one("Video homework", "/teacher/videos", "Video", VIDEOS),
     one("Journal", "/admin?tab=journal", "NotebookPen"),
     one("Exam Reports", "/admin?tab=exam-reports", "FileBarChart2"),
     one("Level Defence", "/admin?tab=level-defense", "Scale"),
     one("Lesson reports", "/teacher/class-reports", "ClipboardList"),
     one("Student Work", "/admin/student-work", "Images"),
     one("Smart Upload", "/teacher/smart-upload", "ScanText", OCR),
+    one("Vocabulary audit", "/teacher/vocabulary-audit", "Sparkles", "words vocab check"),
+  ] },
+  { id: "lessons", label: "Lessons & materials", sections: [
     one("Record & transcripts", "/teacher/recorder", "Mic", REC),
+    one("Who's speaking", "/teacher/speakers", "MessagesSquare", SPEAKERS, ["/teacher/speakers/*"]),
     one("Flipbooks", "/teacher/books", "BookOpen"),
+    one("Resources", "/teacher/resources", "FolderOpen", "materials files"),
     one("Language Support", "/teacher/language-support", "Languages", LANG),
   ] },
   { id: "money", label: "Money", sections: [
     one("Finance", "/admin?tab=finance", "PiggyBank"),
+    // The whole-school month list (month and filters kept in the address).
+    one("Tuition by month", "/tuition", "Wallet", "tuition bills invoices month list"),
     one("Payroll", "/admin?tab=payroll", "Receipt"),
     one("Reports", "/admin?tab=reports", "TrendingUp"),
   ] },
@@ -119,6 +155,8 @@ export const ADMIN_GROUPS: NavGroup[] = [
     one("Stars Sync", "/admin?tab=stars-sync", "Plug"),
     one("Audit clips", "/admin?tab=audit-clips", "AudioLines"),
     one("Voices", "/admin?tab=voices", "Mic"),
+    // The admin's own profile, passkeys and devices, and the school's bank details (also in the account menu).
+    one("Account & security", "/admin?tab=account", "ShieldCheck", "profile passkey device bank vietqr password"),
   ] },
 ];
 
@@ -148,8 +186,15 @@ export const navPathActive = (itemPath: string, pathname: string, search: string
   return true;
 };
 
+/** navPathActive for a member, or one of its `alsoOn` pages ("/x/*" = any page beneath /x, any query). */
+export const memberActive = (m: NavMember, pathname: string, search: string) =>
+  navPathActive(m.path, pathname, search) ||
+  (m.alsoOn ?? []).some((p) =>
+    p.endsWith("/*") ? pathname.startsWith(p.slice(0, -1)) && pathname.length > p.length - 1 : navPathActive(p, pathname, search),
+  );
+
 export const sectionIsActive = (s: NavSection, pathname: string, search: string) =>
-  s.members.some((m) => navPathActive(m.path, pathname, search));
+  s.members.some((m) => memberActive(m, pathname, search));
 
 export const sectionOfPath = (groups: NavGroup[], pathname: string, search = ""): NavSection | undefined =>
   groups.flatMap((g) => g.sections).find((s) => sectionIsActive(s, pathname, search));
@@ -160,6 +205,18 @@ export const groupOfPath = (groups: NavGroup[], pathname: string, search = ""): 
 /** Every page a role can reach by name (the command palette's list). */
 export const allMembers = (groups: NavGroup[]): NavMember[] => groups.flatMap((g) => g.sections.flatMap((s) => s.members));
 
+/**
+ * Where a sidebar entry goes: the tab the person last used in that section (`remembered`, section id ->
+ * member path, kept in this browser by Layout), when it is still one of the section's members; else the
+ * section's `entry`; else its first member.
+ */
+export function sectionEntry(s: NavSection, remembered: Record<string, string> = {}): string {
+  const last = remembered[s.id];
+  if (last && s.members.some((m) => m.path === last)) return last;
+  if (s.entry && s.members.some((m) => m.path === s.entry)) return s.entry;
+  return s.members[0].path;
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Family navigation (Project Aurelia T11, 29 Nov 2026). A parent had no navigation: 3 of 14 destinations were
 // reachable. Every child page here reads the child chosen in the header switcher (StudentProfileContext);
@@ -169,7 +226,7 @@ export const allMembers = (groups: NavGroup[]): NavMember[] => groups.flatMap((g
 // student dashboard's schedule tab, which reads the selected child.
 //
 // place: "bar" = phone bottom bar and the desktop row; "row" = the desktop row from md, phone More;
-//        "more" = the desktop row from lg (More menu between md and lg), phone More.
+//        "more" = the desktop row from xl (the row's More menu between md and xl), phone More.
 
 export type FamilyNavPlace = "bar" | "row" | "more";
 export interface FamilyNavItem {

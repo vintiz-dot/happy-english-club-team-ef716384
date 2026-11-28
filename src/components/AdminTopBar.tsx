@@ -63,7 +63,7 @@ import {
 const SHOWN_ABOVE = new Set([
   "/students", "/teachers", "/admin?tab=classes", "/schedule", "/admin?tab=assignments", "/admin?tab=journal",
   "/admin?tab=exam-reports", "/admin?tab=finance", "/admin?tab=payroll", "/admin?tab=reports", "/admin?tab=automation",
-  "/admin?tab=data", "/admin?tab=stars-sync", "/admin?tab=announcements",
+  "/admin?tab=data", "/admin?tab=stars-sync", "/admin?tab=announcements", "/tuition",
 ]);
 
 // 23 Nov 2026: the trail is built in src/lib/breadcrumbs.ts, where each crumb links only to a real route (no more 404s).
