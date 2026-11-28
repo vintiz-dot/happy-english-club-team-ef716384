@@ -116,6 +116,12 @@ export interface MarkPickerProps {
   onPick: (mark: string) => void;
   /** Up / down: move to the previous / next child (the register knows the order). */
   onStep?: (from: HTMLElement, step: 1 | -1) => void;
+  /**
+   * The teacher is on this child's marks (a tap or focus anywhere in the group). Presentational only:
+   * the register uses it to show which row it is on and how many children are not looked at yet.
+   * It never sets a mark.
+   */
+  onVisit?: () => void;
 }
 
 /**
@@ -125,7 +131,7 @@ export interface MarkPickerProps {
  * child, left / right change the mark, up / down move between children, 1 / 2 / 3 set it.
  * No animation beyond a 140 ms colour change: the new mark is there the moment it is tapped.
  */
-export function MarkPicker({ status, name, readOnly = false, isLockedOut, onPick, onStep }: MarkPickerProps) {
+export function MarkPicker({ status, name, readOnly = false, isLockedOut, onPick, onStep, onVisit }: MarkPickerProps) {
   const marks: string[] = status === "Late" ? ["Present", "Late", "Absent", "Excused"] : [...REGISTER_MARKS];
   const checkedIndex = marks.indexOf(status);
   const tabIndexAt = checkedIndex >= 0 ? checkedIndex : 0;
@@ -140,8 +146,14 @@ export function MarkPicker({ status, name, readOnly = false, isLockedOut, onPick
       role="radiogroup"
       aria-label={`${name}: mark`}
       aria-readonly={readOnly || undefined}
-      className="grid w-full gap-1 rounded-hec-md border border-hec-line bg-hec-sunken p-1 sm:w-auto"
-      style={{ gridTemplateColumns: `repeat(${marks.length}, minmax(0, 1fr))` }}
+      onFocus={onVisit}
+      onPointerDown={onVisit}
+      // Three marks side by side everywhere. Four (a stored Late) in a 2 x 2 grid below sm, so no word runs
+      // into the next icon at 375 px (R3 review, Finding 8); one row of four from sm.
+      className={cn(
+        "grid w-full gap-1 rounded-hec-md border border-hec-line bg-hec-sunken p-1 sm:w-auto",
+        marks.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3",
+      )}
     >
       {marks.map((mark, i) => {
         const spec = MARK[mark];
@@ -160,7 +172,10 @@ export function MarkPicker({ status, name, readOnly = false, isLockedOut, onPick
             // The register's arrow up / down finds the one tab stop of each child by this attribute.
             data-register-chip={i === tabIndexAt ? "" : undefined}
             onClick={() => {
-              if (unavailable || checked) return;
+              // A proof-locked option is passed on like the keyboard path does: the register refuses it again
+              // (setMark), says the mark kept and shows the reason under the child (R3 review, Finding 5).
+              // It stays aria-disabled and never becomes the mark. Read-only and the mark already chosen do nothing.
+              if (readOnly || checked) return;
               onPick(mark);
             }}
             onKeyDown={(e) => {

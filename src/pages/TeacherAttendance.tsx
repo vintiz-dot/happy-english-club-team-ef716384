@@ -3,7 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
 import AttendanceDrawer from "@/components/admin/class/AttendanceDrawer";
-import { EmptyState, ErrorState, Page, PageHeader, Section, SkeletonRows } from "@/components/aurelia";
+import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
+import { DaySection } from "@/components/teacher/day/DaySection";
 import { dayjs } from "@/lib/date";
 import { useTodayLessons, type DayLesson } from "@/hooks/useTodayLessons";
 import { TodayRegisterList } from "@/components/teacher/day/TodayRegisterList";
@@ -71,13 +72,12 @@ export default function TeacherAttendance() {
   const saved = states.filter((s) => s.held).length;
   const live = states.filter((s) => s.kind !== "cancelled").length;
   const nextToOpen = states.find((s) => !s.held && (s.kind === "upcoming" || (s.kind === "in_progress" && !s.registerOpen)));
+  // When registers are waiting, the queue's own heading says how many, in words, and which; this line
+  // then says nothing more (one count on the page, not two).
   const todaySummary = !today.isSuccess || todayLessons.length === 0
     ? undefined
     : late + openNow > 0
-      ? [
-          late > 0 ? `${late} finished lesson${late === 1 ? "" : "s"} not saved` : null,
-          openNow > 0 ? `${openNow} register${openNow === 1 ? "" : "s"} open now` : null,
-        ].filter(Boolean).join(" · ")
+      ? undefined
       : live === 0
         ? "Every lesson today was cancelled."
         : saved === live
@@ -92,10 +92,10 @@ export default function TeacherAttendance() {
         <PageHeader
           eyebrow={dayjs().tz().format("dddd D MMMM YYYY")}
           title="Attendance"
-          description="Today's registers come first, in the order they need you."
+          description="The registers that need you come first; the rest of today and other days follow."
         />
 
-        <Section title="Today" size="md" divided={false} description={todaySummary}>
+        <DaySection title="Today" divided={false} description={todaySummary}>
           {today.isPending ? (
             <SkeletonRows rows={3} label="Loading today's lessons" />
           ) : today.isError ? (
@@ -115,20 +115,20 @@ export default function TeacherAttendance() {
             <TodayRegisterList
               lessons={todayLessons}
               now={now}
+              openId={open?.id ?? null}
               onOpen={(lesson) => setOpen(todayLessons.find((l) => l.id === lesson.id) ?? null)}
             />
           )}
-        </Section>
+        </DaySection>
 
-        {/* A second region, clearly apart: other days, to look back or catch up. */}
-        <Section
-          title="Calendar"
-          size="md"
+        {/* A second region, clearly apart and quieter: other days, to look back or catch up. */}
+        <DaySection
+          title="Other days"
           className="mt-4"
           description="Earlier and later lessons. Tap one to open its register; a register can be marked up to 24 hours after its lesson ends."
         >
           <GlobalCalendar role="teacher" initialSessionId={calendarSessionId} />
-        </Section>
+        </DaySection>
       </Page>
 
       {open && (

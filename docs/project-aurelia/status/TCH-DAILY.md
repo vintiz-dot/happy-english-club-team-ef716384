@@ -1,4 +1,4 @@
-Where I am / next step: round 3 written, not run (see "Round 3" at the end). Next: the lead type-checks, updates the preview fixtures (Round 3, Needs the lead 1) and renders teacher, teacher-attendance-page and teacher-drawer at 375 and 1280, light and dark.
+Where I am / next step: round 4 written, not run (see "Round 4" at the end). Next: the lead type-checks, adds the Round 4 preview fixtures and renders teacher, teacher-attendance-page and teacher-drawer at 375 and 1280, light and dark.
 
 # TCH-DAILY: The Teacher's Day
 
@@ -127,3 +127,81 @@ A register is SAVED when its lesson's stored status is `Held`. `marked_by` is no
 2. `GlobalCalendar.tsx`: "Cancelled" in legend and chips (display only); Day or List view under `sm` (or scroll the week to today); optionally skip rereading today on the attendance page.
 3. From round 2: `fetchAccessibleClasses` should throw on `error`; the participation-points owner question; `SessionDetailDrawer` sharing `["session-students", id]` (this sheet's rows are `{ id, full_name, status }` again).
 4. `LessonPhotoCapture.tsx`: a `quiet` prop (outline Take photo) would let the photo part stay open by default.
+
+## Round 4 (branch `aurelia/tch-daily-r4`, base `5c2aba9a`; corrective and design, from R3-TEACHER-DAILY.md and the lead's rulings). Written, not run.
+
+No write, query, filter, permission, route or time rule changed. No new read. New presentational parts in the package folder: `day/StateChange.tsx` (a state fades in once when it changes on screen, `motionDur.tab`, opacity only, nothing at motion level off) and `day/DaySection.tsx` (a region with a SANS heading, same layout as `Section`).
+
+### Findings
+| R3 finding | Status | Where |
+|---|---|---|
+| 1 attendance page never rendered populated | not mine (preview fixtures) | see Needs the lead 1 |
+| 2 register rows stack | lead did `sm:max-w-2xl`; added: the picker sits on the row's right edge (`sm:ml-auto`) and spans the row when it wraps | `AttendanceDrawer.tsx` row |
+| 3 sidebar on `?session=` | lead did (`navSections.ts`) | - |
+| 4 one word for Held | done: `HELD_WORD = "Register saved"` in `lessonState.ts`; the home's card and timeline, the attendance list and the register sheet's badge all use it | `lessonState.ts`, `TodayRegisterList.tsx`, `AttendanceDrawer.tsx` |
+| 5 tap on a locked mark silent | done: `MarkPicker`'s click now calls `onPick` for a locked option (read-only and the chosen mark still do nothing); the register shows the reason in words under that child for 5 s ("Stays Present. <proof reason>") and then calls the UNCHANGED `setMark`, which refuses (`proof.locked && statusIsLockedOut`: announce the kept mark, return) exactly as for the keys. The option stays `aria-disabled` and is never set | `MarkChip.tsx` onClick, `AttendanceDrawer.tsx` onPick |
+| 6 "View class" opens the register | done: "View register" (upcoming, unknown status, and a held register whose window closed) | `TodayRegisterList.tsx actionFor` |
+| 7 "Saved:" over a lesson nobody registered | done: "The lesson is held. Nothing changed since the register was loaded." | `AttendanceDrawer.tsx` status line |
+| 8 four-way Late row at 375 | done: four marks `grid-cols-2 sm:grid-cols-4`; three stay `grid-cols-3` (the inline grid style is gone) | `MarkChip.tsx` |
+| 9 Back loses changes | not done (needs a data router, as R3 says) | - |
+| 10 phone calendar, today read twice | not mine (GlobalCalendar); see ruling 3 | - |
+| 11 dead `focusLabel` | done: prop and the caller's argument removed | `DayTimeline.tsx`, `TeacherDashboard.tsx` |
+| 12 home timeline rows tall | done: `grid-cols-[4.25rem_minmax(0,1fr)]` on a phone, `sm:grid-cols-[5.5rem_minmax(10rem,1fr)_auto]` from sm, actions in the third column, right-aligned; the class column keeps 10rem so two quiet buttons wrap inside the action column. The quiet report button reads "Lesson report" there ("Open lesson report" stays on the card) | `DayTimeline.tsx`, `LessonActions.tsx` |
+
+### Lead's rulings
+- 2 "Home": `TeacherDashboard.tsx` passes `title="Home"` (the shell already mapped "Dashboard" to Home through `pageTitle`, but `AdminTopBar` receives the raw title).
+- 3 one query key: NOTHING TO MERGE in my files. The home and the attendance page both call `useTodayLessons()`, key `[DAY_LESSONS_KEY, userId, todayKey()]`, same select, so the second mount is already served from the cache. The other read of today on the attendance page is GlobalCalendar's and it differs, so it is not merged: key `["calendar-sessions", role, classId, teacherId, studentId, range.start, range.end, user.id]`, select `SESSION_SELECT`, filter `date` between `range.start` and `range.end` (the visible range, not one day), a teacher by `teacher_id`, a TA by `.in("id", every session id of the TA)`. `useTodayLessons` reads `classes!inner(id, name)` with `date = today`, a TA through `session_participants` with `sessions!inner`. The home's `TeacherScheduleCalendar` is a third, week-ranged read (not mine).
+- 5 not changed: what "Needs you" counts (`registerWaiting`), which registers open (`registerWindow`), any time rule. The attendance queue's groups are `registerWaiting` (Needs you), not held / not cancelled / not waiting (Later today), held or cancelled (Done today): the same sets as round 3's todo / done.
+
+### Design moves by category (each answers a 3 or a 4 in R3)
+**Teacher home** (craft 4, motion 4, functional 4, nav 4, responsive 4, a11y 4, perf 4, consistency 4)
+- Craft: the NOW card is the hero: label, serif class name, the time in large sans tabular figures (`text-hec-h2`), state badge, and the one filled action on the card's right edge from sm (full width under the lesson on a phone) (`NowNext.tsx`). The day on three edges (finding 12). Region headings in the sans (`DaySection`), so the serif is only the greeting and the hero class; the class boards' headings are sans too.
+- Motion: a state that changes while the page is open (a lesson starting, a register opening, a register saved) fades in once, 200 ms, in the card and in the timeline (`StateChange`); nothing on arrival, nothing on a re-render, nothing at reduced motion.
+- Functional: the card says that change once to a screen reader (its own polite region, empty on arrival). The incomplete class list stays as it was (`teacherAccess.ts`, lead).
+- Navigation: one action vocabulary (Mark attendance, Open register, Lesson report / Open lesson report); "Shown above" on the card's own row.
+- Responsive: at 375 the first screen is the date, greeting, lesson count and the hero: "Edit profile" no longer takes a full-width row above the card (hidden below sm; a quiet "Edit your profile" link at the foot of the page on phones).
+- Accessibility: the card is a `section` labelled by its class-name heading; end times are `<time>` elements too.
+- Performance: no query added or changed.
+- Consistency: "Register saved" everywhere (finding 4).
+
+**Attendance page** (craft 3, hierarchy 4, motion 4, functional 4, nav 3, responsive 3, a11y 4, perf 3, consistency 3)
+- Craft and hierarchy: a work queue (`TodayRegisterList.tsx`): "Two registers need you" (count in words up to ten) with "1 finished, not saved · 1 open now", large rows on a stronger edge, the first one's label the page's one filled action; "Later today" calm rows; "Done today" one line each (time, class and badge, the action word on the right, also at 375). The calendar is a quieter "Other days" region with a sans heading (`TeacherAttendance.tsx`).
+- Motion: a row's state fades once when it changes on screen (a saved register's row arrives in Done today with its badge faded in).
+- Functional: the row whose register sheet is open is marked (`aria-current`, sunken background).
+- Navigation: "View register" (finding 6); one count on the page (the Today line is left out while the queue's heading gives the count).
+- Responsive: done rows stay one line at 375; waiting rows keep a full-width thumb target.
+- Accessibility: each group is a `section` labelled by its heading; every row keeps one spoken name (class, time, state, action).
+- Performance: see ruling 3 (nothing to merge here; GlobalCalendar's read is the lead's).
+- Consistency: "Register saved" on the badge, as on the home and in the sheet.
+
+**Register sheet** (all 4)
+- Craft: marks on the row's right edge, spanning the row when wrapped; 2 x 2 for four marks below sm.
+- Hierarchy: beside Save, always, a state badge, the count of each mark in words ("14 present, 1 absent, 1 excused") and "N not looked at yet" (a child is looked at once their row has been on screen above the Save bar, by IntersectionObserver, or their marks were tapped or focused; not shown where IntersectionObserver is missing). Save sits at the right of that block from sm, full width on a phone.
+- Motion: the current row's edge changes with `duration-hec-hover`; nothing else.
+- Functional: saved, failed, saving, not saved yet, changes not saved and lesson not started each have their own icon and word (CircleCheck "Register saved", CircleAlert "Not saved", Hourglass "Saving", CircleDashed "Not saved yet" / "Changes not saved" / "Lesson not started"); the failed alert carries its icon. An empty class not held no longer reads "Saved": "No child is enrolled on this date, so there are no marks to record."
+- Navigation: the title is "Register" when the sheet cannot change marks ("Mark attendance" when it can).
+- Responsive: see craft.
+- Accessibility: the row the keyboard or a tap is on has a ring-coloured edge, a ring and a raised surface (`focus-within` and `data-current`), not colour alone; the locked-tap reason is visible text (the spoken "stays Present" is the existing announcement).
+- Performance: the tally is one pass over the children per render.
+- Consistency: the badge says "Register saved" as the lists do.
+
+### Register diff check (`git diff 5c2aba9a -- src/components/admin/class/AttendanceDrawer.tsx src/components/teacher/day/MarkChip.tsx`, every hunk read)
+- Save call and its arguments: untouched (`saveAllMutation`, `saveAllAttendance`, `saveAndSeal` are not in the diff). The Save button's `onClick` and `disabled` unchanged; only its `className`.
+- When it may run: only the Save button; the one new effect only observes rows, nothing new calls the mutation.
+- Which marks can be chosen: `REGISTER_MARKS` and the Late rule (`status === "Late"` adds it as shown, never offered) unchanged; keys unchanged.
+- Proof lock: `setMark` unchanged and still refuses Absent / Excused for a locked child; `isLockedOut` unchanged. The one change: a click on a locked option now reaches `onPick` (the keys already did); the drawer's `onPick` checks `canEdit` first as before, shows the reason, then calls `setMark`, which refuses. Read-only still returns before `onPick`.
+- Saved = Held: `registerSaved = session.status === 'Held'` and `notSavedYet` unchanged; only the words of the held line (Finding 7), the badge and the not-held empty-class line.
+- Close question: `closeNeedsAsk`, `requestClose`, `leaveTo`, the dialog and its focus are not in the diff.
+- Read-failure guard: the footer's `canEdit && !studentsLoading && !studentsFailed` unchanged; the list is still hidden on `studentsFailed`.
+- New state (`currentId`, `refusedId`, `seen`) and the tally are display only.
+
+### Strings added (staff, English only)
+"Register saved", "Register" (sheet title, read-only), "Shown above", "No register", "Lesson report" (timeline button), "Edit your profile", "{One..Ten | n} register(s) need(s) you", "{n} finished, not saved", "{n} open now", "Open now. Not saved yet.", "You can still check or change the marks.", "Later today", "Other days", "View register", "The registers that need you come first; the rest of today and other days follow.", "{n} present, {n} late, {n} absent, {n} excused", "{n} not looked at yet", "Saving", "Not saved", "Lesson not started", "Not saved yet", "Changes not saved", "Stays {mark}. {proof reason}", "The lesson is held. Nothing changed since the register was loaded.", "No child is enrolled on this date, so there are no marks to record.", "{n} change(s) of yours. Save records the register and marks the lesson held.", "Save records these marks and marks the lesson held."
+
+### Needs the lead (round 4)
+1. Preview fixtures to see each state. Home: (a) a lesson in progress whose register opened (hero "Now", filled Mark attendance), (b) a finished Scheduled lesson (hero "Still to mark"), (c) only upcoming lessons (hero "Next", no filled button), (d) all Held ("Last lesson"). Attendance page: two waiting, one later, two done (one Held, one Canceled), plus the empty day. Register sheet: editable (Scheduled, started over 5 min ago) with 16 children so some start below the Save bar ("not looked at yet"), one proof-locked child (tap Absent on them), one stored Late at 375, then the same lesson Held, and a failing `mark-attendance` for the failed state. The StateChange fade needs a clock step across a start time, or a save, while watching.
+2. Decide whether "N not looked at yet" stays: it counts rows seen on screen or touched, not children marked (a teacher who only taps absentees sees 0 once she has scrolled the whole list). Without it, delete the `notLookedAt` span (one line).
+3. Unchanged from round 3: `fetchAccessibleClasses` should throw on `error`; GlobalCalendar's phone week and its own read of today; participation points (owner); `SessionDetailDrawer` key sharing.
+
+### Files deleted
+None.

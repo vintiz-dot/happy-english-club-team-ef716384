@@ -24,8 +24,9 @@ export interface LessonState {
   /** The state in words, shown beside its icon. */
   word: string;
   /**
-   * The lesson's status is Held. Worded "Lesson held", not "Register marked": the Stars sync
-   * sets a lesson Held after marking a single child, so Held does not prove every mark was saved.
+   * The lesson's status is Held: the "saved" rule of the register sheet (AttendanceDrawer). Worded
+   * HELD_WORD ("Register saved") on every screen that shows it: the home, the attendance page and the
+   * register sheet say the same words for the same state (R3 review, Finding 4).
    */
   held: boolean;
   tone: Tone;
@@ -39,6 +40,9 @@ export interface LessonState {
 }
 
 const TZ = "Asia/Bangkok";
+
+/** The one word for a lesson whose stored status is Held (lead, round 4). */
+export const HELD_WORD = "Register saved";
 
 /**
  * A stored status as a person reads it. Display only: the database stores "Canceled" and every
@@ -64,7 +68,7 @@ export function lessonState(lesson: DayLessonLike, now: Dayjs): LessonState {
   }
   const registerOpen = w.isOpen;
   if (lesson.status === "Held") {
-    return { ...base, held: true, kind: before || after ? "held" : "in_progress", word: "Lesson held", tone: "success", registerOpen };
+    return { ...base, held: true, kind: before || after ? "held" : "in_progress", word: HELD_WORD, tone: "success", registerOpen };
   }
   if (lesson.status !== "Scheduled") {
     return { ...base, kind: "other", word: statusWord(lesson.status), tone: "neutral", registerOpen };
