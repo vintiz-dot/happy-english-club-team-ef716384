@@ -155,9 +155,14 @@ function marksLine(s: AgendaSession): string | null {
   return parts.join(" · ");
 }
 
-/** The lesson's state, in words (also the row's accessible name). */
-function stateWords(s: AgendaSession, phase: LessonPhase | null): string {
+/**
+ * The lesson's state, in words (also the row's accessible name). A lesson
+ * without both times makes no claim about the clock: it is not "Upcoming"
+ * all day. It says only what the database says (Held, Cancelled), or nothing.
+ */
+function stateWords(s: AgendaSession, phase: LessonPhase | null): string | null {
   if (s.status === "Cancelled") return "Cancelled";
+  if (phase === null) return s.status === "Held" ? "Held" : null;
   const unmarked = !s.marksUnavailable && marksTaken(s) === 0;
   if (phase === "live") return "In progress";
   if (phase === "after" && unmarked) return s.status === "Held" ? "Held, register not taken" : "Register not taken";
@@ -168,6 +173,7 @@ function stateWords(s: AgendaSession, phase: LessonPhase | null): string {
 
 function StateBadge({ s, phase }: { s: AgendaSession; phase: LessonPhase | null }) {
   if (s.status === "Cancelled") return <StatusBadge tone="neutral">Cancelled</StatusBadge>;
+  if (phase === null) return s.status === "Held" ? <StatusBadge tone="success">Held</StatusBadge> : null;
   const unmarked = !s.marksUnavailable && marksTaken(s) === 0;
   if (phase === "live") {
     return (
@@ -247,12 +253,22 @@ function AgendaList({ sessions }: { sessions: AgendaSession[] }) {
           const live = phase === "live";
           const marks = marksLine(s);
           const words = stateWords(s, phase);
-          const name = `${s.className}, ${s.startTime}–${s.endTime}, ${s.teacherName}. ${words}${marks ? `, ${marks}` : ""}. Open the class`;
+          const timeWords =
+            s.startTime && s.endTime ? `${s.startTime}–${s.endTime}` : s.startTime ? `From ${s.startTime}` : "Time not set";
+          const name = `${s.className}, ${timeWords}, ${s.teacherName}.${words ? ` ${words}` : ""}${marks ? `, ${marks}` : ""}. Open the class`;
           return (
             <li key={s.id} className="min-w-0">
               <Link to={`/admin/classes/${s.classId}`} aria-label={name} className={ROW_LINK}>
-                <span className="shrink-0 whitespace-nowrap pt-0.5 text-hec-small tabular-nums text-hec-ink-soft">
-                  <time>{s.startTime}</time>–<time>{s.endTime}</time>
+                <span className="whitespace-nowrap text-hec-small tabular-nums text-hec-ink-soft">
+                  {s.startTime && s.endTime ? (
+                    <>
+                      <time>{s.startTime}</time>–<time>{s.endTime}</time>
+                    </>
+                  ) : s.startTime ? (
+                    <time>{s.startTime}</time>
+                  ) : (
+                    <span className="text-hec-ink-faint">Time not set</span>
+                  )}
                 </span>
                 <span className="block min-w-0 flex-1 space-y-1">
                   <span className={cn(NAME, "block text-hec-body font-medium text-hec-ink")}>{s.className}</span>
