@@ -1,6 +1,6 @@
 # Handoff and resume point
 
-Where I am / next step (keep this line current): **29 Nov 2026 - Wave A (7 investigators) and Wave B (T02 design system, T03 motion) are running. Next: read each agent's files, merge T02 then T03 into the integration branch, type-check once, register the two showcase pages in the preview, judge them by eye, then cut Wave C packages from the inventories.**
+Where I am / next step (keep this line current): **29 Nov 2026 - Wave A done. T02 and T03 merged and type-checked (integration at 5cf480a9 plus ledger commits). Running: T11 navigation and Wave C1 (ADM-HOME, TCH-DAILY, FAM-HOME, STU-HOME, FIN-PAY, LI-WORKSPACE), each on its own `aurelia/<id>` branch from 5cf480a9. Next: as each reports, read its status file, merge, one type-check for the batch, render in the preview, send corrections; then launch C2 from the new integration commit (see IMPLEMENTATION_LEDGER.md).**
 
 ## To resume in a new context
 
@@ -17,8 +17,7 @@ Where I am / next step (keep this line current): **29 Nov 2026 - Wave A (7 inves
 
 ## Awaiting integration
 
-- `aurelia/design-system` (T02) - not finished yet.
-- `aurelia/motion` (T03) - not finished yet.
+See `IMPLEMENTATION_LEDGER.md`. Unmerged agent branches: `git branch --list "aurelia/*" --no-merged`.
 
 ## Open decisions for the owner (work continues on the stated default)
 
@@ -26,4 +25,6 @@ Where I am / next step (keep this line current): **29 Nov 2026 - Wave A (7 inves
 |---|---|---|
 | 1 | Self-hosted Newsreader as the display serif (about 150-300 kB once, cached), instead of the device's own serif | yes, on the branch |
 | 2 | Vietnamese for every new line | drafts, listed for a native reader |
-| 3 | When to ship: one release, or portal by portal | nothing ships until asked |
+| 3 | Two recorder screens say audio "never leaves" the school laptop while the server pipeline sends it to Groq and Cloudflare; one says audio is kept 3 hours while a migration keeps it up to 7 days. Which wording is true? | privacy wording is not touched |
+| 4 | The reception QR page `/feedback` sends signed-out visitors to sign-in on the live site (fixed on the branch). Ship that one fix now? | waits with the branch |
+| 5 | When to ship: one release, or portal by portal | nothing ships until asked |
