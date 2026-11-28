@@ -225,11 +225,6 @@ export function AdminUsersManager() {
     }
   };
 
-  const handleCreateTestAdmin = () => {
-    setEmail("test@admin.com");
-    setPassword("abcabc!");
-    setConfirmPassword("abcabc!");
-  };
 
   const selectedEmail = users.find((u) => u.id === selectedUser)?.email ?? "this account";
 
@@ -368,9 +363,6 @@ export function AdminUsersManager() {
               <Button type="submit" disabled={createLoading}>
                 <UserPlus className="mr-2 h-4 w-4" aria-hidden />
                 {createLoading ? "Creating..." : "Create administrator"}
-              </Button>
-              <Button type="button" variant="outline" onClick={handleCreateTestAdmin}>
-                Use Test Admin
               </Button>
             </div>
           </form>
