@@ -22,20 +22,33 @@ import { ErrorState, SkeletonCard } from "@/components/aurelia";
 import { SoundToggle } from "@/components/student/home/SoundToggle";
 import { CARD } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
+import { levelTitleFor } from "@/components/student/levelTitle";
 import { HomeGreeting } from "./HomeGreeting";
 import type { HomeData } from "./types";
 
+/**
+ * The level under the greeting: the number in the ring, the title on the ribbon (the one rule in levelTitle.ts; above
+ * level 10 the ribbon says "Level N"), and "Level N" with the Vietnamese beneath it (round 3: it was English only).
+ */
 function LevelRibbon({ data }: { data: HomeData }) {
   const { en } = useCopy();
   if (!data.levelReady) return null;
+  const title = levelTitleFor(data.level, "young");
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3">
       <InkRing value={data.progress} max={100} size={56} strokeWidth={5} label={en("level.label", { n: data.level })}>
         <span className="text-hec-body font-bold tabular-nums">{data.level}</span>
       </InkRing>
-      <p className="inline-block min-w-0 whitespace-normal break-words rounded-hec-sm border border-hec-brass/40 px-3 py-1 text-hec-small font-medium text-hec-brass">
-        {data.levelTitle} · <Bi k="level.label" vars={{ n: data.level }} className="align-baseline" viClassName="hidden" />
-      </p>
+      <div className="min-w-0 space-y-1">
+        {title && (
+          <p className="inline-block min-w-0 whitespace-normal break-words rounded-hec-sm border border-hec-brass/40 px-3 py-1 text-hec-small font-medium text-hec-brass">
+            {title}
+          </p>
+        )}
+        <p className="text-hec-small font-medium tabular-nums text-hec-ink-soft">
+          <Bi k="level.label" vars={{ n: data.level }} viClassName="text-hec-caption" />
+        </p>
+      </div>
     </div>
   );
 }

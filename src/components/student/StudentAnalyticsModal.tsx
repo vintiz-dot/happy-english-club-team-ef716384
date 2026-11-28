@@ -39,7 +39,8 @@ interface StudentAnalyticsModalProps {
   onManagePoints?: () => void;
 }
 
-import { getLevelTitle } from "@/lib/levelUtils";
+import { levelTitleFor } from "@/components/student/levelTitle";
+import { useAgeBand } from "@/hooks/useAgeBand";
 
 /** A plain ring, brass for the first three. No glow. */
 function getRankGlow(rank: number): string {
@@ -58,6 +59,8 @@ function getRankBadge(rank: number): React.ReactNode {
 export function StudentAnalyticsModal({ open, onOpenChange, student, classId, selectedMonth, onManagePoints }: StudentAnalyticsModalProps) {
   const monthLabel = format(parse(selectedMonth, "yyyy-MM", new Date()), "MMMM yyyy");
   const { user } = useAuth();
+  // one rule for level titles (levelTitle.ts): a teen viewer sees "Level N" only; staff (outside the student shell) keep the title
+  const { band: viewerBand } = useAgeBand();
   // Fetch the current viewer's student ID to determine if viewing own profile or classmate's
   const { data: viewerStudentId } = useQuery({
     queryKey: ["viewer-student-id", user?.id],
@@ -165,7 +168,7 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
                     transition={{ delay: 0.3 }}
                   >
                     <Sparkles className={"h-4 w-4 text-hec-brass"} />
-                    <span className={"text-hec-small font-semibold text-hec-ink"}>{lvl ? `Level ${lvl.level} — ${getLevelTitle(lvl.level)}` : "Level"}</span>
+                    <span className={"text-hec-small font-semibold text-hec-ink"}>{lvl ? (levelTitleFor(lvl.level, viewerBand) ? `Level ${lvl.level} — ${levelTitleFor(lvl.level, viewerBand)}` : `Level ${lvl.level}`) : "Level"}</span>
                     <Sparkles className={"h-4 w-4 text-hec-brass"} />
                   </motion.div>
 

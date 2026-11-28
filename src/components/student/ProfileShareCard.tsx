@@ -3,7 +3,8 @@ import { motion } from "framer-motion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { getAvatarUrl } from "@/lib/avatars";
-import { getLevelTitle } from "@/lib/levelUtils";
+import { levelTitleFor } from "@/components/student/levelTitle";
+import { useAgeBand } from "@/hooks/useAgeBand";
 import { Share2, Download, Star, Zap, Flame } from "lucide-react";
 import { toast } from "sonner";
 import { tryMakeDocument, imageAsPngDataUri } from "@/lib/hecDocs";
@@ -84,7 +85,9 @@ export function ProfileShareCard({
   };
 
   const initials = name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
-  const title = getLevelTitle(level);
+  // the one rule (levelTitle.ts): a teen's card shows "Level N" only, no child title (R2 finding 3)
+  const { band } = useAgeBand();
+  const title = levelTitleFor(level, band);
 
   return (
     <div className="space-y-4">
@@ -107,7 +110,7 @@ export function ProfileShareCard({
               <p className="break-words text-hec-small italic text-hec-on-action/80">"{statusMessage}"</p>
             )}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="text-hec-small font-medium">{title}</span>
+              {title ? <span className="text-hec-small font-medium">{title}</span> : null}
               <span className="text-hec-caption tabular-nums text-hec-on-action/80">LV {level}</span>
             </div>
           </div>

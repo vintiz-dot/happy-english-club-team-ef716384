@@ -58,7 +58,6 @@ function TabPage({ tab, studentId, ...props }: { tab: string; studentId: string 
   return <Page {...props} enter={enter} />;
 }
 
-import { getLevelTitle } from "@/lib/levelUtils";
 import { useStudentPointsSummary } from "@/hooks/useClassBoard";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -431,7 +430,6 @@ export default function StudentDashboard() {
     levelLoading: pointsLoading,
     levelAnswered: pointsAnswered,
     userId: user?.id ?? null,
-    levelTitle: getLevelTitle(levelInfo.level),
     currentXp: levelInfo.currentXp,
     nextLevelXp: levelInfo.nextLevelXp,
     progress: levelInfo.progress,

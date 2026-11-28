@@ -24,7 +24,6 @@ export interface HomeData {
   levelLoading?: boolean;
   /** the points read SUCCEEDED (data !== undefined, no error): only then may "no points yet" be said */
   levelAnswered?: boolean;
-  levelTitle: string;
   currentXp: number;
   nextLevelXp: number;
   progress: number;
