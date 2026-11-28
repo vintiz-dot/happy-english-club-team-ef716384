@@ -20,7 +20,7 @@ import { dayjs } from "@/lib/date";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { AgeBand } from "@/lib/ageBand";
 import { shortDate } from "@/components/student/homework/homeworkLook";
-import { dueKind } from "./dueWords";
+import { dueKind, viShortDate } from "./dueWords";
 import type { HomeData } from "./types";
 
 function ListenButton({ text, wide }: { text: string; wide?: boolean }) {
@@ -44,14 +44,30 @@ function ListenButton({ text, wide }: { text: string; wide?: boolean }) {
 }
 
 function DueBadge({ due }: { due: string | null | undefined }) {
-  const { en } = useCopy();
+  const { en, vi, beneath } = useCopy();
   const kind = dueKind(due);
-  if (kind === "today") return <StatusBadge tone="warn">{en("next.dueToday")}</StatusBadge>;
-  if (kind === "tomorrow") return <StatusBadge tone="warn">{en("next.dueTomorrow")}</StatusBadge>;
+  // English, with the Vietnamese beneath for the bands that read it (round 3, R2 finding 7: early showed
+  // "Due Fri 27 Nov" with nothing under it while the rest of the card had Vietnamese)
+  const words = (enText: string, viText: string) => (
+    <span className="inline-block">
+      <span>{enText}</span>
+      {beneath && (
+        <span lang="vi" className="block font-normal">
+          {viText}
+        </span>
+      )}
+    </span>
+  );
+  if (kind === "today") return <StatusBadge tone="warn">{words(en("next.dueToday"), vi("next.dueToday"))}</StatusBadge>;
+  if (kind === "tomorrow") return <StatusBadge tone="warn">{words(en("next.dueTomorrow"), vi("next.dueTomorrow"))}</StatusBadge>;
   // later AND past: the plain date in the neutral badge ("Due Thu 26 Nov"), as the cards' dateLine prints it.
   // Past work keeps its date: never red, never "late", never hidden (R1 finding 4, round 2).
-  if ((kind === "later" || kind === "past") && due) return <StatusBadge>{en("next.due", { date: shortDate(due) })}</StatusBadge>;
-  return <StatusBadge>{en("next.noDue")}</StatusBadge>;
+  if ((kind === "later" || kind === "past") && due) {
+    return (
+      <StatusBadge>{words(en("next.due", { date: shortDate(due) }), vi("next.due", { date: viShortDate(due) }))}</StatusBadge>
+    );
+  }
+  return <StatusBadge>{words(en("next.noDue"), vi("next.noDue"))}</StatusBadge>;
 }
 
 export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {

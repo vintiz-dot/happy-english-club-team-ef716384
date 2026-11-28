@@ -81,7 +81,7 @@ export const studentCopy = {
   "stars.shelf": { en: "Full jars", vi: "Những lọ đã đầy", draft: true },
   "week.title": { en: "This week", vi: "Tuần này", draft: true },
   "week.best": { en: "Best: {n} days", vi: "Tốt nhất: {n} ngày", draft: true },
-  "class.stars": { en: "Our class has {n} stars", vi: "Lớp mình có {n} ngôi sao", draft: true },
+  "class.stars": { en: "Our class has {n} stars this month", vi: "Tháng này lớp mình có {n} ngôi sao", draft: true },
   "class.title": { en: "Our class", vi: "Lớp của mình", draft: true },
   "class.you": { en: "You: {n} points", vi: "Con: {n} điểm", draft: true },
   "class.points": { en: "{n} points", vi: "{n} điểm", draft: true },
