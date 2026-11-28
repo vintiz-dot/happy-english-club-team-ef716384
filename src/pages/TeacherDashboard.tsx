@@ -55,7 +55,7 @@ import { useTeacherClasses } from "@/hooks/useTeacherClasses";
 import { DAY_LESSONS_KEY, useTodayLessons } from "@/hooks/useTodayLessons";
 import { NowNext } from "@/components/teacher/day/NowNext";
 import { DayTimeline } from "@/components/teacher/day/DayTimeline";
-import { lessonState } from "@/components/teacher/day/lessonState";
+import { lessonState, pickFocus } from "@/components/teacher/day/lessonState";
 
 export default function TeacherDashboard() {
   return (
@@ -142,6 +142,26 @@ function TeacherDashboardInner() {
   // The teacher's classes: one read (roster + current cover), shared with the class page's cache.
   const classesQuery = useTeacherClasses();
   const teacherClasses = classesQuery.data;
+
+  // Can the class list be trusted as complete? fetchAccessibleClasses (src/lib/teacherAccess.ts) never
+  // reports a failed read: a failed roster or cover read just returns fewer classes, so "success" can be
+  // incomplete. One case IS detectable from data this page already has: a lesson of today that is not
+  // cancelled always falls inside the cover window (today-7 .. today+60, non-cancelled), so its class
+  // must be in the list when every read succeeded. If one is missing, the list is not complete (a read
+  // failed, or the class was archived since), and the page says so and shows today's classes instead of
+  // "No classes yet". Not detectable: a failed roster read for a class with no lesson today, or a
+  // failed read on a day with no lessons; those still look like a shorter list.
+  const todaysClasses = new Map<string, string>();
+  for (const l of today.data ?? []) {
+    if (l.status !== "Canceled" && l.class_id && !todaysClasses.has(l.class_id)) todaysClasses.set(l.class_id, l.class_name);
+  }
+  const listedIds = new Set((teacherClasses ?? []).map((c) => c.id));
+  const missingToday = classesQuery.isSuccess
+    ? [...todaysClasses.entries()].filter(([id]) => !listedIds.has(id)).map(([id, name]) => ({ id, name }))
+    : [];
+  const classListIncomplete = missingToday.length > 0;
+  // What "My classes" shows: the list, plus today's classes it did not return (named as such).
+  const shownClasses = [...(teacherClasses ?? []), ...missingToday].sort((a, b) => a.name.localeCompare(b.name));
 
   // Ungraded homework across those classes. Same two reads as before (homeworks by class, then a head
   // count of submitted work); the class list now comes from the one class read instead of every
@@ -256,13 +276,32 @@ function TeacherDashboardInner() {
 
   // Registers still to mark today: finished lessons still "Scheduled" (from today's lessons, no new read).
   const unmarkedToday = lessons.filter((l) => lessonState(l, now).kind === "unmarked");
+  // Lessons of today that have ended (held, or still to mark). Cancelled ones never count.
+  const finishedToday = lessons.filter((l) => {
+    const s = lessonState(l, now);
+    return s.kind === "unmarked" || (s.kind === "held" && s.minutesToStart === null);
+  }).length;
   const cancelledCount = lessons.filter((l) => l.status === "Canceled").length;
   const videoCount = videoQueue.data?.length ?? 0;
+
+  const needsYouSummary: string[] = [];
+  if (today.isSuccess && unmarkedToday.length > 0) {
+    needsYouSummary.push(`${unmarkedToday.length} register${unmarkedToday.length === 1 ? "" : "s"} to mark`);
+  }
+  if (pendingQuery.isSuccess && (pendingGrading ?? 0) > 0) {
+    needsYouSummary.push(`${pendingGrading} to grade`);
+  }
+  if (!videoQueue.isLoading && !videoQueue.isError && videoCount > 0) {
+    needsYouSummary.push(`${videoCount} video${videoCount === 1 ? "" : "s"} to review`);
+  }
 
   const name: string | undefined = teacherProfile?.full_name || undefined;
   const hour = now.tz().hour();
 
   /* ------------------------------------------------------------ regions */
+
+  // The NOW / NEXT card's lesson: the timeline marks it and leaves its buttons to the card.
+  const focus = pickFocus(lessons, now);
 
   const dayRegion = today.isPending ? (
     <SkeletonRows rows={3} label="Loading today's lessons" />
@@ -276,14 +315,15 @@ function TeacherDashboardInner() {
   ) : (
     <div className="space-y-8">
       <NowNext lessons={lessons} now={now} />
-      {lessons.length > 0 && (
+      {/* The whole day. Left out when its only lesson is the one in the card above (it would be the same lesson twice).
+          No date line: the page's eyebrow already says the date. */}
+      {lessons.length > 0 && !(lessons.length === 1 && focus) && (
         <Section
           title="Today"
           size="md"
-          description={dayjs().tz().format("dddd D MMMM")}
           action={<TextLink to="/teacher/attendance" arrow>Open attendance</TextLink>}
         >
-          <DayTimeline lessons={lessons} now={now} />
+          <DayTimeline lessons={lessons} now={now} focusId={focus?.lesson.id ?? null} focusLabel={focus?.label} />
         </Section>
       )}
     </div>
@@ -307,7 +347,13 @@ function TeacherDashboardInner() {
             </div>
           ) : (
             <div className="space-y-1">
-              <p className="text-hec-small text-hec-ink-soft">Every finished lesson today has its register marked.</p>
+              <p className="text-hec-small text-hec-ink-soft">
+                {lessons.length === 0
+                  ? "No registers today."
+                  : finishedToday === 0
+                    ? "No lesson has finished yet today, so no register is waiting."
+                    : "Every finished lesson today is held."}
+              </p>
               <TextLink to="/teacher/attendance" arrow>Open attendance</TextLink>
             </div>
           )}
@@ -315,7 +361,15 @@ function TeacherDashboardInner() {
 
         {/* Ungraded homework */}
         <li className="py-3">
-          {pendingQuery.isPending || (classesQuery.isPending) ? (
+          {classesQuery.isError ? (
+            // The count is made from the class list; without it there is nothing to count (never a skeleton forever).
+            <div className="space-y-1">
+              <p className="text-hec-small text-hec-danger">Homework to grade: your classes did not load, so it could not be counted.</p>
+              <TextLink onClick={() => void classesQuery.refetch()}>
+                {classesQuery.isFetching ? "Trying again…" : "Try again"}
+              </TextLink>
+            </div>
+          ) : pendingQuery.isPending || classesQuery.isPending ? (
             <SkeletonText lines={1} label="Counting homework to grade" />
           ) : pendingQuery.isError ? (
             <div className="space-y-1">
@@ -329,12 +383,22 @@ function TeacherDashboardInner() {
               <p className="text-hec-body font-medium text-hec-ink tabular-nums">
                 {pendingGrading} homework submission{pendingGrading === 1 ? "" : "s"} to grade
               </p>
+              {classListIncomplete && (
+                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; your full class list could not be confirmed.</p>
+              )}
+              {/* TeacherAssignments reads ?tab=grade: this lands on its Grade tab. */}
               <TextLink to="/teacher/assignments?tab=grade" arrow>Grade homework</TextLink>
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-hec-small text-hec-ink-soft">No homework waiting to be graded.</p>
-              <Seal show={sealed} label="All graded" size={28} visibleLabel />
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-hec-small text-hec-ink-soft">No homework waiting to be graded.</p>
+                {/* No Seal on a count that may be incomplete. */}
+                <Seal show={sealed && !classListIncomplete} label="All graded" size={28} visibleLabel />
+              </div>
+              {classListIncomplete && (
+                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; your full class list could not be confirmed.</p>
+              )}
             </div>
           )}
         </li>
@@ -369,11 +433,10 @@ function TeacherDashboardInner() {
           eyebrow={dayjs().tz().format("dddd D MMMM YYYY")}
           title={name ? `${greetingFor(hour)}, ${name}` : greetingFor(hour)}
           meta={
-            today.isSuccess ? (
+            // Left out on a day with no lessons: the card below says "No lessons today" already.
+            today.isSuccess && lessons.length > 0 ? (
               <span>
-                {lessons.length === 0
-                  ? "No lessons today"
-                  : `${lessons.length} lesson${lessons.length === 1 ? "" : "s"} today`}
+                {`${lessons.length} lesson${lessons.length === 1 ? "" : "s"} today`}
                 {cancelledCount > 0 ? ` · ${cancelledCount} cancelled` : ""}
               </span>
             ) : undefined
@@ -388,7 +451,21 @@ function TeacherDashboardInner() {
           }
         />
 
-        <Split phoneOrder="main-first" asideLabel="Needs you" main={dayRegion} aside={needsYou} />
+        {/* Phones: "Needs you" comes after the whole day, so its counts are said here first, in one line
+            (only counts from reads that succeeded; nothing when there is nothing to report). */}
+        {needsYouSummary.length > 0 && (
+          <p className="flex flex-wrap items-center gap-x-2 text-hec-small text-hec-ink lg:hidden">
+            <span className="tabular-nums">{needsYouSummary.join(" · ")}</span>{" "}
+            <TextLink
+              onClick={() => document.getElementById("needs-you")?.scrollIntoView({ block: "start" })}
+              arrow
+            >
+              See what needs you
+            </TextLink>
+          </p>
+        )}
+
+        <Split phoneOrder="main-first" asideLabel="Needs you" main={dayRegion} aside={<div id="needs-you">{needsYou}</div>} />
 
         {/* My classes: compact rows, the class name never cut. */}
         <Section title="My classes" size="md">
@@ -400,15 +477,28 @@ function TeacherDashboardInner() {
               onRetry={() => void classesQuery.refetch()}
               retrying={classesQuery.isFetching}
             />
-          ) : !teacherClasses || teacherClasses.length === 0 ? (
+          ) : shownClasses.length === 0 ? (
+            // Only when no lesson of today names a class either (otherwise those classes are listed below).
             <EmptyState
               compact
               title="No classes yet"
               body="A class appears here when you are its teacher or are covering one of its lessons."
             />
           ) : (
+            <div className="space-y-3">
+            {classListIncomplete && (
+              <p role="status" className="text-hec-small text-hec-ink-soft">
+                Your full class list could not be confirmed: today's lessons name{" "}
+                {missingToday.length === 1 ? "a class" : `${missingToday.length} classes`} it did not return
+                ({missingToday.map((c) => c.name).join(", ")}), so a read may have failed (or the class was archived).
+                Today's classes are shown; others may be missing.{" "}
+                <TextLink onClick={() => void classesQuery.refetch()}>
+                  {classesQuery.isFetching ? "Checking again…" : "Check again"}
+                </TextLink>
+              </p>
+            )}
             <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-              {teacherClasses.map((classData) => (
+              {shownClasses.map((classData) => (
                 <li key={classData.id} className="border-b border-hec-line">
                   <Link
                     to={`/teacher/classes/${classData.id}`}
@@ -422,21 +512,23 @@ function TeacherDashboardInner() {
                       >
                         {classData.name}
                       </span>
-                      <span className="block text-hec-small text-hec-ink-soft">Calendar · Roster · Leaderboard</span>
+                      {/* One link to the class page (its tabs are not deep-linkable yet), so it says only that. */}
+                      <span className="block text-hec-small text-hec-ink-soft">Open class</span>
                     </span>
                     <ChevronRight aria-hidden="true" className="mt-1 h-5 w-5 shrink-0 text-hec-ink-faint group-hover:text-hec-ink" />
                   </Link>
                 </li>
               ))}
             </ul>
+            </div>
           )}
         </Section>
 
         {/* Earnings: the same figures and the same privacy switch, quietly, lower down. Never animated. */}
         <Section
-          title="Earnings this month"
+          title="Earnings"
           size="md"
-          description="As calculate-payroll reports them for you."
+          description="This month, as calculate-payroll reports them for you."
           action={<FinancialPrivacyToggle />}
         >
           {payrollLoading && !!teacherId ? (
@@ -523,8 +615,14 @@ function TeacherDashboardInner() {
             <UnderlineTabsContent value="leaderboards" className="space-y-8">
               {classesQuery.isPending ? (
                 <SkeletonRows rows={3} figure={false} label="Loading your classes" />
-              ) : teacherClasses && teacherClasses.length > 0 ? (
-                teacherClasses.map((classData) => (
+              ) : classesQuery.isError ? (
+                <ErrorState
+                  title="Your classes could not be loaded"
+                  onRetry={() => void classesQuery.refetch()}
+                  retrying={classesQuery.isFetching}
+                />
+              ) : shownClasses.length > 0 ? (
+                shownClasses.map((classData) => (
                   <section key={classData.id} aria-labelledby={`board-${classData.id}`} className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <h3
