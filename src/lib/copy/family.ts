@@ -51,6 +51,15 @@ export const familyCopy = {
   "portrait.pointsLabel": { en: "Points", vi: "Điểm thưởng", draft: true },
   "portrait.pointsPeriod": { en: "Every point earned, all classes", vi: "Tất cả điểm đã nhận, mọi lớp", draft: true },
 
+  "points.title": { en: "{name}'s points", vi: "Điểm thưởng của {name}", draft: true },
+  "points.description": { en: "Every award, newest first.", vi: "Tất cả điểm thưởng, mới nhất trước.", draft: true },
+  "points.loading": { en: "Loading the points history", vi: "Đang tải lịch sử điểm thưởng", draft: true },
+  "points.failed": { en: "The points history could not be loaded", vi: "Không tải được lịch sử điểm thưởng", draft: true },
+  "points.none": { en: "No points in {period}", vi: "Không có điểm thưởng trong {period}", draft: true },
+  "points.chartTitle": { en: "Points by week", vi: "Điểm thưởng theo tuần", draft: true },
+  "points.chartUnit": { en: "points", vi: "điểm", draft: true },
+  "points.chartTruncated": { en: "The chart is left out because only the newest awards of this period are listed.", vi: "Biểu đồ không hiển thị vì chỉ liệt kê những điểm thưởng mới nhất của giai đoạn này.", draft: true },
+
   "err.lessons": { en: "The lesson notes could not be loaded", vi: "Không tải được ghi chú buổi học", draft: true },
   "err.register": { en: "The register could not be loaded", vi: "Không tải được điểm danh", draft: true },
   "err.points": { en: "The points could not be loaded", vi: "Không tải được điểm thưởng", draft: true },
