@@ -6,9 +6,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, GraduationCap, ArrowLeft } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Loader2, GraduationCap, ArrowLeft, CircleAlert } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { EmptyState, ErrorState, SkeletonRows, StatusBadge, FOCUS, NAME } from "@/components/aurelia";
 import { useQueryClient } from "@tanstack/react-query";
 
 interface Student {
@@ -32,6 +32,9 @@ export function GradeOfflineDialog({ homeworkId, isOpen, onClose, onSuccess }: G
   const [points, setPoints] = useState("");
   const [feedback, setFeedback] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // A failed read of the class list: said as an error, never as "everyone handed in online".
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [gradeError, setGradeError] = useState<string | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -45,6 +48,7 @@ export function GradeOfflineDialog({ homeworkId, isOpen, onClose, onSuccess }: G
     if (!homeworkId) return;
 
     setLoading(true);
+    setLoadError(null);
     try {
       // Get homework details including class_id
       const { data: homework, error: hwError } = await supabase
@@ -87,11 +91,7 @@ export function GradeOfflineDialog({ homeworkId, isOpen, onClose, onSuccess }: G
 
       setStudents(studentsWithoutSubmission);
     } catch (error: any) {
-      toast({
-        title: "Error loading students",
-        description: error.message,
-        variant: "destructive",
-      });
+      setLoadError(error?.message || "The class list could not be loaded.");
     } finally {
       setLoading(false);
     }
@@ -108,13 +108,10 @@ export function GradeOfflineDialog({ homeworkId, isOpen, onClose, onSuccess }: G
     }
 
     if (!grade) {
-      toast({
-        title: "Missing grade",
-        description: "Please provide a grade",
-        variant: "destructive",
-      });
+      setGradeError("Enter a grade first.");
       return;
     }
+    setGradeError(null);
 
     setSubmitting(true);
     try {
@@ -152,8 +149,8 @@ export function GradeOfflineDialog({ homeworkId, isOpen, onClose, onSuccess }: G
       }
 
       toast({
-        title: "Success",
-        description: `Offline grade submitted for ${selectedStudent.full_name}`,
+        title: "Grade saved",
+        description: `Grade saved for ${selectedStudent.full_name}`,
       });
 
       // Invalidate leaderboard queries to refresh the UI
@@ -169,7 +166,7 @@ export function GradeOfflineDialog({ homeworkId, isOpen, onClose, onSuccess }: G
       onSuccess();
     } catch (error: any) {
       toast({
-        title: "Error submitting grade",
+        title: "The grade was not saved",
         description: error.message,
         variant: "destructive",
       });
@@ -179,6 +176,7 @@ export function GradeOfflineDialog({ homeworkId, isOpen, onClose, onSuccess }: G
   };
 
   const handleClose = () => {
+    setGradeError(null);
     setSelectedStudent(null);
     setGrade("");
     setPoints("");
@@ -204,14 +202,14 @@ export function GradeOfflineDialog({ homeworkId, isOpen, onClose, onSuccess }: G
                   <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                 </Button>
                 <div className="min-w-0 flex-1">
-                  <DialogTitle>Grade Offline</DialogTitle>
-                  <DialogDescription className="whitespace-normal break-words hyphens-none text-balance">{selectedStudent.full_name}</DialogDescription>
+                  <DialogTitle>Grade work handed in on paper</DialogTitle>
+                  <DialogDescription className={NAME}>{selectedStudent.full_name}</DialogDescription>
                 </div>
               </div>
             ) : (
               <>
-                <DialogTitle>Grade Offline Submissions</DialogTitle>
-                <DialogDescription>Grade students who submitted their work offline</DialogDescription>
+                <DialogTitle>Grade work handed in on paper</DialogTitle>
+                <DialogDescription>Children in the class with nothing handed in through the app.</DialogDescription>
               </>
             )}
           </DialogHeader>
@@ -220,55 +218,81 @@ export function GradeOfflineDialog({ homeworkId, isOpen, onClose, onSuccess }: G
         {/* ---- SCROLLABLE CONTENT ---- */}
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6">
           {loading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-hec-ink-faint" aria-hidden="true" />
-            </div>
+            <SkeletonRows rows={4} avatar figure={false} label="Loading the class" />
+          ) : loadError ? (
+            <ErrorState
+              title="The class list could not be loaded"
+              body={`Nothing was changed. ${loadError}`}
+              onRetry={() => void loadStudentsWithoutSubmission()}
+              retrying={loading}
+            />
           ) : students.length === 0 ? (
-            <div className="text-center py-8">
-              <p className="text-hec-body text-hec-ink-soft">All students have submitted online! 🎉</p>
-            </div>
+            <EmptyState
+              compact
+              kind="none"
+              title="Everyone has handed in through the app"
+              body="Every child in the class has a submission for this homework. Grade them under Grade."
+            />
           ) : !selectedStudent ? (
             /* ===== STUDENT PICKER ===== */
             <div className="space-y-2">
-              <Label className="text-hec-small font-semibold text-hec-ink">Select Student</Label>
-              <div className="space-y-2">
+              <p className="text-hec-small font-semibold text-hec-ink">Choose a child</p>
+              <ul className="space-y-2">
                 {students.map((student) => (
-                  <Card
-                    key={student.id}
-                    className="min-h-hec-target cursor-pointer p-3 transition-shadow duration-hec-1 ease-hec hover:shadow-hec-2"
-                    onClick={() => setSelectedStudent(student)}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-hec-sunken">
+                  <li key={student.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGradeError(null);
+                        setSelectedStudent(student);
+                      }}
+                      className={cn(
+                        "flex min-h-hec-target w-full items-start gap-3 rounded-hec-md border border-hec-line bg-hec-surface p-3 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60",
+                        FOCUS,
+                      )}
+                    >
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-hec-sunken">
                         <GraduationCap className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{student.full_name}</p>
-                        <Badge variant="outline" className="mt-1">
-                          No submission
-                        </Badge>
-                      </div>
-                    </div>
-                  </Card>
+                      </span>
+                      <span className="min-w-0 flex-1 space-y-1">
+                        <span className={cn(NAME, "block text-hec-body font-medium text-hec-ink")}>{student.full_name}</span>
+                        <StatusBadge tone="neutral">Nothing handed in</StatusBadge>
+                      </span>
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           ) : (
             /* ===== GRADING FORM ===== */
             <div className="space-y-4">
-              <div className="rounded-hec-md bg-hec-sunken p-3">
-                <p className="break-words text-hec-body font-medium text-hec-ink">Grading: {selectedStudent.full_name}</p>
-              </div>
-
               <div className="space-y-2">
-                <Label htmlFor="offline-grade" className="text-hec-small font-medium text-hec-ink">Grade *</Label>
+                <Label htmlFor="offline-grade" className="text-hec-small font-medium text-hec-ink">Grade (required)</Label>
                 <Input
                   id="offline-grade"
+                  autoFocus
                   value={grade}
-                  onChange={(e) => setGrade(e.target.value)}
-                  placeholder="e.g., A, B+, 95/100"
+                  onChange={(e) => {
+                    setGrade(e.target.value);
+                    if (gradeError) setGradeError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      if (!submitting) void handleSubmitGrade();
+                    }
+                  }}
+                  placeholder="e.g. A, B+, 95/100"
+                  aria-invalid={gradeError ? true : undefined}
+                  aria-describedby={gradeError ? "offline-grade-error" : undefined}
                   className="text-hec-body"
                 />
+                {gradeError ? (
+                  <p id="offline-grade-error" className="flex items-center gap-1 text-hec-caption text-hec-danger">
+                    <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {gradeError}
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
@@ -287,7 +311,7 @@ export function GradeOfflineDialog({ homeworkId, isOpen, onClose, onSuccess }: G
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="offline-feedback" className="text-hec-small font-medium text-hec-ink">Teacher Feedback</Label>
+                <Label htmlFor="offline-feedback" className="text-hec-small font-medium text-hec-ink">Feedback for the child (optional)</Label>
                 <Textarea
                   id="offline-feedback"
                   value={feedback}
@@ -300,11 +324,11 @@ export function GradeOfflineDialog({ homeworkId, isOpen, onClose, onSuccess }: G
 
               <div className="flex flex-col gap-2 pb-1 pt-2 sm:flex-row">
                 <Button onClick={handleSubmitGrade} disabled={submitting} className="min-h-hec-target w-full sm:flex-1">
-                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-                  Submit Grade
+                  {submitting ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : null}
+                  {submitting ? "Saving..." : "Save grade"}
                 </Button>
                 <Button onClick={() => setSelectedStudent(null)} variant="outline" disabled={submitting} className="min-h-hec-target w-full sm:w-auto">
-                  Cancel
+                  Back to the class
                 </Button>
               </div>
             </div>

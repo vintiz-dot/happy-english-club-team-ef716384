@@ -1,103 +1,236 @@
-import { useEffect, useRef, useState } from "react";
+/**
+ * The Grade tab: homework handed in, and the grading panel.
+ *
+ * Default view "To grade": work handed in and not graded yet, OLDEST first,
+ * fetched with that filter, that order and its own row limit in the query
+ * itself (same table, same columns, same RLS-scoped client, same class
+ * scoping as the other views). Before 29 Nov 2026 the tab read the newest 100
+ * submissions, graded or not, and filtered them in the browser, so old
+ * ungraded work could fall out of view entirely.
+ *
+ * The other views ("Graded", "Not handed in", "Latest 100") read exactly what
+ * the tab always read: the newest 100 submissions, filtered in the browser.
+ *
+ * After a grade is saved (the server answered), the panel stays open and
+ * offers the next piece of work waiting, oldest first. Enter in the grade
+ * field submits a valid form; Escape closes without saving. The save path is
+ * unchanged: the submission row update, then `award_homework_points`.
+ */
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { files } from "@/lib/files";
 import { useAuth } from "@/hooks/useAuth";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { Download, Star, Undo } from "lucide-react";
+import { CalendarDays, ChevronDown, CircleAlert, Download, MessageSquare, PenLine, Star, Undo2 } from "lucide-react";
 import { RichTextView } from "@/components/rich-text";
 import { dayjs } from "@/lib/date";
+import { cn } from "@/lib/utils";
 import { HomeworkPdfDownload } from "@/components/homework/HomeworkPdfDownload";
 import { PagedListControls, usePagedList } from "@/components/shared/PagedListControls";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { InkCheck } from "@/components/fx/InkCheck";
-import { InkRing } from "@/components/fx/InkRing";
 import { showSeal } from "@/components/fx/showSeal";
-import { soft, useMotionLevel } from "@/components/fx/motion";
+import { useMotionLevel } from "@/components/fx/motion";
+import { Disclosure } from "@/components/fx/Disclosure";
+import { EmptyState, ErrorState, SkeletonRows, StatusBadge, Surface, FOCUS, NAME } from "@/components/aurelia";
 
 interface HomeworkGradingListProps {
-  statusFilter?: string;
   classFilter?: string;
+  /** Shown as the way out of a class filter that matched nothing. */
+  onShowAllClasses?: () => void;
 }
 
-export function HomeworkGradingList({ statusFilter = "all", classFilter = "all" }: HomeworkGradingListProps) {
+type View = "waiting" | "graded" | "not_submitted" | "all";
+
+/** Rows the "To grade" view reads at most; one more is asked for, to know whether more are waiting. */
+const WAITING_LIMIT = 500;
+
+const SUBMISSION_SELECT = `
+          *,
+          students!inner(full_name),
+          homeworks!inner(title, class_id, classes!inner(name))
+        `;
+
+/**
+ * The classes whose homework this teacher (or TA) grades. The same reads as
+ * before; a failed read now throws (an error state) instead of reading as
+ * "no classes" and so "nothing to grade".
+ */
+async function fetchGradingClassIds(userId: string): Promise<string[]> {
+  // Try teacher first
+  const { data: teacher } = await supabase
+    .from("teachers")
+    .select("id")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (teacher) {
+    const { data: teacherSessionsData, error } = await supabase
+      .from("sessions")
+      .select("class_id")
+      .eq("teacher_id", teacher.id);
+    if (error) throw error;
+    return Array.from(new Set(teacherSessionsData?.map((s) => s.class_id) || []));
+  }
+
+  // Try TA
+  const { data: ta } = await supabase
+    .from("teaching_assistants")
+    .select("id")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (!ta) return [];
+
+  const { data: spData, error } = await supabase
+    .from("session_participants")
+    .select("sessions!inner(class_id)")
+    .eq("teaching_assistant_id", ta.id)
+    .eq("participant_type", "teaching_assistant");
+  if (error) throw error;
+
+  return Array.from(new Set((spData || []).map((sp: any) => sp.sessions?.class_id).filter(Boolean))) as string[];
+}
+
+const VIEWS: { value: View; label: string }[] = [
+  { value: "waiting", label: "To grade" },
+  { value: "graded", label: "Graded" },
+  { value: "not_submitted", label: "Not handed in" },
+  { value: "all", label: "Latest 100" },
+];
+
+function handedIn(iso: string | null | undefined): string {
+  return iso ? format(new Date(iso), "d MMM yyyy") : "";
+}
+
+export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: HomeworkGradingListProps) {
+  const [view, setView] = useState<View>("waiting");
   const [selectedSubmission, setSelectedSubmission] = useState<any>(null);
   const [grade, setGrade] = useState("");
   const [feedback, setFeedback] = useState("");
   const [points, setPoints] = useState("");
+  const [gradeError, setGradeError] = useState<string | null>(null);
+  const [pointsError, setPointsError] = useState<string | null>(null);
+  // After a save: what was saved and the next piece of work waiting (null = none left).
+  const [saved, setSaved] = useState<{ id: string; name: string; title: string; next: any | null } | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [confirmReverse, setConfirmReverse] = useState(false);
+  const [reverseError, setReverseError] = useState<string | null>(null);
+  const [reverseDone, setReverseDone] = useState(false);
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  // The card graded in this session (phase 3 effects only: nothing here is read by a save or a query).
+  // The card graded in this session (effects only: nothing here is read by a save or a query).
   const [justGradedId, setJustGradedId] = useState<string | null>(null);
+  // Every submission graded while this page is open: never offered again as "next" while the refetch is on its way.
+  const gradedHere = useRef<Set<string>>(new Set());
+  const openId = useRef<string | null>(null);
   const pendingSeal = useRef<string | null>(null);
-  const prevUngraded = useRef<number | null>(null);
+  const prevWaiting = useRef<number | null>(null);
   const level = useMotionLevel();
 
-  const { data: submissions = [], isLoading } = useQuery({
-    queryKey: ["all-homework-submissions", user?.id],
+  const classIdsQuery = useQuery({
+    queryKey: ["homework-grading-class-ids", user?.id],
+    queryFn: () => fetchGradingClassIds(user!.id),
+    enabled: !!user,
+  });
+  const classIds = classIdsQuery.data;
+
+  // "To grade": handed in (submitted_at set) and no grade, oldest first, in the query itself.
+  const waitingQuery = useQuery({
+    queryKey: ["homework-submissions-waiting", user?.id, (classIds ?? []).join(",")],
+    enabled: !!user && classIds !== undefined,
     queryFn: async () => {
-      if (!user) throw new Error("Not authenticated");
-
-      // Try teacher first
-      const { data: teacher } = await supabase
-        .from("teachers")
-        .select("id")
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-      let classIds: string[] = [];
-
-      if (teacher) {
-        const { data: teacherSessionsData } = await supabase
-          .from("sessions")
-          .select("class_id")
-          .eq("teacher_id", teacher.id);
-        classIds = Array.from(new Set(teacherSessionsData?.map((s) => s.class_id) || []));
-      } else {
-        // Try TA
-        const { data: ta } = await supabase
-          .from("teaching_assistants")
-          .select("id")
-          .eq("user_id", user.id)
-          .maybeSingle();
-
-        if (!ta) return [];
-
-        const { data: spData } = await supabase
-          .from("session_participants")
-          .select("sessions!inner(class_id)")
-          .eq("teaching_assistant_id", ta.id)
-          .eq("participant_type", "teaching_assistant");
-
-        classIds = Array.from(new Set((spData || []).map((sp: any) => sp.sessions?.class_id).filter(Boolean)));
-      }
-
-      if (classIds.length === 0) return [];
-
-      // Get all submissions for teacher's classes in one query (no need for separate homeworks query)
-      const { data } = await supabase
+      if (!classIds || classIds.length === 0) return [] as any[];
+      const { data, error } = await supabase
         .from("homework_submissions")
-        .select(`
-          *,
-          students!inner(full_name),
-          homeworks!inner(title, class_id, classes!inner(name))
-        `)
+        .select(SUBMISSION_SELECT)
+        .in("homeworks.class_id", classIds)
+        .not("submitted_at", "is", null)
+        .is("grade", null)
+        .order("submitted_at", { ascending: true })
+        .limit(WAITING_LIMIT + 1);
+      if (error) throw error;
+      return (data || []) as any[];
+    },
+  });
+
+  // The other views: the read the tab always made (newest 100, graded or not).
+  const latestQuery = useQuery({
+    queryKey: ["all-homework-submissions", user?.id, (classIds ?? []).join(",")],
+    enabled: !!user && classIds !== undefined && view !== "waiting",
+    queryFn: async () => {
+      if (!classIds || classIds.length === 0) return [] as any[];
+      const { data, error } = await supabase
+        .from("homework_submissions")
+        .select(SUBMISSION_SELECT)
         .in("homeworks.class_id", classIds)
         .order("submitted_at", { ascending: false })
         .limit(100);
-
-      return data || [];
+      if (error) throw error;
+      return (data || []) as any[];
     },
-    enabled: !!user,
   });
+
+  const inClass = (submission: any) =>
+    !classFilter || classFilter === "all" || submission.homeworks?.class_id === classFilter;
+
+  const waitingAll: any[] = (waitingQuery.data ?? []).slice(0, WAITING_LIMIT);
+  const moreWaiting = (waitingQuery.data ?? []).length > WAITING_LIMIT;
+  const waiting = waitingAll.filter(inClass);
+  // Read by the save's onSuccess, which runs with the closure of the render that called mutate.
+  const waitingRef = useRef<any[]>(waiting);
+  waitingRef.current = waiting;
+
+  const latest: any[] = latestQuery.data ?? [];
+  const latestFiltered = latest.filter((submission: any) => {
+    if (!inClass(submission)) return false;
+    if (view === "not_submitted") return !submission.submitted_at;
+    if (view === "graded") return submission.grade !== null;
+    return true;
+  });
+
+  const shown = view === "waiting" ? waiting : latestFiltered;
+  const paged = usePagedList(shown);
+
+  const resetForm = () => {
+    setGrade("");
+    setFeedback("");
+    setPoints("");
+    setGradeError(null);
+    setPointsError(null);
+    setMoreOpen(false);
+    setReverseError(null);
+    setReverseDone(false);
+  };
+
+  const openSubmission = (submission: any) => {
+    resetForm();
+    setSaved(null);
+    openId.current = submission.id;
+    setSelectedSubmission(submission);
+  };
+
+  const closePanel = () => {
+    openId.current = null;
+    setSelectedSubmission(null);
+    setSaved(null);
+    setConfirmReverse(false);
+  };
+
+  const invalidateLists = () => {
+    queryClient.invalidateQueries({ queryKey: ["all-homework-submissions"] });
+    queryClient.invalidateQueries({ queryKey: ["homework-submissions-waiting"] });
+    // The teacher home's "homework to grade" count.
+    queryClient.invalidateQueries({ queryKey: ["teacher-pending-grading"] });
+  };
 
   const gradeMutation = useMutation({
     mutationFn: async ({ submissionId, grade, feedback, points }: any) => {
@@ -137,28 +270,37 @@ export function HomeworkGradingList({ statusFilter = "all", classFilter = "all" 
       }
     },
     onSuccess: (_data, variables: any) => {
-      queryClient.invalidateQueries({ queryKey: ["all-homework-submissions"] });
+      invalidateLists();
       queryClient.invalidateQueries({ queryKey: ["class-board"] });
       queryClient.invalidateQueries({ queryKey: ["monthly-leader"] });
-      toast.success("Grade submitted successfully");
+      toast.success("Grade saved");
+      gradedHere.current.add(variables.submissionId);
       // effects only: remember which card was graded, for its tick and the last-one Seal
       setJustGradedId(variables.submissionId);
       pendingSeal.current = variables.submissionId;
-      setSelectedSubmission(null);
-      setGrade("");
-      setFeedback("");
-      setPoints("");
+      // The panel was closed while the save ran: nothing more to show.
+      if (openId.current !== variables.submissionId) return;
+      const next =
+        waitingRef.current.find((s: any) => s.id !== variables.submissionId && !gradedHere.current.has(s.id)) ?? null;
+      setSaved({
+        id: variables.submissionId,
+        name: variables.studentName ?? "",
+        title: variables.homeworkTitle ?? "",
+        next,
+      });
+      resetForm();
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to submit grade");
-    }
+      toast.error(error.message || "The grade was not saved");
+    },
   });
 
-  // Reverse early submission bonus mutation
+  // Reverse the early-submission bonus. The same three steps as before; each
+  // write's error is now read and reported in words instead of ignored.
   const reverseEarlyBonusMutation = useMutation({
     mutationFn: async ({ homeworkId, studentId }: { homeworkId: string; studentId: string }) => {
       // Get the early submission reward
-      const { data: reward } = await supabase
+      const { data: reward, error: rewardError } = await supabase
         .from("early_submission_rewards")
         .select("*, homeworks(class_id, due_date, title)")
         .eq("homework_id", homeworkId)
@@ -166,22 +308,25 @@ export function HomeworkGradingList({ statusFilter = "all", classFilter = "all" 
         .is("reversed_at", null)
         .maybeSingle();
 
-      if (!reward) throw new Error("No early bonus to reverse");
+      if (rewardError) throw new Error(`The early bonus could not be read (${rewardError.message}). Nothing was changed.`);
+      if (!reward) throw new Error("There is no early bonus to reverse for this homework. Nothing was changed.");
 
       // Mark as reversed
-      await supabase
+      const { error: markError } = await supabase
         .from("early_submission_rewards")
-        .update({ 
+        .update({
           reversed_at: new Date().toISOString(),
           reversed_by: user?.id
         })
         .eq("id", reward.id);
 
+      if (markError) throw new Error(`The bonus could not be marked as reversed (${markError.message}). Nothing was changed.`);
+
       // Add negative point transaction to cancel the bonus
       const effectiveDate = reward.homeworks?.due_date || dayjs().format("YYYY-MM-DD");
       const month = effectiveDate.slice(0, 7);
 
-      await supabase
+      const { error: pointsError } = await supabase
         .from("point_transactions")
         .insert({
           student_id: studentId,
@@ -196,14 +341,24 @@ export function HomeworkGradingList({ statusFilter = "all", classFilter = "all" 
           date: effectiveDate,
           month
         });
+
+      if (pointsError) {
+        throw new Error(
+          `The bonus was marked as reversed, but the 5 points were not taken off (${pointsError.message}). Ask an admin to check this child's points.`,
+        );
+      }
     },
     onSuccess: () => {
-      toast.success("Early submission bonus reversed (-5 XP)");
-      queryClient.invalidateQueries({ queryKey: ["all-homework-submissions"] });
+      setReverseError(null);
+      setReverseDone(true);
+      toast.success("Early bonus reversed: 5 points taken off");
+      invalidateLists();
       queryClient.invalidateQueries({ queryKey: ["class-board"] });
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to reverse bonus");
+      const message = error?.message || "The early bonus was not reversed.";
+      setReverseError(message);
+      toast.error(message);
     }
   });
 
@@ -220,342 +375,545 @@ export function HomeworkGradingList({ statusFilter = "all", classFilter = "all" 
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (error: any) {
-      toast.error("Failed to download file");
+      toast.error("The attachment could not be downloaded");
     }
   };
 
-  const filteredSubmissions = submissions.filter((submission: any) => {
-    // Class filter
-    if (classFilter && classFilter !== "all") {
-      if (submission.homeworks?.class_id !== classFilter) return false;
-    }
-    // Status filter
-    if (statusFilter === "all") return true;
-    if (statusFilter === "not_submitted") return !submission.submitted_at;
-    if (statusFilter === "submitted") return submission.submitted_at && !submission.grade;
-    if (statusFilter === "graded") return submission.grade !== null;
-    return true;
-  });
-
-  const paged = usePagedList(filteredSubmissions);
-
-  // Ring figures: the list held, after the class filter, with the same predicates the status filter uses.
-  const inClass = submissions.filter((submission: any) => !classFilter || classFilter === "all" || submission.homeworks?.class_id === classFilter);
-  const gradedCount = inClass.filter((submission: any) => submission.grade !== null).length;
-  const handedInCount = inClass.filter((submission: any) => !!submission.submitted_at || submission.grade !== null).length;
-
-  // Handed in and not graded, in the whole held list (the "submitted" predicate).
-  const ungradedCount = submissions.filter((submission: any) => submission.submitted_at && !submission.grade).length;
+  // "All graded": the waiting list went from at least one to none after a grade saved here.
+  const waitingCount = waitingAll.length;
   useEffect(() => {
-    const before = prevUngraded.current;
-    prevUngraded.current = ungradedCount;
+    if (!waitingQuery.isSuccess) return;
+    const before = prevWaiting.current;
+    prevWaiting.current = waitingCount;
     const id = pendingSeal.current;
     if (!id) return;
-    // wait for the refetch that carries the grade this session just saved
-    const row: any = submissions.find((submission: any) => submission.id === id);
-    if (!row || row.grade === null) return;
+    // wait for the refetch that no longer holds the work this session just graded
+    if ((waitingQuery.data ?? []).some((s: any) => s.id === id)) return;
     pendingSeal.current = null;
-    if (before !== null && before >= 1 && ungradedCount === 0) showSeal("All graded");
-  }, [submissions, ungradedCount]);
+    if (before !== null && before >= 1 && waitingCount === 0) showSeal("All graded");
+  }, [waitingQuery.data, waitingQuery.isSuccess, waitingCount]);
 
-  // forget the just-graded card about 1.2 s after its graded state is on screen
+  // forget the just-graded card a moment after the list no longer shows it as waiting
   useEffect(() => {
     if (!justGradedId) return;
-    const row: any = submissions.find((submission: any) => submission.id === justGradedId);
-    if (!row || row.grade === null) return;
+    if ((waitingQuery.data ?? []).some((s: any) => s.id === justGradedId)) return;
     const t = window.setTimeout(() => setJustGradedId(null), 1200);
     return () => window.clearTimeout(t);
-  }, [justGradedId, submissions]);
+  }, [justGradedId, waitingQuery.data, latestQuery.data]);
 
-  if (isLoading) return <div className="py-8 text-center text-hec-body text-hec-ink-soft">Loading submissions...</div>;
-
-  const getStatusBadge = (submission: any) => {
-    if (submission.grade !== null) {
-      // the card graded a moment ago draws its tick once; cards graded before the page loaded show the character
-      if (submission.id === justGradedId) {
-        return (
-          <Badge variant="success">
-            <InkCheck size={12} className="mr-1" />
-            Graded
-          </Badge>
-        );
-      }
-      return <Badge variant="success">✓ Graded</Badge>;
+  const submitGrade = () => {
+    if (!selectedSubmission || gradeMutation.isPending) return;
+    if (!grade) {
+      setGradeError("Enter a grade first.");
+      return;
     }
-    if (submission.submitted_at) {
-      return <Badge variant="warning">⏳ Submitted</Badge>;
+    const pointsValue = points ? parseInt(points) : undefined;
+    if (pointsValue !== undefined && (pointsValue < 0 || pointsValue > 100)) {
+      setPointsError("Points must be between 0 and 100.");
+      return;
     }
-    return (
-      <Badge variant="secondary">
-        ○ Not Submitted
-      </Badge>
-    );
+    setGradeError(null);
+    setPointsError(null);
+    gradeMutation.mutate({
+      submissionId: selectedSubmission.id,
+      grade,
+      feedback,
+      points: pointsValue,
+      // for the "saved" line only; not sent anywhere
+      studentName: selectedSubmission.students?.full_name,
+      homeworkTitle: selectedSubmission.homeworks?.title,
+    });
   };
 
-  const progress =
-    handedInCount > 0 ? (
-      <div className="mb-3 flex items-center gap-3 rounded-hec-lg border border-hec-line bg-hec-surface px-4 py-2.5 md:mb-4">
-        <InkRing value={gradedCount} max={handedInCount} size={28} strokeWidth={3} label={`${gradedCount} of ${handedInCount} graded`} />
-        <p className="text-hec-small text-hec-ink-soft tabular-nums">
-          {gradedCount} of {handedInCount} graded
-        </p>
-      </div>
-    ) : null;
+  // ---------- states ----------
+  const activeQuery = view === "waiting" ? waitingQuery : latestQuery;
+  const loading = classIdsQuery.isPending || (classIds !== undefined && activeQuery.isPending);
+  const failed = classIdsQuery.isError || activeQuery.isError;
+  const retry = () => {
+    if (classIdsQuery.isError) void classIdsQuery.refetch();
+    else void activeQuery.refetch();
+  };
+  const retrying = classIdsQuery.isFetching || activeQuery.isFetching;
+  const classFiltered = !!classFilter && classFilter !== "all";
 
-  if (filteredSubmissions.length === 0) {
-    return (
+  const viewBar = (
+    <div className="space-y-3">
+      <div role="group" aria-label="Which submissions to show" className="flex flex-wrap gap-2">
+        {VIEWS.map((item) => {
+          const active = view === item.value;
+          const count = item.value === "waiting" && waitingQuery.isSuccess ? waiting.length : undefined;
+          return (
+            <button
+              key={item.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setView(item.value)}
+              className={cn(
+                "inline-flex min-h-hec-target items-center gap-2 rounded-full border px-4 text-hec-small font-medium transition-colors duration-hec-hover ease-hec",
+                active
+                  ? "border-hec-action bg-hec-action text-hec-on-action"
+                  : "border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-sunken",
+                FOCUS,
+              )}
+            >
+              {item.label}
+              {count !== undefined ? (
+                <span className={cn("tabular-nums", active ? "text-hec-on-action" : "text-hec-ink-soft")}>
+                  {count.toLocaleString("en-US")}
+                  {moreWaiting && !classFiltered ? "+" : ""}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-hec-small text-hec-ink-soft" aria-live="polite">
+        {view === "waiting"
+          ? waitingQuery.isSuccess
+            ? moreWaiting
+              ? `More than ${WAITING_LIMIT.toLocaleString("en-US")} pieces of work are waiting for a grade. The oldest ${WAITING_LIMIT.toLocaleString("en-US")} are shown, oldest first.`
+              : waiting.length === 0
+                ? ""
+                : `${waiting.length.toLocaleString("en-US")} ${waiting.length === 1 ? "piece" : "pieces"} of work waiting for a grade${classFiltered ? " in this class" : ""}, oldest first.`
+            : ""
+          : "The latest 100 submissions, newest first."}
+      </p>
+    </div>
+  );
+
+  let body: ReactNode;
+  if (loading) {
+    body = <SkeletonRows rows={5} figure={false} label="Loading homework to grade" />;
+  } else if (failed) {
+    body = (
+      <ErrorState
+        title="The homework could not be loaded"
+        body="Nothing was changed. This is not the same as having nothing to grade."
+        onRetry={retry}
+        retrying={retrying}
+      />
+    );
+  } else if (shown.length === 0) {
+    if (view === "waiting") {
+      body = classFiltered && waitingAll.length > 0 ? (
+        <EmptyState
+          kind="filtered"
+          title="Nothing waiting in this class"
+          body="Other classes have work waiting for a grade."
+          action={
+            onShowAllClasses ? (
+              <Button variant="outline" onClick={onShowAllClasses}>Show every class</Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <EmptyState
+          kind="none"
+          title="Nothing is waiting for a grade"
+          body="Every piece of homework handed in has been graded. New work appears here, oldest first."
+        />
+      );
+    } else {
+      body = (
+        <EmptyState
+          kind={classFiltered ? "filtered" : "none"}
+          title={
+            view === "graded"
+              ? "No graded work among the latest 100"
+              : view === "not_submitted"
+                ? "Nothing waiting to be handed in among the latest 100"
+                : "No submissions yet"
+          }
+          body={classFiltered ? "Try another class, or every class." : "Submissions appear here once children hand in their work."}
+        />
+      );
+    }
+  } else {
+    body = (
       <>
-        {progress}
-      <Card className="border-dashed">
-        <CardContent className="py-16 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-hec-sunken">
-            <Star className="h-8 w-8 text-hec-ink-faint" aria-hidden="true" />
-          </div>
-          <p className="mb-1 font-display text-hec-h2 font-medium text-hec-ink">
-            {statusFilter === "all" ? "No submissions yet" : `No ${statusFilter.replace("_", " ")} submissions`}
-          </p>
-          <p className="text-hec-small text-hec-ink-soft">Submissions will appear here once students submit their work</p>
-        </CardContent>
-      </Card>
+        <ul className="-mb-3 md:-mb-4" aria-label={view === "waiting" ? "Work waiting for a grade, oldest first" : "Submissions"}>
+          <AnimatePresence initial={false}>
+            {paged.slice.map((submission: any) => {
+              const homework = submission.homeworks;
+              // Only the card graded this session leaves with an exit; filter and page changes stay instant.
+              const leaving =
+                (submission.id === justGradedId ||
+                  (gradeMutation.isPending && gradeMutation.variables?.submissionId === submission.id)) &&
+                level !== "off";
+              const isGraded = submission.grade !== null && submission.grade !== undefined;
+              return (
+                <motion.li
+                  key={submission.id}
+                  // The gap is the wrapper's own bottom padding so that, when the card leaves, its height can
+                  // close and the cards below rise with it. 180 ms, inside the teacher's 200 ms budget.
+                  className="pb-3 md:pb-4"
+                  exit={
+                    !leaving
+                      ? undefined
+                      : level === "full"
+                        ? { opacity: 0, x: -16, height: 0, paddingBottom: 0, overflow: "hidden", transition: { duration: 0.18 } }
+                        : { opacity: 0, transition: { duration: 0.18 } }
+                  }
+                >
+                  <Surface padding="md" className="long-list-item space-y-4">
+                    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className={cn(NAME, "text-hec-body font-semibold text-hec-ink")}>{submission.students?.full_name}</p>
+                        <h3 className={cn(NAME, "font-display text-hec-h3 font-medium text-hec-ink")}>{homework?.title}</h3>
+                        <p className={cn(NAME, "text-hec-small text-hec-ink-soft")}>{homework?.classes?.name}</p>
+                        {submission.submitted_at ? (
+                          <p className="flex items-center gap-1 text-hec-caption text-hec-ink-soft tabular-nums">
+                            <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            Handed in {handedIn(submission.submitted_at)}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {isGraded ? (
+                          <StatusBadge tone="success" icon={submission.id === justGradedId ? null : undefined}>
+                            {submission.id === justGradedId ? (
+                              <span className="inline-flex items-center gap-1">
+                                <InkCheck size={14} />
+                                Graded
+                              </span>
+                            ) : (
+                              "Graded"
+                            )}
+                          </StatusBadge>
+                        ) : submission.submitted_at ? (
+                          <StatusBadge tone="warn">Waiting for a grade</StatusBadge>
+                        ) : (
+                          <StatusBadge tone="neutral">Not handed in</StatusBadge>
+                        )}
+                      </div>
+                    </div>
+
+                    {submission.submission_text ? (
+                      <div className="rounded-hec-md bg-hec-sunken p-3">
+                        <p className="line-clamp-3 whitespace-pre-wrap break-words text-hec-small text-hec-ink">{submission.submission_text}</p>
+                      </div>
+                    ) : null}
+
+                    {isGraded && submission.grade ? (
+                      <div className="space-y-1 border-l-2 border-hec-leaf pl-3">
+                        <p className="flex items-center gap-2 text-hec-small font-semibold text-hec-ink">
+                          <Star className="h-4 w-4 shrink-0 text-hec-leaf" aria-hidden="true" />
+                          Grade: {submission.grade}
+                        </p>
+                        {submission.teacher_feedback ? (
+                          <p className="flex items-start gap-2 break-words text-hec-small text-hec-ink-soft">
+                            <MessageSquare className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span className="min-w-0">{submission.teacher_feedback}</span>
+                          </p>
+                        ) : null}
+                        {submission.graded_at ? (
+                          <p className="text-hec-caption text-hec-ink-soft tabular-nums">
+                            Graded {format(new Date(submission.graded_at), "d MMM yyyy")}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    <div className="flex flex-col gap-2 border-t border-hec-line pt-4 sm:flex-row sm:flex-wrap sm:items-center">
+                      {!isGraded && submission.submitted_at ? (
+                        <Button className="w-full sm:w-auto" onClick={() => openSubmission(submission)}>
+                          <PenLine className="h-4 w-4" aria-hidden="true" />
+                          Grade this work
+                        </Button>
+                      ) : null}
+                      {submission.storage_key ? (
+                        <Button
+                          variant="outline"
+                          className="w-full sm:w-auto"
+                          onClick={() => downloadFile(submission.storage_key, submission.file_name)}
+                        >
+                          <Download className="h-4 w-4" aria-hidden="true" />
+                          Download attachment
+                        </Button>
+                      ) : null}
+                      <div className="sm:ml-auto">
+                        <HomeworkPdfDownload
+                          homework={{ id: homework?.id || submission.homework_id, title: homework?.title || "", body: null, due_date: null, created_at: undefined }}
+                          className={homework?.classes?.name}
+                          variant="pill-compact"
+                        />
+                      </div>
+                    </div>
+                  </Surface>
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
+        </ul>
+
+        <PagedListControls
+          page={paged.page}
+          totalPages={paged.totalPages}
+          total={paged.total}
+          rangeLabel={paged.rangeLabel}
+          onPageChange={paged.setPage}
+        />
       </>
     );
   }
 
+  const name = selectedSubmission?.students?.full_name ?? "";
+  const title = selectedSubmission?.homeworks?.title ?? "";
+  const savedNext = saved?.next ?? null;
+
   return (
-    <>
-      {progress}
-      <div className="-mb-3 md:-mb-4">
-        <AnimatePresence initial={false}>
-        {paged.slice.map((submission: any) => {
-          const homework = submission.homeworks;
-          // Only the card graded this session leaves with an exit; filter and page changes stay instant.
-          // (a card being saved counts too: its exit must already be set on the render before the refetch removes it)
-          const leaving = (submission.id === justGradedId || (gradeMutation.isPending && gradeMutation.variables?.submissionId === submission.id)) && level !== "off";
-          return (
-            <motion.div
-              key={submission.id}
-              // The gap is the wrapper's own bottom padding so that, when the card leaves, its height can close
-              // (soft spring) and the cards below rise with it, without a layout animation fighting
-              // content-visibility on the cards. Full: 16 px left + fade in 180 ms; calm: fade only; off: none.
-              className="pb-3 md:pb-4"
-              exit={
-                !leaving
-                  ? undefined
-                  : level === "full"
-                    ? { opacity: 0, x: -16, height: 0, paddingBottom: 0, overflow: "hidden", transition: { opacity: { duration: 0.18 }, x: { duration: 0.18 }, height: soft, paddingBottom: soft } }
-                    : { opacity: 0, transition: { duration: 0.18 } }
-              }
-            >
-            <Card className="long-list-item min-w-0 overflow-hidden">
-              <CardHeader className="min-w-0 p-4 pb-3 sm:p-6">
-                <div className="flex flex-col gap-3 min-w-0">
-                  <div className="flex items-start gap-2 min-w-0">
-                    <div className="flex-1 min-w-0 overflow-hidden space-y-1">
-                      <CardTitle className="flex items-start gap-2 break-words [overflow-wrap:anywhere]">
-                        <span className="shrink-0" aria-hidden="true">📚</span>
-                        <span className="min-w-0 break-words">{homework?.title}</span>
-                      </CardTitle>
-                      <p className="whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{submission.students?.full_name}</p>
-                      <p className="break-words text-hec-small text-hec-ink-soft">Class: {homework?.classes?.name}</p>
-                      {submission.submitted_at && (
-                        <p className="text-hec-caption text-hec-ink-faint tabular-nums">
-                          📅 Submitted {format(new Date(submission.submitted_at), "MMM d, yyyy")}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    {getStatusBadge(submission)}
-                    <div className="ml-auto">
-                      <HomeworkPdfDownload
-                        homework={{ id: homework?.id || submission.homework_id, title: homework?.title || "", body: null, due_date: null, created_at: undefined }}
-                        className={homework?.classes?.name}
-                        variant="pill-compact"
-                      />
-                    </div>
-                  </div>
+    <div className="space-y-6">
+      {viewBar}
+      {body}
+
+      <Dialog open={!!selectedSubmission} onOpenChange={(open) => { if (!open) closePanel(); }}>
+        <DialogContent className="max-h-[85dvh] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto">
+          {saved ? (
+            /* ===== SAVED: offer the next piece of work ===== */
+            <div className="space-y-6">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <span className="text-hec-leaf"><InkCheck size={20} label="Saved" /></span>
+                  Grade saved
+                </DialogTitle>
+                <DialogDescription className={NAME}>
+                  {saved.name}{saved.title ? `, ${saved.title}` : ""}
+                </DialogDescription>
+              </DialogHeader>
+              {savedNext ? (
+                <div className="space-y-1 rounded-hec-md bg-hec-sunken p-4">
+                  <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">Next waiting</p>
+                  <p className={cn(NAME, "text-hec-body font-semibold text-hec-ink")}>{savedNext.students?.full_name}</p>
+                  <p className={cn(NAME, "text-hec-small text-hec-ink-soft")}>
+                    {savedNext.homeworks?.title}
+                    {savedNext.homeworks?.classes?.name ? ` · ${savedNext.homeworks.classes.name}` : ""}
+                  </p>
+                  {savedNext.submitted_at ? (
+                    <p className="text-hec-caption text-hec-ink-soft tabular-nums">Handed in {handedIn(savedNext.submitted_at)}</p>
+                  ) : null}
                 </div>
-              </CardHeader>
-
-              <CardContent className="pt-4 space-y-3">
-                {submission.submission_text && (
-                  <div className="rounded-hec-md bg-hec-sunken p-3">
-                    <p className="line-clamp-3 whitespace-pre-wrap break-words text-hec-small text-hec-ink">{submission.submission_text}</p>
-                  </div>
-                )}
-
-                {submission.storage_key && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="min-h-hec-target w-full sm:w-auto"
-                    onClick={() => downloadFile(submission.storage_key, submission.file_name)}
-                  >
-                    <Download className="h-4 w-4 mr-2" />
-                    Download Attachment
-                  </Button>
-                )}
-
-                {submission.grade && (
-                  <div className="space-y-2 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint p-3">
-                    <div className="flex items-center gap-2">
-                      <Star className="h-4 w-4 fill-current text-hec-leaf" aria-hidden="true" />
-                      <p className="text-hec-small font-semibold text-hec-ink">Grade: {submission.grade}</p>
-                    </div>
-                    {submission.teacher_feedback && (
-                      <p className="break-words text-hec-small text-hec-ink-soft">💬 {submission.teacher_feedback}</p>
-                    )}
-                    <p className="text-hec-caption text-hec-ink-soft tabular-nums">
-                      Graded: {format(new Date(submission.graded_at), "MMM d, yyyy")}
-                    </p>
-                  </div>
-                )}
-
-                {!submission.grade && submission.submitted_at && (
-                  <Button
-                    variant="default"
-                    size="lg"
-                    className="min-h-hec-target w-full"
-                    onClick={() => {
-                      setSelectedSubmission(submission);
-                      setGrade("");
-                      setFeedback("");
-                      setPoints("");
-                    }}
-                  >
-                    Grade Submission
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-            </motion.div>
-          );
-        })}
-        </AnimatePresence>
-      </div>
-
-      <PagedListControls
-        page={paged.page}
-        totalPages={paged.totalPages}
-        total={paged.total}
-        rangeLabel={paged.rangeLabel}
-        onPageChange={paged.setPage}
-      />
-
-      {selectedSubmission && (
-        <Dialog open={!!selectedSubmission} onOpenChange={() => setSelectedSubmission(null)}>
-          <DialogContent className="max-h-[85dvh] max-w-md overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Grade Submission</DialogTitle>
-              <p className="whitespace-normal break-words hyphens-none text-balance text-hec-body text-hec-ink-soft">{selectedSubmission.students?.full_name}</p>
-            </DialogHeader>
-
-            <div className="space-y-4 pt-2">
-              {selectedSubmission?.assignment_instructions && (
-                <div className="mb-4 space-y-2 border-b border-hec-line pb-4">
-                  <Label className="text-hec-small font-semibold text-hec-ink">Original Assignment Instructions</Label>
-                  <RichTextView
-                    className="prose prose-sm max-w-none break-words rounded-hec-md bg-hec-sunken p-4 text-hec-ink-soft [&_p]:text-hec-ink-soft [&_strong]:text-hec-ink [&_em]:text-hec-ink [&_ul]:text-hec-ink-soft [&_ol]:text-hec-ink-soft [&_li]:text-hec-ink-soft"
-                    html={selectedSubmission.assignment_instructions}
-                  />
-                </div>
+              ) : (
+                <p className="text-hec-body text-hec-ink-soft">
+                  Nothing else is waiting for a grade{classFiltered ? " in this class" : ""}.
+                </p>
               )}
-
-              {selectedSubmission?.submission_text && (
-                <div className="mb-4 space-y-2 border-b border-hec-line pb-4">
-                  <Label className="text-hec-small font-semibold text-hec-ink">Student Submission</Label>
-                  <RichTextView
-                    className="prose prose-sm max-w-none break-words rounded-hec-md border border-hec-line bg-hec-surface p-4 text-hec-ink [&_p]:text-hec-ink [&_strong]:text-hec-ink [&_em]:text-hec-ink [&_ul]:text-hec-ink [&_ol]:text-hec-ink [&_li]:text-hec-ink"
-                    html={selectedSubmission.submission_text}
-                  />
-                </div>
-              )}
-
-              <div className="space-y-2">
-                <Label htmlFor="grade">Grade *</Label>
-                <Input
-                  id="grade"
-                  value={grade}
-                  onChange={(e) => setGrade(e.target.value)}
-                  placeholder="e.g., A, 95/100, Excellent"
-                  className="text-hec-body"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="points">Points (0-100)</Label>
-                <Input
-                  id="points"
-                  type="number"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  min="0"
-                  max="100"
-                  value={points}
-                  onChange={(e) => setPoints(e.target.value)}
-                  placeholder="Max 100 points"
-                  className="text-hec-body"
-                />
-                <p className="text-hec-caption text-hec-ink-soft">⭐ Homework points (max 100) for leaderboard</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="feedback">Feedback (Optional)</Label>
-                <Textarea
-                  id="feedback"
-                  value={feedback}
-                  onChange={(e) => setFeedback(e.target.value)}
-                  placeholder="Provide feedback for the student..."
-                  rows={4}
-                  className="resize-none text-hec-body"
-                />
-              </div>
-
-              <div className="space-y-3">
-                <Button
-                  onClick={() => {
-                    if (!grade) {
-                      toast.error("Please enter a grade");
-                      return;
-                    }
-                    const pointsValue = points ? parseInt(points) : undefined;
-                    if (pointsValue !== undefined && (pointsValue < 0 || pointsValue > 100)) {
-                      toast.error("Points must be between 0 and 100");
-                      return;
-                    }
-                    gradeMutation.mutate({
-                      submissionId: selectedSubmission.id,
-                      grade,
-                      feedback,
-                      points: pointsValue,
-                    });
-                  }}
-                  disabled={!grade || gradeMutation.isPending}
-                  className="min-h-hec-target w-full"
-                >
-                  {gradeMutation.isPending ? "Submitting..." : "Submit Grade"}
+              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <Button variant="outline" autoFocus={!savedNext} className="w-full sm:w-auto" onClick={closePanel}>
+                  Back to the list
                 </Button>
-
-                <Button
-                  variant="destructive-quiet"
-                  size="sm"
-                  className="min-h-hec-target w-full"
-                  onClick={() => {
-                    reverseEarlyBonusMutation.mutate({
-                      homeworkId: selectedSubmission.homework_id,
-                      studentId: selectedSubmission.student_id
-                    });
-                  }}
-                  disabled={reverseEarlyBonusMutation.isPending}
-                >
-                  <Undo className="h-4 w-4 mr-2" />
-                  Reverse Early Bonus (-5 XP)
-                </Button>
+                {savedNext ? (
+                  <Button autoFocus className="w-full sm:w-auto" onClick={() => openSubmission(savedNext)}>
+                    Grade the next one
+                  </Button>
+                ) : null}
               </div>
             </div>
-          </DialogContent>
-        </Dialog>
-      )}
-    </>
+          ) : selectedSubmission ? (
+            /* ===== GRADING FORM ===== */
+            <>
+              <DialogHeader>
+                <DialogTitle>Grade this work</DialogTitle>
+                <DialogDescription asChild>
+                  <div className="space-y-1">
+                    <p className={cn(NAME, "text-hec-body font-medium text-hec-ink")}>{name}</p>
+                    <p className={cn(NAME, "text-hec-small text-hec-ink-soft")}>
+                      {title}
+                      {selectedSubmission.submitted_at ? ` · handed in ${handedIn(selectedSubmission.submitted_at)}` : ""}
+                    </p>
+                  </div>
+                </DialogDescription>
+              </DialogHeader>
+
+              <form
+                className="space-y-4 pt-2"
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitGrade();
+                }}
+              >
+                {selectedSubmission.assignment_instructions ? (
+                  <div className="space-y-2 border-b border-hec-line pb-4">
+                    <p className="text-hec-small font-semibold text-hec-ink">The homework's instructions</p>
+                    <RichTextView
+                      className="prose prose-sm max-w-none break-words rounded-hec-md bg-hec-sunken p-4 text-hec-ink-soft [&_p]:text-hec-ink-soft [&_strong]:text-hec-ink [&_em]:text-hec-ink [&_ul]:text-hec-ink-soft [&_ol]:text-hec-ink-soft [&_li]:text-hec-ink-soft"
+                      html={selectedSubmission.assignment_instructions}
+                    />
+                  </div>
+                ) : null}
+
+                {selectedSubmission.submission_text ? (
+                  <div className="space-y-2 border-b border-hec-line pb-4">
+                    <p className="text-hec-small font-semibold text-hec-ink">What the child handed in</p>
+                    <RichTextView
+                      className="prose prose-sm max-w-none break-words rounded-hec-md border border-hec-line bg-hec-surface p-4 text-hec-ink [&_p]:text-hec-ink [&_strong]:text-hec-ink [&_em]:text-hec-ink [&_ul]:text-hec-ink [&_ol]:text-hec-ink [&_li]:text-hec-ink"
+                      html={selectedSubmission.submission_text}
+                    />
+                  </div>
+                ) : null}
+
+                {selectedSubmission.storage_key ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full sm:w-auto"
+                    onClick={() => downloadFile(selectedSubmission.storage_key, selectedSubmission.file_name)}
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    Download attachment
+                  </Button>
+                ) : null}
+
+                <div className="space-y-2">
+                  <Label htmlFor="grade" className="text-hec-small font-medium text-hec-ink">Grade (required)</Label>
+                  <Input
+                    id="grade"
+                    autoFocus
+                    value={grade}
+                    onChange={(e) => {
+                      setGrade(e.target.value);
+                      if (gradeError) setGradeError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        submitGrade();
+                      }
+                    }}
+                    placeholder="e.g. A, 95/100, Excellent"
+                    aria-invalid={gradeError ? true : undefined}
+                    aria-describedby={gradeError ? "grade-error grade-help" : "grade-help"}
+                    className="text-hec-body"
+                  />
+                  <p id="grade-help" className="text-hec-caption text-hec-ink-soft">Press Enter to save. Escape closes without saving.</p>
+                  {gradeError ? (
+                    <p id="grade-error" className="flex items-center gap-1 text-hec-caption text-hec-danger">
+                      <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {gradeError}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="points" className="text-hec-small font-medium text-hec-ink">Points (0 to 100)</Label>
+                  <Input
+                    id="points"
+                    type="number"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    min="0"
+                    max="100"
+                    value={points}
+                    onChange={(e) => {
+                      setPoints(e.target.value);
+                      if (pointsError) setPointsError(null);
+                    }}
+                    placeholder="Up to 100"
+                    aria-invalid={pointsError ? true : undefined}
+                    aria-describedby={pointsError ? "points-error points-help" : "points-help"}
+                    className="text-hec-body"
+                  />
+                  <p id="points-help" className="text-hec-caption text-hec-ink-soft">Homework points for the class board. Leave empty to give none.</p>
+                  {pointsError ? (
+                    <p id="points-error" className="flex items-center gap-1 text-hec-caption text-hec-danger">
+                      <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {pointsError}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="feedback" className="text-hec-small font-medium text-hec-ink">Feedback for the child (optional)</Label>
+                  <Textarea
+                    id="feedback"
+                    value={feedback}
+                    onChange={(e) => setFeedback(e.target.value)}
+                    placeholder="What went well, and one thing to try next time"
+                    rows={4}
+                    className="resize-none text-hec-body"
+                  />
+                </div>
+
+                <Button type="submit" disabled={!grade || gradeMutation.isPending} className="w-full">
+                  {gradeMutation.isPending ? "Saving..." : "Save grade"}
+                </Button>
+
+                {/* Rare actions, away from the primary button. */}
+                <div className="border-t border-hec-line pt-2">
+                  <button
+                    type="button"
+                    aria-expanded={moreOpen}
+                    aria-controls="grade-more"
+                    onClick={() => setMoreOpen((open) => !open)}
+                    className={cn(
+                      "flex min-h-hec-target w-full items-center justify-between rounded-hec-md px-2 text-hec-small font-medium text-hec-ink-soft transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken hover:text-hec-ink",
+                      FOCUS,
+                    )}
+                  >
+                    More actions
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={cn("h-4 w-4 transition-transform duration-hec-tab ease-hec", moreOpen && "rotate-180")}
+                    />
+                  </button>
+                  <Disclosure id="grade-more" open={moreOpen}>
+                    <div className="space-y-3 px-2 pb-2 pt-3">
+                      <p className="text-hec-small text-hec-ink-soft">
+                        If this work was handed in early but empty, you can take back the early-submission bonus (5 points).
+                      </p>
+                      <Button
+                        type="button"
+                        variant="destructive-quiet"
+                        className="w-full sm:w-auto"
+                        onClick={() => {
+                          setReverseError(null);
+                          setConfirmReverse(true);
+                        }}
+                        disabled={reverseEarlyBonusMutation.isPending || reverseDone}
+                      >
+                        <Undo2 className="h-4 w-4" aria-hidden="true" />
+                        {reverseDone ? "Early bonus reversed" : "Reverse the early bonus"}
+                      </Button>
+                      {reverseError ? (
+                        <p role="alert" className="flex items-start gap-2 break-words text-hec-small text-hec-danger">
+                          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span className="min-w-0">{reverseError}</span>
+                        </p>
+                      ) : null}
+                    </div>
+                  </Disclosure>
+                </div>
+              </form>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDestructiveDialog
+        open={confirmReverse}
+        onOpenChange={setConfirmReverse}
+        title={`Reverse ${name || "this child"}'s early bonus?`}
+        description={
+          <>
+            {title ? `${title}. ` : ""}5 points come off {name || "this child"}'s points for this homework, as a minus 5 points
+            line on the class board. This cannot be undone from this screen.
+          </>
+        }
+        keepLabel="Keep the bonus"
+        actionLabel="Reverse the bonus"
+        busyLabel="Reversing..."
+        onConfirm={async () => {
+          if (!selectedSubmission) return;
+          try {
+            await reverseEarlyBonusMutation.mutateAsync({
+              homeworkId: selectedSubmission.homework_id,
+              studentId: selectedSubmission.student_id,
+            });
+          } catch {
+            // onError has already said what went wrong, in the panel and in a toast.
+          }
+        }}
+      />
+    </div>
   );
 }

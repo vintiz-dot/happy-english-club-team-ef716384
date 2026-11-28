@@ -6,13 +6,14 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Loader2, Plus, Sparkles, Trash2, CheckCircle2 } from "lucide-react";
+import { Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { ErrorState, SkeletonText, StatusBadge } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { videoDb } from "@/lib/video/recorder";
@@ -28,8 +29,9 @@ export function VideoRubricEditor({ homeworkId, onClose }: { homeworkId: string 
   const [grammar, setGrammar] = useState("");
   const [kidSummary, setKidSummary] = useState("");
   const [gradeBand, setGradeBand] = useState("");
+  const [confirmRedraft, setConfirmRedraft] = useState(false);
 
-  const { data: rubric, isLoading } = useQuery({
+  const { data: rubric, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["video-rubric", homeworkId],
     queryFn: async () => {
       const { data, error } = await videoDb.from("video_homework_rubrics").select("*").eq("homework_id", homeworkId).maybeSingle();
@@ -103,14 +105,25 @@ export function VideoRubricEditor({ homeworkId, onClose }: { homeworkId: string 
           <DialogTitle className="flex flex-wrap items-center gap-2">
             Video rubric
             {rubric?.status === "approved" ? (
-              <Badge variant="success" className="gap-1 font-sans"><CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Approved</Badge>
-            ) : rubric ? <Badge variant="secondary" className="font-sans">Draft</Badge> : null}
+              <StatusBadge tone="success" className="font-sans">Approved</StatusBadge>
+            ) : rubric ? <StatusBadge tone="warn" className="font-sans">AI draft, not approved</StatusBadge> : null}
           </DialogTitle>
-          <DialogDescription>What each video is scored on. Children see the labels; never the weights.</DialogDescription>
+          <DialogDescription>
+            What each video is scored on. Children see the labels; never the weights.
+            {rubric && rubric.status !== "approved" ? " Until you approve it, videos are scored against this draft." : ""}
+          </DialogDescription>
         </DialogHeader>
 
         {isLoading ? (
-          <div className="flex items-center gap-2 text-hec-small text-hec-ink-soft"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading…</div>
+          <SkeletonText heading lines={4} label="Loading the rubric" />
+        ) : isError ? (
+          // Never show the default criteria here: saving them would replace the rubric that failed to load.
+          <ErrorState
+            title="The rubric could not be loaded"
+            body="Nothing was changed. Try again before editing it."
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+          />
         ) : (
           <div className="space-y-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
@@ -119,11 +132,14 @@ export function VideoRubricEditor({ homeworkId, onClose }: { homeworkId: string 
                 <Input id="rubric-grade" value={gradeBand} onChange={(e) => setGradeBand(e.target.value)} placeholder="e.g. Grade 3" className="text-hec-body" />
               </div>
               <Button variant="outline" className="min-h-hec-target w-full sm:w-auto" onClick={() => {
-                if (rubric?.status === "approved" && !window.confirm("Replace the approved rubric with a new AI draft? You will need to approve it again.")) return;
+                if (rubric?.status === "approved") {
+                  setConfirmRedraft(true);
+                  return;
+                }
                 draft.mutate();
               }} disabled={draft.isPending}>
-                {draft.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}
-                {rubric ? "Redraft with AI" : "Draft with AI"}
+                {draft.isPending ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}
+                {draft.isPending ? "Drafting..." : rubric ? "Redraft with AI" : "Draft with AI"}
               </Button>
             </div>
 
@@ -169,12 +185,32 @@ export function VideoRubricEditor({ homeworkId, onClose }: { homeworkId: string 
             </div>
 
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
-              <Button variant="outline" className="min-h-hec-target flex-1" onClick={() => save.mutate(false)} disabled={save.isPending}>Save draft</Button>
-              <Button className="min-h-hec-target flex-1" onClick={() => save.mutate(true)} disabled={save.isPending}>Approve rubric</Button>
+              <Button variant="outline" className="min-h-hec-target flex-1" onClick={() => save.mutate(false)} disabled={save.isPending}>
+                {save.isPending && save.variables === false ? "Saving..." : "Save as draft"}
+              </Button>
+              <Button className="min-h-hec-target flex-1" onClick={() => save.mutate(true)} disabled={save.isPending}>
+                {save.isPending && save.variables === true ? "Approving..." : "Approve the rubric"}
+              </Button>
             </div>
           </div>
         )}
       </DialogContent>
+      <ConfirmDestructiveDialog
+        open={confirmRedraft}
+        onOpenChange={setConfirmRedraft}
+        title="Replace the approved rubric?"
+        description="A new AI draft takes the place of the rubric you approved. Videos are scored against the draft until you approve it again."
+        keepLabel="Keep the approved rubric"
+        actionLabel="Replace with a new draft"
+        busyLabel="Drafting..."
+        onConfirm={async () => {
+          try {
+            await draft.mutateAsync();
+          } catch {
+            // onError has already said what went wrong.
+          }
+        }}
+      />
     </Dialog>
   );
 }

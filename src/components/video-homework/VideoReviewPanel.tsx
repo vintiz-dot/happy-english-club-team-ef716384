@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, Loader2, RefreshCw, Send, Undo2, Sparkles, ChevronDown } from "lucide-react";
+import { AlertTriangle, Loader2, Plus, RefreshCw, Send, Undo2, Sparkles, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { SignedVideo } from "./SignedVideo";
 import { ShareVideoButton } from "./ShareVideoButton";
 import { showSeal } from "@/components/fx/showSeal";
+import { EmptyState, ErrorState, SkeletonText, StatusBadge, NAME } from "@/components/aurelia";
+import { cn } from "@/lib/utils";
 import { videoDb } from "@/lib/video/recorder";
 import {
   CRITERION_MAX,
@@ -60,7 +62,7 @@ export function VideoReviewPanel({
   const qc = useQueryClient();
   const player = useRef<HTMLVideoElement>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["video-review", videoSubmissionId, homeworkId, studentId],
     queryFn: async () => {
       let q = videoDb
@@ -208,10 +210,20 @@ export function VideoReviewPanel({
   };
 
   if (isLoading) {
-    return <div className="flex items-center gap-2 py-6 text-hec-body text-hec-ink-soft"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading…</div>;
+    return <SkeletonText heading lines={4} label="Loading the video" className="py-2" />;
+  }
+  if (isError) {
+    return (
+      <ErrorState
+        title="This video could not be loaded"
+        body="Nothing was changed, and nothing was sent to the family."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    );
   }
   if (!v) {
-    return <p className="py-4 text-hec-body text-hec-ink-soft">This child has not sent a video yet.</p>;
+    return <EmptyState compact kind="none" title="No video yet" body="This child has not sent a video yet." />;
   }
 
   // "uploaded" means the browser asked for a draft; if nothing has picked it
@@ -229,15 +241,18 @@ export function VideoReviewPanel({
   // database refuses one, and so does this screen.
   const approveBlocked = v.status === "processing" && !stuck;
   const pron = v.pronunciation;
+  // The assistant's words and scores stay labelled as its draft until the teacher approves.
+  const isDraft = !!a && !a.approved_at;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 whitespace-normal break-words hyphens-none text-balance text-hec-body font-semibold text-hec-ink">{v.students?.full_name}</span>
-        <Badge variant="outline" className="whitespace-normal break-words">{v.homeworks?.title}</Badge>
-        {v.attempt > 1 && <Badge variant="secondary">Take {v.attempt}</Badge>}
-        {v.status === "approved" && <Badge variant="success">Approved</Badge>}
-        {v.status === "returned" && <Badge variant="secondary">Sent back</Badge>}
+        <span className={cn(NAME, "text-hec-body font-semibold text-hec-ink")}>{v.students?.full_name}</span>
+        <span className={cn(NAME, "text-hec-small text-hec-ink-soft")}>{v.homeworks?.title}</span>
+        {v.attempt > 1 && <StatusBadge tone="neutral" icon={null}>Take {v.attempt}</StatusBadge>}
+        {v.status === "approved" && <StatusBadge tone="success">Approved, with the family</StatusBadge>}
+        {v.status === "returned" && <StatusBadge tone="neutral">Sent back</StatusBadge>}
+        {isDraft && v.status !== "approved" && <StatusBadge tone="warn">AI draft, not sent</StatusBadge>}
       </div>
 
       <SignedVideo ref={player} path={v.video_path} posterPath={v.frame_paths?.[0]} className="w-full rounded-hec-lg bg-black aspect-video" />
@@ -339,7 +354,12 @@ export function VideoReviewPanel({
                     ))}
                   </div>
                 </div>
-                {s.comment && <p className="break-words text-hec-caption text-hec-ink-soft">{s.comment}</p>}
+                {s.comment && (
+                  <p className="break-words text-hec-caption text-hec-ink-soft">
+                    {isDraft ? <span className="font-medium text-hec-ink">AI draft note: </span> : null}
+                    {s.comment}
+                  </p>
+                )}
                 {s.evidence && s.evidence.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {s.evidence.map((e, k) => (
@@ -400,17 +420,23 @@ export function VideoReviewPanel({
 
           {/* Words for the family */}
           <div className="space-y-2">
-            <Label htmlFor="vr-feedback" className="text-hec-small font-medium text-hec-ink">Feedback for the child</Label>
+            <Label htmlFor="vr-feedback" className="text-hec-small font-medium text-hec-ink">
+              Feedback for the child{isDraft ? <span className="font-normal text-hec-ink-soft"> (AI draft - edit before you approve)</span> : null}
+            </Label>
             <Textarea id="vr-feedback" value={feedback} onChange={(e) => setFeedback(e.target.value)} rows={4} className="text-hec-body" />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="vr-parent-note" className="text-hec-small font-medium text-hec-ink">Note for the parent (Vietnamese)</Label>
+            <Label htmlFor="vr-parent-note" className="text-hec-small font-medium text-hec-ink">
+              Note for the parent (Vietnamese){isDraft ? <span className="font-normal text-hec-ink-soft"> (AI draft - edit before you approve)</span> : null}
+            </Label>
             <Textarea id="vr-parent-note" value={parentNote} onChange={(e) => setParentNote(e.target.value)} rows={3} className="text-hec-body" />
           </div>
 
           {/* Knowledge gaps */}
           <div className="space-y-2">
-            <Label className="text-hec-small font-semibold text-hec-ink">Knowledge gaps to track</Label>
+            <Label className="text-hec-small font-semibold text-hec-ink">
+              Knowledge gaps to track{isDraft && gaps.length > 0 ? <span className="font-normal text-hec-ink-soft"> (suggested by the AI draft)</span> : null}
+            </Label>
             <p className="text-hec-caption text-hec-ink-soft">Ticked items go into the child's error log and become practice cards.</p>
             {gaps.length === 0 && <p className="text-hec-caption text-hec-ink-soft">None suggested.</p>}
             {gaps.map((g, i) => (
@@ -438,7 +464,7 @@ export function VideoReviewPanel({
               className="min-h-hec-target"
               onClick={() => setGaps((p) => [...p, { error_type: "grammar", error_text: "", corrected_text: "", cefr_topic: "", severity: 1, keep: true }])}
             >
-              + Add a gap
+              <Plus className="h-4 w-4" aria-hidden="true" /> Add a gap
             </Button>
           </div>
 
@@ -472,8 +498,8 @@ export function VideoReviewPanel({
               disabled={approve.isPending || approveBlocked || !grade || !feedback.trim()}
               title={approveBlocked ? "A new AI draft is being made - approve it once it is ready" : undefined}
             >
-              {approve.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
-              {v.status === "approved" ? "Update & re-send" : "Approve & send to family"}
+              {approve.isPending ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
+              {approve.isPending ? "Approving..." : v.status === "approved" ? "Update & re-send" : "Approve & send to family"}
             </Button>
             {v.status !== "approved" && (
               <Button variant="outline" className="min-h-hec-target" onClick={() => setShowReturn((s) => !s)}>
@@ -497,7 +523,7 @@ export function VideoReviewPanel({
                 placeholder="e.g. I couldn't hear you clearly - try again somewhere quieter!"
               />
               <Button size="sm" className="min-h-hec-target w-full sm:w-auto" onClick={() => sendBack.mutate()} disabled={sendBack.isPending || !returnNote.trim()}>
-                Send back
+                {sendBack.isPending ? "Sending back..." : "Send back"}
               </Button>
             </div>
           )}

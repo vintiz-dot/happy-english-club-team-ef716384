@@ -1,16 +1,14 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { files } from "@/lib/files";
 import { RichTextEditor, RichTextView } from "@/components/rich-text";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Upload, Eye, Calendar, FileText, Edit, Users, Loader2, Video, ListChecks } from "lucide-react";
+import { Upload, Eye, Calendar, Edit, Users, Loader2, Video, ListChecks, PenLine, CircleAlert } from "lucide-react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import { EditHomeworkDialog } from "./EditHomeworkDialog";
 import { GradeOfflineDialog } from "./GradeOfflineDialog";
@@ -19,6 +17,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { VideoRubricEditor } from "@/components/video-homework/VideoRubricEditor";
 import { HomeworkVideosDialog } from "@/components/video-homework/VideoReviewQueue";
 import { shrinkPhoto } from "@/lib/shrinkPhoto";
+import { cn } from "@/lib/utils";
+import { EmptyState, ErrorState, Section, SkeletonRows, StatusBadge, Surface, NAME } from "@/components/aurelia";
 
 interface Class {
   id: string;
@@ -139,6 +139,8 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
     video_minutes: "5",
   });
   const [file, setFile] = useState<File | null>(null);
+  // Field errors, shown under their field and tied to it (aria-describedby).
+  const [errors, setErrors] = useState<{ class_id?: string; title?: string }>({});
   const [formKey, setFormKey] = useState(0);
   const [editingHomeworkId, setEditingHomeworkId] = useState<string | null>(null);
   const [gradingHomeworkId, setGradingHomeworkId] = useState<string | null>(null);
@@ -149,7 +151,7 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
   const { user } = useAuth();
 
   // Single query for teacher data — scoped to user.id so role switches refresh
-  const { data: teacherData, isLoading: teacherLoading, isError: teacherError } = useQuery({
+  const { data: teacherData, isLoading: teacherLoading, isError: teacherError, refetch: refetchTeacher, isFetching: teacherFetching } = useQuery({
     queryKey: ["teacher-data", user?.id],
     queryFn: () => fetchTeacherData(user!.id),
     enabled: !!user,
@@ -162,7 +164,7 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
   const classIdsKey = classIds.sort().join(",");
 
   // Fetch homeworks only when we have class IDs
-  const { data: homeworks = [], isLoading: homeworksLoading } = useQuery({
+  const { data: homeworks = [], isLoading: homeworksLoading, isError: homeworksError, refetch: refetchHomeworks, isFetching: homeworksFetching } = useQuery({
     queryKey: ["teacher-homeworks", classIdsKey],
     queryFn: () => fetchHomeworks(classIds),
     enabled: !!teacherData && classIds.length > 0,
@@ -216,7 +218,7 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
       return homework;
     },
     onSuccess: (homework: any) => {
-      toast({ title: "Success", description: "Assignment uploaded successfully" });
+      toast({ title: "Homework set", description: "Children in the class can see it now." });
       if (homework?.submission_type === "video") {
         // Draft the rubric straight away; the teacher checks it in the editor.
         supabase.functions.invoke("video-rubric", { body: { homework_id: homework.id } })
@@ -229,10 +231,11 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
       // Reset form completely
       setFormData({ class_id: "", title: "", description: "", due_date: "", submission_type: "standard", video_minutes: "5" });
       setFile(null);
+      setErrors({});
       setFormKey(prev => prev + 1);
     },
     onError: (error: any) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      toast({ title: "The homework was not saved", description: error.message, variant: "destructive" });
     },
   });
 
@@ -253,9 +256,13 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
     e.preventDefault();
     
     if (!formData.class_id || !formData.title) {
-      toast({ title: "Missing fields", description: "Please fill in all required fields", variant: "destructive" });
+      setErrors({
+        class_id: formData.class_id ? undefined : "Choose the class this homework is for.",
+        title: formData.title ? undefined : "Give the homework a title.",
+      });
       return;
     }
+    setErrors({});
 
     createMutation.mutate();
   };
@@ -274,27 +281,153 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
     ? homeworks.filter(hw => hw.class_id === classFilter)
     : homeworks;
 
+  const classFieldError = errors.class_id;
+  const titleFieldError = errors.title;
+
+  let listBody: ReactNode;
+  if (isLoading) {
+    listBody = <SkeletonRows rows={4} figure={false} label="Loading your homework" />;
+  } else if (teacherError) {
+    listBody = (
+      <ErrorState
+        title="Your classes could not be loaded"
+        body="Nothing was changed. Homework cannot be set or listed until they load."
+        onRetry={() => void refetchTeacher()}
+        retrying={teacherFetching}
+      />
+    );
+  } else if (classIds.length === 0) {
+    listBody = (
+      <EmptyState
+        kind="none"
+        title="No classes yet"
+        body="Homework is set for a class. Ask the school office to add you to one."
+      />
+    );
+  } else if (homeworksError) {
+    listBody = (
+      <ErrorState
+        title="Your homework could not be loaded"
+        body="Nothing was changed. This is not the same as having no homework."
+        onRetry={() => void refetchHomeworks()}
+        retrying={homeworksFetching}
+      />
+    );
+  } else if (filteredHomeworks.length === 0) {
+    listBody = homeworks.length > 0 ? (
+      <EmptyState kind="filtered" title="No homework for this class" body="Choose another class, or every class, above." />
+    ) : (
+      <EmptyState kind="none" title="No homework yet" body="Homework you set with the form above appears here." />
+    );
+  } else {
+    listBody = (
+      <ul className="space-y-4">
+        {filteredHomeworks.map((hw) => (
+          <li key={hw.id}>
+            <Surface padding="md" className="long-list-item space-y-3">
+              <div className="min-w-0 space-y-1">
+                <h3 className={cn(NAME, "font-display text-hec-h3 font-medium text-hec-ink")}>{hw.title}</h3>
+                <p className={cn(NAME, "text-hec-small text-hec-ink-soft")}>{hw.classes?.name || "Class not found"}</p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {hw.submission_type === "video" ? (
+                    <StatusBadge tone="neutral" icon={Video}>Video</StatusBadge>
+                  ) : null}
+                  {hw.due_date ? (
+                    <span className="inline-flex items-center gap-1 text-hec-small text-hec-ink-soft tabular-nums">
+                      <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Due {format(new Date(hw.due_date), "d MMM yyyy")}
+                    </span>
+                  ) : (
+                    <span className="text-hec-small text-hec-ink-soft">No due date</span>
+                  )}
+                </div>
+              </div>
+
+              {hw.body ? (
+                <RichTextView
+                  className="prose prose-sm max-w-none break-words text-hec-small text-hec-ink-soft line-clamp-2"
+                  html={hw.body}
+                />
+              ) : null}
+
+              {hw.homework_files && hw.homework_files.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {hw.homework_files.map((file, idx) => (
+                    <Button
+                      key={idx}
+                      variant="outline"
+                      size="sm"
+                      onClick={() => viewFile(file.storage_key)}
+                      className="h-auto min-h-hec-target max-w-full py-2"
+                    >
+                      <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 whitespace-normal break-words text-left">{file.file_name}</span>
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
+
+              <p className="text-hec-caption text-hec-ink-soft tabular-nums">
+                Set {format(new Date(hw.created_at), "d MMM yyyy 'at' HH:mm")}
+              </p>
+
+              <div className="grid grid-cols-1 gap-2 border-t border-hec-line pt-4 sm:flex sm:flex-wrap">
+                <Button variant="outline" size="sm" onClick={() => setEditingHomeworkId(hw.id)} className="min-h-hec-target">
+                  <Edit className="h-4 w-4" aria-hidden="true" />
+                  Edit
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setGradingHomeworkId(hw.id)} className="min-h-hec-target">
+                  <Users className="h-4 w-4" aria-hidden="true" />
+                  Grade work handed in on paper
+                </Button>
+                {hw.submission_type === "video" ? (
+                  <>
+                    <Button variant="outline" size="sm" onClick={() => setVideosHomeworkId(hw.id)} className="min-h-hec-target">
+                      <Video className="h-4 w-4" aria-hidden="true" />
+                      Review videos
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setRubricHomeworkId(hw.id)} className="min-h-hec-target">
+                      <ListChecks className="h-4 w-4" aria-hidden="true" />
+                      Rubric
+                    </Button>
+                  </>
+                ) : null}
+                <div className="sm:ml-auto">
+                  <HomeworkPdfDownload
+                    homework={hw}
+                    className={hw.classes?.name || "Unknown Class"}
+                    variant="pill-compact"
+                  />
+                </div>
+              </div>
+            </Surface>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       {/* Create Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Upload className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />
-            Upload New Assignment
-          </CardTitle>
-          <CardDescription>Create a new assignment for your students</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form key={formKey} onSubmit={handleSubmit} className="space-y-4">
+      <Section divided={false} size="md" title="Set new homework" description="For a whole class. Children see it in their homework list.">
+        <Surface padding="md">
+          <form key={formKey} onSubmit={handleSubmit} noValidate className="space-y-5">
             <div className="space-y-2">
-              <Label htmlFor="class">Class *</Label>
+              <Label htmlFor="class" className="text-hec-small font-medium text-hec-ink">Class (required)</Label>
               <Select
                 value={formData.class_id}
-                onValueChange={(value) => setFormData({ ...formData, class_id: value })}
+                onValueChange={(value) => {
+                  setFormData({ ...formData, class_id: value });
+                  setErrors((prev) => ({ ...prev, class_id: undefined }));
+                }}
               >
-                <SelectTrigger id="class">
-                  <SelectValue placeholder="Select a class" />
+                <SelectTrigger
+                  id="class"
+                  aria-invalid={classFieldError ? true : undefined}
+                  aria-describedby={classFieldError ? "class-error" : undefined}
+                >
+                  <SelectValue placeholder="Choose a class" />
                 </SelectTrigger>
                 <SelectContent>
                   {(teacherData?.classes || []).map(cls => (
@@ -304,25 +437,35 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
                   ))}
                 </SelectContent>
               </Select>
+              {classFieldError ? (
+                <p id="class-error" className="flex items-center gap-1 text-hec-caption text-hec-danger">
+                  <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {classFieldError}
+                </p>
+              ) : null}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="submission_type">Type</Label>
+                <Label htmlFor="submission_type" className="text-hec-small font-medium text-hec-ink">Type</Label>
                 <Select
                   value={formData.submission_type}
                   onValueChange={(value) => setFormData({ ...formData, submission_type: value })}
                 >
                   <SelectTrigger id="submission_type"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="standard">📝 Written / file</SelectItem>
-                    <SelectItem value="video">🎥 Video (recorded in the app)</SelectItem>
+                    <SelectItem value="standard">
+                      <span className="inline-flex items-center gap-2"><PenLine className="h-4 w-4" aria-hidden="true" />Written / file</span>
+                    </SelectItem>
+                    <SelectItem value="video">
+                      <span className="inline-flex items-center gap-2"><Video className="h-4 w-4" aria-hidden="true" />Video (recorded in the app)</span>
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               {formData.submission_type === "video" && (
                 <div className="space-y-2">
-                  <Label htmlFor="video_minutes">Longest video</Label>
+                  <Label htmlFor="video_minutes" className="text-hec-small font-medium text-hec-ink">Longest video</Label>
                   <Select
                     value={formData.video_minutes}
                     onValueChange={(value) => setFormData({ ...formData, video_minutes: value })}
@@ -344,198 +487,90 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
             )}
 
             <div className="space-y-2">
-              <Label htmlFor="title">Title *</Label>
+              <Label htmlFor="title" className="text-hec-small font-medium text-hec-ink">Title (required)</Label>
               <Input
                 id="title"
                 value={formData.title}
-                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                placeholder="Assignment title"
-                required
+                onChange={(e) => {
+                  setFormData({ ...formData, title: e.target.value });
+                  if (titleFieldError) setErrors((prev) => ({ ...prev, title: undefined }));
+                }}
+                placeholder="e.g. Unit 5 reading log"
+                aria-invalid={titleFieldError ? true : undefined}
+                aria-describedby={titleFieldError ? "title-error" : undefined}
+                className="text-hec-body"
               />
+              {titleFieldError ? (
+                <p id="title-error" className="flex items-center gap-1 text-hec-caption text-hec-danger">
+                  <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {titleFieldError}
+                </p>
+              ) : null}
             </div>
 
             <div className="space-y-2">
-              <Label id="description-label" htmlFor="description">Description</Label>
+              <Label id="description-label" htmlFor="description" className="text-hec-small font-medium text-hec-ink">Instructions</Label>
               <RichTextEditor
                 id="description"
                 ariaLabelledBy="description-label"
                 toolbar="full"
                 value={formData.description}
                 onChange={(value) => setFormData((prev) => ({ ...prev, description: value }))}
-                placeholder="Assignment instructions and details..."
-                fallback={<div className="flex h-40 items-center justify-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised text-hec-body text-hec-ink-faint"><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />Loading editor...</div>}
+                placeholder="What to do, and how to hand it in"
+                fallback={<div className="flex h-40 items-center justify-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised text-hec-body text-hec-ink-faint"><Loader2 className="h-5 w-5 motion-safe:animate-spin" aria-hidden="true" />Loading the editor...</div>}
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="due_date">Due Date</Label>
+              <Label htmlFor="due_date" className="text-hec-small font-medium text-hec-ink">Due date</Label>
               <Input
                 id="due_date"
                 type="date"
                 value={formData.due_date}
                 onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
+                className="text-hec-body"
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="file">Attachment (max 5MB)</Label>
+              <Label htmlFor="file" className="text-hec-small font-medium text-hec-ink">Attachment</Label>
               <Input
                 id="file"
                 type="file"
                 onChange={handleFileChange}
                 accept="*/*"
+                aria-describedby="file-help"
+                className="text-hec-body"
               />
+              <p id="file-help" className="text-hec-caption text-hec-ink-soft">Optional. Up to 5 MB; phone photos are made smaller first.</p>
               {file && (
                 <p className="break-words text-hec-small text-hec-ink-soft">
-                  Selected: {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
+                  Chosen: {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
                 </p>
               )}
             </div>
 
-            <Button type="submit" disabled={createMutation.isPending} className="min-h-hec-target w-full">
+            <Button type="submit" disabled={createMutation.isPending} className="w-full sm:w-auto">
               {createMutation.isPending ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Uploading...
+                  <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+                  Saving...
                 </>
               ) : (
-                "Upload Assignment"
+                <>
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  Set the homework
+                </>
               )}
             </Button>
           </form>
-        </CardContent>
-      </Card>
+        </Surface>
+      </Section>
 
       {/* Existing Assignments */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />
-            Your Assignments
-          </CardTitle>
-          <CardDescription>View all assignments you've created</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-hec-body text-hec-ink-soft">
-              <Loader2 className="h-5 w-5 animate-spin" />
-              Loading assignments...
-            </div>
-          ) : teacherError ? (
-            <p className="py-8 text-center text-hec-body text-hec-danger">Failed to load teacher data. Please refresh.</p>
-          ) : classIds.length === 0 ? (
-            <p className="py-8 text-center text-hec-body text-hec-ink-soft">No classes assigned yet.</p>
-          ) : filteredHomeworks.length === 0 ? (
-            <p className="py-8 text-center text-hec-body text-hec-ink-soft">No assignments yet. Create one above!</p>
-          ) : (
-            <div className="space-y-4">
-              {filteredHomeworks.map((hw) => (
-                <Card key={hw.id} className="long-list-item p-4 sm:p-6">
-                  <div className="space-y-3">
-                    <div className="min-w-0">
-                      <h3 className="break-words text-hec-h3 font-semibold text-hec-ink">{hw.title}</h3>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <Badge variant="secondary" className="max-w-full whitespace-normal break-words text-left">
-                          {hw.classes?.name || "Unknown Class"}
-                        </Badge>
-                        {hw.submission_type === "video" && (
-                          <Badge variant="outline" className="flex items-center gap-1">
-                            <Video className="h-3 w-3" aria-hidden="true" /> Video
-                          </Badge>
-                        )}
-                        {hw.due_date && (
-                          <Badge variant="outline" className="flex items-center gap-1 tabular-nums">
-                            <Calendar className="h-3 w-3" aria-hidden="true" />
-                            Due {format(new Date(hw.due_date), "MMM dd, yyyy")}
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-
-                    {hw.body && (
-                      <RichTextView
-                        className="prose prose-sm max-w-none break-words text-hec-small text-hec-ink-soft line-clamp-2"
-                        html={hw.body}
-                      />
-                    )}
-
-                    {hw.homework_files && hw.homework_files.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {hw.homework_files.map((file, idx) => (
-                          <Button
-                            key={idx}
-                            variant="outline"
-                            size="sm"
-                            onClick={() => viewFile(file.storage_key)}
-                            className="h-auto min-h-hec-target max-w-full py-2"
-                          >
-                            <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span className="min-w-0 whitespace-normal break-words text-left">{file.file_name}</span>
-                          </Button>
-                        ))}
-                      </div>
-                    )}
-
-                    <p className="text-hec-caption text-hec-ink-faint">
-                      Created {format(new Date(hw.created_at), "MMM dd, yyyy 'at' h:mm a")}
-                    </p>
-
-                    <div className="grid grid-cols-2 gap-2 border-t border-hec-line pt-4 sm:flex sm:flex-wrap">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setEditingHomeworkId(hw.id)}
-                        className="min-h-hec-target sm:flex-1"
-                      >
-                        <Edit className="h-4 w-4 mr-2" />
-                        Edit
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setGradingHomeworkId(hw.id)}
-                        className="min-h-hec-target sm:flex-1"
-                      >
-                        <Users className="h-4 w-4 mr-2" />
-                        Grade
-                      </Button>
-                      {hw.submission_type === "video" && (
-                        <>
-                          <Button
-                            variant="default"
-                            size="sm"
-                            onClick={() => setVideosHomeworkId(hw.id)}
-                            className="min-h-hec-target sm:flex-1"
-                          >
-                            <Video className="h-4 w-4 mr-2" />
-                            Review videos
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setRubricHomeworkId(hw.id)}
-                            className="min-h-hec-target sm:flex-1"
-                          >
-                            <ListChecks className="h-4 w-4 mr-2" />
-                            Rubric
-                          </Button>
-                        </>
-                      )}
-                      <div className="col-span-2 sm:col-auto">
-                        <HomeworkPdfDownload
-                          homework={hw}
-                          className={hw.classes?.name || "Unknown Class"}
-                          variant="pill-compact"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <Section size="md" title="Your homework" description="Newest first. Edit it, grade work handed in on paper, or review videos.">
+        {listBody}
+      </Section>
 
       <EditHomeworkDialog
         homeworkId={editingHomeworkId}
