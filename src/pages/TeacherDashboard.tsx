@@ -394,7 +394,7 @@ function TeacherDashboardInner() {
                   : allSaved
                     ? "Every register today is saved."
                     : nextToOpen
-                      ? `No register is open yet. The next opens at ${nextToOpen.state.opensAt}.`
+                      ? `No register is waiting. The next opens at ${nextToOpen.state.opensAt}.`
                       : "No register is waiting."}
               </p>
               <TextLink to="/teacher/attendance" arrow>Open attendance</TextLink>

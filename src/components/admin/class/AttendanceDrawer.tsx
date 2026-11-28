@@ -306,7 +306,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   //    an admin's marked_by on Excused rows of FUTURE lessons, so a row can look saved when nobody marked.
   // Safe side: when the Held flip is refused (a closed payroll month, an admin's earlier un-hold) or the
   // lesson has not started (an admin saving early; the database keeps a future lesson 'Scheduled'), the
-  // register reads "not saved" although the marks are stored. Saving again changes nothing.
+  // register reads "not saved" although the marks are stored: it asks for a Save it does not need, never
+  // the reverse.
   const registerSaved = session.status === 'Held';
   const notSavedYet = !!students && students.length > 0 && !registerSaved;
 

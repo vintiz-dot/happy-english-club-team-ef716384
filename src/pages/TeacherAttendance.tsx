@@ -70,6 +70,7 @@ export default function TeacherAttendance() {
   const openNow = states.filter((s) => registerWaiting(s) && s.kind !== "unmarked").length;
   const saved = states.filter((s) => s.held).length;
   const live = states.filter((s) => s.kind !== "cancelled").length;
+  const nextToOpen = states.find((s) => !s.held && (s.kind === "upcoming" || (s.kind === "in_progress" && !s.registerOpen)));
   const todaySummary = !today.isSuccess || todayLessons.length === 0
     ? undefined
     : late + openNow > 0
@@ -81,7 +82,9 @@ export default function TeacherAttendance() {
         ? "Every lesson today was cancelled."
         : saved === live
           ? "Every register today is saved."
-          : "No register is open yet.";
+          : nextToOpen
+            ? `No register is waiting. The next opens at ${nextToOpen.opensAt}.`
+            : "No register is waiting.";
 
   return (
     <Layout title="Attendance">
