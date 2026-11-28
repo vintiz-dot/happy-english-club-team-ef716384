@@ -18,8 +18,8 @@ Only results of commands that were actually run are recorded here. All runs are 
 | Navigation structure | `node scripts/pgtest/nav-sections.test.mjs` | 30 Nov | 21b3a7aa | 25 passed, 0 failed |
 | Breadcrumbs | `node scripts/pgtest/breadcrumbs.test.mjs` | 30 Nov | abcf41e9 | 24 passed, 0 failed (four cases added: a page's own name stands for the id in its address) |
 | Navigation reachability (new) | `node scripts/pgtest/navigation-reachability.test.mjs` | 30 Nov | 21b3a7aa | 113 passed, 0 failed |
-| Lesson workspace library (new) | `node scripts/pgtest/lesson-workspace.test.mjs` | 30 Nov, by the round-2 builder (the one suite it was allowed to run) and inside run 4 | dc216c93 | 233 passed, 0 failed |
-| Voice admin page | `node scripts/pgtest/voice-admin.test.mjs` | 30 Nov, the same | dc216c93 | 102 passed, 0 failed |
+| Lesson workspace library (new) | `node scripts/pgtest/lesson-workspace.test.mjs` | 30 Nov, by the round-2 builder on its branch, then by the lead on the integration branch | 1661fb52 | 233 passed, 0 failed |
+| Voice admin page | `node scripts/pgtest/voice-admin.test.mjs` | 30 Nov, the same | 1661fb52 | 102 passed, 0 failed |
 | Sign-up form guard (F-01) | `node scripts/pgtest/signup-form.test.mjs` | 30 Nov | b881ee85 | 4 passed, 0 failed (two patterns updated to the new form structure; same guarantees) |
 | Money write paths | `node scripts/pgtest/money-write-paths.test.mjs` | 30 Nov | 50d67321 | 20 passed, 0 failed (one name removed from the pinned list: its only caller was a deleted dead component) |
 
