@@ -255,7 +255,7 @@ console.log("=== round 2: who may see recordings (class_recordings_read = record
 const T_ME = "11111111-0000-4000-8000-000000000001", T_COVER = "22222222-0000-4000-8000-000000000002", T_OTHER = "33333333-0000-4000-8000-000000000003";
 const facts = (over = {}) => ({
   isAdmin: false, callerTeachers: [{ id: T_ME, active: true }], sessionTeacherId: T_ME,
-  classTeacherIds: [T_ME], classDefaultTeacherId: T_ME, lessonDate: "2026-11-20", today: "2026-11-29", ...over,
+  classTeacherIds: [T_ME], classDefaultTeacherId: T_ME, lessonDate: "2026-11-20", today: "2026-11-29", reportDays: 30, ...over,
 });
 {
   eq("admin: may listen", W.canListenFor(facts({ isAdmin: true, callerTeachers: [] })), "yes");
@@ -309,9 +309,9 @@ console.log("=== round 2: could this login read the report (lesson_monitor_can_r
     eq(`gone, ${who}: "not visible", not "will not happen"; neutral, not warn`, [tr(g).state, g.tone], ["hidden", "neutral"]);
     eq(`gone, ${who}: the list line is the same sentence, neutral`, [W.recordingRowState(g).detail, W.recordingRowState(g).tone], [tr(g).detail, "neutral"]);
   }
-  ok("the 30-day window is said as 'up to 30 days'", /up to 30 days after the lesson/.test(W.REPORTS_OPEN_FOR));
+  ok("the window not read: no number of days is printed (round 3)", !/\d/.test(W.REPORTS_OPEN_FOR) && /could not read how many/.test(W.REPORTS_OPEN_FOR));
   const q = life({}, { reportReadable: "no" });
-  ok("queued, report not readable: the caveat names a transcript made for another teacher", /already transcribed for another teacher/.test(q.caveat ?? ""));
+  eq("queued, report not readable: no caveat (the step itself says it is not visible; round 3)", q.caveat, null);
   ok("queued, report readable: the original caveat", /cannot see the processing log, so a lesson that will not be transcribed/.test(life({}).caveat ?? ""));
   ok("round-2 sentences claim nothing about where audio goes or how long it is kept",
     [gone("no"), q, W.lessonLifecycle({ recording: null, recordingRead: "none", canListen: "no", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false })]
@@ -349,7 +349,7 @@ console.log("=== round 2: microphones in words ===");
   eq("an unknown code is never shown raw", W.alignReasonWord("weird_code_9"), "another reason the report names");
   eq("figures rounded: offset to 0.1 s, drift whole ppm, residual 0.1 ms",
     W.fitFigures({ method: "gcc", residualMs: 4.236, driftPpm: 3.1, offsetS: 2.4113, windows: 30, inliers: 28 }),
-    "lined up by gcc, timing within 4.2 ms, clock drift 3 ppm, offset 2.4 s, 28 of 30 moments agreed");
+    "matched by sound pattern, timing within 4.2 ms, clock drift 3 ppm, offset 2.4 s, 28 of 30 moments agreed");
 }
 
 console.log("=== round 2: the components keep the rulings ===");
