@@ -1,14 +1,15 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, UserPlus, UserMinus, AlertCircle } from "lucide-react";
+import { UserPlus, UserMinus } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { EmptyState, ErrorState, RowItem, RowList, SkeletonRows, StatusBadge, Table, Tbody, Td, Th, Thead, Tr, RowActions } from "@/components/aurelia";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -47,7 +48,9 @@ interface UserWithRole extends User {
 
 export function AdminUsersManager() {
   const [users, setUsers] = useState<UserWithRole[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [createLoading, setCreateLoading] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -63,6 +66,7 @@ export function AdminUsersManager() {
 
   const loadUsers = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const { data, error } = await supabase.functions.invoke("manage-admin-users", {
         body: { action: "listUsers" },
@@ -82,6 +86,7 @@ export function AdminUsersManager() {
 
       setUsers(data.users || []);
     } catch (error: any) {
+      setLoadFailed(true);
       toast({
         title: "Error loading users",
         description: error.message || "Failed to load users",
@@ -133,6 +138,7 @@ export function AdminUsersManager() {
       setEmail("");
       setPassword("");
       setConfirmPassword("");
+      setCreateOpen(false);
       loadUsers();
     } catch (error: any) {
       toast({
@@ -225,17 +231,105 @@ export function AdminUsersManager() {
     setConfirmPassword("abcabc!");
   };
 
+  const selectedEmail = users.find((u) => u.id === selectedUser)?.email ?? "this account";
+
+  const roleBadge = (user: UserWithRole) =>
+    user.isAdmin ? <StatusBadge tone="brass">Administrator</StatusBadge> : <StatusBadge tone="neutral">Not an administrator</StatusBadge>;
+
+  const rowButton = (user: UserWithRole) =>
+    !user.isAdmin ? (
+      <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => handlePromote(user.id)}>
+        <UserPlus className="mr-2 h-4 w-4" aria-hidden />
+        Promote to administrator
+        <span className="sr-only"> {user.email}</span>
+      </Button>
+    ) : (
+      <Button
+        variant="destructive-quiet"
+        size="sm"
+        className="min-h-hec-target"
+        onClick={() => {
+          setSelectedUser(user.id);
+          setRevokeDialogOpen(true);
+        }}
+      >
+        <UserMinus className="mr-2 h-4 w-4" aria-hidden />
+        Revoke administrator role
+        <span className="sr-only"> from {user.email}</span>
+      </Button>
+    );
+
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Shield className="h-5 w-5" />
-            Create Admin User
-          </CardTitle>
-          <CardDescription>Create a new admin account with full privileges</CardDescription>
-        </CardHeader>
-        <CardContent>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 max-w-prose text-hec-small text-hec-ink-soft">
+          Every account that can sign in, with its role. An administrator has full privileges.
+        </p>
+        <Button onClick={() => setCreateOpen(true)} className="w-full sm:w-auto">
+          <UserPlus className="mr-2 h-4 w-4" aria-hidden />
+          New administrator
+        </Button>
+      </div>
+
+      {loading ? (
+        <SkeletonRows rows={4} label="Loading accounts" />
+      ) : loadFailed ? (
+        <ErrorState
+          title="The accounts could not be loaded"
+          body="Nothing was changed. Try again."
+          onRetry={loadUsers}
+          retrying={loading}
+        />
+      ) : users.length === 0 ? (
+        <EmptyState kind="none" title="No accounts found" body="Create the first administrator with New administrator." />
+      ) : (
+        <>
+          <div className="hidden sm:block">
+            <Table caption="Accounts and their roles">
+              <Thead>
+                <tr>
+                  <Th>Account</Th>
+                  <Th>Role</Th>
+                  <Th>Joined</Th>
+                  <Th>Action</Th>
+                </tr>
+              </Thead>
+              <Tbody>
+                {users.map((user) => (
+                  <Tr key={user.id}>
+                    <Td className="whitespace-normal break-all font-medium">{user.email}</Td>
+                    <Td>{roleBadge(user)}</Td>
+                    <Td className="whitespace-nowrap tabular-nums">{new Date(user.created_at).toLocaleDateString()}</Td>
+                    <Td>
+                      <RowActions>{rowButton(user)}</RowActions>
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </div>
+          <RowList className="sm:hidden">
+            {users.map((user) => (
+              <RowItem
+                key={user.id}
+                title={user.email}
+                trailing={roleBadge(user)}
+                fields={[{ label: "Joined", value: new Date(user.created_at).toLocaleDateString(), numeric: true }]}
+                actions={rowButton(user)}
+              />
+            ))}
+          </RowList>
+        </>
+      )}
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>New administrator</DialogTitle>
+            <DialogDescription>
+              Creates a new account with full administrator privileges. Give them a password they will change.
+            </DialogDescription>
+          </DialogHeader>
           <form onSubmit={handleCreateAdmin} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
@@ -260,7 +354,7 @@ export function AdminUsersManager() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="confirmPassword">Confirm Password</Label>
+              <Label htmlFor="confirmPassword">Confirm password</Label>
               <Input
                 id="confirmPassword"
                 type="password"
@@ -270,80 +364,18 @@ export function AdminUsersManager() {
                 required
               />
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={createLoading}>
-                <UserPlus className="h-4 w-4 mr-2" />
-                Create Admin
+                <UserPlus className="mr-2 h-4 w-4" aria-hidden />
+                {createLoading ? "Creating..." : "Create administrator"}
               </Button>
               <Button type="button" variant="outline" onClick={handleCreateTestAdmin}>
                 Use Test Admin
               </Button>
             </div>
           </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>All Users</CardTitle>
-          <CardDescription>Manage admin roles for existing users</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <p className="text-muted-foreground">Loading users...</p>
-          ) : users.length === 0 ? (
-            <p className="text-muted-foreground">No users found</p>
-          ) : (
-            <div className="space-y-3">
-              {users.map((user) => (
-                <div
-                  key={user.id}
-                  className="flex items-center justify-between p-4 border rounded-lg"
-                >
-                  <div className="flex-1">
-                    <p className="font-medium flex items-center gap-2">
-                      {user.email}
-                      {user.isAdmin && (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-primary/10 text-primary text-xs font-medium">
-                          <Shield className="h-3 w-3" />
-                          Admin
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      ID: {user.id.slice(0, 8)}... • Joined {new Date(user.created_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    {!user.isAdmin ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handlePromote(user.id)}
-                      >
-                        <UserPlus className="h-4 w-4 mr-2" />
-                        Promote to Admin
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => {
-                          setSelectedUser(user.id);
-                          setRevokeDialogOpen(true);
-                        }}
-                      >
-                        <UserMinus className="h-4 w-4 mr-2" />
-                        Revoke Admin
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={!!grantFor} onOpenChange={(o) => { if (!o && !grantBusy) setGrantFor(null); }}>
         <AlertDialogContent>
@@ -363,26 +395,16 @@ export function AdminUsersManager() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={revokeDialogOpen} onOpenChange={setRevokeDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5 text-destructive" />
-              Revoke Admin Role?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              This will remove admin privileges from this user. They will no longer be able to
-              access admin features or manage other users. This action is logged in the audit trail.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleRevoke} className="bg-destructive text-destructive-foreground">
-              Revoke Admin
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDestructiveDialog
+        open={revokeDialogOpen}
+        onOpenChange={setRevokeDialogOpen}
+        title={`Revoke the administrator role from ${selectedEmail}?`}
+        description="They will no longer be able to open the admin area or manage other users. The account itself stays. This action is logged in the audit trail."
+        keepLabel="Keep administrator"
+        actionLabel="Revoke administrator role"
+        busyLabel="Revoking..."
+        onConfirm={handleRevoke}
+      />
     </div>
   );
 }

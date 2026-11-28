@@ -11,8 +11,7 @@
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Fingerprint, KeyRound, Loader2, Plus, ShieldCheck, Trash2 } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AlertTriangle, Fingerprint, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,13 +25,15 @@ import {
   setPasscode,
   type UnlockStatus,
 } from "@/lib/adminUnlock";
-import { Loading } from "@/components/ui/loading";
+import { SkeletonRows } from "@/components/aurelia";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 
 export function AdminSecurityCard() {
   const queryClient = useQueryClient();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [showPasscodeForm, setShowPasscodeForm] = useState(false);
+  const [deviceToRemove, setDeviceToRemove] = useState<{ id: string; label: string } | null>(null);
 
   const { data: status, isLoading } = useQuery<UnlockStatus>({
     queryKey: ["admin-unlock-status"],
@@ -83,21 +84,13 @@ export function AdminSecurityCard() {
   const canRemoveDevice = passkeys.length > 1 || !!status?.hasPasscode;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5" aria-hidden />
-          Sign-in gate
-        </CardTitle>
-        <CardDescription>
+    <div className="space-y-5">
+        <p className="text-hec-small text-hec-ink-soft">
           The admin area asks you to confirm it's you once per browser session. This is
           what it accepts.
-        </CardDescription>
-      </CardHeader>
-
-      <CardContent className="space-y-5">
+        </p>
         {isLoading ? (
-          <Loading size="sm" />
+          <SkeletonRows rows={2} label="Loading sign-in settings" />
         ) : (
           <>
             {/* ------------------------------------------------- devices */}
@@ -129,6 +122,12 @@ export function AdminSecurityCard() {
                     : "This browser cannot do biometrics, so the passcode below is how you get in here."}
                 </p>
               ) : (
+                <>
+                {!canRemoveDevice && (
+                  <p className="text-hec-caption text-hec-ink-soft">
+                    Set a passcode first. Without one, removing your only device would lock you out.
+                  </p>
+                )}
                 <ul className="divide-y divide-hec-line rounded-hec-md border border-hec-line">
                   {passkeys.map((key) => (
                     <li key={key.id} className="flex items-center gap-3 p-3">
@@ -149,19 +148,16 @@ export function AdminSecurityCard() {
                         variant="destructive-quiet"
                         className="shrink-0"
                         disabled={!canRemoveDevice || removeDevice.isPending}
-                        title={
-                          canRemoveDevice
-                            ? "Remove this device"
-                            : "Set a passcode first, or you will lock yourself out"
-                        }
-                        onClick={() => removeDevice.mutate(key.id)}
+                        onClick={() => setDeviceToRemove({ id: key.id, label: key.device_label })}
                       >
                         <Trash2 className="h-4 w-4" aria-hidden />
-                        <span className="sr-only">Remove {key.device_label}</span>
+                        <span className="ml-1.5">Remove</span>
+                        <span className="sr-only"> {key.device_label}</span>
                       </Button>
                     </li>
                   ))}
                 </ul>
+                </>
               )}
               {/* When enrolment fails, this is what makes the failure
                   reportable: the three facts that decide whether a passkey
@@ -286,12 +282,34 @@ export function AdminSecurityCard() {
                     )}
                     Save
                   </Button>
+                  {changePasscode.isError && (
+                    <p role="alert" className="text-hec-small text-hec-danger">
+                      Not saved: {(changePasscode.error as Error).message}
+                    </p>
+                  )}
                 </form>
               )}
             </section>
           </>
         )}
-      </CardContent>
-    </Card>
+      <ConfirmDestructiveDialog
+        open={deviceToRemove !== null}
+        onOpenChange={(next) => {
+          if (!next) setDeviceToRemove(null);
+        }}
+        title={deviceToRemove ? `Remove ${deviceToRemove.label}?` : "Remove this device?"}
+        description={
+          deviceToRemove
+            ? `${deviceToRemove.label} will no longer unlock the admin area. You can add it again later from that device.`
+            : ""
+        }
+        keepLabel="Keep this device"
+        actionLabel="Remove device"
+        busyLabel="Removing..."
+        onConfirm={() => {
+          if (deviceToRemove) removeDevice.mutate(deviceToRemove.id);
+        }}
+      />
+    </div>
   );
 }

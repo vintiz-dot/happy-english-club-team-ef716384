@@ -1,19 +1,17 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Sparkles, Plus, Trash2, Save, Pencil } from "lucide-react";
+import { Plus } from "lucide-react";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { EmptyState, ErrorState, RowItem, RowList, Section, SkeletonRows, StatusBadge, Table, Tbody, Td, TdNum, Th, Thead, Tr, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 
 export function XPSettingsManager() {
   const { toast } = useToast();
@@ -21,6 +19,7 @@ export function XPSettingsManager() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editPoints, setEditPoints] = useState<number>(0);
   const [showAddQuest, setShowAddQuest] = useState(false);
+  const [questToDelete, setQuestToDelete] = useState<{ id: string; name: string } | null>(null);
   const [newQuest, setNewQuest] = useState({
     name: "",
     description: "",
@@ -30,7 +29,7 @@ export function XPSettingsManager() {
   });
 
   // Fetch XP settings
-  const { data: xpSettings, isLoading: loadingSettings } = useQuery({
+  const { data: xpSettings, isLoading: loadingSettings, isError: settingsFailed, refetch: refetchSettings, isFetching: fetchingSettings } = useQuery({
     queryKey: ["xp-settings"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -43,7 +42,7 @@ export function XPSettingsManager() {
   });
 
   // Fetch custom quests
-  const { data: customQuests, isLoading: loadingQuests } = useQuery({
+  const { data: customQuests, isLoading: loadingQuests, isError: questsFailed, refetch: refetchQuests, isFetching: fetchingQuests } = useQuery({
     queryKey: ["custom-quests"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -124,125 +123,182 @@ export function XPSettingsManager() {
     },
   });
 
-  // One neutral badge for every category: the word names the category, and
-  // the old tints failed contrast on the ivory surface (and gave "daily" and
-  // "participation" the same blue anyway).
-  const getCategoryColor = (_category: string) => "border-hec-line bg-hec-sunken text-hec-ink-soft";
-
   const emojiOptions = ["⭐", "🎯", "🏆", "💎", "🔥", "⚡", "🎮", "📚", "🎓", "🌟", "💪", "🚀"];
 
+  const pointsOf = (setting: any) =>
+    editingId === setting.id ? (
+      <Input
+        type="number"
+        value={editPoints}
+        onChange={(e) => setEditPoints(Number(e.target.value))}
+        aria-label={`Points for ${setting.setting_name}`}
+        className="w-24 tabular-nums"
+      />
+    ) : (
+      <span className="font-semibold tabular-nums text-hec-ink">{setting.points}</span>
+    );
+
+  const activeOf = (setting: any) => (
+    <span className="inline-flex items-center gap-2">
+      <Switch
+        aria-label={`${setting.setting_name} active`}
+        checked={setting.is_active}
+        onCheckedChange={(checked) =>
+          updateSettingMutation.mutate({ id: setting.id, is_active: checked })
+        }
+      />
+      <span className="text-hec-caption text-hec-ink-soft">{setting.is_active ? "On" : "Off"}</span>
+    </span>
+  );
+
+  const editOf = (setting: any) =>
+    editingId === setting.id ? (
+      <span className="inline-flex gap-2">
+        <Button
+          size="sm"
+          className="min-h-hec-target"
+          onClick={() => updateSettingMutation.mutate({ id: setting.id, points: editPoints })}
+          disabled={updateSettingMutation.isPending}
+        >
+          {updateSettingMutation.isPending ? "Saving..." : "Save points"}
+          <span className="sr-only"> for {setting.setting_name}</span>
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="min-h-hec-target"
+          disabled={updateSettingMutation.isPending}
+          onClick={() => setEditingId(null)}
+        >
+          Cancel
+        </Button>
+      </span>
+    ) : (
+      <Button
+        size="sm"
+        variant="outline"
+        className="min-h-hec-target"
+        onClick={() => {
+          setEditingId(setting.id);
+          setEditPoints(setting.points);
+        }}
+      >
+        Edit points<span className="sr-only"> for {setting.setting_name}</span>
+      </Button>
+    );
+
+  const deleteOf = (quest: any) => (
+    <Button
+      size="sm"
+      variant="destructive-quiet"
+      className="min-h-hec-target"
+      onClick={() => setQuestToDelete({ id: quest.id, name: quest.name })}
+    >
+      Delete<span className="sr-only"> quest {quest.name}</span>
+    </Button>
+  );
+
+  const questActive = (quest: any) => (
+    <span className="inline-flex items-center gap-2">
+      <Switch
+        aria-label={`${quest.name} active`}
+        checked={quest.is_active}
+        onCheckedChange={(checked) =>
+          toggleQuestMutation.mutate({ id: quest.id, is_active: checked })
+        }
+      />
+      <span className="text-hec-caption text-hec-ink-soft">{quest.is_active ? "On" : "Off"}</span>
+    </span>
+  );
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Sparkles className="h-5 w-5 shrink-0 text-hec-brass" aria-hidden />
-          XP & Quest Settings
-        </CardTitle>
-        <CardDescription>
-          Configure point values for events and create custom quests for students
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Tabs defaultValue="settings">
-          <TabsList className="mb-4">
-            <TabsTrigger value="settings">XP Settings</TabsTrigger>
-            <TabsTrigger value="quests">Custom Quests</TabsTrigger>
-          </TabsList>
+    <Section
+      divided={false}
+      size="md"
+      title="XP and quest settings"
+      description="Point values for events, and custom quests for students. Saving a points value updates that setting; the Active switch turns a setting or quest on or off at once."
+    >
+      <UnderlineTabs
+        label="XP views"
+        defaultValue="settings"
+        items={[
+          { value: "settings", label: "What earns what", count: xpSettings?.length },
+          { value: "quests", label: "Custom quests", count: customQuests?.length },
+        ]}
+      >
+        <UnderlineTabsContent value="settings">
+          {loadingSettings ? (
+            <SkeletonRows rows={6} label="Loading XP settings" />
+          ) : settingsFailed ? (
+            <ErrorState
+              title="The XP settings could not be loaded"
+              body="Nothing was changed. Try again."
+              onRetry={() => refetchSettings()}
+              retrying={fetchingSettings}
+            />
+          ) : !xpSettings || xpSettings.length === 0 ? (
+            <EmptyState kind="none" title="No XP settings" body="There are no point rules to show." />
+          ) : (
+            <>
+              <div className="hidden sm:block">
+                <Table caption="What earns what">
+                  <Thead>
+                    <tr>
+                      <Th>Category</Th>
+                      <Th>Setting</Th>
+                      <Th>Description</Th>
+                      <Th numeric>Points</Th>
+                      <Th>Active</Th>
+                      <Th>Action</Th>
+                    </tr>
+                  </Thead>
+                  <Tbody>
+                    {xpSettings.map((setting) => (
+                      <Tr key={setting.id}>
+                        <Td>
+                          <StatusBadge tone="neutral" icon={null}>{setting.category}</StatusBadge>
+                        </Td>
+                        <Td className="whitespace-normal font-medium">{setting.setting_name}</Td>
+                        <Td className="whitespace-normal text-hec-ink-soft">{setting.description}</Td>
+                        <TdNum>{pointsOf(setting)}</TdNum>
+                        <Td>{activeOf(setting)}</Td>
+                        <Td>{editOf(setting)}</Td>
+                      </Tr>
+                    ))}
+                  </Tbody>
+                </Table>
+              </div>
+              <RowList className="sm:hidden">
+                {xpSettings.map((setting) => (
+                  <RowItem
+                    key={setting.id}
+                    title={setting.setting_name}
+                    description={setting.description}
+                    trailing={<StatusBadge tone="neutral" icon={null}>{setting.category}</StatusBadge>}
+                    fields={[
+                      { label: "Points", value: pointsOf(setting), numeric: true },
+                      { label: "Active", value: activeOf(setting) },
+                    ]}
+                    actions={editOf(setting)}
+                  />
+                ))}
+              </RowList>
+            </>
+          )}
+        </UnderlineTabsContent>
 
-          {/* XP Settings Tab */}
-          <TabsContent value="settings">
-            {loadingSettings ? (
-              <p className="text-hec-body text-hec-ink-soft">Loading settings...</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Setting</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead className="w-[100px]">Points</TableHead>
-                    <TableHead className="w-[80px]">Active</TableHead>
-                    <TableHead className="w-[80px]">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {xpSettings?.map((setting) => (
-                    <TableRow key={setting.id}>
-                      <TableCell>
-                        <Badge variant="outline" className={getCategoryColor(setting.category)}>
-                          {setting.category}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="font-medium">{setting.setting_name}</TableCell>
-                      <TableCell className="max-w-[200px] truncate text-hec-small text-hec-ink-soft">
-                        {setting.description}
-                      </TableCell>
-                      <TableCell>
-                        {editingId === setting.id ? (
-                          <Input
-                            type="number"
-                            value={editPoints}
-                            onChange={(e) => setEditPoints(Number(e.target.value))}
-                            aria-label={`Points for ${setting.setting_name}`}
-                            className="w-24 tabular-nums"
-                          />
-                        ) : (
-                          <span className="font-semibold tabular-nums text-hec-ink">{setting.points}</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Switch
-                          aria-label={`${setting.setting_name} active`}
-                          checked={setting.is_active}
-                          onCheckedChange={(checked) =>
-                            updateSettingMutation.mutate({ id: setting.id, is_active: checked })
-                          }
-                        />
-                      </TableCell>
-                      <TableCell>
-                        {editingId === setting.id ? (
-                          <Button
-                            size="icon"
-                            aria-label={`Save points for ${setting.setting_name}`}
-                            onClick={() => updateSettingMutation.mutate({ id: setting.id, points: editPoints })}
-                            disabled={updateSettingMutation.isPending}
-                          >
-                            <Save className="h-5 w-5" aria-hidden />
-                          </Button>
-                        ) : (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            aria-label={`Edit points for ${setting.setting_name}`}
-                            onClick={() => {
-                              setEditingId(setting.id);
-                              setEditPoints(setting.points);
-                            }}
-                          >
-                            <Pencil className="h-5 w-5" aria-hidden />
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </TabsContent>
-
-          {/* Custom Quests Tab */}
-          <TabsContent value="quests">
-            <div className="flex justify-end mb-4">
+        <UnderlineTabsContent value="quests">
+          <div className="mb-4 flex justify-end">
+            <Button onClick={() => setShowAddQuest(true)}>
+              <Plus className="h-4 w-4" aria-hidden />
+              Add quest
+            </Button>
+          </div>
               <Dialog open={showAddQuest} onOpenChange={setShowAddQuest}>
-                <DialogTrigger asChild>
-                  <Button>
-                    <Plus className="h-4 w-4" aria-hidden />
-                    Add Quest
-                  </Button>
-                </DialogTrigger>
                 <DialogContent>
                   <DialogHeader>
-                    <DialogTitle>Create New Quest</DialogTitle>
+                    <DialogTitle>Create new quest</DialogTitle>
+                    <DialogDescription>Adds a custom quest with the points and category you choose.</DialogDescription>
                   </DialogHeader>
                   <div className="space-y-4 py-4">
                     <div className="flex flex-col gap-2">
@@ -312,76 +368,90 @@ export function XPSettingsManager() {
                       onClick={() => createQuestMutation.mutate(newQuest)}
                       disabled={!newQuest.name || createQuestMutation.isPending}
                     >
-                      Create Quest
+                      Create quest
                     </Button>
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
-            </div>
 
-            {loadingQuests ? (
-              <p className="text-hec-body text-hec-ink-soft">Loading quests...</p>
-            ) : customQuests?.length === 0 ? (
-              <div className="py-8 text-center text-hec-body text-hec-ink-soft">
-                No custom quests yet. Create one to get started!
+          {loadingQuests ? (
+            <SkeletonRows rows={4} label="Loading quests" />
+          ) : questsFailed ? (
+            <ErrorState
+              title="The quests could not be loaded"
+              body="Nothing was changed. Try again."
+              onRetry={() => refetchQuests()}
+              retrying={fetchingQuests}
+            />
+          ) : !customQuests || customQuests.length === 0 ? (
+            <EmptyState kind="none" title="No custom quests yet" body="Create one with Add quest." />
+          ) : (
+            <>
+              <div className="hidden sm:block">
+                <Table caption="Custom quests">
+                  <Thead>
+                    <tr>
+                      <Th>Icon</Th>
+                      <Th>Name</Th>
+                      <Th>Description</Th>
+                      <Th numeric>Points</Th>
+                      <Th>Category</Th>
+                      <Th>Active</Th>
+                      <Th>Actions</Th>
+                    </tr>
+                  </Thead>
+                  <Tbody>
+                    {customQuests.map((quest) => (
+                      <Tr key={quest.id}>
+                        <Td className="text-2xl" aria-hidden>{quest.icon}</Td>
+                        <Td className="whitespace-normal break-words font-medium">{quest.name}</Td>
+                        <Td className="whitespace-normal text-hec-ink-soft">{quest.description}</Td>
+                        <TdNum>{quest.points} XP</TdNum>
+                        <Td>
+                          <StatusBadge tone="neutral" icon={null}>{quest.category}</StatusBadge>
+                        </Td>
+                        <Td>{questActive(quest)}</Td>
+                        <Td>{deleteOf(quest)}</Td>
+                      </Tr>
+                    ))}
+                  </Tbody>
+                </Table>
               </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[60px]">Icon</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead className="w-[100px]">Points</TableHead>
-                    <TableHead className="w-[100px]">Category</TableHead>
-                    <TableHead className="w-[80px]">Active</TableHead>
-                    <TableHead className="w-[80px]">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {customQuests?.map((quest) => (
-                    <TableRow key={quest.id}>
-                      <TableCell className="text-2xl" aria-hidden>{quest.icon}</TableCell>
-                      <TableCell className="break-words font-medium">{quest.name}</TableCell>
-                      <TableCell className="max-w-[200px] truncate text-hec-small text-hec-ink-soft">
-                        {quest.description}
-                      </TableCell>
-                      <TableCell>
-                        <span className="whitespace-nowrap font-semibold tabular-nums text-hec-ink">{quest.points} XP</span>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className={getCategoryColor(quest.category)}>
-                          {quest.category}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Switch
-                          aria-label={`${quest.name} active`}
-                          checked={quest.is_active}
-                          onCheckedChange={(checked) =>
-                            toggleQuestMutation.mutate({ id: quest.id, is_active: checked })
-                          }
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="text-hec-danger hover:bg-hec-danger-tint hover:text-hec-danger"
-                          aria-label={`Delete quest ${quest.name}`}
-                          onClick={() => deleteQuestMutation.mutate(quest.id)}
-                        >
-                          <Trash2 className="h-5 w-5" aria-hidden />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </TabsContent>
-        </Tabs>
-      </CardContent>
-    </Card>
+              <RowList className="sm:hidden">
+                {customQuests.map((quest) => (
+                  <RowItem
+                    key={quest.id}
+                    title={quest.name}
+                    description={quest.description}
+                    leading={<span aria-hidden className="text-2xl">{quest.icon}</span>}
+                    trailing={<StatusBadge tone="neutral" icon={null}>{quest.category}</StatusBadge>}
+                    fields={[
+                      { label: "Points", value: `${quest.points} XP`, numeric: true },
+                      { label: "Active", value: questActive(quest) },
+                    ]}
+                    actions={deleteOf(quest)}
+                  />
+                ))}
+              </RowList>
+            </>
+          )}
+        </UnderlineTabsContent>
+      </UnderlineTabs>
+
+      <ConfirmDestructiveDialog
+        open={questToDelete !== null}
+        onOpenChange={(next) => {
+          if (!next) setQuestToDelete(null);
+        }}
+        title={questToDelete ? `Delete the quest "${questToDelete.name}"?` : "Delete this quest?"}
+        description="The quest is removed for everyone and cannot be restored."
+        keepLabel="Keep quest"
+        actionLabel="Delete quest"
+        busyLabel="Deleting..."
+        onConfirm={() => {
+          if (questToDelete) deleteQuestMutation.mutate(questToDelete.id);
+        }}
+      />
+    </Section>
   );
 }

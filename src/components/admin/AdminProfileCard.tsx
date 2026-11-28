@@ -18,14 +18,13 @@
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, Loader2, Mail, Pencil, ShieldCheck, UserRound } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { BadgeCheck, Loader2, Mail, Pencil, ShieldCheck } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Loading } from "@/components/ui/loading";
+import { SkeletonRows } from "@/components/aurelia";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -75,31 +74,13 @@ export function AdminProfileCard() {
   });
 
   if (isLoading) {
-    return (
-      <Card>
-        <CardContent className="py-8">
-          <Loading size="sm" message="Loading your profile" />
-        </CardContent>
-      </Card>
-    );
+    return <SkeletonRows rows={2} avatar label="Loading your profile" />;
   }
 
   const displayName = identity?.name ?? "";
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <UserRound className="h-5 w-5" aria-hidden />
-          Your profile
-        </CardTitle>
-        <CardDescription>
-          Who you are signed in as on this device, and the name your actions are
-          recorded under.
-        </CardDescription>
-      </CardHeader>
-
-      <CardContent className="space-y-5">
+    <div className="space-y-5">
         {/* ------------------------------------------------- who you are */}
         <div className="flex flex-wrap items-center gap-4 rounded-hec-md border border-hec-line bg-hec-sunken/60 p-4">
           <Avatar className="h-14 w-14 ring-2 ring-background">
@@ -120,7 +101,7 @@ export function AdminProfileCard() {
               )}
             </div>
             {identity?.email && (
-              <p className="mt-1 flex items-center gap-2 truncate text-hec-small text-hec-ink-soft">
+              <p className="mt-1 flex items-center gap-2 break-all text-hec-small text-hec-ink-soft">
                 <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 {identity.email}
               </p>
@@ -166,7 +147,7 @@ export function AdminProfileCard() {
                 Shown in the header, and beside every change you make in Activity.
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" size="sm" disabled={save.isPending || name.trim().length < 2}>
                 {save.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />}
                 Save
@@ -185,6 +166,13 @@ export function AdminProfileCard() {
                   Cancel
                 </Button>
               )}
+              {save.isPending ? (
+                <span role="status" className="text-hec-small text-hec-ink-soft">Saving...</span>
+              ) : save.isError ? (
+                <span role="alert" className="text-hec-small text-hec-danger">
+                  Not saved: {(save.error as Error).message}
+                </span>
+              ) : null}
             </div>
           </form>
         )}
@@ -197,7 +185,6 @@ export function AdminProfileCard() {
             See it under <strong>Admin → Activity</strong>, filtered to your name.
           </span>
         </p>
-      </CardContent>
-    </Card>
+    </div>
   );
 }
