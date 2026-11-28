@@ -43,7 +43,7 @@ export function PointsResetControl() {
 
   // Fetch classes
   const classesQuery = useQuery({
-    queryKey: ["classes"],
+    queryKey: ["classes", "points-reset"], // its own select; ["classes"] invalidations still reach it by prefix
     queryFn: async () => {
       const { data, error } = await supabase
         .from("classes")

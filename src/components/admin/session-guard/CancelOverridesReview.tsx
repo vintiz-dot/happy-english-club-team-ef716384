@@ -121,7 +121,7 @@ function OverridesList() {
 
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ["session-guard-overrides"], queryFn: loadOverrides, staleTime: 15_000 });
   const { data: classes } = useQuery({
-    queryKey: ["classes"],
+    queryKey: ["classes", "cancel-overrides"], // its own select; ["classes"] invalidations still reach it by prefix
     queryFn: async () => {
       const { data, error } = await supabase.from("classes").select("id, name").eq("is_active", true).order("name");
       if (error) throw error;

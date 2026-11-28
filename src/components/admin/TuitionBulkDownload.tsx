@@ -51,7 +51,7 @@ export function TuitionBulkDownload({ month }: { month: string }) {
 
   // Pickers
   const { data: classes = [] } = useQuery({
-    queryKey: ["classes"],
+    queryKey: ["classes", "bulk-download"], // every class, archived too; ["classes"] invalidations still reach it by prefix
     queryFn: async () => {
       const { data, error } = await supabase.from("classes").select("id,name").order("name", { ascending: true });
       if (error) throw error;

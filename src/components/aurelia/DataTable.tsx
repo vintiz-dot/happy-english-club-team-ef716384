@@ -226,7 +226,7 @@ export const RowItem = React.forwardRef<HTMLLIElement, RowItemProps>(
   ({ title, description, leading, trailing, fields, actions, to, href, selected = false, className, ...rest }, ref) => {
     const linked = to !== undefined || href !== undefined;
     const stretch =
-      "rounded-hec-sm after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px]focus-visible:after:outline-hec-ring";
+      "rounded-hec-sm after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-hec-ring";
     let titleNode: React.ReactNode = title;
     if (to !== undefined) {
       titleNode = (
