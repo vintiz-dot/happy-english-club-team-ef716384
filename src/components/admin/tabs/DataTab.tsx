@@ -1,20 +1,61 @@
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
-import { Download, Upload, Search, AlertTriangle, Activity } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Download, Search } from "lucide-react";
 import { AdminUsersManager } from "@/components/admin/AdminUsersManager";
 import { UsersManager } from "@/components/admin/UsersManager";
 import { StudentAccessManager } from "@/components/access/StudentAccessManager";
 import { DemoAccessManager } from "@/components/admin/DemoAccessManager";
-import { PageHero } from "@/components/quest/PageHero";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import {
+  EmptyState,
+  ErrorState,
+  Page,
+  PageHeader,
+  RowItem,
+  RowList,
+  Section,
+  Stat,
+  StatRow,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+  UnderlineTabs,
+  UnderlineTabsContent,
+  TextLink,
+} from "@/components/aurelia";
+
+const VIEWS = [
+  { value: "backup", label: "Export and import" },
+  { value: "integrity", label: "Integrity scan" },
+  { value: "logs", label: "Activity log" },
+  { value: "users", label: "Student and parent logins" },
+  { value: "account", label: "Admin accounts" },
+  { value: "demo", label: "Demo access" },
+];
+
+/** What the chosen file holds, as a plain list: "3 families, 41 students". Read only. */
+function describeImportFile(text: string): string[] | null {
+  try {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== "object") return null;
+    const lines: string[] = [];
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (Array.isArray(value)) lines.push(`${value.length} ${key.replace(/_/g, " ")}`);
+    }
+    return lines;
+  } catch {
+    return null;
+  }
+}
 
 const DataTab = () => {
   const [loading, setLoading] = useState(false);
@@ -24,13 +65,16 @@ const DataTab = () => {
   const [logs, setLogs] = useState<any[]>([]);
   const [logQuery, setLogQuery] = useState("");
   const [logLimit, setLogLimit] = useState("100");
+  const [logsLoaded, setLogsLoaded] = useState(false);
+  const [logsFailed, setLogsFailed] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{ file: File; lines: string[] | null } | null>(null);
   const { toast } = useToast();
 
   const exportData = async () => {
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke('admin-data-export');
-      
+
       if (error) throw error;
 
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -89,12 +133,29 @@ const DataTab = () => {
     }
   };
 
+  // A real import changes records, so the file is read and described first and
+  // the person confirms. A dry run only validates, so it goes straight through
+  // exactly as before. The import call itself (importData) is unchanged.
+  const chooseImportFile = async (file: File) => {
+    if (dryRun) {
+      importData(file);
+      return;
+    }
+    let lines: string[] | null = null;
+    try {
+      lines = describeImportFile(await file.text());
+    } catch {
+      lines = null;
+    }
+    setPendingImport({ file, lines });
+  };
+
   const runIntegrityScan = async () => {
     setLoading(true);
     setIntegrityResult(null);
     try {
       const { data, error } = await supabase.functions.invoke('admin-integrity-scan');
-      
+
       if (error) throw error;
 
       setIntegrityResult(data);
@@ -115,6 +176,7 @@ const DataTab = () => {
 
   const fetchLogs = async () => {
     setLoading(true);
+    setLogsFailed(false);
     try {
       const { data, error } = await supabase.functions.invoke('admin-activity-logs', {
         body: { q: logQuery, limit: parseInt(logLimit) }
@@ -123,11 +185,13 @@ const DataTab = () => {
       if (error) throw error;
 
       setLogs(data.logs || []);
+      setLogsLoaded(true);
       toast({
         title: "Logs loaded",
         description: `${data.logs?.length || 0} log entries retrieved`,
       });
     } catch (error: any) {
+      setLogsFailed(true);
       toast({
         title: "Failed to load logs",
         description: error.message,
@@ -139,235 +203,299 @@ const DataTab = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHero
+    <Page variant="workspace">
+      <PageHeader
         eyebrow="System"
-        title="Data Management"
-        subtitle="Export, import, and audit your system data."
-        variant="citrus"
+        title="Data management"
+        description="Download a copy of the school's data, restore from one, check it for broken links, and manage who can sign in."
       />
 
-      <Tabs defaultValue="export">
-        <TabsList className="flex-wrap">
-          <TabsTrigger value="export">Export</TabsTrigger>
-          <TabsTrigger value="import">Import</TabsTrigger>
-          <TabsTrigger value="integrity">Integrity</TabsTrigger>
-          <TabsTrigger value="logs">Activity Logs</TabsTrigger>
-          <TabsTrigger value="users">Users</TabsTrigger>
-          <TabsTrigger value="account">Account Management</TabsTrigger>
-          <TabsTrigger value="demo">Demo Access</TabsTrigger>
-        </TabsList>
+      <UnderlineTabs label="Data tools" items={VIEWS} defaultValue="backup">
+        <UnderlineTabsContent value="backup" className="space-y-8">
+          <Section
+            divided={false}
+            size="md"
+            title="Export all data"
+            description="Downloads one JSON file with the school's records. Nothing is changed."
+          >
+            <Button onClick={exportData} disabled={loading}>
+              <Download className="mr-2 h-4 w-4" aria-hidden />
+              {loading ? "Working..." : "Download JSON file"}
+            </Button>
+          </Section>
 
-        <TabsContent value="export" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Download className="h-5 w-5" />
-                Export All Data
-              </CardTitle>
-              <CardDescription>Download complete system data as JSON</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button onClick={exportData} disabled={loading}>
-                <Download className="h-4 w-4 mr-2" />
-                Export to JSON
-              </Button>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="import" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Upload className="h-5 w-5" />
-                Import Data
-              </CardTitle>
-              <CardDescription>Upload and restore system data from JSON</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center gap-2">
+          <Section
+            size="md"
+            title="Import data"
+            description="Restores families, students, teachers, classes and bank details from a JSON file. Enrolments, lessons, attendance and discounts are not imported: they decide bills and pay, so they are entered from their own screens. A class's fee is not imported either."
+          >
+            <div className="space-y-4">
+              <div className="flex items-start gap-3">
                 <Checkbox
                   id="dryRun"
                   checked={dryRun}
                   onCheckedChange={(checked) => setDryRun(checked === true)}
+                  className="mt-0.5"
                 />
-                <Label htmlFor="dryRun">Dry run (validate only, don't apply)</Label>
+                <div className="space-y-1">
+                  <Label htmlFor="dryRun">Dry run (validate only, do not apply)</Label>
+                  <p className="text-hec-caption text-hec-ink-soft">
+                    {dryRun
+                      ? "On: choosing a file checks it and shows what would happen. No record is changed."
+                      : "Off: choosing a file will ask you to confirm, then changes records."}
+                  </p>
+                </div>
               </div>
-              <p className="text-hec-small text-hec-ink-soft">
-                Families, students, teachers, classes and bank details are imported. Enrolments, lessons, attendance and
-                discounts are not: they decide bills and pay, so they are entered from their own screens. A class's fee is
-                not imported either.
-              </p>
 
-              <div>
+              <div className="space-y-1.5">
+                <Label htmlFor="import-file">JSON file to import</Label>
                 <Input
+                  id="import-file"
                   type="file"
                   accept=".json"
-                  aria-label="JSON file to import"
                   onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) importData(file);
+                    const input = e.target;
+                    const file = input.files?.[0];
+                    if (file) chooseImportFile(file);
+                    input.value = "";
                   }}
                   disabled={loading}
                 />
               </div>
 
+              {loading && !importResult ? (
+                <p role="status" className="text-hec-small text-hec-ink-soft">Working...</p>
+              ) : null}
+
               {importResult && (
-                <div className="rounded-hec-md bg-hec-sunken p-4">
-                  <pre className="max-h-64 overflow-auto text-hec-caption text-hec-ink">
-                    {JSON.stringify(importResult, null, 2)}
-                  </pre>
+                <div className="space-y-1.5">
+                  <p className="text-hec-small font-medium text-hec-ink">
+                    {dryRun ? "What the dry run found (nothing was changed)" : "What the server returned"}
+                  </p>
+                  <div className="rounded-hec-md bg-hec-sunken p-4">
+                    <pre className="max-h-64 overflow-auto text-hec-caption text-hec-ink">
+                      {JSON.stringify(importResult, null, 2)}
+                    </pre>
+                  </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
-        </TabsContent>
+            </div>
+          </Section>
+        </UnderlineTabsContent>
 
-        <TabsContent value="integrity" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5" />
-                Data Integrity Scan
-              </CardTitle>
-              <CardDescription>Check for orphaned records and inconsistencies</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+        <UnderlineTabsContent value="integrity" >
+          <Section
+            divided={false}
+            size="md"
+            title="Data integrity scan"
+            description="Looks for orphaned records and inconsistencies and lists them. It only reads: nothing is repaired or changed."
+          >
+            <div className="space-y-6">
               <Button onClick={runIntegrityScan} disabled={loading}>
-                <Search className="h-4 w-4 mr-2" />
-                Run Scan
+                <Search className="mr-2 h-4 w-4" aria-hidden />
+                {loading ? "Scanning..." : "Run scan"}
               </Button>
 
               {integrityResult && (
-                <div className="space-y-4">
-                  <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
+                <div className="space-y-6">
+                  <StatRow columns={4}>
                     {Object.entries(integrityResult.summary).map(([key, count]: [string, any]) => (
-                      <Card key={key}>
-                        <CardHeader className="pb-2">
-                          <CardTitle className="break-words font-sans text-hec-small font-medium text-hec-ink-soft">
-                            {key.replace(/_/g, ' ')}
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                          <div className={`font-sans text-hec-h1 font-semibold tabular-nums ${count > 0 ? 'text-hec-danger' : 'text-hec-leaf'}`}>
-                            {count}
-                          </div>
-                        </CardContent>
-                      </Card>
+                      <Stat
+                        key={key}
+                        label={key.replace(/_/g, ' ')}
+                        value={count}
+                        hint={count > 0 ? "Issues found" : "None found"}
+                      />
                     ))}
-                  </div>
+                  </StatRow>
 
                   <div className="rounded-hec-md bg-hec-sunken p-4">
-                    <p className="mb-2 font-medium text-hec-ink">Detailed Issues:</p>
+                    <p className="mb-2 font-medium text-hec-ink">Detailed issues</p>
                     <pre className="max-h-96 overflow-auto text-hec-caption text-hec-ink">
                       {JSON.stringify(integrityResult.issues, null, 2)}
                     </pre>
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
-        </TabsContent>
+            </div>
+          </Section>
+        </UnderlineTabsContent>
 
-        <TabsContent value="logs" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Activity className="h-5 w-5" />
-                Activity Log
-              </CardTitle>
-              <CardDescription>View recent system activities and changes</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex flex-wrap gap-3">
-                <Input
-                  placeholder="Filter by action..."
-                  value={logQuery}
-                  onChange={(e) => setLogQuery(e.target.value)}
-                  className="min-w-0 flex-1 basis-48"
-                  aria-label="Filter by action"
-                />
-                <Select value={logLimit} onValueChange={setLogLimit}>
-                  <SelectTrigger className="w-32" aria-label="How many entries">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="50">50</SelectItem>
-                    <SelectItem value="100">100</SelectItem>
-                    <SelectItem value="200">200</SelectItem>
-                    <SelectItem value="500">500</SelectItem>
-                  </SelectContent>
-                </Select>
+        <UnderlineTabsContent value="logs" >
+          <Section
+            divided={false}
+            size="md"
+            title="Activity log (raw)"
+            description={
+              <>
+                The same record of changes that the Activity tab shows, here as a raw list you filter by action.
+                For reading who changed what, use{" "}
+                <TextLink to="/admin?tab=activity">the Activity tab</TextLink>.
+              </>
+            }
+          >
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-0 flex-1 basis-48 space-y-1.5">
+                  <Label htmlFor="log-query">Filter by action</Label>
+                  <Input
+                    id="log-query"
+                    placeholder="Filter by action..."
+                    value={logQuery}
+                    onChange={(e) => setLogQuery(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="log-limit">How many entries</Label>
+                  <Select value={logLimit} onValueChange={setLogLimit}>
+                    <SelectTrigger id="log-limit" className="w-32">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="50">50</SelectItem>
+                      <SelectItem value="100">100</SelectItem>
+                      <SelectItem value="200">200</SelectItem>
+                      <SelectItem value="500">500</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <Button onClick={fetchLogs} disabled={loading}>
-                  <Search className="h-4 w-4 mr-2" />
-                  Load
+                  <Search className="mr-2 h-4 w-4" aria-hidden />
+                  {loading ? "Loading..." : "Load"}
                 </Button>
               </div>
 
-              {logs.length > 0 && (
-                <div className="max-h-[600px] overflow-auto rounded-hec-md border border-hec-line">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Timestamp</TableHead>
-                        <TableHead>Action</TableHead>
-                        <TableHead>Entity</TableHead>
-                        <TableHead>Entity ID</TableHead>
-                        <TableHead>Details</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {logs.map((log) => (
-                        <TableRow key={log.id}>
-                          <TableCell className="whitespace-nowrap text-hec-caption tabular-nums">
-                            {new Date(log.occurred_at).toLocaleString()}
-                          </TableCell>
-                          <TableCell className="font-medium">{log.action}</TableCell>
-                          <TableCell>{log.entity}</TableCell>
-                          <TableCell className="font-mono text-hec-caption">{log.entity_id?.slice(0, 8)}</TableCell>
-                          <TableCell>
-                            <details className="cursor-pointer">
-                              <summary className="flex min-h-hec-target items-center rounded-hec-sm text-hec-caption text-hec-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">View</summary>
-                              <pre className="mt-2 rounded-hec-sm bg-hec-sunken p-2 text-hec-caption text-hec-ink">
-                                {JSON.stringify(log.diff, null, 2)}
-                              </pre>
-                            </details>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+              {logsFailed ? (
+                <ErrorState
+                  title="The activity log could not be loaded"
+                  body="Nothing was changed. Try again."
+                  onRetry={fetchLogs}
+                  retrying={loading}
+                />
+              ) : !logsLoaded ? (
+                <EmptyState
+                  kind="none"
+                  compact
+                  title="Nothing loaded yet"
+                  body="Choose how many entries you want and press Load."
+                />
+              ) : logs.length === 0 ? (
+                <EmptyState
+                  kind="filtered"
+                  compact
+                  title="No log entries match"
+                  body="Try a different action filter."
+                />
+              ) : (
+                <>
+                  <p className="text-hec-small text-hec-ink-soft" aria-live="polite">
+                    {logs.length} entries
+                  </p>
+                  <div className="hidden max-h-[600px] overflow-auto sm:block">
+                    <Table caption="Recent system activity">
+                      <Thead>
+                        <tr>
+                          <Th>Timestamp</Th>
+                          <Th>Action</Th>
+                          <Th>Entity</Th>
+                          <Th>Entity ID</Th>
+                          <Th>Details</Th>
+                        </tr>
+                      </Thead>
+                      <Tbody>
+                        {logs.map((log) => (
+                          <Tr key={log.id}>
+                            <Td className="whitespace-nowrap tabular-nums">
+                              {new Date(log.occurred_at).toLocaleString()}
+                            </Td>
+                            <Td className="font-medium">{log.action}</Td>
+                            <Td>{log.entity}</Td>
+                            <Td className="font-mono text-hec-caption">{log.entity_id?.slice(0, 8)}</Td>
+                            <Td>
+                              <details className="cursor-pointer">
+                                <summary className="flex min-h-hec-target items-center rounded-hec-sm text-hec-caption text-hec-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">View</summary>
+                                <pre className="mt-2 rounded-hec-sm bg-hec-sunken p-2 text-hec-caption text-hec-ink">
+                                  {JSON.stringify(log.diff, null, 2)}
+                                </pre>
+                              </details>
+                            </Td>
+                          </Tr>
+                        ))}
+                      </Tbody>
+                    </Table>
+                  </div>
+                  <RowList className="sm:hidden">
+                    {logs.map((log) => (
+                      <RowItem
+                        key={log.id}
+                        title={log.action}
+                        description={`${log.entity} ${log.entity_id?.slice(0, 8) ?? ""}`}
+                        fields={[
+                          { label: "When", value: new Date(log.occurred_at).toLocaleString(), numeric: true },
+                        ]}
+                        actions={
+                          <details className="w-full cursor-pointer">
+                            <summary className="flex min-h-hec-target items-center text-hec-caption text-hec-brass">View details</summary>
+                            <pre className="mt-2 overflow-auto rounded-hec-sm bg-hec-sunken p-2 text-hec-caption text-hec-ink">
+                              {JSON.stringify(log.diff, null, 2)}
+                            </pre>
+                          </details>
+                        }
+                      />
+                    ))}
+                  </RowList>
+                </>
               )}
-            </CardContent>
-          </Card>
-        </TabsContent>
+            </div>
+          </Section>
+        </UnderlineTabsContent>
 
-        <TabsContent value="users" className="space-y-4">
+        <UnderlineTabsContent value="users" className="space-y-8">
           {/* Front-desk recovery first: it is the thing staff reach for with
               a parent standing in front of them. */}
           <StudentAccessManager />
           <UsersManager />
-        </TabsContent>
+        </UnderlineTabsContent>
 
-        <TabsContent value="account" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Admin Account Management</CardTitle>
-              <CardDescription>Create and manage administrator accounts</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <AdminUsersManager />
-            </CardContent>
-          </Card>
-        </TabsContent>
+        <UnderlineTabsContent value="account" >
+          <Section
+            divided={false}
+            size="md"
+            title="Admin accounts"
+            description="Create and manage administrator accounts. Each administrator signs in with their own login."
+          >
+            <AdminUsersManager />
+          </Section>
+        </UnderlineTabsContent>
 
-        <TabsContent value="demo" className="space-y-4">
+        <UnderlineTabsContent value="demo" >
           <DemoAccessManager />
-        </TabsContent>
-      </Tabs>
-    </div>
+        </UnderlineTabsContent>
+      </UnderlineTabs>
+
+      <ConfirmDestructiveDialog
+        open={pendingImport !== null}
+        onOpenChange={(next) => {
+          if (!next) setPendingImport(null);
+        }}
+        title={pendingImport ? `Import ${pendingImport.file.name}?` : "Import?"}
+        description={
+          pendingImport
+            ? pendingImport.lines && pendingImport.lines.length > 0
+              ? `This applies the file to the live data and cannot be undone from here. The file holds: ${pendingImport.lines.join(", ")}.`
+              : "This applies the file to the live data and cannot be undone from here. The file's contents could not be counted before sending."
+            : ""
+        }
+        keepLabel="Keep data as it is"
+        actionLabel="Import into live data"
+        busyLabel="Importing..."
+        onConfirm={() => {
+          const file = pendingImport?.file;
+          setPendingImport(null);
+          if (file) return importData(file);
+        }}
+      />
+    </Page>
   );
 };
 
