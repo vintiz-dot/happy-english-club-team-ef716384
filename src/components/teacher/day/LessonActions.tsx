@@ -73,7 +73,8 @@ export function LessonActions({ sessionId, state, emphasis = "secondary", stretc
     <Button key="report" asChild variant={filled === "report" ? "default" : "outline"} className={width}>
       <Link to={reportHref(sessionId)}>
         <FileText aria-hidden="true" />
-        Open lesson report
+        {/* The timeline's right-hand column is narrow: there it is "Lesson report" (same place). */}
+        {emphasis === "primary" ? "Open lesson report" : "Lesson report"}
       </Link>
     </Button>
   ) : null;
