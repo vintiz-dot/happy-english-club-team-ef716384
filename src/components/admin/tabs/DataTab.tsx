@@ -237,7 +237,7 @@ const DataTab = () => {
     } catch {
       reading = { ok: false, problem: "The file could not be opened in this browser." };
     }
-    if (!reading.ok) {
+    if (reading.ok === false) {
       setImportResult(null);
       setImportProblem({ fileName: file.name, problem: reading.problem });
       return;
