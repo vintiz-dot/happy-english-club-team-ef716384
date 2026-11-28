@@ -10,6 +10,8 @@ import { FamilyLinkDialog } from "@/components/admin/FamilyLinkDialog";
 import { FamilyMembersManager } from "@/components/admin/FamilyMembersManager";
 import { toast } from "sonner";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { RowMoreMenu } from "@/components/admin/people/RowMoreMenu";
+import { DIRECTORY_ACTIONS_CELL, DIRECTORY_NAME_LINK } from "@/components/admin/people/directoryStyles";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 import {
@@ -171,20 +173,20 @@ const FamilyDetail = () => {
       day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
     })}`;
   };
-  const removeButton = (student: any) => (
-    <Button
-      variant="destructive-quiet"
-      size="sm"
-      onClick={() => setConfirmRemove({ id: student.id, full_name: student.full_name })}
-    >
-      Remove from family
-    </Button>
-  );
-  // The router's Link: same destination as before (/students/:id), without a page reload.
-  const viewButton = (student: any) => (
-    <Button asChild variant="outline" size="sm">
-      <Link to={`/students/${student.id}`}>View details</Link>
-    </Button>
+  // The directories' row recipe (Aurelia ADM r2, ruling 5): the child's name is
+  // the link to the profile (same /students/:id as the old "View details"), and
+  // "Remove from family" sits in the row's More menu, opening the same confirm.
+  const rowMenu = (student: any) => (
+    <RowMoreMenu
+      name={student.full_name}
+      items={[
+        {
+          label: "Remove from family...",
+          destructive: true,
+          onSelect: () => setConfirmRemove({ id: student.id, full_name: student.full_name }),
+        },
+      ]}
+    />
   );
 
   return (
@@ -258,7 +260,7 @@ const FamilyDetail = () => {
           </FactList>
         </Section>
 
-        <Section title={`Family members (${members.length})`} description="Students linked to this family" size="md">
+        <Section title={`Children (${members.length})`} description="The children in this family. Open a name for their profile." size="md">
           {members.length > 0 ? (
             <>
               <div className="hidden sm:block">
@@ -276,7 +278,11 @@ const FamilyDetail = () => {
                   <Tbody>
                     {members.map((student: any) => (
                       <Tr key={student.id}>
-                        <Td className="font-medium">{student.full_name}</Td>
+                        <Td>
+                          <Link to={`/students/${student.id}`} className={DIRECTORY_NAME_LINK}>
+                            {student.full_name}
+                          </Link>
+                        </Td>
                         <Td>
                           {student.email ? <span className="block break-all">{student.email}</span> : null}
                           {student.phone ? <span className="block tabular-nums">{student.phone}</span> : null}
@@ -294,11 +300,8 @@ const FamilyDetail = () => {
                             ) : null}
                           </div>
                         </Td>
-                        <Td>
-                          <div className="flex flex-wrap justify-end gap-2">
-                            {viewButton(student)}
-                            {removeButton(student)}
-                          </div>
+                        <Td className={DIRECTORY_ACTIONS_CELL}>
+                          <div className="flex justify-end">{rowMenu(student)}</div>
                         </Td>
                       </Tr>
                     ))}
@@ -309,6 +312,7 @@ const FamilyDetail = () => {
                 {members.map((student: any) => (
                   <RowItem
                     key={student.id}
+                    to={`/students/${student.id}`}
                     title={student.full_name}
                     trailing={
                       <StatusBadge tone={student.is_active ? "success" : "neutral"}>
@@ -320,12 +324,7 @@ const FamilyDetail = () => {
                       ...(student.phone ? [{ label: "Phone", value: student.phone, numeric: true }] : []),
                       ...(holdWords(student.id) ? [{ label: "Sibling discount", value: holdWords(student.id) }] : []),
                     ]}
-                    actions={
-                      <>
-                        {viewButton(student)}
-                        {removeButton(student)}
-                      </>
-                    }
+                    actions={rowMenu(student)}
                   />
                 ))}
               </RowList>
