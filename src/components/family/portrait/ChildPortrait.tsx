@@ -3,17 +3,25 @@
  *
  * It answers a parent's questions in order (how is my child doing, what did they learn, where do they need support,
  * what should I do next) from ONLY what the family home already reads: the name and photo, the approved level with its
- * date, points and level, the register rows with their dates, and the approved lesson notes (lesson_overviews). It
- * fetches nothing. Order on a phone: who, the latest lesson and practice at home, attendance, homework, points, the
- * class reports link, then "More about" (earlier lessons). From `lg` a `Split`: the story on the left, figures on
- * the right.
+ * date, points and the points level, the register rows with their lessons' dates, and the class notes a teacher
+ * checked (lesson_overviews). It fetches nothing.
+ *
+ * Round 2 (R1 Majors 3, 5, 6, 7):
+ *  - The top is ONE band, the cover of the report: the child's full name in the display serif at display size (never
+ *    cut, line height for Vietnamese marks), the approved English level with its date (or "No approved level yet"),
+ *    and "This week" in one or two plain lines. The approved CEFR level is the only thing called a level up here.
+ *  - Then the `Split` starts at once: "The latest lesson" and the points card share the same top edge.
+ *  - Phone order: [unread alert], band, [tuition row], the latest lesson, attendance, homework, points, class
+ *    reports, earlier lesson notes. Nothing is orphaned: the aside's two items follow the main column directly.
+ *  - Points carry their ladder as "Points level 4", visually below the figure, never beside the approved level.
+ *  - Every visible label and control has its Vietnamese; dates in a Vietnamese line are numeric ("29/11/2026").
  *
  * Not shown because the page does not hold it (see docs/project-aurelia/status/FAM-HOME.md "Needs backend"): the
  * child's class name, the teacher's name on a note, homework due / handed in, dated points on the home (the dated
  * series is in the points history dialog), teacher_notes.
  */
 import { flushSync } from "react-dom";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { BadgeCheck, ClipboardList, GraduationCap, NotebookPen, Star } from "lucide-react";
 import {
   ErrorState,
@@ -28,10 +36,11 @@ import {
 import { FOCUS, NAME } from "@/components/aurelia/shared";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
-import { FamilyBi } from "@/components/family/FamilyBi";
+import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { ThisWeek } from "@/components/family/ThisWeek";
 import { ChildMore } from "@/components/family/ChildMore";
-import { AttendanceStrip, type AttendanceMark } from "@/components/family/portrait/AttendanceStrip";
+import { dayEn, dayVi, longEn, longVi } from "@/components/family/familyDates";
+import { AttendanceStrip, ROWS_UP_TO, type AttendanceMark } from "@/components/family/portrait/AttendanceStrip";
 import { familyCopy } from "@/lib/copy/family";
 import { fill } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
@@ -54,6 +63,7 @@ export interface PortraitChild {
   /** the approved-level read failed (not "no level") */
   levelFailed?: boolean;
   total_points: number;
+  /** the POINTS level (the points ladder), not an English level */
   level?: number;
   /** the points read failed: the figure on the card would not be the child's */
   pointsFailed?: boolean;
@@ -61,16 +71,9 @@ export interface PortraitChild {
   lessons: PortraitLesson[];
 }
 
-/** "2026-11-20" -> "Fri 20 Nov" (a calendar date, read at local midnight; never shifted by time zone). */
+/** "2026-11-20" -> "Fri 20 Nov" (kept for callers; the Vietnamese line uses dayVi). */
 export function lessonDay(d: string): string {
-  const t = new Date(`${d.slice(0, 10)}T00:00:00`);
-  return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-}
-
-/** "2026-11-20..." -> "20 November 2026". */
-function longDate(d: string): string {
-  const t = new Date(`${d.slice(0, 10)}T00:00:00`);
-  return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  return dayEn(d);
 }
 
 function initials(name: string): string {
@@ -80,6 +83,23 @@ function initials(name: string): string {
 /** The newest lesson first (lesson_overviews arrive newest first; sort anyway). */
 function byNewest(lessons: PortraitLesson[]): PortraitLesson[] {
   return [...lessons].sort((a, b) => (a.lesson_date < b.lesson_date ? 1 : a.lesson_date > b.lesson_date ? -1 : 0));
+}
+
+/** A date for reading, English with the Vietnamese numeric form after it. */
+function BiDay({ d, className, bare = false }: { d: string; className?: string; bare?: boolean }) {
+  const text = (
+    <>
+      {dayEn(d)}
+      <span lang="vi" className="font-normal normal-case tracking-normal text-hec-ink-faint"> · {dayVi(d)}</span>
+    </>
+  );
+  // `bare`: the caller already wraps it in <time> (TimelineItem does)
+  if (bare) return <span className={className}>{text}</span>;
+  return (
+    <time dateTime={d.slice(0, 10)} className={className}>
+      {text}
+    </time>
+  );
 }
 
 function LessonNote({ id, summary }: { id: string; summary: string }) {
@@ -101,14 +121,14 @@ function LessonNote({ id, summary }: { id: string; summary: string }) {
             FOCUS,
           )}
         >
-          {open ? familyCopy["lesson.readLess"].en : familyCopy["lesson.readMore"].en}
+          <FamilyBi k={open ? "lesson.readLess" : "lesson.readMore"} inline viClassName="text-hec-brass/80" />
         </button>
       )}
     </div>
   );
 }
 
-const EYEBROW_BI = "text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft";
+const EYEBROW = "text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft";
 
 export function ChildPortrait({
   child,
@@ -118,9 +138,12 @@ export function ChildPortrait({
   onOpenPoints,
   onRetry,
   retrying,
+  alert,
+  afterBand,
+  headingLevel = "h2",
 }: {
   child: PortraitChild;
-  /** the register rows the page holds for this child, with dates */
+  /** the register rows the page holds for this child, with their lessons' dates */
   marks: AttendanceMark[];
   /** the register read failed for this child (not "no marks") */
   attendanceFailed?: boolean;
@@ -129,6 +152,12 @@ export function ChildPortrait({
   onOpenPoints: () => void;
   onRetry: () => void;
   retrying: boolean;
+  /** something that needs the parent now (the unread-messages alert); renders nothing when there is nothing */
+  alert?: ReactNode;
+  /** a quiet row after the band (the tuition link) */
+  afterBand?: ReactNode;
+  /** the child's name is the page's display line; h2 under the page's h1 */
+  headingLevel?: "h1" | "h2";
 }) {
   const carryNavigate = useCarryNavigate();
   const [carrying, setCarrying] = useState(false);
@@ -136,39 +165,53 @@ export function ChildPortrait({
   const latest = lessons[0] ?? null;
   const earlier = lessons.slice(1);
   const reportsTo = `/student/lesson-reports?student=${child.id}`;
+  const Name = headingLevel;
+  const retryLabel = biText("home.retry");
+  const retryingLabel = biText("home.retrying");
 
-  // ---- who
-  const who = (
-    <header className="flex min-w-0 items-start gap-4">
-      <Avatar className="h-16 w-16 shrink-0 border border-hec-line">
-        <AvatarImage src={child.avatar_url || undefined} alt="" />
-        <AvatarFallback className="bg-hec-sunken text-hec-body font-medium text-hec-ink-soft">{initials(child.full_name)}</AvatarFallback>
-      </Avatar>
-      <div className="min-w-0 flex-1 space-y-2">
-        <h2
-          className={cn(NAME, "font-display text-hec-h1 font-medium text-hec-ink")}
-          style={carrying ? { viewTransitionName: carry(`child-${child.id}`) } : undefined}
-        >
-          {child.full_name}
-        </h2>
-        {child.cefr ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <StatusBadge tone="brass" icon={GraduationCap}>
-              {child.cefr}
-            </StatusBadge>
-            <span className="text-hec-small text-hec-ink-soft">
-              {familyCopy["portrait.level"].en}
-              {child.cefrAt ? ` · ${fill(familyCopy["portrait.levelOn"].en, { date: longDate(child.cefrAt) })}` : ""}
-              <span lang="vi" className="block text-hec-caption">
-                {familyCopy["portrait.level"].vi}
-                {child.cefrAt ? ` · ${fill(familyCopy["portrait.levelOn"].vi, { date: longDate(child.cefrAt) })}` : ""}
-              </span>
-            </span>
-          </div>
-        ) : child.levelFailed ? (
-          <p className="text-hec-small text-hec-ink-soft"><FamilyBi k="err.level" viClassName="text-hec-caption" /></p>
-        ) : null}
+  // ---- the band: who, the approved level, this week
+  const levelLine = child.cefr ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <StatusBadge tone="brass" icon={GraduationCap} className="text-hec-small">
+        {child.cefr}
+      </StatusBadge>
+      <span className="min-w-0 text-hec-small text-hec-ink-soft">
+        {familyCopy["portrait.level"].en}
+        {child.cefrAt ? ` · ${fill(familyCopy["portrait.levelOn"].en, { date: longEn(child.cefrAt) })}` : ""}
+        <span lang="vi" className="block text-hec-caption">
+          {familyCopy["portrait.level"].vi}
+          {child.cefrAt ? ` · ${fill(familyCopy["portrait.levelOn"].vi, { date: longVi(child.cefrAt) })}` : ""}
+        </span>
+      </span>
+    </div>
+  ) : child.levelFailed ? (
+    <p className="text-hec-small text-hec-ink-soft">
+      <FamilyBi k="err.level" viClassName="text-hec-caption" />
+    </p>
+  ) : (
+    <p className="text-hec-small text-hec-ink-soft">
+      <FamilyBi k="portrait.noLevel" viClassName="text-hec-caption" />
+    </p>
+  );
+
+  const band = (
+    <header className="min-w-0 space-y-5">
+      <div className="flex min-w-0 items-start gap-4 sm:gap-6">
+        <Avatar className="mt-1 h-14 w-14 shrink-0 border border-hec-line sm:h-20 sm:w-20">
+          <AvatarImage src={child.avatar_url || undefined} alt="" />
+          <AvatarFallback className="bg-hec-sunken text-hec-body font-medium text-hec-ink-soft">{initials(child.full_name)}</AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1 space-y-3">
+          <Name
+            className={cn(NAME, "font-display text-hec-display font-medium leading-[1.2] text-hec-ink")}
+            style={carrying ? { viewTransitionName: carry(`child-${child.id}`) } : undefined}
+          >
+            {child.full_name}
+          </Name>
+          {levelLine}
+        </div>
       </div>
+      <ThisWeek latestLessonDate={latest?.lesson_date ?? null} attendance={attendanceFailed ? undefined : marks} />
     </header>
   );
 
@@ -176,15 +219,15 @@ export function ChildPortrait({
   const lessonPart = (
     <Section as="h3" size="md" divided={false} title={<FamilyBi k="lesson.title" viClassName="font-sans text-hec-caption" />}>
       {lessonsFailed ? (
-        <ErrorState title={<FamilyBi k="err.lessons" viClassName="text-hec-caption" />} body={<FamilyBi k="err.nothingChanged" viClassName="text-hec-caption" />} retryLabel={familyCopy["home.retry"].en} retryingLabel={familyCopy["home.retrying"].en} onRetry={onRetry} retrying={retrying} />
+        <ErrorState title={<FamilyBi k="err.lessons" viClassName="text-hec-caption" />} body={<FamilyBi k="err.nothingChanged" viClassName="text-hec-caption" />} retryLabel={retryLabel} retryingLabel={retryingLabel} onRetry={onRetry} retrying={retrying} />
       ) : latest ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <p className={EYEBROW_BI}>
-              <time dateTime={latest.lesson_date}>{lessonDay(latest.lesson_date)}</time>
+            <p className={EYEBROW}>
+              <BiDay d={latest.lesson_date} />
             </p>
             <StatusBadge tone="neutral" icon={BadgeCheck}>
-              {familyCopy["lesson.approved"].en}
+              <FamilyBi k="lesson.approved" inline />
             </StatusBadge>
           </div>
           {latest.title ? <p className={cn(NAME, "font-display text-hec-h2 font-medium text-hec-ink")}>{latest.title}</p> : null}
@@ -216,10 +259,12 @@ export function ChildPortrait({
       as="h3"
       size="md"
       title={<FamilyBi k="att.title" viClassName="font-sans text-hec-caption" />}
-      description={<FamilyBi k="att.period" viClassName="text-hec-caption" />}
+      description={
+        <FamilyBi k={marks.length > ROWS_UP_TO ? "att.period" : "att.periodRows"} viClassName="text-hec-caption" />
+      }
     >
       {attendanceFailed ? (
-        <ErrorState title={<FamilyBi k="err.register" viClassName="text-hec-caption" />} body={<FamilyBi k="err.nothingChanged" viClassName="text-hec-caption" />} retryLabel={familyCopy["home.retry"].en} retryingLabel={familyCopy["home.retrying"].en} onRetry={onRetry} retrying={retrying} />
+        <ErrorState title={<FamilyBi k="err.register" viClassName="text-hec-caption" />} body={<FamilyBi k="err.nothingChanged" viClassName="text-hec-caption" />} retryLabel={retryLabel} retryingLabel={retryingLabel} onRetry={onRetry} retrying={retrying} />
       ) : (
         <AttendanceStrip marks={marks} present={child.attendance.present} total={child.attendance.total} />
       )}
@@ -231,7 +276,7 @@ export function ChildPortrait({
     <Section as="h3" size="md" title={<FamilyBi k="links.homework" viClassName="font-sans text-hec-caption" />}>
       <SurfaceLink to="/student/assignments" tone="quiet" padding="sm" className="flex items-center gap-3">
         <NotebookPen className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
-        <span className="min-w-0 flex-1 text-hec-body">
+        <span className="min-w-0 flex-1 text-balance text-hec-body">
           <FamilyBi k="links.homeworkNote" viClassName="text-hec-caption" />
         </span>
         <span aria-hidden="true" className="shrink-0 text-hec-ink-faint">→</span>
@@ -239,9 +284,9 @@ export function ChildPortrait({
     </Section>
   );
 
-  // ---- points
+  // ---- points: the figure first; its ladder ("Points level 4") below it in the quiet hint, never called "Level"
   const pointsPart = child.pointsFailed ? (
-    <ErrorState title={<FamilyBi k="err.points" viClassName="text-hec-caption" />} body={<FamilyBi k="err.nothingChanged" viClassName="text-hec-caption" />} retryLabel={familyCopy["home.retry"].en} retryingLabel={familyCopy["home.retrying"].en} onRetry={onRetry} retrying={retrying} />
+    <ErrorState title={<FamilyBi k="err.points" viClassName="text-hec-caption" />} body={<FamilyBi k="err.nothingChanged" viClassName="text-hec-caption" />} retryLabel={retryLabel} retryingLabel={retryingLabel} onRetry={onRetry} retrying={retrying} />
   ) : (
     <Stat
       label={
@@ -251,10 +296,10 @@ export function ChildPortrait({
         </span>
       }
       value={child.total_points.toLocaleString("en-US")}
-      unit="points"
+      unit={<FamilyBi k="portrait.pointsUnit" inline />}
       period={<FamilyBi k="portrait.pointsPeriod" viClassName="text-hec-caption" />}
-      hint={child.level ? fill(familyCopy["portrait.pointsLevel"].en, { level: child.level }) : undefined}
-      action={{ label: familyCopy["portrait.pointsOpen"].en, onClick: onOpenPoints }}
+      hint={child.level ? <FamilyBi k="portrait.pointsLevel" vars={{ level: child.level }} inline /> : undefined}
+      action={{ label: biText("portrait.pointsOpen"), onClick: onOpenPoints }}
     />
   );
 
@@ -280,16 +325,16 @@ export function ChildPortrait({
     </SurfaceLink>
   );
 
-  const marksThisWeek = attendanceFailed ? undefined : marks;
-
   return (
-    <article aria-label={child.full_name} className="min-w-0 space-y-8">
-      {who}
-      <ThisWeek latestLessonDate={latest?.lesson_date ?? null} formatDay={lessonDay} attendance={marksThisWeek} />
+    <article aria-label={child.full_name} className="min-w-0 space-y-6">
+      {alert}
+      {band}
+      {afterBand}
       <Split
+        className="pt-2"
         phoneOrder="main-first"
         ratio="8-4"
-        asideLabel={`${child.full_name}: points and reports`}
+        asideLabel={fill(familyCopy["portrait.asideLabel"].en, { name: child.full_name })}
         main={
           <>
             {lessonPart}
@@ -308,8 +353,8 @@ export function ChildPortrait({
         name={child.full_name}
         earlier={earlier.map((l, k) => ({
           key: `${child.id}-${k}`,
-          title: l.title || "Lesson",
-          day: lessonDay(l.lesson_date),
+          title: l.title || <FamilyBi k="lesson.untitled" inline />,
+          day: <BiDay d={l.lesson_date} bare />,
           dateTime: l.lesson_date,
           summary: l.summary,
           homework: l.homework,

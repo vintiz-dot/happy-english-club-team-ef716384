@@ -157,6 +157,8 @@ export function PointsHistoryDialog({
             body={<span lang="vi">{familyCopy["points.failed"].vi}</span>}
             onRetry={() => refetch()}
             retrying={isFetching}
+            retryLabel={`${familyCopy["home.retry"].en} · ${familyCopy["home.retry"].vi}`}
+            retryingLabel={`${familyCopy["home.retrying"].en} · ${familyCopy["home.retrying"].vi}`}
           />
         ) : (data?.rows ?? []).length === 0 ? (
           <EmptyState

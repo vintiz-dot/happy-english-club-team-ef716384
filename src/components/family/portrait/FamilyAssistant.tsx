@@ -51,7 +51,8 @@ export function FamilyAssistant({ className }: { className?: string }) {
           }}
           className={cn(SECONDARY_BUTTON, FOCUS, "shrink-0")}
         >
-          {open ? familyCopy["assistant.close"].en : familyCopy["assistant.open"].en}
+          {/* Round 2: the Vietnamese on the button too (R1 Major 7) */}
+          <FamilyBi k={open ? "assistant.close" : "assistant.open"} inline />
         </button>
       </div>
 

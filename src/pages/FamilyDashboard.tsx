@@ -10,18 +10,26 @@
  * Every query here runs through the parent's own session, so RLS decides
  * what is visible: their children, and only their children (policies from
  * migration 20260730130000). It never calls a tuition function: the
- * "needs you" card states no amount (NeedsYouCard).
+ * tuition row states no amount (NeedsYouCard).
  *
- * Aurelia FAM-HOME (29 Nov 2026): the reads are the same tables, filters and
- * row limits as before; the attendance select gains its `date` column and
- * the approved-level row's `assessed_at` (already selected) is kept, so the
- * portrait can draw a register strip and date the level. A failed read is
- * shown as a failure with Retry, never as "no children" or an empty part.
+ * Aurelia FAM-HOME round 2 (29 Nov 2026), the two named read fixes:
+ *  - the register: `attendance` has NO date column, so the old `.gte("date", since)` failed on the live database
+ *    (the batched read errored, the per-child fallback errored too and every child read as 0 of 0, or after round 1
+ *    as a permanent "could not be loaded"). Each mark is now read WITH ITS LESSON
+ *    (`status, sessions!inner(date, status)`), filtered on the lesson's date from `since` up to and including today on
+ *    the Hanoi clock, and cancelled lessons are left out: a future lesson's placeholder mark or a cancelled lesson
+ *    never counts as attended or held.
+ *  - the latest lesson: enrolments are read with their dates; notes are asked for only for classes the child is
+ *    enrolled in today, and a note is used only when its lesson date falls inside an enrolment of that class.
+ * A failed read is shown as a failure with Retry, never as "no children" or an empty part.
+ *
+ * Phone order (the primary canvas, parents mostly read this in the Zalo in-app browser): one greeting line, the
+ * children's tabs (2+), then the selected child's portrait: an unread-messages alert only when there is one, the
+ * portrait band (name, approved level, this week), the tuition row, then the lesson, the register and the rest.
  */
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { PointsHistoryDialog } from "@/components/student/PointsHistoryDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
@@ -37,13 +45,18 @@ import {
 } from "@/components/aurelia";
 import { Welcome } from "@/components/fx/Welcome";
 import { motionDur, useMotionLevel } from "@/components/fx/motion";
-import { NeedsYouCard } from "@/components/family/NeedsYouCard";
+import { TuitionRow, UnreadAlert } from "@/components/family/NeedsYouCard";
 import { greetingKey } from "@/components/family/FamilyGreeting";
 import { FamilyBi } from "@/components/family/FamilyBi";
 import { ChildPortrait } from "@/components/family/portrait/ChildPortrait";
 import { FamilyAssistant } from "@/components/family/portrait/FamilyAssistant";
 import type { AttendanceMark } from "@/components/family/portrait/AttendanceStrip";
 import { familyCopy } from "@/lib/copy/family";
+
+// The points history (and its chart library) loads only when a parent opens it.
+const PointsHistoryDialog = lazy(() =>
+  import("@/components/student/PointsHistoryDialog").then((m) => ({ default: m.PointsHistoryDialog })),
+);
 
 interface ChildSummary {
   id: string;
@@ -67,9 +80,8 @@ interface ChildSummary {
 // BEGIN fetchChildren
 /**
  * Aurelia FAM-HOME: the portrait needs each register row's DATE, and to know when a read failed (so a failure is
- * not drawn as "no marks" or "no note"). Both ride on a symbol key: JSON.stringify skips symbol keys, so the output
- * that scripts/familyDashboardBatch.test.ts compares with the original stays byte-identical, and object spread
- * (withApprovedLevels, withPoints) carries it along.
+ * not drawn as "no marks" or "no note"). Both ride on a symbol key: JSON.stringify skips symbol keys, and object
+ * spread (withApprovedLevels, withPoints) carries it along. scripts/familyDashboardBatch.test.ts reads it.
  */
 const PORTRAIT_EXTRA = Symbol.for("hec.family.portraitExtra");
 type AttRow = { date: string; status: string };
@@ -89,8 +101,53 @@ interface Db { from(table: string): Query }
 /** PostgREST returns at most this many rows per request unless told otherwise. */
 const POSTGREST_ROW_CAP = 1000;
 
-/** Original shape: five requests per child. Kept verbatim as the fallback. */
-async function fetchChildrenPerChild(client: Db, children: Kid[], since: string): Promise<ChildSummary[]> {
+/** The stored spelling of a cancelled lesson (sessions.status, enum session_status). */
+const CANCELED = "Canceled";
+
+/** A calendar day on the Hanoi clock (UTC+7, no daylight saving; the same day as todayKey() in src/lib/date.ts). */
+function hanoiDay(now: number, daysBack: number): string {
+  return new Date(now + 7 * 3_600_000 - daysBack * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * A register mark as read through its lesson. `attendance` has no date column: the date, and whether the lesson was
+ * cancelled, are the session's. The read already filters on both; this repeats the rule so a row can never count
+ * for a lesson in the future or a cancelled one, whatever comes back.
+ */
+type AttJoined = { status: string; sessions: { date: string; status: string } | null };
+function registerRows(rows: AttJoined[], since: string, today: string): AttRow[] {
+  const out: AttRow[] = [];
+  for (const r of rows) {
+    const s = r.sessions;
+    if (!s || !s.date || s.status === CANCELED) continue;
+    if (s.date < since || s.date > today) continue;
+    out.push({ date: s.date, status: r.status });
+  }
+  return out;
+}
+
+/** An enrolment with its dates (start_date is required in the schema; end_date null = still enrolled). */
+type Enr = { class_id: string; start_date: string | null; end_date: string | null };
+function covers(e: Enr, day: string): boolean {
+  return (!e.start_date || e.start_date <= day) && (!e.end_date || e.end_date >= day);
+}
+/** The classes the child is enrolled in today: only their notes are asked for. */
+function currentClassIds(enr: Enr[], today: string): string[] {
+  return [...new Set(enr.filter((e) => covers(e, today)).map((e) => e.class_id))];
+}
+type NoteRow = { class_id: string; lesson_date: string; title: string | null; summary: string | null; homework: string | null };
+/** A note is the child's only when its lesson date falls inside one of the child's enrolments of that class. */
+function notesInEnrolment(rows: NoteRow[], enr: Enr[]): ChildSummary["lessons"] {
+  return rows
+    .filter((n) => enr.some((e) => e.class_id === n.class_id && covers(e, String(n.lesson_date).slice(0, 10))))
+    .map((n) => ({ lesson_date: n.lesson_date, title: n.title, summary: n.summary, homework: n.homework }));
+}
+
+const ATT_COLUMNS = "status, sessions!inner(date, status)";
+const NOTE_COLUMNS = "class_id, lesson_date, title, summary, homework";
+
+/** One child at a time: five requests per child. The fallback when a batched read fails or is cut at the row cap. */
+async function fetchChildrenPerChild(client: Db, children: Kid[], since: string, today: string): Promise<ChildSummary[]> {
   return Promise.all(
     children.map(async (kid): Promise<ChildSummary> => {
       const [profile, points, att, enr] = await Promise.all([
@@ -103,26 +160,31 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string)
           .select("total_points").eq("student_id", kid.id).maybeSingle(),
         client
           .from("attendance")
-          .select("date, status").eq("student_id", kid.id).gte("date", since),
+          .select(ATT_COLUMNS)
+          .eq("student_id", kid.id)
+          .gte("sessions.date", since)
+          .lte("sessions.date", today)
+          .neq("sessions.status", CANCELED),
         client
-          .from("enrollments").select("class_id").eq("student_id", kid.id),
+          .from("enrollments").select("class_id, start_date, end_date").eq("student_id", kid.id),
       ]);
 
-      const classIds = [...new Set((enr.data || []).map((r: { class_id: string }) => r.class_id))];
+      const enrolments: Enr[] = enr.data || [];
+      const classIds = currentClassIds(enrolments, today);
       let lessons: ChildSummary["lessons"] = [];
       let lessonsFailed = !!enr.error;
       if (classIds.length) {
         const { data: ov, error: ovError } = await client
           .from("lesson_overviews")
-          .select("lesson_date, title, summary, homework")
+          .select(NOTE_COLUMNS)
           .in("class_id", classIds)
           .order("lesson_date", { ascending: false })
           .limit(3);
-        lessons = ov || [];
+        lessons = notesInEnrolment(ov || [], enrolments);
         if (ovError) lessonsFailed = true;
       }
 
-      const attRows: AttRow[] = att.data || [];
+      const attRows: AttRow[] = att.error ? [] : registerRows(att.data || [], since, today);
       return withPortraitExtra({
         id: kid.id,
         full_name: kid.full_name,
@@ -148,13 +210,19 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string)
  * Returns null (caller falls back to the per-child path) when a batched
  * request errored or came back as long as PostgREST's row cap allows.
  */
-async function fetchChildrenBatched(client: Db, children: Kid[], since: string): Promise<ChildSummary[] | null> {
+async function fetchChildrenBatched(client: Db, children: Kid[], since: string, today: string): Promise<ChildSummary[] | null> {
   const ids = children.map((k) => k.id);
   const [profiles, points, att, enr] = await Promise.all([
     client.from("student_learning_profiles").select("student_id, summary, cefr_estimate").in("student_id", ids),
     client.from("student_points").select("student_id, total_points").in("student_id", ids),
-    client.from("attendance").select("student_id, date, status").in("student_id", ids).gte("date", since),
-    client.from("enrollments").select("student_id, class_id").in("student_id", ids),
+    client
+      .from("attendance")
+      .select(`student_id, ${ATT_COLUMNS}`)
+      .in("student_id", ids)
+      .gte("sessions.date", since)
+      .lte("sessions.date", today)
+      .neq("sessions.status", CANCELED),
+    client.from("enrollments").select("student_id, class_id, start_date, end_date").in("student_id", ids),
   ]);
   for (const r of [profiles, points, att, enr]) {
     if (r.error || !Array.isArray(r.data) || r.data.length >= POSTGREST_ROW_CAP) return null;
@@ -170,19 +238,21 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string):
   };
   const profBy = group<{ student_id: string; summary: string | null; cefr_estimate: string | null }>(profiles.data);
   const ptsBy = group<{ student_id: string; total_points: number }>(points.data);
-  const attBy = group<{ student_id: string; date: string; status: string }>(att.data);
-  const enrBy = group<{ student_id: string; class_id: string }>(enr.data);
+  const attBy = group<{ student_id: string } & AttJoined>(att.data);
+  const enrBy = group<{ student_id: string } & Enr>(enr.data);
   // .maybeSingle() yields no data for zero rows AND for more than one row.
   const single = <T,>(m: Map<string, T[]>, id: string): T | null => {
     const l = m.get(id);
     return l && l.length === 1 ? l[0] : null;
   };
 
-  // One lesson_overviews request per distinct class set, shared by children with that set.
-  const lessonsBySet = new Map<string, Promise<{ rows: ChildSummary["lessons"]; failed: boolean }>>();
+  // One lesson_overviews request per distinct class set, shared by children with that set; each child then keeps
+  // only the notes inside their own enrolments.
+  const lessonsBySet = new Map<string, Promise<{ rows: NoteRow[]; failed: boolean }>>();
   return Promise.all(
     children.map(async (kid): Promise<ChildSummary> => {
-      const classIds = [...new Set((enrBy.get(kid.id) || []).map((r) => r.class_id))];
+      const enrolments: Enr[] = enrBy.get(kid.id) || [];
+      const classIds = currentClassIds(enrolments, today);
       let lessons: ChildSummary["lessons"] = [];
       let lessonsFailed = false;
       if (classIds.length) {
@@ -192,7 +262,7 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string):
           p = (async () => {
             const { data: ov, error: ovError } = await client
               .from("lesson_overviews")
-              .select("lesson_date, title, summary, homework")
+              .select(NOTE_COLUMNS)
               .in("class_id", classIds)
               .order("lesson_date", { ascending: false })
               .limit(3);
@@ -201,12 +271,12 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string):
           lessonsBySet.set(key, p);
         }
         const got = await p;
-        lessons = [...got.rows];
+        lessons = notesInEnrolment(got.rows, enrolments);
         lessonsFailed = got.failed;
       }
       const profile = single(profBy, kid.id);
       const pts = single(ptsBy, kid.id);
-      const attRows = attBy.get(kid.id) || [];
+      const attRows = registerRows(attBy.get(kid.id) || [], since, today);
       return withPortraitExtra({
         id: kid.id,
         full_name: kid.full_name,
@@ -224,7 +294,7 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string):
   );
 }
 
-export async function fetchChildren(client: Db): Promise<ChildSummary[]> {
+export async function fetchChildren(client: Db, now: number = Date.now()): Promise<ChildSummary[]> {
   // RLS: a family user's students select returns exactly their children.
   const { data: kids, error: kidsError } = await client
     .from("students")
@@ -234,9 +304,10 @@ export async function fetchChildren(client: Db): Promise<ChildSummary[]> {
   // A failed lookup is not "no children": let the page say it could not load.
   if (kidsError) throw new Error(kidsError.message || "Could not load the family's students");
   const children: Kid[] = kids || [];
-  const since = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+  const today = hanoiDay(now, 0);
+  const since = hanoiDay(now, 30);
   if (!children.length) return [];
-  return (await fetchChildrenBatched(client, children, since)) ?? fetchChildrenPerChild(client, children, since);
+  return (await fetchChildrenBatched(client, children, since, today)) ?? fetchChildrenPerChild(client, children, since, today);
 }
 // END fetchChildren
 
@@ -245,9 +316,9 @@ export async function fetchChildren(client: Db): Promise<ChildSummary[]> {
  * only published points - a teacher's own, or a model's once a teacher
  * approved it: 20261117151000), and no model-written summary. The learning
  * profile (an AI summary and estimate no teacher approves) is staff-only
- * since 20261117152000; fetchChildren still asks for it (its batching is
- * tested against the original) and now gets nothing, and whatever it returns
- * is dropped here so a stale policy could not put it back on the card.
+ * since 20261117152000; fetchChildren still asks for it and now gets nothing,
+ * and whatever it returns is dropped here so a stale policy could not put it
+ * back on the card.
  * Aurelia FAM-HOME: keeps the row's assessed_at (already selected) as the
  * level's date, and marks a failed read instead of showing no level.
  */
@@ -277,10 +348,9 @@ export async function withApprovedLevels(client: Db, children: ChildSummary[]): 
  * level, from student_points_summary (20261117120000). fetchChildren read
  * "the" student_points row with maybeSingle, but there is one per class
  * per month, so any child with two came back as 0 - 51 of 57 children on
- * 17 Nov 2026. fetchChildren is left as it was (its batching is tested
- * against the original); the figure shown is replaced here.
- * Aurelia FAM-HOME: a failed read is marked, so the portrait says the points
- * could not be loaded instead of showing the old per-row figure.
+ * 17 Nov 2026. The figure shown is only ever this summary's.
+ * Aurelia FAM-HOME: a failed read, or a summary with no entry for a child, is marked, so the portrait says the
+ * points could not be loaded instead of showing the old per-row figure.
  */
 async function withPoints(children: ChildSummary[]): Promise<ChildSummary[]> {
   if (!children.length) return children;
@@ -289,7 +359,11 @@ async function withPoints(children: ChildSummary[]): Promise<ChildSummary[]> {
   } as never);
   if (error || !data) return children.map((c) => ({ ...c, pointsFailed: true }));
   const byId = data as unknown as Record<string, { all_time: number; level: { level: number } }>;
-  return children.map((c) => (byId[c.id] ? { ...c, total_points: Number(byId[c.id].all_time) || 0, level: byId[c.id].level?.level } : c));
+  return children.map((c) =>
+    byId[c.id]
+      ? { ...c, total_points: Number(byId[c.id].all_time) || 0, level: byId[c.id].level?.level }
+      : { ...c, pointsFailed: true },
+  );
 }
 
 function useChildren(userId?: string) {
@@ -321,6 +395,9 @@ function Loading() {
   );
 }
 
+const RETRY_LABEL = `${familyCopy["home.retry"].en} · ${familyCopy["home.retry"].vi}`;
+const RETRYING_LABEL = `${familyCopy["home.retrying"].en} · ${familyCopy["home.retrying"].vi}`;
+
 export default function FamilyDashboard() {
   const { user } = useAuth();
   const { studentId, setStudentId } = useStudentProfile();
@@ -344,6 +421,11 @@ export default function FamilyDashboard() {
         onOpenPoints={() => setHistoryFor({ id: kid.id, name: kid.full_name })}
         onRetry={() => refetch()}
         retrying={isFetching}
+        // The bell's unread count follows the selected child, so it sits with that child's portrait, above it, and
+        // only when there is something unread. The tuition link is a quiet row after the portrait's first part.
+        alert={<UnreadAlert />}
+        afterBand={<TuitionRow />}
+        headingLevel="h2"
       />
     );
   };
@@ -351,32 +433,30 @@ export default function FamilyDashboard() {
   return (
     <Layout title="Family Dashboard">
       {historyFor && (
-        <PointsHistoryDialog
-          studentId={historyFor.id}
-          studentName={historyFor.name}
-          open={!!historyFor}
-          onOpenChange={(o) => !o && setHistoryFor(null)}
-        />
+        <Suspense fallback={null}>
+          <PointsHistoryDialog
+            studentId={historyFor.id}
+            studentName={historyFor.name}
+            open={!!historyFor}
+            onOpenChange={(o) => !o && setHistoryFor(null)}
+          />
+        </Suspense>
       )}
       {/* The shell's <main> already sets the 16 px gutter, so the Page adds none of its own. */}
       <Page variant="workspace" className="px-0 pt-0 sm:px-0 lg:px-0 lg:pt-4">
+        {/* One greeting line, not a hero: the child's name below is the page's display line. */}
         <Welcome
           scope="family-home"
           userId={user?.id}
+          headingClassName="font-sans text-hec-body font-medium text-hec-ink-soft"
           lines={[
-            <span key="greet" className="block text-hec-h2 text-hec-ink-soft">
-              <FamilyBi k={greetingKey()} viClassName="font-sans text-hec-small" />
+            <span key="greet">
+              {familyCopy[greetingKey()].en}
+              <span lang="vi" className="font-normal text-hec-ink-faint"> · {familyCopy[greetingKey()].vi}</span>
+              <span className="sr-only"> · {familyCopy["home.srTitle"].en}</span>
             </span>,
-            <FamilyBi key="heading" k="home.heading" viClassName="font-display text-hec-h3 text-hec-ink-soft" />,
           ]}
-        >
-          <p className="max-w-prose text-hec-body text-hec-ink-soft">
-            <FamilyBi k="home.description" viClassName="text-hec-small" />
-          </p>
-        </Welcome>
-
-        {/* Something that needs the parent comes first, plainly worded, with its own action (the tuition link). */}
-        {ready && children.length > 0 && <NeedsYouCard />}
+        />
 
         {isLoading && <Loading />}
 
@@ -387,8 +467,8 @@ export default function FamilyDashboard() {
             body={<FamilyBi k="home.failedBody" viClassName="text-hec-caption" />}
             onRetry={() => refetch()}
             retrying={isFetching}
-            retryLabel={familyCopy["home.retry"].en}
-            retryingLabel={familyCopy["home.retrying"].en}
+            retryLabel={RETRY_LABEL}
+            retryingLabel={RETRYING_LABEL}
           />
         )}
 
@@ -405,13 +485,13 @@ export default function FamilyDashboard() {
 
         {ready && children.length > 1 && selected && (
           <UnderlineTabs
-            label={familyCopy["home.chooseChild"].en}
+            label={`${familyCopy["home.chooseChild"].en} · ${familyCopy["home.chooseChild"].vi}`}
             items={children.map((kid) => ({ value: kid.id, label: kid.full_name }))}
             value={selected.id}
             onValueChange={(id) => setStudentId(id)}
           >
             {children.map((kid) => (
-              <UnderlineTabsContent key={kid.id} value={kid.id} className="mt-8">
+              <UnderlineTabsContent key={kid.id} value={kid.id} className="mt-6">
                 {/* A calm cross-fade between children: opacity only, the tab duration; at once when motion is off. */}
                 <motion.div
                   initial={motionLevel === "off" ? false : { opacity: 0 }}
