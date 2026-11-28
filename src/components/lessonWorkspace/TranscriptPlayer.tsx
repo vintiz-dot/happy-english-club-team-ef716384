@@ -102,7 +102,7 @@ export function TranscriptPlayer({
   }, [view]);
 
   const limit = all ? items.length : initialLimit;
-  const shown = items.slice(0, limit);
+  const shown = useMemo(() => items.slice(0, limit), [items, limit]);
 
   // The playing line is beyond the shown part: show everything rather than lose it.
   useEffect(() => {
@@ -124,6 +124,23 @@ export function TranscriptPlayer({
   }, [active, playing, motion]);
 
   const markScroll = () => { userScrolledAt.current = Date.now(); };
+  // Rebuilt only when the playing line changes, not on every playhead tick.
+  const listItems = useMemo(() => (
+    shown.map((it, k) => it.kind === "band" ? (
+                <li key={`b${k}`} className="rounded-hec-sm border border-dashed border-hec-line-strong px-2 py-1 text-hec-caption text-hec-ink-soft">
+                  <span className="tabular-nums">{mmss(it.band.t)}-{mmss(it.band.e)}</span> · {WORDING.unwritten(duration(it.band.seconds))}
+                </li>
+              ) : (
+                <Row
+                  key={`l${it.line.i}`}
+                  line={it.line}
+                  active={it.line.i === active}
+                  canSeek={canSeek}
+                  onSeek={stableSeek}
+                  register={register}
+                />
+              ))
+  ), [shown, active, canSeek, stableSeek, register]);
 
   if (access !== "visible") {
     return (
@@ -170,20 +187,7 @@ export function TranscriptPlayer({
             className="max-h-[32rem] overflow-y-auto overscroll-contain rounded-hec-md border border-hec-line bg-hec-surface p-1"
           >
             <ol className="space-y-0.5" aria-label="Transcript lines">
-              {shown.map((it, k) => it.kind === "band" ? (
-                <li key={`b${k}`} className="rounded-hec-sm border border-dashed border-hec-line-strong px-2 py-1 text-hec-caption text-hec-ink-soft">
-                  <span className="tabular-nums">{mmss(it.band.t)}-{mmss(it.band.e)}</span> · {WORDING.unwritten(duration(it.band.seconds))}
-                </li>
-              ) : (
-                <Row
-                  key={`l${it.line.i}`}
-                  line={it.line}
-                  active={it.line.i === active}
-                  canSeek={canSeek}
-                  onSeek={stableSeek}
-                  register={register}
-                />
-              ))}
+              {listItems}
             </ol>
           </div>
           {items.length > limit ? (
