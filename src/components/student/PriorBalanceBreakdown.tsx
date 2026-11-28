@@ -127,15 +127,16 @@ export function PriorBalanceBreakdown({ breakdown, studentId }: Props) {
       <Collapsible open={isOpen} onOpenChange={setIsOpen}>
         <CollapsibleTrigger className={cn(`mt-2 inline-flex min-h-hec-target items-center gap-1 rounded-hec-sm text-hec-caption font-medium text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink ${FOCUS}`)}>
           <ChevronRight
+            aria-hidden
             className={cn(
               "h-4 w-4 shrink-0 transition-transform duration-hec-2 ease-hec",
               isOpen && "rotate-90"
             )}
           />
-          View History
+          {isOpen ? "Hide the earlier months" : "Show the earlier months"}
           {driftCount > 0 && (
             <span className={cn("ml-1 inline-flex items-center gap-0.5 text-hec-caption text-hec-warn")}>
-              <AlertTriangle className="h-3 w-3" />
+              <AlertTriangle className="h-3 w-3" aria-hidden />
               {driftCount} drift
             </span>
           )}
@@ -165,7 +166,7 @@ export function PriorBalanceBreakdown({ breakdown, studentId }: Props) {
                           {m.snap && (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <Lock className={cn("h-3 w-3 shrink-0 text-hec-ink-soft")} />
+                                <Lock role="img" aria-label="Closed month" className={cn("h-3 w-3 shrink-0 text-hec-ink-soft")} />
                               </TooltipTrigger>
                               <TooltipContent>
                                 <div className="text-xs space-y-0.5">
@@ -179,7 +180,7 @@ export function PriorBalanceBreakdown({ breakdown, studentId }: Props) {
                           {m.hasDrift && (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <AlertTriangle className={cn("h-3 w-3 shrink-0 text-hec-warn")} />
+                                <AlertTriangle role="img" aria-label="Differs from the closed figures" className={cn("h-3 w-3 shrink-0 text-hec-warn")} />
                               </TooltipTrigger>
                               <TooltipContent>
                                 <div className="text-xs space-y-0.5 max-w-[260px]">
@@ -235,7 +236,7 @@ export function PriorBalanceBreakdown({ breakdown, studentId }: Props) {
             </table>
             {driftCount > 0 && (
               <p className={cn("mt-2 flex items-start gap-1.5 rounded-hec-sm border border-hec-warn/30 bg-hec-warn-tint p-2 text-hec-caption text-hec-ink")}>
-                <AlertTriangle className={cn("h-3 w-3 mt-0.5 shrink-0", "text-hec-warn")} />
+                <AlertTriangle aria-hidden className={cn("h-3 w-3 mt-0.5 shrink-0", "text-hec-warn")} />
                 <span>
                   {driftCount} closed month{driftCount === 1 ? "" : "s"} now disagree with a live recompute.
                   This indicates retroactive edits to attendance, sessions, or payments after the month was
