@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { CircleCheck, Clock, FileText, Info, Loader2, UserCheck, type LucideIcon } from "lucide-react";
+import { CircleCheck, Clock, FileText, Loader2, UserCheck, type LucideIcon } from "lucide-react";
 import { Section, SkeletonRows } from "@/components/aurelia";
 import { ConfirmApply, Notice } from "@/components/admin/reports/checkParts";
 import { formatVND } from "@/lib/money";
@@ -228,28 +228,40 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
     return section("Problems", `Checking ${checks.scope}...`, <SkeletonRows rows={3} figure={false} label={`Checking ${checks.scope}`} />);
   }
 
-  const notes = checks.notes.length > 0 && (
-    <ul className="space-y-1 text-hec-small text-hec-ink-soft">
-      {checks.notes.map((n) => (
-        <li key={n} className="flex items-start gap-2">
-          <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{n}</span>
-        </li>
-      ))}
-    </ul>
-  );
-
   const answerLine = answer && (
     <Notice tone={answer.tone === "success" ? "success" : answer.tone === "info" ? "neutral" : "warn"} alert={answer.tone === "error"}>
       <p>{answer.text}</p>
     </Notice>
   );
 
-  if (checks.total === 0) {
-    // A check that could not run is a note, never a number, and never a clean bill of health.
-    const incomplete = checks.notes.length > 0;
+  // A check that could not run is a note, never a number, and never a clean bill of health:
+  // the all-clear appears only when every check ran and found nothing.
+  const incomplete = checks.notes.length > 0;
+  const couldNotRun = incomplete && (
+    <Notice tone="neutral">
+      <p className="font-medium">
+        {checks.notes.length === 1 ? "One check could not run" : "Some checks could not run"}, so this is not a full answer:
+      </p>
+      <ul className="list-disc space-y-1 pl-5">
+        {checks.notes.map((n) => <li key={n}>{n}</li>)}
+      </ul>
+    </Notice>
+  );
+
+  if (checks.total === 0 && incomplete) {
     return section(
-      incomplete ? "No problems are listed" : "No problems",
+      "No problems found so far",
+      `Checked ${checks.scope}. The checks that ran found nothing; the ones named below did not run, so they may still hold problems.`,
+      <div className="space-y-4">
+        {couldNotRun}
+        {answerLine}
+      </div>,
+    );
+  }
+
+  if (checks.total === 0) {
+    return section(
+      "No problems",
       undefined,
       <div className="space-y-4">
         <div className="flex items-start gap-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4 sm:p-6">
@@ -257,20 +269,24 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
           <div className="min-w-0 space-y-1">
             <p className="font-display text-hec-h2 font-medium text-hec-ink">Nothing needs you</p>
             <p className="text-hec-small text-hec-ink-soft">
-              Checked {checks.scope}.{incomplete ? " Some checks could not run, so this list may be incomplete:" : " Every bill, change and mark in that range is as it should be."}
+              Checked {checks.scope}. Every check ran. Every bill, change and mark in that range is as it should be.
             </p>
           </div>
         </div>
         {answerLine}
-        {notes}
       </div>,
     );
   }
 
+  const headline = incomplete
+    ? checks.total === 1 ? "1 problem found so far" : `${checks.total} problems found so far`
+    : checks.total === 1 ? "1 problem needs you" : `${checks.total} problems need you`;
+
   return section(
-    <span role="alert">{checks.total === 1 ? "1 problem needs you" : `${checks.total} problems need you`}</span>,
+    <span role="alert">{headline}</span>,
     `This is everything the red count in the menu stands for. Each problem says why it matters, shows the figures, and has the button that fixes it. Checked ${checks.scope}.`,
     <div className="space-y-4">
+      {couldNotRun}
       {answerLine}
       <ol className="space-y-4">
         {checks.problems.slice(0, shown).map((p) => (
@@ -282,7 +298,6 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
           Show more ({checks.problems.length - shown} left)
         </Button>
       )}
-      {notes}
     </div>,
   );
 }
