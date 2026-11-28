@@ -21,7 +21,6 @@ import { RefreshCw } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import {
-  EmptyState,
   ErrorState,
   RowItem,
   RowList,
@@ -111,7 +110,7 @@ export function ScheduleStatusCard({ month }: { month?: string }) {
 
   return (
     <section aria-labelledby="schedule-sync-heading" className="min-w-0 space-y-4">
-      {/* A sans heading: this sits inside the "Schedule generation" group, whose own title is the larger one (review R1 minor 18). */}
+      {/* A sans heading: the card sits in Automation's Schedule tab, among the other tools' headings (review R1 minor 18). */}
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 max-w-prose flex-1 space-y-1">
           <h3 id="schedule-sync-heading" className="text-hec-body font-semibold text-hec-ink">
@@ -235,12 +234,10 @@ export function ScheduleStatusCard({ month }: { month?: string }) {
         )}
 
         {!report && !running && !isError && (
-          <EmptyState
-            kind="none"
-            compact
-            title="Not run from this page yet"
-            body="The report of the last sync appears here once you run it. Nothing on this card reads the schedule without changing it."
-          />
+          // A plain line: a full empty state with its icon was heavier than this card needs (review R2, interface 3).
+          <p className="text-hec-small text-hec-ink-soft">
+            Not run from this page yet. The report appears here once you run it; nothing on this card reads the schedule without changing it.
+          </p>
         )}
       </div>
 

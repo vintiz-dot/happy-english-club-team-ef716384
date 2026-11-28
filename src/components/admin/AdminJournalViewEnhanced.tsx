@@ -149,6 +149,7 @@ export function AdminJournalViewEnhanced() {
   return (
     <Page variant="reading" enter={false}>
       <PageHeader
+        eyebrow="Learning"
         title="Journal"
         description="Entries about a child, entries for a class, and your own private notes."
       />

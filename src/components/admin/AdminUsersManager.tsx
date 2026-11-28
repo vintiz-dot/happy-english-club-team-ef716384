@@ -268,11 +268,12 @@ export function AdminUsersManager() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 max-w-prose text-hec-small text-hec-ink-soft" aria-live="polite">
+          {/* The page's section line says what an administrator is; this line only counts (R1 #15). */}
           {loading || loadFailed
-            ? "An administrator can open every part of the app, including money and other accounts."
+            ? null
             : showAll
-              ? `Every account (${users.length}), with whether it is an administrator. An administrator can open every part of the app, including money and other accounts.`
-              : `${adminCount} ${adminCount === 1 ? "administrator" : "administrators"}. An administrator can open every part of the app, including money and other accounts.`}
+              ? `Every account (${users.length}), with whether it is an administrator.`
+              : `${adminCount} ${adminCount === 1 ? "administrator" : "administrators"}.`}
         </p>
         <Button onClick={() => setCreateOpen(true)} className="w-full sm:w-auto">
           <UserPlus className="mr-2 h-4 w-4" aria-hidden />

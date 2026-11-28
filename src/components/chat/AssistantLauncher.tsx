@@ -18,6 +18,7 @@ import { AssistantChat } from "./AssistantChat";
 import { Button } from "@/components/ui/button";
 import { Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useMotionLevel } from "@/components/fx/motion";
 import { familyCopy } from "@/lib/copy/family";
 
 export function AssistantLauncher() {
@@ -26,6 +27,7 @@ export function AssistantLauncher() {
   // `band` is shifted one band up when the child picks the Classic look. The
   // rule follows the child's age, not the look they chose.
   const { natural } = useAgeBand();
+  const motion = useMotionLevel();
   const [open, setOpen] = useState(false);
   const bubbleRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -72,7 +74,15 @@ export function AssistantLauncher() {
               : "bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-24",
           )}
         >
-          <div className="flex h-[min(70dvh,560px)] flex-col rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-3 animate-hec-in">
+          <div
+            className={cn(
+              "flex h-[min(70dvh,560px)] flex-col rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-3",
+              // An overlay opens in the overlay time (280 ms), and follows the app's motion level:
+              // full = fade and a short rise, calm = fade only, off = no entrance (review R2 m8).
+              motion === "full" && "animate-in fade-in slide-in-from-bottom-2 duration-hec-overlay ease-hec",
+              motion === "calm" && "animate-in fade-in duration-hec-overlay ease-hec",
+            )}
+          >
             <div className="flex items-center justify-between gap-2 border-b border-hec-line py-1 pl-4 pr-1">
               <p className="flex items-center gap-2 text-hec-body font-medium">
                 <Sparkles className="h-4 w-4 shrink-0 text-hec-brass" aria-hidden />

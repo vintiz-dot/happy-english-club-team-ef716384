@@ -22,6 +22,7 @@ import {
   Section,
   Stat,
   StatRow,
+  StatusBadge,
   Table,
   Tbody,
   Td,
@@ -139,8 +140,40 @@ function describeServerAnswer(result: any, wasDryRun: boolean): string[] {
   return lines;
 }
 
+/**
+ * How a REAL run went, read from the server's answer only. The function answers
+ * `ok: true` even when a table's upsert failed: that table then carries
+ * `{ error }` (`admin-data-import/index.ts`, `results[table]`). So the run is
+ * judged table by table: every imported table written -> "all"; some written,
+ * some failed -> "partial"; nothing written -> "none".
+ */
+type RealRunOutcome = "all" | "partial" | "none";
+
+interface RealRunReading {
+  outcome: RealRunOutcome;
+  written: string[];
+  failed: { table: string; error: string }[];
+}
+
+function readRealRun(result: any): RealRunReading {
+  const written: string[] = [];
+  const failed: { table: string; error: string }[] = [];
+  const results = result && typeof result === "object" && result.results && typeof result.results === "object" ? result.results : {};
+  for (const [table, r] of Object.entries(results as Record<string, any>)) {
+    if (r && typeof r === "object" && "error" in r) failed.push({ table, error: String(r.error) });
+    else if (r && typeof r === "object" && "imported" in r) written.push(table);
+  }
+  const outcome: RealRunOutcome =
+    written.length > 0 && failed.length === 0 ? "all" : written.length > 0 ? "partial" : "none";
+  return { outcome, written, failed };
+}
+
 const DataTab = () => {
-  const [loading, setLoading] = useState(false);
+  // One busy flag per tool, so a scan does not relabel the export button or lock the import.
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [logsLoading, setLogsLoading] = useState(false);
   const [dryRun, setDryRun] = useState(true);
   /** The server's answer AND whether the run that produced it was a dry run (never the box's state now). */
   const [importResult, setImportResult] = useState<{ result: any; dryRun: boolean; fileName: string } | null>(null);
@@ -156,7 +189,7 @@ const DataTab = () => {
   const { toast } = useToast();
 
   const exportData = async () => {
-    setLoading(true);
+    setExporting(true);
     try {
       const { data, error } = await supabase.functions.invoke('admin-data-export');
 
@@ -183,14 +216,14 @@ const DataTab = () => {
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      setExporting(false);
     }
   };
 
   const importData = async (file: File) => {
     // The mode of THIS run, kept with its answer: the box may be changed later.
     const runWasDry = dryRun;
-    setLoading(true);
+    setImporting(true);
     setImportResult(null);
     setImportProblem(null);
     try {
@@ -206,10 +239,29 @@ const DataTab = () => {
       if (error) throw error;
 
       setImportResult({ result, dryRun: runWasDry, fileName: file.name });
-      toast({
-        title: dryRun ? "Dry run complete" : "Import successful",
-        description: dryRun ? "Review results below" : "Data imported successfully",
-      });
+      if (runWasDry) {
+        toast({ title: "Dry run complete", description: "Review results below" });
+      } else {
+        // Judged from the answer, table by table: the server says ok even when a table failed.
+        const run = readRealRun(result);
+        if (run.outcome === "all") {
+          toast({ title: "Import successful", description: "Every table in the file that the server imports was written." });
+        } else if (run.outcome === "partial") {
+          toast({
+            title: "Imported with problems",
+            description: `${run.failed.length} ${run.failed.length === 1 ? "table was" : "tables were"} not written: ${run.failed
+              .map((f) => tableName(f.table))
+              .join(", ")}. The reasons are on the page.`,
+            variant: "destructive",
+          });
+        } else {
+          toast({
+            title: "Import failed",
+            description: "No table was written. The reasons are on the page.",
+            variant: "destructive",
+          });
+        }
+      }
     } catch (error: any) {
       toast({
         title: "Import failed",
@@ -217,20 +269,17 @@ const DataTab = () => {
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      setImporting(false);
     }
   };
 
-  // A real import changes records, so the file is read and described first and
-  // the person confirms. A dry run only validates, so it goes straight through
-  // exactly as before. The import call itself (importData) is unchanged. A file
-  // that cannot be understood is said to be so, and no import is offered.
+  // The file is read and described first, for a dry run and a real run alike:
+  // a file that cannot be understood is said to be so, the same way in both
+  // modes, and nothing is sent. Then a dry run goes straight through (it only
+  // validates), and a real import, which changes records, asks to confirm.
+  // The import call itself (importData) is unchanged.
   const chooseImportFile = async (file: File) => {
     setImportProblem(null);
-    if (dryRun) {
-      importData(file);
-      return;
-    }
     let reading: ImportFileReading;
     try {
       reading = readImportFile(await file.text());
@@ -242,11 +291,15 @@ const DataTab = () => {
       setImportProblem({ fileName: file.name, problem: reading.problem });
       return;
     }
+    if (dryRun) {
+      importData(file);
+      return;
+    }
     setPendingImport({ file, summary: reading.summary });
   };
 
   const runIntegrityScan = async () => {
-    setLoading(true);
+    setScanning(true);
     setIntegrityResult(null);
     try {
       const { data, error } = await supabase.functions.invoke('admin-integrity-scan');
@@ -265,12 +318,12 @@ const DataTab = () => {
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      setScanning(false);
     }
   };
 
   const fetchLogs = async () => {
-    setLoading(true);
+    setLogsLoading(true);
     setLogsFailed(false);
     try {
       const { data, error } = await supabase.functions.invoke('admin-activity-logs', {
@@ -293,7 +346,7 @@ const DataTab = () => {
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      setLogsLoading(false);
     }
   };
 
@@ -313,9 +366,9 @@ const DataTab = () => {
             title="Export all data"
             description="Downloads one JSON file with the school's records. Nothing is changed."
           >
-            <Button onClick={exportData} disabled={loading}>
+            <Button onClick={exportData} disabled={exporting}>
               <Download className="mr-2 h-4 w-4" aria-hidden />
-              {loading ? "Working..." : "Download JSON file"}
+              {exporting ? "Preparing the file..." : "Download JSON file"}
             </Button>
           </Section>
 
@@ -354,12 +407,14 @@ const DataTab = () => {
                     if (file) chooseImportFile(file);
                     input.value = "";
                   }}
-                  disabled={loading}
+                  disabled={importing}
                 />
               </div>
 
-              {loading && !importResult ? (
-                <p role="status" className="text-hec-small text-hec-ink-soft">Working...</p>
+              {importing && !importResult ? (
+                <p role="status" className="text-hec-small text-hec-ink-soft">
+                  {dryRun ? "Checking the file..." : "Importing..."}
+                </p>
               ) : null}
 
               {importProblem && (
@@ -370,13 +425,69 @@ const DataTab = () => {
               )}
 
               {importResult && (
-                <div className="space-y-2" role="status">
-                  {/* Titled from the run that produced it, never from the box now. */}
-                  <p className="text-hec-small font-medium text-hec-ink">
-                    {importResult.dryRun
-                      ? `Dry run of ${importResult.fileName}: what it found. Nothing was changed.`
-                      : `Import of ${importResult.fileName}: what the server wrote.`}
-                  </p>
+                <div className="space-y-2">
+                  {/* Titled from the run that produced it, never from the box now;
+                      a real run is judged table by table from the server's answer. */}
+                  {(() => {
+                    if (importResult.dryRun) {
+                      return (
+                        <p role="status" className="text-hec-small font-medium text-hec-ink">
+                          {`Dry run of ${importResult.fileName}: what it found. Nothing was changed.`}
+                        </p>
+                      );
+                    }
+                    const run = readRealRun(importResult.result);
+                    if (run.outcome === "all") {
+                      return (
+                        <p role="status" className="text-hec-small font-medium text-hec-ink">
+                          {`Import of ${importResult.fileName}: every table was written.`}
+                        </p>
+                      );
+                    }
+                    if (run.outcome === "partial") {
+                      return (
+                        <div
+                          role="alert"
+                          className="space-y-2 rounded-hec-lg border border-hec-warn/30 bg-hec-warn-tint p-4"
+                        >
+                          <StatusBadge tone="warn">Imported with problems</StatusBadge>
+                          <p className="text-hec-small font-medium text-hec-ink">
+                            {`Import of ${importResult.fileName}: ${run.written.length} ${
+                              run.written.length === 1 ? "table was" : "tables were"
+                            } written, ${run.failed.length} ${run.failed.length === 1 ? "was" : "were"} not.`}
+                          </p>
+                          <ul className="list-disc space-y-1 pl-5 text-hec-small text-hec-ink">
+                            {run.failed.map((f) => (
+                              <li key={f.table} className="break-words">
+                                {`${tableName(f.table)}: not written, the server said "${f.error}"`}
+                              </li>
+                            ))}
+                          </ul>
+                          <p className="text-hec-small text-hec-ink-soft">
+                            The tables that were written stay written. Fix the file for the tables above and import them again.
+                          </p>
+                        </div>
+                      );
+                    }
+                    return (
+                      <ErrorState
+                        title={`Import of ${importResult.fileName} failed: no table was written`}
+                        body={
+                          run.failed.length > 0 ? (
+                            <ul className="list-disc space-y-1 pl-5">
+                              {run.failed.map((f) => (
+                                <li key={f.table} className="break-words">
+                                  {`${tableName(f.table)}: the server said "${f.error}"`}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            "The server's answer names no table it wrote. Its full answer is below."
+                          )
+                        }
+                      />
+                    );
+                  })()}
                   {(() => {
                     const lines = describeServerAnswer(importResult.result, importResult.dryRun);
                     return lines.length > 0 ? (
@@ -413,9 +524,9 @@ const DataTab = () => {
             description="Looks for orphaned records and inconsistencies and lists them. It only reads: nothing is repaired or changed."
           >
             <div className="space-y-6">
-              <Button onClick={runIntegrityScan} disabled={loading}>
+              <Button onClick={runIntegrityScan} disabled={scanning}>
                 <Search className="mr-2 h-4 w-4" aria-hidden />
-                {loading ? "Scanning..." : "Run scan"}
+                {scanning ? "Scanning..." : "Run scan"}
               </Button>
 
               {integrityResult && (
@@ -476,9 +587,9 @@ const DataTab = () => {
                     </SelectContent>
                   </Select>
                 </div>
-                <Button onClick={fetchLogs} disabled={loading}>
+                <Button onClick={fetchLogs} disabled={logsLoading}>
                   <Search className="mr-2 h-4 w-4" aria-hidden />
-                  {loading ? "Loading..." : "Load"}
+                  {logsLoading ? "Loading..." : "Load"}
                 </Button>
               </div>
 
@@ -487,7 +598,7 @@ const DataTab = () => {
                   title="The activity log could not be loaded"
                   body="Nothing was changed. Try again."
                   onRetry={fetchLogs}
-                  retrying={loading}
+                  retrying={logsLoading}
                 />
               ) : !logsLoaded ? (
                 <EmptyState
@@ -579,7 +690,7 @@ const DataTab = () => {
             divided={false}
             size="md"
             title="Administrators"
-            description="Who can open the admin area. Each administrator signs in with their own login, so every change is recorded under a name. Every other account, with its role, is in Sign-in accounts."
+            description="Only the logins that may open the admin area, money and other accounts included: promote, revoke or create one. Every login, whatever its role, is under Sign-in accounts."
           >
             <AdminUsersManager />
           </Section>

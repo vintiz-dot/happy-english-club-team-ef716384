@@ -93,21 +93,9 @@ const TuitionReviewQueue = lazy(() =>
 );
 // Enrolment requests (a family asking for a class) were mounted only in an unimported StudentsTab, so the
 // admin alert "pending enrollment requests" led nowhere (Project Aurelia T11). The manager on its own admin page,
-// inside the shell only: it draws its own page header and its loading / empty / failed states (operations package).
-const EnrollmentRequestsPage = lazy(() =>
-  Promise.all([import("./components/Layout"), import("./components/admin/EnrollmentRequestsManager")]).then(([layout, manager]) => {
-    const PageLayout = layout.default;
-    const Manager = manager.EnrollmentRequestsManager;
-    function EnrollmentRequests() {
-      return (
-        <PageLayout title="Enrolment requests">
-          <Manager />
-        </PageLayout>
-      );
-    }
-    return { default: EnrollmentRequests };
-  })
-);
+// inside the shell, under its own page heading (review R2 M5: it had none); the manager draws its loading / empty /
+// failed states. Its own page file, so the visual preview mounts the real page instead of re-drawing it.
+const EnrollmentRequestsPage = lazy(() => import("./pages/EnrollmentRequests"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
