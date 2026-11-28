@@ -72,7 +72,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
       const [
         { data: enrollRows, error: enrollError },
         { data: txns, error: txnsError },
-        { data: session, error: sessionError },
+        { data: todaySessions, error: sessionError },
       ] = (await Promise.all([
         (supabase as any)
           .from("enrollments")
@@ -84,18 +84,26 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
           .select("student_id, points, created_at")
           .eq("class_id", classId)
           .eq("date", today),
+        // Every lesson of the class today (R2 N8): with two lessons in a day the old `maybeSingle()`
+        // failed (PGRST116) and no attendance was read, so an Absent child's chip opened the points
+        // popover as if present. Same table and filters; the rows are listed instead of one demanded.
         (supabase as any)
           .from("sessions")
-          .select("id")
+          .select("id, start_time, end_time")
           .eq("class_id", classId)
           .eq("date", today)
-          .maybeSingle(),
+          .order("start_time"),
       ])) as Array<{ data: any; error: any }>;
       if (enrollError) throw enrollError;
       if (txnsError) throw txnsError;
-      // PGRST116 = two lessons today (`maybeSingle` sees more than one row): as before, no
-      // attendance is read then. Any other failure is a failure. (Status file, "Needs the lead".)
-      if (sessionError && sessionError.code !== "PGRST116") throw sessionError;
+      if (sessionError) throw sessionError;
+
+      // Today's lesson: the one running now; else the latest that has started; else the first of the day.
+      const nowTime = new Date().toTimeString().slice(0, 8);
+      const lessons = (todaySessions || []) as Array<{ id: string; start_time: string | null; end_time: string | null }>;
+      const running = lessons.find((l) => !!l.start_time && !!l.end_time && l.start_time <= nowTime && nowTime <= l.end_time);
+      const started = lessons.filter((l) => !!l.start_time && l.start_time <= nowTime);
+      const session = running ?? started[started.length - 1] ?? lessons[0] ?? null;
 
       let attendanceMap = new Map<string, string>();
       if (session?.id) {
@@ -199,33 +207,19 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
   // the lesson's calendar is not pushed off the first screen.
   return (
     <Surface as="section" padding="sm" aria-labelledby={`hud-title-${classId}`} className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 space-y-1">
-          <h2 id={`hud-title-${classId}`} className="flex items-center gap-2 font-sans text-hec-h3 font-semibold text-hec-ink">
-            <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-hec-leaf" aria-hidden />
-            Live engagement
-          </h2>
-          {/* The meter in words: colour is never the only carrier of the figure. */}
-          <p className="text-hec-small tabular-nums text-hec-ink-soft">
-            {active.length} of {presentCount} {presentCount === 1 ? "child" : "children"} engaged in the last {QUIET_MINUTES} minutes
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-expanded={showChips}
-          aria-controls={`hud-chips-${classId}`}
-          onClick={() => setShowChips((open) => !open)}
-          className={cn(
-            "inline-flex min-h-hec-target items-center gap-1 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink-soft hover:bg-hec-sunken hover:text-hec-ink sm:hidden",
-            FOCUS,
-          )}
-        >
-          {showChips ? "Hide the children" : `Show the children (${students.length})`}
-          <ChevronDown aria-hidden="true" className={cn("h-4 w-4 transition-transform duration-hec-tab ease-hec", showChips && "rotate-180")} />
-        </button>
-      </div>
-      {/* Engagement balance meter */}
-      <div className="h-2 rounded-full bg-hec-sunken overflow-hidden">
+      {/* Sentence, then its meter right under it, then (phone only) the toggle: the meter is never
+          detached from the figure it draws (R2 N9). */}
+      <div className="min-w-0 space-y-2">
+        <h2 id={`hud-title-${classId}`} className="flex items-center gap-2 font-sans text-hec-h3 font-semibold text-hec-ink">
+          <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-hec-leaf" aria-hidden />
+          Live engagement
+        </h2>
+        {/* The meter in words: colour is never the only carrier of the figure. */}
+        <p className="text-hec-small tabular-nums text-hec-ink-soft">
+          {active.length} of {presentCount} {presentCount === 1 ? "child" : "children"} engaged in the last {QUIET_MINUTES} minutes
+        </p>
+        {/* Engagement balance meter */}
+        <div className="h-2 rounded-full bg-hec-sunken overflow-hidden" aria-hidden="true">
           {/* the meter grows with a transform, not a width (budget B4); instant at motion level "off" */}
           <motion.div
             initial={false}
@@ -233,7 +227,21 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
             transition={level === "off" ? { duration: 0 } : { duration: dur.page, ease }}
             className={cn("h-full w-full origin-left rounded-full", balance >= 0.7 ? "bg-hec-leaf" : balance >= 0.4 ? "bg-hec-warn" : "bg-hec-danger")}
           />
+        </div>
       </div>
+      <button
+        type="button"
+        aria-expanded={showChips}
+        aria-controls={`hud-chips-${classId}`}
+        onClick={() => setShowChips((open) => !open)}
+        className={cn(
+          "inline-flex min-h-hec-target items-center gap-1 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink-soft hover:bg-hec-sunken hover:text-hec-ink sm:hidden",
+          FOCUS,
+        )}
+      >
+        {showChips ? "Hide the children" : `Show the children (${students.length})`}
+        <ChevronDown aria-hidden="true" className={cn("h-4 w-4 transition-transform duration-hec-tab ease-hec", showChips && "rotate-180")} />
+      </button>
       <div>
         <div id={`hud-chips-${classId}`} className={cn("flex-wrap gap-2", showChips ? "flex" : "hidden sm:flex")}>
           {students.map((s) => {
@@ -258,7 +266,8 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
                       recency === "hot" && "border-hec-leaf/30 bg-hec-leaf-tint text-hec-ink hover:border-hec-leaf",
                       recency === "warm" && "border-hec-line-strong bg-hec-surface text-hec-ink hover:bg-hec-sunken",
                       recency === "cold" && "border-hec-warn/30 bg-hec-warn-tint text-hec-ink hover:border-hec-warn",
-                      recency === "none" && "border-dashed border-hec-line-strong bg-hec-surface text-hec-ink-soft hover:bg-hec-sunken",
+                      // A solid edge: a dashed one read as an empty, disabled input (R2 craft).
+                      recency === "none" && "border-hec-line bg-hec-surface text-hec-ink hover:bg-hec-sunken",
                       recency === "absent" && "border-hec-line bg-hec-sunken text-hec-ink-faint line-through",
                     )}
               >
