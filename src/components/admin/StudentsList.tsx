@@ -8,7 +8,7 @@ import { Link } from "react-router-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { StaleRows } from "@/components/admin/people/StaleRows";
-import { RowMoreMenu } from "@/components/admin/people/RowMoreMenu";
+import { RowMoreMenu, focusRowMore } from "@/components/admin/people/RowMoreMenu";
 import { DIRECTORY_ACTIONS_CELL, DIRECTORY_NAME_LINK } from "@/components/admin/people/directoryStyles";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarUrl } from "@/lib/avatars";
@@ -233,6 +233,14 @@ export function StudentsList({
   });
 
 
+  // Round 3 (review finding 18): every name this list has been given, kept
+  // across searches, so a reason dialog opened for a child keeps naming that
+  // child after the search changes the rows on screen. Display only.
+  const knownNames = useRef<Record<string, string>>({});
+  for (const s of students ?? []) {
+    if (s?.id && s.full_name) knownNames.current[s.id] = s.full_name;
+  }
+
   const rows = students ?? [];
   const noDobCount = rows.filter((s) => !s.date_of_birth).length;
   const shown = noDobOnly ? rows.filter((s) => !s.date_of_birth) : rows;
@@ -305,6 +313,7 @@ export function StudentsList({
     return (
       <RowMoreMenu
         name={student.full_name}
+        rowId={student.id}
         disabled={stale || saving}
         items={[
           {
@@ -359,7 +368,9 @@ export function StudentsList({
                 <Th>Student</Th>
                 <Th>Classes</Th>
                 <Th>Family</Th>
-                <Th>Status</Th>
+                {/* Round 3 (review finding 11): the default list holds only active children, so a
+                    column saying "Active" on every row says nothing; it is shown with "Show inactive". */}
+                {showInactive ? <Th>Status</Th> : null}
                 <Th>
                   <span className="sr-only">Actions</span>
                 </Th>
@@ -391,11 +402,13 @@ export function StudentsList({
                   </Td>
                   <Td>{classNames(student) || <span className="text-hec-ink-soft">Not enrolled</span>}</Td>
                   <Td>{(student.families as any)?.name || <span className="text-hec-ink-soft">No family</span>}</Td>
-                  <Td>
-                    <StatusBadge tone={student.is_active ? "success" : "neutral"}>
-                      {student.is_active ? "Active" : "Inactive"}
-                    </StatusBadge>
-                  </Td>
+                  {showInactive ? (
+                    <Td>
+                      <StatusBadge tone={student.is_active ? "success" : "neutral"}>
+                        {student.is_active ? "Active" : "Inactive"}
+                      </StatusBadge>
+                    </Td>
+                  ) : null}
                   <Td className={DIRECTORY_ACTIONS_CELL}>
                     <RowActions>{rowAction(student)}</RowActions>
                   </Td>
@@ -419,9 +432,8 @@ export function StudentsList({
                 </Avatar>
               }
               trailing={
-                <StatusBadge tone={student.is_active ? "success" : "neutral"}>
-                  {student.is_active ? "Active" : "Inactive"}
-                </StatusBadge>
+                // The word only where it differs from what the default list implies (finding 11).
+                !student.is_active ? <StatusBadge tone="neutral">Inactive</StatusBadge> : undefined
               }
               fields={[
                 { label: "Classes", value: classNames(student) || "Not enrolled" },
@@ -441,7 +453,12 @@ export function StudentsList({
       <ConfirmDestructiveDialog
         open={confirmDeactivate !== null}
         onOpenChange={(next) => {
-          if (!next) setConfirmDeactivate(null);
+          if (!next) {
+            const id = confirmDeactivate?.id;
+            setConfirmDeactivate(null);
+            // Back to the row's More button (review finding 17); a row that left the list has none.
+            focusRowMore(id);
+          }
         }}
         title={confirmDeactivate ? `Deactivate ${confirmDeactivate.name}?` : "Deactivate this student?"}
         description={
@@ -459,8 +476,12 @@ export function StudentsList({
       />
       <MoneyInputDialog
         guard={money.guard}
-        subject={students?.find((s) => s.id === money.guard.request?.args?.student_id)?.full_name}
-        names={Object.fromEntries((students ?? []).map((s) => [s.id, s.full_name]))}
+        subject={
+          money.guard.request?.args?.student_id
+            ? knownNames.current[String(money.guard.request.args.student_id)]
+            : undefined
+        }
+        names={{ ...knownNames.current }}
       />
     </>
   );
