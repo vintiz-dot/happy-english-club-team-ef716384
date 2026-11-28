@@ -175,6 +175,21 @@ export default function AureliaMotionPage() {
               <p className={LABEL}>vertical</p>
               <JourneyPath id="preview-journey-vertical" orientation="vertical" label="Unit 4 journey, vertical" steps={journeySteps(current)} className="mt-3" />
             </div>
+            <div>
+              <p className={LABEL}>marked: each open node shows its step's marker (the level), not its position</p>
+              <JourneyPath
+                id="preview-journey-marked"
+                orientation="vertical"
+                label="Level journey, marked"
+                steps={[
+                  { id: "lv-4", title: "Level 4", state: "done" },
+                  { id: "lv-5", title: "Level 5", caption: "You are here", state: "current" },
+                  { id: "lv-6", title: "Level 6", caption: "180 XP to go", state: "next", marker: 6 },
+                  { id: "lv-7", title: "Level 7", state: "later", marker: 7 },
+                ]}
+                className="mt-3"
+              />
+            </div>
           </div>
         </Panel>
 

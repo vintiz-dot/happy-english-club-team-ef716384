@@ -416,6 +416,11 @@ export const studentCopy = {
   "wallet.withdraw": { en: "Withdraw", vi: "Đổi tiền", draft: true },
   "wallet.deposit": { en: "Deposit", vi: "Gửi tiền", draft: true },
   "wallet.history": { en: "History", vi: "Lịch sử", draft: true },
+  // ---- Aurelia STU-HOME round 3: the level journey's words (on screen and what a screen reader hears per step)
+  "journey.here": { en: "You are here", vi: "Con đang ở đây", draft: true },
+  "journey.stateDone": { en: "Done", vi: "Đã qua", draft: true },
+  "journey.stateNext": { en: "Next", vi: "Tiếp theo", draft: true },
+  "journey.stateLater": { en: "Later", vi: "Sau đó", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */

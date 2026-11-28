@@ -3,7 +3,7 @@
  *
  * An `<ol>`: done steps carry an ink tick, the current step is a filled brass
  * node with a quiet ring (`aria-current="step"`), next and later steps are
- * outlined. The line from the first step to the current one draws once along
+ * outlined and numbered by position, or by the step's own `marker` (a level number) when it has one. The line from the first step to the current one draws once along
  * its path (`pathLength`, `motionDur.data`, `easeDraw`), segment by segment.
  *
  * Memory: with an `id`, the furthest point drawn is kept for the page load, so
@@ -31,6 +31,12 @@ export interface JourneyStep {
   title: ReactNode;
   caption?: ReactNode;
   state: JourneyStepState;
+  /**
+   * What a next or later node shows inside it instead of its position in the list (a level number, a unit number).
+   * Short: one to three characters. Unset: the position (1, 2, 3...), as before. Done nodes keep their tick and the
+   * current node its brass fill whatever is set here.
+   */
+  marker?: string | number;
 }
 
 export interface JourneyPathProps {
@@ -155,7 +161,7 @@ function DoneNode({ animateTick, delay, instant }: { animateTick: boolean; delay
   );
 }
 
-function OpenNode({ number, later }: { number: number; later: boolean }) {
+function OpenNode({ number, later }: { number: string | number; later: boolean }) {
   return (
     <span
       aria-hidden="true"
@@ -248,7 +254,7 @@ export function JourneyPath({ steps, orientation = "auto", id, label, stateWords
             ) : step.state === "current" ? (
               <CurrentNode />
             ) : (
-              <OpenNode number={i + 1} later={step.state === "later"} />
+              <OpenNode number={step.marker ?? i + 1} later={step.state === "later"} />
             )}
             <span className="min-w-0 pt-0.5">
               <span className="sr-only">{`${words[step.state]}: `}</span>
