@@ -34,6 +34,10 @@ export const studentPagesCopy = {
   "an.tab.quests": { en: "Quests", vi: "Nhiệm vụ", draft: true },
   "board.schoolTop": { en: "{rank} of {of} in the whole school", vi: "Hạng {rank} trên {of} bạn trong cả trường", draft: true },
 
+  // Class gallery with no child chosen (ClassWorkGallery)
+  "gallery.pick": { en: "Choose a child to see the class gallery", vi: "Chọn một bạn nhỏ để xem phòng tranh của lớp", draft: true },
+  "gallery.pickBody": { en: "Pick a child at the top of the page. Work their teacher shared with the class appears here.", vi: "Chọn một bạn nhỏ ở đầu trang. Bài làm cô/thầy chia sẻ với cả lớp sẽ hiện ở đây.", draft: true },
+
   // Class reports on the CHILD's own page (LessonReports audience "child"); the family's page keeps its wording.
   "rep.child.today": { en: "You today", vi: "Con hôm nay", draft: true },
   "rep.child.tryAtHome": { en: "Try at home", vi: "Con thử ở nhà nhé", draft: true },
