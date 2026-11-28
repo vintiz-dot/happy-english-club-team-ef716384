@@ -15,6 +15,13 @@
  * offers the next piece of work waiting, oldest first. Enter in the grade
  * field submits a valid form; Escape closes without saving. The save path is
  * unchanged: the submission row update, then `award_homework_points`.
+ *
+ * Video homework (round 2, 29 Nov 2026) is never graded in the text panel:
+ * the To grade read also selects the homework's `submission_type`; a video row
+ * offers "Review the video" (the existing video review for that homework, the
+ * child's video first), the panel refuses it, and "Grade the next one" skips
+ * it. Its grade is written by `approve_video_feedback`, with the points, error
+ * log, skill score and CEFR point, in one transaction.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -29,7 +36,8 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { CalendarDays, ChevronDown, CircleAlert, Download, MessageSquare, PenLine, Star, Undo2 } from "lucide-react";
+import { CalendarDays, ChevronDown, CircleAlert, Download, MessageSquare, PenLine, Star, Undo2, Video } from "lucide-react";
+import { HomeworkVideosDialog } from "@/components/video-homework/VideoReviewQueue";
 import { RichTextView } from "@/components/rich-text";
 import { dayjs } from "@/lib/date";
 import { cn } from "@/lib/utils";
@@ -60,17 +68,36 @@ const SUBMISSION_SELECT = `
         `;
 
 /**
+ * The "To grade" read's select: the same, plus the homework's
+ * `submission_type` (one more column on the joined `homeworks`; same table,
+ * filters, order and limit). A video homework is never graded through the
+ * text panel here: its grade, points, error log, skill score and CEFR point
+ * are written together by `approve_video_feedback` in the video review.
+ */
+const WAITING_SELECT = `
+          *,
+          students!inner(full_name),
+          homeworks!inner(title, class_id, submission_type, classes!inner(name))
+        `;
+
+/** A submission whose homework is video homework (only the To grade read knows; elsewhere false). */
+function isVideoWork(submission: any): boolean {
+  return submission?.homeworks?.submission_type === "video";
+}
+
+/**
  * The classes whose homework this teacher (or TA) grades. The same reads as
  * before; a failed read now throws (an error state) instead of reading as
  * "no classes" and so "nothing to grade".
  */
 async function fetchGradingClassIds(userId: string): Promise<string[]> {
   // Try teacher first
-  const { data: teacher } = await supabase
+  const { data: teacher, error: teacherError } = await supabase
     .from("teachers")
     .select("id")
     .eq("user_id", userId)
     .maybeSingle();
+  if (teacherError) throw teacherError;
 
   if (teacher) {
     const { data: teacherSessionsData, error } = await supabase
@@ -82,11 +109,12 @@ async function fetchGradingClassIds(userId: string): Promise<string[]> {
   }
 
   // Try TA
-  const { data: ta } = await supabase
+  const { data: ta, error: taError } = await supabase
     .from("teaching_assistants")
     .select("id")
     .eq("user_id", userId)
     .maybeSingle();
+  if (taError) throw taError;
 
   if (!ta) return [];
 
@@ -151,7 +179,7 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
       if (!classIds || classIds.length === 0) return [] as any[];
       const { data, error } = await supabase
         .from("homework_submissions")
-        .select(SUBMISSION_SELECT)
+        .select(WAITING_SELECT)
         .in("homeworks.class_id", classIds)
         .not("submitted_at", "is", null)
         // "not graded" as the list always meant it: no grade, or an empty one (the old client filter was `!grade`)
@@ -186,6 +214,7 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
   const waitingAll: any[] = (waitingQuery.data ?? []).slice(0, WAITING_LIMIT);
   const moreWaiting = (waitingQuery.data ?? []).length > WAITING_LIMIT;
   const waiting = waitingAll.filter(inClass);
+  const videoWaiting = waiting.filter(isVideoWork).length;
   // Read by the save's onSuccess, which runs with the closure of the render that called mutate.
   const waitingRef = useRef<any[]>(waiting);
   waitingRef.current = waiting;
@@ -201,6 +230,27 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
   const shown = view === "waiting" ? waiting : latestFiltered;
   const paged = usePagedList(shown);
 
+  // What kind of work a row is. Only the To grade read carries the homework's
+  // submission_type, so a row in the other views is looked up there; a row the
+  // To grade read does not hold is "unknown" and is never opened in the text
+  // panel from those views (it is graded from To grade, or reviewed as a video).
+  const waitingById = new Map<string, any>();
+  for (const s of waitingQuery.data ?? []) waitingById.set(s.id, s);
+  const kindOf = (submission: any): "video" | "text" | "unknown" => {
+    const known = submission?.homeworks?.submission_type !== undefined ? submission : waitingById.get(submission?.id);
+    if (!known) return "unknown";
+    return isVideoWork(known) ? "video" : "text";
+  };
+
+  // The existing video review for one homework (the same dialog as the
+  // assignment's "Review videos"); the child's own video is marked in it.
+  const [videoReview, setVideoReview] = useState<{ homeworkId: string; studentName: string } | null>(null);
+  const openVideoReview = (submission: any) => {
+    const homeworkId = submission?.homework_id ?? null;
+    if (!homeworkId) return;
+    setVideoReview({ homeworkId, studentName: submission?.students?.full_name ?? "" });
+  };
+
   const resetForm = () => {
     setGrade("");
     setFeedback("");
@@ -213,10 +263,18 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
   };
 
   const openSubmission = (submission: any) => {
+    // The text panel refuses video work (R2 ruling M1) and work whose kind it cannot tell.
+    if (kindOf(submission) === "video") {
+      closePanel();
+      openVideoReview(submission);
+      return;
+    }
+    if (kindOf(submission) !== "text") return;
     resetForm();
     setSaved(null);
     openId.current = submission.id;
-    setSelectedSubmission(submission);
+    // Keep the To grade row (it carries submission_type), so the panel's own check stays true while it is open.
+    setSelectedSubmission(waitingById.get(submission.id) ?? submission);
   };
 
   const closePanel = () => {
@@ -281,8 +339,11 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
       pendingSeal.current = variables.submissionId;
       // The panel was closed while the save ran: nothing more to show.
       if (openId.current !== variables.submissionId) return;
+      // Video work is never "next": it is reviewed in the video review, not graded in this panel.
       const next =
-        waitingRef.current.find((s: any) => s.id !== variables.submissionId && !gradedHere.current.has(s.id)) ?? null;
+        waitingRef.current.find(
+          (s: any) => s.id !== variables.submissionId && !gradedHere.current.has(s.id) && !isVideoWork(s),
+        ) ?? null;
       setSaved({
         id: variables.submissionId,
         name: variables.studentName ?? "",
@@ -404,6 +465,8 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
 
   const submitGrade = () => {
     if (!selectedSubmission || gradeMutation.isPending) return;
+    // Never a grade for video work from here (R2 ruling M1).
+    if (kindOf(selectedSubmission) !== "text") return;
     if (!grade) {
       setGradeError("Enter a grade first.");
       return;
@@ -461,7 +524,8 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
               {count !== undefined ? (
                 <span className={cn("tabular-nums", active ? "text-hec-on-action" : "text-hec-ink-soft")}>
                   {count.toLocaleString("en-US")}
-                  {moreWaiting && !classFiltered ? "+" : ""}
+                  {/* With more than 500 waiting, a class's figure is "at least" too: only the oldest 500 were read (R1 m5). */}
+                  {moreWaiting ? "+" : ""}
                 </span>
               ) : null}
             </button>
@@ -471,11 +535,16 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
       <p className="text-hec-small text-hec-ink-soft" aria-live="polite">
         {view === "waiting"
           ? waitingQuery.isSuccess
-            ? moreWaiting
-              ? `More than ${WAITING_LIMIT.toLocaleString("en-US")} pieces of work are waiting for a grade. The oldest ${WAITING_LIMIT.toLocaleString("en-US")} are shown, oldest first.`
-              : waiting.length === 0
-                ? ""
-                : `${waiting.length.toLocaleString("en-US")} ${waiting.length === 1 ? "piece" : "pieces"} of work waiting for a grade${classFiltered ? " in this class" : ""}, oldest first.`
+            ? (moreWaiting
+                ? classFiltered
+                  ? `At least ${waiting.length.toLocaleString("en-US")} in this class (the oldest ${WAITING_LIMIT.toLocaleString("en-US")} across your classes were checked), oldest first.`
+                  : `More than ${WAITING_LIMIT.toLocaleString("en-US")} pieces of work are waiting for a grade. The oldest ${WAITING_LIMIT.toLocaleString("en-US")} are shown, oldest first.`
+                : waiting.length === 0
+                  ? ""
+                  : `${waiting.length.toLocaleString("en-US")} ${waiting.length === 1 ? "piece" : "pieces"} of work waiting for a grade${classFiltered ? " in this class" : ""}, oldest first.`) +
+              (videoWaiting > 0
+                ? ` ${videoWaiting.toLocaleString("en-US")} of ${videoWaiting === 1 ? "them is a video" : "them are videos"}, reviewed in the video review.`
+                : "")
             : ""
           : "The latest 100 submissions, newest first."}
       </p>
@@ -530,18 +599,26 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
       );
     }
   } else {
+    const firstGradableId =
+      paged.slice.find(
+        (s: any) => s.submitted_at && (s.grade === null || s.grade === undefined || s.grade === "") && kindOf(s) !== "unknown",
+      )?.id ?? null;
     body = (
       <>
         <ul className="-mb-3 md:-mb-4" aria-label={view === "waiting" ? "Work waiting for a grade, oldest first" : "Submissions"}>
           <AnimatePresence initial={false}>
             {paged.slice.map((submission: any) => {
               const homework = submission.homeworks;
+              const kind = kindOf(submission);
+              // One filled primary per view: the first card on this page the panel can grade (R1 m8).
+              const isFirstGradable = submission.id === firstGradableId;
               // Only the card graded this session leaves with an exit; filter and page changes stay instant.
               const leaving =
                 (submission.id === justGradedId ||
                   (gradeMutation.isPending && gradeMutation.variables?.submissionId === submission.id)) &&
                 level !== "off";
-              const isGraded = submission.grade !== null && submission.grade !== undefined;
+              // An empty grade is "not graded", as the To grade read means it.
+              const isGraded = submission.grade !== null && submission.grade !== undefined && submission.grade !== "";
               return (
                 <motion.li
                   key={submission.id}
@@ -581,8 +658,11 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
                               "Graded"
                             )}
                           </StatusBadge>
+                        ) : kind === "video" ? (
+                          <StatusBadge tone="neutral" icon={Video}>Video homework</StatusBadge>
                         ) : submission.submitted_at ? (
-                          <StatusBadge tone="warn">Waiting for a grade</StatusBadge>
+                          // In To grade every row is waiting, so the badge would say nothing there (R1 m8).
+                          view === "waiting" ? null : <StatusBadge tone="neutral">Waiting for a grade</StatusBadge>
                         ) : (
                           <StatusBadge tone="neutral">Not handed in</StatusBadge>
                         )}
@@ -617,10 +697,32 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
 
                     <div className="flex flex-col gap-2 border-t border-hec-line pt-4 sm:flex-row sm:flex-wrap sm:items-center">
                       {!isGraded && submission.submitted_at ? (
-                        <Button className="w-full sm:w-auto" onClick={() => openSubmission(submission)}>
-                          <PenLine className="h-4 w-4" aria-hidden="true" />
-                          Grade this work
-                        </Button>
+                        kind === "video" ? (
+                          // Never the text panel: approve_video_feedback writes the grade, points,
+                          // error log, skill score and CEFR point together (R2 ruling M1).
+                          <Button
+                            variant={isFirstGradable ? "default" : "outline"}
+                            className="w-full sm:w-auto"
+                            onClick={() => openVideoReview(submission)}
+                          >
+                            <Video className="h-4 w-4" aria-hidden="true" />
+                            Review the video
+                          </Button>
+                        ) : kind === "text" ? (
+                          <Button
+                            variant={isFirstGradable ? "default" : "outline"}
+                            className="w-full sm:w-auto"
+                            onClick={() => openSubmission(submission)}
+                          >
+                            <PenLine className="h-4 w-4" aria-hidden="true" />
+                            Grade this work
+                          </Button>
+                        ) : (
+                          // A row only the Latest read holds: its kind is unknown here, so it is graded from To grade.
+                          <Button variant="outline" className="w-full sm:w-auto" onClick={() => setView("waiting")}>
+                            Grade it under To grade
+                          </Button>
+                        )
                       ) : null}
                       {submission.storage_key ? (
                         <Button
@@ -707,6 +809,32 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
                     Grade the next one
                   </Button>
                 ) : null}
+              </div>
+            </div>
+          ) : selectedSubmission && kindOf(selectedSubmission) !== "text" ? (
+            /* ===== REFUSED: the text panel never grades video work (R2 ruling M1) ===== */
+            <div className="space-y-6">
+              <DialogHeader>
+                <DialogTitle>This is video homework</DialogTitle>
+                <DialogDescription>
+                  A video is graded in the video review, where the grade, the points and the feedback are saved together.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <Button variant="outline" className="w-full sm:w-auto" onClick={closePanel}>
+                  Back to the list
+                </Button>
+                <Button
+                  autoFocus
+                  className="w-full sm:w-auto"
+                  onClick={() => {
+                    const s = selectedSubmission;
+                    closePanel();
+                    openVideoReview(s);
+                  }}
+                >
+                  Review the video
+                </Button>
               </div>
             </div>
           ) : selectedSubmission ? (
@@ -809,6 +937,10 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
                       setPoints(e.target.value);
                       if (pointsError) setPointsError(null);
                     }}
+                    // Enter saves only from the grade field (R1 m2); here it does nothing.
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.preventDefault();
+                    }}
                     placeholder="Up to 100"
                     aria-invalid={pointsError ? true : undefined}
                     aria-describedby={pointsError ? "points-error points-help" : "points-help"}
@@ -905,14 +1037,22 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
         busyLabel="Reversing..."
         onConfirm={async () => {
           if (!selectedSubmission) return;
-          try {
-            await reverseEarlyBonusMutation.mutateAsync({
-              homeworkId: selectedSubmission.homework_id,
-              studentId: selectedSubmission.student_id,
-            });
-          } catch {
-            // onError has already said what went wrong, in the panel and in a toast.
-          }
+          // A rejection is passed on, so the dialog stays open and says it did not work (R1 m3);
+          // onError has also written it in the panel.
+          await reverseEarlyBonusMutation.mutateAsync({
+            homeworkId: selectedSubmission.homework_id,
+            studentId: selectedSubmission.student_id,
+          });
+        }}
+      />
+
+      <HomeworkVideosDialog
+        homeworkId={videoReview?.homeworkId ?? null}
+        focusStudentName={videoReview?.studentName}
+        onClose={() => {
+          setVideoReview(null);
+          // A video approved there leaves the waiting list.
+          invalidateLists();
         }}
       />
     </div>

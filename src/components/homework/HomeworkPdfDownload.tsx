@@ -449,11 +449,12 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
         disabled={generating}
         size="sm"
         variant="outline"
-        aria-label={ready ? "Open the homework PDF" : "Download the homework as a PDF"}
+        aria-label={ready ? "Open the homework sheet (PDF)" : "Download the homework sheet as a PDF"}
         className="min-h-hec-target gap-1.5 px-3"
       >
         {generating ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-        {generating ? "Making PDF..." : ready ? "Open PDF" : "PDF"}
+        {/* "Homework sheet", so it is not taken for the child's own work (R1 m8). */}
+        {generating ? "Making PDF..." : ready ? "Open homework sheet" : "Homework sheet (PDF)"}
       </Button>
     );
   }
