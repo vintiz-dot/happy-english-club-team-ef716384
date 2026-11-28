@@ -46,7 +46,6 @@ export const studentPagesCopy = {
   "streak.none": { en: "Hand in your next homework to start a run.", vi: "Nộp bài tập tiếp theo để bắt đầu một chuỗi nhé.", draft: true },
   "streak.current": { en: "{n} in a row", vi: "{n} bài liên tiếp", draft: true },
   "streak.best": { en: "Best: {n} in a row", vi: "Nhiều nhất: {n} bài liên tiếp", draft: true },
-  "streak.early": { en: "Every homework you hand in counts.", vi: "Mỗi bài con nộp đều có ý nghĩa.", draft: true },
   "streak.earlyBird": { en: "Handed in early: +5 XP", vi: "Nộp sớm: +5 XP", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
