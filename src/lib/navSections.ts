@@ -116,7 +116,8 @@ export const TEACHER_GROUPS: NavGroup[] = [{
 
 // The admin menu (Aurelia T11 round 2, after R1-ADMIN-HOME Major 9): Home above seven headings, none over eight
 // entries, sentence case. The lesson-monitor tools sit together under "Classes & lessons" (lesson reports, record
-// & transcripts, who's speaking, voices, audit clips). "Classes" is the class list; "Move or end enrolments" is the
+// & transcripts, who's speaking, voices, audit clips). "Classes" is the class list; "Enrolment changes" (was "Move or end
+// enrolments", which wrapped in the 224 px sidebar) is the
 // enrolment manager on /classes, named by what it does so the two are not confused. Every destination of round 1
 // is kept, once (36 entries). A detail page lights its list (Students on /students/:id, Classes on a class).
 export const ADMIN_GROUPS: NavGroup[] = [
@@ -131,7 +132,7 @@ export const ADMIN_GROUPS: NavGroup[] = [
   { id: "classes", label: "Classes & lessons", sections: [
     one("Classes", "/admin?tab=classes", "School", "class list roster", ["/admin/classes/*"]),
     // The enrolment manager: move a child between classes, end an enrolment.
-    one("Move or end enrolments", "/classes", "UserCheck", "enrolments enrollment enrol enroll manager move class transfer end", ["/classes?*"]),
+    one("Enrolment changes", "/classes", "UserCheck", "enrolments enrollment enrol enroll manager move or end enrolments class transfer end changes", ["/classes?*"]),
     one("Schedule", "/schedule", "CalendarDays", "calendar lessons timetable", ["/schedule?*"]),
     one("Lesson reports", "/teacher/class-reports", "ClipboardList", "class report lesson report", ["/teacher/lesson-report/*"]),
     one("Record & transcripts", "/teacher/recorder", "Mic", REC, ["/teacher/recorder?*"]),

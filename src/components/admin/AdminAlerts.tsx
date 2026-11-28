@@ -351,6 +351,24 @@ interface DecisionRow {
   link?: string;
   /** The verb beside the row: what following its link does. */
   action?: string;
+  /** The detail in words, for the row's accessible name, when `detail` is not plain text. */
+  spoken?: string;
+}
+
+/**
+ * The row's one accessible name, a single sentence a screen reader hears at
+ * once: "<what it is>, <count>, <detail>, <where it goes>", e.g. "Bills needing
+ * review, 2, November 2026 bills, Review". The figure column stays as it is on
+ * screen; only the name is composed.
+ */
+function rowName(r: DecisionRow): string {
+  const parts: string[] = [];
+  if (typeof r.title === "string") parts.push(r.title);
+  if (r.figure !== undefined) parts.push(String(r.figure));
+  const said = r.spoken ?? (typeof r.detail === "string" ? r.detail : undefined);
+  if (said) parts.push(said.replace(/\.$/, ""));
+  if (r.action) parts.push(r.action);
+  return parts.join(", ");
 }
 
 /** The four review queues. Link targets are exactly the ones the home had. */
@@ -411,28 +429,50 @@ function alertAction(a: Alert): string {
  * beside the Money heading (OVERDUE_CAVEAT), not on every row.
  *
  * Each row: the family's or child's full name, the balance as computed today,
- * and the number of billed months in words, in ink when it is two or more, so
- * a family three months behind does not read like one a week late.
+ * and how long the family has been billed ("billed for 3 months"), as plain
+ * secondary text. That number is every past month with any bill: it measures
+ * how long the account has existed, NOT how late the family is, so it carries
+ * no emphasis and is never worded as lateness (R3 minor). Months unpaid need
+ * the server read (status file, Needs backend).
  */
 const OVERDUE_CAVEAT = "Balances estimated from the bills alone; carried credit is not counted.";
 
+/** "billed for 1 month", "billed for 3 months": how long the bills go back, not lateness. */
+const billedFor = (n: number) => `billed for ${n} month${n === 1 ? "" : "s"}`;
+
 function overdueDetail(a: Alert): ReactNode {
   if (a.amount === undefined || a.months === undefined) return a.detail;
-  const several = a.months >= 2;
   return (
     <>
       <span className="block">
         <Money amount={a.amount} /> unpaid on the bills
-        {a.owing && a.owing.length > 0 ? ", net for the family" : ""}
-        <span aria-hidden="true"> · </span>
-        <span className="sr-only">, </span>
-        <span className={cn("whitespace-nowrap", several && "font-medium text-hec-ink")}>{billedMonths(a.months)}</span>
+        {a.owing && a.owing.length > 0 ? ", net for the family" : ""}{" "}
+        {/* The separator travels with the words after it, so a line never ends on a lone "·". */}
+        <span className="whitespace-nowrap">
+          <span aria-hidden="true">· </span>
+          <span className="sr-only">, </span>
+          {billedFor(a.months)}
+        </span>
       </span>
       {a.owing && a.owing.length > 0 ? (
         <span className={cn(NAME, "block text-hec-ink-faint")}>{a.owing.join(", ")}</span>
       ) : null}
     </>
   );
+}
+
+/** The overdue row's badge and detail in words, for its accessible name (the same values the row shows). */
+function overdueSpoken(a: Alert): string {
+  if (a.amount === undefined || a.months === undefined) return `may be overdue, ${a.detail}`;
+  const family = a.owing && a.owing.length > 0;
+  return [
+    "may be overdue",
+    `${formatVND(a.amount)} unpaid on the bills${family ? ", net for the family" : ""}`,
+    billedFor(a.months),
+    family ? (a.owing as string[]).join(", ") : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 function alertRow(a: Alert): DecisionRow {
@@ -445,14 +485,16 @@ function alertRow(a: Alert): DecisionRow {
       title: a.title,
       detail: overdueDetail(a),
       overdue: true,
+      spoken: overdueSpoken(a),
       badge: <StatusBadge tone="warn">May be overdue</StatusBadge>,
       count: a.count,
       link: a.link,
       action: a.link ? alertAction(a) : undefined,
     };
   }
-  // A row standing for several things carries its number in the figure column, like the queues.
-  const several = a.type === "ungraded" || a.id === "low-attendance";
+  // Every Teaching row carries its number in the figure column, like the queues, including a
+  // single child's low-attendance row (1): the header's "N more" is then exactly the sum of the
+  // figures a reader can see (R3 minor). Only the balances, named apart in the header, have none.
   return {
     id: a.id,
     group: "teaching",
@@ -460,7 +502,7 @@ function alertRow(a: Alert): DecisionRow {
     iconClass: "text-hec-ink-soft",
     title: a.title,
     detail: a.detail,
-    figure: several ? a.count : undefined,
+    figure: a.count,
     count: a.count,
     link: a.link,
     action: a.link ? alertAction(a) : undefined,
@@ -792,7 +834,7 @@ function DecisionList({ d }: { d: Decisions }) {
               {g.rows.map((r) => (
                 <li key={r.id}>
                   {r.link ? (
-                    <Link to={r.link} className={ROW_LINK}>
+                    <Link to={r.link} aria-label={rowName(r)} className={ROW_LINK}>
                       <RowBody row={r} />
                     </Link>
                   ) : (
