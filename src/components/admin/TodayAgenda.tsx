@@ -197,7 +197,6 @@ const ROW_LINK = cn(
 
 export function TodayAgenda() {
   const { data, isLoading, isError, isFetching, refetch } = useTodayAgenda();
-  const now = useMinuteClock();
 
   if (isLoading) return <SkeletonRows rows={3} figure={false} label="Loading today's lessons" />;
 
@@ -225,6 +224,16 @@ export function TodayAgenda() {
     );
   }
 
+  return <AgendaList sessions={sessions} />;
+}
+
+/**
+ * The list itself: the one part that follows the clock. The minute clock
+ * lives here, so its tick re-renders these rows only (each live row's NowLine
+ * keeps its own 30-second tick), never the agenda's read or the home.
+ */
+function AgendaList({ sessions }: { sessions: AgendaSession[] }) {
+  const now = useMinuteClock();
   return (
     <div className="min-w-0">
       {/* Same caption line as the first group under "Needs a decision", so both columns start on one rule. */}

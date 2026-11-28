@@ -126,8 +126,8 @@ function studentComparison(delta: number | null, lastMonth: string): { text?: Re
  */
 const COUNT_COLUMN = "h-full [&>*:last-child]:mt-auto [&>*:last-child]:pt-2 [&_a>span]:whitespace-nowrap";
 
-/** Loading: the band, then four columns, shaped like what replaces them. */
-function FiguresSkeleton() {
+/** Loading: the band, then four columns, shaped like what replaces them. Also the home's placeholder until this part is scrolled near. */
+export function FiguresSkeleton() {
   return (
     <div role="status" aria-live="polite" className="space-y-8">
       <span className="sr-only">Loading the school's figures</span>

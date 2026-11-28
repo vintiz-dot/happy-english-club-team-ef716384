@@ -34,7 +34,7 @@ import {
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { formatVND } from "@/lib/money";
-import { useCheckProblems, type CheckProblems } from "@/hooks/useCheckProblems";
+import { useCheckProblems } from "@/hooks/useCheckProblems";
 import { EmptyState, ErrorState, FOCUS, Money, NAME, SkeletonRows, StatusBadge } from "@/components/aurelia";
 
 interface Alert {
@@ -472,7 +472,15 @@ function alertRow(a: Alert): DecisionRow {
  * (useCheckProblems), so the two numbers are one number. Its own rules: the
  * count is `total`; a check that cannot run is a note, never a number.
  */
-function checksRow(checks: CheckProblems): DecisionRow | null {
+/** What the checks row needs from useCheckProblems (plain values, so the rows can be memoised on them). */
+interface ChecksState {
+  isLoading: boolean;
+  total: number;
+  /** How many notes (checks that could not give an answer). */
+  notes: number;
+}
+
+function checksRow(checks: ChecksState): DecisionRow | null {
   if (checks.isLoading) {
     return {
       id: "checks",
@@ -496,7 +504,7 @@ function checksRow(checks: CheckProblems): DecisionRow | null {
       iconClass: "text-hec-ink-soft",
       title: "Problems in Reports > Checks",
       detail:
-        checks.notes.length > 0
+        checks.notes > 0
           ? "Bills, changes and lessons waiting for a person. Some checks could not give an answer."
           : "Bills, changes and lessons waiting for a person",
       figure: checks.total,
@@ -505,7 +513,7 @@ function checksRow(checks: CheckProblems): DecisionRow | null {
       action: "Review",
     };
   }
-  if (checks.notes.length > 0) {
+  if (checks.notes > 0) {
     return {
       id: "checks",
       group: "money",
@@ -551,25 +559,36 @@ export function useDecisions(): Decisions {
   const checks = useCheckProblems(true);
 
   const alertsFailed = alerts.isError;
-  const rows: DecisionRow[] = [];
-  if (!alertsFailed) for (const a of alerts.data ?? []) rows.push(alertRow(a));
-  if (queues.data) rows.push(...queueRowsOf(queues.data));
-  else if (queues.isError) {
-    rows.push({
-      id: "q-all",
-      group: "money",
-      icon: ClipboardCheck,
-      iconClass: "text-hec-ink-faint",
-      title: "Review queues",
-      detail: "Count unavailable: the review queues could not be read.",
-      count: null,
-      muted: true,
-    });
-  }
-  const c = checksRow(checks);
-  if (c) rows.push(c);
+  const alertsData = alerts.data;
+  const queuesData = queues.data;
+  const queuesFailed = queues.isError;
+  const checksLoading = checks.isLoading;
+  const checksTotal = checks.total;
+  const checksNotes = checks.notes.length;
 
-  const pending = alerts.isLoading || (!queues.data && !queues.isError) || checks.isLoading;
+  // The rows are rebuilt only when what they are made of changes (not on every render of a reader).
+  const rows = useMemo(() => {
+    const out: DecisionRow[] = [];
+    if (!alertsFailed) for (const a of alertsData ?? []) out.push(alertRow(a));
+    if (queuesData) out.push(...queueRowsOf(queuesData));
+    else if (queuesFailed) {
+      out.push({
+        id: "q-all",
+        group: "money",
+        icon: ClipboardCheck,
+        iconClass: "text-hec-ink-faint",
+        title: "Review queues",
+        detail: "Count unavailable: the review queues could not be read.",
+        count: null,
+        muted: true,
+      });
+    }
+    const c = checksRow({ isLoading: checksLoading, total: checksTotal, notes: checksNotes });
+    if (c) out.push(c);
+    return out;
+  }, [alertsFailed, alertsData, queuesData, queuesFailed, checksLoading, checksTotal, checksNotes]);
+
+  const pending = alerts.isLoading || (!queuesData && !queuesFailed) || checksLoading;
   const unavailable = rows.some((r) => r.count === null && !r.pending);
   const total =
     alertsFailed || pending || unavailable ? null : rows.reduce((sum, r) => sum + (r.count ?? 0), 0);
@@ -588,6 +607,24 @@ export function useDecisions(): Decisions {
     },
     retrying: alerts.isFetching || queues.isFetching,
   };
+}
+
+/**
+ * The home reads the decisions ONCE: the provider runs useDecisions and the
+ * header sentence and the list read its answer. The provider's children are
+ * made by the page, so when a count arrives only those two readers render
+ * again, not the whole home.
+ */
+const DecisionsContext = createContext<Decisions | null>(null);
+
+export function DecisionsProvider({ children }: { children: ReactNode }) {
+  const d = useDecisions();
+  return <DecisionsContext.Provider value={d}>{children}</DecisionsContext.Provider>;
+}
+
+/** The decisions from the nearest DecisionsProvider; null outside one. */
+export function useDecisionsFromHome(): Decisions | null {
+  return useContext(DecisionsContext);
 }
 
 const GROUPS: { key: GroupKey; title: string }[] = [
@@ -665,8 +702,23 @@ function groupSum(rows: DecisionRow[]): number | null {
   return sum;
 }
 
+/** The decision list. Inside the home it reads the page's one DecisionsProvider; anywhere else it reads its own. */
 export function AdminAlerts() {
+  const fromHome = useDecisionsFromHome();
+  return fromHome ? <DecisionList d={fromHome} /> : <AdminAlertsOnItsOwn />;
+}
+
+function AdminAlertsOnItsOwn() {
   const d = useDecisions();
+  return <DecisionList d={d} />;
+}
+
+function DecisionList({ d }: { d: Decisions }) {
+  const groups = useMemo(
+    () =>
+      GROUPS.map((g) => ({ ...g, rows: d.rows.filter((r) => r.group === g.key) })).filter((g) => g.rows.length > 0),
+    [d.rows],
+  );
 
   if (d.loading) return <SkeletonRows rows={4} figure={false} label="Checking what needs a decision" />;
 
@@ -690,10 +742,6 @@ export function AdminAlerts() {
       />
     );
   }
-
-  const groups = GROUPS.map((g) => ({ ...g, rows: d.rows.filter((r) => r.group === g.key) })).filter(
-    (g) => g.rows.length > 0,
-  );
 
   return (
     <div className="min-w-0 space-y-8">
