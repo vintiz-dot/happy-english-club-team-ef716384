@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Calendar, AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { format } from "date-fns";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
@@ -31,7 +31,7 @@ export const BulkEnrollmentDateSetter = () => {
     },
   });
 
-  const { data: previewData } = useQuery({
+  const { data: previewData, isLoading: previewLoading, isError: previewFailed, refetch: refetchPreview, isFetching: previewFetching } = useQuery({
     queryKey: ["enrollment-bulk-preview", filterClass, targetDate],
     queryFn: async () => {
       let query = supabase
@@ -102,17 +102,13 @@ export const BulkEnrollmentDateSetter = () => {
   });
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Calendar className="h-5 w-5" />
-          Bulk Set Enrollment Date
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <div className="space-y-4">
+        <p className="text-hec-small text-hec-ink-soft">
+          Sets the start date of every open enrolment (one with no end date), in all classes or in one class. A start date decides which lessons a child is billed for, so this changes bills. A date that reaches a month already billed asks for a reason, one enrolment at a time, and each change is recorded with who made it and why.
+        </p>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="bulk-enrol-target-date">Target Date</Label>
+            <Label htmlFor="bulk-enrol-target-date">New start date</Label>
             <Input
               id="bulk-enrol-target-date"
               type="date"
@@ -121,13 +117,13 @@ export const BulkEnrollmentDateSetter = () => {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="bulk-enrol-class">Filter by Class</Label>
+            <Label htmlFor="bulk-enrol-class">Class</Label>
             <Select value={filterClass} onValueChange={setFilterClass}>
               <SelectTrigger id="bulk-enrol-class">
                 <SelectValue placeholder="All classes" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Classes</SelectItem>
+                <SelectItem value="all">All classes</SelectItem>
                 {classes?.map((cls) => (
                   <SelectItem key={cls.id} value={cls.id}>
                     {cls.name}
@@ -140,17 +136,33 @@ export const BulkEnrollmentDateSetter = () => {
 
         {!showPreview ? (
           <Button onClick={() => setShowPreview(true)} className="w-full sm:w-auto">
-            Preview Changes
+            Preview changes
           </Button>
+        ) : previewLoading ? (
+          <SkeletonRows rows={3} label="Finding the enrolments to change" />
+        ) : previewFailed ? (
+          <ErrorState
+            title="The enrolments could not be loaded"
+            body="Nothing was changed. Try again."
+            onRetry={() => refetchPreview()}
+            retrying={previewFetching}
+          />
+        ) : previewData && previewData.length === 0 ? (
+          <div className="space-y-3">
+            <EmptyState kind="none" compact title="No open enrolments match" body="Nothing would change. Choose another class." />
+            <Button variant="outline" onClick={() => setShowPreview(false)} className="w-full sm:w-auto">
+              Back to the form
+            </Button>
+          </div>
         ) : (
           <>
             <div className="rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-4 text-hec-ink">
               <div className="mb-3 flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-hec-danger" />
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-hec-danger" aria-hidden />
                 <div className="min-w-0">
-                  <p className="font-semibold text-hec-ink">Preview: {previewData?.length || 0} enrollments will be updated</p>
+                  <p className="font-semibold text-hec-ink">{previewData?.length || 0} enrolments will be updated</p>
                   <p className="mt-1 text-hec-small text-hec-ink-soft">
-                    All selected enrollments will have their start date set to {format(new Date(targetDate), "MMM dd, yyyy")}
+                    Each will have its start date set to {format(new Date(targetDate), "MMM dd, yyyy")}, replacing the date it has now.
                   </p>
                 </div>
               </div>
@@ -181,7 +193,7 @@ export const BulkEnrollmentDateSetter = () => {
                 variant="outline"
                 className="w-full sm:w-auto"
               >
-                Cancel
+                Keep current dates
               </Button>
               <Button
                 variant="destructive"
@@ -189,12 +201,11 @@ export const BulkEnrollmentDateSetter = () => {
                 disabled={updateMutation.isPending || !previewData?.length}
                 className="w-full sm:w-auto"
               >
-                {updateMutation.isPending ? "Setting start dates..." : "Set start dates"}
+                {updateMutation.isPending ? "Setting start dates..." : `Set start date on ${previewData?.length ?? 0} enrolments`}
               </Button>
             </div>
           </>
         )}
-      </CardContent>
       <MoneyInputDialog
         guard={money.guard}
         subject={(() => {
@@ -203,6 +214,6 @@ export const BulkEnrollmentDateSetter = () => {
         })()}
         names={Object.fromEntries((previewData ?? []).map((e) => [e.student_id, e.students?.full_name ?? "A child"]))}
       />
-    </Card>
+    </div>
   );
 };
