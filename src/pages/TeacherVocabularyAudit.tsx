@@ -382,7 +382,7 @@ export default function TeacherVocabularyAudit() {
         <PageHeader
           eyebrow="Class notes and reports"
           title="Vocabulary audit"
-          description="What your students saved and practised in a month, class by class. This page is for reading only; words read off a page are approved in Smart Upload."
+          description="What your students saved and practised in a month, class by class. This page is for reading only; words read off a page are approved in Smart upload."
         />
 
         {/* Class + month picker */}
