@@ -17,6 +17,7 @@
 import { Link } from "react-router-dom";
 import { ClipboardCheck, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TextLink } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
 import type { LessonState } from "./lessonState";
 
@@ -69,15 +70,20 @@ export function LessonActions({ sessionId, state, emphasis = "secondary", stretc
     </p>
   );
 
-  const report = showReport ? (
+  // In the hero the report is a button (filled once the register is saved). In a row of the day it is a quiet
+  // link: one button per row, and a long class name keeps its room.
+  const report = !showReport ? null : emphasis === "primary" ? (
     <Button key="report" asChild variant={filled === "report" ? "default" : "outline"} className={width}>
       <Link to={reportHref(sessionId)}>
         <FileText aria-hidden="true" />
-        {/* The timeline's right-hand column is narrow: there it is "Lesson report" (same place). */}
-        {emphasis === "primary" ? "Open lesson report" : "Lesson report"}
+        Open lesson report
       </Link>
     </Button>
-  ) : null;
+  ) : (
+    <TextLink key="report" to={reportHref(sessionId)} className="whitespace-nowrap">
+      Lesson report
+    </TextLink>
+  );
 
   return (
     <div className={cn("flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center", className)}>

@@ -80,7 +80,7 @@ export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: D
       <span aria-live="polite" aria-atomic="true" className="sr-only">
         {changed ? `${lesson.class_name}: ${state.word}` : ""}
       </span>
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
+      <div className="flex flex-col gap-5 2xl:flex-row 2xl:items-end 2xl:justify-between 2xl:gap-8">
         <div className="min-w-0 flex-1 space-y-2">
           <p className="flex items-center gap-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
             {live && <LiveDot />}
