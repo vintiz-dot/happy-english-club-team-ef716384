@@ -190,6 +190,14 @@ export function BulkPointsDialog({
     addPointsMutation.mutate();
   };
 
+  // What the confirm button says: the verb, the points and how many children.
+  const pointsNumber = parseInt(points);
+  const pointsReady = points !== "" && Number.isFinite(pointsNumber) && pointsNumber !== 0;
+  const childWord = selectedStudents.length === 1 ? "child" : "children";
+  const confirmLabel = pointsReady
+    ? `${pointsNumber > 0 ? "Add" : "Deduct"} ${Math.abs(pointsNumber)} ${Math.abs(pointsNumber) === 1 ? "point" : "points"} ${pointsNumber > 0 ? "to" : "from"} ${selectedStudents.length} ${childWord}`
+    : `Add points to ${selectedStudents.length} ${childWord}`;
+
   const setPointsQuick = (value: number) => {
     setPoints(value.toString());
   };
@@ -219,10 +227,10 @@ export function BulkPointsDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Users className={ivory ? "h-5 w-5 shrink-0 text-hec-ink-soft" : "h-5 w-5 text-primary"} />
-            Add Points to {selectedStudents.length} Students
+            Add points to {selectedStudents.length} {selectedStudents.length === 1 ? "child" : "children"}
           </DialogTitle>
           <DialogDescription>
-            Award or deduct points for the selected students. Changes are reflected immediately.
+            Each child listed below gets the same points. The board updates once the points are saved.
           </DialogDescription>
         </DialogHeader>
 
@@ -230,7 +238,7 @@ export function BulkPointsDialog({
           {/* Selected Students Preview */}
           <div className="space-y-2">
             <Label className={ivory ? LABEL_IVORY : "text-base font-semibold"}>
-              Selected Students ({selectedStudents.length})
+              Children getting these points ({selectedStudents.length})
             </Label>
             <ScrollArea className={ivory ? "h-32 rounded-hec-md border border-hec-line p-3 bg-hec-sunken" : "h-24 rounded-lg border p-3 bg-muted/50"}>
               <div className="flex flex-wrap gap-2">
@@ -439,14 +447,20 @@ export function BulkPointsDialog({
                 <span className={ivory ? "text-hec-small font-semibold tabular-nums" : "text-xs mt-1"}>+10</span>
               </Button>
             </div>
-            <Input
-              type="number"
-              value={points}
-              onChange={(e) => setPoints(e.target.value)}
-              placeholder="Or enter custom amount"
-              id={ivory ? "points-amount" : undefined}
-              className={ivory ? "h-12 text-center text-hec-h3 font-semibold tabular-nums" : "h-12 text-center text-lg font-semibold"}
-            />
+            <div className="relative">
+              <Input
+                type="number"
+                inputMode="numeric"
+                value={points}
+                onChange={(e) => setPoints(e.target.value)}
+                placeholder="Or type your own number"
+                id={ivory ? "points-amount" : undefined}
+                aria-describedby="points-amount-hint"
+                className={ivory ? "h-12 pr-16 text-center text-hec-h3 font-semibold tabular-nums" : "h-12 text-center text-lg font-semibold"}
+              />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-hec-small text-hec-ink-soft">points</span>
+            </div>
+            <p id="points-amount-hint" className="text-hec-caption text-hec-ink-soft">A whole number in points. A minus sign takes points away.</p>
           </div>
 
           {/* Notes */}
@@ -464,6 +478,12 @@ export function BulkPointsDialog({
             />
           </div>
 
+          {addPointsMutation.isError && (
+            <p role="alert" className="text-hec-small font-medium text-hec-danger">
+              Not saved: {(addPointsMutation.error as Error)?.message || "the points were not sent"}. Nothing was added to any child.
+            </p>
+          )}
+
           {/* Submit Button */}
           <Button
             onClick={handleSubmit}
@@ -473,13 +493,13 @@ export function BulkPointsDialog({
           >
             {addPointsMutation.isPending ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                Processing...
+                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none mr-2" />
+                Saving...
               </>
             ) : (
               <>
                 <Sparkles className="h-4 w-4 mr-2" />
-                Add Points to {selectedStudents.length} Students
+                {confirmLabel}
               </>
             )}
           </Button>

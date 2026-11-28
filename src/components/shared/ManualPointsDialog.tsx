@@ -54,7 +54,7 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
   const ivory = useIvory();
 
   // Fetch enrolled students for the class
-  const { data: students, isLoading: studentsLoading } = useQuery({
+  const { data: students, isLoading: studentsLoading, isError: studentsError, refetch: refetchStudents } = useQuery({
     queryKey: ["enrolled-students", classId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -202,6 +202,14 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
     addPointsMutation.mutate();
   };
 
+  // What the confirm button says: the verb, the points and the child (full name).
+  const pickedName = students?.find((s: any) => s.id === selectedStudent)?.full_name as string | undefined;
+  const pointsNumber = parseInt(points);
+  const pointsReady = points !== "" && Number.isFinite(pointsNumber) && pointsNumber !== 0;
+  const confirmLabel = pointsReady
+    ? `${pointsNumber > 0 ? "Add" : "Deduct"} ${Math.abs(pointsNumber)} ${Math.abs(pointsNumber) === 1 ? "point" : "points"}${pickedName ? ` to ${pickedName}` : ""}`
+    : "Add points";
+
   const setPointsQuick = (value: number) => {
     setPoints(value.toString());
   };
@@ -252,10 +260,10 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
             <Trophy className={ivory ? "h-5 w-5 shrink-0 text-hec-brass" : "h-5 w-5 text-primary"} />
-            Manual Point Addition
+            Add or deduct points
           </SheetTitle>
           <SheetDescription>
-            Award or deduct points for students. Points are tracked for analytics and leaderboards.
+            Choose a child, a reason and a number of points. The board updates once the points are saved.
           </SheetDescription>
         </SheetHeader>
 
@@ -263,7 +271,7 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
           {/* Student Selection */}
           <div className="space-y-2">
             <Label htmlFor="student" className={ivory ? LABEL_IVORY : "text-base font-semibold"}>
-              Student *
+              Child *
             </Label>
             <Select value={selectedStudent} onValueChange={setSelectedStudent}>
               <SelectTrigger id="student" className="h-12">
@@ -283,6 +291,14 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
                 )}
               </SelectContent>
             </Select>
+            {studentsError && (
+              <p role="alert" className="text-hec-small text-hec-danger">
+                The class list could not be loaded.{" "}
+                <button type="button" onClick={() => { void refetchStudents(); }} className="min-h-hec-target font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+                  Try again
+                </button>
+              </p>
+            )}
           </div>
 
           {/* Category Selection */}
@@ -469,14 +485,20 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
                 <span className={ivory ? "text-hec-small font-semibold tabular-nums" : "text-xs mt-1"}>+10</span>
               </Button>
             </div>
-            <Input
-              type="number"
-              value={points}
-              onChange={(e) => setPoints(e.target.value)}
-              placeholder="Or enter custom amount"
-              id={ivory ? "points-amount" : undefined}
-              className={ivory ? "h-12 text-center text-hec-h3 font-semibold tabular-nums" : "h-12 text-center text-lg font-semibold"}
-            />
+            <div className="relative">
+              <Input
+                type="number"
+                inputMode="numeric"
+                value={points}
+                onChange={(e) => setPoints(e.target.value)}
+                placeholder="Or type your own number"
+                id={ivory ? "points-amount" : undefined}
+                aria-describedby="points-amount-hint"
+                className={ivory ? "h-12 pr-16 text-center text-hec-h3 font-semibold tabular-nums" : "h-12 text-center text-lg font-semibold"}
+              />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-hec-small text-hec-ink-soft">points</span>
+            </div>
+            <p id="points-amount-hint" className="text-hec-caption text-hec-ink-soft">A whole number in points. A minus sign takes points away.</p>
           </div>
 
           {/* Notes */}
@@ -494,6 +516,20 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
             />
           </div>
 
+          {/* What will happen, in words, before the button is pressed. */}
+          {pickedName && pointsReady && (
+            <p className="text-hec-small text-hec-ink" role="status">
+              {pointsNumber > 0 ? "Adds" : "Takes away"}{" "}
+              <span className="font-semibold tabular-nums">{Math.abs(pointsNumber)} {Math.abs(pointsNumber) === 1 ? "point" : "points"}</span>{" "}
+              {pointsNumber > 0 ? "to" : "from"} <span className="font-semibold">{pickedName}</span>.
+            </p>
+          )}
+          {addPointsMutation.isError && (
+            <p role="alert" className="text-hec-small font-medium text-hec-danger">
+              Not saved: {(addPointsMutation.error as Error)?.message || "the points were not sent"}. Nothing was added.
+            </p>
+          )}
+
           {/* Submit Button */}
           <Button
             onClick={handleSubmit}
@@ -503,13 +539,13 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
           >
             {addPointsMutation.isPending ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                Processing...
+                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none mr-2" />
+                Saving...
               </>
             ) : (
               <>
                 <Sparkles className="h-4 w-4 mr-2" />
-                Submit Points
+                {confirmLabel}
               </>
             )}
           </Button>
