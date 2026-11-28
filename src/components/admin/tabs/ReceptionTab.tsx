@@ -14,7 +14,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, CheckCircle2, Copy, Eye, EyeOff, Film, Images, ImagePlus, Loader2, MonitorPlay, Pencil, Plus, RefreshCw, Star, Trash2, Upload, Volume2, VolumeX, Youtube, Power, PowerOff } from "lucide-react";
+import { ArrowDown, ArrowUp, Award, CalendarDays, CheckCircle2, Copy, Eye, EyeOff, Film, GraduationCap, Image as ImageIcon, Images, ImagePlus, Loader2, Megaphone, MonitorPlay, Pencil, Plus, RefreshCw, Star, Trash2, TrendingUp, Upload, Volume2, VolumeX, Youtube, Power, PowerOff, type LucideIcon } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import {
   ErrorState,
@@ -77,6 +77,23 @@ const KINDS: { value: Kind; label: string; hint: string }[] = [
   { value: "photo", label: "Photo", hint: "A full-screen photo with a caption. Needs an image." },
   { value: "course", label: "Programme feature", hint: "A spotlight card for a programme, on top of the live class list." },
 ];
+/** A YYYY-MM-DD day in the house short form ("27 Nov 2026"); anything else is shown as it is. */
+const dayLabel = (day: string) => {
+  const d = new Date(`${day.slice(0, 10)}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+};
+
+/** The thumbnail when an item has no picture: one icon per kind. */
+const KIND_ICON: Partial<Record<Kind, LucideIcon>> = {
+  announcement: Megaphone,
+  event: CalendarDays,
+  award: Award,
+  success: TrendingUp,
+  album: Images,
+  video: Film,
+  photo: ImageIcon,
+  course: GraduationCap,
+};
 const SECTIONS: { key: string; label: string }[] = [
   { key: "welcome", label: "Welcome" },
   { key: "parents", label: "For parents (why HEC, Zalo, short messages)" },
@@ -123,7 +140,7 @@ export default function ReceptionTab() {
   if (isLoading) {
     return (
       <Page variant="workspace">
-        <PageHeader title="Reception display" description="What the TV in reception shows." />
+        <PageHeader eyebrow="Front desk" title="Reception display" description="What the TV in reception shows." />
         <SkeletonRows rows={5} label="Loading the reception display" />
       </Page>
     );
@@ -133,7 +150,7 @@ export default function ReceptionTab() {
     const notInstalled = /schema cache|does not exist/i.test(msg);
     return (
       <Page variant="workspace">
-        <PageHeader title="Reception display" description="What the TV in reception shows." />
+        <PageHeader eyebrow="Front desk" title="Reception display" description="What the TV in reception shows." />
         <ErrorState
           title={notInstalled ? "The reception tables are not installed yet" : "The reception display could not be loaded"}
           body={notInstalled
@@ -152,6 +169,7 @@ export default function ReceptionTab() {
   return (
     <Page variant="workspace">
       <PageHeader
+        eyebrow="Front desk"
         title="Reception display"
         description="What the TV in reception shows. Leaderboards, champions, programmes and figures update on their own from HEC."
         meta={<ScreenStatus settings={data.settings} />}
@@ -225,10 +243,11 @@ function ContentPanel({ items, students, onChange }: { items: Item[]; students: 
     const last = i.kind === "event" ? i.ends_on ?? i.starts_on : i.ends_on;
     const out = (last && last < today) || (i.kind !== "event" && i.starts_on && i.starts_on > today);
     const kindLabel = KINDS.find((k) => k.value === i.kind)?.label;
-    const meta = [i.student_id ? studentName.get(i.student_id) : null,
+    const meta = [i.kind === "success" && i.stat_value ? String(i.stat_value) : null,
+      i.student_id ? studentName.get(i.student_id) : null,
       i.kind === "album" ? `${i.images.length} picture${i.images.length === 1 ? "" : "s"}` : null,
       i.kind === "video" ? `${i.video_source === "youtube" ? "YouTube" : i.video_source === "drive" ? "from Drive" : "uploaded"} · ${i.play_seconds ? `${i.play_seconds}s` : "to the end"} · ${i.sound ? "sound on" : "muted"}` : null,
-      i.title_vi, i.starts_on && `from ${i.starts_on}`, i.ends_on && `until ${i.ends_on}`].filter(Boolean).join(" · ");
+      i.title_vi, i.starts_on && `from ${dayLabel(i.starts_on)}`, i.ends_on && `until ${dayLabel(i.ends_on)}`].filter(Boolean).join(" · ");
     return (
       <RowItem
         key={i.id}
@@ -236,8 +255,12 @@ function ContentPanel({ items, students, onChange }: { items: Item[]; students: 
         description={<>{kindLabel}{meta ? ` · ${meta}` : ""}</>}
         leading={(i.image_url || i.images?.[0]?.url)
           ? <img src={i.image_url || i.images[0].url} alt="" className="h-12 w-16 rounded-hec-sm object-cover" />
-          : <div className="flex h-12 w-16 items-center justify-center rounded-hec-sm bg-hec-sunken text-hec-caption text-hec-ink-soft">
-              {i.kind === "video" ? (i.video_source === "youtube" ? <Youtube className="h-5 w-5" aria-hidden /> : <Film className="h-5 w-5" aria-hidden />) : i.stat_value || kindLabel?.split(" ")[0]}
+          : <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-hec-sm bg-hec-sunken text-hec-ink-soft" aria-hidden>
+              {/* An icon per kind, never a word: the kind is already written in the line under the title. */}
+              {(() => {
+                const KindIcon = i.kind === "video" ? (i.video_source === "youtube" ? Youtube : Film) : KIND_ICON[i.kind] ?? Megaphone;
+                return <KindIcon className="h-5 w-5" />;
+              })()}
             </div>}
         trailing={!i.is_active
           ? <StatusBadge tone="neutral">Hidden</StatusBadge>
@@ -248,7 +271,7 @@ function ContentPanel({ items, students, onChange }: { items: Item[]; students: 
               {i.is_active ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />} {i.is_active ? "Hide from the screen" : "Show on the screen"}
             </Button>
             <Button size="sm" variant="outline" onClick={() => setEditing(i)}><Pencil className="h-4 w-4" aria-hidden /> Edit</Button>
-            <Button size="sm" variant="ghost" onClick={() => setDeleting(i)}><Trash2 className="h-4 w-4" aria-hidden /> Delete</Button>
+            <Button size="sm" variant="destructive-quiet" onClick={() => setDeleting(i)}><Trash2 className="h-4 w-4" aria-hidden /> Delete</Button>
           </div>
         }
       />
@@ -715,7 +738,7 @@ function FeedbackPanel({ feedback, onChange }: { feedback: Feedback[]; onChange:
                   {f.approved_at
                     ? <Button size="sm" variant="outline" onClick={() => set.mutate({ f, approve: false })}>{f.may_show ? "Take off the screen" : "Mark unread"}</Button>
                     : <Button size="sm" onClick={() => set.mutate({ f, approve: true })}><CheckCircle2 className="h-4 w-4 mr-1" aria-hidden /> {f.may_show ? "Approve for the screen" : "Mark read"}</Button>}
-                  <Button size="sm" variant="ghost" onClick={() => setDeleting(f)}><Trash2 className="h-4 w-4 mr-1" aria-hidden /> Delete</Button>
+                  <Button size="sm" variant="destructive-quiet" onClick={() => setDeleting(f)}><Trash2 className="h-4 w-4 mr-1" aria-hidden /> Delete</Button>
                 </div>
               </li>
             ))}
