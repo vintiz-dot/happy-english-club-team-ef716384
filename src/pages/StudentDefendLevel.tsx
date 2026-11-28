@@ -100,13 +100,17 @@ const invokeDefense = async (body: Record<string, unknown>) => {
 const LEVEL_ORDER = ["Pre-A1", "A1", "A1+", "A2", "A2+", "B1", "B1+", "B2", "B2+", "C1", "C2"];
 const levelRank = (l?: string | null) => (l ? LEVEL_ORDER.indexOf(l) : -1);
 
-/** Where a level on record came from, in a child's words. */
-const SOURCE_WORDS: Record<string, string> = {
-  manual: "set by your teacher",
-  level_defense_test: "from your defence test, checked by your teacher",
-  student_report: "from your progress report, checked by your teacher",
-  exam_report: "from your exam, checked by your teacher",
+/** Where a level on record came from, in a child's words (STU-PAGES-R3: through the copy module, with Vietnamese). */
+const SOURCE_KEY: Record<string, StudentDefendKey> = {
+  manual: "defend.src.manual",
+  level_defense_test: "defend.src.level_defense_test",
+  student_report: "defend.src.student_report",
+  exam_report: "defend.src.exam_report",
 };
+
+/** The English of a Defend line, placeholders filled. */
+const dEn = (k: StudentDefendKey, vars?: Record<string, string | number>) => fill(studentDefendCopy[k].en, vars);
+const dVi = (k: StudentDefendKey, vars?: Record<string, string | number>) => fill(studentDefendCopy[k].vi, vars);
 
 const shortDate = (iso?: string | null) => {
   if (!iso) return "";
@@ -129,6 +133,16 @@ function ViBeneath({ k, vars, show }: { k: StudentDefendKey; vars?: Record<strin
     <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">
       {fill(studentDefendCopy[k].vi, vars)}
     </span>
+  );
+}
+
+/** STU-PAGES-R3 (M2): one Defend line, English first and its Vietnamese beneath for the bands that ask. */
+function Say({ k, vars, show }: { k: StudentDefendKey; vars?: Record<string, string | number>; show: boolean }) {
+  return (
+    <>
+      {dEn(k, vars)}
+      <ViBeneath k={k} vars={vars} show={show} />
+    </>
   );
 }
 
@@ -200,21 +214,43 @@ export default function StudentDefendLevel() {
   const summary: ChildSummary | null = gradedTest?.summary ?? null;
   const defendedIt = !!approved && !!claim && levelRank(approved.level) >= levelRank(claim.claimed_level);
   // The hero's state line when a level is being defended and none is on record yet (STU-PAGES-R2 ruling 6).
+  // STU-PAGES-R3 (m4): a claim the teacher has reviewed reads "reviewed", never "with your teacher".
   const heroStateKey: StudentDefendKey = activeTest
     ? "defend.heroTest"
     : defense?.open
       ? "defend.heroOpen"
-      : gradedTest || claim?.status === "submitted"
-        ? "defend.heroSent"
-        : "defend.heroNotOpen";
+      : claim?.status === "reviewed"
+        ? "defend.heroReviewed"
+        : gradedTest || claim?.status === "submitted"
+          ? "defend.heroSent"
+          : "defend.heroNotOpen";
+  // The line under "Where your defence stands" / "Level you're defending", one key per claim status.
+  const statusKey: StudentDefendKey =
+    claim?.status === "reviewed" && approved ? "defend.st.reviewedLevel"
+      : claim?.status === "reviewed" ? "defend.st.reviewed"
+      : claim?.status === "set_by_teacher" && teacherLevel ? "defend.st.set"
+      : claim?.status === "submitted" ? "defend.st.submitted"
+      : claim?.status === "test_assigned" ? "defend.st.assigned"
+      : "defend.st.prove";
+  const statusVars = { level: (claim?.status === "set_by_teacher" ? teacherLevel?.level : approved?.level) ?? "" };
+  // STU-PAGES-R3 (m3): with no level on record, the hero already says where the defence stands, so the section
+  // under it is drawn only when it says something the hero does not (a level the teacher gave).
+  const showStanding = !!currentLevel || statusKey === "defend.st.reviewedLevel" || statusKey === "defend.st.set";
+  // The same condition the send button has always used for the last stage.
+  const lastStage = activeTest?.current_stage === 3;
+
+  // A toast in English with the Vietnamese beneath for the bands that ask (STU-PAGES-R3, M2).
+  const viLine = (k: StudentDefendKey) => (viBeneath ? <span lang="vi" className="block">{dVi(k)}</span> : null);
+  const toastBody = (k: StudentDefendKey, detail?: string) =>
+    viBeneath || detail ? <>{viLine(k)}{detail ? <span className="block">{detail}</span> : null}</> : undefined;
 
   const startMutation = useMutation({
     mutationFn: () => invokeDefense({ action: "start_test" }),
     onSuccess: () => {
-      toast.success("Your defence test is ready - good luck!");
+      toast.success(dEn("defend.toast.ready"), { description: toastBody("defend.toast.ready") });
       queryClient.invalidateQueries({ queryKey: ["cefr-defense-own"] });
     },
-    onError: (e: any) => toast.error("Couldn't start the test", { description: e.message }),
+    onError: (e: any) => toast.error(dEn("defend.toast.startFailed"), { description: toastBody("defend.toast.startFailed", e.message) }),
   });
 
   const submitMutation = useMutation({
@@ -233,14 +269,14 @@ export default function StudentDefendLevel() {
       if (draftKey) { try { localStorage.removeItem(draftKey); } catch { /* ignore */ } }
       setAnswers({});
       if (d.test?.status === "graded") {
-        toast.success("Test submitted! Your teacher will review it.");
+        toast.success(dEn("defend.toast.sent"), { description: toastBody("defend.toast.sent") });
         showSeal(studentDefendCopy["defend.sealSent"].en);
       } else {
-        toast.success("Stage done. Next stage ready!");
+        toast.success(dEn("defend.toast.stageDone"), { description: toastBody("defend.toast.stageDone") });
       }
       queryClient.invalidateQueries({ queryKey: ["cefr-defense-own"] });
     },
-    onError: (e: any) => toast.error("Couldn't submit", { description: e.message }),
+    onError: (e: any) => toast.error(dEn("defend.toast.sendFailed"), { description: toastBody("defend.toast.sendFailed", e.message) }),
   });
 
   const answeredCount = stage
@@ -344,10 +380,13 @@ export default function StudentDefendLevel() {
                 {currentLevel ? (
                   <>
                     <p className={EYEBROW}><Bi k="dfn.levelNow" /></p>
-                    <p className="font-display text-hec-h1 font-medium text-hec-ink">{currentLevel.level}</p>
+                    {/* STU-PAGES-R3 (m3): the medal beside this already shows the level; the words stay for a
+                        screen reader (the medal is aria-hidden), so the level is not printed twice. */}
+                    <p className="sr-only">{currentLevel.level}</p>
                     <p className="text-hec-body text-hec-ink-soft">
-                      {SOURCE_WORDS[currentLevel.source] ?? "checked by your teacher"}
+                      <Say k={SOURCE_KEY[currentLevel.source] ?? "defend.src.other"} show={false} />
                       {shortDate(currentLevel.assessed_at) && <span className="tabular-nums">, {shortDate(currentLevel.assessed_at)}</span>}
+                      <ViBeneath k={SOURCE_KEY[currentLevel.source] ?? "defend.src.other"} show={viBeneath} />
                     </p>
                   </>
                 ) : claim ? (
@@ -356,7 +395,7 @@ export default function StudentDefendLevel() {
                       {studentDefendCopy["defend.heroDefending"].en}
                       <ViBeneath k="defend.heroDefending" show={viBeneath} />
                     </p>
-                    <p className="font-display text-hec-h1 font-medium text-hec-ink">{claim.claimed_level}</p>
+                    <p className="sr-only">{claim.claimed_level}</p>
                     <p className="text-hec-body text-hec-ink-soft">
                       {studentDefendCopy["defend.heroSet"].en}
                       <ViBeneath k="defend.heroSet" show={viBeneath} />
@@ -379,31 +418,32 @@ export default function StudentDefendLevel() {
               <EmptyState kind="none" as="h2" title={<Bi k="dfn.noClaim" />} body={<></>} />
             ) : (
               <>
-                {/* The level being defended, and where it stands */}
+                {/* The level being defended, and where it stands (STU-PAGES-R3: every line bilingual for the bands
+                    that ask; drawn only when it adds to the hero, m3). */}
+                {showStanding && (
                 <Section
                   divided={false}
                   size="md"
-                  title={currentLevel ? <>Level you're defending: {claim.claimed_level}</> : (
-                    <>{studentDefendCopy["defend.standing"].en}<ViBeneath k="defend.standing" show={viBeneath} /></>
+                  title={currentLevel ? <Say k="defend.defendingLevel" vars={{ level: claim.claimed_level }} show={viBeneath} /> : (
+                    <Say k="defend.standing" show={viBeneath} />
                   )}
                 >
                   <div className="flex items-start gap-4">
                     {currentLevel ? <LevelMedal level={claim.claimed_level} size="md" /> : null}
                     <div className="min-w-0 flex-1 space-y-2">
                       <p className="text-hec-body text-hec-ink">
-                        {claim.status === "reviewed" && approved ? `Your teacher reviewed your test: your level is ${approved.level}.`
-                          : claim.status === "reviewed" ? "Your teacher has reviewed your test."
-                          : claim.status === "set_by_teacher" && teacherLevel ? `Your teacher set your level: ${teacherLevel.level}.`
-                          : claim.status === "submitted" ? "Test submitted — your teacher will review it."
-                          : claim.status === "test_assigned" ? "A defence test is waiting for you below."
-                          : "Show what you can do to prove it."}
+                        <Say k={statusKey} vars={statusVars} show={viBeneath} />
                       </p>
                       {claim.status === "reviewed" && (
-                        <StatusBadge tone="success" icon={ShieldCheck}>Reviewed by your teacher</StatusBadge>
+                        <StatusBadge tone="success" icon={ShieldCheck}>
+                          {dEn("defend.reviewedBadge")}
+                          {viBeneath && <span lang="vi"> · {dVi("defend.reviewedBadge")}</span>}
+                        </StatusBadge>
                       )}
                     </div>
                   </div>
                 </Section>
+                )}
 
                 {/* Active test */}
                 {activeTest && stage && (
@@ -421,7 +461,7 @@ export default function StudentDefendLevel() {
                       </div>
                       <Progress value={(answeredCount / Math.max(totalCount, 1)) * 100} aria-label="Questions answered" className="h-1.5" />
                       <p className="text-hec-small text-hec-ink-soft">
-                        Read carefully and answer every question. The next stage adapts to how you do here.
+                        <Say k={lastStage ? "defend.howToLast" : "defend.howTo"} show={viBeneath} />
                       </p>
                     </div>
 
@@ -460,11 +500,15 @@ export default function StudentDefendLevel() {
                     {(stage.writing_tasks || []).map((w: any, i: number) => (
                       <div key={w.id} className="space-y-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3 sm:p-4">
                         <p className="flex items-center gap-1.5 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-                          <PenLine className="h-3 w-3" aria-hidden />Writing {i + 1}
+                          <PenLine className="h-3 w-3" aria-hidden />
+                          <span>
+                            {dEn("defend.writing", { n: i + 1 })}
+                            {viBeneath && <span lang="vi" className="block normal-case tracking-normal">{dVi("defend.writing", { n: i + 1 })}</span>}
+                          </span>
                         </p>
                         <p className="text-hec-body font-medium text-hec-ink">{w.prompt}</p>
                         <Textarea
-                          placeholder="Write your answer in English…"
+                          placeholder={viBeneath ? `${dEn("defend.writePlaceholder")} / ${dVi("defend.writePlaceholder")}` : dEn("defend.writePlaceholder")}
                           value={String(answers[w.id] ?? "")}
                           onChange={(e) => setAnswers((a) => ({ ...a, [w.id]: e.target.value }))}
                           className="min-h-[110px]"
@@ -490,17 +534,16 @@ export default function StudentDefendLevel() {
                     >
                       {submitMutation.isPending ? (
                         <><Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                          {activeTest.current_stage === 3 ? "Sending your test…" : "Preparing the next stage…"}</>
+                          <span className="text-left"><Say k={lastStage ? "defend.sending" : "defend.preparingNext"} show={viBeneath} /></span></>
                       ) : (
                         <><span className="text-left">
-                          {activeTest.current_stage === 3 ? "Finish & send to my teacher" : "Submit stage"}
-                          <ViBeneath k={activeTest.current_stage === 3 ? "defend.finish" : "defend.submitStage"} show={viBeneath} />
+                          <Say k={lastStage ? "defend.finish" : "defend.submitStage"} show={viBeneath} />
                         </span>
                         <ArrowRight className="h-4 w-4 shrink-0" aria-hidden /></>
                       )}
                     </Button>
                     <span role="status" aria-live="polite" className="sr-only">
-                      {submitMutation.isPending ? (activeTest.current_stage === 3 ? "Sending your test…" : "Preparing the next stage…") : ""}
+                      {submitMutation.isPending ? dEn(lastStage ? "defend.sending" : "defend.preparingNext") : ""}
                     </span>
                   </Surface>
                 )}
@@ -512,22 +555,22 @@ export default function StudentDefendLevel() {
                     title={
                       approved
                         ? defendedIt
-                          ? `You defended ${claim.claimed_level}`
-                          : `Your teacher's review: ${approved.level}`
+                          ? <Say k="defend.res.defended" vars={{ level: claim.claimed_level }} show={viBeneath} />
+                          : <Say k="defend.res.review" vars={{ level: approved.level }} show={viBeneath} />
                         : reviewedByTeacher
-                          ? "Reviewed by your teacher"
-                          : "Test sent to your teacher"
+                          ? <Say k="defend.res.reviewed" show={viBeneath} />
+                          : <Say k="defend.res.sent" show={viBeneath} />
                     }
                     description={
                       approved
                         ? defendedIt
-                          ? `Your teacher looked at your test and everything you have done, and confirmed ${approved.level}.`
-                          : `Your teacher looked at your test and everything you have done, and confirmed ${approved.level}. Keep going - you can defend ${claim.claimed_level} again later.`
+                          ? <Say k="defend.res.defendedBody" vars={{ level: approved.level }} show={viBeneath} />
+                          : <Say k="defend.res.notYetBody" vars={{ level: approved.level, claimed: claim.claimed_level }} show={viBeneath} />
                         : !reviewedByTeacher
-                          ? "Your teacher now looks at your test together with all your evidence below. Your level shows at the top of this page once they have."
+                          ? <Say k="defend.res.waitingBody" show={viBeneath} />
                           : teacherLevel
-                            ? `Your teacher set your level: ${teacherLevel.level}.`
-                            : "Your teacher has looked at your test."
+                            ? <Say k="defend.res.setBody" vars={{ level: teacherLevel.level }} show={viBeneath} />
+                            : <Say k="defend.res.lookedBody" show={viBeneath} />
                     }
                   >
                     {summary && (
@@ -540,10 +583,18 @@ export default function StudentDefendLevel() {
                         <ul className="divide-y divide-hec-line">
                           {summary.stages.map((st, i) => (
                             <li key={i} className="flex min-h-hec-target flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-hec-small">
-                              <span className="text-hec-ink">Stage {st.stage ?? i + 1}</span>
-                              <span className="text-hec-ink-soft">
-                                {st.correct} of {st.total} right
-                                {st.writing_tasks > 0 && ` · ${st.writing_tasks} writing ${st.writing_tasks === 1 ? "task" : "tasks"}, ${st.words_written} words`}
+                              <span className="text-hec-ink"><Say k="defend.res.stage" vars={{ n: st.stage ?? i + 1 }} show={viBeneath} /></span>
+                              <span className="text-right tabular-nums text-hec-ink-soft">
+                                <span className="block"><Say k="defend.res.right" vars={{ n: st.correct, total: st.total }} show={viBeneath} /></span>
+                                {st.writing_tasks > 0 && (
+                                  <span className="block">
+                                    <Say
+                                      k={st.writing_tasks === 1 ? "defend.res.writingOne" : "defend.res.writing"}
+                                      vars={{ n: st.writing_tasks, words: st.words_written }}
+                                      show={viBeneath}
+                                    />
+                                  </span>
+                                )}
                               </span>
                             </li>
                           ))}
@@ -557,8 +608,7 @@ export default function StudentDefendLevel() {
                 {!activeTest && defense?.open && (
                   <Surface padding="lg" className="space-y-3 border-hec-brass/40">
                     <h2 className="font-display text-hec-h2 font-medium text-hec-ink">
-                      You can defend {claim.claimed_level} now
-                      <ViBeneath k="defend.openTitle" vars={{ level: claim.claimed_level }} show={viBeneath} />
+                      <Say k="defend.openTitle" vars={{ level: claim.claimed_level }} show={viBeneath} />
                     </h2>
                     {defense.note && <p className="text-hec-body text-hec-ink">{defense.note}</p>}
                     <p className="text-hec-small text-hec-ink-soft">
@@ -581,10 +631,10 @@ export default function StudentDefendLevel() {
                       onClick={() => startMutation.mutate()}
                     >
                       {startMutation.isPending
-                        ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden />Preparing your test…</>
-                        : <><span className="text-left">Start my defence<ViBeneath k="defend.start" show={viBeneath} /></span><ArrowRight className="h-4 w-4 shrink-0" aria-hidden /></>}
+                        ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /><span className="text-left"><Say k="defend.preparing" show={viBeneath} /></span></>
+                        : <><span className="text-left"><Say k="defend.start" show={viBeneath} /></span><ArrowRight className="h-4 w-4 shrink-0" aria-hidden /></>}
                     </Button>
-                    <span role="status" aria-live="polite" className="sr-only">{startMutation.isPending ? "Preparing your test…" : ""}</span>
+                    <span role="status" aria-live="polite" className="sr-only">{startMutation.isPending ? dEn("defend.preparing") : ""}</span>
                   </Surface>
                 )}
 
@@ -603,13 +653,8 @@ export default function StudentDefendLevel() {
                 {portfolio && (
                   <Section
                     size="md"
-                    title={
-                      <>
-                        My evidence
-                        <ViBeneath k="defend.evidence" show={viBeneath} />
-                      </>
-                    }
-                    description="Everything you have learnt and done at HEC, and your test certificates. Your teacher looks at all of it together with your defence test."
+                    title={<Say k="defend.evidence" show={viBeneath} />}
+                    description={<Say k="defend.evidenceBody" show={viBeneath} />}
                   >
                     <DefensePortfolio portfolio={portfolio} compact />
                   </Section>

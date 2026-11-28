@@ -17,7 +17,7 @@ export const studentDefendCopy = {
   "defend.answered": { en: "{n}/{total} answered", vi: "Đã trả lời {n}/{total}", draft: true },
   "defend.submitStage": { en: "Submit stage", vi: "Nộp chặng này", draft: true },
   "defend.finish": { en: "Finish & send to my teacher", vi: "Hoàn thành và gửi cho thầy cô", draft: true },
-  "defend.openTitle": { en: "You can defend {level} now!", vi: "Con có thể bảo vệ cấp độ {level} ngay bây giờ!", draft: true },
+  "defend.openTitle": { en: "You can defend {level} now", vi: "Con có thể bảo vệ cấp độ {level} ngay bây giờ", draft: true },
   "defend.openHelp": {
     en: "Three short stages: the questions get harder or easier as you go, and the last stage has two small writing tasks. Take your time - about 30 minutes.",
     vi: "Ba chặng ngắn: câu hỏi khó hơn hoặc dễ hơn theo bài làm của con, chặng cuối có hai bài viết ngắn. Con cứ từ từ - khoảng 30 phút.",
@@ -33,6 +33,55 @@ export const studentDefendCopy = {
   "defend.heroNotOpen": { en: "Your teacher hasn't opened the defence yet.", vi: "Cô/thầy chưa mở phần bảo vệ.", draft: true },
   "defend.heroSent": { en: "Your test is with your teacher.", vi: "Bài của con đang được cô/thầy xem.", draft: true },
   "defend.standing": { en: "Where your defence stands", vi: "Phần bảo vệ của con đến đâu rồi", draft: true },
+
+  // Aurelia STU-PAGES-R3 (ruling M2): every sentence a child must read or act on, with its Vietnamese draft.
+  // m4: the hero's state when the teacher has reviewed the test but no level is on record.
+  "defend.heroReviewed": { en: "Your teacher has reviewed your test.", vi: "Cô/thầy đã xem bài kiểm tra của con.", draft: true },
+  // where the level on record came from
+  "defend.src.manual": { en: "set by your teacher", vi: "do cô/thầy đặt cho con", draft: true },
+  "defend.src.level_defense_test": { en: "from your defence test, checked by your teacher", vi: "từ bài kiểm tra bảo vệ của con, đã được cô/thầy kiểm tra", draft: true },
+  "defend.src.student_report": { en: "from your progress report, checked by your teacher", vi: "từ báo cáo tiến bộ của con, đã được cô/thầy kiểm tra", draft: true },
+  "defend.src.exam_report": { en: "from your exam, checked by your teacher", vi: "từ bài thi của con, đã được cô/thầy kiểm tra", draft: true },
+  "defend.src.other": { en: "checked by your teacher", vi: "đã được cô/thầy kiểm tra", draft: true },
+  // the section about the level being defended
+  "defend.defendingLevel": { en: "Level you're defending: {level}", vi: "Cấp độ con đang bảo vệ: {level}", draft: true },
+  "defend.st.reviewedLevel": { en: "Your teacher reviewed your test: your level is {level}.", vi: "Cô/thầy đã xem bài của con: cấp độ của con là {level}.", draft: true },
+  "defend.st.reviewed": { en: "Your teacher has reviewed your test.", vi: "Cô/thầy đã xem bài kiểm tra của con.", draft: true },
+  "defend.st.set": { en: "Your teacher set your level: {level}.", vi: "Cô/thầy đã đặt cấp độ cho con: {level}.", draft: true },
+  "defend.st.submitted": { en: "Test sent. Your teacher will review it.", vi: "Đã gửi bài. Cô/thầy sẽ xem bài của con.", draft: true },
+  "defend.st.assigned": { en: "A defence test is waiting for you below.", vi: "Bài kiểm tra bảo vệ đang chờ con ở bên dưới.", draft: true },
+  "defend.st.prove": { en: "Show what you can do to prove it.", vi: "Hãy cho thấy con làm được những gì nhé.", draft: true },
+  "defend.reviewedBadge": { en: "Reviewed by your teacher", vi: "Cô/thầy đã xem", draft: true },
+  // the active test
+  "defend.howTo": { en: "Read carefully and answer every question. The next stage adapts to how you do here.", vi: "Con đọc kỹ và trả lời tất cả câu hỏi. Chặng sau sẽ thay đổi theo bài làm của con ở chặng này.", draft: true },
+  "defend.howToLast": { en: "Read carefully and answer every question. This is the last stage.", vi: "Con đọc kỹ và trả lời tất cả câu hỏi. Đây là chặng cuối cùng.", draft: true },
+  "defend.writing": { en: "Writing {n}", vi: "Bài viết {n}", draft: true },
+  "defend.writePlaceholder": { en: "Write your answer in English…", vi: "Viết câu trả lời bằng tiếng Anh…", draft: true },
+  "defend.sending": { en: "Sending your test…", vi: "Đang gửi bài của con…", draft: true },
+  "defend.preparingNext": { en: "Preparing the next stage…", vi: "Đang chuẩn bị chặng tiếp theo…", draft: true },
+  "defend.preparing": { en: "Preparing your test…", vi: "Đang chuẩn bị bài kiểm tra…", draft: true },
+  // after the test
+  "defend.res.defended": { en: "You defended {level}", vi: "Con đã bảo vệ được cấp độ {level}", draft: true },
+  "defend.res.review": { en: "Your teacher's review: {level}", vi: "Cô/thầy đã xem bài: {level}", draft: true },
+  "defend.res.reviewed": { en: "Reviewed by your teacher", vi: "Cô/thầy đã xem bài", draft: true },
+  "defend.res.sent": { en: "Test sent to your teacher", vi: "Đã gửi bài cho cô/thầy", draft: true },
+  "defend.res.defendedBody": { en: "Your teacher looked at your test and everything you have done, and confirmed {level}.", vi: "Cô/thầy đã xem bài kiểm tra và mọi việc con đã làm, và xác nhận cấp độ {level}.", draft: true },
+  "defend.res.notYetBody": { en: "Your teacher looked at your test and everything you have done, and confirmed {level}. Keep going - you can defend {claimed} again later.", vi: "Cô/thầy đã xem bài kiểm tra và mọi việc con đã làm, và xác nhận cấp độ {level}. Con cứ tiếp tục nhé - sau này con có thể bảo vệ cấp độ {claimed} lần nữa.", draft: true },
+  "defend.res.waitingBody": { en: "Your teacher now looks at your test together with all your evidence below. Your level shows at the top of this page once they have.", vi: "Cô/thầy sẽ xem bài kiểm tra cùng với tất cả bằng chứng của con ở dưới. Khi xem xong, cấp độ của con sẽ hiện ở đầu trang này.", draft: true },
+  "defend.res.setBody": { en: "Your teacher set your level: {level}.", vi: "Cô/thầy đã đặt cấp độ cho con: {level}.", draft: true },
+  "defend.res.lookedBody": { en: "Your teacher has looked at your test.", vi: "Cô/thầy đã xem bài kiểm tra của con.", draft: true },
+  "defend.res.stage": { en: "Stage {n}", vi: "Chặng {n}", draft: true },
+  "defend.res.right": { en: "{n} of {total} right", vi: "Đúng {n} trên {total} câu", draft: true },
+  "defend.res.writing": { en: "{n} writing tasks, {words} words", vi: "{n} bài viết, {words} từ", draft: true },
+  "defend.res.writingOne": { en: "1 writing task, {words} words", vi: "1 bài viết, {words} từ", draft: true },
+  // evidence
+  "defend.evidenceBody": { en: "Everything you have learnt and done at HEC, and your test certificates. Your teacher looks at all of it together with your defence test.", vi: "Mọi điều con đã học và làm ở HEC, cùng các chứng chỉ của con. Cô/thầy xem tất cả cùng với bài kiểm tra bảo vệ của con.", draft: true },
+  // toasts
+  "defend.toast.ready": { en: "Your defence test is ready. Good luck.", vi: "Bài kiểm tra bảo vệ đã sẵn sàng. Chúc con làm bài tốt.", draft: true },
+  "defend.toast.startFailed": { en: "Couldn't start the test", vi: "Chưa bắt đầu được bài kiểm tra", draft: true },
+  "defend.toast.sent": { en: "Test sent. Your teacher will review it.", vi: "Đã gửi bài. Cô/thầy sẽ xem bài của con.", draft: true },
+  "defend.toast.stageDone": { en: "Stage done. The next stage is ready.", vi: "Xong chặng này. Chặng tiếp theo đã sẵn sàng.", draft: true },
+  "defend.toast.sendFailed": { en: "Couldn't send", vi: "Chưa gửi được", draft: true },
 } satisfies Record<string, CopyEntry>;
 
 export type StudentDefendKey = keyof typeof studentDefendCopy;
