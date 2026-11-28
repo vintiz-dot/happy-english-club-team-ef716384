@@ -5,10 +5,10 @@
  * marked). Everything else on the page is quieter.
  *
  * Composition: the class name is the page's second serif (after the page
- * title); the time is large sans tabular figures. On a phone the action is a
- * full-width button under the lesson, within a thumb's reach; from `sm` it
- * sits on the card's right edge, level with the time, so the card reads left
- * to right: which lesson, when, what to do.
+ * title); the time is large sans tabular figures. The action sits under the
+ * lesson (on a phone a full-width button within a thumb's reach) and moves to
+ * the card's right edge, level with the time, only from `2xl`, so the class
+ * name keeps the card's width (the lead's bd8af35d).
  *
  * Motion: none on arrival. When the lesson's state changes while the page is
  * open (it starts, its register opens, it is saved) the state fades in once
@@ -44,6 +44,9 @@ export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: D
   const stateKey = focus ? `${focus.lesson.id}:${focus.state.held ? "held" : focus.state.kind}:${focus.state.registerOpen ? "open" : "shut"}` : "none";
   const firstKey = useRef(stateKey);
   const changed = firstKey.current !== stateKey;
+  // When only the register opened (same lesson, same state), say that, not the unchanged state word (R4 Minor 7).
+  const onlyRegisterOpened =
+    changed && firstKey.current.endsWith(":shut") && stateKey === `${firstKey.current.slice(0, -":shut".length)}:open`;
 
   if (!focus) {
     const allCancelled = lessons.length > 0 && lessons.every((l) => l.status === "Canceled");
@@ -78,7 +81,7 @@ export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: D
     <Surface as="section" tone="raised" padding="md" className="relative overflow-hidden" aria-labelledby={headingId}>
       {/* Said once when the state changes while the page is open (never on arrival). */}
       <span aria-live="polite" aria-atomic="true" className="sr-only">
-        {changed ? `${lesson.class_name}: ${state.word}` : ""}
+        {changed ? `${lesson.class_name}: ${onlyRegisterOpened ? "register open" : state.word}` : ""}
       </span>
       <div className="flex flex-col gap-5 2xl:flex-row 2xl:items-end 2xl:justify-between 2xl:gap-8">
         <div className="min-w-0 flex-1 space-y-2">

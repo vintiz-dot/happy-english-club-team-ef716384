@@ -53,13 +53,22 @@ export function LessonActions({ sessionId, state, emphasis = "secondary", stretc
     emphasis !== "primary" ? null : marked && showReport ? "report" : state.registerOpen ? "register" : null;
   const width = stretch ? "w-full sm:w-auto" : undefined;
 
+  // A held lesson whose register is still open: "Check marks", the attendance page's word for the same state
+  // (R4 consistency). In a row of the day it is a quiet link, so a held lesson is not as loud as a waiting
+  // register (R4 Minor 2); the outlined button stays for a register that still needs marking.
   const register = state.registerOpen ? (
-    <Button key="register" asChild variant={filled === "register" ? "default" : "outline"} className={width}>
-      <Link to={registerHref(sessionId)}>
-        <ClipboardCheck aria-hidden="true" />
-        {marked ? "Open register" : "Mark attendance"}
-      </Link>
-    </Button>
+    marked && emphasis !== "primary" ? (
+      <TextLink key="register" to={registerHref(sessionId)} className="whitespace-nowrap">
+        Check marks
+      </TextLink>
+    ) : (
+      <Button key="register" asChild variant={filled === "register" ? "default" : "outline"} className={width}>
+        <Link to={registerHref(sessionId)}>
+          <ClipboardCheck aria-hidden="true" />
+          {marked ? "Check marks" : "Mark attendance"}
+        </Link>
+      </Button>
+    )
   ) : marked || emphasis === "primary" ? null : (
     // (The NOW / NEXT card says when the register opens in its own sentence, so it is not repeated there.)
     // Not open: no control at all (a disabled button is noise), only the reason as quiet text with its icon.
