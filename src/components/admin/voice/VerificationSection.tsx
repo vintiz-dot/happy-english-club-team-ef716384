@@ -32,23 +32,25 @@ function WeekChart({ v }: { v: VerificationView }) {
   const rows = v.weeks.map((w) => ({ week: dayjs(w.week).format("D MMM"), groups: w.groups, answered: w.answered }));
   const made = v.weeks.reduce((s, w) => s + w.groups, 0);
   const answered = v.weeks.reduce((s, w) => s + w.answered, 0);
-  const last = v.weeks.length ? v.weeks[v.weeks.length - 1] : null;
+  // The latest week that had any group (empty weeks are drawn as zero so the axis is time, R1 finding 18).
+  const withGroups = v.weeks.filter((w) => w.groups > 0);
+  const last = withGroups.length ? withGroups[withGroups.length - 1] : null;
   const summary =
-    v.weeks.length === 0
+    v.weeksWithGroups === 0
       ? "No voice groups from lessons in the last 12 weeks."
-      : `In ${v.weeks.length} ${v.weeks.length === 1 ? "week" : "weeks"} with voice groups, ${made} voice groups were made and ${answered} of them answered by teachers. The latest, the week of ${day(last ? last.week : null) ?? "–"}, had ${last ? last.groups : 0} made and ${last ? last.answered : 0} answered.`;
+      : `Over the last ${v.weeks.length} weeks, ${v.weeksWithGroups} had voice groups: ${made} voice groups were made and ${answered} of them answered by teachers. The latest with any, the week of ${day(last ? last.week : null) ?? "–"}, had ${last ? last.groups : 0} made and ${last ? last.answered : 0} answered.`;
   return (
     <DataReveal id="voice-verification-weeks">
       <ChartFrame
         title="Voice groups, by week of the lesson"
         unit="groups"
-        period="Last 12 weeks; a week with no voice groups is left out"
+        period="Last 12 weeks; a week with no voice groups shows as zero"
         legend={[
           { label: "Made", series: 1 },
           { label: "Answered by a teacher", series: 4 },
         ]}
         summary={summary}
-        empty={v.weeks.length === 0}
+        empty={v.weeksWithGroups === 0}
         emptyTitle="No lessons with voice groups in the last 12 weeks"
       >
         <BarChart data={rows} barGap={4} margin={{ top: 8, right: 0, bottom: 0, left: -16 }}>
@@ -116,7 +118,8 @@ function ByClass({ o }: { o: Overview }) {
 }
 
 export function VerificationSection({ o }: { o: Overview }) {
-  const v = verificationView(o);
+  // `now` fills the 12 weeks up to this one, empty weeks as zero (the overview counts the last 84 days).
+  const v = verificationView(o, new Date());
   return (
     <Section
       title="What teachers have confirmed"
