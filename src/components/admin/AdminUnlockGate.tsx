@@ -104,7 +104,7 @@ export function AdminUnlockGate({ children }: { children: ReactNode }) {
 
   if (phase === "checking") {
     return (
-      <div className="grid min-h-[60vh] place-items-center">
+      <div role="status" className="grid min-h-[60vh] place-items-center">
         <Loader2 className="h-6 w-6 animate-spin text-hec-ink-soft" aria-hidden />
         <span className="sr-only">Checking the sign-in gate</span>
       </div>
@@ -115,7 +115,7 @@ export function AdminUnlockGate({ children }: { children: ReactNode }) {
 
   return (
     <div className="grid min-h-[70vh] place-items-center px-4">
-      <div className="w-full max-w-sm rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-hec-ink shadow-hec-2">
+      <div className="w-full max-w-sm rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-hec-ink shadow-hec-2 sm:p-8">
         <div className="mb-5 flex flex-col items-center text-center">
           <span
             className={cn(
@@ -194,13 +194,13 @@ export function AdminUnlockGate({ children }: { children: ReactNode }) {
               />
             </div>
             {status?.passcodeLockedUntil && (
-              <p className="text-hec-caption text-hec-ink-soft">
+              <p role="status" className="text-hec-small text-hec-ink-soft">
                 Locked after too many attempts. Try again later, or use your device instead.
               </p>
             )}
             <Button type="submit" className="h-11 w-full gap-2" disabled={busy || !passcode}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <KeyRound className="h-4 w-4" aria-hidden />}
-              Unlock
+              {busy ? "Checking..." : "Unlock"}
             </Button>
             {(status?.passkeys.length ?? 0) > 0 && (
               <Button variant="ghost" className="w-full" onClick={() => { setMode("passkey"); setError(null); }}>
