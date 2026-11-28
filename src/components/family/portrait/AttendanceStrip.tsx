@@ -2,10 +2,15 @@
  * A child's recent register (Aurelia FAM-HOME, the Learning Portrait).
  *
  * Drawn ONLY from the attendance rows the family home already reads: the last 30 days, each mark with its lesson's
- * date, held or scheduled lessons up to today only (never a cancelled lesson, never one in the future). Each mark
+ * date, lessons really held (stored status "Held") up to today only (never a scheduled or cancelled lesson). Each mark
  * has its icon, its tone and its WORD, so a state is never colour alone; Absent stays red with its word under the
  * mark, as everywhere else in the app. No percentage, no judgement: the one sentence is the count the page already
  * computed (Present + Late of every marked lesson).
+ *
+ * Round 3: only HELD lessons' marks reach here (a scheduled lesson's seeded mark never does). Every date is English
+ * over its Vietnamese numeric form, every state's word English over Vietnamese (in the rows, under an Absent mark and
+ * in the key, which sits right under the strip); when the family's read may be missing lessons (an enrolment with an
+ * end date) one quiet line says so and the empty case never claims completeness.
  *
  * Round 2 (R1 Minor 12): with three marks or fewer each is a short row (date, icon, word), so one or two marks do
  * not look like an unfinished strip; with more, the strip, with the word under every Absent mark.
@@ -14,7 +19,7 @@ import { Check, Clock, Minus, X, CircleDot, type LucideIcon } from "lucide-react
 import { cn } from "@/lib/utils";
 import { TONE_PANEL, TONE_TEXT, type Tone } from "@/components/aurelia/shared";
 import { FamilyBi } from "@/components/family/FamilyBi";
-import { dayEn, dayVi, shortEn, spokenEn } from "@/components/family/familyDates";
+import { dayEn, dayVi, shortEn, shortVi, spokenEn } from "@/components/family/familyDates";
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
 
 export interface AttendanceMark {
@@ -83,7 +88,7 @@ export function AttendanceStrip({
   return (
     <div className={cn("min-w-0 space-y-3", className)}>
       {asRows && (
-        <ul className="divide-y divide-hec-line" aria-label={familyCopy["att.title"].en}>
+        <ul className="divide-y divide-hec-line" aria-label={`${familyCopy["att.title"].en} · ${familyCopy["att.title"].vi}`}>
           {/* newest first in the rows: a parent reads the latest lesson first */}
           {[...shown].reverse().map((m, i) => {
             const spec = isKnown(m.status) ? MARK[m.status] : null;
@@ -91,7 +96,7 @@ export function AttendanceStrip({
             const tone: Tone = spec ? spec.tone : "neutral";
             return (
               <li key={`${m.date}-${i}`} className="flex min-h-hec-target items-center gap-3 py-2">
-                <span className="min-w-0 flex-1 text-hec-small text-hec-ink">
+                <span className="w-28 shrink-0 text-hec-small text-hec-ink">
                   <time dateTime={m.date}>{dayEn(m.date)}</time>
                   <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{dayVi(m.date)}</span>
                 </span>
@@ -101,7 +106,7 @@ export function AttendanceStrip({
                 >
                   <Icon className="h-4 w-4" />
                 </span>
-                <span className={cn("w-28 shrink-0 text-hec-small font-medium", TONE_TEXT[tone])}>
+                <span className={cn("min-w-0 flex-1 text-hec-small font-medium", TONE_TEXT[tone])}>
                   {spec ? familyCopy[spec.key].en : m.status}
                   {spec ? <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{familyCopy[spec.key].vi}</span> : null}
                 </span>
@@ -112,35 +117,65 @@ export function AttendanceStrip({
       )}
 
       {!asRows && shown.length > 0 && (
-        <ol className="flex flex-wrap gap-x-2 gap-y-3" aria-label={familyCopy["att.title"].en}>
+        <ol className="flex flex-wrap gap-x-1 gap-y-3" aria-label={`${familyCopy["att.title"].en} · ${familyCopy["att.title"].vi}`}>
           {shown.map((m, i) => {
             const spec = isKnown(m.status) ? MARK[m.status] : null;
             const Icon = spec ? spec.icon : CircleDot;
             const tone: Tone = spec ? spec.tone : "neutral";
             const word = spec ? familyCopy[spec.key].en : m.status;
             return (
-              <li key={`${m.date}-${i}`} className="flex w-12 flex-col items-center gap-1">
+              <li key={`${m.date}-${i}`} className="flex w-14 flex-col items-center gap-0.5 text-center">
                 <span
                   aria-hidden="true"
                   title={`${shortEn(m.date)}: ${word}`}
-                  className={cn("flex h-8 w-8 items-center justify-center rounded-full border", TONE_PANEL[tone], TONE_TEXT[tone])}
+                  className={cn("mb-0.5 flex h-8 w-8 items-center justify-center rounded-full border", TONE_PANEL[tone], TONE_TEXT[tone])}
                 >
                   <Icon className="h-4 w-4" />
                 </span>
+                {/* the date, English over the Vietnamese numeric form */}
                 <span aria-hidden="true" className="whitespace-nowrap text-hec-caption tabular-nums text-hec-ink-soft">
                   {shortEn(m.date)}
                 </span>
-                {/* Absent keeps its word on the mark itself, not only in the key */}
+                <span aria-hidden="true" lang="vi" className="whitespace-nowrap text-hec-caption leading-tight tabular-nums text-hec-ink-faint">
+                  {shortVi(m.date)}
+                </span>
+                {/* Absent keeps its word on the mark itself, English over Vietnamese, not only in the key */}
                 {m.status === "Absent" ? (
-                  <span aria-hidden="true" className={cn("whitespace-nowrap text-hec-caption font-medium", TONE_TEXT.danger)}>
+                  <span aria-hidden="true" className={cn("text-hec-caption font-medium leading-tight", TONE_TEXT.danger)}>
                     {familyCopy["att.Absent"].en}
+                    <span lang="vi" className="block whitespace-nowrap font-normal">{familyCopy["att.Absent"].vi}</span>
                   </span>
                 ) : null}
                 <span className="sr-only">{`${spokenEn(m.date)}: ${word}`}</span>
+                <span className="sr-only" lang="vi">{`${dayVi(m.date)}: ${spec ? familyCopy[spec.key].vi : m.status}`}</span>
               </li>
             );
           })}
         </ol>
+      )}
+
+      {!asRows && shown.length > 0 && (
+        <ul
+          aria-label={`${familyCopy["att.legend"].en} · ${familyCopy["att.legend"].vi}`}
+          className="flex flex-wrap gap-x-5 gap-y-2 border-t border-hec-line pt-3 text-hec-caption text-hec-ink-soft"
+        >
+          {KNOWN.filter((k) => used.has(k)).map((k) => {
+            const spec = MARK[k];
+            const Icon = spec.icon;
+            return (
+              <li key={k} className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border", TONE_PANEL[spec.tone], TONE_TEXT[spec.tone])}>
+                  <Icon className="h-3 w-3" />
+                </span>
+                {/* each state's word, English over its Vietnamese */}
+                <span className="leading-tight">
+                  <span className={cn("font-medium", TONE_TEXT[spec.tone])}>{familyCopy[spec.key].en}</span>
+                  <span lang="vi" className="block text-hec-ink-faint">{familyCopy[spec.key].vi}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       {total > 0 && (
@@ -151,26 +186,6 @@ export function AttendanceStrip({
             <FamilyBi k="att.summary" vars={{ present, total }} viClassName="text-hec-caption" />
           )}
         </p>
-      )}
-
-      {!asRows && shown.length > 0 && (
-        <ul aria-label={familyCopy["att.legend"].en} className="flex flex-wrap gap-x-4 gap-y-2 text-hec-caption text-hec-ink-soft">
-          {KNOWN.filter((k) => used.has(k)).map((k) => {
-            const spec = MARK[k];
-            const Icon = spec.icon;
-            return (
-              <li key={k} className="inline-flex items-center gap-1">
-                <span aria-hidden="true" className={cn("flex h-5 w-5 items-center justify-center rounded-full border", TONE_PANEL[spec.tone], TONE_TEXT[spec.tone])}>
-                  <Icon className="h-3 w-3" />
-                </span>
-                <span>
-                  {familyCopy[spec.key].en}
-                  <span lang="vi" className="text-hec-ink-faint"> · {familyCopy[spec.key].vi}</span>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
       )}
 
       {shortNote}
