@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { CircleAlert, Loader2 } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { isChunkLoadError, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
 import { authCopy } from "@/lib/copy/auth";
 
@@ -58,15 +58,18 @@ export class ErrorBoundary extends Component<Props, State> {
     const { error, reloading } = this.state;
     if (!error) return this.props.children;
     if (reloading) {
+      // Round 2: no spinner (it ignored the motion levels). The words and the loader's still brass hairline.
       const words = authCopy["error.reloading"];
       return (
         <div data-hec-theme="ivory" className="flex min-h-[50vh] items-center justify-center bg-hec-paper p-4 text-hec-ink" role="status">
-          <div className="space-y-4 text-center">
-            <Loader2 className="mx-auto h-6 w-6 text-hec-ink-soft motion-safe:animate-spin" aria-hidden />
+          <div className="flex flex-col items-center space-y-4 text-center">
             <p className="text-hec-body font-medium text-hec-ink">
               <span className="block">{words.en}</span>
               <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">{words.vi}</span>
             </p>
+            <span aria-hidden="true" className="flex h-0.5 w-40 overflow-hidden rounded-full bg-hec-line">
+              <span className="block h-full w-10 rounded-full bg-hec-brass" />
+            </span>
           </div>
         </div>
       );
@@ -82,13 +85,15 @@ export class ErrorBoundary extends Component<Props, State> {
             <CircleAlert aria-hidden="true" className="h-6 w-6 text-hec-danger" />
           </span>
           <div className="space-y-3">
-            <h2 className="font-display text-hec-h2 font-medium text-hec-ink">
+            {/* The page that failed rendered nothing, so this is the page's one heading (h1). */}
+            <h1 className="font-display text-hec-h1 font-medium text-hec-ink [text-wrap:balance]">
               <span className="block">{title.en}</span>
-              <span lang="vi" className="mt-1 block font-sans text-hec-body font-normal text-hec-ink-soft">{title.vi}</span>
-            </h2>
+              <span lang="vi" className="mt-1 block font-sans text-hec-small font-normal text-hec-ink-soft">{title.vi}</span>
+            </h1>
             {busy ? (
               <p className="text-hec-body text-hec-ink-soft">
-                A lesson is being recorded and it carries on. Reloading resumes the recording by itself after a few seconds; or press Back and reload after the lesson.
+                <span className="block">{authCopy["error.recording"].en}</span>
+                <span lang="vi" className="mt-1 block text-hec-small">{authCopy["error.recording"].vi}</span>
               </p>
             ) : (
               <p className="text-hec-body text-hec-ink-soft">
@@ -99,14 +104,12 @@ export class ErrorBoundary extends Component<Props, State> {
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <button type="button" className={PRIMARY} onClick={() => window.location.reload()}>
-              {busy ? (
-                "Reload (the recording resumes)"
-              ) : (
-                <span>
-                  <span className="block">{authCopy["error.reload"].en}</span>
-                  <span lang="vi" className="block text-hec-caption font-normal">{authCopy["error.reload"].vi}</span>
+              <span>
+                <span className="block">{authCopy[busy ? "error.reloadRecording" : "error.reload"].en}</span>
+                <span lang="vi" className="block text-hec-caption font-normal">
+                  {authCopy[busy ? "error.reloadRecording" : "error.reload"].vi}
                 </span>
-              )}
+              </span>
             </button>
             {!chunk ? (
               <button type="button" className={SECONDARY} onClick={this.retry}>

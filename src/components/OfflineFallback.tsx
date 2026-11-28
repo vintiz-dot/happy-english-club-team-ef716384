@@ -1,8 +1,10 @@
 /**
- * What the app shows while the browser reports no connection (App.tsx swaps it in).
+ * What the app shows when it STARTS with no connection (App.tsx renders it instead of the app on a cold
+ * start only; going offline later shows OfflineNotice and keeps the page).
  *
  * Aurelia (AUTH): it says what is true, in English with the Vietnamese beneath: the device is offline, and
- * when the connection returns the page reloads by itself at the same address (useNetworkStatus does that).
+ * when the connection returns the page reloads by itself at the same address (App.tsx does that on the
+ * browser's `online` event).
  * "Try again" never leaves the address: while the device is still offline it only says so, instead of
  * reloading into the browser's own offline page; once a connection is reported it reloads the same URL.
  *
@@ -39,9 +41,9 @@ export function OfflineFallback() {
           <WifiOff aria-hidden="true" className="h-6 w-6 text-hec-ink-soft" />
         </span>
         <div className="space-y-3">
-          <h1 className="font-display text-hec-h1 font-medium text-hec-ink">
+          <h1 className="font-display text-hec-h1 font-medium text-hec-ink [text-wrap:balance]">
             <span className="block">{title.en}</span>
-            <span lang="vi" className="mt-1 block font-sans text-hec-body font-normal text-hec-ink-soft">
+            <span lang="vi" className="mt-1 block font-sans text-hec-small font-normal text-hec-ink-soft">
               {title.vi}
             </span>
           </h1>

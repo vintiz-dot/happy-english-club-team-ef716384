@@ -7,8 +7,9 @@
  * one most worth getting right.
  *
  * Aurelia (AUTH): the paper, the school mark, the name, what is happening in
- * words (English with the Vietnamese beneath) and one thin brass line that
- * grows once towards the right and then waits: nothing spins, nothing loops.
+ * words (English with the Vietnamese beneath) and one still hairline with a
+ * brass mark at its start. Round 2: the line no longer grows towards "almost
+ * done" (it measured nothing); nothing spins, nothing loops.
  * The block has a fixed size and sits in the middle of the screen, so nothing
  * shifts when the app appears. With `delayMs` the paper paints at once and the
  * words fade in only if the wait lasts that long, so a fast page never flashes
@@ -21,38 +22,35 @@ import { useEffect, useState } from "react";
 import { authCopy } from "@/lib/copy/auth";
 import { useMotionLevel } from "@/components/fx/motion";
 
+/**
+ * The three callers' words, and only those: StartupGuard ("Initializing"), ProtectedRoute ("Verifying
+ * access"), RouteFallback (the default). A new caller adds its key here with its Vietnamese, so no English
+ * reaches the screen with a Vietnamese line that does not translate it.
+ */
+type LoaderMessage = "Loading" | "Initializing" | "Verifying access";
+
 interface AppLoaderProps {
-  message?: string;
+  message?: LoaderMessage;
   /** Show the words only after this many milliseconds (the paper paints at once). Default 0. */
   delayMs?: number;
 }
 
-/** The callers' words (StartupGuard, ProtectedRoute, Suspense), said plainly in both languages. */
-function loaderWords(message: string): { en: string; vi: string } {
+function loaderWords(message: LoaderMessage): { en: string; vi: string } {
   if (message === "Initializing") return authCopy["load.starting"];
   if (message === "Verifying access") return authCopy["load.access"];
-  if (message === "Loading") return authCopy["load.default"];
-  return { en: message, vi: authCopy["load.default"].vi };
+  return authCopy["load.default"];
 }
 
 export function AppLoader({ message = "Loading", delayMs = 0 }: AppLoaderProps) {
   const level = useMotionLevel();
   const still = level === "off";
   const [shown, setShown] = useState(delayMs <= 0);
-  const [grown, setGrown] = useState(false);
 
   useEffect(() => {
     if (delayMs <= 0) return;
     const t = window.setTimeout(() => setShown(true), delayMs);
     return () => window.clearTimeout(t);
   }, [delayMs]);
-
-  useEffect(() => {
-    if (!shown || still) return;
-    // One frame later, so the line starts short and grows once.
-    const raf = window.requestAnimationFrame(() => setGrown(true));
-    return () => window.cancelAnimationFrame(raf);
-  }, [shown, still]);
 
   const words = loaderWords(message);
 
@@ -81,14 +79,9 @@ export function AppLoader({ message = "Loading", delayMs = 0 }: AppLoaderProps) 
             {words.vi}
           </span>
         </p>
-        <span aria-hidden="true" className="mt-5 block h-0.5 w-40 overflow-hidden rounded-full bg-hec-line">
-          <span
-            className="block h-full w-full origin-left rounded-full bg-hec-brass"
-            style={{
-              transform: `scaleX(${still ? 0.4 : grown ? 0.9 : 0.08})`,
-              transition: still ? "none" : "transform 6s cubic-bezier(0.22, 1, 0.36, 1)",
-            }}
-          />
+        {/* A still hairline with the brass mark at its start: the app measures no progress, so none is drawn. */}
+        <span aria-hidden="true" className="mt-5 flex h-0.5 w-40 overflow-hidden rounded-full bg-hec-line">
+          <span className="block h-full w-10 rounded-full bg-hec-brass" />
         </span>
       </div>
     </div>

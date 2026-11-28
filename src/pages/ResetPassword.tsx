@@ -1,20 +1,52 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { CheckCircle } from "lucide-react";
+import { CheckCircle, KeyRound, LinkIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FOCUS } from "@/components/student/nova/ivory";
+import { authCopy } from "@/lib/copy/auth";
 import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
-import { BiLine, authEn, authText, type BiText } from "@/components/auth/BiLine";
-import { describeAuthError } from "@/components/auth/authErrors";
+import { BiLine, authEn, authText } from "@/components/auth/BiLine";
+import { describeAuthError, type AuthErrorWords } from "@/components/auth/authErrors";
 
 const LINK_BUTTON = cn(
   "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-left text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline",
   FOCUS,
 );
+
+const SUBMIT_DISABLED = "disabled:border disabled:border-hec-line disabled:bg-hec-sunken disabled:text-hec-ink-faint disabled:opacity-100";
+
+/**
+ * How long the page waits for the recovery after Supabase has answered `getSession` without a session.
+ * getSession waits for the client to finish reading the link (the recovery session is made while it
+ * initialises), so by then a good link has already produced a session or the PASSWORD_RECOVERY event; the
+ * grace only covers a slow tab delivering that event. If getSession never answers, the page stops waiting
+ * at SLOW_MS and says it is slow (not that the link expired: that it cannot know).
+ */
+const GRACE_MS = 2000;
+const SLOW_MS = 10000;
+
+/**
+ * Supabase reports a bad recovery link in the address it sends the browser back to: in the hash for the
+ * implicit flow (`#error=access_denied&error_code=otp_expired&error_description=...`), in the query for
+ * PKCE. Read once on arrival; nothing is sent.
+ */
+function linkErrorFromUrl(): { description: string | null } | null {
+  if (typeof window === "undefined") return null;
+  const sources = [window.location.hash, window.location.search];
+  for (const raw of sources) {
+    if (!raw) continue;
+    const p = new URLSearchParams(raw.replace(/^[#?]/, ""));
+    const error = p.get("error");
+    const code = p.get("error_code");
+    const description = p.get("error_description");
+    if (error || code || description) return { description: description ? description.trim() : null };
+  }
+  return null;
+}
 
 const ResetPassword = () => {
   const [password, setPassword] = useState("");
@@ -22,8 +54,14 @@ const ResetPassword = () => {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [ready, setReady] = useState(false);
-  const [failure, setFailure] = useState<BiText | null>(null);
+  const [failure, setFailure] = useState<AuthErrorWords | null>(null);
   const navigate = useNavigate();
+  // Round 2: the checking state ends. The address may already say the link is bad; otherwise getSession's
+  // answer (no session) plus a short grace, or a ceiling when no answer comes at all.
+  const [urlError] = useState(linkErrorFromUrl);
+  const [sessionChecked, setSessionChecked] = useState(false);
+  const [gaveUp, setGaveUp] = useState<"expired" | "slow" | null>(null);
+  const doneRef = useRef<HTMLDivElement>(null);
 
   // Wait for Supabase to process the recovery token from the URL hash.
   // The onAuthStateChange listener in useAuth will fire a PASSWORD_RECOVERY
@@ -44,10 +82,31 @@ const ResetPassword = () => {
       if (data.session) {
         setReady(true);
       }
+      // Read only: the answer has come (with or without a session).
+      setSessionChecked(true);
     });
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // No session after getSession answered: a short grace, then the link is named as expired or used.
+  useEffect(() => {
+    if (ready || !sessionChecked || urlError) return;
+    const t = window.setTimeout(() => setGaveUp((g) => g ?? "expired"), GRACE_MS);
+    return () => window.clearTimeout(t);
+  }, [ready, sessionChecked, urlError]);
+
+  // No answer at all: stop showing a loader that promises a form, and say so plainly.
+  useEffect(() => {
+    if (ready || urlError) return;
+    const t = window.setTimeout(() => setGaveUp((g) => g ?? "slow"), SLOW_MS);
+    return () => window.clearTimeout(t);
+  }, [ready, urlError]);
+
+  // After success the form unmounts: focus goes to the message, not to the page body.
+  useEffect(() => {
+    if (success) doneRef.current?.focus();
+  }, [success]);
 
   // Validation helpers
   const passwordValid = password.length >= 6;
@@ -65,7 +124,7 @@ const ResetPassword = () => {
       if (error) throw error;
 
       setSuccess(true);
-      toast.success("Password updated successfully!");
+      toast.success("Password updated successfully!", { description: authCopy["toast.passwordUpdated"].vi });
 
       // Redirect to dashboard after a brief moment
       setTimeout(() => {
@@ -79,14 +138,66 @@ const ResetPassword = () => {
     }
   };
 
-  // ---- Loading state while Supabase processes the recovery token ----
+  /** The existing forgot-password path: the sign-in page, opened in its "Reset your password" state. */
+  const requestNewLink = () => navigate("/auth", { state: { mode: "forgot" } });
+
+  // ---- The link cannot be used: said by name, with one way on ----
+  const linkState: "expired" | "slow" | null = ready ? null : urlError ? "expired" : gaveUp;
+  if (linkState) {
+    const expired = linkState === "expired";
+    return (
+      <AuthFrame>
+        <div role="alert" className="space-y-6">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-hec-line bg-hec-sunken">
+            <LinkIcon aria-hidden="true" className="h-6 w-6 text-hec-ink-soft" />
+          </span>
+          <AuthHeading
+            title={<BiLine k={expired ? "reset.expiredTitle" : "reset.slowTitle"} viClassName="mt-1 font-sans text-hec-small" />}
+            sub={<BiLine k={expired ? "reset.expiredBody" : "reset.slowBody"} viClassName="text-hec-caption" />}
+          />
+          {expired && urlError?.description ? (
+            <p className="-mt-4 border-l-2 border-hec-line-strong pl-3 text-hec-caption text-hec-ink-faint">
+              <BiLine k="error.detailLabel" className="mb-1 block"viClassName="text-hec-caption text-hec-ink-faint" />
+              <span className="block break-words font-mono">{urlError.description}</span>
+            </p>
+          ) : null}
+        </div>
+        <div className="mt-8 space-y-3">
+          <Button type="button" onClick={requestNewLink} className="h-auto w-full whitespace-normal py-3">
+            <BiLine k="reset.requestNew" className="text-center" viClassName="text-hec-caption text-current font-normal" />
+          </Button>
+          {!expired ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => window.location.reload()}
+              className="h-auto w-full whitespace-normal py-3"
+            >
+              <BiLine k="reset.reload" className="text-center" viClassName="text-hec-caption font-normal" />
+            </Button>
+          ) : null}
+        </div>
+        <div className="mt-8 border-t border-hec-line pt-6">
+          <Link
+            to="/claim"
+            className={cn("flex min-h-hec-target items-start gap-3 rounded-hec-sm text-hec-small text-hec-ink-soft", FOCUS)}
+          >
+            <KeyRound aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-hec-brass" />
+            <BiLine k="reset.expiredCard" viClassName="text-hec-caption" />
+          </Link>
+        </div>
+      </AuthFrame>
+    );
+  }
+
+  // ---- Loading state while Supabase processes the recovery token (bounded: see above) ----
   if (!ready) {
     return (
       <AuthFrame>
         <div role="status" aria-live="polite">
           <AuthHeading
-            title={<BiLine k="reset.checking" viClassName="mt-2 font-sans text-hec-body" />}
-            sub={<BiLine k="reset.checkingHelp" viClassName="text-hec-small" />}
+            title={<BiLine k="reset.checking" viClassName="mt-1 font-sans text-hec-small" />}
+            sub={<BiLine k="reset.checkingHelp" viClassName="text-hec-caption" />}
           />
         </div>
         {/* The form's shape, so nothing jumps when the link is confirmed. */}
@@ -101,11 +212,6 @@ const ResetPassword = () => {
           </div>
           <span className="hec-skeleton block h-12 rounded-hec-md bg-hec-sunken" />
         </div>
-        <div className="mt-6">
-          <button type="button" onClick={() => navigate("/auth")} className={LINK_BUTTON}>
-            <BiLine k="reset.requestNew" viClassName="text-hec-caption font-normal" />
-          </button>
-        </div>
       </AuthFrame>
     );
   }
@@ -114,13 +220,13 @@ const ResetPassword = () => {
   if (success) {
     return (
       <AuthFrame>
-        <div role="status" aria-live="polite" className="space-y-4">
+        <div ref={doneRef} tabIndex={-1} role="status" aria-live="polite" className="space-y-4 outline-none">
           <span className="flex h-12 w-12 items-center justify-center rounded-full border border-hec-leaf/30 bg-hec-leaf-tint">
             <CheckCircle aria-hidden="true" className="h-6 w-6 text-hec-leaf" />
           </span>
           <AuthHeading
-            title={<BiLine k="reset.doneTitle" viClassName="mt-2 font-sans text-hec-body" />}
-            sub={<BiLine k="reset.doneBody" viClassName="text-hec-small" />}
+            title={<BiLine k="reset.doneTitle" viClassName="mt-1 font-sans text-hec-small" />}
+            sub={<BiLine k="reset.doneBody" viClassName="text-hec-caption" />}
           />
         </div>
       </AuthFrame>
@@ -135,17 +241,19 @@ const ResetPassword = () => {
         : password.length < 10
           ? "reset.strength.good"
           : "reset.strength.strong";
+  // Danger only for "Too short"; "Fair" is a caution, not a failure (it meets the rule).
+  const strengthFill = password.length < 6 ? "bg-hec-danger-fill" : password.length < 8 ? "bg-hec-warn" : "bg-hec-leaf";
 
   // ---- Main form ----
   return (
     <AuthFrame>
       <AuthHeading
-        title={<BiLine k="reset.title" viClassName="mt-2 font-sans text-hec-body" />}
-        sub={<BiLine k="reset.sub" viClassName="text-hec-small" />}
+        title={<BiLine k="reset.title" viClassName="mt-1 font-sans text-hec-small" />}
+        sub={<BiLine k="reset.sub" viClassName="text-hec-caption" />}
       />
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {/* New password */}
+        {/* New password: no placeholder (dots in an empty field read as a saved password); the rule beneath. */}
         <AuthField
           id="new-password"
           label={<BiLine k="reset.new" viClassName="text-hec-caption" />}
@@ -155,9 +263,11 @@ const ResetPassword = () => {
             <>
               <PasswordInput
                 id="new-password"
-                placeholder="••••••••"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (failure) setFailure(null);
+                }}
                 required
                 minLength={6}
                 autoFocus
@@ -171,15 +281,10 @@ const ResetPassword = () => {
                     {[1, 2, 3, 4].map((i) => (
                       <div
                         key={i}
-                        className={`h-1 flex-1 rounded-full transition-colors duration-hec-hover ease-hec ${
-                          password.length >= i * 3
-                            ? password.length >= 10
-                              ? "bg-hec-leaf"
-                              : password.length >= 8
-                                ? "bg-hec-warn"
-                                : "bg-hec-danger-fill"
-                            : "bg-hec-sunken"
-                        }`}
+                        className={cn(
+                          "h-1 flex-1 rounded-full transition-colors duration-hec-hover ease-hec",
+                          password.length >= i * 3 ? strengthFill : "bg-hec-sunken",
+                        )}
                       />
                     ))}
                   </div>
@@ -210,9 +315,11 @@ const ResetPassword = () => {
           {(describedBy, invalid) => (
             <PasswordInput
               id="confirm-password"
-              placeholder="••••••••"
               value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                if (failure) setFailure(null);
+              }}
               required
               minLength={6}
               autoComplete="new-password"
@@ -223,10 +330,17 @@ const ResetPassword = () => {
           )}
         </AuthField>
 
-        {failure && <FormAlert tone="error" text={failure} next={authText("reset.failedNext")} />}
+        {failure && (
+          <FormAlert
+            tone="error"
+            text={failure.text}
+            next={failure.next ?? authText("reset.failedNext")}
+            detail={failure.detail}
+          />
+        )}
 
         {/* Submit */}
-        <Button type="submit" disabled={!canSubmit} className="h-auto w-full whitespace-normal py-3">
+        <Button type="submit" disabled={!canSubmit} className={cn("h-auto w-full whitespace-normal py-3", SUBMIT_DISABLED)}>
           <BiLine
             k={loading ? "reset.busy" : "reset.submit"}
             className="text-center"

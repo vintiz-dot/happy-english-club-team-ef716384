@@ -16,6 +16,8 @@ import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
 import { BiLine, authEn, authText, type BiText } from "@/components/auth/BiLine";
 import { describeAuthError } from "@/components/auth/authErrors";
+import { readClaimArrival } from "@/components/auth/claimArrival";
+import { authCopy } from "@/lib/copy/auth";
 
 // What a visitor may say they are when they join. It is a note for the school
 // and nothing more: the database gives every self-made account the student
@@ -44,16 +46,24 @@ function isSchoolIssuedHandle(email: string): boolean {
 }
 
 /** An error said in place: tied to one field (`aria-describedby`) or to the whole form (`role="alert"`). */
-type FormError = { text: BiText; field?: "email" };
+type FormError = { text: BiText; next?: BiText | null; detail?: string | null; field?: "email" };
 
 const LINK_BUTTON = cn(
   "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-left text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline",
   FOCUS,
 );
 
+/** Another page may open the sign-in page in "forgot" mode (Reset's "Request a new link"), through router state. */
+function initialMode(state: unknown): "login" | "forgot" {
+  return state && typeof state === "object" && (state as { mode?: unknown }).mode === "forgot" ? "forgot" : "login";
+}
+
 const Auth = () => {
-  const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
-  const [email, setEmail] = useState("");
+  const location = useLocation();
+  // Arriving from the access-card page with the password set but not signed in (ClaimAccess, lead's ruling 3).
+  const [arrival] = useState(() => readClaimArrival(location.state));
+  const [mode, setMode] = useState<"login" | "signup" | "forgot">(() => (arrival ? "login" : initialMode(location.state)));
+  const [email, setEmail] = useState(() => arrival?.email ?? "");
   const [password, setPassword] = useState("");
   const [demoPassword, setDemoPassword] = useState("");
   const [role, setRole] = useState<UserRole>("student");
@@ -64,7 +74,6 @@ const Auth = () => {
   const [formError, setFormError] = useState<FormError | null>(null);
   const [notice, setNotice] = useState<BiText | null>(null);
   const navigate = useNavigate();
-  const location = useLocation();
   const { user } = useAuth();
   const nextParam = new URLSearchParams(location.search).get("next");
   const oauthNext = nextParam ? oauthReturnPath(nextParam) : null;
@@ -141,10 +150,10 @@ const Auth = () => {
           "That demo password isn't right, or the demo is currently switched off. Please contact us for access.",
         );
       }
-      toast.success("Welcome to the demo!");
+      toast.success("Welcome to the demo!", { description: authCopy["toast.demoWelcome"].vi });
       navigate("/student/dashboard");
     } catch (error: any) {
-      toast.error(error.message || "Demo login failed");
+      toast.error(error.message || "Demo login failed", { description: authCopy["toast.demoFailed"].vi });
     } finally {
       setLoading(false);
     }
@@ -159,7 +168,7 @@ const Auth = () => {
       if (mode === "login") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        toast.success("Welcome back!");
+        toast.success("Welcome back!", { description: authCopy["toast.welcomeBack"].vi });
         navigate(afterAuth());
       } else if (mode === "forgot") {
         // School-issued handles look like hanh@hanh.com — the local part and
@@ -178,7 +187,7 @@ const Auth = () => {
           redirectTo: `${window.location.origin}/auth/reset-password`,
         });
         if (error) throw error;
-        toast.success("Reset email sent! Check your inbox.");
+        // Said once, in place and in both languages, by the notice below (it was also a toast: said twice).
         setMode("login");
         setNotice(authText("notice.resetSent"));
       } else {
@@ -189,12 +198,12 @@ const Auth = () => {
           options: { emailRedirectTo: redirectUrl, data: { role } },
         });
         if (error) throw error;
-        toast.success("Account created!");
+        toast.success("Account created!", { description: authCopy["toast.accountCreated"].vi });
         navigate(afterAuth());
       }
     } catch (error: any) {
       // Said in place, beside the form, with the same information the toast carried.
-      setFormError({ text: describeAuthError(error.message || "Authentication failed") });
+      setFormError(describeAuthError(error.message || "Authentication failed"));
     } finally {
       setLoading(false);
     }
@@ -207,17 +216,26 @@ const Auth = () => {
 
   const level = useMotionLevel();
   const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const switched = useRef(false);
   const firstRender = useRef(true);
 
-  // A change of state (sign in, create account, reset) moves focus to its first field.
+  // A change of state (sign in, create account, reset) moves focus to the first field of the form now shown,
+  // including a tab chosen from the tab list (lead's ruling 7). On arrival from the access-card page with the
+  // login filled in, the password is the field left to type.
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
+      if (arrival?.email) passwordRef.current?.focus();
       return;
     }
     emailRef.current?.focus();
   }, [mode]);
+
+  /** Typing again means the last refusal no longer describes what is in the fields. */
+  const clearError = () => {
+    if (formError) setFormError(null);
+  };
 
   /** A change of state chosen by the person: the old message no longer applies. */
   const switchMode = (next: "login" | "signup" | "forgot") => {
@@ -236,11 +254,12 @@ const Auth = () => {
   };
 
   const titleKey = mode === "login" ? "login.title" : mode === "signup" ? "signup.title" : "forgot.title";
-  const subKey = mode === "login" ? "login.sub" : mode === "signup" ? "signup.sub" : "forgot.sub";
+  // One heading, then the tabs: sign-in and sign-up carry no sub-line (the tab and the button already say it).
+  // Only "forgot" keeps one, because it says something new: a link will be emailed.
   const submitKey = mode === "login" ? "submit.login" : mode === "signup" ? "submit.signup" : "submit.forgot";
   const busyKey = mode === "login" ? "submit.loginBusy" : mode === "signup" ? "submit.signupBusy" : "submit.forgotBusy";
   const emailError = formError?.field === "email" ? formError.text : null;
-  const formLevelError = formError && formError.field !== "email" ? formError.text : null;
+  const formLevelError = formError && formError.field !== "email" ? formError : null;
 
   const form = (
     <motion.form key={mode} onSubmit={handleSubmit} className="space-y-6" {...fadeProps}>
@@ -252,7 +271,10 @@ const Auth = () => {
             type="email"
             placeholder="you@example.com"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              clearError();
+            }}
             required
             autoComplete="email"
             inputMode="email"
@@ -271,10 +293,13 @@ const Auth = () => {
           >
             {(describedBy) => (
               <PasswordInput
+                ref={passwordRef}
                 id="password"
-                placeholder="••••••••"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  clearError();
+                }}
                 required
                 minLength={6}
                 autoComplete={mode === "signup" ? "new-password" : "current-password"}
@@ -332,7 +357,9 @@ const Auth = () => {
         </fieldset>
       )}
 
-      {formLevelError && <FormAlert tone="error" text={formLevelError} />}
+      {formLevelError && (
+        <FormAlert tone="error" text={formLevelError.text} next={formLevelError.next} detail={formLevelError.detail} />
+      )}
 
       <Button type="submit" disabled={loading} className="h-auto w-full whitespace-normal py-3">
         <BiLine
@@ -356,10 +383,27 @@ const Auth = () => {
     <AuthFrame>
       <motion.div key={`heading-${mode}`} {...fadeProps}>
         <AuthHeading
-          title={<BiLine k={titleKey} viClassName="mt-2 font-sans text-hec-body" />}
-          sub={<BiLine k={subKey} viClassName="text-hec-small" />}
+          title={<BiLine k={titleKey} viClassName="mt-1 font-sans text-hec-small" />}
+          sub={mode === "forgot" ? <BiLine k="forgot.sub" viClassName="text-hec-caption" /> : undefined}
         />
       </motion.div>
+
+      {/* From the access-card page: the password IS set; say so, and which login to use (ruling 3). */}
+      {arrival && mode === "login" ? (
+        <FormAlert
+          tone="notice"
+          className="mb-6"
+          text={arrival.saved ? authText("arrive.saved") : authText("arrive.unsure")}
+          next={
+            arrival.email
+              ? {
+                  en: authCopy["arrive.login"].en.replace("{email}", arrival.email),
+                  vi: authCopy["arrive.login"].vi.replace("{email}", arrival.email),
+                }
+              : authText("arrive.loginFromCard")
+          }
+        />
+      ) : null}
 
       {/* Bootstrap notice: appears only when the background admin check answers that none exists. */}
       {!checkingAdmins && showBootstrap && (
@@ -373,8 +417,12 @@ const Auth = () => {
               <p className="mb-3 text-hec-caption text-hec-ink-soft">
                 <BiLine k="bootstrap.body" viClassName="text-hec-caption" />
               </p>
-              <Button onClick={handleBootstrap} disabled={bootstrapping} className="w-full">
-                {bootstrapping ? authEn("bootstrap.busy") : authEn("bootstrap.action")}
+              <Button onClick={handleBootstrap} disabled={bootstrapping} className="h-auto w-full whitespace-normal py-2">
+                <BiLine
+                  k={bootstrapping ? "bootstrap.busy" : "bootstrap.action"}
+                  className="text-center"
+                  viClassName="text-hec-caption text-current font-normal"
+                />
               </Button>
             </div>
           </div>
@@ -397,8 +445,13 @@ const Auth = () => {
           ]}
           listClassName="gap-x-8"
         >
-          <UnderlineTabsContent value="login">{mode === "login" ? form : null}</UnderlineTabsContent>
-          <UnderlineTabsContent value="signup">{mode === "signup" ? form : null}</UnderlineTabsContent>
+          {/* The panels only wrap a form: not a tab stop of their own (Radix gives them tabIndex 0). */}
+          <UnderlineTabsContent value="login" tabIndex={-1}>
+            {mode === "login" ? form : null}
+          </UnderlineTabsContent>
+          <UnderlineTabsContent value="signup" tabIndex={-1}>
+            {mode === "signup" ? form : null}
+          </UnderlineTabsContent>
         </UnderlineTabs>
       )}
 
@@ -452,23 +505,27 @@ const Auth = () => {
           <p className="mb-3 text-center text-hec-caption text-hec-ink-soft">
             <BiLine k="demo.body" viClassName="text-hec-caption" />
           </p>
-          <div className="space-y-2">
-            <Input
-              type="password"
-              placeholder={authEn("demo.password")}
-              aria-label={authEn("demo.password")}
-              value={demoPassword}
-              onChange={(e) => setDemoPassword(e.target.value)}
-              autoComplete="off"
-            />
+          <div className="space-y-4">
+            <AuthField id="demo-password" label={<BiLine k="demo.password" viClassName="text-hec-caption" />}>
+              {(describedBy) => (
+                <Input
+                  id="demo-password"
+                  type="password"
+                  value={demoPassword}
+                  onChange={(e) => setDemoPassword(e.target.value)}
+                  autoComplete="off"
+                  aria-describedby={describedBy}
+                />
+              )}
+            </AuthField>
             <Button
               type="button"
               variant="outline"
-              className="w-full"
+              className="h-auto w-full whitespace-normal py-2"
               onClick={() => handleDemoLogin(demoPassword)}
               disabled={loading || demoPassword.length < 4}
             >
-              {authEn("demo.enter")}
+              <BiLine k="demo.enter" className="text-center" viClassName="text-hec-caption font-normal" />
             </Button>
           </div>
         </div>

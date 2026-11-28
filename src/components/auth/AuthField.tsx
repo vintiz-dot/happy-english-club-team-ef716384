@@ -22,6 +22,8 @@ export function AuthField({
   label,
   helper,
   error,
+  errorNext,
+  errorExtra,
   children,
   className,
 }: {
@@ -30,24 +32,43 @@ export function AuthField({
   helper?: ReactNode;
   /** an error tied to THIS field, said in words */
   error?: BiText | null;
+  /** what to do next about that error, when the error itself does not say */
+  errorNext?: BiText | null;
+  /** one more line under that (a caution) */
+  errorExtra?: BiText | null;
   children: (describedBy: string | undefined, invalid: boolean) => ReactNode;
   className?: string;
 }) {
   const helperId = helper ? `${id}-help` : undefined;
-  const errorId = error ? `${id}-error` : undefined;
-  const describedBy = [errorId, helperId].filter(Boolean).join(" ") || undefined;
+  const errorId = `${id}-error`;
+  const describedBy = [error ? errorId : undefined, helperId].filter(Boolean).join(" ") || undefined;
   return (
     <div className={cn("space-y-2", className)}>
       <label htmlFor={id} className="block text-hec-small font-medium text-hec-ink">
         {label}
       </label>
       {children(describedBy, !!error)}
-      {error ? (
-        <p id={errorId} aria-live="polite" className="flex items-start gap-2 text-hec-small text-hec-danger">
-          <AlertCircle aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
-          <BiLine text={error} viClassName="text-hec-caption text-hec-danger" />
-        </p>
-      ) : null}
+      {/* Always mounted and empty until needed: a live region born together with its text is often not read out. */}
+      <div id={errorId} aria-live="polite" className={error ? "space-y-1" : "sr-only"}>
+        {error ? (
+          <>
+            <p className="flex items-start gap-2 text-hec-small text-hec-danger">
+              <AlertCircle aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
+              <BiLine text={error} viClassName="text-hec-caption text-hec-danger" />
+            </p>
+            {errorNext ? (
+              <p className="pl-6 text-hec-small text-hec-ink-soft">
+                <BiLine text={errorNext} viClassName="text-hec-caption" />
+              </p>
+            ) : null}
+            {errorExtra ? (
+              <p className="pl-6 text-hec-small text-hec-ink-soft">
+                <BiLine text={errorExtra} viClassName="text-hec-caption" />
+              </p>
+            ) : null}
+          </>
+        ) : null}
+      </div>
       {helper ? (
         <p id={helperId} className="text-hec-caption text-hec-ink-soft">
           {helper}
@@ -71,7 +92,8 @@ export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputProps, "type
       <button
         type="button"
         onClick={() => setShown((s) => !s)}
-        aria-label={shown ? authEn("field.hidePassword") : authEn("field.showPassword")}
+        // One fixed name with a pressed state ("Show password, pressed"): the name does not flip as well.
+        aria-label={authEn("field.showPassword")}
         aria-pressed={shown}
         className={cn(
           "absolute right-0 top-1/2 inline-flex min-h-hec-target min-w-hec-target -translate-y-1/2 items-center justify-center rounded-hec-md text-hec-ink-soft transition-colors duration-hec-hover ease-hec hover:text-hec-ink",
@@ -89,12 +111,21 @@ export function FormAlert({
   tone,
   text,
   next,
+  extra,
+  detail,
+  action,
   className,
 }: {
   tone: "error" | "notice";
   text: BiText;
   /** what to do next, when the message itself does not say */
   next?: BiText | null;
+  /** one more line in both languages (a caution, or the login to use) */
+  extra?: BiText | null;
+  /** the server's own sentence for an answer the page could not classify: shown beneath, quieter */
+  detail?: string | null;
+  /** one button or link (Try again, Go to sign in) */
+  action?: ReactNode;
   className?: string;
 }) {
   const error = tone === "error";
@@ -113,8 +144,16 @@ export function FormAlert({
         <CheckCircle2 aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-hec-leaf" />
       )}
       <div className="min-w-0 space-y-2">
-        <BiLine text={text} viClassName="text-hec-caption" />
-        {next ? <BiLine text={next} className="text-hec-ink-soft" viClassName="text-hec-caption" /> : null}
+        <BiLine text={text} className="block font-medium" viClassName="text-hec-caption" />
+        {next ? <BiLine text={next} className="block text-hec-ink-soft" viClassName="text-hec-caption" /> : null}
+        {extra ? <BiLine text={extra} className="block text-hec-ink-soft" viClassName="text-hec-caption" /> : null}
+        {detail ? (
+          <p className="border-l-2 border-hec-line-strong pl-3 text-hec-caption text-hec-ink-faint">
+            <BiLine k="error.detailLabel" className="mb-1 block" viClassName="text-hec-caption text-hec-ink-faint" />
+            <span className="block break-words font-mono">{detail}</span>
+          </p>
+        ) : null}
+        {action ? <div className="pt-1">{action}</div> : null}
       </div>
     </div>
   );
