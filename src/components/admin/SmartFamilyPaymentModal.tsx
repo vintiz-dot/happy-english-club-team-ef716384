@@ -305,7 +305,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
+    <Dialog open={open} onOpenChange={() => { if (!loading) handleClose(); }}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -320,9 +320,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Family Selection */}
           <div className="space-y-3">
-            <Label>Select Family</Label>
+            <Label htmlFor="smart-family-family">Select Family</Label>
             <Select value={selectedFamilyId} onValueChange={setSelectedFamilyId}>
-              <SelectTrigger>
+              <SelectTrigger id="smart-family-family">
                 <SelectValue placeholder="Choose a family with siblings..." />
               </SelectTrigger>
               <SelectContent>
@@ -383,7 +383,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                           </div>
                           <span className="min-w-0 whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{sibling.name}</span>
                         </div>
-                        <Badge variant={sibling.debt > 0 ? "destructive" : "secondary"} className={(sibling.debt > 0 ? "shrink-0 whitespace-nowrap tabular-nums" : "shrink-0 whitespace-nowrap border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf")}>
+                        <Badge variant="secondary" className={(sibling.debt > 0 ? "shrink-0 whitespace-nowrap tabular-nums" : "shrink-0 whitespace-nowrap border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf")}>
                           {sibling.debt > 0 ? `Owes ${formatVND(sibling.debt)}` : "Settled"}
                         </Badge>
                       </div>
@@ -446,12 +446,17 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                       value={formData.amount}
                       onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
                       required
-                      className="min-w-0 flex-1 tabular-nums"
+                      inputMode="numeric"
+                      aria-describedby="smart-family-amount-help"
+                      className="min-w-0 flex-1 text-hec-body tabular-nums"
                     />
                     <Button type="button" variant="outline" size="sm" onClick={handleSettleAll}>
                       Settle All
                     </Button>
                   </div>
+                  <p id="smart-family-amount-help" className="text-hec-caption text-hec-ink-soft">
+                    Whole đồng. "Settle All" fills in the family's debt shown above.
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -499,8 +504,11 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                   <CardContent className="pt-4 sm:pt-6 space-y-3">
                     <div className="flex items-center gap-2 text-hec-body font-medium text-hec-ink">
                       <Users className="h-4 w-4" />
-                      Payment Allocation Preview
+                      Payment allocation preview
                     </div>
+                    <p className="text-hec-caption text-hec-ink-soft">
+                      A preview worked out on this page from the debts above. smart-family-payment decides the real split when you record the payment; the message afterwards says what it did.
+                    </p>
 
                     <div className="space-y-2">
                       {allocationPreview.map((alloc, index) => (
@@ -524,7 +532,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                     </div>
 
                     <div className="flex items-baseline justify-between gap-4 pt-3 border-t-2 border-hec-ink text-hec-body text-hec-ink">
-                      <span className="min-w-0 font-semibold">Total Applied:</span>
+                      <span className="min-w-0 font-semibold">Total applied (preview):</span>
                       <span className="shrink-0 whitespace-nowrap font-sans text-hec-h3 font-semibold text-hec-ink tabular-nums">{formatVND(totalApplied)}</span>
                     </div>
 
@@ -563,12 +571,12 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
           )}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose}>
-              Cancel
+            <Button type="button" variant="outline" onClick={handleClose} disabled={loading}>
+              Close without recording
             </Button>
             <Button type="submit" disabled={loading || siblings.length === 0 || paymentAmount <= 0}>
-              {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Process Payment
+              {loading && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
+              {loading ? "Recording..." : paymentAmount > 0 ? `Record ${formatVND(paymentAmount)}` : "Record payment"}
             </Button>
           </DialogFooter>
         </form>

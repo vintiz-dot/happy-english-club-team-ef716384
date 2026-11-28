@@ -347,7 +347,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   const totalProcessed = results.reduce((s, r) => s + (r.success ? r.amount : 0), 0);
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
+    <Dialog open={open} onOpenChange={() => { if (!processing) handleClose(); }}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -502,7 +502,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                                 {family.siblings.length} students
                               </span>
                             </div>
-                            <Badge variant={family.totalDebt > 0 ? "destructive" : "secondary"} className="shrink-0 whitespace-nowrap tabular-nums">
+                            <Badge variant="secondary" className="shrink-0 whitespace-nowrap tabular-nums">
                               {family.totalDebt > 0 ? `Debt: ${formatVND(family.totalDebt)}` : "No debt"}
                             </Badge>
                           </div>
@@ -659,7 +659,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
         <DialogFooter className="gap-2">
           {step === "select" && (
             <>
-              <Button variant="outline" onClick={handleClose}>Cancel</Button>
+              <Button variant="outline" onClick={handleClose}>Close without recording</Button>
               <Button
                 onClick={goToConfigure}
                 disabled={selectedFamilyIds.size === 0}
@@ -680,7 +680,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                 disabled={loadingDebts || grandTotalPayment <= 0}
               >
                 <Wallet className="h-4 w-4 mr-1.5" />
-                <span className="tabular-nums">Process {formatVND(grandTotalPayment)}</span>
+                <span className="tabular-nums">Record {formatVND(grandTotalPayment)}</span>
               </Button>
             </>
           )}

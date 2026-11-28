@@ -9,6 +9,7 @@ import { Users, ArrowRight, Check, Clock, Wallet, ChevronDown, ChevronUp } from 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { formatDistanceToNow } from "date-fns";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
 
 interface FamilyPaymentActivityLogProps {
   selectedMonth?: string;
@@ -50,7 +51,7 @@ export function FamilyPaymentActivityLog({ selectedMonth }: FamilyPaymentActivit
   const queryClient = useQueryClient();
 
   // Fetch family payment audit logs
-  const { data: activityLogs, isLoading } = useQuery({
+  const { data: activityLogs, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["family-payment-activity", selectedMonth],
     queryFn: async () => {
       let query = supabase
@@ -160,11 +161,7 @@ export function FamilyPaymentActivityLog({ selectedMonth }: FamilyPaymentActivit
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="animate-pulse space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 bg-hec-sunken rounded-hec-md" />
-            ))}
-          </div>
+          <SkeletonRows rows={3} figure label="Loading the family payment activity" />
         </CardContent>
       </Card>
     );
@@ -183,10 +180,15 @@ export function FamilyPaymentActivityLog({ selectedMonth }: FamilyPaymentActivit
       </CardHeader>
       <CardContent>
         <ScrollArea className="h-[400px] pr-4">
-          {paymentSummaries.length === 0 ? (
-            <div className="text-center py-8 text-hec-body text-hec-ink-soft">
-              No family payment activity found
-            </div>
+          {isError && !activityLogs ? (
+            <ErrorState
+              title="The family payment activity could not be loaded"
+              body="Nothing was changed. The log is not empty; it did not arrive."
+              onRetry={() => { void refetch(); }}
+              retrying={isFetching}
+            />
+          ) : paymentSummaries.length === 0 ? (
+            <EmptyState kind="none" compact title="No family payment activity found" />
           ) : (
             <div className="space-y-3">
               {paymentSummaries.map((summary) => (

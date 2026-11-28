@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Loading } from "@/components/ui/loading";
+import { EmptyState, ErrorState, RowItem, RowList, SkeletonRows } from "@/components/aurelia";
 import { toast } from "sonner";
 import { CheckCircle2, AlertTriangle, Scale } from "lucide-react";
 import { parseCash } from "@/lib/cashEntry";
@@ -70,7 +70,7 @@ const who = (i: ReconciliationItem, names: Names) => {
 };
 
 export function ReconciliationRegister() {
-  const { data, isLoading, error } = useRegister();
+  const { data, isLoading, error, refetch, isFetching } = useRegister();
   const [month, setMonth] = useState<string>(ALL);
   const [pattern, setPattern] = useState<string>(ALL);
   const [status, setStatus] = useState<string>("open");
@@ -85,15 +85,22 @@ export function ReconciliationRegister() {
   const whole = totals(items);
   const view = totals(shown);
 
-  if (isLoading) return <Loading />;
+  if (isLoading) return <SkeletonRows rows={6} figure label="Loading the reconciliation register" />;
   if (error) {
     const msg = (error as any)?.message ?? String(error);
-    return (
-      <Card><CardContent className="p-6 text-sm text-hec-ink-soft">
-        {/schema cache|does not exist/.test(msg)
-          ? "The reconciliation register is not installed yet (migration 20261121100000)."
-          : `The register could not be read: ${msg}`}
-      </CardContent></Card>
+    return /schema cache|does not exist/.test(msg) ? (
+      <EmptyState
+        kind="failed"
+        title="The reconciliation register is not installed yet"
+        body="Migration 20261121100000 has not been applied. Nothing was changed."
+      />
+    ) : (
+      <ErrorState
+        title="The register could not be read"
+        body={`Nothing was changed. ${msg}`}
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
     );
   }
 
@@ -148,8 +155,8 @@ export function ReconciliationRegister() {
             <FilterSelect label="Pattern" value={pattern} onChange={setPattern}
               options={(Object.keys(PATTERNS) as Pattern[]).map((p) => [p, `${p} · ${PATTERNS[p]}`])} />
             <FilterSelect label="Status" value={status} onChange={setStatus} options={[["open", "Open"], ["decided", "Decided"]]} />
-            <div className="text-sm text-hec-ink-soft ml-auto">
-              {view.items} shown · sheet − app <span className="tabular-nums">{signed(view.difference)}</span>
+            <div className="ml-auto text-hec-small text-hec-ink-soft" aria-live="polite">
+              {view.items} shown · sheet − app <span className="whitespace-nowrap tabular-nums">{signed(view.difference)}</span>
             </div>
           </div>
 
@@ -157,8 +164,48 @@ export function ReconciliationRegister() {
             <p className="text-sm text-hec-ink-soft">
               No items loaded. Run scripts/load-reconciliation-items.mjs with --emit-sql and paste its SQL into the Supabase SQL editor.
             </p>
+          ) : shown.length === 0 ? (
+            <EmptyState
+              kind="filtered"
+              compact
+              title="No item matches these filters"
+              body="Choose All in a filter to see more."
+            />
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <RowList className="sm:hidden" aria-label="Reconciliation items">
+              {shown.map((i) => (
+                <RowItem
+                  key={i.id}
+                  title={who(i, data!.names)}
+                  description={`${i.month} · ${i.pattern} (${PATTERNS[i.pattern]})`}
+                  trailing={<span className="tabular-nums">{signed(i.difference)}</span>}
+                  fields={[
+                    { label: "Sheet", value: vnd(i.sheet_amount), numeric: true },
+                    { label: "App recorded", value: vnd(i.app_recorded), numeric: true },
+                    { label: "App billed", value: vnd(i.app_billed), numeric: true },
+                    {
+                      label: "Decision",
+                      value: i.status === "decided" ? (
+                        <span className="inline-flex items-center gap-1">
+                          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          {DECISIONS[i.decision!]?.label ?? i.decision}
+                        </span>
+                      ) : "Open",
+                    },
+                  ]}
+                  actions={
+                    i.status === "decided" ? undefined : (
+                      <Button size="sm" variant="outline" onClick={() => setDeciding(i)}
+                        aria-label={`Decide ${who(i, data!.names)}, ${i.month}`}>
+                        Decide
+                      </Button>
+                    )
+                  }
+                />
+              ))}
+            </RowList>
+            <div className="hidden overflow-x-auto sm:block">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -184,7 +231,7 @@ export function ReconciliationRegister() {
                       <TableCell className="text-right tabular-nums">{vnd(i.sheet_amount)}</TableCell>
                       <TableCell className="text-right tabular-nums">{vnd(i.app_recorded)}</TableCell>
                       <TableCell className="text-right tabular-nums">{vnd(i.app_billed)}</TableCell>
-                      <TableCell className={`text-right tabular-nums ${i.difference < 0 ? "text-hec-danger" : ""}`}>{signed(i.difference)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right tabular-nums">{signed(i.difference)}</TableCell>
                       <TableCell>
                         {i.status === "decided" ? (
                           <div className="space-y-1">
@@ -193,7 +240,8 @@ export function ReconciliationRegister() {
                             {i.payment_ids.length > 0 && <div className="text-xs text-hec-ink-soft">{i.payment_ids.length} payment row{i.payment_ids.length > 1 ? "s" : ""}</div>}
                           </div>
                         ) : (
-                          <Button size="sm" variant="outline" onClick={() => setDeciding(i)}>Decide</Button>
+                          <Button size="sm" variant="outline" onClick={() => setDeciding(i)}
+                            aria-label={`Decide ${who(i, data!.names)}, ${i.month}`}>Decide</Button>
                         )}
                       </TableCell>
                     </TableRow>
@@ -201,6 +249,7 @@ export function ReconciliationRegister() {
                 </TableBody>
               </Table>
             </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -216,7 +265,7 @@ function Stat({ label, value, hint, tone }: { label: string; value: string; hint
       <div className="text-xs text-hec-ink-soft">{label}</div>
       <div className="text-lg font-semibold tabular-nums">{value}</div>
       {hint && (
-        <div className={`text-xs flex items-center gap-1 ${tone === "warn" ? "text-hec-danger" : "text-hec-ink-soft"}`}>
+        <div className={`text-xs flex items-center gap-1 ${tone === "warn" ? "text-hec-warn" : "text-hec-ink-soft"}`}>
           {tone === "ok" && <CheckCircle2 className="h-3 w-3" />}{tone === "warn" && <AlertTriangle className="h-3 w-3" />}{hint}
         </div>
       )}
@@ -227,9 +276,9 @@ function Stat({ label, value, hint, tone }: { label: string; value: string; hint
 function FilterSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
   return (
     <div className="space-y-1">
-      <Label className="text-xs">{label}</Label>
+      <Label htmlFor={`rc-filter-${label.toLowerCase()}`} className="text-xs">{label}</Label>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="h-9 w-48"><SelectValue /></SelectTrigger>
+        <SelectTrigger id={`rc-filter-${label.toLowerCase()}`} className="w-full sm:w-48"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value={ALL}>All</SelectItem>
           {options.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
@@ -319,7 +368,7 @@ function DecideDialog({ item, names, onClose }: { item: ReconciliationItem; name
           </div>
 
           {decision === "wrong_month" && (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor="rc-other">The other month</Label>
                 <Input id="rc-other" type="month" value={otherMonth} onChange={(e) => setOtherMonth(e.target.value)} />
@@ -352,12 +401,13 @@ function DecideDialog({ item, names, onClose }: { item: ReconciliationItem; name
                         {months.map((m) => `${m}: ${holds[`${id}|${m}`] === undefined ? "no bill" : vnd(holds[`${id}|${m}`])}`).join(" · ")}
                       </div>
                     </div>
-                    <Input className="w-40 text-right" inputMode="numeric" placeholder="0" value={typed[id] ?? ""}
+                    <Input className="w-40 text-right text-hec-body tabular-nums" inputMode="numeric" placeholder="0" value={typed[id] ?? ""}
+                      aria-label={`${decision === "not_received" ? "Not received" : "Amount moved"} for ${names.students[id] ?? "this child"}, in đồng`}
                       onChange={(e) => setTyped((t) => ({ ...t, [id]: e.target.value }))} />
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label htmlFor="rc-method">Cash or bank</Label>
                   <Select value={method} onValueChange={setMethod}>
@@ -392,12 +442,26 @@ function DecideDialog({ item, names, onClose }: { item: ReconciliationItem; name
               ))}
             </div>
           )}
-          {decision && problem && <p className="text-sm text-hec-danger">{problem}</p>}
+          <div id="rc-status" aria-live="polite">
+            {decision && problem ? (
+              <p className="flex items-start gap-2 text-sm text-hec-danger">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                {problem}
+              </p>
+            ) : decision ? (
+              <p className="rounded-hec-md border border-hec-line p-3 text-hec-small text-hec-ink">
+                You are settling {who(item, names)}, {item.month}, as "{DECISIONS[decision].label}".
+                {" "}The register takes one decision per item: once recorded it is not changed here.
+              </p>
+            ) : null}
+          </div>
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button onClick={submit} disabled={saving || !!problem}>{saving ? "Saving…" : "Record decision"}</Button>
+          <Button variant="outline" onClick={onClose} disabled={saving}>Close without deciding</Button>
+          <Button onClick={submit} disabled={saving || !!problem} aria-describedby="rc-status">
+            {saving ? "Recording..." : "Record the decision"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

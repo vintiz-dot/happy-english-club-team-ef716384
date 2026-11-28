@@ -197,7 +197,7 @@ export const BatchPaymentDialog = ({ open, onClose, items, month, onSuccess }: B
 
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
+    <Dialog open={open} onOpenChange={(v) => !v && !saving && handleClose()}>
       <DialogContent className="sm:max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex flex-wrap items-center gap-2">
@@ -340,11 +340,11 @@ export const BatchPaymentDialog = ({ open, onClose, items, month, onSuccess }: B
         </div>
 
         <DialogFooter className="shrink-0">
-          <Button variant="ghost" onClick={handleClose} disabled={saving}>Cancel</Button>
+          <Button variant="ghost" onClick={handleClose} disabled={saving}>Close without recording</Button>
           <Button onClick={handleSave} disabled={saving || validEntries.length === 0} className="gap-2">
-            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-            <CreditCard className="h-4 w-4" />
-            Record {validEntries.length} Payment{validEntries.length !== 1 ? 's' : ''}
+            {saving && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}
+            <CreditCard className="h-4 w-4" aria-hidden="true" />
+            {saving ? "Recording..." : <>Record {validEntries.length} Payment{validEntries.length !== 1 ? 's' : ''}</>}
           </Button>
         </DialogFooter>
       </DialogContent>

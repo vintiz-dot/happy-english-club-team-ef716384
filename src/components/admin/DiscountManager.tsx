@@ -434,8 +434,8 @@ export function DiscountManager() {
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" aria-label="Discount actions">
-                          <Settings className="h-4 w-4" />
+                        <Button variant="ghost" size="icon" aria-label={`Discount actions for ${assignment.students.full_name}`}>
+                          <Settings className="h-4 w-4" aria-hidden="true" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
@@ -468,6 +468,13 @@ export function DiscountManager() {
         </Table>
       </div>
     );
+  };
+
+  // Display only: the child named in a confirm dialog, found in the lists already loaded.
+  const assignmentName = (id: string | null): string | undefined => {
+    if (!id) return undefined;
+    const all = [...((specialDiscounts as any[]) ?? []), ...((referralBonuses as any[]) ?? [])];
+    return all.find((a) => a?.id === id)?.students?.full_name ?? undefined;
   };
 
   return (
@@ -543,10 +550,15 @@ export function DiscountManager() {
       <AlertDialog open={!!endingAssignment} onOpenChange={() => setEndingAssignment(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>End Discount Now?</AlertDialogTitle>
+            <AlertDialogTitle className="break-words">
+              {assignmentName(endingAssignment)
+                ? `End ${assignmentName(endingAssignment)}'s discount now?`
+                : "End this discount now?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               This will set the effective end date to yesterday, stopping this discount from
-              applying to future tuition calculations.
+              applying to future tuition calculations. A discount counts for a month when it is in
+              force on at least one day of it, so this month's bill may still carry it.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -575,7 +587,11 @@ export function DiscountManager() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove Discount Assignment?</AlertDialogTitle>
+            <AlertDialogTitle className="break-words">
+              {assignmentName(removingAssignment)
+                ? `Remove ${assignmentName(removingAssignment)}'s discount assignment?`
+                : "Remove this discount assignment?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               This will permanently delete this discount assignment. This action cannot be undone.
             </AlertDialogDescription>
@@ -603,7 +619,7 @@ export function DiscountManager() {
       <AlertDialog open={bulkEndDialogOpen} onOpenChange={setBulkEndDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>End {selectedAssignments.length} Discounts?</AlertDialogTitle>
+            <AlertDialogTitle>End {selectedAssignments.length} discount{selectedAssignments.length === 1 ? "" : "s"} now?</AlertDialogTitle>
             <AlertDialogDescription>
               This will end all selected discount assignments by setting their effective end date
               to yesterday.
