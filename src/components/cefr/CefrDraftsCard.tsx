@@ -17,7 +17,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/aurelia";
+import { AssistantBadge, dayLabel } from "@/components/cefr/levelDefenseLabels";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { CheckCircle2, Loader2, Sparkles, XCircle } from "lucide-react";
@@ -25,9 +26,9 @@ import { CheckCircle2, Loader2, Sparkles, XCircle } from "lucide-react";
 const LEVELS = ["Pre-A1", "A1", "A1+", "A2", "A2+", "B1", "B1+", "B2", "B2+", "C1", "C2"];
 
 const SOURCE_LABEL: Record<string, string> = {
-  ai_report: "AI progress report",
-  level_defense_evidence: "Level check (evidence audit)",
-  level_defense_test: "Level defence test",
+  ai_report: "From the AI progress report",
+  level_defense_evidence: "From the assistant's evidence audit",
+  level_defense_test: "From the level defence test, graded by the assistant",
 };
 
 interface DraftRow {
@@ -113,10 +114,10 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
       <CardHeader className="pb-2">
         <CardTitle className="text-base flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-hec-ink-soft" aria-hidden />
-          CEFR levels waiting for your approval
+          Assistant's level drafts, waiting for a teacher
         </CardTitle>
-        <CardDescription className="text-xs">
-          Suggested by the AI. None of these is on the growth chart or shown to the student or family until you approve it.
+        <CardDescription className="text-hec-small">
+          Drafted by the assistant (AI) for staff only. None of these is on the growth chart or shown to the child or the family until a teacher approves it.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -126,17 +127,17 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
           const busy = (approve.isPending && approve.variables?.id === d.id) || (discard.isPending && discard.variables?.id === d.id);
           const level = chosen[d.id] ?? d.level;
           return (
-            <div key={d.id} className="rounded-hec-md border border-hec-line bg-hec-surface p-3 space-y-2">
+            <div key={d.id} className="rounded-hec-md border border-dashed border-hec-ink-faint bg-hec-surface p-3 space-y-2">
               <div className="flex flex-wrap items-center gap-2 text-hec-small">
                 {!studentId && <span className="font-medium text-hec-ink">{d.students?.full_name ?? "Student"}</span>}
-                <Badge variant="outline">{SOURCE_LABEL[d.source] ?? d.source}</Badge>
-                <span className="text-hec-ink-soft">{d.assessed_at}</span>
+                <span className="text-hec-ink-soft">{SOURCE_LABEL[d.source] ?? d.source}</span>
+                <span className="whitespace-nowrap text-hec-ink-soft">· {dayLabel(d.assessed_at)}</span>
                 {d.held_row || (d.history ?? []).some((h) => h.event === "unpublished")
-                  ? <Badge variant="outline">Taken off the chart until approved</Badge> : null}
+                  ? <StatusBadge tone="neutral" className="whitespace-nowrap">Taken off the chart until approved</StatusBadge> : null}
               </div>
-              <div className="text-hec-small text-hec-ink">
-                AI suggests <span className="font-medium">{d.level}</span>
-                {typeof d.confidence === "number" && <span className="text-hec-ink-soft"> (confidence {Math.round(d.confidence * 100)}%)</span>}
+              <div className="flex flex-wrap items-center gap-2 text-hec-small text-hec-ink">
+                <AssistantBadge>{`Assistant's draft: ${d.level}`}</AssistantBadge>
+                {typeof d.confidence === "number" && <span className="text-hec-ink-soft">confidence {Math.round(d.confidence * 100)}% (the assistant's own)</span>}
               </div>
               {d.evidence && <p className="text-hec-small text-hec-ink-soft whitespace-pre-wrap break-words">{d.evidence}</p>}
               <div className="flex flex-wrap items-center gap-2">
@@ -144,7 +145,7 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
                   <SelectTrigger className="h-8 w-28" aria-label="Level to approve"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {LEVELS.map((l) => (
-                      <SelectItem key={l} value={l}>{l}{l === d.level ? " (AI)" : ""}</SelectItem>
+                      <SelectItem key={l} value={l}>{l}{l === d.level ? " (assistant's draft)" : ""}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

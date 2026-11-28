@@ -14,7 +14,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/aurelia";
+import { AssistantBadge, CaseBadge, dayLabel } from "@/components/cefr/levelDefenseLabels";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -22,8 +23,7 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import {
-  ShieldCheck, ShieldAlert, ShieldQuestion, Loader2, Scale, FileQuestion,
-  CheckCircle2, XCircle, Sparkles, DoorOpen,
+  Loader2, Scale, FileQuestion, Sparkles, DoorOpen,
 } from "lucide-react";
 import { DefensePortfolio } from "@/components/cefr/DefensePortfolio";
 import { StandardizedTestsCard } from "@/components/cefr/StandardizedTestsCard";
@@ -32,7 +32,7 @@ const SOURCE_KIND: Record<string, string> = {
   standardized: "Standardized test",
   teacher_level: "Teacher-approved level",
   defense_test: "Adaptive defence test",
-  evidence_audit: "Evidence audit (AI)",
+  evidence_audit: "Assistant's evidence audit",
 };
 
 /** The combined case cefr-defense weighs (staff only). */
@@ -41,14 +41,17 @@ export function DefenseCaseSummary({ theCase }: { theCase: any }) {
   return (
     <div className="rounded-hec-md border border-hec-line p-3 space-y-2 text-hec-small">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">The whole case</p>
+        <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">The whole case (calculated)</p>
         {theCase.combined_level && (
-          theCase.defended
-            ? <Badge className="gap-1 border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf"><ShieldCheck className="h-3 w-3" />Defended · {theCase.combined_level}</Badge>
-            : <Badge className="gap-1 border-hec-warn/30 bg-hec-warn-tint text-hec-warn"><ShieldAlert className="h-3 w-3" />Not yet · {theCase.combined_level}</Badge>
+          <CaseBadge defended={!!theCase.defended}>
+            {theCase.defended ? `Case outcome: defended · ${theCase.combined_level}` : `Case outcome: not defended yet · ${theCase.combined_level}`}
+          </CaseBadge>
         )}
       </div>
       <p className="text-hec-ink-soft">{theCase.summary}</p>
+      <p className="text-hec-caption text-hec-ink-soft">
+        The system works this out from the sources below. It is not an approved level: a teacher decides.
+      </p>
       {(theCase.sources || []).length > 0 && (
         <table className="w-full text-hec-caption">
           <thead>
@@ -61,7 +64,7 @@ export function DefenseCaseSummary({ theCase }: { theCase: any }) {
               <tr key={i} className="border-t border-hec-line text-hec-ink">
                 <td className="py-1">{SOURCE_KIND[s.kind] ?? s.kind}{s.kind === "standardized" ? `: ${s.label}` : ""}</td>
                 <td className="font-semibold">{s.level}</td>
-                <td className="text-hec-ink-soft">{s.date ? String(s.date).slice(0, 10) : "—"}</td>
+                <td className="whitespace-nowrap text-hec-ink-soft">{s.date ? dayLabel(String(s.date)) : "—"}</td>
                 <td className="text-right">×{s.weight}</td>
               </tr>
             ))}
@@ -91,32 +94,28 @@ const invokeDefense = async (body: Record<string, unknown>) => {
   return data;
 };
 
-const BADGE_TONES = {
-  ivory: {
-    good: "gap-1 border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf",
-    warn: "gap-1 border-hec-warn/30 bg-hec-warn-tint text-hec-warn",
-    bad: "gap-1 border-hec-danger/30 bg-hec-danger-tint text-hec-danger",
-    info: "gap-1 border-hec-line bg-hec-sunken text-hec-ink-soft",
-  },
-};
-
+/**
+ * cefr_level_claims.status, worded by who decided it (review R1 finding 7):
+ * supported / partially_supported / not_supported are the assistant's
+ * evidence audit (a staff-only draft); defended / not_defended are the
+ * system's calculation from the whole case; neither is an approved level.
+ */
 const statusBadge = (status: string | null | undefined) => {
-  const T = BADGE_TONES.ivory;
   switch (status) {
     case "supported":
-      return <Badge className={T.good}><ShieldCheck className="h-3 w-3" />Evidence supports</Badge>;
+      return <AssistantBadge>Assistant's audit: supports</AssistantBadge>;
     case "partially_supported":
-      return <Badge className={T.warn}><ShieldQuestion className="h-3 w-3" />Partially supported</Badge>;
+      return <AssistantBadge>Assistant's audit: partly supports</AssistantBadge>;
     case "not_supported":
-      return <Badge className={T.bad}><ShieldAlert className="h-3 w-3" />Not supported</Badge>;
+      return <AssistantBadge>Assistant's audit: does not support</AssistantBadge>;
     case "test_assigned":
-      return <Badge className={T.info}><FileQuestion className="h-3 w-3" />Defense test assigned</Badge>;
+      return <StatusBadge tone="neutral" icon={FileQuestion} className="whitespace-nowrap">Defence test assigned</StatusBadge>;
     case "defended":
-      return <Badge className={T.good}><ShieldCheck className="h-3 w-3" />Level defended</Badge>;
+      return <CaseBadge defended>Case outcome: defended</CaseBadge>;
     case "not_defended":
-      return <Badge className={T.bad}><ShieldAlert className="h-3 w-3" />Not defended</Badge>;
+      return <CaseBadge defended={false}>Case outcome: not defended yet</CaseBadge>;
     default:
-      return <Badge variant="secondary" className="gap-1"><ShieldQuestion className="h-3 w-3" />Unverified</Badge>;
+      return <StatusBadge tone="neutral" className="whitespace-nowrap">Not weighed yet</StatusBadge>;
   }
 };
 
@@ -132,10 +131,11 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
         muted: "text-hec-small text-hec-ink-soft",
         body: "text-hec-small text-hec-ink-soft",
         strong: "font-semibold text-hec-ink",
-        forBox: "rounded-hec-sm border border-hec-leaf/30 bg-hec-leaf-tint p-3",
-        forTitle: "mb-1 text-hec-caption font-medium text-hec-leaf",
-        againstBox: "rounded-hec-sm border border-hec-warn/30 bg-hec-warn-tint p-3",
-        againstTitle: "mb-1 text-hec-caption font-medium text-hec-warn",
+        draftBox: "rounded-hec-md border border-dashed border-hec-ink-faint p-3 space-y-2 text-hec-small",
+        forBox: "rounded-hec-sm border border-hec-line bg-hec-sunken p-3",
+        forTitle: "mb-1 text-hec-caption font-medium text-hec-ink",
+        againstBox: "rounded-hec-sm border border-hec-line bg-hec-sunken p-3",
+        againstTitle: "mb-1 text-hec-caption font-medium text-hec-ink",
         item: "text-hec-caption text-hec-ink-soft",
         wait: "flex items-center gap-1.5 text-hec-caption text-hec-ink-soft",
       };
@@ -161,7 +161,7 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
 
   const evidenceMutation = useMutation({
     mutationFn: () => invokeDefense({ action: "mine_evidence", student_id: studentId }),
-    onSuccess: (d) => { toast.success(`Evidence audit: ${d.verdict?.verdict?.replaceAll("_", " ")}`); refresh(); },
+    onSuccess: (d) => { toast.success(`Assistant's evidence audit (staff-only draft): ${d.verdict?.verdict?.replaceAll("_", " ")}`); refresh(); },
     onError: (e: any) => toast.error("Evidence audit failed", { description: e.message }),
   });
 
@@ -195,15 +195,18 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
           <div>
             <CardTitle className="text-base flex items-center gap-2">
               <Scale className={k.icon} />
-              CEFR Level Defense
+              Level defence
             </CardTitle>
             <CardDescription className="mt-1 text-hec-small">
               Declare a working level, record standardized results, audit everything the child has learnt - and let the child defend it in an adaptive test.
             </CardDescription>
           </div>
           {claim && (
-            <div className="flex items-center gap-2">
-              <span className={k.level}>{claim.claimed_level}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="flex flex-col">
+                <span className="text-hec-caption text-hec-ink-soft">Level to defend (not approved)</span>
+                <span className={k.level}>{claim.claimed_level}</span>
+              </span>
               {statusBadge(claim.status)}
             </div>
           )}
@@ -300,12 +303,12 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
 
             {/* Evidence verdict */}
             {verdict && (
-              <div className={k.box}>
+              <div className={k.draftBox}>
                 <div className="flex items-center justify-between flex-wrap gap-2">
-                  <p className={k.label}>Evidence audit</p>
+                  <p className={k.label}>Assistant's evidence audit · staff only</p>
                   <p className={k.muted}>
-                    Recommends <span className={k.strong}>{verdict.recommended_level}</span>
-                    {typeof verdict.confidence === "number" && ` · ${Math.round(verdict.confidence * 100)}% confidence`}
+                    {verdict.recommended_level ? <AssistantBadge>{`Assistant's draft: ${verdict.recommended_level}`}</AssistantBadge> : null}
+                    {typeof verdict.confidence === "number" && ` ${Math.round(verdict.confidence * 100)}% confidence (the assistant's own)`}
                   </p>
                 </div>
                 <p className={k.body}>{verdict.rationale}</p>
@@ -336,13 +339,13 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
 
             {/* Latest defense-test result */}
             {latestGraded?.result && (
-              <div className={k.box}>
+              <div className={k.draftBox}>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <p className={k.label}>Defense test result</p>
+                  <p className={k.label}>Defence test, graded by the assistant · staff only</p>
                   {latestGraded.result.defended ? (
-                    <Badge className={BADGE_TONES.ivory.good}><CheckCircle2 className="h-3 w-3" />Defended {latestGraded.target_level}</Badge>
+                    <AssistantBadge>{`Assistant's grading: reaches ${latestGraded.target_level}`}</AssistantBadge>
                   ) : (
-                    <Badge className={BADGE_TONES.ivory.bad}><XCircle className="h-3 w-3" />Estimate: {latestGraded.result.level_estimate}</Badge>
+                    <AssistantBadge>{`Assistant's estimate: ${latestGraded.result.level_estimate}`}</AssistantBadge>
                   )}
                 </div>
                 <p className={k.body}>{latestGraded.result.rationale}</p>

@@ -52,6 +52,7 @@ import {
   Tr,
 } from "@/components/aurelia";
 import { NAME, type Tone } from "@/components/aurelia/shared";
+import { ApprovedBadge, AssistantBadge, CaseBadge, LevelKindsKey, dayLabel } from "@/components/cefr/levelDefenseLabels";
 
 const LEVELS = ["Pre-A1", "A1", "A2", "B1", "B2", "C1"];
 /** set_defense calls are counted by cefr-defense's gate (60 per 10 minutes). */
@@ -80,16 +81,26 @@ const invokeDefense = async (body: Record<string, unknown>) => {
   return data;
 };
 
-const STATUS: Record<string, { label: string; tone: Tone }> = {
-  none: { label: "No level yet", tone: "neutral" },
-  open: { label: "Open to defend", tone: "brass" },
-  test: { label: "Taking the test", tone: "neutral" },
-  defended: { label: "Defended", tone: "success" },
-  not_defended: { label: "Not defended", tone: "danger" },
-  supported: { label: "Evidence supports", tone: "success" },
-  partially_supported: { label: "Partly supported", tone: "warn" },
-  not_supported: { label: "Evidence against", tone: "danger" },
-  unverified: { label: "Level set", tone: "neutral" },
+/**
+ * Where the defence stands, worded by WHO decided it (review R1 finding 7):
+ * - plain: a step of the process (no level, open, taking the test, level set);
+ * - case: cefr_level_claims.status defended / not_defended, which cefr-defense
+ *   writes from the combined case after a test. A calculation waiting for a
+ *   teacher: brass or neutral, never "Approved", never green or red;
+ * - assistant: supported / partially_supported / not_supported, the AI
+ *   evidence audit's verdict. A dashed, quiet chip, worded "Assistant".
+ * Nothing in this column is approved: the approved level is the growth chart's.
+ */
+const STATUS: Record<string, { label: string; kind: "plain" | "case" | "assistant"; tone: Tone; meaning: string }> = {
+  none: { label: "No level yet", kind: "plain", tone: "neutral", meaning: "No level to defend has been set" },
+  open: { label: "Open to defend", kind: "plain", tone: "neutral", meaning: "The child can start the test from Defend My Level" },
+  test: { label: "Taking the test", kind: "plain", tone: "neutral", meaning: "A defence test is under way" },
+  defended: { label: "Case: defended", kind: "case", tone: "brass", meaning: "Calculated from the whole case; a teacher has not decided yet" },
+  not_defended: { label: "Case: not defended", kind: "case", tone: "neutral", meaning: "Calculated from the whole case; a teacher has not decided yet" },
+  supported: { label: "Assistant: supports", kind: "assistant", tone: "neutral", meaning: "The assistant's evidence audit, a staff-only draft" },
+  partially_supported: { label: "Assistant: partly", kind: "assistant", tone: "neutral", meaning: "The assistant's evidence audit (partly supports), a staff-only draft" },
+  not_supported: { label: "Assistant: against", kind: "assistant", tone: "neutral", meaning: "The assistant's evidence audit (does not support), a staff-only draft" },
+  unverified: { label: "Level set", kind: "plain", tone: "neutral", meaning: "A level to defend is set; nothing has been weighed yet" },
 };
 
 function stateOf(r: Row): string {
@@ -265,17 +276,21 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
 
   const chartCell = (r: Row) =>
     r.chartLevel ? (
-      <>
-        <span className="font-semibold text-hec-ink">{r.chartLevel.level}</span>{" "}
-        <span className="text-hec-caption text-hec-ink-soft">{String(r.chartLevel.assessed_at).slice(0, 10)}</span>
-      </>
+      <span className="flex flex-col items-start gap-1">
+        <ApprovedBadge>{`${r.chartLevel.level} approved`}</ApprovedBadge>
+        <span className="whitespace-nowrap text-hec-caption tabular-nums text-hec-ink-soft">{dayLabel(r.chartLevel.assessed_at)}</span>
+      </span>
     ) : (
       <span className="text-hec-ink-soft">None yet</span>
     );
 
   const stateBadge = (r: Row) => {
-    const st = STATUS[stateOf(r)];
-    return <StatusBadge tone={st.tone}>{st.label}</StatusBadge>;
+    const key = stateOf(r);
+    const st = STATUS[key];
+    const meaning = <span className="sr-only">{`: ${st.meaning}`}</span>;
+    if (st.kind === "assistant") return <AssistantBadge><span title={st.meaning}>{st.label}</span>{meaning}</AssistantBadge>;
+    if (st.kind === "case") return <CaseBadge defended={key === "defended"}><span title={st.meaning}>{st.label}</span>{meaning}</CaseBadge>;
+    return <StatusBadge tone={st.tone} className="whitespace-nowrap"><span title={st.meaning}>{st.label}</span>{meaning}</StatusBadge>;
   };
 
   const checkbox = (r: Row) => (
@@ -490,6 +505,7 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
           <DialogHeader><DialogTitle>{manage?.name} · Level defence</DialogTitle></DialogHeader>
           {manage && (
             <div className="space-y-4">
+              <LevelKindsKey />
               <p className="text-hec-small text-hec-ink-soft">
                 Estimates and level drafts below were made by the assistant and are for staff only. Nothing reaches the child or the family until a teacher approves a draft.
               </p>
