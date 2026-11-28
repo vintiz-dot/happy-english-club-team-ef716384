@@ -1,0 +1,58 @@
+# Implementation ledger
+
+The inventories proposed packages portal by portal; several files appeared in two proposals. This table is the resolved ownership: one writer per file. States: Not started, Assigned, In progress, Awaiting integration, Awaiting independent review, Needs refinement, Passed, Externally blocked.
+
+## Foundations
+
+| Id | Thread | Model | Branch | State | Evidence |
+|---|---|---|---|---|---|
+| T02 | Design system | Opus | `aurelia/design-system` | Awaiting independent review | merged ac073925; token check PASS (80 pairs x 2 themes); app type-check clean; kit showcase rendered and judged by the lead (`?screen=aurelia-kit`) |
+| T03 | Motion | Opus | `aurelia/motion` | Awaiting independent review | merged 07040161; type-check clean; showcase rendered (`?screen=aurelia-motion`); `scripts/aureliaMotion.test.ts` not yet run |
+| T11 | Navigation and reachability (the shell's only writer) | Opus | `aurelia/navigation` | In progress | - |
+
+## Ownership rules that settle the overlaps
+
+- **Shell (T11 only):** `App.tsx`, `Layout.tsx`, `navSections.ts`, `breadcrumbs.ts`, `CommandPalette.tsx`, `NotificationBell.tsx`, `StartupGuard.tsx`, `SectionTabs.tsx`, `StudentNavBar.tsx`, `AdminTopBar.tsx`, `theme/UserMenu.tsx`, `pages/Index.tsx`, `pages/Dashboard.tsx`, `navIcons.ts`, new `components/family/FamilyNav.tsx`.
+- `admin/class/AttendanceDrawer.tsx` belongs to TCH-DAILY (the register is the teacher's daily tool; admin uses the same file).
+- `AdminAlerts.tsx` belongs to ADM-HOME. The money checks (`TuitionBillCheck`, `PendingChangeBills`, `ClosedMonthChanges`, `SiblingSwaps`, `PaymentDetailsTable`, `reports/*`, `ReportsTab`) belong to FIN-REPORTS.
+- `pages/Tuition.tsx` and `components/family/tuition/*` belong to FIN-TUITION (admin and family read the same page).
+- Class economy (`StudentWallet`, `DepositModal`, `WithdrawModal`, `StudentLedger`, `shared/EconomyActions`, `teacher/ClassEconomySettings`), `ReceptionFeedback`, `EnrollmentRequestsManager`, `DemoAccessManager`, Stars Sync, `AutomationTab`, `AttendanceRepairTool` belong to OPS.
+- `ClaimAccess.tsx` belongs to AUTH. `PastAttendanceEditor.tsx` belongs to ADM-CLASSES.
+- Dead-file removal that touches money (`FamilyPaymentModal`, `FamilyPaymentEditModal`, `StudentTuitionOverview`, `PayrollManager`, `pages/Finance.tsx`) is done by the lead after the suites that mention them are updated.
+- Excluded from every package: display boards, reception TV app, recorder capture screens (token swaps at most, by the recorder's own session), lesson decks and flipbooks (another session edits them daily).
+
+## Portal packages
+
+| Id | Scope (inventory section) | Model | Wave | State |
+|---|---|---|---|---|
+| ADM-HOME | Admin home: overview, alerts, agenda, points, activity, AI actions (A2 P2) | Opus | C1 | Assigned |
+| TCH-DAILY | Teacher home, attendance, register, class list hook (A4 P1) | Opus | C1 | Assigned |
+| FAM-HOME | Family home, child portrait, parent videos (A5 F1 less the shell, plus ParentVideos) | Opus | C1 | Assigned |
+| STU-HOME | Student home in four bands, onboarding, achievements (A5 S2 plus S1 less the nav bar) | Opus | C1 | Assigned |
+| FIN-PAY | Payments, ledgers, expenditures, discounts, documents (A3 P2) | Opus | C1 | Assigned |
+| LI-WORKSPACE | Lesson workspace data and recording panels, new files only (A6 P1 + P2) | Opus | C1 | Assigned |
+| ADM-PEOPLE | Students, teachers, families lists and create flows (A2 P3 less OPS files) | Sonnet | C2 | Not started |
+| ADM-PROFILES | Student, teacher, family profiles (A2 P4) | Sonnet | C2 | Not started |
+| ADM-CLASSES | Class detail, schedule, session dialogs (A2 P5 less AttendanceDrawer) | Sonnet | C2 | Not started |
+| TCH-GRADING | Assignments, grading, video review (A4 P2) | Opus | C2 | Not started |
+| STU-DOING | Homework, hand-in, record, defend, vocabulary (A5 S3) | Sonnet | C2 | Not started |
+| FIN-TUITION | Finance overview, tuition lists, the Tuition page for admin and family (A3 P1 + F2 tuition) | Opus | C2 | Not started |
+| ADM-TEACHING | Assignments overview, journal, exam reports, level defence, student work (A2 P6 less the money checks) | Sonnet | C3 | Not started |
+| ADM-SYSTEM | Data, account, users, XP settings, announcements, approvals (A2 P7 less OPS files) | Sonnet | C3 | Not started |
+| TCH-CLASSROOM | Class page, live grid, classroom tools, points dialogs (A4 P4 less economy) | Sonnet | C3 | Not started |
+| TCH-MATERIALS | Smart Upload, student works, resources, language support, vocabulary audit, journal, exam reports (A4 P5) | Sonnet | C3 | Not started |
+| STU-LOOKING | Lessons, reports, work, gallery, videos, journal, resources, reader, analytics (A5 S4 less economy) | Sonnet | C3 | Not started |
+| FIN-REPORTS | Reports and Checks (A3 P3 less AdminAlerts) | Sonnet | C3 | Not started |
+| FIN-PAYROLL | Payroll screens (A3 P4) | Opus | C3 | Not started |
+| OPS | Reception, admissions, access cards, Stars Sync, automation, class economy (A3 P5 less ClaimAccess) | Sonnet | C3 | Not started |
+| FAM-SHELL | Child picker, announcements, assistant labelling (A5 F3 less NotificationBell) | Sonnet | C3 | Not started |
+| AUTH | Sign-in, reset, claim, loaders, offline, error screens (A5 A1 less the shell) | Opus | D | Not started |
+| LI-INTEGRATION | Mount the workspace in the one lesson report page, retire the pilot reader to a redirect (A6 P3) | Opus | D | Awaiting dependency (T11, LI-WORKSPACE) |
+| VOICE | Voice Intelligence admin: curve, ground truth, privacy panel (A6 P4) | Opus | D | Not started |
+| CLEANUP | Dead files and the consolidation register's approved merges | lead + Sonnet | D | Not started |
+
+## Integration log
+
+| When | What | Checks |
+|---|---|---|
+| 29 Nov | merged `aurelia/motion`, `aurelia/design-system`; registered the two showcases in the preview | token check PASS; `tsc -p tsconfig.app.json` clean (12 min on a busy machine) |
