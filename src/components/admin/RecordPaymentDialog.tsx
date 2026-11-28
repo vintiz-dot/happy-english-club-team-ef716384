@@ -185,7 +185,7 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
 
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
+    <Dialog open={open} onOpenChange={(v) => !v && !saving && handleClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -228,7 +228,7 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
                 <p className="whitespace-nowrap font-semibold text-hec-small text-hec-ink tabular-nums">{formatVND(alreadyPaid)}</p>
               </div>
               <div className="flex items-baseline justify-between gap-4 min-[400px]:block min-[400px]:text-center">
-                <p className={`text-hec-caption font-medium ${outstanding > 0 ? "text-hec-danger" : "text-hec-leaf"}`}>Outstanding</p>
+                <p className="text-hec-caption font-medium text-hec-ink-soft">Outstanding</p>
                 <p className="whitespace-nowrap font-semibold text-hec-small text-hec-ink tabular-nums">
                   {formatVND(outstanding)}
                 </p>
@@ -239,14 +239,18 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
 
             {/* Amount input */}
             <div className="space-y-2">
-              <Label>{mode === "correction" ? "Amount to Deduct / Refund" : "Payment Amount"}</Label>
+              <Label htmlFor="record-payment-amount">{mode === "correction" ? "Amount to Deduct / Refund" : "Payment Amount"}</Label>
               <div className="flex gap-2">
                 <Input
+                  id="record-payment-amount"
                   type="number"
+                  inputMode="numeric"
                   placeholder="0"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  className="min-w-0 flex-1 tabular-nums"
+                  className="min-w-0 flex-1 text-hec-body tabular-nums"
+                  aria-invalid={mode === "correction" && enteredAmount > alreadyPaid ? true : undefined}
+                  aria-describedby="record-payment-amount-help"
                 />
                 <Button 
                   variant="outline" 
@@ -262,6 +266,14 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
                   )}
                 </Button>
               </div>
+              {/* Why the save button is off, in words (the same condition that disables it). */}
+              <p id="record-payment-amount-help" className={mode === "correction" && enteredAmount > alreadyPaid ? "text-hec-caption text-hec-danger" : "text-hec-caption text-hec-ink-soft"}>
+                {mode === "correction" && enteredAmount > alreadyPaid
+                  ? `A correction cannot deduct more than the ${formatVND(alreadyPaid)} already recorded for this month.`
+                  : mode === "correction"
+                    ? `At most ${formatVND(alreadyPaid)}, the amount already recorded for this month.`
+                    : "Whole đồng."}
+              </p>
               {/* An identical entry got no answer earlier (review N-2): say so before Save. */}
               {item && enteredAmount > 0 && paymentKeys.pending({ studentId: item.student_id, month, kind: mode, amount: enteredAmount }) && (
                 <p role="status" className="text-hec-small text-hec-warn">
@@ -271,7 +283,7 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
             </div>
 
             {/* Date & Method */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="record-payment-date">Date</Label>
                 <Input id="record-payment-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -294,8 +306,10 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
 
             {/* Memo */}
             <div className="space-y-2">
-              <Label>Note {mode === "correction" ? <span className="text-hec-danger">*</span> : "(optional)"}</Label>
+              <Label htmlFor="record-payment-note">Note {mode === "correction" ? "(required)" : "(optional)"}</Label>
               <Textarea
+                id="record-payment-note"
+                className="text-hec-body"
                 placeholder={mode === "correction" ? "E.g. Parent mistakenly paid twice, refunding..." : "E.g. Paid via Momo..."}
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
@@ -305,14 +319,13 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
 
             {/* Live preview */}
             {enteredAmount > 0 && (
-              <div className={`rounded-hec-md border p-3 text-hec-small font-medium text-hec-ink ${
-                newBalance <= 0
-                  ? "border-hec-leaf/30 bg-hec-leaf-tint"
-                  : "border-hec-warn/30 bg-hec-warn-tint"
-              }`}>
-                After this {mode}: Balance will be{" "}
+              <div className="rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink" aria-live="polite">
+                <span className="font-medium">Preview:</span> after this {mode} the balance would be{" "}
                 <span className="whitespace-nowrap font-semibold tabular-nums">{formatVND(newBalance)}</span>
                 {newBalance < 0 && " (overpaid)"}
+                <span className="mt-1 block text-hec-caption text-hec-ink-soft">
+                  Worked out on this page. The bill shows record-payment's figure once it has saved.
+                </span>
               </div>
             )}
           </div>
@@ -320,11 +333,15 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
 
         <DialogFooter>
           <Button variant="ghost" autoFocus onClick={handleClose} disabled={saving}>
-            Cancel
+            Close without saving
           </Button>
           <Button onClick={handleSave} disabled={saving || enteredAmount <= 0 || isNaN(enteredAmount) || (mode === "correction" && enteredAmount > alreadyPaid)}>
-            {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            {saving ? "Working…" : mode === "payment" ? "Record payment" : "Apply correction"}
+            {saving && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
+            {saving
+              ? mode === "payment" ? "Recording..." : "Applying correction..."
+              : enteredAmount > 0
+                ? mode === "payment" ? `Record ${formatVND(enteredAmount)}` : `Deduct ${formatVND(enteredAmount)}`
+                : mode === "payment" ? "Record payment" : "Apply correction"}
           </Button>
         </DialogFooter>
       </DialogContent>
