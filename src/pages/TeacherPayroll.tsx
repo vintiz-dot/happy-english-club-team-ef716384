@@ -7,19 +7,28 @@ import { dayjs } from "@/lib/date";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChevronLeft, ChevronRight, Download, Lock, TrendingDown } from "lucide-react";
 import {
+  EmptyState,
+  ErrorState,
+  Page,
+  PageHeader,
+  RowItem,
+  RowList,
+  Section,
+  SkeletonCard,
+  SkeletonRows,
+  Surface,
   Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Tbody,
+  Td,
+  TdNum,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
 import TeacherPayrollCalendar from "@/components/teacher/TeacherPayrollCalendar";
 import { TeacherBankingInfo } from "@/components/teacher/TeacherBankingInfo";
-import { PageLoading } from "@/components/ui/loading";
 import { teacherPayrollView, type TeacherPayrollView } from "@/lib/teacherPayrollView";
 import { formatVND } from "@/lib/money";
 
@@ -38,7 +47,7 @@ export default function TeacherPayroll() {
 
   const month = monthStr;
 
-  const { data: payrollData, isLoading } = useQuery({
+  const { data: payrollData, isLoading, isError, error: loadError, refetch, isFetching } = useQuery({
     queryKey: ["teacher-payroll", month, user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -170,10 +179,79 @@ export default function TeacherPayroll() {
     URL.revokeObjectURL(url);
   };
 
+  const monthLabel = dayjs(month).format("MMMM YYYY");
+
+  // The month controls and the CSV, the same in every state. The CSV is
+  // offered once the function has answered (it used to be missing while
+  // loading, and after a failure it wrote a file of zeros).
+  const headerActions = (
+    <>
+      <div className="flex items-center gap-2">
+        <Button variant="outline" size="icon" onClick={prevMonth} aria-label="Previous month" className="min-h-hec-target min-w-hec-target">
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={nextMonth}
+          aria-label="Next month"
+          className="min-h-hec-target min-w-hec-target"
+          disabled={dayjs(month).add(1, "month").format("YYYY-MM") > currentMonth}
+        >
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
+      <Button onClick={exportPayroll} variant="outline" size="sm" className="min-h-hec-target" disabled={isLoading || isError}>
+        <Download className="h-4 w-4 mr-2" aria-hidden="true" />
+        Export CSV
+      </Button>
+    </>
+  );
+
+  const header = (
+    <PageHeader
+      eyebrow="Payroll"
+      title={monthLabel}
+      description="Every figure on this page is worked out by the school's payroll, at the rate in force on each lesson's own date."
+      actions={headerActions}
+    />
+  );
+
   if (isLoading) {
     return (
       <Layout title="Payroll">
-        <PageLoading message="Loading payroll" />
+        <Page variant="workspace">
+          {header}
+          <div className="space-y-6">
+            <p className="text-hec-small text-hec-ink-soft" role="status">Loading payroll for {monthLabel}…</p>
+            <SkeletonCard figure lines={3} label="Loading your statement" />
+            <SkeletonCard lines={4} label="Loading the calendar" />
+            <Surface padding="sm">
+              <SkeletonRows rows={5} label="Loading your lessons" />
+            </Surface>
+          </div>
+        </Page>
+      </Layout>
+    );
+  }
+
+  if (isError) {
+    return (
+      <Layout title="Payroll">
+        <Page variant="workspace">
+          {header}
+          <ErrorState
+            title={`Unable to load payroll data for ${monthLabel}`}
+            body={
+              <>
+                {loadError instanceof Error ? loadError.message : "The payroll service did not answer."}
+                {" "}No figures are shown rather than figures that might be wrong.
+              </>
+            }
+            onRetry={() => { void refetch(); }}
+            retrying={isFetching}
+          />
+        </Page>
       </Layout>
     );
   }
@@ -192,43 +270,16 @@ export default function TeacherPayroll() {
   const discrepancyCount = view?.discrepancyCount ?? 0;
   const varianceAmount = view?.varianceAmount ?? 0;
 
+  /** The amount cell / line: the function's figure, or "Figure unavailable" in words for screen readers. */
+  const lessonAmount = (amount: number | null) =>
+    amount === null
+      ? <span title="Figure unavailable"><span aria-hidden="true">—</span><span className="sr-only">Figure unavailable</span></span>
+      : `${formatVND(amount)}`;
+
   return (
     <Layout title="Payroll">
-      <div className="space-y-6">
-        {payrollData?.teacherId && <TeacherBankingInfo teacherId={payrollData.teacherId} />}
-
-        {/* The teacher sees this too: it is their pay that is affected, and
-            they are usually the first to know which length is correct. */}
-        <DurationVarianceNotice
-          variant="block"
-          count={discrepancyCount}
-          varianceAmount={varianceAmount}
-        />
-
-        <div className="flex items-center justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="icon" onClick={prevMonth} aria-label="Previous month" className="min-h-hec-target min-w-hec-target">
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <div className="min-w-[200px] text-center font-display text-hec-h2 font-medium text-hec-ink">
-              {dayjs(month).format("MMMM YYYY")}
-            </div>
-            <Button 
-              variant="outline" 
-              size="icon" 
-              onClick={nextMonth}
-              aria-label="Next month"
-              className="min-h-hec-target min-w-hec-target"
-              disabled={dayjs(month).add(1, "month").format("YYYY-MM") > currentMonth}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-          <Button onClick={exportPayroll} variant="outline" size="sm" className="min-h-hec-target">
-            <Download className="h-4 w-4 mr-2" />
-            Export CSV
-          </Button>
-        </div>
+      <Page variant="workspace">
+        {header}
 
         {view?.closed && (
           <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
@@ -246,65 +297,85 @@ export default function TeacherPayroll() {
           </p>
         )}
 
+        {/* The teacher sees this too: it is their pay that is affected, and
+            they are usually the first to know which length is correct. */}
+        <DurationVarianceNotice
+          variant="block"
+          count={discrepancyCount}
+          varianceAmount={varianceAmount}
+        />
+
         {!view?.found ? (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <p className="text-hec-ink-soft">
-                {view?.answered
-                  ? `No paid lessons for you in ${dayjs(month).format("MMMM YYYY")}`
-                  : `Unable to load payroll data for ${dayjs(month).format("MMMM YYYY")}`}
-              </p>
-            </CardContent>
-          </Card>
+          view?.answered ? (
+            <EmptyState
+              title={`No paid lessons for you in ${monthLabel}`}
+              body="Payroll answered for this month and has no lessons of yours in it."
+            />
+          ) : (
+            <ErrorState
+              title={`Unable to load payroll data for ${monthLabel}`}
+              body="Payroll did not send figures for this month. No figures are shown rather than figures that might be wrong."
+              onRetry={() => { void refetch(); }}
+              retrying={isFetching}
+            />
+          )
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Held Sessions</CardDescription>
-                  <CardTitle className="whitespace-nowrap font-sans text-3xl font-semibold tabular-nums text-hec-ink">{heldSessionsCount}</CardTitle>
-                </CardHeader>
-              </Card>
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Total Hours</CardDescription>
-                  <CardTitle className="whitespace-nowrap font-sans text-3xl font-semibold tabular-nums text-hec-ink">{totalHours.toFixed(1)}</CardTitle>
-                </CardHeader>
-              </Card>
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Amount Earned</CardDescription>
-                  <CardTitle className="whitespace-nowrap font-sans text-3xl font-semibold tabular-nums text-hec-ink">{formatVND(totalEarned)}</CardTitle>
-                </CardHeader>
-              </Card>
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Projected Total</CardDescription>
-                  <CardTitle className="whitespace-nowrap font-sans text-3xl font-semibold tabular-nums text-hec-ink">
-                    {formatVND(totalProjected)}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="text-hec-small tabular-nums text-hec-ink-soft">
-                  +{formatVND(projectedEarnings)} from {scheduledSessionsCount} scheduled
-                </CardContent>
-              </Card>
-              <Card className="border-hec-warn/30 bg-hec-warn-tint">
-                <CardHeader className="pb-2">
-                  <CardDescription className="flex items-center gap-1 font-medium text-hec-warn">
-                    <TrendingDown className="h-3 w-3" />
-                    Lost Income
-                  </CardDescription>
-                  <CardTitle className="whitespace-nowrap font-sans text-3xl font-semibold tabular-nums text-hec-ink">
-                    {vnd(lostIncome?.amount ?? null)}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="text-hec-small tabular-nums text-hec-ink-soft">
-                  {lostIncome
-                    ? `${lostIncome.sessions} cancelled (${lostIncome.quantityLabel || "0 h"})`
-                    : "Figure unavailable"}
-                </CardContent>
-              </Card>
-            </div>
+            <Section title="Statement" description={`What payroll has for you in ${monthLabel}.`} divided={false}>
+              <Surface className="max-w-2xl">
+                <dl className="space-y-3 text-hec-body text-hec-ink">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="min-w-0 text-hec-ink-soft">Held Sessions</dt>
+                    <dd className="shrink-0 whitespace-nowrap tabular-nums">{heldSessionsCount}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="min-w-0 text-hec-ink-soft">Total Hours</dt>
+                    <dd className="shrink-0 whitespace-nowrap tabular-nums">{totalHours.toFixed(1)}</dd>
+                  </div>
+                  {view.rateVnd !== null && view.payBasis !== null && (
+                    <div className="flex items-baseline justify-between gap-4">
+                      <dt className="min-w-0 text-hec-ink-soft">
+                        Rate
+                        <span className="block text-hec-caption text-hec-ink-faint">As payroll reports the month; each lesson is paid at the rate on its own date.</span>
+                      </dt>
+                      <dd className="shrink-0 whitespace-nowrap tabular-nums">
+                        {formatVND(view.rateVnd)} {view.payBasis === "per_session" ? "per session" : "per hour"}
+                      </dd>
+                    </div>
+                  )}
+                  <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
+                    <dt className="min-w-0 font-semibold">Amount Earned</dt>
+                    <dd className="shrink-0 whitespace-nowrap text-hec-h1 font-semibold tabular-nums">{formatVND(totalEarned)}</dd>
+                  </div>
+                </dl>
+
+                <dl className="mt-6 space-y-3 border-t border-hec-line pt-4 text-hec-body text-hec-ink">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="min-w-0 text-hec-ink-soft">
+                      Projected Total
+                      <span className="block text-hec-small tabular-nums text-hec-ink-soft">
+                        +{formatVND(projectedEarnings)} from {scheduledSessionsCount} scheduled
+                      </span>
+                    </dt>
+                    <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(totalProjected)}</dd>
+                  </div>
+                  <div className="-mx-2 flex items-baseline justify-between gap-4 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-2 py-2">
+                    <dt className="min-w-0">
+                      <span className="flex items-center gap-1 font-medium text-hec-warn">
+                        <TrendingDown className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        Lost Income
+                      </span>
+                      <span className="block text-hec-small tabular-nums text-hec-ink-soft">
+                        {lostIncome
+                          ? `${lostIncome.sessions} cancelled (${lostIncome.quantityLabel || "0 h"})`
+                          : "Figure unavailable"}
+                      </span>
+                    </dt>
+                    <dd className="shrink-0 whitespace-nowrap tabular-nums">{vnd(lostIncome?.amount ?? null)}</dd>
+                  </div>
+                </dl>
+              </Surface>
+            </Section>
 
             <TeacherPayrollCalendar
               sessions={view.sessions}
@@ -314,61 +385,72 @@ export default function TeacherPayroll() {
               travel={travel}
             />
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-hec-h2">Session Details</CardTitle>
-                <CardDescription>
-                  Sessions during {dayjs(month).format("MMMM YYYY")}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="px-2 sm:px-4">Date</TableHead>
-                      <TableHead className="px-2 sm:px-4">Class</TableHead>
-                      <TableHead className="px-2 sm:px-4">Time</TableHead>
-                      <TableHead className="px-2 sm:px-4">Status</TableHead>
-                      <TableHead className="px-2 sm:px-4 text-right">Amount</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {view.sessions.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center py-8 text-hec-ink-soft">
-                          No sessions scheduled for this month
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      view.sessions.map((session) => (
-                        <TableRow key={session.id} className={session.status === "Scheduled" ? "text-hec-ink-soft" : ""}>
-                          <TableCell className="px-2 sm:px-4">
-                            {dayjs(session.date).format("MMM D, YYYY")}
-                          </TableCell>
-                          <TableCell className="px-2 sm:px-4 whitespace-normal break-words">{session.className}</TableCell>
-                          <TableCell className="px-2 sm:px-4">
-                            {session.startTime.slice(0, 5)} - {session.endTime.slice(0, 5)}
-                          </TableCell>
-                          <TableCell className="px-2 sm:px-4">
-                            <Badge variant={session.status === "Held" ? "default" : "secondary"}>
-                              {session.status}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="px-2 sm:px-4 whitespace-nowrap text-right tabular-nums">
-                            {session.amount === null
-                              ? <span title="Figure unavailable"><span aria-hidden="true">—</span><span className="sr-only">Figure unavailable</span></span>
-                              : `${formatVND(session.amount)}`}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+            <Section title="Session Details" description={`Sessions during ${monthLabel}`}>
+              {view.sessions.length === 0 ? (
+                <EmptyState compact title="No sessions scheduled for this month" body="Lessons on your timetable for this month appear here." />
+              ) : (
+                <>
+                  <div className="hidden sm:block">
+                    <Table caption={`Your sessions in ${monthLabel}`}>
+                      <Thead>
+                        <tr>
+                          <Th>Date</Th>
+                          <Th>Class</Th>
+                          <Th>Time</Th>
+                          <Th>Status</Th>
+                          <Th numeric>Amount</Th>
+                        </tr>
+                      </Thead>
+                      <Tbody>
+                        {view.sessions.map((session) => (
+                          <Tr key={session.id} className={session.status === "Scheduled" ? "text-hec-ink-soft" : ""}>
+                            <Td className="whitespace-nowrap tabular-nums">
+                              {dayjs(session.date).format("MMM D, YYYY")}
+                            </Td>
+                            <Td>{session.className}</Td>
+                            <Td className="whitespace-nowrap tabular-nums">
+                              {session.startTime.slice(0, 5)} - {session.endTime.slice(0, 5)}
+                            </Td>
+                            <Td>
+                              <Badge variant={session.status === "Held" ? "default" : "secondary"}>
+                                {session.status}
+                              </Badge>
+                            </Td>
+                            <TdNum>{lessonAmount(session.amount)}</TdNum>
+                          </Tr>
+                        ))}
+                      </Tbody>
+                    </Table>
+                  </div>
+                  <RowList className="sm:hidden" aria-label={`Your sessions in ${monthLabel}`}>
+                    {view.sessions.map((session) => (
+                      <RowItem
+                        key={session.id}
+                        className={session.status === "Scheduled" ? "text-hec-ink-soft" : undefined}
+                        title={session.className}
+                        description={`${dayjs(session.date).format("MMM D, YYYY")} · ${session.startTime.slice(0, 5)} - ${session.endTime.slice(0, 5)}`}
+                        trailing={<span className="text-hec-body font-semibold text-hec-ink">{lessonAmount(session.amount)}</span>}
+                        fields={[
+                          {
+                            label: "Status",
+                            value: (
+                              <Badge variant={session.status === "Held" ? "default" : "secondary"}>
+                                {session.status}
+                              </Badge>
+                            ),
+                          },
+                        ]}
+                      />
+                    ))}
+                  </RowList>
+                </>
+              )}
+            </Section>
           </>
         )}
-      </div>
+
+        {payrollData?.teacherId && <TeacherBankingInfo teacherId={payrollData.teacherId} />}
+      </Page>
     </Layout>
   );
 }
