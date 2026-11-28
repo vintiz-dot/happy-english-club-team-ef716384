@@ -135,7 +135,10 @@ const SessionDrawer = ({ session, onClose, onEdit, onRefresh }: SessionDrawerPro
                 <div className="min-w-0 space-y-2">
                   <dt className="text-hec-caption font-medium text-hec-ink-soft">Status</dt>
                   <dd className="flex flex-wrap items-center gap-2">
-                    <StatusBadge tone={tone(session.status)}>{session.status}</StatusBadge>
+                    {/* The stored value stays "Canceled"; a person reads "Cancelled" (R1 minor 12). */}
+                    <StatusBadge tone={tone(session.status)}>
+                      {session.status === "Canceled" ? "Cancelled" : session.status}
+                    </StatusBadge>
                     {studentAttendance && (
                       <StatusBadge tone={attendanceTone(studentAttendance.status)}>
                         Attendance: {studentAttendance.status}

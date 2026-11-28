@@ -240,7 +240,8 @@ export default function SessionDetailDrawer({ session, onClose }: SessionDetailD
             <SheetTitle className="flex flex-wrap items-center justify-between gap-2">
               <span>Session Details</span>
               <Badge variant={session.status === "Canceled" ? "destructive" : "secondary"} className="font-sans">
-                {session.status}
+                {/* Stored "Canceled" reads "Cancelled" (R1 minor 12). */}
+                {session.status === "Canceled" ? "Cancelled" : session.status}
               </Badge>
             </SheetTitle>
             <SheetDescription className="tabular-nums">
