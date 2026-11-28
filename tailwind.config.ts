@@ -134,6 +134,15 @@ export default {
           ring: "hsl(var(--hec-ring) / <alpha-value>)",
           logo: "hsl(var(--hec-logo) / <alpha-value>)",
           scrim: "hsl(var(--hec-scrim) / <alpha-value>)",
+          // Project Aurelia: chart series and roles (fill-, stroke-, bg-, text-hec-chart-1 ...)
+          "chart-1": "hsl(var(--hec-chart-1) / <alpha-value>)",
+          "chart-2": "hsl(var(--hec-chart-2) / <alpha-value>)",
+          "chart-3": "hsl(var(--hec-chart-3) / <alpha-value>)",
+          "chart-4": "hsl(var(--hec-chart-4) / <alpha-value>)",
+          "chart-5": "hsl(var(--hec-chart-5) / <alpha-value>)",
+          "chart-grid": "hsl(var(--hec-chart-grid) / <alpha-value>)",
+          "chart-axis": "hsl(var(--hec-chart-axis) / <alpha-value>)",
+          "chart-track": "hsl(var(--hec-chart-track) / <alpha-value>)",
         },
       },
       fontFamily: {
@@ -150,6 +159,9 @@ export default {
         "hec-body": ["var(--hec-text-body)", { lineHeight: "var(--hec-leading-body)" }],
         "hec-small": ["var(--hec-text-small)", { lineHeight: "var(--hec-leading-small)" }],
         "hec-caption": ["var(--hec-text-caption)", { lineHeight: "var(--hec-leading-caption)" }],
+        // Project Aurelia: hero (serif, one per landing page) and figure (sans, tabular key numbers).
+        "hec-hero": ["var(--hec-text-hero)", { lineHeight: "var(--hec-leading-hero)", letterSpacing: "-0.015em" }],
+        "hec-figure": ["var(--hec-text-figure)", { lineHeight: "var(--hec-leading-figure)" }],
       },
       boxShadow: {
         "hec-1": "var(--hec-shadow-1)",
@@ -168,6 +180,15 @@ export default {
         "hec-3": "var(--hec-dur-3)",
         "hec-4": "var(--hec-dur-4)",
         "hec-5": "var(--hec-dur-5)",
+        // Project Aurelia semantic motion (contract s.3)
+        "hec-press": "var(--hec-motion-press)",
+        "hec-hover": "var(--hec-motion-hover)",
+        "hec-menu": "var(--hec-motion-menu)",
+        "hec-tab": "var(--hec-motion-tab)",
+        "hec-overlay": "var(--hec-motion-overlay)",
+        "hec-page": "var(--hec-motion-page)",
+        "hec-data": "var(--hec-motion-data)",
+        "hec-celebrate": "var(--hec-motion-celebrate)",
       },
       transitionTimingFunction: {
         hec: "var(--hec-ease)",
