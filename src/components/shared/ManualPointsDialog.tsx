@@ -526,7 +526,10 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
           )}
           {addPointsMutation.isError && (
             <p role="alert" className="text-hec-small font-medium text-hec-danger">
-              Not saved: {(addPointsMutation.error as Error)?.message || "the points were not sent"}. Nothing was added.
+              {/* The page cannot know whether the points were saved (the answer may have been lost), so it does not
+                  claim either (R2 ruling M2). */}
+              These points may or may not have been saved ({(addPointsMutation.error as Error)?.message || "no answer from the server"}).
+              Check the class board before you add them again.
             </p>
           )}
 

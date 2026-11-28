@@ -395,7 +395,9 @@ export function ReadingTheoryScoreEntry({
           )}
           {submitMutation.isError && (
             <p role="alert" className="text-hec-small font-medium text-hec-danger">
-              Not saved: {(submitMutation.error as Error)?.message || "the scores were not sent"}.
+              {/* Not knowable from here, so not claimed (R2 ruling M2). */}
+              These scores may or may not have been saved ({(submitMutation.error as Error)?.message || "no answer from the server"}).
+              Check the class board before you save them again.
             </p>
           )}
 
