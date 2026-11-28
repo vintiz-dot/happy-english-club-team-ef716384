@@ -325,7 +325,29 @@ export const studentCopy = {
   "srs.hint": { en: "Hint", vi: "Gợi ý", draft: true },
   "srs.noAccount": { en: "Review opens when this child signs in with their own account.", vi: "Phần ôn tập sẽ mở khi bạn nhỏ đăng nhập bằng tài khoản của riêng mình.", draft: true },
   "srs.loading": { en: "Opening your cards", vi: "Đang mở thẻ của con", draft: true },
-} as const satisfies Record<string, CopyEntry>;
+  // ---- Aurelia STU-HOME round 2 (29 Nov 2026): the landing for a child whose classes have ended, or who has none
+  "inactive.welcomeBack": { en: "Welcome back, {name}.", vi: "Chào mừng con quay lại, {name}.", draft: true },
+  "inactive.kept": { en: "Your {title} title (Level {level}) and {n} XP are kept for you.", vi: "Danh hiệu {title} (Cấp {level}) và {n} XP của con vẫn được giữ nguyên.", draft: true },
+  "inactive.keptTeen": { en: "Your Level {level} and {n} XP are kept for you.", vi: "Cấp {level} và {n} XP của bạn vẫn được giữ nguyên.", draft: true },
+  "inactive.welcome": { en: "Welcome, {name}", vi: "Chào mừng {name}", draft: true },
+  "inactive.welcome.body": { en: "Join a class to hand in homework, read about your lessons, earn XP and collect badges.", vi: "Hãy vào một lớp để nộp bài tập, đọc về các buổi học, nhận XP và sưu tầm huy hiệu.", draft: true },
+  "inactive.benefit.xp": { en: "Earn XP", vi: "Nhận XP", draft: true },
+  "inactive.benefit.xp.body": { en: "Hand in homework and come to class to grow your level.", vi: "Nộp bài tập và đến lớp để lên cấp.", draft: true },
+  "inactive.benefit.badges": { en: "Badges", vi: "Huy hiệu", draft: true },
+  "inactive.benefit.badges.body": { en: "Collect badges for the work you finish.", vi: "Sưu tầm huy hiệu cho những bài con làm xong.", draft: true },
+  "inactive.benefit.lessons": { en: "Your lessons", vi: "Các buổi học của con", draft: true },
+  "inactive.benefit.lessons.body": { en: "Read what you learned in each lesson.", vi: "Đọc lại những gì con đã học trong mỗi buổi.", draft: true },
+  "inactive.tile.homework": { en: "Past homework", vi: "Bài tập đã làm", draft: true },
+  "inactive.tile.homework.body": { en: "See the work you handed in.", vi: "Xem những bài con đã nộp.", draft: true },
+  "inactive.tile.money": { en: "Payments", vi: "Học phí", draft: true },
+  "inactive.tile.money.body": { en: "Payments and invoices.", vi: "Các khoản đã đóng và hóa đơn.", draft: true },
+  "inactive.tile.grownups": { en: "For grown-ups", vi: "Dành cho người lớn", draft: true },
+  "inactive.tile.grownups.body": { en: "Payments and settings for your family.", vi: "Học phí và cài đặt cho gia đình.", draft: true },
+  "inactive.tile.journal": { en: "My journal", vi: "Nhật ký của con", draft: true },
+  "inactive.tile.journal.body": { en: "Your past entries.", vi: "Những trang con đã viết.", draft: true },
+  "inactive.choose": { en: "Choose a class", vi: "Chọn một lớp", draft: true },
+  "inactive.available": { en: "Available classes", vi: "Các lớp đang mở", draft: true },
+  "inactive.request": { en: "Send a request to join. The school will confirm it.", vi: "Gửi yêu cầu tham gia. Trường sẽ xác nhận.", draft: true },} as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */
 export const pipPools = {
