@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, FileAudio, Loader2, Play, ShieldCheck, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -121,6 +122,12 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
     <article className="space-y-4" aria-label={`Report for the lesson of ${q.data.session_date}`}>
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="outline" onClick={onBack}>All reports</Button>
+        {/* The way back to the lesson's own report page, opened on its recording (Aurelia T11 r2; LI-INTEGRATION). */}
+        {(q.data as { session_id?: string | null }).session_id && (
+          <Button variant="link" asChild>
+            <Link to={`/teacher/lesson-report/${(q.data as { session_id?: string | null }).session_id}?view=recording`}>Open this lesson's report</Link>
+          </Button>
+        )}
         <h2 className="font-display text-hec-h2 text-hec-ink tabular-nums">Lesson of {q.data.session_date}</h2>
       </div>
       {player.gone && (
