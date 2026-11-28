@@ -95,6 +95,26 @@ console.log("=== lifecycle: draft, approval, Lark, nothing readable ===");
   const unread = W.lessonLifecycle({ recording: null, recordingRead: "unreadable", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
   ok("unreadable recording: says this account cannot read it, never 'no recording'", /cannot read/.test(unread.steps[0].detail) && !/No recording/.test(unread.steps[0].detail));
 }
+console.log("=== recordingRowState: one line per list row, in the lifecycle's own words ===");
+{
+  const row = (over, extra = {}) => W.recordingRowState(life(over, extra));
+  const none = W.lessonLifecycle({ recording: null, recordingRead: "none", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  const unread = W.lessonLifecycle({ recording: null, recordingRead: "unreadable", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false });
+  eq("no recording: nothing to say", W.recordingRowState(none), null);
+  eq("unreadable recording: nothing claimed", W.recordingRowState(unread), null);
+  eq("recording now: the record step", [row({ status: "recording" }).step, row({ status: "recording" }).tone], ["record", "neutral"]);
+  eq("uploading: the upload step", row({ status: "uploading" }).step, "upload");
+  eq("failed: the record step, danger", [row({ status: "abandoned" }).step, row({ status: "abandoned" }).tone], ["record", "danger"]);
+  eq("queued: the transcribe step, waiting", [row({}).step, row({}).detail], ["transcribe", "Waiting to be transcribed."]);
+  eq("gone: transcribe will not happen, warn", [row({ audioDeleted: true }).step, row({ audioDeleted: true }).tone], ["transcribe", "warn"]);
+  eq("transcribed: done, success, the lifecycle's sentence", [row({ hasReport: true }).step, row({ hasReport: true }).tone, row({ hasReport: true }).detail], ["transcribe", "success", "The transcript was saved."]);
+  eq("a draft state never leaks into the recording line", row({ hasReport: true }, { draft: "failed" }).step, "transcribe");
+  eq("Lark import under way wins over a done transcript", row({ hasReport: true }, { lark: { importing: 1, complete: 1 } }).step, "lark");
+  const l = life({});
+  const s = W.recordingRowState(l);
+  const step = l.steps.find((x) => x.id === s.step);
+  eq("every word is the lifecycle's own", [s.title, s.stateWord, s.detail], [step.title, step.stateWord, step.detail]);
+}
 
 // ------------------------------------------------------------------ 2. monitor view
 console.log("=== monitor view: speaker kinds stay distinct ===");
