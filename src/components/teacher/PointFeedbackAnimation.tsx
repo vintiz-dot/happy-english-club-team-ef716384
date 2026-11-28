@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { LucideIcon } from "lucide-react";
-import { useIvory } from "@/hooks/useIvory";
 import { claimToken, releaseToken } from "@/components/fx/flight";
 import { dur, easeDraw, ease, useMotionLevel } from "@/components/fx/motion";
 
@@ -67,7 +66,7 @@ function Token({ feedback, onComplete }: { feedback: FeedbackItem; onComplete: (
       finish();
       return;
     }
-    const avatar = card.querySelector<HTMLElement>('[class*="h-14"]') ?? card;
+    const avatar = card.querySelector<HTMLElement>("[data-card-avatar]") ?? card.querySelector<HTMLElement>('[class*="h-14"]') ?? card;
     const a = avatar.getBoundingClientRect();
     const to = { x: a.left + a.width / 2, y: a.top + a.height / 2 };
     setPlan({ from: feedback.origin && level === "full" && positive ? feedback.origin : to, to, ring: Math.max(a.width, 40) });
@@ -124,49 +123,14 @@ function Token({ feedback, onComplete }: { feedback: FeedbackItem; onComplete: (
 }
 
 export function PointFeedbackAnimation({ feedbacks, onComplete }: PointFeedbackAnimationProps) {
-  const ivory = useIvory();
-  if (ivory) {
-    return (
-      <>
-        {feedbacks.map((f) => (
-          <Token key={f.id} feedback={f} onComplete={onComplete} />
-        ))}
-      </>
-    );
-  }
+  // The old (non-Ivory) token was removed: every route that mounts a child's card is an Ivory route (see the status file).
+  // At Calm the token fades in place and at Off nothing is drawn; the card itself carries a still "Just awarded +N" line
+  // in words, so the news never lives only in a moving token.
   return (
-    <AnimatePresence>
-      {feedbacks.map((feedback) => {
-        const Icon = feedback.icon;
-        const isPositive = feedback.points > 0;
-        const displayText = label(feedback);
-
-        return (
-          <motion.div
-            key={feedback.id}
-            initial={{ opacity: 0, scale: 0.5, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: -30 }}
-            exit={{ opacity: 0, y: -80, scale: 0.8 }}
-            transition={{
-              duration: 0.8,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            onAnimationComplete={() => onComplete(feedback.id)}
-            className="absolute -top-2 left-0 right-0 flex justify-center pointer-events-none z-50"
-          >
-            <div
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full font-bold text-lg shadow-hec-2 ${
-                isPositive
-                  ? "bg-hec-leaf text-hec-paper"
-                  : "bg-hec-danger-fill text-hec-on-danger"
-              }`}
-            >
-              <Icon className="h-5 w-5" />
-              <span>{displayText}</span>
-            </div>
-          </motion.div>
-        );
-      })}
-    </AnimatePresence>
+    <>
+      {feedbacks.map((f) => (
+        <Token key={f.id} feedback={f} onComplete={onComplete} />
+      ))}
+    </>
   );
 }
