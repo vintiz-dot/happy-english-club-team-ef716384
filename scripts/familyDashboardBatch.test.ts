@@ -7,7 +7,8 @@
 // `sessions!inner(date, status)`), and:
 //   - batched == per-child, byte for byte, symbol-carried extras included;
 //   - the fields the register fix did not touch (names, avatars, profile, points) still equal the original's;
-//   - a future lesson's mark and a cancelled lesson's mark are never counted;
+//   - only a HELD lesson's mark counts (round 3): a scheduled lesson (today or past, seeded "Present") never does;
+//   - the attendance select names only real columns (types.ts), so a missing column cannot pass again (round 3);
 //   - a failed register read is reported as failed (null on the extras), never as 0 of 0;
 //   - a note from a class the child has left, or dated before they joined, is not "the latest lesson".
 import { expect, test } from "bun:test";
@@ -55,16 +56,16 @@ function loadAfter(): (client: any) => Promise<any> {
 }
 
 type Db = Record<string, any[]>;
-let requests: { table: string; filters: string }[] = [];
+let requests: { table: string; filters: string; select: string }[] = [];
 
 /** "sessions.date" reads r.sessions.date, as PostgREST filters an embedded resource. */
 const pick = (r: any, c: string) => c.split(".").reduce((o, k) => (o == null ? undefined : o[k]), r);
 
 function fakeClient(db: Db, opts: { errorOn?: string } = {}) {
   class Q {
-    f: any[] = []; one = false; lim: number | null = null; ord: any[] = [];
+    f: any[] = []; one = false; lim: number | null = null; ord: any[] = []; sel = "";
     constructor(public t: string) {}
-    select() { return this; }
+    select(s?: string) { this.sel = String(s ?? ""); return this; }
     eq(c: string, v: any) { this.f.push((r: any) => pick(r, c) === v); return this; }
     neq(c: string, v: any) { this.f.push((r: any) => pick(r, c) !== v); return this; }
     in(c: string, v: any[]) { this.f.push((r: any) => v.includes(pick(r, c))); return this; }
@@ -75,7 +76,7 @@ function fakeClient(db: Db, opts: { errorOn?: string } = {}) {
     maybeSingle() { this.one = true; return this; }
     then(res: any, rej: any) {
       return Promise.resolve().then(() => {
-        requests.push({ table: this.t, filters: String(this.f.length) });
+        requests.push({ table: this.t, filters: String(this.f.length), select: this.sel });
         if (opts.errorOn === this.t) return { data: null, error: { message: "boom" } };
         // `sessions!inner`: a mark without its lesson is not returned.
         let rows = (db[this.t] || []).filter((r) => (this.t !== "attendance" || r.sessions != null) && this.f.every((p) => p(r)));
@@ -220,13 +221,18 @@ test("a failed register read is reported as failed, never as 0 of 0", async () =
   for (const c of ok) expect(Array.isArray(extraOf(c).attendance)).toBe(true);
 });
 
-test("a future lesson's mark and a cancelled lesson's mark are never counted", async () => {
+// Round 3: only a HELD lesson's mark counts. Every scheduled lesson carries a seeded "Present" row nobody made, so a
+// lesson later today, or a past lesson whose register was never saved, must contribute nothing.
+test("only marks of lessons really held count: scheduled (today or past), future and cancelled never do", async () => {
   const db = family(1);
   db.attendance = [
-    mark("s0", 3, "Present"), // held, last week: counts
-    mark("s0", 0, "Late"), // today: counts
-    mark("s0", -2, "Present"), // the placeholder mark of a lesson not held yet
-    mark("s0", -10, "Present"),
+    mark("s0", 3, "Present"), // held, last week: counts, attended
+    mark("s0", 0, "Late"), // held today (the register was saved): counts, attended
+    mark("s0", 0, "Present", "Scheduled"), // a lesson later today, seeded Present: not counted
+    mark("s0", 6, "Present", "Scheduled"), // a past lesson never marked, seeded Present: not counted
+    mark("s0", 8, "Absent"), // held, marked Absent: counted as held, not attended
+    mark("s0", -2, "Present", "Scheduled"), // the placeholder mark of a lesson not held yet
+    mark("s0", -10, "Present"), // a future date, even if (wrongly) Held: outside the window
     mark("s0", 5, "Present", "Canceled"), // a cancelled lesson
     mark("s0", 45, "Present"), // older than the 30-day window
   ];
@@ -236,12 +242,24 @@ test("a future lesson's mark and a cancelled lesson's mark are never counted", a
     const out = path === "batched"
       ? (await r.fetchChildrenBatched(fakeClient(db), kids, day(30), day(0))) as any[]
       : await r.fetchChildrenPerChild(fakeClient(db), kids, day(30), day(0));
-    expect(out[0].attendance).toEqual({ present: 2, total: 2 });
+    expect(out[0].attendance).toEqual({ present: 2, total: 3 });
     expect(extraOf(out[0]).attendance).toEqual([
       { date: day(3), status: "Present" },
       { date: day(0), status: "Late" },
+      { date: day(8), status: "Absent" },
     ]);
   }
+});
+
+test("a scheduled lesson today does not count; the same lesson once held does", async () => {
+  const db = family(1);
+  db.attendance = [mark("s0", 0, "Present", "Scheduled")];
+  const before = await loadAfter()(fakeClient(db));
+  expect(before[0].attendance).toEqual({ present: 0, total: 0 });
+  expect(extraOf(before[0]).attendance).toEqual([]);
+  db.attendance[0].sessions.status = "Held";
+  const after = await loadAfter()(fakeClient(db));
+  expect(after[0].attendance).toEqual({ present: 1, total: 1 });
 });
 
 test("the latest lesson is never a note from a class the child has left, or from before they joined", async () => {
@@ -269,4 +287,41 @@ test("a failed students lookup throws; a confirmed empty family returns []", asy
   await expect(loadAfter()(fakeClient(family(2), { errorOn: "students" }))).rejects.toThrow();
   const empty = family(0);
   expect(await loadAfter()(fakeClient(empty))).toEqual([]);
+});
+
+// Round 3 (R2 Minor 1): the fake ignored the select string, so a column that does not exist (the original bug) could
+// pass. Every attendance select must name only columns of types.ts `attendance.Row`, and its one embed must be
+// `sessions!inner(...)` with columns of `sessions.Row`.
+function rowColumns(table: string): Set<string> {
+  const t = readFileSync("src/integrations/supabase/types.ts", "utf8").replace(/\r\n/g, "\n");
+  const a = t.indexOf(`\n      ${table}: {\n        Row: {\n`);
+  if (a < 0) throw new Error(`types.ts has no ${table}.Row`);
+  const start = t.indexOf("Row: {\n", a) + "Row: {\n".length;
+  const end = t.indexOf("\n        }", start);
+  return new Set(
+    t.slice(start, end).split("\n").map((l) => l.trim().split(":")[0].replace("?", "")).filter(Boolean),
+  );
+}
+
+test("the attendance select names only real columns, with the lesson embedded through sessions!inner", async () => {
+  const att = rowColumns("attendance");
+  const ses = rowColumns("sessions");
+  expect(att.has("date")).toBe(false); // the original bug: attendance has no date
+  expect(att.has("status")).toBe(true);
+  expect(ses.has("date")).toBe(true);
+  for (const errorOn of [undefined, "student_points"]) {
+    requests = [];
+    // errorOn: a failed batched read forces the per-child path, so both selects are checked
+    await loadAfter()(fakeClient(family(2), errorOn ? { errorOn } : {}));
+    const sels = requests.filter((q) => q.table === "attendance").map((q) => q.select);
+    expect(sels.length).toBeGreaterThan(0);
+    for (const sel of sels) {
+      const m = sel.match(/^(.*?)sessions!inner\(([^)]*)\)\s*$/);
+      expect(m).not.toBeNull();
+      const top = m![1].split(",").map((c) => c.trim()).filter(Boolean);
+      expect(top.length).toBeGreaterThan(0);
+      for (const c of top) expect(att.has(c)).toBe(true);
+      for (const c of m![2].split(",").map((x) => x.trim()).filter(Boolean)) expect(ses.has(c)).toBe(true);
+    }
+  }
 });

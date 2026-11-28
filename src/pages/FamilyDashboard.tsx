@@ -23,6 +23,10 @@
  *    enrolled in today, and a note is used only when its lesson date falls inside an enrolment of that class.
  * A failed read is shown as a failure with Retry, never as "no children" or an empty part.
  *
+ * Round 3: the register reads a mark ONLY when its lesson's stored status is "Held" (`.eq("sessions.status", "Held")`
+ * in both paths, and `registerRows`), so a lesson later today or a past lesson whose register was never saved (both
+ * carry a seeded "Present" nobody made) counts for nothing.
+ *
  * Phone order (the primary canvas, parents mostly read this in the Zalo in-app browser): one greeting line, the
  * children's tabs (2+), then the selected child's portrait: an unread-messages alert only when there is one, the
  * portrait band (name, approved level, this week), the tuition row, then the lesson, the register and the rest.
@@ -101,8 +105,14 @@ interface Db { from(table: string): Query }
 /** PostgREST returns at most this many rows per request unless told otherwise. */
 const POSTGREST_ROW_CAP = 1000;
 
-/** The stored spelling of a cancelled lesson (sessions.status, enum session_status). */
-const CANCELED = "Canceled";
+/**
+ * The stored spelling of a lesson that was really held (sessions.status, enum session_status
+ * "Scheduled" | "Held" | "Canceled"; the register's save sets it: teacher/AttendanceMarking.tsx `status: 'Held'`).
+ * Aurelia FAM-HOME round 3: ONLY a held lesson's mark is read. Every scheduled lesson carries a seeded "Present" row
+ * nobody made (supabase/AGENTS.md), so a lesson later today, or a past lesson whose register was never saved, would
+ * otherwise count as attended. A scheduled or cancelled lesson contributes nothing, whatever its date and rows.
+ */
+const HELD = "Held";
 
 /** A calendar day on the Hanoi clock (UTC+7, no daylight saving; the same day as todayKey() in src/lib/date.ts). */
 function hanoiDay(now: number, daysBack: number): string {
@@ -111,15 +121,15 @@ function hanoiDay(now: number, daysBack: number): string {
 
 /**
  * A register mark as read through its lesson. `attendance` has no date column: the date, and whether the lesson was
- * cancelled, are the session's. The read already filters on both; this repeats the rule so a row can never count
- * for a lesson in the future or a cancelled one, whatever comes back.
+ * held, are the session's. The read already filters on both; this repeats the rule so a row can never count for a
+ * lesson that was not held (scheduled, cancelled) or one outside the window, whatever comes back.
  */
 type AttJoined = { status: string; sessions: { date: string; status: string } | null };
 function registerRows(rows: AttJoined[], since: string, today: string): AttRow[] {
   const out: AttRow[] = [];
   for (const r of rows) {
     const s = r.sessions;
-    if (!s || !s.date || s.status === CANCELED) continue;
+    if (!s || !s.date || s.status !== HELD) continue;
     if (s.date < since || s.date > today) continue;
     out.push({ date: s.date, status: r.status });
   }
@@ -164,7 +174,7 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string,
           .eq("student_id", kid.id)
           .gte("sessions.date", since)
           .lte("sessions.date", today)
-          .neq("sessions.status", CANCELED),
+          .eq("sessions.status", HELD),
         client
           .from("enrollments").select("class_id, start_date, end_date").eq("student_id", kid.id),
       ]);
@@ -221,7 +231,7 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string, 
       .in("student_id", ids)
       .gte("sessions.date", since)
       .lte("sessions.date", today)
-      .neq("sessions.status", CANCELED),
+      .eq("sessions.status", HELD),
     client.from("enrollments").select("student_id, class_id, start_date, end_date").in("student_id", ids),
   ]);
   for (const r of [profiles, points, att, enr]) {
