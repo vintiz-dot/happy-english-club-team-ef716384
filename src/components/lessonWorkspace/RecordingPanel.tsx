@@ -21,6 +21,11 @@ export interface RecordingPanelProps {
   /** The hairline above the section. Default true. */
   divided?: boolean;
   className?: string;
+  /**
+   * The page holds the transcript (transcriptInHand). Only then does the deleted note add "the transcript
+   * remains" (AUDIO_WORDS.deleted); otherwise it says only that the recording was deleted. Default false.
+   */
+  transcriptInHand?: boolean;
 }
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
@@ -29,11 +34,12 @@ const BTN = cn(
   FOCUS,
 );
 
-function Note({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
+/** A calm left-aligned line: an icon, a bold title and an optional sentence. Also used by the workspace. */
+export function Note({ icon: Icon, title, body, className }: { icon: LucideIcon; title: string; body?: string | null; className?: string }) {
   return (
-    <p className="mb-4 flex min-w-0 items-start gap-2 text-hec-small text-hec-ink-soft">
+    <p className={cn("mb-4 flex min-w-0 items-start gap-2 text-hec-small text-hec-ink-soft", className)}>
       <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-      <span className="min-w-0"><span className="font-semibold text-hec-ink">{title}.</span> {body}</span>
+      <span className="min-w-0"><span className="font-semibold text-hec-ink">{title}.</span>{body ? ` ${body}` : null}</span>
     </p>
   );
 }
@@ -79,7 +85,7 @@ export function CompactPlayer({ audio, className }: { audio: LessonAudio; classN
   );
 }
 
-export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", divided = true, className }: RecordingPanelProps) {
+export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", divided = true, className, transcriptInHand = false }: RecordingPanelProps) {
   const pos = audio.position ?? 0;
   const dur = audio.duration;
   const playing = audio.status === "playing" || audio.status === "loading";
@@ -105,7 +111,7 @@ export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", d
       <audio ref={audio.ref} preload="none" className="hidden" />
       {/* A calm line, left-aligned with the panel: not a centred empty-state block. */}
       {audio.deleted ? (
-        <Note icon={Archive} title="Recording deleted" body={AUDIO_WORDS.deleted} />
+        <Note icon={Archive} title="Recording deleted" body={transcriptInHand ? AUDIO_WORDS.deleted : null} />
       ) : null}
       {audio.mode === "none" ? (
         <Note icon={VolumeX} title="No audio to play" body={AUDIO_WORDS.noChunks} />
