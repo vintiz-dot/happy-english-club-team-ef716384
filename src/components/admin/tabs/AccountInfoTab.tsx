@@ -24,14 +24,14 @@ const AccountInfoTab = () => {
 
       <Section
         title="Sign-in security"
-        description="The passcode and the trusted devices that unlock the admin area."
+        description="The admin area asks you to confirm it's you once per browser session. These are the devices and the passcode it accepts."
       >
         <AdminSecurityCard />
       </Section>
 
       <Section
         title="School payment details"
-        description="The organization name, address, bank account and VietQR code shown on invoices."
+        description="The organisation name, address, bank account and VietQR code printed on every invoice a family receives."
       >
         <AccountInfoManager />
       </Section>

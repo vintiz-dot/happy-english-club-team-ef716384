@@ -187,11 +187,8 @@ export function AccountInfoManager() {
 
   return (
     <div className="space-y-5">
-        <p className="text-hec-small text-hec-ink-soft">
-          This information will appear on all invoices issued to students.
-        </p>
         <div className="space-y-2">
-          <Label htmlFor="org_name">Organization Name</Label>
+          <Label htmlFor="org_name">Organisation name</Label>
           <Input
             id="org_name"
             value={formData.org_name}
@@ -201,7 +198,7 @@ export function AccountInfoManager() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="org_address">Organization Address</Label>
+          <Label htmlFor="org_address">Organisation address</Label>
           <Textarea
             id="org_address"
             value={formData.org_address}
@@ -213,7 +210,7 @@ export function AccountInfoManager() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="bank_name">Bank Name</Label>
+            <Label htmlFor="bank_name">Bank name</Label>
             <Input
               id="bank_name"
               value={formData.bank_name}
@@ -223,7 +220,7 @@ export function AccountInfoManager() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="account_name">Account Name</Label>
+            <Label htmlFor="account_name">Account name</Label>
             <Input
               id="account_name"
               value={formData.account_name}
@@ -234,7 +231,7 @@ export function AccountInfoManager() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="account_number">Account Number</Label>
+          <Label htmlFor="account_number">Account number</Label>
           <Input
             id="account_number"
             className="tabular-nums"
@@ -277,12 +274,17 @@ export function AccountInfoManager() {
                 {uploading && <Loader2 className="h-4 w-4 animate-spin" />}
               </div>
             )}
-            <p className="text-sm text-muted-foreground">
-              Upload a QR code image to display on invoices for easy payment
+            <p className="text-hec-caption text-hec-ink-soft">
+              {qrPreviewUrl
+                ? "This QR code is printed on invoices so families can pay by scanning it."
+                : "Choosing an image uploads it at once; it reaches invoices when you press Save changes."}
             </p>
           </div>
         </div>
 
+        <p className="text-hec-caption text-hec-ink-soft">
+          Saving replaces the school's payment details shown on invoices, for every family.
+        </p>
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={handleSave} disabled={saving} className="w-full md:w-auto">
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

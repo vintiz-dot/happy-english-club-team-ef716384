@@ -25,7 +25,7 @@ import {
   setPasscode,
   type UnlockStatus,
 } from "@/lib/adminUnlock";
-import { SkeletonRows } from "@/components/aurelia";
+import { ErrorState, SkeletonRows } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 
 export function AdminSecurityCard() {
@@ -35,7 +35,7 @@ export function AdminSecurityCard() {
   const [showPasscodeForm, setShowPasscodeForm] = useState(false);
   const [deviceToRemove, setDeviceToRemove] = useState<{ id: string; label: string } | null>(null);
 
-  const { data: status, isLoading } = useQuery<UnlockStatus>({
+  const { data: status, isLoading, isError, refetch, isFetching } = useQuery<UnlockStatus>({
     queryKey: ["admin-unlock-status"],
     queryFn: getStatus,
   });
@@ -85,12 +85,16 @@ export function AdminSecurityCard() {
 
   return (
     <div className="space-y-5">
-        <p className="text-hec-small text-hec-ink-soft">
-          The admin area asks you to confirm it's you once per browser session. This is
-          what it accepts.
-        </p>
         {isLoading ? (
           <SkeletonRows rows={2} label="Loading sign-in settings" />
+        ) : isError ? (
+          /* A failed read must not look like "no devices, no passcode". */
+          <ErrorState
+            title="Your sign-in settings could not be loaded"
+            body="Your devices and passcode are as they were. Try again before adding or removing anything."
+            onRetry={() => refetch()}
+            retrying={isFetching}
+          />
         ) : (
           <>
             {/* ------------------------------------------------- devices */}
