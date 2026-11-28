@@ -5,6 +5,8 @@
  *   the next homework ("My homework": one piece, never a list), "Make my video" and "My stars".
  * A door with nothing behind it today is not drawn. Below them: this week's stickers and one line about the class.
  * Not here: countdowns, streak numbers, ranks, percentages, red, the word "late". Money is behind Grown-ups.
+ * Aurelia STU-HOME: the same forms inside the centred reading column (BandHome), the greeting under the Welcome
+ * (school mark, date, "Hello, {name}"), Pip above it; spacing and type tidied only.
  */
 import { Link } from "react-router-dom";
 import { Video, Volume2 } from "lucide-react";
@@ -20,6 +22,7 @@ import { useSpeech } from "@/components/lessonDecks/speech";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
+import { HomeGreeting } from "./HomeGreeting";
 import type { HomeData } from "./types";
 
 function VideoDoor() {
@@ -50,13 +53,12 @@ export function EarlyHome({ data }: { data: HomeData }) {
   const finished = data.homework.ready && !data.homework.next && !data.sessions.some((x) => x.status === "Scheduled" && dayjs(x.date).isSame(dayjs(), "day"));
   const hasVideoHomework = data.homework.all.some((h) => h.submission_type === "video");
   return (
-    <div className="space-y-6">
-      <section className="flex flex-col items-center gap-3 text-center">
-        <MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} wave={finished} />
-        <h1 className="font-display text-hec-display font-bold text-hec-ink">
-          <Bi k="hello.name" vars={{ name: data.firstName }} />
-        </h1>
-      </section>
+    <>
+      <HomeGreeting
+        data={data}
+        band="early"
+        leading={<MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} wave={finished} />}
+      />
 
       <NextThing data={data} band="early" />
 
@@ -66,6 +68,6 @@ export function EarlyHome({ data }: { data: HomeData }) {
       <WeekStrip week={data.weekActivity} big />
       <ClassBlocks band="early" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
       <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} />
-    </div>
+    </>
   );
 }
