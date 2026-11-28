@@ -89,12 +89,26 @@ export default function TeacherAttendance() {
   return (
     <Layout title="Attendance">
       <Page variant="workspace" enter={false}>
+        {/* No description: it described the page's layout instead of helping (R4 Minor 4). The eyebrow carries the date. */}
         <PageHeader
           eyebrow={dayjs().tz().format("dddd D MMMM YYYY")}
           title="Attendance"
-          description="The registers that need you come first; the rest of today and other days follow."
         />
 
+        {late + openNow > 0 && today.isSuccess ? (
+          // Registers are waiting: the queue's own heading ("Two registers need you") is the first thing read,
+          // so the visible "Today" heading above it is dropped (R4 Minor 4); it stays for a screen reader, so
+          // the headings keep their order.
+          <section aria-labelledby="attendance-today" className="min-w-0">
+            <h2 id="attendance-today" className="sr-only">Today</h2>
+            <TodayRegisterList
+              lessons={todayLessons}
+              now={now}
+              openId={open?.id ?? null}
+              onOpen={(lesson) => setOpen(todayLessons.find((l) => l.id === lesson.id) ?? null)}
+            />
+          </section>
+        ) : (
         <DaySection title="Today" divided={false} description={todaySummary}>
           {today.isPending ? (
             <SkeletonRows rows={3} label="Loading today's lessons" />
@@ -120,6 +134,7 @@ export default function TeacherAttendance() {
             />
           )}
         </DaySection>
+        )}
 
         {/* A second region, clearly apart and quieter: other days, to look back or catch up. */}
         <DaySection
