@@ -12,12 +12,22 @@ interface ProfilePictureUploadProps {
   studentId?: string;
   currentAvatarUrl?: string | null;
   studentName: string;
+  /**
+   * Round 3 (Aurelia ADM-PC, review finding 4): "quiet" draws only a small
+   * quiet "Change photo" button (no second avatar, no filled button), for
+   * beside a page header's own avatar. The upload is the same either way.
+   */
+  variant?: "full" | "quiet";
+  /** Called after the server saved the picture, so a page can re-read its own copy. */
+  onUploaded?: () => void;
 }
 
-export function ProfilePictureUpload({ 
+export function ProfilePictureUpload({
   studentId,
   currentAvatarUrl,
-  studentName 
+  studentName,
+  variant = "full",
+  onUploaded,
 }: ProfilePictureUploadProps) {
   const [uploading, setUploading] = useState(false);
   const queryClient = useQueryClient();
@@ -75,6 +85,7 @@ export function ProfilePictureUpload({
         queryClient.invalidateQueries({ queryKey: ["student", data.studentId] });
       }
       toast.success("Profile picture updated successfully");
+      onUploaded?.();
     },
     onError: (error: Error) => {
       toast.error(error.message || "Failed to upload profile picture");
@@ -99,6 +110,45 @@ export function ProfilePictureUpload({
     .join("")
     .toUpperCase()
     .slice(0, 2);
+
+  if (variant === "quiet") {
+    const inputId = `avatar-upload-${studentId ?? "self"}`;
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <input
+          type="file"
+          id={inputId}
+          accept="image/*"
+          onChange={handleFileSelect}
+          disabled={uploading}
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+        />
+        <Button
+          type="button"
+          variant="quiet"
+          size="sm"
+          disabled={uploading}
+          onClick={() => document.getElementById(inputId)?.click()}
+          aria-label={`Change ${studentName}'s photo (JPG, PNG or WEBP, at most 5 MB)`}
+          title="JPG, PNG or WEBP, at most 5 MB"
+        >
+          {uploading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              Uploading...
+            </>
+          ) : (
+            <>
+              <Camera className="h-4 w-4" aria-hidden="true" />
+              Change photo
+            </>
+          )}
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col items-center gap-4">
