@@ -51,7 +51,12 @@ export function SetEditor({ set, onSaved, onDeleted }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const { data: overrides = {} } = useOverrides();
-  const { data: classes = [] } = useTeacherClasses();
+  const {
+    data: classes = [],
+    isError: classesFailed,
+    refetch: refetchClasses,
+    isFetching: classesFetching,
+  } = useTeacherClasses();
   const { data: activations = {} } = useActivations(set ? [set.id] : []);
   const live = set ? activations[set.id] ?? {} : {};
 
@@ -330,7 +335,22 @@ export function SetEditor({ set, onSaved, onDeleted }: Props) {
             : "Save the set first, then choose which classes can read it."
         }
       >
-        {!set ? null : classes.length === 0 ? (
+        {!set ? null : classesFailed ? (
+          // fetchAccessibleClasses now throws on a failed read (R2 ruling M4): never "no classes" then.
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-hec-small text-hec-ink">
+            <span className="min-w-0">Your classes could not be loaded, so they cannot be switched here. Nothing was changed.</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-hec-target"
+              onClick={() => void refetchClasses()}
+              disabled={classesFetching}
+            >
+              {classesFetching ? "Trying again..." : "Try again"}
+            </Button>
+          </div>
+        ) : classes.length === 0 ? (
           <p className="text-hec-small text-hec-ink-soft">You have no classes yet.</p>
         ) : (
           <>
