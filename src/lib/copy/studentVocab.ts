@@ -23,4 +23,8 @@ export const studentVocabCopy = {
   "vocab.none.young": { en: "No words to review today.", vi: "Hôm nay chưa có từ nào để ôn.", draft: true },
   "vocab.none.junior": { en: "No words to review today.", vi: "Hôm nay chưa có từ nào để ôn.", draft: true },
   "vocab.none.teen": { en: "Nothing to review today.", vi: "Hôm nay không có gì để ôn.", draft: true },
+  // Aurelia STU-PAGES-R2 (ruling 3): a failed read of the account or the cards is said as such, never "no account"
+  // or "nothing to review".
+  "vocab.loadFail.title": { en: "Your review cards didn't load.", vi: "Thẻ ôn tập của con chưa tải được.", draft: true },
+  "vocab.loadFail.body": { en: "Nothing was lost. Check the internet and try again.", vi: "Không có gì bị mất. Con kiểm tra mạng rồi thử lại nhé.", draft: true },
 } as const satisfies Record<string, CopyEntry>;
