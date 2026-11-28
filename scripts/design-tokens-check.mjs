@@ -19,7 +19,11 @@
 //   7. the Signature tier tokens (s.9b) are missing, wrong, not zeroed under
 //      reduced motion, or have no Tailwind class; or the Tide shift of `paper`
 //      (inert rule in index.css) exceeds 4 degrees / 2 % or drops a pair on
-//      `paper` under its threshold at either end of the day.
+//      `paper` under its threshold at either end of the day;
+//   8. a Project Aurelia token (docs/project-aurelia/DESIGN_CONTRACT.md s.1-3) is
+//      missing, wrong, not zeroed under reduced motion or has no Tailwind class;
+//      a chart series is under 3:1 on `surface` or `raised`, or two series are
+//      closer than 5 L* (they must be told apart in greyscale).
 //
 // It prints the markdown tables that are pasted into the document.
 
@@ -178,6 +182,51 @@ for (const [name, want] of [["--hec-dur-1", "0.01ms"], ["--hec-dur-2", "0.01ms"]
     if (got !== want) fail(`reduced motion: ${name} should be ${want} in the ${scope} scope, found ${got ?? "nothing"}`);
   }
 }
+// ------------------------------------------------------------------ 3c Project Aurelia tokens
+// docs/project-aurelia/DESIGN_CONTRACT.md s.1-3: the semantic motion tokens, the two new sizes, the
+// self-hosted serif first in the display stack, and the chart roles pointing at the interface's lines.
+const AURELIA_MOTION = [
+  ["--hec-motion-press", "100ms", "hec-press"],
+  ["--hec-motion-hover", "140ms", "hec-hover"],
+  ["--hec-motion-menu", "180ms", "hec-menu"],
+  ["--hec-motion-tab", "200ms", "hec-tab"],
+  ["--hec-motion-overlay", "280ms", "hec-overlay"],
+  ["--hec-motion-page", "320ms", "hec-page"],
+  ["--hec-motion-data", "560ms", "hec-data"],
+  ["--hec-motion-celebrate", "900ms", "hec-celebrate"],
+];
+for (const [name, value, cls] of AURELIA_MOTION) {
+  if (light.get(name) !== value) fail(`${name} should be ${value} in the light scope, found ${light.get(name) ?? "nothing"}`);
+  if (dark.get(name) !== value) fail(`${name} should be ${value} in the dark scope, found ${dark.get(name) ?? "nothing"}`);
+  if (!new RegExp(`"${cls}":\\s*"var\\(${name}\\)"`).test(tw)) fail(`${name} has no duration-${cls} class in tailwind.config.ts`);
+  for (const scope of ["light", "darkRoot", "darkInner"]) {
+    const got = reducedScope?.get(scope)?.get(name);
+    if (got !== "0.01ms") fail(`reduced motion: ${name} should be 0.01ms in the ${scope} scope, found ${got ?? "nothing"}`);
+  }
+}
+const AURELIA_TYPE = [
+  ["--hec-text-hero", "clamp(2.25rem, 1.55rem + 3vw, 3.5rem)", /"hec-hero":\s*\["var\(--hec-text-hero\)"/],
+  ["--hec-leading-hero", "1.12", null],
+  ["--hec-text-figure", "clamp(1.75rem, 1.5rem + 1vw, 2.25rem)", /"hec-figure":\s*\["var\(--hec-text-figure\)"/],
+  ["--hec-leading-figure", "1.15", null],
+];
+for (const [name, value, twPattern] of AURELIA_TYPE) {
+  if (light.get(name) !== value) fail(`${name} should be ${value} in the light scope, found ${light.get(name) ?? "nothing"}`);
+  if (dark.get(name) !== value) fail(`${name} should be ${value} in the dark scope, found ${dark.get(name) ?? "nothing"}`);
+  if (twPattern && !twPattern.test(tw)) fail(`${name} has no class in tailwind.config.ts`);
+}
+for (const [themeName, map] of [["light", light], ["dark", dark]]) {
+  const stack = map.get("--hec-font-display") ?? "";
+  if (!/^"Newsreader", "Newsreader Fallback",/.test(stack)) fail(`--hec-font-display (${themeName}) should start with "Newsreader", "Newsreader Fallback", found ${stack || "nothing"}`);
+  for (const [role, target] of [["--hec-chart-grid", "--hec-line"], ["--hec-chart-axis", "--hec-ink-faint"], ["--hec-chart-track", "--hec-sunken"]]) {
+    if (map.get(role) !== `var(${target})`) fail(`${role} (${themeName}) should be var(${target}), found ${map.get(role) ?? "nothing"}`);
+  }
+}
+if (!/font-family:\s*"Newsreader";/.test(css)) fail(`no @font-face for "Newsreader" in src/index.css`);
+for (let i = 1; i <= 5; i++) {
+  if (!new RegExp(`"chart-${i}":\\s*"hsl\\(var\\(--hec-chart-${i}\\) / <alpha-value>\\)"`).test(tw)) fail(`--hec-chart-${i} has no hec-chart-${i} colour in tailwind.config.ts`);
+}
+
 const hecTokens = [...light.keys()].filter((k) => k.startsWith("--hec-"));
 const legacyTokens = [...light.keys()].filter((k) => !k.startsWith("--hec-"));
 
@@ -265,6 +314,11 @@ for (const bg of ["paper", "surface", "raised", "honey"]) {
   pairs.push(["danger-fill", bg, UI, "destructive button edge"]);
 }
 pairs.push(["brass", "sunken", UI, "progress fill on its track"]);
+// Project Aurelia chart series: a mark on the card it is drawn on (contract s.2).
+const CHART_SERIES = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
+for (const c of CHART_SERIES) {
+  for (const bg of ["surface", "raised"]) pairs.push([c, bg, UI, "chart series"]);
+}
 
 const fmt = (n) => (Math.floor(n * 100) / 100).toFixed(2); // floor: never round a fail up to a pass
 let lowest = { ratio: Infinity };
@@ -341,6 +395,20 @@ if (!tidePaper) {
   }
 }
 
+// 7b. chart series are told apart in greyscale: CIE L* (from the same luminance) at least
+// CHART_LSTAR_GAP apart between any two series, in each theme.
+const CHART_LSTAR_GAP = 5;
+const lstar = (rgb) => { const y = luminance(rgb); return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : (24389 / 27) * y; };
+const chartRows = [];
+for (const [themeName, map] of [["light", light], ["dark", dark]]) {
+  const ls = CHART_SERIES.map((c) => { const v = rgbOf(map, c); return v ? lstar(v) : NaN; });
+  if (ls.some((x) => Number.isNaN(x))) { fail(`chart series: not all colour tokens in ${themeName}`); continue; }
+  const sorted = [...ls].sort((a, b) => a - b);
+  const minGap = Math.min(...sorted.slice(1).map((x, i) => x - sorted[i]));
+  if (minGap < CHART_LSTAR_GAP) fail(`chart series (${themeName}): two series are only ${minGap.toFixed(1)} L* apart, need ${CHART_LSTAR_GAP} to be told apart in greyscale`);
+  chartRows.push(`${themeName}: L* ${ls.map((x) => x.toFixed(0)).join(" / ")} (closest two ${minGap.toFixed(1)} apart)`);
+}
+
 // 6. raw logo green is not a text colour
 const logoRows = [];
 for (const bg of SURFACES) {
@@ -377,6 +445,10 @@ if (lowest.fg) console.log(`Lowest text pair: \`${lowest.fg}\` on \`${lowest.bg}
 console.log("\n## Tide (paper at both ends of the day, light theme)\n");
 for (const r of tideRows) console.log(`- ${r}`);
 console.log(`Signature tier tokens (${SIGNATURE.map(([n]) => n).join(", ")}) checked in both themes and under reduced motion.`);
+
+console.log("\n## Project Aurelia\n");
+for (const r of chartRows) console.log(`- chart series ${r}`);
+console.log(`Motion tokens (${AURELIA_MOTION.map(([n]) => n).join(", ")}), hero / figure sizes, the Newsreader display stack and the chart roles checked in both themes and under reduced motion.`);
 
 console.log(`\n${pairs.length} pairs x 2 themes checked.`);
 if (failures.length) {
