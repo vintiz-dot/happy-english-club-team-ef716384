@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AlertCircle, ArrowRightLeft, Pause, StopCircle, Settings } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { format } from "date-fns";
 import { rpcErrorText } from "@/lib/moneyGuard";
 import { INPUT_TEXT } from "@/lib/moneyInputs";
@@ -318,46 +318,38 @@ export function ModifyEnrollmentModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Modify Enrollment</DialogTitle>
+          <DialogTitle>Modify enrollment</DialogTitle>
           <DialogDescription>
             {enrollment.students.full_name} in {enrollment.classes.name}
           </DialogDescription>
         </DialogHeader>
 
         <Alert>
-          <AlertCircle className="h-4 w-4" />
+          <AlertCircle className="h-4 w-4" aria-hidden="true" />
           <AlertDescription>
             <strong>Every change needs a date.</strong> Lessons before it keep their marks and
             enrollment; only lessons from that date on change.
           </AlertDescription>
         </Alert>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="transfer">
-              <ArrowRightLeft className="h-4 w-4 mr-2" />
-              Transfer
-            </TabsTrigger>
-            <TabsTrigger value="pause">
-              <Pause className="h-4 w-4 mr-2" />
-              Pause
-            </TabsTrigger>
-            <TabsTrigger value="end">
-              <StopCircle className="h-4 w-4 mr-2" />
-              End
-            </TabsTrigger>
-            <TabsTrigger value="settings">
-              <Settings className="h-4 w-4 mr-2" />
-              Settings
-            </TabsTrigger>
-          </TabsList>
+        <UnderlineTabs
+          label="What to change"
+          value={activeTab}
+          onValueChange={setActiveTab}
+          items={[
+            { value: "transfer", label: "Transfer" },
+            { value: "pause", label: "Pause" },
+            { value: "end", label: "End" },
+            { value: "settings", label: "Settings" },
+          ]}
+        >
 
-          <TabsContent value="transfer" className="space-y-4">
+          <UnderlineTabsContent value="transfer" className="space-y-4">
             <div className="space-y-2">
-              <Label>New Class *</Label>
+              <Label htmlFor="modify-new-class">New class *</Label>
               <Select value={newClassId} onValueChange={setNewClassId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select new class" />
+                <SelectTrigger id="modify-new-class">
+                  <SelectValue placeholder="Choose the new class" />
                 </SelectTrigger>
                 <SelectContent>
                   {availableClasses?.map((cls) => (
@@ -370,13 +362,14 @@ export function ModifyEnrollmentModal({
             </div>
 
             <div className="space-y-2">
-              <Label>Effective Date *</Label>
+              <Label htmlFor="modify-transfer-date">Effective date *</Label>
               <Input
+                id="modify-transfer-date"
                 type="date"
                 value={transferDate}
                 onChange={(e) => setTransferDate(e.target.value)}
               />
-              <p className="text-sm text-muted-foreground">
+              <p className="text-hec-small text-hec-ink-soft">
                 First lesson in the new class. The old class ends the day before; its past marks are kept.
               </p>
             </div>
@@ -386,14 +379,15 @@ export function ModifyEnrollmentModal({
               disabled={!newClassId || !transferDate || isPending}
               className="w-full"
             >
-              {isPending ? "Processing..." : "Confirm Transfer"}
+              {isPending ? "Processing..." : "Confirm transfer"}
             </Button>
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="pause" className="space-y-4">
+          <UnderlineTabsContent value="pause" className="space-y-4">
             <div className="space-y-2">
-              <Label>Pause From *</Label>
+              <Label htmlFor="modify-pause-from">Pause from *</Label>
               <Input
+                id="modify-pause-from"
                 type="date"
                 value={pauseFrom}
                 onChange={(e) => setPauseFrom(e.target.value)}
@@ -401,8 +395,9 @@ export function ModifyEnrollmentModal({
             </div>
 
             <div className="space-y-2">
-              <Label>Pause To *</Label>
+              <Label htmlFor="modify-pause-to">Pause to *</Label>
               <Input
+                id="modify-pause-to"
                 type="date"
                 value={pauseTo}
                 onChange={(e) => setPauseTo(e.target.value)}
@@ -410,8 +405,9 @@ export function ModifyEnrollmentModal({
             </div>
 
             <div className="space-y-2">
-              <Label>Memo (Optional)</Label>
+              <Label htmlFor="modify-pause-memo">Memo (optional)</Label>
               <Textarea
+                id="modify-pause-memo"
                 value={pauseMemo}
                 onChange={(e) => setPauseMemo(e.target.value)}
                 placeholder="Reason for pause..."
@@ -419,7 +415,7 @@ export function ModifyEnrollmentModal({
               />
             </div>
 
-            <p className="text-sm text-muted-foreground">
+            <p className="text-hec-small text-hec-ink-soft">
               Sessions in this window will be marked as Excused. Enrollment dates stay unchanged.
             </p>
 
@@ -428,19 +424,20 @@ export function ModifyEnrollmentModal({
               disabled={!pauseFrom || !pauseTo || isPending}
               className="w-full"
             >
-              {isPending ? "Processing..." : "Confirm Pause"}
+              {isPending ? "Processing..." : "Confirm pause"}
             </Button>
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="end" className="space-y-4">
+          <UnderlineTabsContent value="end" className="space-y-4">
             <div className="space-y-2">
-              <Label>Last day in this class *</Label>
+              <Label htmlFor="modify-end-date">Last day in this class *</Label>
               <Input
+                id="modify-end-date"
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
               />
-              <p className="text-sm text-muted-foreground">
+              <p className="text-hec-small text-hec-ink-soft">
                 Marks up to this day are kept. After it, only automatic placeholder marks are removed; marks a teacher made stay.
               </p>
             </div>
@@ -448,17 +445,17 @@ export function ModifyEnrollmentModal({
             <Button
               onClick={handleConfirm}
               disabled={!endDate || isPending}
-              variant="destructive"
+              variant="destructive-quiet"
               className="w-full"
             >
-              {isPending ? "Processing..." : "Confirm End Enrollment"}
+              {isPending ? "Processing..." : "End enrollment"}
             </Button>
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="settings" className="space-y-4">
+          <UnderlineTabsContent value="settings" className="space-y-4">
             <div className="space-y-2">
-              <Label>Days Attending</Label>
-              <p className="text-sm text-muted-foreground">
+              <Label>Days attending</Label>
+              <p className="text-hec-small text-hec-ink-soft">
                 Select which days the student attends. Only selected days will be billed.
               </p>
               <div className="flex flex-wrap gap-3 mt-2">
@@ -476,7 +473,7 @@ export function ModifyEnrollmentModal({
                     </label>
                   ))
                 ) : (
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-hec-small text-hec-ink-soft">
                     No schedule found for this class
                   </p>
                 )}
@@ -484,22 +481,24 @@ export function ModifyEnrollmentModal({
             </div>
 
             <div className="space-y-2">
-              <Label>Changes apply from *</Label>
-              <Input type="date" value={daysFrom} onChange={(e) => setDaysFrom(e.target.value)} />
-              <p className="text-sm text-muted-foreground">
+              <Label htmlFor="modify-days-from">Changes apply from *</Label>
+              <Input id="modify-days-from" type="date" value={daysFrom} onChange={(e) => setDaysFrom(e.target.value)} />
+              <p className="text-hec-small text-hec-ink-soft">
                 Lessons before this date keep the old days and the old rate. Only lessons from this date on follow the new ones.
               </p>
             </div>
 
             <div className="space-y-2">
-              <Label>Custom Session Rate (VND)</Label>
+              <Label htmlFor="modify-rate">Custom session rate (VND)</Label>
               <Input
+                id="modify-rate"
+                className="tabular-nums"
                 type="number"
                 value={rateOverride}
                 onChange={(e) => setRateOverride(e.target.value)}
                 placeholder={classSchedule?.session_rate_vnd ? formatVND(classSchedule.session_rate_vnd) : "Default rate"}
               />
-              <p className="text-sm text-muted-foreground">
+              <p className="text-hec-small text-hec-ink-soft">
                 Leave empty to use class default rate
                 {classSchedule?.session_rate_vnd && 
                   ` (${formatVND(classSchedule.session_rate_vnd)})`
@@ -512,7 +511,7 @@ export function ModifyEnrollmentModal({
               disabled={allowedDays.length === 0 || !daysFrom || isPending}
               className="w-full"
             >
-              {isPending ? "Saving..." : "Save Settings"}
+              {isPending ? "Saving..." : "Save settings"}
             </Button>
             <Button
               onClick={correctRate}
@@ -522,8 +521,8 @@ export function ModifyEnrollmentModal({
             >
               {INPUT_TEXT.wholeEnrollment} (rate)
             </Button>
-          </TabsContent>
-        </Tabs>
+          </UnderlineTabsContent>
+        </UnderlineTabs>
       </DialogContent>
       <MoneyInputDialog
         guard={money.guard}
