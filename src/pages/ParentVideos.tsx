@@ -96,8 +96,8 @@ export default function ParentVideos() {
             body={<FamilyBi k="videos.failedBody" viClassName="text-hec-caption" />}
             onRetry={() => refetch()}
             retrying={isFetching}
-            retryLabel={familyCopy["home.retry"].en}
-            retryingLabel={familyCopy["home.retrying"].en}
+            retryLabel={`${familyCopy["home.retry"].en} · ${familyCopy["home.retry"].vi}`}
+            retryingLabel={`${familyCopy["home.retrying"].en} · ${familyCopy["home.retrying"].vi}`}
           />
         )}
 

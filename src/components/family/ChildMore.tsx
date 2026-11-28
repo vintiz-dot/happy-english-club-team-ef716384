@@ -21,9 +21,9 @@ import { cn } from "@/lib/utils";
 
 export interface EarlierLesson {
   key: string;
-  title: string;
-  /** formatted for reading: "Fri 20 Nov" */
-  day: string;
+  title: React.ReactNode;
+  /** formatted for reading: "Fri 20 Nov", with the Vietnamese line's own "T6 20/11" after it */
+  day: React.ReactNode;
   /** the calendar date, for <time> */
   dateTime?: string;
   summary: string | null;
@@ -47,7 +47,8 @@ export function ChildMore({ name, earlier }: { name: string; earlier: EarlierLes
         )}
       >
         <span className="min-w-0 whitespace-normal break-words">
-          {open ? <FamilyBi k="child.less" viClassName="text-hec-caption" /> : <FamilyBi k="child.more" vars={{ name }} viClassName="text-hec-caption" />}
+          {/* Round 2: "Earlier lesson notes" (it opens the class's earlier notes, not more about the child) */}
+          {open ? <FamilyBi k="child.less" viClassName="text-hec-caption" /> : <FamilyBi k="child.more" viClassName="text-hec-caption" />}
         </span>
         <ChevronDown
           className={cn("h-5 w-5 shrink-0 text-hec-ink-faint transition-transform duration-hec-tab ease-hec motion-reduce:transition-none", open && "rotate-180")}
@@ -74,7 +75,11 @@ export function ChildMore({ name, earlier }: { name: string; earlier: EarlierLes
                       <p className="flex items-start gap-2 text-hec-small text-hec-ink">
                         <NotebookPen className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
                         <span className="min-w-0 whitespace-pre-line">
-                          <span className="font-semibold">{familyCopy["lesson.practice"].en}:</span> {l.homework}
+                          <span className="font-semibold">
+                            {familyCopy["lesson.practice"].en}
+                            <span lang="vi" className="font-normal text-hec-ink-soft"> · {familyCopy["lesson.practice"].vi}</span>:
+                          </span>{" "}
+                          {l.homework}
                         </span>
                       </p>
                     ) : null}
