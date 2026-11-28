@@ -147,7 +147,64 @@ export const authCopy = {
   },
   "error.genericNext": {
     en: "Try again. If it keeps happening, contact the school.",
-    vi: "Đã có lỗi. Hãy thử lại; nếu lỗi vẫn còn, hãy liên hệ nhà trường.",
+    vi: "Hãy thử lại. Nếu lỗi vẫn còn, hãy liên hệ nhà trường.",
+    draft: true,
+  },
+  // An answer this page cannot classify: this line, then the service's own sentence beneath in a quieter style.
+  "error.unknown": {
+    en: "The sign-in service answered with a message this page does not recognise.",
+    vi: "Dịch vụ đăng nhập trả lời bằng một thông báo mà trang này không nhận ra.",
+    draft: true,
+  },
+  "error.detailLabel": { en: "The system's own message:", vi: "Thông báo gốc của hệ thống:", draft: true },
+  "error.passwordShort": {
+    en: "This password is too short. Use at least 6 characters.",
+    vi: "Mật khẩu này quá ngắn. Hãy dùng ít nhất 6 ký tự.",
+    draft: true,
+  },
+  "error.weakPassword": {
+    en: "This password was refused as too easy to guess. Choose a longer one, mixing letters and numbers.",
+    vi: "Mật khẩu này bị từ chối vì quá dễ đoán. Hãy chọn mật khẩu dài hơn, có cả chữ và số.",
+    draft: true,
+  },
+  "error.samePassword": {
+    en: "The new password is the same as the old one. Choose a different password.",
+    vi: "Mật khẩu mới giống mật khẩu cũ. Hãy chọn một mật khẩu khác.",
+    draft: true,
+  },
+  "error.sessionMissing": {
+    en: "This reset link has expired or was already used, so the password could not be changed.",
+    vi: "Đường dẫn đặt lại này đã hết hạn hoặc đã được dùng, nên chưa đổi được mật khẩu.",
+    draft: true,
+  },
+
+  // ---------------------------------------------------------------- toasts (the English is the toast's own text)
+  "toast.welcomeBack": { en: "Welcome back!", vi: "Chào mừng bạn quay lại.", draft: true },
+  "toast.accountCreated": { en: "Account created!", vi: "Đã tạo tài khoản.", draft: true },
+  "toast.demoWelcome": { en: "Welcome to the demo!", vi: "Chào mừng bạn đến với bản thử.", draft: true },
+  "toast.demoFailed": {
+    en: "That demo password isn't right, or the demo is currently switched off. Please contact us for access.",
+    vi: "Mật khẩu bản thử không đúng, hoặc bản thử đang tắt. Hãy liên hệ với chúng tôi để được vào.",
+    draft: true,
+  },
+  "toast.passwordUpdated": { en: "Password updated successfully!", vi: "Đã cập nhật mật khẩu.", draft: true },
+  "toast.allSet": { en: "You're all set!", vi: "Đã xong, bạn đã vào tài khoản.", draft: true },
+
+  // ---------------------------------------------------------------- arriving from the access-card page
+  "arrive.saved": {
+    en: "Your new password is saved. Sign in with it now.",
+    vi: "Mật khẩu mới của bạn đã được lưu. Hãy đăng nhập bằng mật khẩu đó ngay bây giờ.",
+    draft: true,
+  },
+  "arrive.login": { en: "Your login: {email}", vi: "Tên đăng nhập của bạn: {email}", draft: true },
+  "arrive.loginFromCard": {
+    en: "Use the address printed beside \"Your login\" on your card.",
+    vi: "Hãy dùng địa chỉ in cạnh dòng \"Your login\" trên thẻ của bạn.",
+    draft: true,
+  },
+  "arrive.unsure": {
+    en: "We could not confirm that your new password was saved. Try signing in with it. If that does not work, go back to the card page and try the code again.",
+    vi: "Chưa xác nhận được mật khẩu mới đã được lưu. Hãy thử đăng nhập bằng mật khẩu đó. Nếu không được, hãy quay lại trang thẻ và nhập lại mã.",
     draft: true,
   },
 
@@ -207,15 +264,18 @@ export const authCopy = {
     vi: "Nhập mã một lần trên thẻ nhà trường đã cấp, rồi tự đặt mật khẩu.",
     draft: true,
   },
-  "claim.code": { en: "1. The code on your card", vi: "1. Mã trên thẻ của bạn", draft: true },
+  // The step number is drawn beside each label (ClaimAccess `StepLabel`), so the labels carry no number.
+  "claim.code": { en: "The code on your card", vi: "Mã trên thẻ của bạn", draft: true },
   "claim.codeHelp": {
     en: "Type it as it is printed. Letters become capitals by themselves.",
     vi: "Nhập đúng như in trên thẻ. Chữ cái sẽ tự chuyển thành chữ in hoa.",
     draft: true,
   },
-  "claim.password": { en: "2. Choose a password", vi: "2. Chọn mật khẩu", draft: true },
+  "claim.password": { en: "Choose a password", vi: "Chọn mật khẩu", draft: true },
   "claim.passwordRule8": { en: "At least 8 characters.", vi: "Ít nhất 8 ký tự.", draft: true },
-  "claim.confirm": { en: "3. Type the password again", vi: "3. Nhập lại mật khẩu", draft: true },
+  "claim.confirm": { en: "Type the password again", vi: "Nhập lại mật khẩu", draft: true },
+  "claim.mismatchLive": { en: "The two passwords do not match yet.", vi: "Hai mật khẩu chưa khớp.", draft: true },
+  "claim.matchLive": { en: "The passwords match.", vi: "Hai mật khẩu đã khớp.", draft: true },
   "claim.submit": { en: "Set my password", vi: "Đặt mật khẩu", draft: true },
   "claim.busy": { en: "Setting up...", vi: "Đang thiết lập...", draft: true },
   "claim.private": {
@@ -245,6 +305,77 @@ export const authCopy = {
   "claim.error.next": {
     en: "Check the code on the card and try again. If it still does not work, ask the school for a new card.",
     vi: "Hãy kiểm tra lại mã trên thẻ rồi thử lại. Nếu vẫn không được, hãy xin nhà trường thẻ mới.",
+    draft: true,
+  },
+  // Said after a try whose answer never arrived: that try may have gone through and used the code.
+  "claim.error.codeAfterLost": {
+    en: "Your earlier try may have gone through before the connection dropped. If so, your new password is already saved: try signing in with it first.",
+    vi: "Lần thử trước có thể đã thành công trước khi mất kết nối. Nếu vậy, mật khẩu mới đã được lưu: hãy thử đăng nhập bằng mật khẩu đó trước.",
+    draft: true,
+  },
+  // 429 from the IP limit (10 tries per 10 minutes). {minutes} comes from the answer's own `retryAfter`.
+  "claim.error.rateLimited": {
+    en: "Too many tries from this connection. Wait {minutes} minutes, then try once more.",
+    vi: "Đã thử quá nhiều lần từ kết nối này. Hãy đợi {minutes} phút rồi thử lại một lần.",
+    draft: true,
+  },
+  "claim.error.rateLimitedOne": {
+    en: "Too many tries from this connection. Wait 1 minute, then try once more.",
+    vi: "Đã thử quá nhiều lần từ kết nối này. Hãy đợi 1 phút rồi thử lại một lần.",
+    draft: true,
+  },
+  "claim.error.rateLimitedNoTime": {
+    en: "Too many tries from this connection. Wait about 10 minutes, then try once more.",
+    vi: "Đã thử quá nhiều lần từ kết nối này. Hãy đợi khoảng 10 phút rồi thử lại một lần.",
+    draft: true,
+  },
+  "claim.error.rateLimitedNext": {
+    en: "Waiting does not use up your code. Before the next try, check each character against the card.",
+    vi: "Việc chờ không làm mất mã của bạn. Trước lần thử sau, hãy so từng ký tự với thẻ.",
+    draft: true,
+  },
+  // The code was accepted, but the sign-in service would not take the password (redeem-access-code:176).
+  "claim.error.passwordRefused": {
+    en: "Your code was accepted, but this password was refused.",
+    vi: "Mã của bạn hợp lệ, nhưng mật khẩu này bị từ chối.",
+    draft: true,
+  },
+  "claim.error.passwordRefusedNext": {
+    en: "Choose a different password: longer, with letters and numbers mixed. Each try counts against the card, so if several fail, ask the school office for a new card.",
+    vi: "Hãy chọn mật khẩu khác: dài hơn, có cả chữ và số. Mỗi lần thử đều được tính trên thẻ, nên nếu thử nhiều lần không được, hãy xin văn phòng nhà trường thẻ mới.",
+    draft: true,
+  },
+  // The request did not reach the function, or no usable answer came back.
+  "claim.error.unreachable": {
+    en: "We could not reach the school's system. Check your connection and try again.",
+    vi: "Không kết nối được tới hệ thống của trường. Hãy kiểm tra kết nối mạng rồi thử lại.",
+    draft: true,
+  },
+  "claim.error.unreachableNext": {
+    en: "Everything you typed is still here. Press Try again when the connection is back.",
+    vi: "Mọi thứ bạn đã nhập vẫn còn nguyên. Hãy bấm Thử lại khi có mạng trở lại.",
+    draft: true,
+  },
+  "claim.error.retry": { en: "Try again", vi: "Thử lại", draft: true },
+  "claim.error.unknown": {
+    en: "The school's system answered with a message this page does not recognise.",
+    vi: "Hệ thống của trường trả lời bằng một thông báo mà trang này không nhận ra.",
+    draft: true,
+  },
+  "claim.error.unknownNext": {
+    en: "Try again in a few minutes. If it happens again, show the message below to the school office.",
+    vi: "Hãy thử lại sau vài phút. Nếu vẫn bị, hãy cho văn phòng nhà trường xem thông báo bên dưới.",
+    draft: true,
+  },
+  // The password was set, then something failed before the page could move on.
+  "claim.error.savedNotSignedIn": {
+    en: "Your new password is saved, but we could not sign you in automatically.",
+    vi: "Mật khẩu mới của bạn đã được lưu, nhưng chưa thể tự động đăng nhập.",
+    draft: true,
+  },
+  "claim.error.savedNotSignedInNext": {
+    en: "Go to the sign-in page and sign in with the login on your card and your new password.",
+    vi: "Hãy vào trang đăng nhập và đăng nhập bằng tên đăng nhập trên thẻ và mật khẩu mới.",
     draft: true,
   },
 

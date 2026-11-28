@@ -44,7 +44,7 @@ function isSchoolIssuedHandle(email: string): boolean {
 }
 
 /** An error said in place: tied to one field (`aria-describedby`) or to the whole form (`role="alert"`). */
-type FormError = { text: BiText; field?: "email" };
+type FormError = { text: BiText; next?: BiText | null; detail?: string | null; field?: "email" };
 
 const LINK_BUTTON = cn(
   "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-left text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline",
@@ -194,7 +194,7 @@ const Auth = () => {
       }
     } catch (error: any) {
       // Said in place, beside the form, with the same information the toast carried.
-      setFormError({ text: describeAuthError(error.message || "Authentication failed") });
+      setFormError(describeAuthError(error.message || "Authentication failed"));
     } finally {
       setLoading(false);
     }
@@ -240,7 +240,7 @@ const Auth = () => {
   const submitKey = mode === "login" ? "submit.login" : mode === "signup" ? "submit.signup" : "submit.forgot";
   const busyKey = mode === "login" ? "submit.loginBusy" : mode === "signup" ? "submit.signupBusy" : "submit.forgotBusy";
   const emailError = formError?.field === "email" ? formError.text : null;
-  const formLevelError = formError && formError.field !== "email" ? formError.text : null;
+  const formLevelError = formError && formError.field !== "email" ? formError : null;
 
   const form = (
     <motion.form key={mode} onSubmit={handleSubmit} className="space-y-6" {...fadeProps}>
@@ -332,7 +332,9 @@ const Auth = () => {
         </fieldset>
       )}
 
-      {formLevelError && <FormAlert tone="error" text={formLevelError} />}
+      {formLevelError && (
+        <FormAlert tone="error" text={formLevelError.text} next={formLevelError.next} detail={formLevelError.detail} />
+      )}
 
       <Button type="submit" disabled={loading} className="h-auto w-full whitespace-normal py-3">
         <BiLine

@@ -9,7 +9,7 @@ import { FOCUS } from "@/components/student/nova/ivory";
 import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
 import { BiLine, authEn, authText, type BiText } from "@/components/auth/BiLine";
-import { describeAuthError } from "@/components/auth/authErrors";
+import { describeAuthError, type AuthErrorWords } from "@/components/auth/authErrors";
 
 const LINK_BUTTON = cn(
   "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-left text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline",
@@ -22,7 +22,7 @@ const ResetPassword = () => {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [ready, setReady] = useState(false);
-  const [failure, setFailure] = useState<BiText | null>(null);
+  const [failure, setFailure] = useState<AuthErrorWords | null>(null);
   const navigate = useNavigate();
 
   // Wait for Supabase to process the recovery token from the URL hash.
@@ -223,7 +223,14 @@ const ResetPassword = () => {
           )}
         </AuthField>
 
-        {failure && <FormAlert tone="error" text={failure} next={authText("reset.failedNext")} />}
+        {failure && (
+          <FormAlert
+            tone="error"
+            text={failure.text}
+            next={failure.next ?? authText("reset.failedNext")}
+            detail={failure.detail}
+          />
+        )}
 
         {/* Submit */}
         <Button type="submit" disabled={!canSubmit} className="h-auto w-full whitespace-normal py-3">
