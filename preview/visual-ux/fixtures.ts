@@ -330,6 +330,8 @@ function buildDbFresh() {
           marked_by: SAVED === "1" ? ME.userId : null, marked_at: SAVED === "1" ? markedAt : null,
         })),
       ];
+      // A register is "saved" when its lesson is Held (the save sets it): TCH-DAILY round 3.
+      if (SAVED === "1") tables.sessions = (tables.sessions as any[]).map((s) => (s.id === "ses-t-done" ? { ...s, status: "Held" } : s));
     }
     tables.point_transactions = kids.slice(0, 3).map(([id], i) => ({ id: `pt-t-${i}`, student_id: id, class_id: c1.id, points: 5 * (i + 1), date: day(0), created_at: new Date().toISOString() }));
     errorOn = ["sessions"];
