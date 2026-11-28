@@ -480,7 +480,36 @@ interface ChecksState {
   notes: number;
 }
 
+/** The number exactly as the menu's Reports badge prints it (CheckBadge: "99+" above 99). */
+const badgeFigure = (total: number): number | string => (total > 99 ? "99+" : total);
+
+/*
+ * The row says what the badge says, in every state. The badge is
+ * `CheckBadge total={checks.total}` (Layout's Reports entry) and shows
+ * whenever total > 0, INCLUDING while some checks are still running (total is
+ * then the problems found so far). So:
+ *   loading, total > 0   the same number, marked "so far" (and no header total yet)
+ *   loading, total 0     no number (the badge shows nothing either)
+ *   done, total > 0      the number
+ *   done, total 0, notes a note, no number (the badge shows nothing)
+ *   done, total 0        no row
+ */
 function checksRow(checks: ChecksState): DecisionRow | null {
+  if (checks.isLoading && checks.total > 0) {
+    return {
+      id: "checks",
+      group: "money",
+      icon: ListChecks,
+      iconClass: "text-hec-ink-soft",
+      title: "Problems in Reports > Checks",
+      detail: "Found so far; the other checks are still running, so this number may rise.",
+      figure: badgeFigure(checks.total),
+      count: null,
+      pending: true,
+      link: CHECKS_LINK,
+      action: "Review",
+    };
+  }
   if (checks.isLoading) {
     return {
       id: "checks",
@@ -507,7 +536,7 @@ function checksRow(checks: ChecksState): DecisionRow | null {
         checks.notes > 0
           ? "Bills, changes and lessons waiting for a person. Some checks could not give an answer."
           : "Bills, changes and lessons waiting for a person",
-      figure: checks.total,
+      figure: badgeFigure(checks.total),
       count: checks.total,
       link: CHECKS_LINK,
       action: "Review",
