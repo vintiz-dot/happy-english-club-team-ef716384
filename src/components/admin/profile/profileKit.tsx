@@ -25,6 +25,15 @@ export function useTabParam(ids: readonly string[], fallback: string): [string, 
   const [params, setParams] = useSearchParams();
   const raw = params.get("tab");
   const tab = raw !== null && ids.includes(raw) ? raw : fallback;
+  const unknown = raw !== null && !ids.includes(raw);
+  // An unknown `?tab=` (an old link, a typo) is taken out of the address with
+  // `replace`, so the URL says what is on screen (Aurelia ADM r2, ruling 8).
+  React.useEffect(() => {
+    if (!unknown) return;
+    const copy = new URLSearchParams(params);
+    copy.delete("tab");
+    setParams(copy, { replace: true });
+  }, [unknown, params, setParams]);
   const setTab = React.useCallback(
     (next: string) => {
       const copy = new URLSearchParams(params);

@@ -1,4 +1,4 @@
-import { useParams, useSearchParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
@@ -24,6 +24,7 @@ import { ManualPointsDialog } from "@/components/shared/ManualPointsDialog";
 import { ClassMonitorCard } from "@/components/admin/class/ClassMonitorCard";
 import { ClassAdminActions } from "@/components/admin/class/ClassAdminActions";
 import { parseWeeklySlots, type WeeklySlot } from "@/lib/classSchedule";
+import { useTabParam } from "@/components/admin/profile/profileKit";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -38,17 +39,21 @@ function describeSlots(slots: WeeklySlot[]): string | null {
 
 const TAB_ITEMS = [
   { value: "calendar", label: "Calendar" },
-  { value: "enrollments", label: "Enrollments" },
+  // "Enrolments", as the shell's breadcrumb and the rest of the admin say it.
+  { value: "enrollments", label: "Enrolments" },
   { value: "homework", label: "Homework" },
   { value: "leaderboard", label: "Leaderboard" },
   { value: "settings", label: "Settings" },
 ];
+const TAB_IDS = TAB_ITEMS.map((t) => t.value);
 
 const ClassDetail = () => {
   const { id } = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const tab = searchParams.get("tab") || "calendar";
+  // Ruling 8 (Aurelia ADM r2): the same `?tab=` values as before; an unknown
+  // one falls back to the calendar and is taken out of the address; a change
+  // keeps every other parameter and replaces the history entry.
+  const [tab, setTab] = useTabParam(TAB_IDS, "calendar");
 
   const {
     data: classData,
@@ -77,9 +82,7 @@ const ClassDetail = () => {
     enabled: false,
   });
 
-  const handleTabChange = (value: string) => {
-    navigate(`/admin/classes/${id}?tab=${value}`);
-  };
+  const handleTabChange = (value: string) => setTab(value);
 
   if (!id) return null;
 
@@ -143,10 +146,9 @@ const ClassDetail = () => {
   return (
     <Layout>
       <Page variant="workspace">
+        {/* One breadcrumb: the shell's top bar draws it for this route (src/lib/breadcrumbs.ts). */}
         <PageHeader
-          breadcrumb={[{ label: "Classes", to: "/admin?tab=classes" }, { label: classData.name }]}
           title={classData.name}
-          description="Manage class details, enrollments, and homework"
           meta={
             <>
               {slotsText ? <span>{slotsText}</span> : null}

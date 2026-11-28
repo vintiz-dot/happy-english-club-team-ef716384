@@ -47,7 +47,8 @@ const STUDENT_TABS = ["overview", "enrollments", "tuition", "attendance", "repor
 
 const TAB_ITEMS = [
   { value: "overview", label: "Overview" },
-  { value: "enrollments", label: "Enrollments" },
+  // "Enrolments", as the shell's breadcrumb says it (src/lib/breadcrumbs.ts).
+  { value: "enrollments", label: "Enrolments" },
   { value: "tuition", label: "Tuition" },
   { value: "attendance", label: "Attendance" },
   { value: "reports", label: "Reports" },
@@ -156,7 +157,8 @@ const StudentDetail = () => {
 
   return (
     <Layout>
-      <Page variant="workspace">
+      {/* Room under the last control for the shell's floating tools button on a phone (review R1 minor 14). */}
+      <Page variant="workspace" className="pb-24 sm:pb-0">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <Avatar className="h-14 w-14 shrink-0 ring-1 ring-hec-line sm:mt-2">
             <AvatarImage src={getAvatarUrl(student.avatar_url) || undefined} alt="" className="object-cover" />
@@ -267,7 +269,8 @@ const StudentDetail = () => {
                     return (
                       <div key={enrollment.id} className="space-y-2">
                         <h3 className="whitespace-normal break-words text-hec-h3 font-medium text-hec-ink">{classData.name || 'Class'}</h3>
-                        <ClassLeaderboardShared classId={classData.id} currentStudentId={student.id} />
+                        {/* No currentStudentId: on an admin's page the board must not call this child "(you)" (review R1 minor 13). */}
+                        <ClassLeaderboardShared classId={classData.id} />
                       </div>
                     );
                   }).filter(Boolean)}
