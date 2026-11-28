@@ -60,8 +60,10 @@ function useUploadClasses(userId?: string, role?: string | null) {
     enabled: !!userId && !!role,
     queryFn: async () => {
       if (role === "admin") {
-        const { data } = await supabase
+        // Same read; a failure now throws (R3), so step 1's ErrorState fires for an admin too.
+        const { data, error } = await supabase
           .from("classes").select("id, name").eq("is_active", true).order("name");
+        if (error) throw error;
         return data || [];
       }
       const classes = await fetchAccessibleClasses(userId!);
