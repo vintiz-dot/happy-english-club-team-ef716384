@@ -258,7 +258,10 @@ export function AssignmentsOverview() {
         )}
       </Section>
 
-      <Section title="Details" description="Rates, grades and turnaround across the school.">
+      <Section
+        title="Rates, grades and turnaround"
+        description="The same homework seen four ways: the whole school, each class, each teacher and each child."
+      >
         <UnderlineTabs label="Assignment views" items={VIEWS} defaultValue="global">
           <UnderlineTabsContent value="global">
             <AssignmentGlobalView
