@@ -22,7 +22,6 @@
  */
 import { useState } from "react";
 import {
-  AlertTriangle,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -34,7 +33,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loading } from "@/components/ui/loading";
+import { ErrorState, SkeletonRows, StatusBadge } from "@/components/aurelia";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatVND } from "@/lib/money";
 import { dayjs } from "@/lib/date";
@@ -51,26 +50,27 @@ import {
 
 const monthLabel = (m: string) => dayjs(`${m}-01`).format("MMM YYYY");
 
-/** Money, signed and coloured: ahead is good, owing is not. */
+/** Money with its sign and a word: red only for what is owed, and then with the word "owes"; credit is ink. */
 function Signed({ value, className }: { value: number; className?: string }) {
   if (value === 0) return <span className={cn("whitespace-nowrap tabular-nums text-hec-ink-soft", className)}>0 ₫</span>;
   const ahead = value > 0;
   return (
-    <span className={cn("whitespace-nowrap font-semibold tabular-nums", ahead ? "text-hec-leaf" : "text-hec-danger", className)}>
+    <span className={cn("whitespace-nowrap font-semibold tabular-nums", ahead ? "text-hec-ink" : "text-hec-danger", className)}>
       {ahead ? "+" : "−"}
       {formatVND(Math.abs(value))}
+      <span className="ml-1 text-hec-caption font-medium">{ahead ? "credit" : "owes"}</span>
     </span>
   );
 }
 
-function Money({ value, tone, className }: { value: number; tone?: "charge" | "paid"; className?: string }) {
+function Money({ value, className }: { value: number; tone?: "charge" | "paid"; className?: string }) {
   return (
     <span
       className={cn(
         // A charge is not a failure, so it stays ink (DS s.14: red only
-        // for what is owed after a failure); money received is leaf.
+        // for what is owed after a failure); money recorded stays ink too:
+        // green on an amount means fully paid, with its word.
         "whitespace-nowrap tabular-nums text-hec-ink",
-        tone === "paid" && value > 0 && "text-hec-leaf",
         value === 0 && "text-hec-ink-soft",
         className,
       )}
@@ -117,6 +117,7 @@ function EventRow({ event, audit }: { event: AuditEvent; audit: StudentAudit }) 
         <span className="flex flex-wrap items-center gap-2">
           <span className="text-hec-small font-medium text-hec-ink">{event.label}</span>
           <ProvenanceBadge event={event} />
+          {event.kind === "adjustment" && <StatusBadge tone="neutral">Adjustment: not cash received</StatusBadge>}
           {!event.exact && (
             <Badge variant="outline" className="text-hec-ink-soft">
               amount inferred
@@ -150,86 +151,19 @@ function EventRow({ event, audit }: { event: AuditEvent; audit: StudentAudit }) 
   );
 }
 
-/* ---------------------------------------------------------- month rows */
+/* ------------------------------------------------- one month, opened */
 
-function MonthRow({
-  month,
-  audit,
-  runningBalance,
-}: {
-  month: AuditMonth;
-  audit: StudentAudit;
-  runningBalance: number;
-}) {
-  const [open, setOpen] = useState(false);
-
+/** What produced one month's figure: the bill, the attendance, the balance, the payments. Shared by the table row and the phone card. */
+function MonthDetail({ month, audit }: { month: AuditMonth; audit: StudentAudit }) {
   const att = month.attendance;
   const billed = att?.billedSessions ?? 0;
   const stored = month.classes.reduce((s, c) => s + c.sessionsCountStored, 0);
-  // Late is billed but is left out of the stored count, so a mismatch
-  // here is expected rather than alarming — but it must be visible.
   const countsDisagree = !!att && stored > 0 && stored !== billed;
-
   const payable = month.charged + month.carryInDebt - month.carryInCredit;
   const monthEvents = audit.events.filter((e) => e.month === month.month);
 
   return (
     <>
-      <tr
-        className={cn("cursor-pointer border-b border-hec-line transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken/60", open && "bg-hec-sunken/60")}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <td className="py-2 pl-2 pr-1">
-          {open ? (
-            <ChevronDown className="h-4 w-4 text-hec-ink-soft" aria-hidden />
-          ) : (
-            <ChevronRight className="h-4 w-4 text-hec-ink-soft" aria-hidden />
-          )}
-        </td>
-        <td className="whitespace-nowrap py-3 pr-3 text-hec-small font-medium text-hec-ink">
-          {monthLabel(month.month)}
-          {month.source === "snapshot" && (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Lock className="ml-1.5 inline h-3 w-3 text-hec-ink-soft" aria-hidden />
-                </TooltipTrigger>
-                <TooltipContent>Closed and frozen — this figure will not change</TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          )}
-        </td>
-        <td className="py-3 pr-3 text-right text-hec-small tabular-nums text-hec-ink">
-          {att ? (
-            <span className={cn(countsDisagree && "text-hec-warn")}>
-              {billed}
-              {att.excused > 0 && <span className="text-hec-ink-soft"> +{att.excused}e</span>}
-            </span>
-          ) : (
-            <span className="text-hec-ink-soft">—</span>
-          )}
-        </td>
-        <td className="py-3 pr-3 text-right text-hec-small">
-          <Money value={month.charged} tone="charge" />
-        </td>
-        <td className="py-3 pr-3 text-right text-hec-small">
-          {month.discountAmount > 0 ? (
-            <span className="whitespace-nowrap tabular-nums text-hec-ink">−{formatVND(month.discountAmount)}</span>
-          ) : (
-            <span className="text-hec-ink-soft">—</span>
-          )}
-        </td>
-        <td className="py-3 pr-3 text-right text-hec-small">
-          <Money value={month.paid} tone="paid" />
-        </td>
-        <td className="py-3 pr-2 text-right text-hec-small">
-          <Signed value={runningBalance} />
-        </td>
-      </tr>
-
-      {open && (
-        <tr className="border-b border-hec-line bg-hec-sunken/40">
-          <td colSpan={7} className="px-4 py-4">
             <div className="grid gap-6 md:grid-cols-2">
               {/* ------------------------------------- what was charged */}
               <section>
@@ -316,7 +250,7 @@ function MonthRow({
                 <Field label="Payable">
                   <Money value={Math.max(0, payable)} className="font-semibold" />
                 </Field>
-                <Field label="Paid">
+                <Field label="Recorded">
                   <Money value={month.paid} tone="paid" />
                 </Field>
                 <Field label="Carried out">
@@ -359,10 +293,150 @@ function MonthRow({
               )}
               {month.invoiceNumber && <span>Invoice {month.invoiceNumber}</span>}
             </section>
+    </>
+  );
+}
+
+/* ---------------------------------------------------------- month rows */
+
+function MonthRow({
+  month,
+  audit,
+  runningBalance,
+}: {
+  month: AuditMonth;
+  audit: StudentAudit;
+  runningBalance: number;
+}) {
+  const [open, setOpen] = useState(false);
+
+  const att = month.attendance;
+  const billed = att?.billedSessions ?? 0;
+  const stored = month.classes.reduce((s, c) => s + c.sessionsCountStored, 0);
+  // Late is billed but is left out of the stored count, so a mismatch
+  // here is expected rather than alarming — but it must be visible.
+  const countsDisagree = !!att && stored > 0 && stored !== billed;
+
+  return (
+    <>
+      <tr
+        className={cn("cursor-pointer border-b border-hec-line transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken/60", open && "bg-hec-sunken/60")}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <td className="py-2 pl-2 pr-1">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={`month-${month.month}`}
+            onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
+            className="inline-flex min-h-hec-target min-w-hec-target items-center justify-center rounded-hec-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+          >
+            <span className="sr-only">{open ? "Hide" : "Show"} {monthLabel(month.month)}</span>
+            {open ? (
+              <ChevronDown className="h-4 w-4 text-hec-ink-soft" aria-hidden />
+            ) : (
+              <ChevronRight className="h-4 w-4 text-hec-ink-soft" aria-hidden />
+            )}
+          </button>
+        </td>
+        <td className="whitespace-nowrap py-3 pr-3 text-hec-small font-medium text-hec-ink">
+          {monthLabel(month.month)}
+          {month.source === "snapshot" && (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Lock className="ml-1.5 inline h-3 w-3 text-hec-ink-soft" aria-hidden />
+                </TooltipTrigger>
+                <TooltipContent>Closed and frozen — this figure will not change</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
+        </td>
+        <td className="py-3 pr-3 text-right text-hec-small tabular-nums text-hec-ink">
+          {att ? (
+            <span className={cn(countsDisagree && "text-hec-warn")}>
+              {billed}
+              {att.excused > 0 && <span className="text-hec-ink-soft"> +{att.excused}e</span>}
+            </span>
+          ) : (
+            <span className="text-hec-ink-soft">—</span>
+          )}
+        </td>
+        <td className="py-3 pr-3 text-right text-hec-small">
+          <Money value={month.charged} tone="charge" />
+        </td>
+        <td className="py-3 pr-3 text-right text-hec-small">
+          {month.discountAmount > 0 ? (
+            <span className="whitespace-nowrap tabular-nums text-hec-ink">−{formatVND(month.discountAmount)}</span>
+          ) : (
+            <span className="text-hec-ink-soft">—</span>
+          )}
+        </td>
+        <td className="py-3 pr-3 text-right text-hec-small">
+          <Money value={month.paid} tone="paid" />
+        </td>
+        <td className="py-3 pr-2 text-right text-hec-small">
+          <Signed value={runningBalance} />
+        </td>
+      </tr>
+
+      {open && (
+        <tr className="border-b border-hec-line bg-hec-sunken/40">
+          <td colSpan={7} className="px-4 py-4" id={`month-${month.month}`}>
+            <MonthDetail month={month} audit={audit} />
           </td>
         </tr>
       )}
     </>
+  );
+}
+
+/** The phone form of a month row: the same figures, one card, opening into the same detail. */
+function MonthCard({ month, audit, runningBalance }: { month: AuditMonth; audit: StudentAudit; runningBalance: number }) {
+  const [open, setOpen] = useState(false);
+  const att = month.attendance;
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={`month-phone-${month.month}`}
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          "flex min-h-hec-target w-full items-start gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hec-ring",
+          open && "bg-hec-sunken/60",
+        )}
+      >
+        {open ? (
+          <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
+        ) : (
+          <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
+        )}
+        <span className="min-w-0 flex-1 space-y-2">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="text-hec-body font-medium text-hec-ink">{monthLabel(month.month)}</span>
+            <Signed value={runningBalance} className="text-hec-small" />
+          </span>
+          <span className="grid grid-cols-2 gap-x-4 gap-y-1 text-hec-small">
+            <span className="text-hec-ink-soft">Sessions</span>
+            <span className="text-right tabular-nums text-hec-ink">
+              {att ? <>{att.billedSessions}{att.excused > 0 && <span className="text-hec-ink-soft"> +{att.excused}e</span>}</> : "—"}
+            </span>
+            <span className="text-hec-ink-soft">Charged</span>
+            <span className="text-right"><Money value={month.charged} tone="charge" /></span>
+            <span className="text-hec-ink-soft">Discount</span>
+            <span className="text-right tabular-nums text-hec-ink">{month.discountAmount > 0 ? `−${formatVND(month.discountAmount)}` : "—"}</span>
+            <span className="text-hec-ink-soft">Recorded</span>
+            <span className="text-right"><Money value={month.paid} tone="paid" /></span>
+          </span>
+        </span>
+      </button>
+      {open && (
+        <div id={`month-phone-${month.month}`} className="border-t border-hec-line bg-hec-sunken/40 px-4 py-4">
+          <MonthDetail month={month} audit={audit} />
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -375,16 +449,18 @@ export function StudentAuditPanel({
   studentId: string;
   onPrint?: (audit: StudentAudit) => void;
 }) {
-  const { data: audit, isLoading, error } = useStudentAudit(studentId, true);
+  const { data: audit, isLoading, error, refetch, isFetching } = useStudentAudit(studentId, true);
 
-  if (isLoading) return <Loading size="sm" message="Building the audit" />;
+  if (isLoading) return <SkeletonRows rows={4} label="Building the audit" />;
 
   if (error) {
     return (
-      <p className="flex items-start gap-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        <span>{(error as Error).message}</span>
-      </p>
+      <ErrorState
+        title="The audit could not be built"
+        body={(error as Error).message}
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
     );
   }
 
@@ -419,7 +495,7 @@ export function StudentAuditPanel({
           <Money value={audit.totals.charged} tone="charge" className="font-semibold" />
         </span>
         <span className="text-hec-small">
-          <span className="text-hec-ink-soft">Paid </span>
+          <span className="text-hec-ink-soft">Recorded </span>
           <Money value={audit.totals.paid} tone="paid" className="font-semibold" />
         </span>
         <span className="text-hec-small">
@@ -439,11 +515,20 @@ export function StudentAuditPanel({
       </div>
 
       {/* ------------------------------------------------- the months */}
+      <ul className="divide-y divide-hec-line rounded-hec-lg border border-hec-line bg-hec-surface sm:hidden" aria-label="Months on record">
+        {rows.map(({ month, runningBalance }) => (
+          <MonthCard key={month.month} month={month} audit={audit} runningBalance={runningBalance} />
+        ))}
+        <li className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink px-4 py-3 font-semibold text-hec-ink">
+          <span>Total</span>
+          <Signed value={audit.totals.balance} className="text-hec-small" />
+        </li>
+      </ul>
       <div
         tabIndex={0}
         role="region"
         aria-label="Months on record"
-        className="overflow-x-auto rounded-hec-lg border border-hec-line bg-hec-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+        className="hidden overflow-x-auto rounded-hec-lg border border-hec-line bg-hec-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring sm:block"
       >
         <table className="w-full min-w-[640px] text-left">
           <thead>
@@ -453,7 +538,7 @@ export function StudentAuditPanel({
               <th className="py-3 pr-3 text-right font-medium">Sessions</th>
               <th className="py-3 pr-3 text-right font-medium">Charged</th>
               <th className="py-3 pr-3 text-right font-medium">Discount</th>
-              <th className="py-3 pr-3 text-right font-medium">Paid</th>
+              <th className="py-3 pr-3 text-right font-medium">Recorded</th>
               <th className="py-3 pr-2 text-right font-medium">Balance</th>
             </tr>
           </thead>
@@ -483,6 +568,8 @@ export function StudentAuditPanel({
       <p className="text-hec-caption text-hec-ink-soft">
         Sessions counts billed lessons; <span className="font-medium">+Ne</span> is excused lessons,
         which are not charged. Balance is cumulative — a running total, not the month on its own.
+        Recorded is the money recorded on the bills, in VND, opening balances included; it is not a
+        count of cash received.
       </p>
 
       {/* ------------------------------------------------- the caveat */}

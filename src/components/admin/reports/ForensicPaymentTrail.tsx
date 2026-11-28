@@ -5,14 +5,13 @@
  * Read only; the same loader as Finance > Recorded (usePaymentChecks).
  */
 import { useMemo, useState } from "react";
-import { Download, Search } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Download } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loading } from "@/components/ui/loading";
+import {
+  EmptyState, ErrorState, FilterBar, RowItem, RowList, Section, SkeletonRows, StatusBadge, Table, Tbody, Td, TdNum, Th, Thead, Tr,
+} from "@/components/aurelia";
 import { dayjs } from "@/lib/date";
 import { formatVND } from "@/lib/money";
 import { CHECK_INFO, ledgerByPayment } from "@/lib/finance/paymentChecks";
@@ -66,88 +65,165 @@ export function ForensicPaymentTrail() {
 
   const total = rows.reduce((s, r) => s + (r.p.source === "historical" ? 0 : Number(r.p.amount)), 0);
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <Select value={month} onValueChange={setMonth}>
-          <SelectTrigger className="w-[200px]" aria-label="Month"><SelectValue /></SelectTrigger>
-          <SelectContent>{monthOptions().map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
-        </Select>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-hec-ink-soft" aria-hidden />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Student or payment id" className="w-[220px] pl-8" aria-label="Filter payments" />
-        </div>
-        <Button variant="outline" size="sm" className="ml-auto gap-1.5" onClick={exportCsv} disabled={!rows.length}>
-          <Download className="h-4 w-4" aria-hidden /> CSV
-        </Button>
+  const monthLabel = dayjs(`${month}-01`).format("MMMM YYYY");
+  const monthId = "trail-month";
+
+  type TrailRow = (typeof rows)[number];
+  const whenOf = (r: TrailRow) =>
+    r.p.source === "historical" ? <span className="text-hec-ink-soft">before 17 Nov 2026</span> : dayjs(r.p.occurred_at).tz().format("DD MMM HH:mm");
+  // A historical row is an opening balance, never cash received: said in words, not only in a badge.
+  const howOf = (r: TrailRow) =>
+    r.p.source === "historical" ? (
+      <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+        <StatusBadge tone="neutral">Opening balance</StatusBadge>
+        <span className="text-hec-caption text-hec-ink-soft">not cash received</span>
+      </span>
+    ) : (
+      r.p.method
+    );
+  const onBillsOf = (r: TrailRow) =>
+    r.bills.length === 0 ? (
+      <span className="text-hec-ink-soft">none (credit / leftover)</span>
+    ) : (
+      r.bills.map((b) => (
+        <div key={b.month}>{dayjs(`${b.month}-01`).format("MMM YYYY")}: {formatVND(b.amount)}</div>
+      ))
+    );
+  const ledgerOf = (r: TrailRow) => {
+    const tone = r.ledgerState === "matches" ? "success" : r.ledgerState.startsWith("opening") || r.ledgerState === "not checked" ? "neutral" : "danger";
+    return <StatusBadge tone={tone} className="whitespace-normal text-left">Ledger: {r.ledgerState}</StatusBadge>;
+  };
+  const flagsOf = (r: TrailRow) =>
+    r.flags.length === 0 ? (
+      <span className="text-hec-ink-soft">none</span>
+    ) : (
+      <div className="flex flex-wrap gap-1">
+        {r.flags.map((k) => (
+          <Badge key={k} variant={SEVERITY_BADGE[CHECK_INFO[k as keyof typeof CHECK_INFO].severity]}>{CHECK_INFO[k as keyof typeof CHECK_INFO].title}</Badge>
+        ))}
       </div>
+    );
+
+  return (
+    <div className="space-y-8 lg:space-y-12">
+      <FilterBar
+        query={search}
+        onQueryChange={setSearch}
+        searchLabel="Student or payment id"
+        placeholder="Name, or the first letters of a payment id"
+        resultCount={d?.payments ? rows.length : undefined}
+        formatResultCount={(n) => `${n === 1 ? "1 payment" : `${n.toLocaleString("en-US")} payments`} shown for ${monthLabel}`}
+        onReset={search ? () => setSearch("") : undefined}
+        resetLabel="Clear the filter"
+      >
+        <div className="space-y-2">
+          <label htmlFor={monthId} className="block text-hec-small font-medium text-hec-ink">Month</label>
+          <Select value={month} onValueChange={setMonth}>
+            <SelectTrigger id={monthId} className="min-h-hec-target w-full sm:w-[200px]"><SelectValue /></SelectTrigger>
+            <SelectContent>{monthOptions().map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+      </FilterBar>
 
       {d && (
-        <PaymentChecksPanel checks={d.checks} names={d.names} monthLabel={dayjs(`${month}-01`).format("MMMM YYYY")} onSelectStudent={(id) => setSearch(d.names.get(id) ?? "")} />
+        <PaymentChecksPanel checks={d.checks} names={d.names} monthLabel={monthLabel} onSelectStudent={(id) => setSearch(d.names.get(id) ?? "")} />
       )}
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Payment trail</CardTitle>
-          <CardDescription>
-            Every receipt dated in the month and every opening balance on its bills: where the money landed and whether the cash / bank ledger agrees.
-            {d && <> Receipts shown: <span className="tabular-nums">{formatVND(total)}</span>.</>}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
-          {!d ? (
-            q.isError ? <p className="text-sm text-hec-danger">The trail could not be loaded: {(q.error as Error)?.message}</p> : <Loading size="sm" className="py-4" />
-          ) : !d.payments ? (
-            <p className="text-sm text-hec-danger">The payments list did not load.</p>
+      <Section
+        title="Payment trail"
+        description={
+          <>
+            {monthLabel}, in VND. Every receipt dated in the month and every opening balance on its bills: where the money landed and whether the cash / bank ledger agrees.
+            {d && <> Receipts shown: <span className="tabular-nums">{formatVND(total)}</span> (opening balances are not receipts and are left out of this sum).</>}
+          </>
+        }
+        action={
+          <Button variant="outline" size="sm" className="min-h-hec-target gap-1.5" onClick={exportCsv} disabled={!rows.length}>
+            <Download className="h-4 w-4" aria-hidden /> Export CSV
+          </Button>
+        }
+      >
+        {!d ? (
+          q.isError ? (
+            <ErrorState
+              title="The trail could not be loaded"
+              body={(q.error as Error)?.message}
+              onRetry={() => { void q.refetch(); }}
+              retrying={q.isFetching}
+            />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>When</TableHead>
-                  <TableHead>Student</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>How</TableHead>
-                  <TableHead>On bills</TableHead>
-                  <TableHead>Ledger</TableHead>
-                  <TableHead>Flags</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.length === 0 ? (
-                  <TableRow><TableCell colSpan={7} className="text-center text-hec-ink-soft">No payments for this month{search ? " match" : ""}.</TableCell></TableRow>
-                ) : rows.map((r) => (
-                  <TableRow key={r.p.id}>
-                    <TableCell className="whitespace-nowrap tabular-nums">
-                      {r.p.source === "historical" ? <span className="text-hec-ink-soft">before 17 Nov 2026</span> : dayjs(r.p.occurred_at).tz().format("DD MMM HH:mm")}
-                      <div className="font-mono text-[10px] text-hec-ink-soft">{r.p.id.slice(0, 8)}</div>
-                    </TableCell>
-                    <TableCell className="font-medium">{r.name}</TableCell>
-                    <TableCell className={`text-right tabular-nums ${Number(r.p.amount) < 0 ? "text-hec-danger" : ""}`}>{formatVND(r.p.amount)}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {r.p.source === "historical" ? <Badge variant="secondary">opening balance</Badge> : r.p.method}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs tabular-nums">
-                      {r.bills.length === 0 ? <span className="text-hec-ink-soft">none (credit / leftover)</span> : r.bills.map((b) => (
-                        <div key={b.month}>{dayjs(`${b.month}-01`).format("MMM YYYY")}: {formatVND(b.amount)}</div>
-                      ))}
-                    </TableCell>
-                    <TableCell className={`whitespace-nowrap text-xs ${r.ledgerState === "matches" ? "text-hec-leaf" : r.ledgerState.startsWith("opening") || r.ledgerState === "not checked" ? "text-hec-ink-soft" : "text-hec-danger font-semibold"}`}>
-                      {r.ledgerState}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-1">
-                        {r.flags.map((k) => (
-                          <Badge key={k} variant={SEVERITY_BADGE[CHECK_INFO[k as keyof typeof CHECK_INFO].severity]}>{CHECK_INFO[k as keyof typeof CHECK_INFO].title}</Badge>
-                        ))}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+            <SkeletonRows rows={6} label="Loading the payment trail" />
+          )
+        ) : !d.payments ? (
+          <ErrorState
+            title="The payments list did not load"
+            body="The trail is unavailable; this does not mean there were no payments."
+            onRetry={() => { void q.refetch(); }}
+            retrying={q.isFetching}
+          />
+        ) : rows.length === 0 ? (
+          search ? (
+            <EmptyState
+              kind="filtered"
+              title="No payment matches"
+              body={`Nothing in ${monthLabel} matches "${search}".`}
+              action={<Button variant="outline" className="min-h-hec-target" onClick={() => setSearch("")}>Clear the filter</Button>}
+            />
+          ) : (
+            <EmptyState kind="none" title="No payments for this month" body="No receipt is dated in this month and no opening balance sits on its bills." />
+          )
+        ) : (
+          <>
+            <div className="hidden lg:block">
+              <Table caption={`Payment trail for ${monthLabel}`}>
+                <Thead>
+                  <Tr className="text-left text-hec-caption uppercase tracking-wider text-hec-ink-soft">
+                    <Th>When</Th>
+                    <Th>Student</Th>
+                    <Th numeric>Amount</Th>
+                    <Th>How</Th>
+                    <Th>On bills</Th>
+                    <Th>Ledger</Th>
+                    <Th>Flags</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {rows.map((r) => (
+                    <Tr key={r.p.id}>
+                      <Td className="whitespace-nowrap tabular-nums">
+                        {whenOf(r)}
+                        <div className="font-mono text-hec-caption text-hec-ink-soft">{r.p.id.slice(0, 8)}</div>
+                      </Td>
+                      <Td className="font-medium">{r.name}</Td>
+                      <TdNum>{formatVND(r.p.amount)}</TdNum>
+                      <Td>{howOf(r)}</Td>
+                      <Td className="whitespace-nowrap tabular-nums">{onBillsOf(r)}</Td>
+                      <Td>{ledgerOf(r)}</Td>
+                      <Td>{flagsOf(r)}</Td>
+                    </Tr>
+                  ))}
+                </Tbody>
+              </Table>
+            </div>
+            <RowList className="lg:hidden">
+              {rows.map((r) => (
+                <RowItem
+                  key={r.p.id}
+                  title={r.name}
+                  description={<><span className="tabular-nums">{whenOf(r)}</span> · <span className="font-mono">{r.p.id.slice(0, 8)}</span></>}
+                  trailing={formatVND(r.p.amount)}
+                  fields={[
+                    { label: "How", value: howOf(r) },
+                    { label: "On bills", value: onBillsOf(r) },
+                    { label: "Ledger", value: ledgerOf(r) },
+                    { label: "Flags", value: flagsOf(r) },
+                  ]}
+                />
+              ))}
+            </RowList>
+          </>
+        )}
+      </Section>
     </div>
   );
 }

@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  ErrorState, RowItem, RowList, Section, SkeletonRows, Table, Tbody, Td, Th, Thead, Tr,
+} from "@/components/aurelia";
+import { ConfirmApply, Notice, Step } from "@/components/admin/reports/checkParts";
 import { dayjs } from "@/lib/date";
 import { toast } from "sonner";
-import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { manageSession } from "@/components/admin/session-guard/api";
 import { functionErrorMessage } from "@/lib/functionError";
 
@@ -38,6 +41,7 @@ const ENTITY: Record<string, string> = {
 export function PendingChangeBills() {
   const queryClient = useQueryClient();
   const [running, setRunning] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   const pending = useQuery({
     queryKey: ["pending-change-bills"],
@@ -97,41 +101,111 @@ export function PendingChangeBills() {
     }
   };
 
-  // Not installed, not an admin, or nothing waiting: say nothing.
-  if (pending.isError || pending.isLoading || (pending.data ?? []).length === 0) return null;
+  const shell = (body: ReactNode) => (
+    <Section
+      title="Changes waiting to be repriced"
+      description="A discount, fee, enrolment or lesson change that was saved but whose bills were not worked out again."
+    >
+      {body}
+    </Section>
+  );
+
+  // A read that failed is said, with a retry; it is never shown as "nothing waiting". Not installed or
+  // not an admin lands here too, as a note, never a number.
+  if (pending.isLoading) return shell(<SkeletonRows rows={3} figure={false} label="Reading the changes waiting" />);
+  if (pending.isError) {
+    return shell(
+      <ErrorState
+        title="The changes waiting could not be read"
+        body="This does not mean none are waiting. It may not be installed yet, or this login may not be allowed to read it."
+        onRetry={() => { void pending.refetch(); }}
+        retrying={pending.isFetching}
+      />,
+    );
+  }
+  if ((pending.data ?? []).length === 0) {
+    return shell(
+      <Notice tone="success">
+        <p>No change is waiting. Every checked change has had its bills worked out again.</p>
+      </Notice>,
+    );
+  }
   const rows = pending.data!;
   const bills = rows.reduce((n, r) => n + (r.refresh_pairs?.length ?? 0), 0);
+  const shownRows = rows.slice(0, 10);
+  const monthsOf = (r: Row) => [...new Set((r.refresh_pairs ?? []).map((p) => p.month))].sort().join(", ");
+  const finishLabel = rows.length === 1 ? "Finish this change" : `Finish these ${rows.length} changes`;
 
-  return (
-    <Card role="alert" className="border-hec-warn/40">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <AlertTriangle aria-hidden className="h-5 w-5 text-hec-warn" />
+  return shell(
+    <div className="space-y-8">
+      <Notice tone="warn" alert>
+        <p className="font-medium">
           {rows.length} {rows.length === 1 ? "change has" : "changes have"} bills that were not worked out again
-        </CardTitle>
-        <CardDescription>
+        </p>
+        <p className="text-hec-ink-soft">
           A discount, fee, enrolment or lesson change was saved, but repricing the {bills} bill(s) it touches failed. Until
           it is finished those bills may still show the old figures. This month's and last month's are saved every hour;
           finishing the change here works out every one of them and records it on the change.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <ul className="space-y-1 text-hec-small">
-          {rows.slice(0, 10).map((r) => (
-            <li key={`${r.kind}-${r.override_id}`} className="flex flex-wrap gap-x-2">
-              <span>{r.label}</span>
-              <span className="text-hec-ink-soft">
-                {dayjs(r.created_at).tz().format("D MMM HH:mm")} · {[...new Set((r.refresh_pairs ?? []).map((p) => p.month))].sort().join(", ")}
-              </span>
-            </li>
+        </p>
+      </Notice>
+
+      <Step n={1} title="What is waiting">
+        <div className="hidden sm:block">
+          <Table caption="Changes waiting to be repriced">
+            <Thead>
+              <Tr className="text-left text-hec-caption uppercase tracking-wider text-hec-ink-soft">
+                <Th>Change</Th>
+                <Th>Saved</Th>
+                <Th>Months touched</Th>
+              </Tr>
+            </Thead>
+            <Tbody>
+              {shownRows.map((r) => (
+                <Tr key={`${r.kind}-${r.override_id}`}>
+                  <Td>{r.label}</Td>
+                  <Td className="whitespace-nowrap tabular-nums">{dayjs(r.created_at).tz().format("D MMM HH:mm")}</Td>
+                  <Td className="tabular-nums">{monthsOf(r)}</Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        </div>
+        <RowList className="sm:hidden">
+          {shownRows.map((r) => (
+            <RowItem
+              key={`${r.kind}-${r.override_id}`}
+              title={r.label}
+              description={`${dayjs(r.created_at).tz().format("D MMM HH:mm")} · ${monthsOf(r)}`}
+            />
           ))}
-          {rows.length > 10 && <li className="text-hec-ink-soft">and {rows.length - 10} more</li>}
-        </ul>
-        <Button onClick={finish} disabled={running} variant="outline" className="gap-2">
+        </RowList>
+        {rows.length > 10 && <p className="text-hec-small text-hec-ink-soft">and {rows.length - 10} more</p>}
+      </Step>
+
+      <Step n={2} title="Work the bills out again">
+        <p className="text-hec-small text-hec-ink-soft">Nothing is repriced until you confirm.</p>
+        <Button onClick={() => setConfirming(true)} disabled={running} variant="outline" className="gap-2">
           {running ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden className="h-4 w-4" />}
-          {running ? "Working the bills out again..." : rows.length === 1 ? "Finish this change" : `Finish these ${rows.length} changes`}
+          {running ? "Working the bills out again..." : finishLabel}
         </Button>
-      </CardContent>
-    </Card>
+        <ConfirmApply
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={`${finishLabel}?`}
+          description={
+            <>
+              <p>
+                Each of the {bills} bill(s) these changes touch is worked out again and the result is recorded on the
+                change.
+              </p>
+            </>
+          }
+          keepLabel="Leave them waiting"
+          actionLabel={finishLabel}
+          busyLabel="Working the bills out..."
+          onConfirm={finish}
+        />
+      </Step>
+    </div>,
   );
 }

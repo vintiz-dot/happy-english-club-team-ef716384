@@ -26,18 +26,27 @@ export function ChecksPanel({ checks }: { checks: CheckProblems }) {
   const { data: earliestMonth } = useEarliestFinanceMonth();
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-8 lg:space-y-12">
       <ProblemsList checks={checks} />
-      <h3 className="pt-2 text-hec-small font-semibold uppercase tracking-wide text-hec-ink-soft">Each check in full</h3>
-      <div className="flex flex-wrap items-center gap-3">
-        <MonthPicker value={month} onChange={setMonth} minMonth={earliestMonth} maxMonth={dayjs().add(2, "month").format("YYYY-MM")} />
-        <span className="text-hec-caption text-hec-ink-soft">Month for the bill check. The other checks have their own range.</span>
+
+      <div className="space-y-8 border-t border-hec-line pt-6 lg:space-y-12 lg:pt-8">
+        <div className="space-y-3">
+          <h2 className="font-display text-hec-h1 font-medium text-hec-ink">Each check in full</h2>
+          <p className="max-w-prose text-hec-small text-hec-ink-soft">
+            The list above says what is wrong. Each check below shows its own detail and has its own repair. Where a
+            repair changes something, it first shows what it would do and asks you to confirm.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+            <MonthPicker value={month} onChange={setMonth} minMonth={earliestMonth} maxMonth={dayjs().add(2, "month").format("YYYY-MM")} />
+            <span className="text-hec-caption text-hec-ink-soft">Month for the bill check. The other checks have their own range.</span>
+          </div>
+        </div>
+        <PendingChangeBills />
+        <TuitionBillCheck month={month} />
+        <AttendanceEvidenceCheck />
+        <ClosedMonthChanges />
+        <SiblingSwaps />
       </div>
-      <PendingChangeBills />
-      <TuitionBillCheck month={month} />
-      <AttendanceEvidenceCheck />
-      <ClosedMonthChanges />
-      <SiblingSwaps />
     </div>
   );
 }
