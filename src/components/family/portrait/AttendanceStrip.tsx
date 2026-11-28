@@ -1,20 +1,24 @@
 /**
- * A child's recent register as a strip of marks, oldest first (Aurelia FAM-HOME, the Learning Portrait).
+ * A child's recent register (Aurelia FAM-HOME, the Learning Portrait).
  *
- * Drawn ONLY from the attendance rows the family home already reads (the last 30 days, now with their date).
- * Each mark has its icon, its tone and its WORD (sr-only beside the mark, and in the legend), so a state is never
- * colour alone; Absent stays red with its word, as everywhere else in the app. No percentage, no judgement: the one
- * sentence is the count the page already computed (Present + Late of every marked lesson).
+ * Drawn ONLY from the attendance rows the family home already reads: the last 30 days, each mark with its lesson's
+ * date, held or scheduled lessons up to today only (never a cancelled lesson, never one in the future). Each mark
+ * has its icon, its tone and its WORD, so a state is never colour alone; Absent stays red with its word under the
+ * mark, as everywhere else in the app. No percentage, no judgement: the one sentence is the count the page already
+ * computed (Present + Late of every marked lesson).
+ *
+ * Round 2 (R1 Minor 12): with three marks or fewer each is a short row (date, icon, word), so one or two marks do
+ * not look like an unfinished strip; with more, the strip, with the word under every Absent mark.
  */
 import { Check, Clock, Minus, X, CircleDot, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TONE_PANEL, TONE_TEXT, type Tone } from "@/components/aurelia/shared";
 import { FamilyBi } from "@/components/family/FamilyBi";
+import { dayEn, dayVi, shortEn, spokenEn } from "@/components/family/familyDates";
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
-import { fill } from "@/lib/copy/student";
 
 export interface AttendanceMark {
-  /** "2026-11-20", a calendar date */
+  /** "2026-11-20", the lesson's calendar date */
   date: string;
   /** the register's status as stored: Present, Late, Absent, Excused */
   status: string;
@@ -34,20 +38,10 @@ function isKnown(s: string): s is Known {
   return (KNOWN as readonly string[]).includes(s);
 }
 
-/** "2026-11-20" -> "20 Nov" (read at local midnight: a calendar date never shifts by time zone). */
-function shortDay(d: string): string {
-  const t = new Date(`${d}T00:00:00`);
-  return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
-
-/** "2026-11-20" -> "Friday 20 November" for a screen reader. */
-function longDay(d: string): string {
-  const t = new Date(`${d}T00:00:00`);
-  return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-}
-
 /** At most this many marks are drawn (the newest); the count sentence covers every row read. */
 const MAX_MARKS = 16;
+/** Up to this many marks are listed as rows instead of a strip. */
+export const ROWS_UP_TO = 3;
 
 export function AttendanceStrip({
   marks,
@@ -65,6 +59,7 @@ export function AttendanceStrip({
   const sorted = [...marks].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const shown = sorted.slice(-MAX_MARKS);
   const used = new Set(shown.map((m) => (isKnown(m.status) ? m.status : "other")));
+  const asRows = shown.length > 0 && shown.length <= ROWS_UP_TO;
 
   if (total === 0 && shown.length === 0) {
     return (
@@ -76,7 +71,36 @@ export function AttendanceStrip({
 
   return (
     <div className={cn("min-w-0 space-y-3", className)}>
-      {shown.length > 0 && (
+      {asRows && (
+        <ul className="divide-y divide-hec-line" aria-label={familyCopy["att.title"].en}>
+          {/* newest first in the rows: a parent reads the latest lesson first */}
+          {[...shown].reverse().map((m, i) => {
+            const spec = isKnown(m.status) ? MARK[m.status] : null;
+            const Icon = spec ? spec.icon : CircleDot;
+            const tone: Tone = spec ? spec.tone : "neutral";
+            return (
+              <li key={`${m.date}-${i}`} className="flex min-h-hec-target items-center gap-3 py-2">
+                <span className="min-w-0 flex-1 text-hec-small text-hec-ink">
+                  <time dateTime={m.date}>{dayEn(m.date)}</time>
+                  <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{dayVi(m.date)}</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full border", TONE_PANEL[tone], TONE_TEXT[tone])}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className={cn("w-28 shrink-0 text-hec-small font-medium", TONE_TEXT[tone])}>
+                  {spec ? familyCopy[spec.key].en : m.status}
+                  {spec ? <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{familyCopy[spec.key].vi}</span> : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {!asRows && shown.length > 0 && (
         <ol className="flex flex-wrap gap-x-2 gap-y-3" aria-label={familyCopy["att.title"].en}>
           {shown.map((m, i) => {
             const spec = isKnown(m.status) ? MARK[m.status] : null;
@@ -84,18 +108,24 @@ export function AttendanceStrip({
             const tone: Tone = spec ? spec.tone : "neutral";
             const word = spec ? familyCopy[spec.key].en : m.status;
             return (
-              <li key={`${m.date}-${i}`} className="flex w-11 flex-col items-center gap-1">
+              <li key={`${m.date}-${i}`} className="flex w-12 flex-col items-center gap-1">
                 <span
                   aria-hidden="true"
-                  title={`${shortDay(m.date)}: ${word}`}
+                  title={`${shortEn(m.date)}: ${word}`}
                   className={cn("flex h-8 w-8 items-center justify-center rounded-full border", TONE_PANEL[tone], TONE_TEXT[tone])}
                 >
                   <Icon className="h-4 w-4" />
                 </span>
                 <span aria-hidden="true" className="whitespace-nowrap text-hec-caption tabular-nums text-hec-ink-soft">
-                  {shortDay(m.date)}
+                  {shortEn(m.date)}
                 </span>
-                <span className="sr-only">{`${longDay(m.date)}: ${word}`}</span>
+                {/* Absent keeps its word on the mark itself, not only in the key */}
+                {m.status === "Absent" ? (
+                  <span aria-hidden="true" className={cn("whitespace-nowrap text-hec-caption font-medium", TONE_TEXT.danger)}>
+                    {familyCopy["att.Absent"].en}
+                  </span>
+                ) : null}
+                <span className="sr-only">{`${spokenEn(m.date)}: ${word}`}</span>
               </li>
             );
           })}
@@ -104,14 +134,15 @@ export function AttendanceStrip({
 
       {total > 0 && (
         <p className="text-hec-small text-hec-ink">
-          {fill(familyCopy["att.summary"].en, { present, total })}
-          <span lang="vi" className="block text-hec-caption text-hec-ink-soft">
-            {fill(familyCopy["att.summary"].vi, { present, total })}
-          </span>
+          {total === 1 ? (
+            <FamilyBi k="att.summaryOne" vars={{ present }} viClassName="text-hec-caption" />
+          ) : (
+            <FamilyBi k="att.summary" vars={{ present, total }} viClassName="text-hec-caption" />
+          )}
         </p>
       )}
 
-      {shown.length > 0 && (
+      {!asRows && shown.length > 0 && (
         <ul aria-label={familyCopy["att.legend"].en} className="flex flex-wrap gap-x-4 gap-y-2 text-hec-caption text-hec-ink-soft">
           {KNOWN.filter((k) => used.has(k)).map((k) => {
             const spec = MARK[k];
