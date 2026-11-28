@@ -395,6 +395,10 @@ function MonthRow({
 function MonthCard({ month, audit, runningBalance }: { month: AuditMonth; audit: StudentAudit; runningBalance: number }) {
   const [open, setOpen] = useState(false);
   const att = month.attendance;
+  // The same comparison as MonthRow: the bill's stored count against the register's billed lessons.
+  const billed = att?.billedSessions ?? 0;
+  const stored = month.classes.reduce((s, c) => s + c.sessionsCountStored, 0);
+  const countsDisagree = !!att && stored > 0 && stored !== billed;
   return (
     <li>
       <button
@@ -419,8 +423,9 @@ function MonthCard({ month, audit, runningBalance }: { month: AuditMonth; audit:
           </span>
           <span className="grid grid-cols-2 gap-x-4 gap-y-1 text-hec-small">
             <span className="text-hec-ink-soft">Sessions</span>
-            <span className="text-right tabular-nums text-hec-ink">
+            <span className={cn("text-right tabular-nums", countsDisagree ? "font-medium text-hec-warn" : "text-hec-ink")}>
               {att ? <>{att.billedSessions}{att.excused > 0 && <span className="text-hec-ink-soft"> +{att.excused}e</span>}</> : "—"}
+              {countsDisagree && <span className="block text-hec-caption font-normal">differs from the bill</span>}
             </span>
             <span className="text-hec-ink-soft">Charged</span>
             <span className="text-right"><Money value={month.charged} tone="charge" /></span>
