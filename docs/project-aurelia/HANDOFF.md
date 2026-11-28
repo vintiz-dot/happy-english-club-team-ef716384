@@ -1,6 +1,6 @@
 # Handoff and resume point
 
-Where I am / next step (keep this line current): **29 Nov 2026 - Wave A done. T02 and T03 merged and type-checked (integration at 5cf480a9 plus ledger commits). Running: T11 navigation and Wave C1 (ADM-HOME, TCH-DAILY, FAM-HOME, STU-HOME, FIN-PAY, LI-WORKSPACE), each on its own `aurelia/<id>` branch from 5cf480a9. Next: as each reports, read its status file, merge, one type-check for the batch, render in the preview, send corrections; then launch C2 from the new integration commit (see IMPLEMENTATION_LEDGER.md).**
+Where I am / next step (keep this line current): **29 Nov 2026 (late) - Fifteen portal packages plus navigation and foundations are merged on the integration branch. Reviews R1 of the four homes all failed (57-75); round 2 correctives are running on `aurelia/{adm-home,tch-daily,fam-home,stu-home}-r2`. Also running: STU-LOOKING, LI-INTEGRATION, OPS, FIN-REPORTS, TCH-CLASSROOM. Not started: ADM-TEACHING, TCH-MATERIALS, FAM-SHELL, VOICE, a navigation correction (NAV-R2, from the four reviews' navigation findings), ADM-CLASSES part 2 (seven class sub-screens), CLEANUP. Next: merge each as it reports, one type-check per batch, re-render (`scratchpad/aurelia/aurelia-shot.sh`, phone via `/phone.html`), second review round (R2) of the four homes plus first reviews of finance, admin lists and profiles, auth, lesson workspace; then the final integrated review. See IMPLEMENTATION_LEDGER.md.**
 
 ## To resume in a new context
 
@@ -27,4 +27,8 @@ See `IMPLEMENTATION_LEDGER.md`. Unmerged agent branches: `git branch --list "aur
 | 2 | Vietnamese for every new line | drafts, listed for a native reader |
 | 3 | Two recorder screens say audio "never leaves" the school laptop while the server pipeline sends it to Groq and Cloudflare; one says audio is kept 3 hours while a migration keeps it up to 7 days. Which wording is true? | privacy wording is not touched |
 | 4 | The reception QR page `/feedback` sends signed-out visitors to sign-in on the live site (fixed on the branch). Ship that one fix now? | waits with the branch |
-| 5 | When to ship: one release, or portal by portal | nothing ships until asked |
+| 5 | Should admins land on the new admin home after sign-in (today they land on Schedule)? | unchanged |
+| 6 | Should admins be able to add participation points (the button was hidden from them by a logic slip; restored as hidden)? On which date? | hidden, as before |
+| 7 | A parent opening Homework gives the child a point and moves the streak; young children also use the family login. Keep? | unchanged |
+| 8 | The create-administrator form has a "Use Test Admin" button that fills a fixed e-mail and a password kept in the source. Remove it, and check whether that account exists? | untouched |
+| 9 | When to ship: one release, or portal by portal | nothing ships until asked |

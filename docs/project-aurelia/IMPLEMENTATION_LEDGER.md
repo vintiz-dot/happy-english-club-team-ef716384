@@ -1,4 +1,4 @@
-# Implementation ledger
+In progress
 
 The inventories proposed packages portal by portal; several files appeared in two proposals. This table is the resolved ownership: one writer per file. States: Merged; awaiting independent review, Merged; awaiting independent review, Merged; awaiting independent review, Awaiting integration, Awaiting independent review, Needs refinement, Passed, Externally blocked.
 
@@ -59,3 +59,5 @@ The inventories proposed packages portal by portal; several files appeared in tw
 | 29 Nov | merged `aurelia/navigation`; nav tests updated; reachability test registered | nav suites pass; `tsc` clean |
 | 29 Nov | merged Wave C1: `fam-home`, `adm-home` (one conflict in AdminAlerts.tsx resolved: new layout, navigation thread's link), `tch-daily`, `stu-home`, `li-workspace`, `fin-pay` (the lead read every changed line around a write: same handlers and arguments) | one type error fixed (TeacherAttendance setter); `lesson-workspace.test.mjs` 136 passed; full type-check and suites of the batch: see TEST_MATRIX.md |
 | 29 Nov | baseline before any change: `node scripts/pgtest/run.mjs` | 31,956 assertions across 129 suites, 0 failed |
+| 29 Nov | merged C2 and part of C3: `adm-people`, `adm-profiles`, `adm-classes`, `stu-doing`, `tch-grading` (lead restored the old meaning of "not graded" in the new query), `fin-tuition`, `fin-payroll` (lead read the changed lines around every server call and calculation in both: moved, not altered), `adm-system`, `auth` | type-check clean through `tch-grading`; `signup-form.test.mjs` updated to the new picker and passing (4/4); full regression run on the combined code: see TEST_MATRIX.md |
+| 29 Nov | reviews R1 (independent, Opus): admin home 63, admin navigation 64, teacher home 67, attendance page 64, register 62, family home 57, child portrait 59, family navigation 75, student home teen/junior 70, young/early 67, journey and ring 74, student navigation 73. None passes. Files in `reviews/` | corrective round 2 launched for the four homes; navigation findings batched for one navigation correction |
