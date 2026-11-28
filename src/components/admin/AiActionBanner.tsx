@@ -75,7 +75,7 @@ export function AiActionBanner() {
   };
 
   return (
-    <div className="mb-6 rounded-hec-lg border border-hec-line bg-hec-surface p-4 text-hec-ink shadow-hec-1">
+    <section aria-label="Set up by the assistant" className="mb-6 rounded-hec-lg border border-hec-line bg-hec-surface p-4 text-hec-ink shadow-hec-1 sm:p-6">
       <div className="flex items-start gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken text-hec-ink-soft">
           <Bot className="h-5 w-5" aria-hidden />
@@ -88,11 +88,13 @@ export function AiActionBanner() {
             ))}
           </ul>
           {action.nudges.length > 0 && (
-            <div className="space-y-1 text-hec-caption text-hec-ink-soft">
+            <div className="space-y-1 text-hec-small text-hec-ink-soft">
               <p className="font-medium text-hec-ink">To finish:</p>
-              {action.nudges.map((n) => (
-                <p key={n}>→ {n}</p>
-              ))}
+              <ul className="list-disc space-y-1 pl-5">
+                {action.nudges.map((n) => (
+                  <li key={n} className="break-words">{n}</li>
+                ))}
+              </ul>
             </div>
           )}
           <div className="flex flex-wrap gap-2 pt-1">
@@ -117,6 +119,6 @@ export function AiActionBanner() {
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }
