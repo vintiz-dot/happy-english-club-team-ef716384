@@ -1,13 +1,10 @@
-import { useParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { carry } from "@/components/fx/Carry";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Link, Mail, Phone, Users } from "lucide-react";
+import { Link as LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { FamilyLinkDialog } from "@/components/admin/FamilyLinkDialog";
 import { FamilyMembersManager } from "@/components/admin/FamilyMembersManager";
@@ -15,6 +12,29 @@ import { toast } from "sonner";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
+import {
+  EmptyState,
+  Page,
+  PageHeader,
+  RowItem,
+  RowList,
+  Section,
+  StatusBadge,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
+import {
+  Fact,
+  FactList,
+  ProfileLoadFailed,
+  ProfileNotFound,
+  ProfileSkeleton,
+  isNoRow,
+} from "@/components/admin/profile/profileKit";
 
 const FamilyDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -68,7 +88,14 @@ const FamilyDetail = () => {
   });
 
 
-  const { data: family, isLoading } = useQuery({
+  const {
+    data: family,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["family-detail", id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -115,10 +142,15 @@ const FamilyDetail = () => {
   if (isLoading) {
     return (
       <Layout>
-        <div className="space-y-4">
-          <Skeleton className="h-12 w-64" />
-          <Skeleton className="h-96 w-full" />
-        </div>
+        <ProfileSkeleton label="Loading the family" />
+      </Layout>
+    );
+  }
+
+  if (isError && !isNoRow(error)) {
+    return (
+      <Layout>
+        <ProfileLoadFailed what="family" onRetry={() => void refetch()} retrying={isFetching} />
       </Layout>
     );
   }
@@ -126,151 +158,187 @@ const FamilyDetail = () => {
   if (!family) {
     return (
       <Layout>
-        <div className="py-12 text-center">
-          <h2 className="font-display text-hec-h2 font-medium text-hec-ink">Family not found</h2>
-        </div>
+        <ProfileNotFound what="family" listTo="/families" listLabel="Back to families" />
       </Layout>
     );
   }
 
+  const members: any[] = family.students ?? [];
+  const holdWords = (studentId: string): string | null => {
+    const from = siblingHolds?.[studentId];
+    if (!from) return null;
+    return `Sibling discount from ${new Date(`${from}T00:00:00Z`).toLocaleDateString("en-GB", {
+      day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+    })}`;
+  };
+  const removeButton = (student: any) => (
+    <Button
+      variant="destructive-quiet"
+      size="sm"
+      onClick={() => setConfirmRemove({ id: student.id, full_name: student.full_name })}
+    >
+      Remove from family
+    </Button>
+  );
+  // The router's Link: same destination as before (/students/:id), without a page reload.
+  const viewButton = (student: any) => (
+    <Button asChild variant="outline" size="sm">
+      <Link to={`/students/${student.id}`}>View details</Link>
+    </Button>
+  );
+
   return (
     <Layout>
-      <div className="space-y-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 space-y-2">
-            <h1 style={{ viewTransitionName: carry(`family-${family.id}`) }} className="whitespace-normal break-words font-display text-hec-display font-medium text-hec-ink">{family.name}</h1>
-            <div className="flex flex-col gap-1">
-              {family.primary_user_id && family.linkedUserEmail && (
-                <div className="flex flex-wrap items-center gap-2 text-hec-small">
-                  <span className="text-hec-ink-soft">Registered Email:</span>
-                  <span className="min-w-0 break-all font-medium text-hec-ink">{family.linkedUserEmail}</span>
-                  <Badge variant="success" className={undefined}>
-                    Linked
-                  </Badge>
-                </div>
-              )}
-            </div>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => setShowLinkDialog(true)} className="w-full shrink-0 sm:w-auto">
-            <Link className="h-4 w-4" />
-            {family.primary_user_id ? 'Manage Link' : 'Connect to User'}
-          </Button>
-        </div>
+      <Page variant="workspace">
+        <PageHeader
+          eyebrow="Family"
+          title={
+            <span style={{ viewTransitionName: carry(`family-${family.id}`) }} className="inline-block max-w-full">
+              {family.name}
+            </span>
+          }
+          description={
+            <StatusBadge tone={family.is_active ? "success" : "neutral"}>
+              {family.is_active ? "Active" : "Inactive"}
+            </StatusBadge>
+          }
+          meta={
+            <>
+              <span className="min-w-0">
+                <span className="text-hec-ink-faint">Children </span>
+                {members.length > 0 ? (
+                  members.map((student: any, i: number) => (
+                    <span key={student.id}>
+                      {i > 0 ? ", " : ""}
+                      <Link to={`/students/${student.id}`} className="text-hec-ink underline-offset-4 hover:underline">
+                        {student.full_name}
+                      </Link>
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-hec-ink">None yet</span>
+                )}
+              </span>
+              {family.email ? (
+                <span className="min-w-0 break-all">
+                  <span className="text-hec-ink-faint">Email </span>
+                  <span className="text-hec-ink">{family.email}</span>
+                </span>
+              ) : null}
+              {family.phone ? (
+                <span>
+                  <span className="text-hec-ink-faint">Phone </span>
+                  <span className="text-hec-ink">{family.phone}</span>
+                </span>
+              ) : null}
+              {family.primary_user_id && family.linkedUserEmail ? (
+                <span className="min-w-0 break-all">
+                  <span className="text-hec-ink-faint">Login </span>
+                  <span className="text-hec-ink">{family.linkedUserEmail}</span>
+                </span>
+              ) : null}
+            </>
+          }
+          actions={
+            <Button variant="outline" onClick={() => setShowLinkDialog(true)}>
+              <LinkIcon className="h-4 w-4" aria-hidden="true" />
+              {family.primary_user_id ? "Manage link" : "Connect to user"}
+            </Button>
+          }
+        />
 
-        <div className="grid gap-6">
-          {/* Family Information Card */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Family Information</CardTitle>
-              <CardDescription>Contact details and status</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-hec-small">
-                    <span className="text-hec-ink-soft">Status:</span>
-                    <Badge variant={family.is_active ? "success" : "secondary"} className={undefined}>
-                      {family.is_active ? "Active" : "Inactive"}
-                    </Badge>
-                  </div>
-                  {family.email && (
-                    <div className="flex items-start gap-2 text-hec-small text-hec-ink">
-                      <Mail className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
-                      <span className="min-w-0 break-all">{family.email}</span>
-                    </div>
-                  )}
-                  {family.phone && (
-                    <div className="flex items-start gap-2 text-hec-small tabular-nums text-hec-ink">
-                      <Phone className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
-                      <span>{family.phone}</span>
-                    </div>
-                  )}
-                </div>
-                <div className="space-y-2">
-                  {family.address && (
-                    <div className="text-hec-small text-hec-ink">
-                      <span className="text-hec-ink-soft">Address:</span>
-                      <p className="mt-1 break-words">{family.address}</p>
-                    </div>
-                  )}
-                  {family.sibling_percent_override !== null && (
-                    <div className="text-hec-small text-hec-ink">
-                      <span className="text-hec-ink-soft">Sibling Discount Override:</span>
-                      <p className="mt-1 whitespace-nowrap font-medium tabular-nums">{family.sibling_percent_override}%</p>
-                    </div>
-                  )}
-                </div>
+        <Section title="Family information" description="Contact details and billing settings" size="md" divided={false}>
+          <FactList>
+            <Fact label="Email">{family.email}</Fact>
+            <Fact label="Phone" numeric>{family.phone}</Fact>
+            <Fact label="Address">{family.address}</Fact>
+            {family.sibling_percent_override !== null && (
+              <Fact label="Sibling discount override" numeric>{family.sibling_percent_override}%</Fact>
+            )}
+          </FactList>
+        </Section>
+
+        <Section title={`Family members (${members.length})`} description="Students linked to this family" size="md">
+          {members.length > 0 ? (
+            <>
+              <div className="hidden sm:block">
+                <Table caption="Students in this family">
+                  <Thead>
+                    <tr>
+                      <Th>Student</Th>
+                      <Th>Contact</Th>
+                      <Th>State</Th>
+                      <Th>
+                        <span className="sr-only">Actions</span>
+                      </Th>
+                    </tr>
+                  </Thead>
+                  <Tbody>
+                    {members.map((student: any) => (
+                      <Tr key={student.id}>
+                        <Td className="font-medium">{student.full_name}</Td>
+                        <Td>
+                          {student.email ? <span className="block break-all">{student.email}</span> : null}
+                          {student.phone ? <span className="block tabular-nums">{student.phone}</span> : null}
+                          {!student.email && !student.phone ? <span className="text-hec-ink-faint">Not recorded</span> : null}
+                        </Td>
+                        <Td>
+                          <div className="flex flex-wrap gap-2">
+                            <StatusBadge tone={student.is_active ? "success" : "neutral"}>
+                              {student.is_active ? "Active" : "Inactive"}
+                            </StatusBadge>
+                            {holdWords(student.id) ? (
+                              <StatusBadge tone="warn" className="tabular-nums">
+                                {holdWords(student.id)}
+                              </StatusBadge>
+                            ) : null}
+                          </div>
+                        </Td>
+                        <Td>
+                          <div className="flex flex-wrap justify-end gap-2">
+                            {viewButton(student)}
+                            {removeButton(student)}
+                          </div>
+                        </Td>
+                      </Tr>
+                    ))}
+                  </Tbody>
+                </Table>
               </div>
-            </CardContent>
-          </Card>
+              <RowList className="sm:hidden">
+                {members.map((student: any) => (
+                  <RowItem
+                    key={student.id}
+                    title={student.full_name}
+                    trailing={
+                      <StatusBadge tone={student.is_active ? "success" : "neutral"}>
+                        {student.is_active ? "Active" : "Inactive"}
+                      </StatusBadge>
+                    }
+                    fields={[
+                      ...(student.email ? [{ label: "Email", value: <span className="break-all">{student.email}</span> }] : []),
+                      ...(student.phone ? [{ label: "Phone", value: student.phone, numeric: true }] : []),
+                      ...(holdWords(student.id) ? [{ label: "Sibling discount", value: holdWords(student.id) }] : []),
+                    ]}
+                    actions={
+                      <>
+                        {viewButton(student)}
+                        {removeButton(student)}
+                      </>
+                    }
+                  />
+                ))}
+              </RowList>
+            </>
+          ) : (
+            <EmptyState kind="none" compact title="No students in this family" body="Add a student below." />
+          )}
+        </Section>
 
-          {/* Students in Family Card */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Users className="h-5 w-5 shrink-0 text-hec-ink-soft" />
-                Family Members ({family.students?.length || 0})
-              </CardTitle>
-              <CardDescription>Students linked to this family</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {family.students && family.students.length > 0 ? (
-                <div className="space-y-3">
-                  {family.students.map((student: any) => (
-                    <div key={student.id} className="flex flex-col gap-3 rounded-hec-md border border-hec-line bg-hec-surface p-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="min-w-0 whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{student.full_name}</p>
-                          <Badge variant={student.is_active ? "success" : "secondary"}>
-                            {student.is_active ? "Active" : "Inactive"}
-                          </Badge>
-                          {siblingHolds?.[student.id] && (
-                            <Badge variant="warning" className="tabular-nums">
-                              Sibling discount from{" "}
-                              {new Date(`${siblingHolds[student.id]}T00:00:00Z`).toLocaleDateString("en-GB", {
-                                day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
-                              })}
-                            </Badge>
-                          )}
-                        </div>
-                        {student.email && (
-                          <p className="break-all text-hec-small text-hec-ink-soft">✉️ {student.email}</p>
-                        )}
-                        {student.phone && (
-                          <p className="text-hec-small tabular-nums text-hec-ink-soft">📱 {student.phone}</p>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 flex-wrap gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => window.location.href = `/students/${student.id}`}
-                        >
-                          View Details
-                        </Button>
-                        <Button
-                          variant="destructive-quiet"
-                          size="sm"
-                          onClick={() => setConfirmRemove({ id: student.id, full_name: student.full_name })}
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="py-8 text-center text-hec-body text-hec-ink-soft">No students in this family</p>
-              )}
-            </CardContent>
-          </Card>
-
-          <FamilyMembersManager
-            familyId={family.id}
-            onChanged={() => queryClient.invalidateQueries({ queryKey: ["family-detail", id] })}
-          />
-
-        </div>
+        <FamilyMembersManager
+          familyId={family.id}
+          onChanged={() => queryClient.invalidateQueries({ queryKey: ["family-detail", id] })}
+        />
 
         <ConfirmDestructiveDialog
           open={confirmRemove !== null}
@@ -305,7 +373,7 @@ const FamilyDetail = () => {
             }}
           />
         )}
-      </div>
+      </Page>
     </Layout>
   );
 };

@@ -138,13 +138,13 @@ export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) 
     <Sheet open={!!teacher} onOpenChange={onClose}>
       <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
         <SheetHeader>
-          <SheetTitle>Edit Teacher</SheetTitle>
-          <SheetDescription>Update teacher information</SheetDescription>
+          <SheetTitle>Edit teacher</SheetTitle>
+          <SheetDescription>Name, contact details, pay rate and status.</SheetDescription>
         </SheetHeader>
 
-        <div className="space-y-4 mt-6">
-          <div>
-            <Label htmlFor="fullName">Full Name</Label>
+        <div className="mt-6 space-y-6">
+          <div className="space-y-2">
+            <Label htmlFor="fullName">Full name</Label>
             <Input
               id="fullName"
               value={fullName}
@@ -152,7 +152,7 @@ export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) 
             />
           </div>
 
-          <div>
+          <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input
               id="email"
@@ -162,7 +162,7 @@ export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) 
             />
           </div>
 
-          <div>
+          <div className="space-y-2">
             <Label htmlFor="phone">Phone</Label>
             <Input
               id="phone"
@@ -177,7 +177,7 @@ export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) 
             staff={teacher}
           />
 
-          <div>
+          <div className="space-y-2">
             <Label htmlFor="bio">Bio</Label>
             <Textarea
               id="bio"
@@ -188,7 +188,7 @@ export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) 
           </div>
 
           <div className="flex items-center justify-between">
-            <Label htmlFor="isActive">Active Status</Label>
+            <Label htmlFor="isActive">Active</Label>
             <Switch
               id="isActive"
               checked={isActive}
@@ -197,26 +197,26 @@ export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) 
           </div>
 
           <Button onClick={handleSave} disabled={isSaving} className="w-full">
-            <Save className="h-4 w-4 mr-2" />
-            {isSaving ? "Saving..." : "Save Changes"}
+            <Save className="h-4 w-4" aria-hidden="true" />
+            {isSaving ? "Saving..." : "Save changes"}
           </Button>
 
           <Button
-            variant={isArchived ? "outline" : "destructive"}
+            variant={isArchived ? "outline" : "destructive-quiet"}
             className="w-full"
             disabled={isDeleting}
             onClick={() => setConfirmOpen(true)}
           >
             {isArchived ? (
-              <ArchiveRestore className="h-4 w-4 mr-2" />
+              <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
             ) : (
-              <Archive className="h-4 w-4 mr-2" />
+              <Archive className="h-4 w-4" aria-hidden="true" />
             )}
             {isDeleting
               ? "Working..."
               : isArchived
-                ? "Restore Teacher"
-                : "Archive Teacher"}
+                ? "Restore teacher"
+                : "Archive teacher"}
           </Button>
         </div>
       </SheetContent>
@@ -250,9 +250,9 @@ export function TeacherEditDrawer({ teacher, onClose }: TeacherEditDrawerProps) 
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleArchive}
-              className={isArchived ? undefined : "bg-destructive text-destructive-foreground hover:bg-destructive/90"}
+              className={isArchived ? undefined : "bg-hec-danger-fill text-hec-on-danger hover:bg-hec-danger-fill/90"}
             >
-              {isArchived ? "Restore" : "Archive"}
+              {isArchived ? "Restore teacher" : "Archive teacher"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

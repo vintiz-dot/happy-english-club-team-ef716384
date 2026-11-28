@@ -1,9 +1,8 @@
-import { useParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { carry } from "@/components/fx/Carry";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StudentOverviewTab } from "@/components/student/StudentOverviewTab";
 import { StudentTuitionTab } from "@/components/student/StudentTuitionTab";
 import { FamilyTuitionExplainer } from "@/components/admin/FamilyTuitionExplainer";
@@ -12,11 +11,9 @@ import { StudentDiscountsTab } from "@/components/admin/discount/StudentDiscount
 import { StudentAccountInfo } from "@/components/student/StudentAccountInfo";
 import { ClassLeaderboardShared } from "@/components/shared/ClassLeaderboardShared";
 import { StudentEnrollmentsTab } from "@/components/student/StudentEnrollmentsTab";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { getAvatarUrl } from "@/lib/avatars";
-import { Link } from "lucide-react";
+import { Link as LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { StudentLinkDialog } from "@/components/admin/StudentLinkDialog";
 import { StudentProfileEdit } from "@/components/student/StudentProfileEdit";
@@ -28,13 +25,56 @@ import { CefrDefensePanel } from "@/components/cefr/CefrDefensePanel";
 import { CefrDraftsCard } from "@/components/cefr/CefrDraftsCard";
 import { LearningJourneyCard } from "@/components/student/LearningJourneyCard";
 import { useAuth } from "@/hooks/useAuth";
+import {
+  Page,
+  PageHeader,
+  Section,
+  StatusBadge,
+  UnderlineTabs,
+  UnderlineTabsContent,
+} from "@/components/aurelia";
+import {
+  ProfileLoadFailed,
+  ProfileNotFound,
+  ProfileSkeleton,
+  initialsOf,
+  isNoRow,
+  useTabParam,
+} from "@/components/admin/profile/profileKit";
+
+/** Tab ids, in order. `/students/:id?tab=<id>` opens a profile on a tab; no parameter opens "overview". */
+const STUDENT_TABS = ["overview", "enrollments", "tuition", "attendance", "reports", "discounts", "account"] as const;
+
+const TAB_ITEMS = [
+  { value: "overview", label: "Overview" },
+  { value: "enrollments", label: "Enrollments" },
+  { value: "tuition", label: "Tuition" },
+  { value: "attendance", label: "Attendance" },
+  { value: "reports", label: "Reports" },
+  { value: "discounts", label: "Discounts" },
+  { value: "account", label: "Account" },
+];
+
+/** A joined row can come back as an object or a one-item array. */
+function one(value: any): any {
+  if (!value) return null;
+  return Array.isArray(value) ? value[0] ?? null : value;
+}
 
 const StudentDetail = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const [showLinkDialog, setShowLinkDialog] = useState(false);
+  const [tab, setTab] = useTabParam(STUDENT_TABS, "overview");
 
-  const { data: student, isLoading } = useQuery({
+  const {
+    data: student,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["student-detail", id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -63,7 +103,7 @@ const StudentDetail = () => {
         const response = await supabase.functions.invoke('manage-admin-users', {
           body: { action: 'listUsers' }
         });
-        
+
         if (!response.error && response.data?.users) {
           const linkedUser = response.data.users.find((u: any) => u.id === data.linked_user_id);
           if (linkedUser) {
@@ -80,10 +120,15 @@ const StudentDetail = () => {
   if (isLoading) {
     return (
       <Layout>
-        <div className="space-y-4">
-          <Skeleton className="h-12 w-64" />
-          <Skeleton className="h-96 w-full" />
-        </div>
+        <ProfileSkeleton label="Loading the student" />
+      </Layout>
+    );
+  }
+
+  if (isError && !isNoRow(error)) {
+    return (
+      <Layout>
+        <ProfileLoadFailed what="student" onRetry={() => void refetch()} retrying={isFetching} />
       </Layout>
     );
   }
@@ -91,73 +136,103 @@ const StudentDetail = () => {
   if (!student) {
     return (
       <Layout>
-        <div className="text-center py-12">
-          <h2 className="font-display text-hec-h2 font-medium text-hec-ink">Student not found</h2>
-        </div>
+        <ProfileNotFound what="student" listTo="/students" listLabel="Back to students" />
       </Layout>
     );
   }
 
+  // The classes the child is in now: an enrolment with no end, or one that ends today or later.
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const currentClasses: { id: string; name: string }[] = [];
+  for (const enrollment of (student.enrollments || []) as any[]) {
+    const ended = enrollment.end_date && String(enrollment.end_date) < todayIso;
+    const cls = one(enrollment.class);
+    if (!ended && cls?.id && !currentClasses.some((c) => c.id === cls.id)) {
+      currentClasses.push({ id: cls.id, name: cls.name || "Class" });
+    }
+  }
+
+  const firstClassId: string | null = one(((student.enrollments || [])[0] as any)?.class)?.id ?? null;
+
   return (
     <Layout>
-      <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 items-start gap-4">
-            <Avatar className="h-16 w-16 shrink-0 ring-1 ring-hec-line">
-              <AvatarImage src={getAvatarUrl(student.avatar_url) || undefined} alt={student.full_name} className="object-cover" />
-              <AvatarFallback className="bg-hec-sunken text-hec-h2 text-hec-ink-soft">
-                {student.full_name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 flex-1 space-y-2">
-              <h1 style={{ viewTransitionName: carry(`student-${student.id}`) }} className="whitespace-normal break-words hyphens-none text-balance font-display text-hec-h1 font-medium text-hec-ink">{student.full_name}</h1>
-              <div className="flex flex-col gap-1">
-                <p className="break-words text-hec-small text-hec-ink-soft">
-                  Family: {student.family?.name || "No family"}
-                </p>
-                {student.linked_user_id && student.linkedUserEmail && (
-                  <div className="flex flex-wrap items-center gap-2 text-hec-small">
-                    <span className="text-hec-ink-soft">Registered Email:</span>
-                    <span className="min-w-0 break-all font-medium text-hec-ink">{student.linkedUserEmail}</span>
-                    <Badge variant="outline">
-                      Linked
-                    </Badge>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <AIReportDialog
-              studentId={student.id}
-              studentName={student.full_name}
-              classId={
-                student.enrollments?.[0]?.class
-                  ? (Array.isArray(student.enrollments[0].class)
-                      ? student.enrollments[0].class[0]?.id
-                      : student.enrollments[0].class.id)
-                  : null
-              }
-            />
-            <Button variant="outline" size="sm" onClick={() => setShowLinkDialog(true)}>
-              <Link className="h-4 w-4 mr-2" />
-              {student.linked_user_id ? 'Manage Link' : 'Connect to User'}
-            </Button>
-          </div>
+      <Page variant="workspace">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <Avatar className="h-14 w-14 shrink-0 ring-1 ring-hec-line sm:mt-2">
+            <AvatarImage src={getAvatarUrl(student.avatar_url) || undefined} alt="" className="object-cover" />
+            <AvatarFallback className="bg-hec-sunken text-hec-h3 text-hec-ink-soft">
+              {initialsOf(student.full_name)}
+            </AvatarFallback>
+          </Avatar>
+          <PageHeader
+            className="min-w-0 flex-1"
+            eyebrow="Student"
+            title={
+              <span
+                style={{ viewTransitionName: carry(`student-${student.id}`) }}
+                className="inline-block max-w-full"
+              >
+                {student.full_name}
+              </span>
+            }
+            description={
+              <StatusBadge tone={student.is_active ? "success" : "neutral"}>
+                {student.is_active ? "Active" : "Inactive"}
+              </StatusBadge>
+            }
+            meta={
+              <>
+                <span className="min-w-0">
+                  <span className="text-hec-ink-faint">Classes </span>
+                  {currentClasses.length > 0 ? (
+                    currentClasses.map((c, i) => (
+                      <span key={c.id}>
+                        {i > 0 ? ", " : ""}
+                        <Link to={`/admin/classes/${c.id}`} className="text-hec-ink underline-offset-4 hover:underline">
+                          {c.name}
+                        </Link>
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-hec-ink">None now</span>
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <span className="text-hec-ink-faint">Family </span>
+                  {student.family?.id ? (
+                    <Link to={`/families/${student.family.id}`} className="text-hec-ink underline-offset-4 hover:underline">
+                      {student.family.name}
+                    </Link>
+                  ) : (
+                    <span className="text-hec-ink">No family</span>
+                  )}
+                </span>
+                {student.linked_user_id && student.linkedUserEmail ? (
+                  <span className="min-w-0 break-all">
+                    <span className="text-hec-ink-faint">Login </span>
+                    <span className="text-hec-ink">{student.linkedUserEmail}</span>
+                  </span>
+                ) : null}
+              </>
+            }
+            actions={
+              <>
+                <AIReportDialog
+                  studentId={student.id}
+                  studentName={student.full_name}
+                  classId={firstClassId}
+                />
+                <Button variant="quiet" onClick={() => setShowLinkDialog(true)}>
+                  <LinkIcon className="h-4 w-4" aria-hidden="true" />
+                  {student.linked_user_id ? "Manage link" : "Connect to user"}
+                </Button>
+              </>
+            }
+          />
         </div>
 
-        <Tabs defaultValue="overview" className="w-full">
-          <TabsList className="h-auto flex-wrap">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="enrollments">Enrollments</TabsTrigger>
-            <TabsTrigger value="tuition">Tuition</TabsTrigger>
-            <TabsTrigger value="attendance">Attendance</TabsTrigger>
-            <TabsTrigger value="reports">Reports</TabsTrigger>
-            <TabsTrigger value="discounts">Discounts</TabsTrigger>
-            <TabsTrigger value="account">Account</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="overview" className="space-y-6">
+        <UnderlineTabs label="Student sections" items={TAB_ITEMS} value={tab} onValueChange={setTab}>
+          <UnderlineTabsContent value="overview" className="space-y-8">
             <StudentOverviewTab student={student} />
 
             {/* AI-maintained journey profile + language trajectory */}
@@ -173,72 +248,71 @@ const StudentDetail = () => {
                 return c?.id ?? null;
               })()}
             />
-            
+
             {/* Read-only: this is a profile page, not a place to award points. */}
             {student.enrollments && student.enrollments.length > 0 && (
-              <div className="space-y-4">
-                <h2 className="font-display text-hec-h2 font-medium text-hec-ink">Class Rankings</h2>
-                {student.enrollments.map((enrollment: any) => {
-                  // Safely extract class data - handle both array and object responses
-                  const classData = enrollment.class 
-                    ? (Array.isArray(enrollment.class) ? enrollment.class[0] : enrollment.class)
-                    : null;
-                  
-                  if (!classData?.id) {
-                    console.warn('Enrollment missing class ID:', enrollment);
-                    return null;
-                  }
-                  
-                  return (
-                    <div key={enrollment.id} className="space-y-2">
-                      <h3 className="whitespace-normal break-words text-hec-h3 font-medium text-hec-ink">{classData.name || 'Class'}</h3>
-                      <ClassLeaderboardShared classId={classData.id} currentStudentId={student.id} />
-                    </div>
-                  );
-                }).filter(Boolean)}
-              </div>
+              <Section title="Class rankings" size="md">
+                <div className="space-y-6">
+                  {student.enrollments.map((enrollment: any) => {
+                    // Safely extract class data - handle both array and object responses
+                    const classData = enrollment.class
+                      ? (Array.isArray(enrollment.class) ? enrollment.class[0] : enrollment.class)
+                      : null;
+
+                    if (!classData?.id) {
+                      console.warn('Enrollment missing class ID:', enrollment);
+                      return null;
+                    }
+
+                    return (
+                      <div key={enrollment.id} className="space-y-2">
+                        <h3 className="whitespace-normal break-words text-hec-h3 font-medium text-hec-ink">{classData.name || 'Class'}</h3>
+                        <ClassLeaderboardShared classId={classData.id} currentStudentId={student.id} />
+                      </div>
+                    );
+                  }).filter(Boolean)}
+                </div>
+              </Section>
             )}
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="enrollments" className="space-y-6">
+          <UnderlineTabsContent value="enrollments" className="space-y-8">
             <StudentEnrollmentsTab studentId={student.id} />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="tuition" className="space-y-6">
+          <UnderlineTabsContent value="tuition" className="space-y-8">
             <StudentTuitionTab studentId={student.id} />
             <FamilyTuitionExplainer studentId={student.id} />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="attendance" className="space-y-6">
+          <UnderlineTabsContent value="attendance" className="space-y-8">
             <StudentAttendanceTab studentId={student.id} />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="reports" className="space-y-6">
+          <UnderlineTabsContent value="reports" className="space-y-8">
             <ExamReportsManager
               fixedStudentId={student.id}
               isAdmin={true}
               currentUserId={user?.id}
               title="Exam reports"
             />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="discounts" className="space-y-6">
+          <UnderlineTabsContent value="discounts" className="space-y-8">
             <StudentDiscountsTab studentId={student.id} />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="account" className="space-y-6">
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div>
-                <h3 className="mb-4 font-display text-hec-h2 font-medium text-hec-ink">Edit Profile</h3>
+          <UnderlineTabsContent value="account" className="space-y-8">
+            <div className="grid gap-8 lg:grid-cols-2">
+              <Section title="Edit profile" size="md" divided={false}>
                 <StudentProfileEdit studentId={student.id} />
-              </div>
-              <div>
-                <h3 className="mb-4 font-display text-hec-h2 font-medium text-hec-ink">Account Information</h3>
+              </Section>
+              <Section title="Account information" size="md" divided={false}>
                 <StudentAccountInfo studentId={student.id} />
-              </div>
+              </Section>
             </div>
-          </TabsContent>
-        </Tabs>
+          </UnderlineTabsContent>
+        </UnderlineTabs>
 
         <StudentLinkDialog
           open={showLinkDialog}
@@ -248,7 +322,7 @@ const StudentDetail = () => {
           currentUserId={student.linked_user_id}
           currentUserEmail={student.linkedUserEmail}
         />
-      </div>
+      </Page>
     </Layout>
   );
 };

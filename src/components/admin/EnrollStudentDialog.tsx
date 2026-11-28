@@ -44,7 +44,7 @@ export function EnrollStudentDialog({
   const [startDate, setStartDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [submitting, setSubmitting] = useState(false);
 
-  const { data: classes } = useQuery({
+  const { data: classes, isError: classesFailed, isLoading: classesLoading } = useQuery({
     queryKey: ["active-classes-for-enroll"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -98,17 +98,17 @@ export function EnrollStudentDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Enroll in Class</DialogTitle>
+          <DialogTitle>Enroll in a class</DialogTitle>
           <DialogDescription>
-            Select a class and start date for this student.
+            Choose the class and the day the child starts. A start date in a month already taught asks for a reason.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label>Class</Label>
+            <Label htmlFor="enroll-class">Class</Label>
             <Select value={classId} onValueChange={setClassId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select a class" />
+              <SelectTrigger id="enroll-class">
+                <SelectValue placeholder={classesLoading ? "Loading classes" : "Choose a class"} />
               </SelectTrigger>
               <SelectContent>
                 {availableClasses?.map((c) => (
@@ -118,15 +118,22 @@ export function EnrollStudentDialog({
                 ))}
               </SelectContent>
             </Select>
+            {classesFailed && (
+              <p role="alert" className="text-hec-small text-hec-danger">
+                The class list could not be loaded. Close this window and open it again.
+              </p>
+            )}
             {availableClasses?.length === 0 && (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-hec-small text-hec-ink-soft">
                 Already enrolled in all active classes.
               </p>
             )}
           </div>
           <div className="space-y-2">
-            <Label>Start Date</Label>
+            <Label htmlFor="enroll-start">Start date</Label>
             <Input
+              id="enroll-start"
+              className="tabular-nums"
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
@@ -138,8 +145,8 @@ export function EnrollStudentDialog({
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={submitting || !classId}>
-            {submitting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-            Enroll
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            Enroll student
           </Button>
         </DialogFooter>
       </DialogContent>

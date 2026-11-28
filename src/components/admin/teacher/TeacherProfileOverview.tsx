@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Calendar, Clock, CheckCircle2, CalendarClock } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ErrorState, Section, SkeletonRows, Stat, StatRow } from "@/components/aurelia";
+import { Fact, FactList } from "@/components/admin/profile/profileKit";
 
 interface TeacherProfileOverviewProps {
   teacherId: string;
@@ -11,7 +11,13 @@ interface TeacherProfileOverviewProps {
 }
 
 export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange }: TeacherProfileOverviewProps) {
-  const { data: payrollData } = useQuery({
+  const {
+    data: payrollData,
+    isLoading,
+    isError,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["teacher-payroll-overview", teacherId, selectedMonth],
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke("calculate-payroll", {
@@ -30,9 +36,11 @@ export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange
     monthOptions.push(d.toISOString().slice(0, 7));
   }
 
+  const monthName = new Date(selectedMonth + "-01").toLocaleDateString("en-US", { year: "numeric", month: "long" });
+
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
+    <div className="space-y-8">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
         <Select value={selectedMonth} onValueChange={onMonthChange}>
           <SelectTrigger className="w-full sm:w-48" aria-label="Month">
             <SelectValue />
@@ -47,90 +55,62 @@ export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange
         </Select>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
-              <Calendar className="h-4 w-4" />
-              Scheduled Sessions
-            </CardDescription>
-            <CardTitle className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums">{payrollData?.sessionsCountProjected || 0}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-hec-caption text-hec-ink-soft">Total sessions planned</p>
-          </CardContent>
-        </Card>
+      {isLoading ? (
+        <SkeletonRows rows={4} label="Loading the month's figures" />
+      ) : isError ? (
+        <ErrorState
+          title="The month's figures could not be loaded"
+          body="They come from the payroll calculation. Nothing was changed."
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      ) : (
+        <>
+          <StatRow columns={4} phoneColumns={2}>
+            <Stat
+              label="Scheduled sessions"
+              value={payrollData?.sessionsCountProjected || 0}
+              period={monthName}
+              hint="Total sessions planned"
+            />
+            <Stat
+              label="Held sessions"
+              value={payrollData?.sessionsCountActual || 0}
+              period={monthName}
+              hint="Sessions completed"
+            />
+            <Stat
+              label="Scheduled hours"
+              value={payrollData?.totalHoursProjected?.toFixed(1) || 0}
+              period={monthName}
+              hint="Total hours planned"
+            />
+            <Stat
+              label="Held hours"
+              value={payrollData?.totalHoursActual?.toFixed(1) || 0}
+              period={monthName}
+              hint="Hours completed"
+            />
+          </StatRow>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
-              <CheckCircle2 className="h-4 w-4" />
-              Held Sessions
-            </CardDescription>
-            <CardTitle className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums">{payrollData?.sessionsCountActual || 0}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-hec-caption text-hec-ink-soft">Sessions completed</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
-              <Clock className="h-4 w-4" />
-              Scheduled Hours
-            </CardDescription>
-            <CardTitle className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums">{payrollData?.totalHoursProjected?.toFixed(1) || 0}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-hec-caption text-hec-ink-soft">Total hours planned</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
-              <CalendarClock className="h-4 w-4" />
-              Held Hours
-            </CardDescription>
-            <CardTitle className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums">{payrollData?.totalHoursActual?.toFixed(1) || 0}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-hec-caption text-hec-ink-soft">Hours completed</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Monthly Summary</CardTitle>
-          <CardDescription>
-            {new Date(selectedMonth + "-01").toLocaleDateString("en-US", { year: "numeric", month: "long" })}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2">
-            <div className="flex items-baseline justify-between gap-4">
-              <span className="min-w-0 text-hec-ink-soft">Completion Rate:</span>
-              <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-hec-ink">
+          <Section title="Monthly summary" description={monthName} size="md">
+            <FactList>
+              <Fact label="Completion rate" numeric>
                 {payrollData?.sessionsCountProjected
                   ? ((payrollData.sessionsCountActual / payrollData.sessionsCountProjected) * 100).toFixed(1)
                   : 0}
                 %
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-4">
-              <span className="min-w-0 text-hec-ink-soft">Avg Session Duration:</span>
-              <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-hec-ink">
+              </Fact>
+              <Fact label="Average session duration" numeric>
                 {payrollData?.sessionsCountActual
                   ? ((payrollData.totalHoursActual / payrollData.sessionsCountActual) * 60).toFixed(0)
                   : 0}{" "}
                 min
-              </span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+              </Fact>
+            </FactList>
+          </Section>
+        </>
+      )}
     </div>
   );
 }

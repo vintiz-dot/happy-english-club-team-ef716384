@@ -1,19 +1,15 @@
-import { useParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { carry } from "@/components/fx/Carry";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Edit, Mail, Phone, DollarSign, Link } from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Edit, Link as LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { TeacherProfileOverview } from "@/components/admin/teacher/TeacherProfileOverview";
 import { TeacherProfileSchedule } from "@/components/admin/teacher/TeacherProfileSchedule";
-import { TeacherProfileClasses } from "@/components/admin/teacher/TeacherProfileClasses";
+import { TeacherProfileClasses, useTeacherClassRoles } from "@/components/admin/teacher/TeacherProfileClasses";
 import { getAvatarUrl } from "@/lib/avatars";
 import { TeacherProfilePayroll } from "@/components/admin/teacher/TeacherProfilePayroll";
 import { TeacherProfileFilesNotes } from "@/components/admin/teacher/TeacherProfileFilesNotes";
@@ -23,14 +19,67 @@ import { TeacherLinkDialog } from "@/components/admin/TeacherLinkDialog";
 import { TeacherProfileEdit } from "@/components/teacher/TeacherProfileEdit";
 import { PdfExportLogCard } from "@/components/teacher/PdfExportLogCard";
 import { describeRate } from "@/lib/payRate";
+import { Page, PageHeader, StatusBadge, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
+import {
+  ProfileLoadFailed,
+  ProfileNotFound,
+  ProfileSkeleton,
+  initialsOf,
+  isNoRow,
+  shortDate,
+  useTabParam,
+} from "@/components/admin/profile/profileKit";
+
+/** Tab ids, in order. `/teachers/:id?tab=<id>` opens a profile on a tab; no parameter opens "overview". */
+const TEACHER_TABS = ["overview", "schedule", "classes", "payroll", "profile", "files", "audit", "diagnostics"] as const;
+
+const TAB_ITEMS = [
+  { value: "overview", label: "Overview" },
+  { value: "schedule", label: "Schedule" },
+  { value: "classes", label: "Classes" },
+  { value: "payroll", label: "Payroll" },
+  { value: "profile", label: "Profile" },
+  { value: "files", label: "Files & notes" },
+  { value: "audit", label: "Audit" },
+  { value: "diagnostics", label: "Diagnostics" },
+];
+
+/** The classes the teacher leads, as links (the same read the Classes tab uses). */
+function ClassesTaught({ teacherId }: { teacherId: string }) {
+  const { data, isError } = useTeacherClassRoles(teacherId);
+  if (isError) return <span className="text-hec-ink">Not available</span>;
+  const classes = data?.default ?? [];
+  if (!data) return <span className="text-hec-ink-faint">Loading</span>;
+  if (classes.length === 0) return <span className="text-hec-ink">No class as default teacher</span>;
+  return (
+    <>
+      {classes.map((cls: any, i: number) => (
+        <span key={cls.id}>
+          {i > 0 ? ", " : ""}
+          <Link to={`/admin/classes/${cls.id}`} className="text-hec-ink underline-offset-4 hover:underline">
+            {cls.name}
+          </Link>
+        </span>
+      ))}
+    </>
+  );
+}
 
 const TeacherProfile = () => {
   const { id } = useParams<{ id: string }>();
   const [showEditDrawer, setShowEditDrawer] = useState(false);
   const [showLinkDialog, setShowLinkDialog] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [tab, setTab] = useTabParam(TEACHER_TABS, "overview");
 
-  const { data: teacher, isLoading } = useQuery({
+  const {
+    data: teacher,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["teacher-profile", id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -47,7 +96,7 @@ const TeacherProfile = () => {
         const response = await supabase.functions.invoke('manage-admin-users', {
           body: { action: 'listUsers' }
         });
-        
+
         if (!response.error && response.data?.users) {
           const linkedUser = response.data.users.find((u: any) => u.id === data.user_id);
           if (linkedUser) {
@@ -64,10 +113,15 @@ const TeacherProfile = () => {
   if (isLoading) {
     return (
       <Layout>
-        <div className="space-y-4">
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-96 w-full" />
-        </div>
+        <ProfileSkeleton label="Loading the teacher" />
+      </Layout>
+    );
+  }
+
+  if (isError && !isNoRow(error)) {
+    return (
+      <Layout>
+        <ProfileLoadFailed what="teacher" onRetry={() => void refetch()} retrying={isFetching} />
       </Layout>
     );
   }
@@ -75,127 +129,121 @@ const TeacherProfile = () => {
   if (!teacher) {
     return (
       <Layout>
-        <div className="text-center py-12">
-          <h2 className="font-display text-hec-h2 font-medium text-hec-ink">Teacher not found</h2>
-        </div>
+        <ProfileNotFound what="teacher" listTo="/teachers" listLabel="Back to teachers" />
       </Layout>
     );
   }
 
   return (
     <Layout>
-      <div className="space-y-6">
-        {/* Header */}
-        <Card>
-          <CardHeader>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="flex min-w-0 items-start gap-4">
-                <Avatar className="w-16 h-16 shrink-0 ring-1 ring-hec-line">
-                  <AvatarImage src={getAvatarUrl(teacher.avatar_url) || undefined} alt={teacher.full_name} className="object-cover" />
-                  <AvatarFallback className="text-hec-h2 bg-hec-sunken text-hec-ink-soft">
-                    {teacher.full_name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="min-w-0 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 style={{ viewTransitionName: carry(`teacher-${teacher.id}`) }} className="min-w-0 whitespace-normal break-words font-display text-hec-h1 font-medium text-hec-ink">{teacher.full_name}</h1>
-                    <Badge variant={teacher.is_active ? "default" : "secondary"} className={(teacher.is_active ? "border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf" : "")}>
-                      {teacher.is_active ? "Active" : "Inactive"}
-                    </Badge>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    {teacher.user_id && teacher.linkedUserEmail && (
-                      <div className="flex flex-wrap items-center gap-2 text-hec-small">
-                        <span className="text-hec-ink-soft">Registered Email:</span>
-                        <span className="min-w-0 break-all font-medium text-hec-ink">{teacher.linkedUserEmail}</span>
-                        <Badge variant="outline" className={undefined}>
-                          Linked
-                        </Badge>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-1 text-hec-small text-hec-ink-soft">
-                    {teacher.email && (
-                      <div className="flex items-center gap-2">
-                        <Mail className="h-4 w-4" />
-                        <span>{teacher.email}</span>
-                      </div>
-                    )}
-                    {teacher.phone && (
-                      <div className="flex items-center gap-2">
-                        <Phone className="h-4 w-4" />
-                        <span>{teacher.phone}</span>
-                      </div>
-                    )}
-                    <div className="flex items-center gap-2">
-                      <DollarSign className="h-4 w-4" />
-                      <span className="tabular-nums">{describeRate(teacher)}</span>
-                    </div>
-                  </div>
-                  <p className="text-hec-small text-hec-ink-soft tabular-nums">
-                    Last updated: {new Date(teacher.updated_at).toLocaleDateString()}
-                  </p>
-                </div>
-              </div>
-              <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-                <Button variant="outline" onClick={() => setShowLinkDialog(true)}>
-                  <Link className="h-4 w-4" />
-                  {teacher.user_id ? 'Manage Link' : 'Connect to User'}
+      <Page variant="workspace">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <Avatar className="h-14 w-14 shrink-0 ring-1 ring-hec-line sm:mt-2">
+            <AvatarImage src={getAvatarUrl(teacher.avatar_url) || undefined} alt="" className="object-cover" />
+            <AvatarFallback className="bg-hec-sunken text-hec-h3 text-hec-ink-soft">
+              {initialsOf(teacher.full_name)}
+            </AvatarFallback>
+          </Avatar>
+          <PageHeader
+            className="min-w-0 flex-1"
+            eyebrow="Teacher"
+            title={
+              <span
+                style={{ viewTransitionName: carry(`teacher-${teacher.id}`) }}
+                className="inline-block max-w-full"
+              >
+                {teacher.full_name}
+              </span>
+            }
+            description={
+              <StatusBadge tone={teacher.is_active ? "success" : "neutral"}>
+                {teacher.is_active ? "Active" : "Inactive"}
+              </StatusBadge>
+            }
+            meta={
+              <>
+                <span className="min-w-0">
+                  <span className="text-hec-ink-faint">Classes </span>
+                  <ClassesTaught teacherId={teacher.id} />
+                </span>
+                {teacher.email ? (
+                  <span className="min-w-0 break-all">
+                    <span className="text-hec-ink-faint">Email </span>
+                    <span className="text-hec-ink">{teacher.email}</span>
+                  </span>
+                ) : null}
+                {teacher.phone ? (
+                  <span>
+                    <span className="text-hec-ink-faint">Phone </span>
+                    <span className="text-hec-ink">{teacher.phone}</span>
+                  </span>
+                ) : null}
+                <span>
+                  <span className="text-hec-ink-faint">Pay rate </span>
+                  <span className="text-hec-ink">{describeRate(teacher)}</span>
+                </span>
+                {teacher.user_id && teacher.linkedUserEmail ? (
+                  <span className="min-w-0 break-all">
+                    <span className="text-hec-ink-faint">Login </span>
+                    <span className="text-hec-ink">{teacher.linkedUserEmail}</span>
+                  </span>
+                ) : null}
+                {shortDate(teacher.updated_at) ? (
+                  <span>
+                    <span className="text-hec-ink-faint">Updated </span>
+                    <span className="text-hec-ink">{shortDate(teacher.updated_at)}</span>
+                  </span>
+                ) : null}
+              </>
+            }
+            actions={
+              <>
+                <Button onClick={() => setShowEditDrawer(true)}>
+                  <Edit className="h-4 w-4" aria-hidden="true" />
+                  Edit teacher
                 </Button>
-                <Button variant="outline" onClick={() => setShowEditDrawer(true)}>
-                  <Edit className="h-4 w-4" />
-                  Edit
+                <Button variant="quiet" onClick={() => setShowLinkDialog(true)}>
+                  <LinkIcon className="h-4 w-4" aria-hidden="true" />
+                  {teacher.user_id ? "Manage link" : "Connect to user"}
                 </Button>
-              </div>
-            </div>
-          </CardHeader>
-        </Card>
+              </>
+            }
+          />
+        </div>
 
-        {/* Tabs */}
-        <Tabs defaultValue="overview" className="w-full">
-          <TabsList className="w-full">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="schedule">Schedule</TabsTrigger>
-            <TabsTrigger value="classes">Classes</TabsTrigger>
-            <TabsTrigger value="payroll">Payroll</TabsTrigger>
-            <TabsTrigger value="profile">Profile</TabsTrigger>
-            <TabsTrigger value="files">Files & Notes</TabsTrigger>
-            <TabsTrigger value="audit">Audit</TabsTrigger>
-            <TabsTrigger value="diagnostics">Diagnostics</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="overview">
+        <UnderlineTabs label="Teacher sections" items={TAB_ITEMS} value={tab} onValueChange={setTab}>
+          <UnderlineTabsContent value="overview">
             <TeacherProfileOverview teacherId={teacher.id} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="schedule">
+          <UnderlineTabsContent value="schedule">
             <TeacherProfileSchedule teacherId={teacher.id} selectedMonth={selectedMonth} />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="classes">
+          <UnderlineTabsContent value="classes">
             <TeacherProfileClasses teacherId={teacher.id} />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="payroll">
+          <UnderlineTabsContent value="payroll">
             <TeacherProfilePayroll teacherId={teacher.id} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="profile">
+          <UnderlineTabsContent value="profile">
             <TeacherProfileEdit teacherId={teacher.id} />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="files">
+          <UnderlineTabsContent value="files">
             <TeacherProfileFilesNotes teacherId={teacher.id} />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="audit">
+          <UnderlineTabsContent value="audit">
             <TeacherProfileAudit teacherId={teacher.id} />
-          </TabsContent>
+          </UnderlineTabsContent>
 
-          <TabsContent value="diagnostics">
+          <UnderlineTabsContent value="diagnostics">
             <PdfExportLogCard />
-          </TabsContent>
-        </Tabs>
+          </UnderlineTabsContent>
+        </UnderlineTabs>
 
         {showEditDrawer && (
           <TeacherEditDrawer
@@ -214,7 +262,7 @@ const TeacherProfile = () => {
             }}
           />
         )}
-      </div>
+      </Page>
     </Layout>
   );
 };

@@ -1,4 +1,4 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Section } from "@/components/aurelia";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
 
 interface TeacherProfileScheduleProps {
@@ -20,18 +20,15 @@ interface TeacherProfileScheduleProps {
  */
 export function TeacherProfileSchedule({ teacherId }: TeacherProfileScheduleProps) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Schedule</CardTitle>
-        <CardDescription>
-          Every session assigned to this teacher. Switch views in the header.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {/* role="admin" because the viewer is an admin; teacherId is what
-            narrows it to this profile. */}
-        <GlobalCalendar role="admin" teacherId={teacherId} />
-      </CardContent>
-    </Card>
+    <Section
+      title="Schedule"
+      description="Every session assigned to this teacher. Switch views in the header."
+      size="md"
+      divided={false}
+    >
+      {/* role="admin" because the viewer is an admin; teacherId is what
+          narrows it to this profile. */}
+      <GlobalCalendar role="admin" teacherId={teacherId} />
+    </Section>
   );
 }

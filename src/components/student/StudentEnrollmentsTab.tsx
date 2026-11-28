@@ -1,17 +1,38 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Settings, Calendar, Plus } from "lucide-react";
-import { format } from "date-fns";
+import { Settings, Plus } from "lucide-react";
 import { ModifyEnrollmentModal } from "@/components/admin/ModifyEnrollmentModal";
 import { EnrollStudentDialog } from "@/components/admin/EnrollStudentDialog";
 import { useAuth } from "@/hooks/useAuth";
+import {
+  EmptyState,
+  ErrorState,
+  RowActions,
+  RowItem,
+  RowList,
+  Section,
+  SkeletonRows,
+  StatusBadge,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
+import { shortDate } from "@/components/admin/profile/profileKit";
 
 interface StudentEnrollmentsTabProps {
   studentId: string;
+}
+
+function discountWords(enrollment: any): string | null {
+  if (!enrollment.discount_type) return null;
+  return `${enrollment.discount_cadence} discount: ${enrollment.discount_value}${
+    enrollment.discount_type === "percent" ? "%" : " VND"
+  }`;
 }
 
 export function StudentEnrollmentsTab({ studentId }: StudentEnrollmentsTabProps) {
@@ -19,7 +40,13 @@ export function StudentEnrollmentsTab({ studentId }: StudentEnrollmentsTabProps)
   const [modifyingEnrollment, setModifyingEnrollment] = useState<any>(null);
   const [enrollDialogOpen, setEnrollDialogOpen] = useState(false);
 
-  const { data: enrollments, refetch } = useQuery({
+  const {
+    data: enrollments,
+    refetch,
+    isLoading,
+    isError,
+    isFetching,
+  } = useQuery({
     queryKey: ["student-enrollments", studentId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -55,111 +82,159 @@ export function StudentEnrollmentsTab({ studentId }: StudentEnrollmentsTabProps)
   });
 
   const isAdmin = role === "admin";
+  const active = (enrollments ?? []).filter((e) => !e.end_date);
+  const past = (enrollments ?? []).filter((e) => e.end_date);
 
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between">
-            <span className="flex items-center gap-2">
-              <Calendar className="h-5 w-5" />
-              Active Enrollments
-            </span>
-            {isAdmin && (
-              <Button size="sm" onClick={() => setEnrollDialogOpen(true)} className="gap-1.5">
-                <Plus className="h-4 w-4" />
-                Enroll in Class
-              </Button>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {enrollments?.filter(e => !e.end_date).length === 0 ? (
-              <p className="text-muted-foreground text-center py-8">No active enrollments</p>
-            ) : (
-              enrollments?.filter(e => !e.end_date).map((enrollment) => (
-                <div key={enrollment.id} className="flex items-center justify-between p-4 border rounded-lg gap-4">
-                  <div className="space-y-1 flex-1">
-                    <p className="font-medium">{enrollment.classes?.name || "Class"}</p>
-                    <div className="flex gap-2 text-sm text-muted-foreground">
-                      <span>Started: {format(new Date(enrollment.start_date), "MMM dd, yyyy")}</span>
-                      {enrollment.discount_type && (
-                        <Badge variant="secondary" className="text-xs">
-                          {enrollment.discount_cadence} discount: {enrollment.discount_value}
-                          {enrollment.discount_type === "percent" ? "%" : " VND"}
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                  {isAdmin && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setModifyingEnrollment(enrollment)}
-                      className="shrink-0"
-                    >
-                      <Settings className="h-4 w-4 mr-2" />
-                      Modify
-                    </Button>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {enrollments?.filter(e => e.end_date).length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Past Enrollments</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {enrollments?.filter(e => e.end_date).map((enrollment) => (
-                <div key={enrollment.id} className="flex items-center justify-between p-4 border rounded-lg opacity-60">
-                  <div className="space-y-1">
-                    <p className="font-medium">{enrollment.classes?.name || "Class"}</p>
-                    <div className="flex gap-2 text-sm text-muted-foreground">
-                      <span>{format(new Date(enrollment.start_date), "MMM dd, yyyy")}</span>
-                      <span>→</span>
-                      <span>{format(new Date(enrollment.end_date), "MMM dd, yyyy")}</span>
-                    </div>
-                  </div>
-                  <Badge variant="outline">Ended</Badge>
-                </div>
-              ))}
+    <div className="space-y-10">
+      <Section
+        title="Active enrollments"
+        divided={false}
+        action={
+          isAdmin ? (
+            <Button onClick={() => setEnrollDialogOpen(true)}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Enroll in a class
+            </Button>
+          ) : undefined
+        }
+      >
+        {isLoading ? (
+          <SkeletonRows rows={3} label="Loading the enrollments" />
+        ) : isError ? (
+          <ErrorState
+            title="The enrollments could not be loaded"
+            body="Nothing was changed."
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+          />
+        ) : active.length === 0 ? (
+          <EmptyState kind="none" compact title="No active enrollments" body="This child is not in a class now." />
+        ) : (
+          <>
+            <div className="hidden sm:block">
+              <Table caption="Active enrollments">
+                <Thead>
+                  <tr>
+                    <Th>Class</Th>
+                    <Th>Started</Th>
+                    <Th>Discount</Th>
+                    {isAdmin ? (
+                      <Th>
+                        <span className="sr-only">Actions</span>
+                      </Th>
+                    ) : null}
+                  </tr>
+                </Thead>
+                <Tbody>
+                  {active.map((enrollment) => (
+                    <Tr key={enrollment.id}>
+                      <Td>{enrollment.classes?.name || "Class"}</Td>
+                      <Td className="tabular-nums">{shortDate(enrollment.start_date)}</Td>
+                      <Td>
+                        {discountWords(enrollment) ? (
+                          <span className="tabular-nums">{discountWords(enrollment)}</span>
+                        ) : (
+                          <span className="text-hec-ink-faint">None</span>
+                        )}
+                      </Td>
+                      {isAdmin ? (
+                        <Td>
+                          <RowActions>
+                            <Button variant="outline" size="sm" onClick={() => setModifyingEnrollment(enrollment)}>
+                              <Settings className="h-4 w-4" aria-hidden="true" />
+                              Modify
+                            </Button>
+                          </RowActions>
+                        </Td>
+                      ) : null}
+                    </Tr>
+                  ))}
+                </Tbody>
+              </Table>
             </div>
-          </CardContent>
-        </Card>
+            <RowList className="sm:hidden">
+              {active.map((enrollment) => (
+                <RowItem
+                  key={enrollment.id}
+                  title={enrollment.classes?.name || "Class"}
+                  fields={[
+                    { label: "Started", value: shortDate(enrollment.start_date), numeric: true },
+                    ...(discountWords(enrollment) ? [{ label: "Discount", value: discountWords(enrollment) }] : []),
+                  ]}
+                  actions={
+                    isAdmin ? (
+                      <Button variant="outline" size="sm" onClick={() => setModifyingEnrollment(enrollment)}>
+                        <Settings className="h-4 w-4" aria-hidden="true" />
+                        Modify
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ))}
+            </RowList>
+          </>
+        )}
+      </Section>
+
+      {past.length > 0 && (
+        <Section title="Past enrollments" size="md">
+          <div className="hidden sm:block">
+            <Table caption="Past enrollments">
+              <Thead>
+                <tr>
+                  <Th>Class</Th>
+                  <Th>From</Th>
+                  <Th>To</Th>
+                  <Th>State</Th>
+                </tr>
+              </Thead>
+              <Tbody>
+                {past.map((enrollment) => (
+                  <Tr key={enrollment.id}>
+                    <Td>{enrollment.classes?.name || "Class"}</Td>
+                    <Td className="tabular-nums">{shortDate(enrollment.start_date)}</Td>
+                    <Td className="tabular-nums">{shortDate(enrollment.end_date)}</Td>
+                    <Td>
+                      <StatusBadge>Ended</StatusBadge>
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </div>
+          <RowList className="sm:hidden">
+            {past.map((enrollment) => (
+              <RowItem
+                key={enrollment.id}
+                title={enrollment.classes?.name || "Class"}
+                trailing={<StatusBadge>Ended</StatusBadge>}
+                fields={[
+                  { label: "From", value: shortDate(enrollment.start_date), numeric: true },
+                  { label: "To", value: shortDate(enrollment.end_date), numeric: true },
+                ]}
+              />
+            ))}
+          </RowList>
+        </Section>
       )}
 
       {pauseWindows && pauseWindows.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Pause History</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {pauseWindows.map((pause) => (
-                <div key={pause.id} className="p-4 border rounded-lg">
-                  <div className="space-y-1">
-                    <p className="font-medium">{pause.classes?.name || "Class"}</p>
-                    <div className="flex gap-2 text-sm text-muted-foreground">
-                      <span>Paused: {format(new Date(pause.from_date), "MMM dd, yyyy")}</span>
-                      <span>→</span>
-                      <span>{format(new Date(pause.to_date), "MMM dd, yyyy")}</span>
-                    </div>
-                    {pause.memo && (
-                      <p className="text-sm text-muted-foreground mt-2">{pause.memo}</p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <Section title="Pause history" size="md">
+          <ul className="divide-y divide-hec-line">
+            {pauseWindows.map((pause) => (
+              <li key={pause.id} className="space-y-1 py-3 first:pt-0">
+                <p className="whitespace-normal break-words text-hec-body font-medium text-hec-ink">
+                  {pause.classes?.name || "Class"}
+                </p>
+                <p className="text-hec-small tabular-nums text-hec-ink-soft">
+                  Paused {shortDate(pause.from_date)} to {shortDate(pause.to_date)}
+                </p>
+                {pause.memo && <p className="text-hec-small text-hec-ink-soft">{pause.memo}</p>}
+              </li>
+            ))}
+          </ul>
+        </Section>
       )}
 
       {modifyingEnrollment && (
