@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AdminTuitionListEnhanced } from "@/components/admin/AdminTuitionListEnhanced";
 import { TuitionBulkDownload } from "@/components/admin/TuitionBulkDownload";
@@ -35,7 +35,17 @@ const FINANCE_VIEWS = [
 
 const FinanceTab = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const sub = searchParams.get("sub") || "summary";
+  // An unknown or empty `?sub=` shows the default view instead of a blank page
+  // with no tab selected (R1 m1), and the address is corrected in place.
+  const rawSub = searchParams.get("sub");
+  const knownSub = rawSub !== null && FINANCE_VIEWS.some((v) => v.value === rawSub);
+  const sub = knownSub ? (rawSub as string) : "summary";
+  useEffect(() => {
+    if (rawSub === null || knownSub) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("sub");
+    setSearchParams(next, { replace: true });
+  }, [rawSub, knownSub, searchParams, setSearchParams]);
   const [smartPaymentOpen, setSmartPaymentOpen] = useState(false);
   const [batchPaymentOpen, setBatchPaymentOpen] = useState(false);
   const [closeMonthOpen, setCloseMonthOpen] = useState(false);
