@@ -95,6 +95,11 @@ export function useAssignmentAnalytics() {
         supabase.from("point_transactions").select("points, student_id, homework_id").eq("type", "homework"),
       ]);
 
+      // A failed read is a failure, not an empty list: the screens show their error state instead of
+      // figures counted from part of the data.
+      const failed = [homeworksRes, enrollmentsRes, teachersRes, studentsRes, pointTxRes].find((r) => r.error);
+      if (failed?.error) throw failed.error;
+
       const homeworks = homeworksRes.data || [];
       const enrollments = enrollmentsRes.data || [];
       const teachers = teachersRes.data || [];
