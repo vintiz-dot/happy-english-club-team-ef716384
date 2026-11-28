@@ -1,0 +1,72 @@
+// Signed-out screens: sign-in, reset password, claim a card, a parent's video link, reception feedback,
+// an unknown path. No session; nothing typed here is stored or sent.
+//   auth        &admins=1|0 (the background admin check: 0 shows the "System setup required" notice)
+//               &login=ok|bad (every sign-in, sign-up and reset answer)
+//   auth-reset  &recovery=1|0 (0: the recovery event never arrives, the "checking your link" state stays)
+//               &login=ok|bad (the password change)
+//   claim       &claim=ok|bad|locked (redeem-access-code's answer: 200, 400 uniform failure, 429 rate limit)
+//   parent-videos  &link=ok|bad (bad: parent-video-page answers 404); state=empty: no approved video yet
+//   feedback    the insert answers like any write
+//   not-found   /this-page-does-not-exist
+import { STATE, day, param } from "../helpers";
+import type { ScreenDef } from "./types";
+
+const GENERIC = "That code is not valid. It may have been used already or expired — ask the school for a new one.";
+
+export const AUTH_SCREENS: Record<string, ScreenDef> = {
+  auth: {
+    role: "none",
+    path: "/auth",
+    build: () => ({
+      functions: {
+        // manage-admin-users { action: "checkAdmins" } -> { hasAdmins } (supabase/functions/manage-admin-users/index.ts:40)
+        "manage-admin-users": (body: any) => {
+          if (body?.action === "checkAdmins") return { data: { hasAdmins: param("admins") !== "0" }, error: null };
+          if (body?.action === "bootstrap") return { data: { error: "The preview does not create accounts." }, error: null };
+          return { httpError: [403, { error: "Admin only" }] };
+        },
+      },
+    }),
+  },
+  "auth-reset": { role: "none", path: "/auth/reset-password", build: () => ({}) },
+  claim: {
+    role: "none",
+    path: "/claim",
+    build: () => ({
+      functions: {
+        // { success, email } on 200; { success:false, error } with 400 (uniform); 429 { error, retryAfter } from _lib/rate-limit.ts
+        "redeem-access-code": () => {
+          const c = param("claim") ?? "ok";
+          if (c === "bad") return { httpError: [400, { success: false, error: GENERIC }] };
+          if (c === "locked") return { httpError: [429, { error: "Rate limit exceeded. Please try again later.", retryAfter: 540 }] };
+          return { data: { success: true, email: "family-preview@example.invalid" }, error: null, delay: 400 };
+        },
+      },
+    }),
+  },
+  "parent-videos": {
+    role: "none",
+    path: "/watch/preview-token-not-real",
+    build: () => ({
+      functions: {
+        // parent-video-page: { student: { name }, videos: [{ id, title, date, url, grade, feedback }] }; 404 for a bad link
+        "parent-video-page": () => {
+          if (param("link") === "bad") return { httpError: [404, { error: "Not found" }] };
+          if (STATE === "empty") return { data: { student: { name: "Lê Minh Khôi" }, videos: [] }, error: null };
+          return {
+            data: {
+              student: { name: "Lê Minh Khôi" },
+              videos: [
+                { id: "pv-1", title: "My favourite animal", date: day(-3), url: "about:blank#video-1", grade: "A-", feedback: "Khôi spoke clearly and told us three facts about elephants. Next time, look at the camera a little more." },
+                { id: "pv-2", title: "Say hello to your class", date: day(-17), url: "about:blank#video-2", grade: null, feedback: null },
+              ],
+            },
+            error: null,
+          };
+        },
+      },
+    }),
+  },
+  feedback: { role: "none", path: "/feedback", build: () => ({}) },
+  "not-found": { role: "none", path: "/this-page-does-not-exist", build: () => ({}) },
+};

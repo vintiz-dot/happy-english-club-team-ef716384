@@ -2,23 +2,26 @@
 // Dates are relative to today so the screens always look "current".
 import { adminDb } from "./adminFixtures";
 import { stubPicture } from "./fakeFiles";
+import { hanoiHm, hanoiToday, params, STATE, type State } from "./helpers";
+import { SCREENS } from "./screens";
+import type { DbPart } from "./screens/types";
+import { SHELL_RPCS } from "./screens/common";
 
-export type Screen =
-  | "student-home" | "student-homework" | "family" | "teacher" | "teacher-grid" | "teacher-attendance" | "teacher-drawer"
-  | "teacher-grading" | "teacher-video" | "teacher-smart" | "teacher-payroll"
-  | "student-srs" | "student-defend"
-  | "student-lessons" | "student-lesson" | "student-reports" | "student-mywork" | "student-gallery" | "student-videos" | "student-record" | "student-resources" | "student-reader"
-  | "admin-overview" | "admin-tuition" | "admin-payroll" | "admin-dialogs"
-  | "aurelia-kit" | "aurelia-motion" | "aurelia-lesson" | "teacher-attendance-page";
-export type State = "ok" | "error" | "empty";
+// The original screens are listed below; Project Aurelia's added screens live in screens/*.ts (SCREENS).
+export type Screen = string;
+export type { State };
+export { param } from "./helpers";
 /** the class video wall's hearts, kept in memory so a tap can be watched */
 export const heartState = new Set<string>();
 
-// Read once: the app may rewrite the URL, the preview must not forget what it was asked for.
-const params = new URLSearchParams(window.location.search);
 const SCREEN = (params.get("screen") as Screen) || "student-home";
-const STATE = (params.get("state") as State) || "ok";
 const THEME = params.get("theme") === "dark" ? "dark" : "light";
+/** The screen's own definition when it is one of the added screens (screens/*.ts). */
+export const SCREEN_DEF = SCREENS[SCREEN] ?? null;
+/** A signed-out screen: no session at all (sign-in, claim, feedback, a parent's video link, not found). */
+export const SIGNED_OUT = SCREEN_DEF?.role === "none";
+/** Reads that keep answering in every state: who is signed in and the shell's bell, not the page's data. */
+export const PLUMBING = ["user_roles", "profiles", "notifications"];
 // The child's year of birth (made up): &born=2020 gives the youngest band, &born=2009 the oldest, &born=none no date at all.
 // &second=YYYY (or "none") adds a second child on the same login, so the profile switch can be seen.
 const dobOf = (value: string | null, fallback: string | null) =>
@@ -38,7 +41,8 @@ export const getScreen = (): Screen => SCREEN;
 export const getState = (): State => STATE;
 export const getTheme = () => THEME;
 
-export const ROLE_OF: Record<Screen, "student" | "family" | "teacher" | "admin"> = {
+export const ROLE_OF: Record<Screen, "student" | "family" | "teacher" | "admin" | "none"> = {
+  ...Object.fromEntries(Object.entries(SCREENS).map(([id, d]) => [id, d.role])),
   "student-home": "student",
   "student-homework": "student",
   "student-srs": "student",
@@ -71,6 +75,7 @@ export const ROLE_OF: Record<Screen, "student" | "family" | "teacher" | "admin">
   "teacher-attendance-page": "teacher",
 };
 export const PATH_OF: Record<Screen, string> = {
+  ...Object.fromEntries(Object.entries(SCREENS).map(([id, d]) => [id, d.path])),
   "student-home": "/student/dashboard",
   "student-homework": "/student/assignments",
   "student-srs": "/student/srs",
@@ -106,7 +111,7 @@ export const PATH_OF: Record<Screen, string> = {
 export const STUDENT_ID = "stu-quynh-tram-anh";
 export const ME = {
   userId: "user-preview-1",
-  name: ({ "student-home": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-homework": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-srs": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-lessons": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-lesson": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-reports": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-mywork": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-gallery": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-videos": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-record": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-resources": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-reader": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-defend": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", family: "Phụ huynh Lê", teacher: "Cô Trần Thu Hà", "teacher-grid": "Cô Trần Thu Hà", "teacher-attendance": "Cô Trần Thu Hà", "teacher-drawer": "Cô Trần Thu Hà", "teacher-grading": "Cô Trần Thu Hà", "teacher-video": "Cô Trần Thu Hà", "teacher-smart": "Cô Trần Thu Hà", "teacher-payroll": "Cô Trần Thu Hà" } as Record<string, string>)[SCREEN] ?? "Cô Nguyễn Thị Lan (admin)",
+  name: SCREEN_DEF ? SCREEN_DEF.name ?? ({ student: "Nguyễn Hoàng Phương Quỳnh Trâm Anh", family: "Phụ huynh Lê", teacher: "Cô Trần Thu Hà", admin: "Cô Nguyễn Thị Lan (admin)", none: "" } as Record<string, string>)[SCREEN_DEF.role] : ({ "student-home":"Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-homework": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-srs": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-lessons": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-lesson": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-reports": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-mywork": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-gallery": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-videos": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-record": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-resources": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-reader": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", "student-defend": "Nguyễn Hoàng Phương Quỳnh Trâm Anh", family: "Phụ huynh Lê", teacher: "Cô Trần Thu Hà", "teacher-grid": "Cô Trần Thu Hà", "teacher-attendance": "Cô Trần Thu Hà", "teacher-drawer": "Cô Trần Thu Hà", "teacher-grading": "Cô Trần Thu Hà", "teacher-video": "Cô Trần Thu Hà", "teacher-smart": "Cô Trần Thu Hà", "teacher-payroll": "Cô Trần Thu Hà" } as Record<string, string>)[SCREEN] ?? "Cô Nguyễn Thị Lan (admin)",
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -126,15 +131,19 @@ const LEVEL = (all: number) => ({
   month: all,
 });
 
-export function buildDb() {
-  const roles = [{ user_id: ME.userId, role: ROLE_OF[SCREEN] }];
+function buildDbFresh() {
+  const roles = ROLE_OF[SCREEN] === "none" ? [] : [{ id: "role-1", user_id: ME.userId, role: ROLE_OF[SCREEN] ?? "student" }];
   const tables: Record<string, any[]> = { user_roles: roles };
   let errorOn: string[] = [];
   let emptyOn: string[] = [];
   let homeworkRpc: any = { homeworks: [], submissions: [] };
   const points: Record<string, any> = {};
+  // names ("table", "rpc:x", "fn:x") never answered / always failing on this screen, and names "*" leaves alone
+  let keep: string[] = [];
+  let pause: string[] = [];
+  let fail: string[] = [];
 
-  if (SCREEN === "student-home" || SCREEN === "student-homework" || SCREEN === "student-srs" || SCREEN === "student-defend" || (["student-lessons","student-lesson","student-reports","student-mywork","student-gallery","student-videos","student-record","student-resources","student-reader"] as string[]).includes(SCREEN)) {
+  if (SCREEN === "student-home" || SCREEN === "student-homework" || SCREEN === "student-srs" || SCREEN === "student-defend" || (["student-lessons","student-lesson","student-reports","student-mywork","student-gallery","student-videos","student-record","student-resources","student-reader"] as string[]).includes(SCREEN) || SCREEN_DEF?.role === "student") {
     const cls = { id: "cls-1", name: "Starters Stars (Mon/Wed)" };
     const hw = (id: string, title: string, due: string | null, body = "Do the pages in your book and be ready to read aloud.") => ({
       id, title, due_date: due, body, class_id: cls.id, classes: { name: cls.name }, homework_files: [],
@@ -170,6 +179,13 @@ export function buildDb() {
       homeworkRpc.homeworks = [...homeworkRpc.homeworks, ...m.map((x) => x.hw)];
       homeworkRpc.submissions = [...homeworkRpc.submissions, ...m.map((x) => x.sub)];
     }
+    // Project Aurelia QA: &hw=overdue (the next thing is past due) | today (one due today) | none (no homework at all)
+    //                     | failed (the read fails) | paused (the read is never answered, as offline)
+    if (HW === "overdue") homeworkRpc.homeworks = homeworkRpc.homeworks.filter((h: any) => h.id === "hw-late" || h.id === "hw-done");
+    if (HW === "today") homeworkRpc = { homeworks: [hw("hw-today", "Spelling list 13", day(0)), done], submissions: homeworkRpc.submissions };
+    if (HW === "none") homeworkRpc = { homeworks: [], submissions: [] };
+    if (HW === "failed") fail.push("rpc:get_student_homeworks");
+    if (HW === "paused") pause.push("rpc:get_student_homeworks");
     tables.students = [{
       id: STUDENT_ID, full_name: ME.name, email: null, phone: null, date_of_birth: BORN,
       avatar_url: null, is_active: true, status_message: null, family: { name: "Nguyễn family" }, updated_at: new Date().toISOString(),
@@ -193,10 +209,20 @@ export function buildDb() {
     tables.student_login_streaks = [STUDENT_ID, SECOND_ID].map((id) => ({ student_id: id, current_streak: 5, longest_streak: 12, last_homework_check: day(0) }));
     tables.daily_login_rewards = [STUDENT_ID, SECOND_ID].flatMap((id) => [0, 1].map((i) => ({ id: `${id}-${i}`, student_id: id, reward_date: dayOfWeek(i) })));
     tables.sessions = [{ id: "ses-s1", class_id: cls.id, date: day(1), start_time: "17:00:00", end_time: "18:30:00", status: "Scheduled", classes: { name: cls.name } }];
-    tables.attendance = [{ id: "att-1", student_id: STUDENT_ID, status: "Present", date: day(-3) }];
+    // the real shape: a mark has no date of its own, its lesson has (attendance -> sessions)
+    tables.attendance = [{ id: "att-1", session_id: "ses-s0", student_id: STUDENT_ID, status: "Present", sessions: { date: day(-3), status: "Held" } }];
     // Another child is the monitor: useClassMonitor reads `data?.student_id`, which is undefined (a react-query error) for a class with none.
     tables.class_monitors = [{ class_id: cls.id, student_id: "stu-someone-else" }];
     points[STUDENT_ID] = LEVEL(420);
+    // &points=ok | null (answered, no row for the child) | failed | paused (never answered)
+    const POINTS = params.get("points");
+    if (POINTS === "null") delete points[STUDENT_ID];
+    if (POINTS === "failed") fail.push("rpc:student_points_summary");
+    if (POINTS === "paused") pause.push("rpc:student_points_summary");
+    // &lesson=today: a lesson of the child's class later today (the home's "Class champion" with its time)
+    if (params.get("lesson") === "today") {
+      tables.sessions.unshift({ id: "ses-s-today", class_id: cls.id, date: day(0), start_time: hm(90), end_time: hm(180), status: "Scheduled", classes: { name: cls.name } });
+    }
     if (SCREEN === "student-srs") {
       // the deck finds the child by the signed-in account
       tables.students[0].linked_user_id = ME.userId;
@@ -272,6 +298,35 @@ export function buildDb() {
     }));
     // part-marked: the register for the lesson in progress
     tables.attendance = kids.slice(0, 4).map(([id], i) => ({ id: `att-t-${i}`, session_id: "ses-t-now", student_id: id, status: i === 3 ? "Absent" : "Present" }));
+    // Project Aurelia QA: &lessons=mix, today on the school's clock (Asia/Bangkok = Hanoi): one in progress, one
+    // finished and still "Scheduled" with no marks, one Held, one Canceled, one starting within the hour.
+    if (params.get("lessons") === "mix") {
+      const hd = hanoiToday();
+      const mx = (id: string, c: { id: string; name: string }, a: number, b: number, status: string) => ({
+        id, class_id: c.id, teacher_id: teacherId, date: hd, start_time: hanoiHm(a), end_time: hanoiHm(b), status, notes: null,
+        classes: { id: c.id, name: c.name, is_active: true },
+      });
+      tables.sessions = [
+        mx("ses-t-held", c2, -300, -210, "Held"),
+        mx("ses-t-cancel", c3, -240, -180, "Canceled"),
+        mx("ses-t-done", c1, -150, -90, "Scheduled"),
+        mx("ses-t-now", c1, -30, 45, "Scheduled"),
+        mx("ses-t-next", c2, 40, 130, "Scheduled"),
+      ];
+    }
+    // &saved=0|1: the register of the finished lesson (the drawer's) with every child marked, the marks not yet
+    // saved by a person (marked_by null) or saved by this teacher (marked_by + marked_at).
+    const SAVED = params.get("saved");
+    if (SAVED === "0" || SAVED === "1") {
+      const markedAt = new Date(Date.now() - 80 * 60_000).toISOString();
+      tables.attendance = [
+        ...tables.attendance,
+        ...kids.map(([id], i) => ({
+          id: `att-t-done-${i}`, session_id: "ses-t-done", student_id: id, status: i === 5 ? "Absent" : i === 6 ? "Late" : "Present", notes: null,
+          marked_by: SAVED === "1" ? ME.userId : null, marked_at: SAVED === "1" ? markedAt : null,
+        })),
+      ];
+    }
     tables.point_transactions = kids.slice(0, 3).map(([id], i) => ({ id: `pt-t-${i}`, student_id: id, class_id: c1.id, points: 5 * (i + 1), date: day(0), created_at: new Date().toISOString() }));
     errorOn = ["sessions"];
     emptyOn = ["sessions"];
@@ -292,14 +347,14 @@ export function buildDb() {
       error: null,
     });
   }
-  let rpcs: Record<string, (args: any) => any> = {};
+  let rpcs: Record<string, (args: any) => any> = { ...SHELL_RPCS };
   if (ROLE_OF[SCREEN] === "admin") {
     const admin = adminDb();
     Object.assign(tables, admin.tables);
     errorOn = admin.errorOn;
     emptyOn = admin.emptyOn;
     functions = admin.functions;
-    rpcs = admin.rpcs;
+    rpcs = { ...rpcs, ...admin.rpcs };
   }
 
 
@@ -504,5 +559,27 @@ export function buildDb() {
     functions["calculate-payroll"] = (body: any) => ({ data: mk(body?.month ?? current, (body?.month ?? current) < current), error: null });
   }
 
-  return { tables, errorOn, emptyOn, homeworkRpc, points, functions, rpcs };
+  // ---- Project Aurelia's added screens (screens/*.ts): their fixture is merged over the base above ----
+  if (SCREEN_DEF) {
+    const part: DbPart = SCREEN_DEF.build();
+    Object.assign(tables, part.tables ?? {});
+    functions = { ...functions, ...(part.functions ?? {}) };
+    rpcs = { ...rpcs, ...(part.rpcs ?? {}) };
+    errorOn = part.errorOn ?? ["*"];
+    emptyOn = part.emptyOn ?? ["*"];
+    keep = [...keep, ...(part.keep ?? [])];
+    pause = [...pause, ...(part.pause ?? [])];
+    fail = [...fail, ...(part.fail ?? [])];
+    Object.assign(points, part.points ?? {});
+    if (part.homeworkRpc) homeworkRpc = part.homeworkRpc;
+  }
+
+  // legacy: an original screen. An rpc or function it has no fixture for is still logged, but answers
+  // { data: null, error: null } as it always did, so the original screens look exactly as before.
+  return { tables, errorOn, emptyOn, homeworkRpc, points, functions, rpcs, keep, pause, fail, legacy: !SCREEN_DEF };
 }
+
+// Built once per page load: the fake asks for it on every query, and the made-up data does not change
+// (writes are kept beside it in fakeSupabase.ts).
+let built: ReturnType<typeof buildDbFresh> | null = null;
+export const buildDb = () => (built ??= buildDbFresh());
