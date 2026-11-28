@@ -63,7 +63,8 @@ const colsOf = (t: string) => (isTable(t) ? TABLES[t] : null);
 /** The bare column of a filter or order argument: `a->>b` -> a; dotted (an embedded table's column) -> null. */
 const bareCol = (c: string) => {
   const s = String(c).split(/->>?/)[0].trim();
-  return s.includes(".") ? null : s;
+  // a dotted column or `relation(column)` (an order on an embedded table) is the embed's: not checked here
+  return s.includes(".") || s.includes("(") ? null : s;
 };
 const pgError = (code: string, message: string) => ({ code, message, details: null, hint: null });
 const offline = () => ({ message: "TypeError: Failed to fetch", details: "preview: state=error", hint: "", code: "" });
