@@ -14,9 +14,8 @@
 import { useState } from "react";
 import { WifiOff, RefreshCw } from "lucide-react";
 import { authCopy } from "@/lib/copy/auth";
-
-const FOCUS =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
+// the one focus-ring recipe (round 3, R2-AUTH Minor 12); ivory.ts imports nothing, so this screen stays standalone
+import { FOCUS } from "@/components/student/nova/ivory";
 
 export function OfflineFallback() {
   const [stillOffline, setStillOffline] = useState(false);

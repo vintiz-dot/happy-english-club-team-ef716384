@@ -79,10 +79,9 @@ export function AppLoader({ message = "Loading", delayMs = 0 }: AppLoaderProps) 
             {words.vi}
           </span>
         </p>
-        {/* A still hairline with the brass mark at its start: the app measures no progress, so none is drawn. */}
-        <span aria-hidden="true" className="mt-5 flex h-0.5 w-40 overflow-hidden rounded-full bg-hec-line">
-          <span className="block h-full w-10 rounded-full bg-hec-brass" />
-        </span>
+        {/* One short, still brass rule centred under the words: the app measures no progress, so none is drawn. Round 3
+            (R2-AUTH Minor 5): no track behind it, which read as a progress bar stuck at a quarter. */}
+        <span aria-hidden="true" className="mt-5 block h-0.5 w-10 rounded-full bg-hec-brass" />
       </div>
     </div>
   );
