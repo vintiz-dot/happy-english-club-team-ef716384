@@ -29,11 +29,13 @@ export function ClassSelector({ value, onChange }: ClassSelectorProps) {
       if (!session) return [];
 
       // Try teacher first
-      const { data: teacher } = await supabase
+      const { data: teacher, error: teacherError } = await supabase
         .from("teachers")
         .select("id")
         .eq("user_id", session.user.id)
         .maybeSingle();
+      // A failed read is a failure, not "no classes" (R2 ruling M4).
+      if (teacherError) throw teacherError;
 
       let classIds: string[] = [];
 
@@ -47,11 +49,12 @@ export function ClassSelector({ value, onChange }: ClassSelectorProps) {
         classIds = [...new Set(sessions?.map(s => s.class_id) || [])];
       } else {
         // Try TA
-        const { data: ta } = await supabase
+        const { data: ta, error: taError } = await supabase
           .from("teaching_assistants")
           .select("id")
           .eq("user_id", session.user.id)
           .maybeSingle();
+        if (taError) throw taError;
 
         if (!ta) return [];
 
@@ -85,7 +88,8 @@ export function ClassSelector({ value, onChange }: ClassSelectorProps) {
 
   return (
     <div className="space-y-2">
-      <Label htmlFor="class-select" className="text-hec-small font-medium text-hec-ink">Class</Label>
+      {/* "Show", so it is not taken for the set-homework form's own Class field below it (R1). */}
+      <Label htmlFor="class-select" className="text-hec-small font-medium text-hec-ink">Show class</Label>
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger
           id="class-select"
