@@ -276,7 +276,7 @@ export default function StudentLessonDetail() {
             <div className="space-y-4">
               <div className="space-y-2">
                 <p className="text-hec-caption font-medium text-hec-ink-soft"><BiText k="lesson.machine.estimate" /></p>
-                <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-3">
                   <MachineFigure value={m.utterance_count ?? 0} label={<BiText k="lesson.machine.spoke" />} />
                   <MachineFigure value={m.questions_asked ?? 0} label={<BiText k="lesson.machine.questions" />} />
                   {!calmTone && (
@@ -285,9 +285,10 @@ export default function StudentLessonDetail() {
                       label={<BiText k="lesson.machine.share" />}
                     />
                   )}
-                  {m.cefr_estimate ? (
-                    <MachineFigure value={m.cefr_estimate} label={<BiText k="lesson.machine.level" />} />
-                  ) : null}
+                  {/* The model's level estimate (m.cefr_estimate) is NOT shown to a child: a model-made level is a
+                      staff-only draft until a teacher approves it (AGENTS.md, "Who may see and write what"). Before
+                      Aurelia this page showed it as "Your level this lesson". The row is still readable by the
+                      child's login; closing that is a policy change for the owner (KNOWN_ISSUES.md A19). */}
                 </div>
               </div>
               {m.contribution && <p className="max-w-prose break-words text-hec-body text-hec-ink-soft">{m.contribution}</p>}

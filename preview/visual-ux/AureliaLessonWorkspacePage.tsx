@@ -67,6 +67,9 @@ export default function AureliaLessonWorkspacePage() {
     return lessonLifecycle({
       recording: recordedLessonState(L.rec),
       recordingRead: "ok",
+      // the showcase is the lesson's own teacher (&login=other: a login that cannot see recordings or the report)
+      canListen: new URLSearchParams(location.search).get("login") === "other" ? "no" : "yes",
+      reportReadable: new URLSearchParams(location.search).get("login") === "other" ? "no" : "yes",
       recordedS: L.rec.recordedS,
       abandonReason: L.rec.abandonReason ?? null,
       runReason: L.rec.run?.reason ?? null,
