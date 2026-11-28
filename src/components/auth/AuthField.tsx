@@ -43,7 +43,7 @@ export function AuthField({
       </label>
       {children(describedBy, !!error)}
       {error ? (
-        <p id={errorId} className="flex items-start gap-2 text-hec-small text-hec-danger">
+        <p id={errorId} aria-live="polite" className="flex items-start gap-2 text-hec-small text-hec-danger">
           <AlertCircle aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
           <BiLine text={error} viClassName="text-hec-caption text-hec-danger" />
         </p>
