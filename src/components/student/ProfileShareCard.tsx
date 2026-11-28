@@ -134,7 +134,7 @@ export function ProfileShareCard({
 
         {/* Watermark */}
         <p className="relative mt-4 text-center font-display text-hec-caption tracking-wider text-hec-on-action/80">
-          Happy English Club ✨
+          Happy English Club
         </p>
       </div>
 

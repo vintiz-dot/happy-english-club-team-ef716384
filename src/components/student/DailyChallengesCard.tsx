@@ -1,7 +1,16 @@
-import { CheckCircle2, Sparkles, Target, Gift } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
+/**
+ * The day's three challenges on the junior home (Aurelia STU-HOME). Each says what it is and what it is worth, as
+ * the home has always listed it; done ones carry the word "Done" and an ink tick.
+ * Removed, because nothing on the server stands behind them: the "Bonus Reward Unlocked! +10 XP" panel (no bonus is
+ * awarded anywhere) and the summed "N/M XP" badge (a total the page made up from its own labels). The count of
+ * challenges done today stays: it is read straight from the list. Emoji icons became drawn icons; the words come
+ * from the student dictionary (Vietnamese beneath when the child's page shows it).
+ */
+import { BookOpen, CheckCircle2, ClipboardCheck, GraduationCap, Target, type LucideIcon } from "lucide-react";
+import { Bi } from "@/components/student/band/Bi";
+import type { StudentCopyKey } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
-import { BADGE_BRASS, CARD, CARD_TITLE } from "@/components/student/nova/ivory";
+import { CARD, CARD_TITLE } from "@/components/student/nova/ivory";
 
 interface Challenge {
   id: string;
@@ -19,10 +28,17 @@ interface DailyChallengesCardProps {
   onChallengeClick?: (challengeId: string) => void;
 }
 
+/** The three challenges the home builds, by id: their words and their drawn icon. */
+const KNOWN: Record<string, { title: StudentCopyKey; body: StudentCopyKey; icon: LucideIcon }> = {
+  "1": { title: "challenge.checkin", body: "challenge.checkin.body", icon: ClipboardCheck },
+  "2": { title: "challenge.homework", body: "challenge.homework.body", icon: BookOpen },
+  "3": { title: "challenge.class", body: "challenge.class.body", icon: GraduationCap },
+};
+
 const defaultChallenges: Challenge[] = [
-  { id: '1', title: 'Daily Check-In', description: 'Visit homework page (automatic)', xpReward: 1, progress: 0, target: 1, completed: false, icon: '✅' },
-  { id: '2', title: 'Homework Hero', description: 'Complete 1 homework', xpReward: 20, progress: 0, target: 1, completed: false, icon: '📚' },
-  { id: '3', title: 'Class Champion', description: 'Attend a class session', xpReward: 15, progress: 0, target: 1, completed: false, icon: '🎓' },
+  { id: '1', title: 'Daily Check-In', description: 'Visit homework page (automatic)', xpReward: 1, progress: 0, target: 1, completed: false, icon: '' },
+  { id: '2', title: 'Homework Hero', description: 'Complete 1 homework', xpReward: 20, progress: 0, target: 1, completed: false, icon: '' },
+  { id: '3', title: 'Class Champion', description: 'Attend a class session', xpReward: 15, progress: 0, target: 1, completed: false, icon: '' },
 ];
 
 export function DailyChallengesCard({
@@ -30,114 +46,83 @@ export function DailyChallengesCard({
   onChallengeClick
 }: DailyChallengesCardProps) {
   const completedCount = challenges.filter(c => c.completed).length;
-  const allCompleted = completedCount === challenges.length;
-  const totalXp = challenges.reduce((sum, c) => sum + (c.completed ? c.xpReward : 0), 0);
-  const maxXp = challenges.reduce((sum, c) => sum + c.xpReward, 0);
+  const allCompleted = challenges.length > 0 && completedCount === challenges.length;
 
   return (
-    <section className={cn(CARD, "h-full")}>
+    <section aria-labelledby="daily-challenges" className={cn(CARD, "h-full")}>
       <div className="space-y-4">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <span
-              className={cn(
-                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
-                allCompleted ? "bg-hec-leaf-tint" : "bg-hec-sunken",
-              )}
-            >
-              {allCompleted ? (
-                <Sparkles className="h-5 w-5 text-hec-leaf" aria-hidden />
-              ) : (
-                <Target className="h-5 w-5 text-hec-ink-soft" aria-hidden />
-              )}
-            </span>
-            <div className="min-w-0">
-              <h2 className={CARD_TITLE}>Daily Challenges</h2>
-              <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                {allCompleted ? 'All done! Come back tomorrow!' : `${completedCount}/${challenges.length} completed`}
-              </p>
-            </div>
-          </div>
-
-          {/* XP: a reward, so brass */}
-          <span className={cn(BADGE_BRASS, "shrink-0 whitespace-nowrap tabular-nums")}>
-            {totalXp}/{maxXp} XP
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden
+            className={cn(
+              "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
+              allCompleted ? "bg-hec-leaf-tint text-hec-leaf" : "bg-hec-sunken text-hec-ink-soft",
+            )}
+          >
+            {allCompleted ? <CheckCircle2 className="h-5 w-5" /> : <Target className="h-5 w-5" />}
           </span>
+          <div className="min-w-0">
+            <h2 id="daily-challenges" className={CARD_TITLE}>
+              <Bi k="challenges.title" />
+            </h2>
+            <p className="text-hec-small tabular-nums text-hec-ink-soft">
+              {allCompleted ? (
+                <Bi k="challenges.allDone" />
+              ) : (
+                <Bi k="challenges.count" vars={{ n: completedCount, total: challenges.length }} />
+              )}
+            </p>
+          </div>
         </div>
 
-        {/* Overall Progress */}
-        <Progress
-          value={(completedCount / challenges.length) * 100}
-          aria-label="Challenges completed today"
-          className="h-2 bg-hec-sunken"
-        />
-
-        {/* Challenge List */}
         <ul className="divide-y divide-hec-line">
-          {challenges.map((challenge) => (
-            <li
-              key={challenge.id}
-              className="flex items-center gap-3 py-3"
-              onClick={() => onChallengeClick?.(challenge.id)}
-            >
-              {/* Icon */}
-              <span
-                aria-hidden
-                className={cn(
-                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl",
-                  challenge.completed ? "bg-hec-leaf-tint" : "bg-hec-sunken",
-                )}
+          {challenges.map((challenge) => {
+            const known = KNOWN[challenge.id];
+            const Icon = known?.icon ?? Target;
+            return (
+              <li
+                key={challenge.id}
+                className="flex min-h-hec-target items-center gap-3 py-3"
+                onClick={onChallengeClick ? () => onChallengeClick(challenge.id) : undefined}
               >
-                {challenge.icon}
-              </span>
-
-              {/* Content */}
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className={cn("break-words font-medium", challenge.completed ? "text-hec-leaf" : "text-hec-ink")}>
-                    {challenge.title}
-                  </p>
-                  {challenge.completed && (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-hec-leaf" aria-label="Done" />
+                <span
+                  aria-hidden
+                  className={cn(
+                    "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
+                    challenge.completed ? "bg-hec-leaf-tint text-hec-leaf" : "bg-hec-sunken text-hec-ink-soft",
                   )}
-                </div>
-                <p className="break-words text-hec-small text-hec-ink-soft">{challenge.description}</p>
+                >
+                  <Icon className="h-5 w-5" />
+                </span>
 
-                {/* Progress bar for incomplete challenges */}
-                {!challenge.completed && challenge.target > 1 && (
-                  <div className="mt-2">
-                    <Progress
-                      value={(challenge.progress / challenge.target) * 100}
-                      aria-label={`${challenge.title} progress`}
-                      className="h-1.5 bg-hec-sunken"
-                    />
+                <div className="min-w-0 flex-1">
+                  <p className="break-words font-medium text-hec-ink">
+                    {known ? <Bi k={known.title} /> : challenge.title}
+                  </p>
+                  <p className="break-words text-hec-small text-hec-ink-soft">
+                    {known ? <Bi k={known.body} /> : challenge.description}
+                  </p>
+                  {!challenge.completed && challenge.target > 1 && (
                     <p className="mt-1 text-hec-caption tabular-nums text-hec-ink-soft">
                       {challenge.progress}/{challenge.target}
                     </p>
-                  </div>
+                  )}
+                </div>
+
+                {challenge.completed ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-hec-small font-medium text-hec-leaf">
+                    <CheckCircle2 className="h-4 w-4" aria-hidden />
+                    <Bi k="challenges.done" viClassName="hidden" />
+                  </span>
+                ) : (
+                  <span className="shrink-0 whitespace-nowrap text-hec-small tabular-nums text-hec-ink-soft">
+                    +{challenge.xpReward} XP
+                  </span>
                 )}
-              </div>
-
-              {/* XP Reward */}
-              <span className={cn(
-                "shrink-0 whitespace-nowrap text-hec-small tabular-nums",
-                challenge.completed ? "font-medium text-hec-leaf" : "text-hec-ink-soft",
-              )}>
-                <span className="font-semibold">+{challenge.xpReward}</span> XP
-              </span>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
-
-        {/* Bonus Reward */}
-        {allCompleted && (
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint p-4 text-center">
-            <Gift className="h-5 w-5 text-hec-leaf" aria-hidden />
-            <span className="font-medium text-hec-ink">Bonus Reward Unlocked!</span>
-            <span className={BADGE_BRASS}>+10 XP</span>
-          </div>
-        )}
       </div>
     </section>
   );

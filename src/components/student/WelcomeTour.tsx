@@ -1,12 +1,19 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { ChevronRight, ChevronLeft, X, Sparkles, Trophy, Target, Rocket, BookOpen } from "lucide-react";
+import { ChevronRight, ChevronLeft, X, Sparkles, Rocket, BookOpen } from "lucide-react";
+import { useCopy } from "@/lib/copy/useCopy";
+import type { StudentCopyKey } from "@/lib/copy/student";
 
+/**
+ * The first-visit tour of the not-yet-enrolled home (DemoDashboard). Aurelia STU-HOME: it describes what the child
+ * can DO here (hand in homework, record videos, read about lessons, join a class), with no competition ("Compete
+ * with classmates for the top spot" is gone: brief E4, E7) and no emoji. Words come from the student dictionary.
+ */
 interface TourStep {
   targetId: string;
-  title: string;
-  description: string;
+  title: StudentCopyKey;
+  description: StudentCopyKey;
   icon: React.ReactNode;
   position: "top" | "bottom" | "left" | "right";
 }
@@ -14,37 +21,23 @@ interface TourStep {
 const TOUR_STEPS: TourStep[] = [
   {
     targetId: "demo-hero",
-    title: "Your Profile & Level 🎮",
-    description: "This is your XP ring! As you earn experience points, you'll level up and unlock new achievements.",
-    icon: <Sparkles className="h-5 w-5 text-hec-ink-soft" />,
+    title: "tour.page.title",
+    description: "tour.page.body",
+    icon: <Sparkles className="h-5 w-5 text-hec-ink-soft" aria-hidden />,
     position: "bottom",
   },
   {
-    targetId: "demo-stats",
-    title: "Track Your Progress 📊",
-    description: "See your total XP, rank, homework count, and daily streak at a glance. These update in real time!",
-    icon: <Target className="h-5 w-5 text-hec-ink-soft" />,
+    targetId: "demo-find",
+    title: "tour.find.title",
+    description: "tour.find.body",
+    icon: <BookOpen className="h-5 w-5 text-hec-ink-soft" aria-hidden />,
     position: "bottom",
-  },
-  {
-    targetId: "demo-leaderboard",
-    title: "Class Leaderboard 🏆",
-    description: "Compete with classmates for the top spot! Earn XP from homework, attendance, and participation.",
-    icon: <Trophy className="h-5 w-5 text-hec-ink-soft" />,
-    position: "right",
-  },
-  {
-    targetId: "demo-challenges",
-    title: "Daily Challenges ⚡",
-    description: "Complete daily tasks for bonus XP. Check in, do homework, and attend class to earn rewards every day!",
-    icon: <BookOpen className="h-5 w-5 text-hec-ink-soft" />,
-    position: "left",
   },
   {
     targetId: "demo-enroll",
-    title: "Join a Class! 🚀",
-    description: "Browse available classes below and send an enrollment request. Once approved, your adventure begins!",
-    icon: <Rocket className="h-5 w-5 text-hec-ink-soft" />,
+    title: "tour.join.title",
+    description: "tour.join.body",
+    icon: <Rocket className="h-5 w-5 text-hec-ink-soft" aria-hidden />,
     position: "top",
   },
 ];
@@ -52,6 +45,7 @@ const TOUR_STEPS: TourStep[] = [
 const STORAGE_KEY = "demo_tour_completed";
 
 export function WelcomeTour() {
+  const { en } = useCopy();
   const [currentStep, setCurrentStep] = useState(0);
   const [isActive, setIsActive] = useState(false);
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
@@ -187,7 +181,7 @@ export function WelcomeTour() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           role="dialog"
-          aria-label={step.title}
+          aria-label={en(step.title)}
           className="fixed z-[1000] w-[320px] max-w-[calc(100vw-2rem)]"
           style={{ top: tooltipPos.top, left: tooltipPos.left, position: "absolute" }}
         >
@@ -201,15 +195,15 @@ export function WelcomeTour() {
             <div className="flex items-start justify-between gap-2 border-b border-hec-line px-5 py-3">
               <div className="flex min-w-0 items-start gap-2">
                 <span className="mt-0.5 shrink-0">{step.icon}</span>
-                <span className="min-w-0 text-hec-small font-semibold text-hec-ink">{step.title}</span>
+                <span className="min-w-0 text-hec-small font-semibold text-hec-ink">{en(step.title)}</span>
               </div>
-              <Button variant="ghost" size="icon" className="min-h-hec-target min-w-hec-target shrink-0" aria-label="Close tour" onClick={closeTour}>
+              <Button variant="ghost" size="icon" className="min-h-hec-target min-w-hec-target shrink-0" aria-label={en("tour.close")} onClick={closeTour}>
                 <X className="h-5 w-5" />
               </Button>
             </div>
 
             <div className="px-5 py-4 space-y-4">
-              <p className="text-hec-small text-hec-ink-soft">{step.description}</p>
+              <p className="text-hec-small text-hec-ink-soft">{en(step.description)}</p>
 
               <div className="flex items-center justify-between">
                 {/* Step dots */}
@@ -231,12 +225,12 @@ export function WelcomeTour() {
                 {/* Nav buttons */}
                 <div className="flex gap-2">
                   {currentStep > 0 && (
-                    <Button variant="ghost" size="sm" onClick={prevStep} className="min-h-hec-target px-2" aria-label="Previous step">
+                    <Button variant="ghost" size="sm" onClick={prevStep} className="min-h-hec-target px-2" aria-label={en("tour.back")}>
                       <ChevronLeft className="h-4 w-4" />
                     </Button>
                   )}
                   <Button size="sm" onClick={nextStep} className="min-h-hec-target gap-1">
-                    {isLast ? "Get Started!" : "Next"}
+                    {isLast ? en("tour.start") : en("tour.next")}
                     {!isLast && <ChevronRight className="h-4 w-4" />}
                   </Button>
                 </div>
@@ -246,7 +240,7 @@ export function WelcomeTour() {
                 onClick={closeTour}
                 className="min-h-hec-target w-full text-center text-hec-small text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
               >
-                Skip tour
+                {en("tour.skip")}
               </button>
             </div>
           </div>
