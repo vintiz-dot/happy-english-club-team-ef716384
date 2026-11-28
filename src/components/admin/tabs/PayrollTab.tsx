@@ -198,13 +198,21 @@ export function PayrollTab() {
 
   // The month's state, in words: the sentence the earlier pass put above
   // the rows, now in the header so it is read before any figure.
+  // For a closed month every figure on this screen is the one payroll works
+  // out TODAY (payrollRows reads the function's `live` block, which the
+  // month-close panel compares against what was paid). The words say so.
+  const isClosed = periodLoaded && period?.status === "locked";
+  const closedOn = period?.locked_at ? dayjs(period.locked_at).format("D MMMM YYYY") : null;
   const periodState = !periodLoaded ? (
     periodFailed ? "Could not check whether this month is closed" : "Checking whether this month is closed…"
-  ) : period?.status === "locked" ? (
-    "Closed - figures are as closed; recomputed values are shown for comparison"
+  ) : isClosed ? (
+    `Closed${closedOn ? ` on ${closedOn}` : ""}. The figures below are worked out today; what was paid at the close, and any difference, is in the month-close panel`
   ) : (
     "Open - figures can still change"
   );
+  // No write and no export while the figures are not on screen or the read failed:
+  // React Query keeps the last answer after a failed refetch, and that answer is stale.
+  const figuresUnsafe = isLoading || payrollFetching || !!payrollError;
   const PeriodIcon = periodLoaded && period?.status === "locked" ? Lock : LockOpen;
 
   // The "vs schedule" cell, shared by the table and the phone list. Same
@@ -258,13 +266,13 @@ export function PayrollTab() {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={() => addToExpendituresMutation.mutateAsync().catch(() => {})} variant="outline" size="sm" className="min-h-hec-target" disabled={!bookingAllowed || addToExpendituresMutation.isPending || !payrollData?.some(p => p.totalEarned > 0)}>
+            <Button onClick={() => addToExpendituresMutation.mutateAsync().catch(() => {})} variant="outline" size="sm" className="min-h-hec-target" disabled={figuresUnsafe || !bookingAllowed || addToExpendituresMutation.isPending || !payrollData?.some(p => p.totalEarned > 0)}>
               <Receipt className="h-4 w-4 mr-2" aria-hidden="true" />
               Add to Expenditures
             </Button>
             {/* Not offered until the figures are on screen: before this pass
                 the button did not exist while loading or after a failure. */}
-            <Button onClick={exportPayroll} variant="outline" size="sm" className="min-h-hec-target" disabled={!payrollData}>
+            <Button onClick={exportPayroll} variant="outline" size="sm" className="min-h-hec-target" disabled={figuresUnsafe || !payrollData}>
               <Download className="h-4 w-4 mr-2" aria-hidden="true" />
               Export CSV
             </Button>
@@ -318,7 +326,11 @@ export function PayrollTab() {
             }))}
           />
 
-          <Section title="This month" description={monthLabel} divided={false}>
+          <Section
+            title="This month"
+            description={isClosed ? `${monthLabel}, worked out today (not the figures as closed)` : monthLabel}
+            divided={false}
+          >
             <StatRow columns={3} phoneColumns={1}>
               <Stat label="Total Earned (Held Sessions)" value={formatVND(grandTotalEarned)} />
               <Stat label="Total Projected (Held + Scheduled)" value={formatVND(grandTotalProjected)} />
@@ -410,7 +422,14 @@ export function PayrollTab() {
             </section>
           )}
 
-          <Section title="Staff Payroll Summary" description={`Payroll for ${monthLabel}`}>
+          <Section
+            title="Staff Payroll Summary"
+            description={
+              isClosed
+                ? `Payroll for ${monthLabel}, worked out today. What each person was paid at the close is in the month-close panel above.`
+                : `Payroll for ${monthLabel}`
+            }
+          >
             {!payrollData || payrollData.length === 0 ? (
               <EmptyState
                 title="No payroll data available"
@@ -424,14 +443,15 @@ export function PayrollTab() {
                   <Table caption={`Staff payroll for ${monthLabel}`}>
                     <Thead>
                       <tr>
-                        <Th>Staff</Th>
-                        <Th>Rate</Th>
-                        <Th numeric>Held</Th>
-                        <Th numeric>Scheduled</Th>
-                        <Th numeric>Earned</Th>
-                        <Th numeric>Projected</Th>
-                        <Th numeric>Total Projected</Th>
-                        <Th numeric>vs schedule</Th>
+                        {/* Bottom-aligned, so a two-line heading sits on the same line as the one-line ones. */}
+                        <Th className="align-bottom">Staff</Th>
+                        <Th className="align-bottom">Rate</Th>
+                        <Th numeric className="align-bottom">Held</Th>
+                        <Th numeric className="align-bottom">Scheduled</Th>
+                        <Th numeric className="align-bottom">Earned</Th>
+                        <Th numeric className="align-bottom">Projected</Th>
+                        <Th numeric className="align-bottom">Total Projected</Th>
+                        <Th numeric className="align-bottom pr-6">vs schedule</Th>
                       </tr>
                     </Thead>
                     <Tbody>
@@ -456,7 +476,7 @@ export function PayrollTab() {
                           <TdNum className="font-semibold">
                             {formatVND(payroll.totalProjected)}
                           </TdNum>
-                          <TdNum>{vsSchedule(payroll)}</TdNum>
+                          <TdNum className="pr-6">{vsSchedule(payroll)}</TdNum>
                         </Tr>
                       ))}
                       <Tr className="border-t-2 border-hec-ink font-semibold">
@@ -472,7 +492,7 @@ export function PayrollTab() {
                           +{formatVND(grandTotalProjected - grandTotalEarned)}
                         </TdNum>
                         <TdNum>{formatVND(grandTotalProjected)}</TdNum>
-                        <TdNum>
+                        <TdNum className="pr-6">
                           {grandVariance === 0 ? (
                             <span className="text-hec-caption font-normal text-hec-ink-soft">matches</span>
                           ) : (
