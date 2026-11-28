@@ -1,37 +1,37 @@
-import { useEffect } from "react";
+/**
+ * Admin home > The school's figures: one StatRow, each figure with its
+ * period in words and a link to its list.
+ *
+ * The reads are unchanged. A figure whose read failed is "Unavailable", never
+ * 0 (each count is judged on its own response). Counts move with CountTo from
+ * the value shown last; the money figure is plain `Money`, never animated, and
+ * comes from useFinanceSummary as before, with its "% collected of billed".
+ */
+import { useEffect, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent } from "@/components/ui/card";
-import { Users, UserCog, BookOpen, Calendar, TrendingUp, TrendingDown, DollarSign } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { Tick } from "@/components/fx/Tick";
 import { dayjs } from "@/lib/date";
 import { useFinanceSummary } from "@/hooks/useFinanceSummary";
+import { ErrorState, Money, Stat, StatRow, type StatDirection } from "@/components/aurelia";
+import { CountTo, DataReveal } from "@/components/fx";
 
-export function OverviewStats() {
-  const queryClient = useQueryClient();
-  const currentMonth = dayjs().format("YYYY-MM");
-  const { data: financeSummary } = useFinanceSummary(currentMonth);
-  useEffect(() => {
-    const channels = ["students", "enrollments", "sessions", "teachers"].map((table) =>
-      supabase
-        .channel(`overview-${table}-changes`)
-        .on("postgres_changes", { event: "*", schema: "public", table }, () => {
-          queryClient.invalidateQueries({ queryKey: ["overview-stats-real"] });
-        })
-        .subscribe()
-    );
-    return () => { channels.forEach((c) => supabase.removeChannel(c)); };
-  }, [queryClient]);
+/** Each figure is null when its own read failed. */
+interface OverviewFigures {
+  students: number | null;
+  studentDelta: number | null;
+  teachers: number | null;
+  classes: number | null;
+  upcomingSessions: number | null;
+}
 
-  const { data: stats, isLoading } = useQuery({
+/** The school's counts. Shared with nothing else; the key is the one the realtime listeners invalidate. */
+function useOverviewFigures() {
+  return useQuery({
     queryKey: ["overview-stats-real"],
-    queryFn: async () => {
+    queryFn: async (): Promise<OverviewFigures> => {
       const now = dayjs();
-      const thisMonthStart = now.startOf("month").format("YYYY-MM-DD");
       const lastMonthStart = now.subtract(1, "month").startOf("month").format("YYYY-MM-DD");
       const lastMonthEnd = now.subtract(1, "month").endOf("month").format("YYYY-MM-DD");
-      const currentMonth = now.format("YYYY-MM");
 
       const [
         activeStudentsRes,
@@ -58,128 +58,154 @@ export function OverviewStats() {
           .gte("date", now.format("YYYY-MM-DD")),
       ]);
 
-      const activeStudents = new Set(activeStudentsRes.data?.map((e) => e.student_id) || []).size;
-      const lastMonthStudents = new Set(lastMonthStudentsRes.data?.map((e) => e.student_id) || []).size;
+      const activeStudents = activeStudentsRes.error
+        ? null
+        : new Set(activeStudentsRes.data?.map((e) => e.student_id) || []).size;
+      const lastMonthStudents = lastMonthStudentsRes.error
+        ? null
+        : new Set(lastMonthStudentsRes.data?.map((e) => e.student_id) || []).size;
 
-      const studentDelta = lastMonthStudents > 0
-        ? Math.round(((activeStudents - lastMonthStudents) / lastMonthStudents) * 100)
-        : 0;
+      // The comparison exists only when both months were read and last month had children.
+      const studentDelta =
+        activeStudents !== null && lastMonthStudents !== null && lastMonthStudents > 0
+          ? Math.round(((activeStudents - lastMonthStudents) / lastMonthStudents) * 100)
+          : null;
 
       return {
         students: activeStudents,
         studentDelta,
-        teachers: teachersRes.count || 0,
-        classes: classesRes.count || 0,
-        upcomingSessions: upcomingRes.count || 0,
+        teachers: teachersRes.error ? null : teachersRes.count || 0,
+        classes: classesRes.error ? null : classesRes.count || 0,
+        upcomingSessions: upcomingRes.error ? null : upcomingRes.count || 0,
       };
     },
   });
+}
 
-  const statCards = [
-    {
-      title: "Active Students",
-      value: stats?.students || 0,
-      icon: Users,
-      description: "Currently enrolled students",
-      trend: stats?.studentDelta !== undefined ? `${stats.studentDelta >= 0 ? "+" : ""}${stats.studentDelta}%` : "—",
-      trendUp: stats?.studentDelta !== undefined ? (stats.studentDelta > 0 ? true : stats.studentDelta < 0 ? false : null) : null,
-      displayValue: null as string | null,
-    },
-    {
-      title: "Active Teachers",
-      value: stats?.teachers || 0,
-      icon: UserCog,
-      description: "Teaching staff members",
-      trend: null,
-      trendUp: null,
-      displayValue: null as string | null,
-    },
-    {
-      title: "Active Classes",
-      value: stats?.classes || 0,
-      icon: BookOpen,
-      description: "Running classes",
-      trend: null,
-      trendUp: null,
-      displayValue: null as string | null,
-    },
-    {
-      title: "Upcoming Sessions",
-      value: stats?.upcomingSessions || 0,
-      icon: Calendar,
-      description: "Scheduled ahead",
-      trend: null,
-      trendUp: null,
-      displayValue: null as string | null,
-    },
-    {
-      title: "Revenue This Month",
-      value: financeSummary?.totalCollected || 0,
-      icon: DollarSign,
-      description: `${financeSummary?.collectionRate || 0}% collected of ${((financeSummary?.totalTuition || 0) / 1000000).toFixed(1)}M billed`,
-      trend: financeSummary?.collectionRate !== undefined ? `${financeSummary.collectionRate}%` : null,
-      trendUp: financeSummary?.collectionRate !== undefined ? (financeSummary.collectionRate >= 80 ? true : financeSummary.collectionRate < 50 ? false : null) : null,
-      displayValue: `${((financeSummary?.totalCollected || 0) / 1000000).toFixed(1)}M`,
-    },
-  ];
+function Unavailable({ children = "Unavailable" }: { children?: string }) {
+  return <span className="text-hec-body font-medium text-hec-ink-soft">{children}</span>;
+}
+
+/** A count that moves from the value shown last (never from 0 on a first visit), or "Unavailable". */
+function CountValue({ id, value }: { id: string; value: number | null }) {
+  if (value === null) return <Unavailable />;
+  return <CountTo id={id} kind="count" value={value} />;
+}
+
+function studentComparison(delta: number | null): { text?: string; direction?: StatDirection } {
+  if (delta === null) return {};
+  if (delta > 0) return { text: `Up ${delta}% on last month`, direction: "up" };
+  if (delta < 0) return { text: `Down ${Math.abs(delta)}% on last month`, direction: "down" };
+  return { text: "Same as last month", direction: "same" };
+}
+
+export function OverviewStats() {
+  const queryClient = useQueryClient();
+  const currentMonth = dayjs().format("YYYY-MM");
+  const monthName = dayjs().format("MMMM");
+  const finance = useFinanceSummary(currentMonth);
+  useEffect(() => {
+    const channels = ["students", "enrollments", "sessions", "teachers"].map((table) =>
+      supabase
+        .channel(`overview-${table}-changes`)
+        .on("postgres_changes", { event: "*", schema: "public", table }, () => {
+          queryClient.invalidateQueries({ queryKey: ["overview-stats-real"] });
+        })
+        .subscribe()
+    );
+    return () => { channels.forEach((c) => supabase.removeChannel(c)); };
+  }, [queryClient]);
+
+  const { data: stats, isLoading, isError, isFetching, refetch } = useOverviewFigures();
 
   if (isLoading) {
     return (
-      <div className="grid gap-4 md:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
-        {[...Array(5)].map((_, i) => (
-          <Card key={i}>
-            <CardContent className="p-4 sm:p-6">
-              <div className="animate-pulse space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="h-4 w-24 rounded-hec-sm bg-hec-sunken" />
-                  <div className="h-10 w-10 rounded-hec-md bg-hec-sunken" />
-                </div>
-                <div className="h-8 w-16 rounded-hec-sm bg-hec-sunken" />
-                <div className="h-3 w-32 rounded-hec-sm bg-hec-sunken" />
-              </div>
-            </CardContent>
-          </Card>
+      <div role="status" aria-live="polite" className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3">
+        <span className="sr-only">Loading the school's figures</span>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} aria-hidden="true" className="space-y-3 border-t border-hec-line pt-4">
+            <span className="hec-skeleton block h-4 w-24 rounded-hec-sm bg-hec-sunken" />
+            <span className="hec-skeleton block h-9 w-20 rounded-hec-sm bg-hec-sunken" />
+            <span className="hec-skeleton block h-3 w-28 rounded-hec-sm bg-hec-sunken" />
+          </div>
         ))}
       </div>
     );
   }
 
+  if (isError || !stats) {
+    return (
+      <ErrorState
+        title="The school's figures could not be loaded"
+        body="Students, teachers, classes and lessons were not counted. Nothing was changed."
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
+    );
+  }
+
+  const comparison = studentComparison(stats.studentDelta);
+  const summary = finance.data;
+  const nothingBilled = !!summary && (summary.totalTuition || 0) === 0 && (summary.totalCollected || 0) === 0;
+
+  let revenueValue: ReactNode;
+  let revenueHint: ReactNode = undefined;
+  if (finance.isLoading) {
+    revenueValue = <Unavailable>Loading…</Unavailable>;
+  } else if (finance.isError || !summary) {
+    revenueValue = <Unavailable />;
+    revenueHint = `${monthName}'s bills could not be read.`;
+  } else if (nothingBilled) {
+    revenueValue = <Unavailable>Nothing billed yet</Unavailable>;
+    revenueHint = `No bills saved for ${monthName}, or they could not be read.`;
+  } else {
+    revenueValue = <Money amount={summary.totalCollected} />;
+    revenueHint = (
+      <>
+        <span className="tabular-nums">{summary.collectionRate}%</span> collected of{" "}
+        <Money amount={summary.totalTuition} /> billed
+      </>
+    );
+  }
+
   return (
-    <div className="grid gap-4 md:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
-      {statCards.map((stat, index) => {
-        const Icon = stat.icon;
-        return (
-          <div key={stat.title} className="h-full">
-            <Card className="h-full">
-              <CardContent className="p-4 sm:p-6">
-                <div className="mb-4 flex items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-hec-small font-medium text-hec-ink-soft">{stat.title}</p>
-                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                      <span className="whitespace-nowrap font-sans text-hec-h1 font-semibold tabular-nums text-hec-ink">
-                        {stat.displayValue ? stat.displayValue : <Tick value={stat.value} />}
-                      </span>
-                      {stat.trend && stat.trendUp !== null && (
-                        <span className={cn(
-                          "flex items-center gap-1 whitespace-nowrap text-hec-caption font-medium tabular-nums",
-                          stat.trendUp ? "text-hec-leaf" : "text-hec-danger"
-                        )}>
-                          {stat.trendUp ? <TrendingUp className="h-4 w-4" aria-hidden /> : <TrendingDown className="h-4 w-4" aria-hidden />}
-                          {stat.trend}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken text-hec-ink-soft">
-                    <Icon className="h-5 w-5" aria-hidden />
-                  </div>
-                </div>
-                <p className="text-hec-caption text-hec-ink-soft">{stat.description}</p>
-              </CardContent>
-            </Card>
-          </div>
-        );
-      })}
-    </div>
+    <DataReveal id="admin-home-figures">
+      <StatRow columns={3} phoneColumns={2}>
+        <Stat
+          label="Active students"
+          value={<CountValue id="admin-home-students" value={stats.students} />}
+          period="Enrolled now"
+          comparison={comparison.text}
+          direction={comparison.direction}
+          action={{ label: "See students", to: "/students" }}
+        />
+        <Stat
+          label="Active teachers"
+          value={<CountValue id="admin-home-teachers" value={stats.teachers} />}
+          period="Teaching staff now"
+          action={{ label: "See teachers", to: "/teachers" }}
+        />
+        <Stat
+          label="Active classes"
+          value={<CountValue id="admin-home-classes" value={stats.classes} />}
+          period="Running now"
+          action={{ label: "See classes", to: "/admin?tab=classes" }}
+        />
+        <Stat
+          label="Lessons scheduled"
+          value={<CountValue id="admin-home-upcoming" value={stats.upcomingSessions} />}
+          period="From today on"
+          action={{ label: "Open the schedule", to: "/schedule" }}
+        />
+        <Stat
+          className="col-span-2 sm:col-span-1"
+          label="Collected"
+          value={revenueValue}
+          period={`This month, ${monthName}`}
+          hint={revenueHint}
+          action={{ label: "Open Finance", to: "/admin?tab=finance" }}
+        />
+      </StatRow>
+    </DataReveal>
   );
 }

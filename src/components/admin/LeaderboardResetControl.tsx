@@ -1,18 +1,37 @@
-import { useState } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+/**
+ * Save a month's final standings (reset-monthly-leaderboard). Changes no
+ * points. Rendered under Admin home > Points administration and on Teachers >
+ * Leaderboard, so it carries its own heading and no card.
+ *
+ * The call is unchanged; only the words and the confirm's labels changed
+ * (DESIGN_SYSTEM s.14: each button says what it does).
+ */
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, Archive, Calendar } from "lucide-react";
+import { Archive, Info, Loader2 } from "lucide-react";
 import { monthKey } from "@/lib/date";
 
 export function LeaderboardResetControl() {
   const [targetMonth, setTargetMonth] = useState(monthKey());
   const [isResetting, setIsResetting] = useState(false);
   const { toast } = useToast();
+  const monthId = useId();
+  const helpId = useId();
 
   const handleReset = async () => {
     setIsResetting(true);
@@ -24,12 +43,12 @@ export function LeaderboardResetControl() {
       if (error) throw error;
 
       toast({
-        title: "Success",
+        title: "Standings saved",
         description: `Saved ${data.archived} final standings for ${targetMonth}. No points were changed.`,
       });
     } catch (error: any) {
       toast({
-        title: "Error",
+        title: "The standings were not saved",
         description: error.message,
         variant: "destructive",
       });
@@ -39,70 +58,71 @@ export function LeaderboardResetControl() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Archive className="h-5 w-5" />
-          Save Month Standings
-        </CardTitle>
-        <CardDescription>
+    <div className="min-w-0 space-y-4">
+      <div className="space-y-1">
+        <h3 className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
+          <Archive className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
+          Save a month's standings
+        </h3>
+        <p className="max-w-prose text-hec-small text-hec-ink-soft">
           Each month already has its own board, so nothing needs resetting. This saves a month's final places (with ties) and the class champions. It changes no points.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="target-month" className="flex items-center gap-2">
-            <Calendar className="h-4 w-4" />
-            Target Month (YYYY-MM)
-          </Label>
-          <Input
-            id="target-month"
-            type="month"
-            value={targetMonth}
-            onChange={(e) => setTargetMonth(e.target.value)}
-            max={monthKey()}
-          />
-          <p className="text-xs text-muted-foreground">
-            Select the month to save. Current month: {monthKey()}
-          </p>
-        </div>
+        </p>
+      </div>
 
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button variant="outline" className="w-full" disabled={isResetting}>
-              {isResetting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Archive className="h-4 w-4 mr-2" />}
-              Save standings for {targetMonth}
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Save the standings?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This will:
-                <ul className="list-disc list-inside mt-2 space-y-1">
-                  <li>Save every class's final places for {targetMonth}</li>
-                  <li>Save each class's champion</li>
-                  <li>Change no points (it used to zero some of them)</li>
+      <div className="space-y-2">
+        <Label htmlFor={monthId} className="text-hec-small font-medium text-hec-ink">
+          Month to save
+        </Label>
+        <Input
+          id={monthId}
+          type="month"
+          value={targetMonth}
+          onChange={(e) => setTargetMonth(e.target.value)}
+          max={monthKey()}
+          aria-describedby={helpId}
+          className="sm:max-w-xs"
+        />
+        <p id={helpId} className="text-hec-caption text-hec-ink-soft">
+          This month is {monthKey()}.
+        </p>
+      </div>
+
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="outline" className="w-full sm:w-auto" disabled={isResetting}>
+            {isResetting ? <Loader2 className="animate-spin" aria-hidden /> : <Archive aria-hidden />}
+            {isResetting ? "Saving the standings…" : `Save the standings for ${targetMonth}`}
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Save the standings for {targetMonth}?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                <ul className="list-disc space-y-1 pl-5">
+                  <li>Every class's final places for {targetMonth} are saved.</li>
+                  <li>Each class's champion is saved.</li>
+                  <li>No points change.</li>
                 </ul>
-                <p className="mt-3">Saving again replaces that month's saved standings.</p>
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={handleReset}>
-                Confirm Reset
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+                <p>Saving again replaces that month's saved standings.</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep the saved standings</AlertDialogCancel>
+            <AlertDialogAction onClick={handleReset}>
+              Save the standings
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
-        <div className="bg-muted/50 p-3 rounded-lg text-sm">
-          <p className="font-medium mb-1">💡 Automation Tip</p>
-          <p className="text-muted-foreground">
-            A cron job can call the reset-monthly-leaderboard function on the 1st of each month to save last month's standings. Boards, the TV champions and premium avatars work without it.
-          </p>
-        </div>
-      </CardContent>
-    </Card>
+      <div className="flex items-start gap-2 rounded-hec-md bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
+        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <p>
+          A scheduled job can call reset-monthly-leaderboard on the 1st of each month to save last month's standings. Boards, the TV champions and premium avatars work without it.
+        </p>
+      </div>
+    </div>
   );
 }

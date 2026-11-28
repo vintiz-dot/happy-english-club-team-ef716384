@@ -1,16 +1,32 @@
-import { useState } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+/**
+ * Reset points (reset-points): deletes point transactions and zeroes
+ * student_points for a month and a scope. Destructive and not undoable, so it
+ * lives under Admin home > Points administration (collapsed) and opens the
+ * shared destructive confirm (DESIGN_SYSTEM s.14).
+ *
+ * The call, its body and its unlock header are unchanged.
+ */
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { unlockHeaders } from "@/lib/adminUnlock";
-import { Loader2, RotateCcw, Calendar } from "lucide-react";
+import { Loader2, RotateCcw, TriangleAlert } from "lucide-react";
 import { monthKey } from "@/lib/date";
 import { useQuery } from "@tanstack/react-query";
+
+function ListFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3">
+      <p className="min-w-0 text-hec-small text-hec-ink">The {what} could not be loaded, so none can be chosen.</p>
+      <Button variant="outline" size="sm" onClick={onRetry}>Try again</Button>
+    </div>
+  );
+}
 
 export function PointsResetControl() {
   const [targetMonth, setTargetMonth] = useState(monthKey());
@@ -18,10 +34,15 @@ export function PointsResetControl() {
   const [selectedClassId, setSelectedClassId] = useState<string>("");
   const [selectedStudentId, setSelectedStudentId] = useState<string>("");
   const [isResetting, setIsResetting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const { toast } = useToast();
+  const monthId = useId();
+  const scopeId = useId();
+  const classId = useId();
+  const studentId = useId();
 
   // Fetch classes
-  const { data: classes } = useQuery({
+  const classesQuery = useQuery({
     queryKey: ["classes"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -33,9 +54,10 @@ export function PointsResetControl() {
       return data;
     },
   });
+  const classes = classesQuery.data;
 
   // Fetch students
-  const { data: students } = useQuery({
+  const studentsQuery = useQuery({
     queryKey: ["students"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -47,13 +69,14 @@ export function PointsResetControl() {
       return data;
     },
   });
+  const students = studentsQuery.data;
 
   const handleReset = async () => {
     setIsResetting(true);
     try {
       const { data, error } = await supabase.functions.invoke("reset-points", {
-        body: { 
-          targetMonth, 
+        body: {
+          targetMonth,
           scope: resetScope,
           classId: resetScope === "class" ? selectedClassId : undefined,
           studentId: resetScope === "student" ? selectedStudentId : undefined,
@@ -67,12 +90,12 @@ export function PointsResetControl() {
       if (error) throw error;
 
       toast({
-        title: "Success",
+        title: "Points reset",
         description: `Reset ${data.reset} point records for ${targetMonth}`,
       });
     } catch (error: any) {
       toast({
-        title: "Error",
+        title: "The points were not reset",
         description: error.message,
         variant: "destructive",
       });
@@ -93,30 +116,28 @@ export function PointsResetControl() {
     return "all students in all classes";
   };
 
-  const isValid = 
+  const isValid =
     resetScope === "all" ||
     (resetScope === "class" && selectedClassId) ||
     (resetScope === "student" && selectedStudentId);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <RotateCcw className="h-5 w-5" />
-          Reset Points
-        </CardTitle>
-        <CardDescription>
-          Reset points for specific students, classes, or all students for a given month.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <div className="min-w-0 space-y-4">
+      <div className="space-y-1">
+        <h3 className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
+          <RotateCcw className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
+          Reset points
+        </h3>
+        <p className="max-w-prose text-hec-small text-hec-ink-soft">
+          Deletes the point history of one child, one class or every child for a month. For corrections and testing only: saving a month's standings keeps history, this does not.
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="target-month" className="flex items-center gap-2">
-            <Calendar className="h-4 w-4" />
-            Target Month (YYYY-MM)
-          </Label>
+          <Label htmlFor={monthId} className="text-hec-small font-medium text-hec-ink">Month</Label>
           <Input
-            id="target-month"
+            id={monthId}
             type="month"
             value={targetMonth}
             onChange={(e) => setTargetMonth(e.target.value)}
@@ -125,25 +146,29 @@ export function PointsResetControl() {
         </div>
 
         <div className="space-y-2">
-          <Label>Reset Scope</Label>
+          <Label htmlFor={scopeId} className="text-hec-small font-medium text-hec-ink">Whose points</Label>
           <Select value={resetScope} onValueChange={(value: any) => setResetScope(value)}>
-            <SelectTrigger aria-label="Reset Scope">
+            <SelectTrigger id={scopeId}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Students (All Classes)</SelectItem>
-              <SelectItem value="class">Specific Class</SelectItem>
-              <SelectItem value="student">Specific Student</SelectItem>
+              <SelectItem value="all">Every child, in every class</SelectItem>
+              <SelectItem value="class">One class</SelectItem>
+              <SelectItem value="student">One child</SelectItem>
             </SelectContent>
           </Select>
         </div>
+      </div>
 
-        {resetScope === "class" && (
+      {resetScope === "class" && (
+        classesQuery.isError ? (
+          <ListFailed what="classes" onRetry={() => { void classesQuery.refetch(); }} />
+        ) : (
           <div className="space-y-2">
-            <Label>Select Class</Label>
+            <Label htmlFor={classId} className="text-hec-small font-medium text-hec-ink">Class</Label>
             <Select value={selectedClassId} onValueChange={setSelectedClassId}>
-              <SelectTrigger aria-label="Select Class">
-                <SelectValue placeholder="Choose a class" />
+              <SelectTrigger id={classId}>
+                <SelectValue placeholder={classesQuery.isLoading ? "Loading the classes…" : "Choose a class"} />
               </SelectTrigger>
               <SelectContent>
                 {classes?.map((cls) => (
@@ -154,14 +179,18 @@ export function PointsResetControl() {
               </SelectContent>
             </Select>
           </div>
-        )}
+        )
+      )}
 
-        {resetScope === "student" && (
+      {resetScope === "student" && (
+        studentsQuery.isError ? (
+          <ListFailed what="children" onRetry={() => { void studentsQuery.refetch(); }} />
+        ) : (
           <div className="space-y-2">
-            <Label>Select Student</Label>
+            <Label htmlFor={studentId} className="text-hec-small font-medium text-hec-ink">Child</Label>
             <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
-              <SelectTrigger aria-label="Select Student">
-                <SelectValue placeholder="Choose a student" />
+              <SelectTrigger id={studentId}>
+                <SelectValue placeholder={studentsQuery.isLoading ? "Loading the children…" : "Choose a child"} />
               </SelectTrigger>
               <SelectContent>
                 {students?.map((student) => (
@@ -172,55 +201,42 @@ export function PointsResetControl() {
               </SelectContent>
             </Select>
           </div>
-        )}
+        )
+      )}
 
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button 
-              variant="destructive" 
-              className="w-full" 
-              disabled={isResetting || !isValid}
-            >
-              {isResetting ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              ) : (
-                <RotateCcw className="h-4 w-4 mr-2" />
-              )}
-              Reset Points for {targetMonth}
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Reset Points?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This will:
-                <ul className="list-disc list-inside mt-2 space-y-1">
-                  <li>Delete all point transactions for {getScopeDescription()}</li>
-                  <li>Reset student_points records to 0 for {targetMonth}</li>
-                  <li>This action cannot be undone!</li>
-                </ul>
-                <p className="mt-3 font-semibold text-destructive">
-                  Warning: This permanently deletes point history!
-                </p>
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={handleReset} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                Confirm Reset
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+      <Button
+        variant="destructive-quiet"
+        className="w-full sm:w-auto"
+        disabled={isResetting || !isValid}
+        onClick={() => setConfirmOpen(true)}
+      >
+        {isResetting ? <Loader2 className="animate-spin" aria-hidden /> : <RotateCcw aria-hidden />}
+        {isResetting ? "Resetting the points…" : `Reset points for ${targetMonth}`}
+      </Button>
 
-        <div className="bg-muted/50 p-3 rounded-lg text-sm">
-          <p className="font-medium mb-1">⚠️ Important</p>
-          <p className="text-muted-foreground">
-            This is different from the monthly archive/reset. Use this for corrections or testing only. 
-            For normal monthly resets, use the Leaderboard Reset function which preserves history.
-          </p>
-        </div>
-      </CardContent>
-    </Card>
+      <ConfirmDestructiveDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={`Reset the points of ${getScopeDescription()} for ${targetMonth}?`}
+        description={
+          <span className="block space-y-3">
+            <span className="block">This cannot be undone.</span>
+            <span className="block rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-ink">
+              <span className="flex items-center gap-2 font-medium text-hec-danger">
+                <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden />
+                What will change
+              </span>
+              <span className="mt-2 block">Every point transaction of {getScopeDescription()} is deleted.</span>
+              <span className="block">Their points for {targetMonth} go back to 0.</span>
+              <span className="block">The point history is gone for good.</span>
+            </span>
+          </span>
+        }
+        keepLabel="Keep the points"
+        actionLabel="Reset the points"
+        busyLabel="Resetting the points…"
+        onConfirm={handleReset}
+      />
+    </div>
   );
 }
