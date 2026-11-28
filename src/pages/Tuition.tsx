@@ -105,6 +105,9 @@ export default function Tuition() {
   const { data: tuitionData, isLoading, isError, refetch, isFetching } = useStudentMonthFinance(studentId, month);
 
   const monthLabel = dayjs(month).format("MMMM YYYY");
+  // The Vietnamese lines carry the month as numbers ("tháng 11/2026"), never an English month name.
+  const viMonthLabel = dayjs(month).format("MM/YYYY");
+  const viMonth = { month: viMonthLabel };
   const childName = studentId ? shell.data?.students?.find((s) => s.id === studentId)?.full_name ?? null : null;
 
   // Month control, then the child's name (DS s.14: what is owed is found in one second).
@@ -115,7 +118,7 @@ export default function Tuition() {
       </div>
       <header className="space-y-2">
         <p className="text-hec-body text-hec-ink-soft">
-          <TuitionBi k="tuition.forMonth" vars={{ month: monthLabel }} />
+          <TuitionBi k="tuition.forMonth" vars={{ month: monthLabel }} viVars={viMonth} />
         </p>
         <h1 className={cn(NAME, "font-display text-hec-display font-medium text-hec-ink")}>
           {childName ?? <TuitionBi k="tuition.title" />}
@@ -147,7 +150,7 @@ export default function Tuition() {
     return frame(
       <ErrorState
         as="h2"
-        title={<TuitionBi k="tuition.failed.title" vars={{ month: monthLabel }} />}
+        title={<TuitionBi k="tuition.failed.title" vars={{ month: monthLabel }} viVars={viMonth} />}
         body={<TuitionBi k="tuition.failed.body" />}
         onRetry={() => { void refetch(); }}
         retrying={isFetching}
@@ -185,9 +188,18 @@ export default function Tuition() {
         ? "tuition.credit"
         : "tuition.nothingToPay";
 
+  // While the family discount is still being worked out the page shows no total, so it
+  // offers no bill either (the PDF would print one): it says when the bill comes instead.
+  const unresolved = tuitionData?.siblingState?.status === "unresolved";
   const documents = tuitionData && studentId ? (
-    <Section title={<TuitionBi k="tuition.documents" vars={{ month: monthLabel }} />} size="md">
-      <InvoiceDownloadButton studentId={studentId} month={month} />
+    <Section title={<TuitionBi k="tuition.documents" vars={{ month: monthLabel }} viVars={viMonth} />} size="md">
+      {unresolved ? (
+        <p className="text-hec-body text-hec-ink-soft">
+          <TuitionBi k="tuition.documents.later" />
+        </p>
+      ) : (
+        <InvoiceDownloadButton studentId={studentId} month={month} />
+      )}
     </Section>
   ) : null;
 
@@ -197,13 +209,18 @@ export default function Tuition() {
         <EmptyState
           kind="none"
           as="h2"
-          title={<TuitionBi k="tuition.none.title" vars={{ month: monthLabel }} />}
+          title={<TuitionBi k="tuition.none.title" vars={{ month: monthLabel }} viVars={viMonth} />}
           body={
             <>
               <TuitionBi k="tuition.none.body" />
               {tuitionData && tuitionData.carryOutDebt > 0 && (
                 <span className="mt-2 block">
                   <TuitionBi k="tuition.none.openEarlier" vars={{ amount: formatVND(tuitionData.carryOutDebt) }} />
+                </span>
+              )}
+              {tuitionData && tuitionData.carryOutDebt === 0 && tuitionData.carryOutCredit > 0 && (
+                <span className="mt-2 block">
+                  <TuitionBi k="tuition.none.credit" vars={{ amount: formatVND(tuitionData.carryOutCredit) }} />
                 </span>
               )}
             </>
@@ -214,16 +231,19 @@ export default function Tuition() {
     );
   }
 
-  const unresolved = tuitionData.siblingState?.status === "unresolved";
   const since = sincePaidLine(tuitionData.sincePaid);
   const hasCarryIn = tuitionData.carryInDebt > 0 || tuitionData.carryInCredit > 0;
+  // "Lessons" is printed only when something sits between it and the month's total
+  // (a discount, or any other difference the function reports); otherwise it would
+  // repeat the same figure on the next line (R1 m5).
+  const showLessonsLine = tuitionData.totalDiscount !== 0 || tuitionData.baseAmount !== tuitionData.totalAmount;
 
   return frame(
     <>
       {unresolved ? (
         // The family discount is still being worked out (the hook asks again by itself, lib/siblingRetry):
         // words, never a total that may change silently (DS s.14).
-        <UnresolvedPanel monthLabel={monthLabel} />
+        <UnresolvedPanel monthLabel={monthLabel} viMonthLabel={viMonthLabel} />
       ) : (
         <section aria-labelledby="tuition-total" className="space-y-6">
           {/* The total: the largest figure on the screen and the only one under the 2 px ink rule (DS s.14). */}
@@ -248,7 +268,9 @@ export default function Tuition() {
           <div>
             <h3 className="sr-only">{familyTuitionCopy["tuition.lines"].en}</h3>
             <dl className="space-y-3 text-hec-body text-hec-ink">
-              <TuitionLine label={<TuitionBi k="tuition.lessons" />} value={formatVND(tuitionData.baseAmount)} />
+              {showLessonsLine && (
+                <TuitionLine label={<TuitionBi k="tuition.lessons" />} value={formatVND(tuitionData.baseAmount)} />
+              )}
               {tuitionData.totalDiscount !== 0 && (
                 <TuitionLine
                   label={<TuitionBi k="tuition.discounts" />}
@@ -269,7 +291,7 @@ export default function Tuition() {
                 />
               )}
               <TuitionLine
-                label={<TuitionBi k="tuition.forMonth" vars={{ month: monthLabel }} />}
+                label={<TuitionBi k="tuition.monthTotal" />}
                 value={formatVND(tuitionData.totalAmount)}
               />
               {tuitionData.carryInDebt > 0 && (
@@ -280,7 +302,7 @@ export default function Tuition() {
               )}
               {hasCarryIn && (
                 <TuitionLine
-                  label={<TuitionBi k="tuition.payable" vars={{ month: monthLabel }} />}
+                  label={<TuitionBi k="tuition.payable" vars={{ month: monthLabel }} viVars={viMonth} />}
                   // calculate-tuition's carry.payable, shown as given; never added up here.
                   value={tuitionData.payable === null ? <TuitionBi k="tuition.unavailable" className="text-right" /> : formatVND(tuitionData.payable)}
                   strong
@@ -312,12 +334,13 @@ export default function Tuition() {
       )}
 
       {/* H4: a payment the page already holds (Paid this month above). One line and a tick; nothing celebrates. */}
-      {tuitionData.monthPayments > 0 && <ReceivedWithThanks />}
+      {/* Not while the discount is unresolved: nothing may read as a settled figure then. */}
+      {tuitionData.monthPayments > 0 && !unresolved && <ReceivedWithThanks />}
 
       {documents}
 
       {tuitionData.sessionDetails && tuitionData.sessionDetails.length > 0 && (
-        <Section title={<TuitionBi k="tuition.lessonsTitle" vars={{ month: monthLabel }} />} size="md">
+        <Section title={<TuitionBi k="tuition.lessonsTitle" vars={{ month: monthLabel }} viVars={viMonth} />} size="md">
           <ul className="divide-y divide-hec-line border-y border-hec-line">
             {tuitionData.sessionDetails.map((session, idx) => (
               <li key={idx} className="flex min-h-hec-target items-center justify-between gap-3 py-3">

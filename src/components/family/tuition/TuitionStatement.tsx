@@ -42,13 +42,17 @@ export function TuitionStatementSkeleton({ label }: { label: string }) {
 }
 
 /** The family discount is still being worked out: a warning panel in words, never a number (DS s.14). */
-export function UnresolvedPanel({ monthLabel }: { monthLabel: string }) {
+export function UnresolvedPanel({ monthLabel, viMonthLabel }: { monthLabel: string; viMonthLabel?: string }) {
   return (
     <div role="status" className="flex items-start gap-3 rounded-hec-lg border border-hec-warn/30 bg-hec-warn-tint p-4 sm:p-6">
       <TriangleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-hec-warn" />
       <div className="min-w-0 space-y-2">
         <p className="text-hec-body font-semibold text-hec-ink">
-          <TuitionBi k="tuition.unresolved.title" vars={{ month: monthLabel }} />
+          <TuitionBi
+            k="tuition.unresolved.title"
+            vars={{ month: monthLabel }}
+            viVars={viMonthLabel ? { month: viMonthLabel } : undefined}
+          />
         </p>
         <p className="text-hec-small text-hec-ink-soft">
           <TuitionBi k="tuition.unresolved.body" />

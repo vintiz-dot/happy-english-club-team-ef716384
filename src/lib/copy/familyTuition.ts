@@ -5,7 +5,9 @@
 import type { CopyEntry } from "@/lib/copy/student";
 
 export const familyTuitionCopy = {
-  "tuition.forMonth": { en: "Tuition for {month}", vi: "Học phí: {month}", draft: true },
+  // {month} is "November 2026" in the English line and "11/2026" in the Vietnamese one
+  // (TuitionBi's viVars), so a Vietnamese line never carries an English month name.
+  "tuition.forMonth": { en: "Tuition for {month}", vi: "Học phí tháng {month}", draft: true },
   "tuition.received": { en: "Received with thanks", vi: "Đã nhận, xin cảm ơn", draft: true },
 
   // ---- Aurelia FIN-TUITION: the statement (src/pages/Tuition.tsx, family and student view)
@@ -52,6 +54,15 @@ export const familyTuitionCopy = {
   "tuition.col.price": { en: "Price", vi: "Học phí", draft: true },
   "tuition.col.status": { en: "Status", vi: "Trạng thái", draft: true },
   "tuition.documents": { en: "Bill for {month}", vi: "Hóa đơn tháng {month}", draft: true },
+
+  // ---- Aurelia FIN-TP round 2
+  "tuition.monthTotal": { en: "This month's tuition", vi: "Học phí tháng này", draft: true },
+  "tuition.documents.later": {
+    en: "The bill can be downloaded once the family discount is worked out.",
+    vi: "Có thể tải hóa đơn khi ưu đãi anh chị em đã được tính xong.",
+    draft: true,
+  },
+  "tuition.none.credit": { en: "{amount} credit goes to next month.", vi: "{amount} số dư được chuyển sang tháng sau.", draft: true },
 
   // The bill's state, Vietnamese under the existing English word (lib/tuitionStatus getIvoryTuitionStatusBadge decides it).
   "tuition.state.settled": { en: "Settled", vi: "Đã thanh toán", draft: true },
