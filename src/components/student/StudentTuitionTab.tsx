@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Award, DollarSign } from "lucide-react";
+import { Award, DollarSign, AlertTriangle, PlusCircle } from "lucide-react";
 import { useStudentMonthFinance, formatVND, getMonthOptions } from "@/hooks/useStudentMonthFinance";
 import { InvoiceDownloadButton } from "@/components/invoice/InvoiceDownloadButton";
 import { checkStudentFinanceParity } from "@/lib/dev/parityCheck";
@@ -19,6 +19,8 @@ import { FreeTrialPanel } from "./FreeTrialPanel";
 import { Lock } from "lucide-react";
 import { siblingDiscountFor } from "@/lib/tuitionFigures";
 import { sincePaidLine } from "@/lib/sincePaidLine";
+import { EmptyState, ErrorState } from "@/components/aurelia";
+import { TuitionLine, TuitionStatementSkeleton } from "@/components/family/tuition/TuitionStatement";
 
 // Ivory (A4.6) strings. This tab renders on the admin student page only, so it keeps
 // the old classes until the staff area flips (useIvory). Amounts: ink, sans, tabular,
@@ -70,7 +72,7 @@ export function StudentTuitionTab({ studentId }: { studentId: string }) {
   const ivory = useIvory();
 
   // Fetch invoice data - same as PDF download
-  const { data: tuitionData, isLoading } = useStudentMonthFinance(studentId, selectedMonth);
+  const { data: tuitionData, isLoading, isError, refetch, isFetching } = useStudentMonthFinance(studentId, selectedMonth);
   const { data: freezeBills = [] } = useBillFreeze(studentId);
   const lockedMonths = new Set(freezeBills.filter((b) => b.tuition_frozen).map((b) => b.month.slice(0, 7)));
 
@@ -138,25 +140,28 @@ export function StudentTuitionTab({ studentId }: { studentId: string }) {
   }), tuitionData.settledInMonth) : null;
 
   if (isLoading) {
+    return <TuitionStatementSkeleton label="Loading this child's tuition" />;
+  }
+
+  // A failed read is never "no data": the admin would read it as nothing billed.
+  if (isError && !tuitionData) {
     return (
-      <div className="flex items-center justify-center p-8">
-        <div className="animate-pulse space-y-4 w-full">
-          <div className={cn(ivory ? "h-12 rounded-hec-md bg-hec-sunken" : "h-12 bg-muted rounded")} />
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {[...Array(4)].map((_, i) => (
-              <div key={i} className={cn(ivory ? "h-32 rounded-hec-md bg-hec-sunken" : "h-32 bg-muted rounded")} />
-            ))}
-          </div>
-        </div>
-      </div>
+      <ErrorState
+        title="This child's tuition could not be loaded"
+        body="calculate-tuition did not answer. No figure is shown rather than a zero; nothing was changed."
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
     );
   }
 
   if (!tuitionData) {
     return (
-      <div className="text-center py-8">
-        <p className={cn(ivory ? "text-hec-body text-hec-ink-soft" : "text-muted-foreground")}>No tuition data available for this month</p>
-      </div>
+      <EmptyState
+        kind="none"
+        title="No tuition data for this month"
+        body="calculate-tuition returned no bill for the month chosen."
+      />
     );
   }
 
@@ -249,125 +254,132 @@ export function StudentTuitionTab({ studentId }: { studentId: string }) {
         );
       })()}
 
-      {/* Financial Summary Cards - Match Admin Finance column order */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className={cn(ivory ? LABEL : "text-sm font-medium text-muted-foreground")}>
-              Sessions
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className={cn(ivory ? AMOUNT : "text-2xl font-bold")}>{tuitionData.sessionCount}</p>
-            <p className={cn(ivory ? CAPTION : "text-xs text-muted-foreground mt-1")}>
-              Scheduled this month
-            </p>
-          </CardContent>
-        </Card>
+      {/* Family discount still being worked out: said in words (the hook asks again by itself, lib/siblingRetry). */}
+      {tuitionData.siblingState?.status === 'unresolved' && (
+        <div role="status" className="flex items-start gap-3 rounded-hec-lg border border-hec-warn/30 bg-hec-warn-tint p-4">
+          <AlertTriangle aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-hec-warn" />
+          <div className="min-w-0 space-y-1 text-hec-small text-hec-ink">
+            <p className="font-semibold">The family discount for this month is still being worked out.</p>
+            <p className="text-hec-ink-soft">The figures below are provisional and may change; this page asks calculate-tuition again by itself.</p>
+          </div>
+        </div>
+      )}
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className={cn(ivory ? LABEL : "text-sm font-medium text-muted-foreground")}>
-              Base Tuition
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className={cn(ivory ? AMOUNT : "text-2xl font-bold")}>
-              {formatVND(tuitionData.baseAmount)}
-            </p>
-            <p className={cn(ivory ? CAPTION : "text-xs text-muted-foreground mt-1")}>
-              Before discounts
-            </p>
-          </CardContent>
-        </Card>
+      {/* The statement (DS s.14): what is outstanding is the largest figure, the one under the 2 px ink rule,
+          with its state in words; then the lines that make it up, in the function's order. Every figure is
+          calculate-tuition's, printed exactly as this tab printed it before. */}
+      <section aria-labelledby="student-tuition-total" className="space-y-6">
+        <div className="border-t-2 border-hec-ink pt-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h3 id="student-tuition-total" className="min-w-0 text-hec-body font-semibold text-hec-ink">
+              Outstanding
+            </h3>
+            <div className="flex shrink-0 items-center gap-2">{statusBadge}</div>
+          </div>
+          <p className="mt-2 whitespace-nowrap font-sans text-hec-display font-semibold tabular-nums text-hec-ink">
+            {formatVND(tuitionData.carryOutDebt > 0 ? tuitionData.carryOutDebt : tuitionData.carryOutCredit)}
+          </p>
+          <p className="mt-1 text-hec-small font-medium text-hec-ink">
+            {tuitionData.carryOutCredit > 0 && 'Overpaid - Credit'}
+            {tuitionData.carryOutDebt > 0 && 'Amount Due'}
+            {tuitionData.carryOutDebt === 0 && tuitionData.carryOutCredit === 0 && 'Fully Settled'}
+          </p>
+          <p className="text-hec-caption text-hec-ink-soft">
+            {tuitionData.balanceStatus === 'settled' ? 'All paid up' : tuitionData.balanceStatus === 'credit' ? 'Overpaid for this month' : 'Outstanding balance'}
+          </p>
+        </div>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className={cn(ivory ? LABEL : "text-sm font-medium text-muted-foreground")}>
-              Discounts
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className={cn(ivory ? AMOUNT : "text-2xl font-bold text-green-600")}>
-              -{formatVND(tuitionData.totalDiscount)}
-            </p>
-            {tuitionData.discounts && tuitionData.discounts.length > 0 && (
-              <div className="mt-2 space-y-1">
-                {tuitionData.discounts.map((d: any, i) => (
-                  <p key={i} className={cn(ivory ? "text-hec-caption tabular-nums text-hec-ink" : "text-xs text-muted-foreground")}>
-                    {d.name}: -{formatVND(d.amount)}
-                    {d.appliedToClass && (
-                      <span className={cn(ivory ? "ml-1 text-hec-caption text-hec-ink-soft" : "text-[10px] text-muted-foreground ml-1")}>
-                        ({d.appliedToClass})
-                      </span>
-                    )}
-                    {d.isRateAdjustment && d.overrideRate && d.defaultRate && (
-                      <span className={cn(ivory ? "block text-hec-caption text-hec-ink" : "text-[10px] block text-blue-600")}>
-                        Custom: {formatVND(d.overrideRate)}/session (saves {formatVND(d.savingsPerSession || 0)}/session from {formatVND(d.defaultRate)})
-                      </span>
-                    )}
-                    {d.isSiblingWinner && d.appliedToClass && (
-                      <span className={cn(ivory ? "block text-hec-caption text-hec-ink-soft" : "text-[10px] block text-primary")}>
-                        Applied to one class only
-                      </span>
-                    )}
-                  </p>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className={cn(ivory ? LABEL : "text-sm font-medium text-muted-foreground")}>
-              Current Charges
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className={cn(ivory ? AMOUNT : "text-2xl font-bold")}>
-              {formatVND(tuitionData.totalAmount)}
-            </p>
-            <p className={cn(ivory ? CAPTION : "text-xs text-muted-foreground mt-1")}>
-              This month only
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className={ivory
-          ? (tuitionData.carryInDebt > 0 ? 'border-hec-danger/30 bg-hec-danger-tint' : tuitionData.carryInCredit > 0 ? 'border-hec-leaf/30 bg-hec-leaf-tint' : '')
-          : (tuitionData.carryInDebt > 0 ? 'bg-red-50 dark:bg-red-950/20' : tuitionData.carryInCredit > 0 ? 'bg-green-50 dark:bg-green-950/20' : '')}>
-          <CardHeader className="pb-2">
-            <CardTitle className={cn(ivory ? LABEL : "text-sm font-medium text-muted-foreground")}>
-              Prior Balance
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className={ivory ? AMOUNT : `text-2xl font-bold ${
-              tuitionData.carryInDebt > 0 ? 'text-red-600 dark:text-red-400' : 
-              tuitionData.carryInCredit > 0 ? 'text-green-600 dark:text-green-400' : ''
-            }`}>
-              {tuitionData.carryInCredit > 0 
+        <dl className="space-y-3 text-hec-body text-hec-ink">
+          <TuitionLine
+            label={<>Sessions<span className="block text-hec-caption text-hec-ink-soft">Scheduled this month</span></>}
+            value={tuitionData.sessionCount}
+          />
+          <TuitionLine
+            label={<>Base Tuition<span className="block text-hec-caption text-hec-ink-soft">Before discounts</span></>}
+            value={formatVND(tuitionData.baseAmount)}
+          />
+          <TuitionLine
+            label="Discounts"
+            value={`-${formatVND(tuitionData.totalDiscount)}`}
+            detail={
+              tuitionData.discounts && tuitionData.discounts.length > 0 ? (
+                <span className="mt-1 block space-y-1">
+                  {tuitionData.discounts.map((d: any, i) => (
+                    <span key={i} className="block text-hec-caption tabular-nums text-hec-ink">
+                      {d.name}: -{formatVND(d.amount)}
+                      {d.appliedToClass && (
+                        <span className="ml-1 text-hec-caption text-hec-ink-soft">
+                          ({d.appliedToClass})
+                        </span>
+                      )}
+                      {d.isRateAdjustment && d.overrideRate && d.defaultRate && (
+                        <span className="block text-hec-caption text-hec-ink">
+                          Custom: {formatVND(d.overrideRate)}/session (saves {formatVND(d.savingsPerSession || 0)}/session from {formatVND(d.defaultRate)})
+                        </span>
+                      )}
+                      {d.isSiblingWinner && d.appliedToClass && (
+                        <span className="block text-hec-caption text-hec-ink-soft">
+                          Applied to one class only
+                        </span>
+                      )}
+                    </span>
+                  ))}
+                </span>
+              ) : null
+            }
+          />
+          <TuitionLine
+            label={<>Current Charges<span className="block text-hec-caption text-hec-ink-soft">This month only</span></>}
+            value={formatVND(tuitionData.totalAmount)}
+          />
+          <TuitionLine
+            label={
+              <>
+                Prior Balance
+                <span className="mt-0.5 flex items-center gap-1 text-hec-caption font-medium text-hec-ink-soft">
+                  {tuitionData.carryInCredit > 0 ? (
+                    <><PlusCircle aria-hidden className="h-3.5 w-3.5 shrink-0" /> Credit (Family overpaid)</>
+                  ) : tuitionData.carryInDebt > 0 ? (
+                    <><AlertTriangle aria-hidden className="h-3.5 w-3.5 shrink-0" /> Debt (Family owes)</>
+                  ) : 'No carry-over'}
+                </span>
+              </>
+            }
+            value={
+              tuitionData.carryInCredit > 0
                 ? `+${formatVND(tuitionData.carryInCredit)}`
                 : tuitionData.carryInDebt > 0
                   ? `-${formatVND(tuitionData.carryInDebt)}`
                   : formatVND(0)
-              }
-            </p>
-            <p className={cn(ivory
-              ? cn(CAPTION, tuitionData.carryInDebt > 0 && "font-medium text-hec-danger", tuitionData.carryInDebt === 0 && tuitionData.carryInCredit > 0 && "font-medium text-hec-leaf")
-              : "text-xs text-muted-foreground mt-1")}>
-              {tuitionData.carryInCredit > 0 ? '✓ Credit (Family overpaid)' : 
-               tuitionData.carryInDebt > 0 ? '⚠ Debt (Family owes)' : 'No carry-over'}
-            </p>
-            
-            {/* Prior Balance Breakdown */}
-            {tuitionData.priorBalanceBreakdown && (
-              <PriorBalanceBreakdown breakdown={tuitionData.priorBalanceBreakdown} studentId={studentId} />
-            )}
-          </CardContent>
-        </Card>
-      </div>
+            }
+          />
+        </dl>
+
+        {/* Prior Balance Breakdown */}
+        {tuitionData.priorBalanceBreakdown && (
+          <PriorBalanceBreakdown breakdown={tuitionData.priorBalanceBreakdown} studentId={studentId} />
+        )}
+
+        <dl className="space-y-3 text-hec-body text-hec-ink">
+          <TuitionLine
+            strong
+            label={<>Final Payable<span className="block text-hec-caption font-normal text-hec-ink-soft">Current + Prior Balance</span></>}
+            value={
+              // calculate-tuition's carry.payable, not added up here.
+              tuitionData.payable === null ? (
+                <>
+                  <span aria-hidden>—</span>
+                  <span className="sr-only">Figure unavailable</span>
+                </>
+              ) : formatVND(tuitionData.payable)
+            }
+          />
+          <TuitionLine
+            label={<>Recorded Payment<span className="block text-hec-caption text-hec-ink-soft">Paid this month</span></>}
+            value={formatVND(tuitionData.monthPayments)}
+          />
+        </dl>
+      </section>
 
       {/* Class Breakdown - Show per-class tuition */}
       {tuitionData.classBreakdown && tuitionData.classBreakdown.length > 0 && (
@@ -432,87 +444,6 @@ export function StudentTuitionTab({ studentId }: { studentId: string }) {
           </CardContent>
         </Card>
       )}
-
-      {/* Payment Status - Match Admin Finance */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className={cn(!ivory && "bg-primary/5")}>
-          <CardHeader className="pb-2">
-            <CardTitle className={cn(ivory ? LABEL : "text-sm font-medium text-muted-foreground")}>
-              Final Payable
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {/* The total: the largest figure, the one under a 2 px ink rule (DS s.14). */}
-            <p className={cn(ivory ? "whitespace-nowrap border-t-2 border-hec-ink pt-2 text-hec-h1 font-semibold tabular-nums text-hec-ink" : "text-2xl font-bold text-primary")}>
-              {/* calculate-tuition's carry.payable, not added up here. */}
-              {tuitionData.payable === null ? (
-                <>
-                  <span aria-hidden>—</span>
-                  <span className="sr-only">Figure unavailable</span>
-                </>
-              ) : formatVND(tuitionData.payable)}
-            </p>
-            <p className={cn(ivory ? CAPTION : "text-xs text-muted-foreground mt-1")}>
-              Current + Prior Balance
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className={cn(ivory ? LABEL : "text-sm font-medium text-muted-foreground")}>
-              Recorded Payment
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className={cn(ivory ? AMOUNT : "text-2xl font-bold text-blue-600")}>
-              {formatVND(tuitionData.monthPayments)}
-            </p>
-            <p className={cn(ivory ? CAPTION : "text-xs text-muted-foreground mt-1")}>
-              Paid this month
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className={cn(ivory ? LABEL : "text-sm font-medium text-muted-foreground")}>
-              Outstanding
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className={ivory ? AMOUNT : `text-2xl font-bold ${
-              tuitionData.carryOutDebt > 0 ? 'text-destructive' : 
-              tuitionData.carryOutCredit > 0 ? 'text-green-600' : ''
-            }`}>
-              {formatVND(tuitionData.carryOutDebt > 0 ? tuitionData.carryOutDebt : tuitionData.carryOutCredit)}
-            </p>
-            <p className={cn(ivory
-              ? cn(CAPTION, tuitionData.carryOutDebt > 0 && "font-medium text-hec-danger", tuitionData.carryOutDebt === 0 && tuitionData.carryOutCredit === 0 && "font-medium text-hec-leaf")
-              : "text-xs text-muted-foreground mt-1")}>
-              {tuitionData.carryOutCredit > 0 && 'Overpaid - Credit'}
-              {tuitionData.carryOutDebt > 0 && 'Amount Due'}
-              {tuitionData.carryOutDebt === 0 && tuitionData.carryOutCredit === 0 && 'Fully Settled'}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className={cn(ivory ? LABEL : "text-sm font-medium text-muted-foreground")}>
-              Status
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-2">
-              {statusBadge}
-            </div>
-            <p className={cn(ivory ? "mt-2 text-hec-caption text-hec-ink-soft" : "text-xs text-muted-foreground mt-2")}>
-              {tuitionData.balanceStatus === 'settled' ? 'All paid up' : tuitionData.balanceStatus === 'credit' ? 'Overpaid for this month' : 'Outstanding balance'}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
 
       {/* Session Details - Match Admin display */}
       {tuitionData.sessionDetails && tuitionData.sessionDetails.length > 0 && (

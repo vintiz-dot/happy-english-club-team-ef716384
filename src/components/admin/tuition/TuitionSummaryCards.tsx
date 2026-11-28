@@ -74,11 +74,12 @@ const StatCard = ({
 export function TuitionSummaryCards({ stats, isLoading, onShowCarriedOver, carriedOverActive }: TuitionSummaryCardsProps) {
   // Guard against a null stats object (query still loading, or errored) —
   // the cards below dereference stats.* and would otherwise crash the tab.
-  if (isLoading || !stats) {
+  if (isLoading) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div role="status" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <span className="sr-only">Loading the month's totals</span>
         {[1, 2, 3, 4].map((i) => (
-          <Card key={i} className="animate-pulse">
+          <Card key={i} className="hec-skeleton" aria-hidden="true">
             <CardContent className="p-4 sm:p-6">
               <div className="h-20 rounded-hec-md bg-hec-sunken" />
             </CardContent>
@@ -87,6 +88,9 @@ export function TuitionSummaryCards({ stats, isLoading, onShowCarriedOver, carri
       </div>
     );
   }
+  // No figures (the read failed): show nothing here rather than a pulse that
+  // looks like loading or a row of zeros; the list's error panel says what happened.
+  if (!stats) return null;
 
   // Students whose bill carries a balance in: unpaid debt or credit.
   const carriedCount = stats.carryDebtStudents + stats.carryCreditStudents;

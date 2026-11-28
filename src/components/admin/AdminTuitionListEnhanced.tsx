@@ -7,7 +7,8 @@ import { dayjs } from "@/lib/date";
 import { getPaymentStatus } from "@/lib/tuitionStatus";
 import { largestFirst } from "@/lib/tuitionRows";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileSearch, CheckSquare, X, CreditCard, LayoutGrid, Rows } from "lucide-react";
+import { CheckSquare, X, CreditCard, LayoutGrid, Rows } from "lucide-react";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
 import { useLiveTuitionData } from "@/hooks/useLiveTuitionData";
 import { RecordPaymentDialog } from "@/components/admin/RecordPaymentDialog";
 import { BatchPaymentDialog } from "@/components/admin/BatchPaymentDialog";
@@ -283,17 +284,19 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
 
       {/* Error state — surfaces edge-function failures instead of crashing */}
       {isError && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-hec-lg border border-hec-danger/30 bg-hec-danger-tint p-4">
-          <div className="min-w-0">
-            <p className="font-semibold text-hec-danger">Couldn't load tuition</p>
-            <p className="text-hec-small text-hec-ink-soft">
+        <ErrorState
+          title={`The bills for ${dayjs(month).format("MMMM YYYY")} could not be loaded`}
+          body={
+            <>
               {(error as any)?.message || "The tuition calculation service returned an error."}
-            </p>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isRefetching}>
-            {isRefetching ? "Retrying…" : "Retry"}
-          </Button>
-        </div>
+              {tuitionData ? " The figures below are from the last answer." : " No figure is shown rather than a zero."}
+            </>
+          }
+          onRetry={() => refetch()}
+          retrying={isRefetching}
+          retryLabel="Retry"
+          retryingLabel="Retrying…"
+        />
       )}
 
       {/* Summary Cards — sticky compact strip when scrolled */}
@@ -324,30 +327,47 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
         month={month}
         onRefresh={() => refetch()}
         isRefreshing={isRefetching}
+        resultCount={isLoading || !tuitionData ? undefined : filteredAndSortedData.length}
+        totalCount={tuitionData?.length}
       />
       </div>
 
-      {/* Student List */}
+      {/* Student List: loading, failed (the panel above; never an empty list), empty, filtered, ready */}
       {isLoading ? (
-        <div className="space-y-3">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="h-24 animate-pulse rounded-hec-lg bg-hec-sunken" />
-          ))}
-        </div>
+        <SkeletonRows rows={6} label={`Loading the bills for ${dayjs(month).format("MMMM YYYY")}`} />
+      ) : !tuitionData ? (
+        isError ? null : (
+          <EmptyState kind="failed" title="The bills did not arrive" body="Refresh the bills to ask again." />
+        )
+      ) : tuitionData.length === 0 ? (
+        <EmptyState
+          kind="none"
+          title={`No bills for ${dayjs(month).format("MMMM YYYY")}`}
+          body="No child has an enrolment in this month."
+        />
       ) : filteredAndSortedData.length === 0 ? (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="flex flex-col items-center justify-center py-16 text-center"
-        >
-          <FileSearch className="mb-4 h-12 w-12 text-hec-ink-faint" />
-          <h3 className="text-hec-h3 font-semibold text-hec-ink">No students found</h3>
-          <p className="mt-1 max-w-md text-hec-small text-hec-ink-soft">
-            {searchQuery
+        <EmptyState
+          kind="filtered"
+          title="No bill matches"
+          body={
+            searchQuery
               ? `No results for "${searchQuery}". Try a different search term.`
-              : "No tuition records match your current filters."}
-          </p>
-        </motion.div>
+              : "No tuition records match your current filters."
+          }
+          action={
+            <Button
+              variant="outline"
+              className="min-h-hec-target"
+              onClick={() => {
+                setSearchQuery("");
+                setActiveFilter("all");
+                setConfirmationFilter("all");
+              }}
+            >
+              Show every bill
+            </Button>
+          }
+        />
       ) : density === "table" ? (
         <TuitionStudentTable
           items={filteredAndSortedData}
@@ -426,12 +446,7 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
         )}
       </AnimatePresence>
 
-      {/* Results Count */}
-      {!isLoading && filteredAndSortedData.length > 0 && (
-        <p className="text-center text-hec-small text-hec-ink-soft">
-          Showing {filteredAndSortedData.length} of {tuitionData?.length || 0} students
-        </p>
-      )}
+      {/* The result count lives in the toolbar's FilterBar (live, polite). */}
 
       <RecordPaymentDialog
         open={!!paymentItem}
