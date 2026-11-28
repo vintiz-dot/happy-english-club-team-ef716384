@@ -1,22 +1,22 @@
 /**
- * "This week" in a child's portrait band: up to two plain one-line facts, each ONLY if the page can read it truthfully
- * from data it already holds (docs/EXPERIENCE_DESIGN_BRIEF.md H1, I6). Never estimated; a fact that cannot be read
- * is left out.
+ * "This week" in a child's portrait band: one plain fact, ONLY if the page can read it truthfully from data it already
+ * holds (docs/EXPERIENCE_DESIGN_BRIEF.md H1, I6). Never estimated; a fact that cannot be read is left out.
  *
- * What the parent's home can state today:
+ * What it states:
  *   - this week's register: lessons marked Present or Late out of every HELD lesson with a register mark this week
  *     (round 3: a scheduled lesson's seeded mark never counts; the week is Monday-Sunday on the Hanoi clock)
- *   - a note from a lesson this week (the newest lesson_overview carries the LESSON's date, not when it was written)
- * With neither, and the register read having succeeded, it says so in one line ("No register marks or lesson notes
- * yet this week."): that is what the page read. With the register read failed it says nothing (the register part
+ * Round 3: the "note from the lesson on {date}" line is gone from here: "The latest lesson", right below, states that
+ * date with the note itself, and the report says a fact once.
+ * With no held lesson marked this week, and the register read having succeeded, it says so in one line, worded by
+ * what was read: no marks and no note, no marks (a note this week is below), or, when the family's read may be missing
+ * lessons, that the register may be incomplete. With the register read failed it says nothing (the register part
  * below shows the failure).
  * What it cannot, and so leaves out:
  *   - lessons HELD this week: a lesson nobody marked has no attendance row, so the sentence counts marked lessons
  *   - homework handed in out of set: the page reads no homework
  */
-import { CalendarCheck, NotebookPen } from "lucide-react";
+import { CalendarCheck } from "lucide-react";
 import { FamilyBi } from "@/components/family/FamilyBi";
-import { dayEn, dayVi } from "@/components/family/familyDates";
 import { dayjs, todayKey } from "@/lib/date";
 import { familyCopy } from "@/lib/copy/family";
 
@@ -57,21 +57,9 @@ export function ThisWeek({
         ),
     });
   }
-  if (latestLessonDate && inHanoiWeek(latestLessonDate)) {
-    facts.push({
-      id: "note",
-      icon: NotebookPen,
-      node: (
-        <FamilyBi
-          k="week.lessonNote"
-          vars={{ date: dayEn(latestLessonDate) }}
-          viVars={{ date: dayVi(latestLessonDate) }}
-          viClassName="text-hec-caption"
-        />
-      ),
-    });
-  }
   if (facts.length === 0 && attendance === undefined) return null;
+  const noteThisWeek = !!latestLessonDate && inHanoiWeek(latestLessonDate);
+  const emptyKey = mayBeShort ? "week.nothingMaybe" : noteThisWeek ? "week.noMarks" : "week.nothing";
 
   return (
     <div className="min-w-0">
@@ -82,7 +70,7 @@ export function ThisWeek({
       </h3>
       {facts.length === 0 ? (
         <p className="mt-2 text-hec-small text-hec-ink-soft">
-          <FamilyBi k={mayBeShort ? "week.nothingMaybe" : "week.nothing"} viClassName="text-hec-caption" />
+          <FamilyBi k={emptyKey} viClassName="text-hec-caption" />
         </p>
       ) : (
         <ul className="mt-2 space-y-2 text-hec-body text-hec-ink">

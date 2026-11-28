@@ -6,8 +6,25 @@
  * part of a timestamp), read at local midnight so it never shifts by time zone.
  */
 
+/** A timestamp with its zone ("2026-11-19T18:30:00+00:00", "...Z"), as PostgREST sends a timestamptz. */
+const ZONED = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}(:?\d{2})?)$/;
+
+/**
+ * The calendar day a value names. A plain date is that date. A timestamp WITH a zone is first moved to the Hanoi clock
+ * (UTC+7, no daylight saving), so an assessment saved at 06:30 Hanoi on the 20th (23:30 UTC on the 19th) reads as the
+ * 20th, not the 19th (Aurelia FAM-HOME round 3, R2 Minor 3).
+ */
+function calendarDay(d: string): string {
+  const s = String(d).trim();
+  if (ZONED.test(s)) {
+    const t = Date.parse(s.replace(" ", "T"));
+    if (!Number.isNaN(t)) return new Date(t + 7 * 3_600_000).toISOString().slice(0, 10);
+  }
+  return s.slice(0, 10);
+}
+
 function calendar(d: string): Date | null {
-  const t = new Date(`${String(d).slice(0, 10)}T00:00:00`);
+  const t = new Date(`${calendarDay(d)}T00:00:00`);
   return Number.isNaN(t.getTime()) ? null : t;
 }
 
