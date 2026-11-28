@@ -95,7 +95,7 @@ export function HomeGreeting({
         userId={data.userId}
         mark={MARK}
         lines={lines}
-        className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 space-y-0", centred && "justify-center")}
+        className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 space-y-0", centred ? "w-full justify-center" : "flex-1")}
         headingClassName={cn(
           "order-2 basis-full whitespace-normal break-words text-balance [hyphens:none]",
           young ? "text-hec-display font-bold" : "text-hec-display font-medium",
