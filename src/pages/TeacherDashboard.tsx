@@ -55,7 +55,8 @@ import { useTeacherClasses } from "@/hooks/useTeacherClasses";
 import { DAY_LESSONS_KEY, useTodayLessons } from "@/hooks/useTodayLessons";
 import { NowNext } from "@/components/teacher/day/NowNext";
 import { DayTimeline } from "@/components/teacher/day/DayTimeline";
-import { lessonState, pickFocus } from "@/components/teacher/day/lessonState";
+import { lessonState, pickFocus, registerWaiting } from "@/components/teacher/day/lessonState";
+import { registerHref } from "@/components/teacher/day/LessonActions";
 
 export default function TeacherDashboard() {
   return (
@@ -274,19 +275,25 @@ function TeacherDashboardInner() {
     ? Math.round((payrollView?.heldSessions ?? 0) / projectedCount * 100)
     : 0;
 
-  // Registers still to mark today: finished lessons still "Scheduled" (from today's lessons, no new read).
-  const unmarkedToday = lessons.filter((l) => lessonState(l, now).kind === "unmarked");
-  // Lessons of today that have ended (held, or still to mark). Cancelled ones never count.
-  const finishedToday = lessons.filter((l) => {
-    const s = lessonState(l, now);
-    return s.kind === "unmarked" || (s.kind === "held" && s.minutesToStart === null);
-  }).length;
+  // Registers waiting today (from today's lessons, no new read): open by the one rule and not saved
+  // (the lesson is not Held). The lesson in progress counts as soon as its register opens, so "Needs you"
+  // never says nothing is waiting while the card above offers "Mark attendance".
+  const withState = lessons.map((l) => ({ lesson: l, state: lessonState(l, now) }));
+  // Finished ones first (they are late), then the one running now.
+  const waiting = [
+    ...withState.filter((x) => registerWaiting(x.state) && x.state.kind === "unmarked"),
+    ...withState.filter((x) => registerWaiting(x.state) && x.state.kind !== "unmarked"),
+  ];
+  // The next register to open today, for the "nothing waiting yet" line.
+  const nextToOpen = withState.find((x) => x.state.kind === "upcoming" || (x.state.kind === "in_progress" && !x.state.held && !x.state.registerOpen));
+  const allCancelled = withState.length > 0 && withState.every((x) => x.state.kind === "cancelled");
+  const allSaved = !allCancelled && withState.length > 0 && withState.every((x) => x.state.held || x.state.kind === "cancelled");
   const cancelledCount = lessons.filter((l) => l.status === "Canceled").length;
   const videoCount = videoQueue.data?.length ?? 0;
 
   const needsYouSummary: string[] = [];
-  if (today.isSuccess && unmarkedToday.length > 0) {
-    needsYouSummary.push(`${unmarkedToday.length} register${unmarkedToday.length === 1 ? "" : "s"} to mark`);
+  if (today.isSuccess && waiting.length > 0) {
+    needsYouSummary.push(`${waiting.length} register${waiting.length === 1 ? "" : "s"} waiting`);
   }
   if (pendingQuery.isSuccess && (pendingGrading ?? 0) > 0) {
     needsYouSummary.push(`${pendingGrading} to grade`);
@@ -338,21 +345,38 @@ function TeacherDashboardInner() {
             <SkeletonText lines={1} label="Checking today's registers" />
           ) : today.isError ? (
             <p className="text-hec-small text-hec-danger">Registers: could not be checked (today's lessons did not load).</p>
-          ) : unmarkedToday.length > 0 ? (
-            <div className="space-y-1">
+          ) : waiting.length > 0 ? (
+            <div className="space-y-2">
               <p className="text-hec-body font-medium text-hec-ink tabular-nums">
-                {unmarkedToday.length} register{unmarkedToday.length === 1 ? "" : "s"} not marked today
+                {waiting.length} register{waiting.length === 1 ? "" : "s"} waiting
               </p>
-              <TextLink to="/teacher/attendance" arrow>Mark attendance</TextLink>
+              {/* Each one by name, with its one action (the same link as the card and the timeline). */}
+              <ul className="space-y-2">
+                {waiting.map(({ lesson, state }) => (
+                  <li key={lesson.id} className="space-y-0.5">
+                    <p className="text-hec-small text-hec-ink">
+                      <span className="font-semibold [hyphens:none]">{lesson.class_name}</span>
+                      <span className="text-hec-ink-soft">
+                        {state.kind === "unmarked"
+                          ? `, finished ${lesson.end_time.slice(0, 5)}, not saved`
+                          : ", in progress, open now, not saved"}
+                      </span>
+                    </p>
+                    <TextLink to={registerHref(lesson.id)} arrow>Mark attendance</TextLink>
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : (
             <div className="space-y-1">
               <p className="text-hec-small text-hec-ink-soft">
-                {lessons.length === 0
+                {lessons.length === 0 || allCancelled
                   ? "No registers today."
-                  : finishedToday === 0
-                    ? "No lesson has finished yet today, so no register is waiting."
-                    : "Every finished lesson today is held."}
+                  : allSaved
+                    ? "Every register today is saved."
+                    : nextToOpen
+                      ? `No register is open yet. The next opens at ${nextToOpen.state.opensAt}.`
+                      : "No register is waiting."}
               </p>
               <TextLink to="/teacher/attendance" arrow>Open attendance</TextLink>
             </div>

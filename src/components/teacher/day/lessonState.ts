@@ -65,6 +65,17 @@ export function lessonState(lesson: DayLessonLike, now: Dayjs): LessonState {
 }
 
 /**
+ * A register waiting for the teacher: open by the one rule (registerWindow) and not saved (the lesson is
+ * not Held, the "saved" rule). That is a lesson in progress whose register has opened, or a finished one
+ * still Scheduled. Never a cancelled lesson, one not started, or one in an unknown status.
+ */
+export function registerWaiting(state: LessonState): boolean {
+  if (state.held) return false;
+  if (state.kind === "unmarked") return true;
+  return state.kind === "in_progress" && state.registerOpen;
+}
+
+/**
  * The one lesson the top of the page is about, in this order: the lesson in
  * progress; a finished lesson whose register is still not marked (latest
  * first); the next one to come; the last one marked. Cancelled lessons are
