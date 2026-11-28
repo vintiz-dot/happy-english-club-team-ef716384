@@ -351,6 +351,24 @@ interface DecisionRow {
   link?: string;
   /** The verb beside the row: what following its link does. */
   action?: string;
+  /** The detail in words, for the row's accessible name, when `detail` is not plain text. */
+  spoken?: string;
+}
+
+/**
+ * The row's one accessible name, a single sentence a screen reader hears at
+ * once: "<what it is>, <count>, <detail>, <where it goes>", e.g. "Bills needing
+ * review, 2, November 2026 bills, Review". The figure column stays as it is on
+ * screen; only the name is composed.
+ */
+function rowName(r: DecisionRow): string {
+  const parts: string[] = [];
+  if (typeof r.title === "string") parts.push(r.title);
+  if (r.figure !== undefined) parts.push(String(r.figure));
+  const said = r.spoken ?? (typeof r.detail === "string" ? r.detail : undefined);
+  if (said) parts.push(said.replace(/\.$/, ""));
+  if (r.action) parts.push(r.action);
+  return parts.join(", ");
 }
 
 /** The four review queues. Link targets are exactly the ones the home had. */
@@ -443,6 +461,20 @@ function overdueDetail(a: Alert): ReactNode {
   );
 }
 
+/** The overdue row's badge and detail in words, for its accessible name (the same values the row shows). */
+function overdueSpoken(a: Alert): string {
+  if (a.amount === undefined || a.months === undefined) return `may be overdue, ${a.detail}`;
+  const family = a.owing && a.owing.length > 0;
+  return [
+    "may be overdue",
+    `${formatVND(a.amount)} unpaid on the bills${family ? ", net for the family" : ""}`,
+    billedFor(a.months),
+    family ? (a.owing as string[]).join(", ") : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 function alertRow(a: Alert): DecisionRow {
   if (a.type === "overdue") {
     return {
@@ -453,6 +485,7 @@ function alertRow(a: Alert): DecisionRow {
       title: a.title,
       detail: overdueDetail(a),
       overdue: true,
+      spoken: overdueSpoken(a),
       badge: <StatusBadge tone="warn">May be overdue</StatusBadge>,
       count: a.count,
       link: a.link,
@@ -800,7 +833,7 @@ function DecisionList({ d }: { d: Decisions }) {
               {g.rows.map((r) => (
                 <li key={r.id}>
                   {r.link ? (
-                    <Link to={r.link} className={ROW_LINK}>
+                    <Link to={r.link} aria-label={rowName(r)} className={ROW_LINK}>
                       <RowBody row={r} />
                     </Link>
                   ) : (
