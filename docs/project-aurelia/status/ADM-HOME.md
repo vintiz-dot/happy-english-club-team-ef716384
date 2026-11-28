@@ -1,4 +1,4 @@
-Where I am / next step: round 4 (corrective, branch `aurelia/adm-home-r4` from `77102643`) written and committed, see "Round 4" at the end; waiting for the lead's type-check, render at 375 / 1024 / 1280 (light and dark) and eye check. Written, not run.
+Where I am / next step: round 5 (HOMES-R5, R4-ADMIN-HOME corrections) committed on `aurelia/homes-r5` from `d6a3f30e`, see "Round 5" at the end; waiting for the lead's type-check and render. Written, not run.
 
 # ADM-HOME status (package P2 - Home, "The Executive Pulse")
 
@@ -214,3 +214,39 @@ Still open from earlier rounds: admin lands on `/schedule` after sign-in (`Dashb
 ### Files deleted
 
 None. New: `src/components/admin/home/useHanoiDay.ts`.
+
+## Round 5 (HOMES-R5, corrective, branch `aurelia/homes-r5` from `d6a3f30e`; R4-ADMIN-HOME) - written, not run
+
+| Finding | State | Where |
+|---|---|---|
+| A1: "May be overdue" caveat names the wrong cause | **Done.** From the code: for each child, every bill of a month before this one, `total_amount` minus `recorded_payment`, summed, then netted across the family's children (so an overpayment IS counted against a debt; "carried credit is not counted" was wrong). Left out: this month's bill, and money never recorded on a bill (e.g. an old settlement kept only in the ledger). New caveat, one sentence: "Estimated by this page from past months' bills minus the payments recorded on them, netted within each family; this month's bill and any money never recorded on a bill are left out, so the family's page may show a different balance." | `AdminAlerts.tsx` `OVERDUE_CAVEAT` and its comment |
+| A2: figures, alerts and queues on the device clock | **Done.** `useDecisions` reads `useHanoiDayKey()` and passes the day to `useAdminAlerts(day)` (key `["admin-alerts", day]`; current month = `day.slice(0,7)`, month start `<month>-01`, held lessons `<= day`) and its month to `useAdminQueues(month)` (key `["admin-alerts-queues", month]`). `OverviewStats` reads the same hook: Collected's month, the open-enrolment and "Lessons ahead" day, last month's window, key `["overview-stats-real", day]` (the realtime invalidation of `["overview-stats-real"]` still matches by prefix). The only remaining device time is the INSTANT for "submitted more than 3 days ago" (a timestamp) and the agenda's in-progress clock. | `AdminAlerts.tsx`, `OverviewStats.tsx` |
+| A3: three unbounded reads | **Done.** `readAllPages` (`components/admin/home/readAllPages.ts`): pages of 1000 with `.range()` until a short page; same table, columns and filters, plus `.order("id")` so the pages join without overlap; any failed page fails the whole read (the existing error state); a guard of 100 pages. Applied to every past invoice, the month's Present marks, and the open enrolments (Students). | `readAllPages.ts`, `AdminAlerts.tsx`, `OverviewStats.tsx` |
+| Minor: "·" starts a line | **Done.** "billed for N months" is its own line with no separator. | `AdminAlerts.tsx` `overdueDetail` |
+| Minor: header ends on a ragged two-word line | **Done.** The sentence sits in a 46ch measure with `text-balance`; `keepLastWordsTogether` removed. | `OverviewTab.tsx` |
+| Minor: caveat cause | **Done** (A1). | - |
+| Minor: overdue rows ordered by account age | **Done.** Balances are listed by amount unpaid on the bills, largest first (a presentation order over computed values); other rows keep their order. | `AdminAlerts.tsx` |
+| Minor: two rules for a one-item row | **Done ("1" on both).** A balance row now shows "1" like a single child's low-attendance row; the header still names the balances apart and the two parts add up to the figures shown. | `AdminAlerts.tsx`, `OverviewTab.tsx` comment |
+| Minor: figures, alerts, queues do not roll over | **Done** (A2). | - |
+| Major 1 (register link), Major 2 (detail names) | Already done by the lead before this round. | - |
+| Minors in other files (sidebar entry scroll, UnderlineTabs fade, Install row, breadcrumb depth, initials, Admin tab transition) | **Not done**: not this package's files. | - |
+
+### Reads changed (before -> after)
+- `invoices` (`student_id, month, total_amount, recorded_payment, students(full_name, family_id)`, `month < <current>`): one request, device month -> pages of 1000 ordered by `id`, Hanoi month.
+- `attendance` (`student_id, session_id, status`, `session_id in <held>`, `status = Present`): one request -> pages of 1000 ordered by `id`.
+- `sessions` held this month: `date >= <device month start>` and `<= <device today>` -> Hanoi month start and Hanoi day (same columns).
+- `invoices` needs_review count: device month -> Hanoi month.
+- `enrollments` (`student_id`, open on today): one request, device day -> pages of 1000 ordered by `id`, Hanoi day.
+- `enrollments` last month and `sessions` "Lessons ahead": device day -> Hanoi day (same columns and filters). The last-month enrolments read is NOT paged (the ruling named three reads; it is about 60 rows today; worth paging with the others).
+- `useFinanceSummary(month)`: device month -> Hanoi month (same hook).
+
+### Writes and auth calls
+`git diff d6a3f30e -- src` read in full for these files: no insert, update, upsert, delete, rpc, edge-function or auth call added or changed; only `select` reads, paged.
+
+### Owner decisions
+- Admin landing on `/schedule` after sign-in (carried).
+
+### Needs the lead
+- The server's real `max_rows`: if it is set BELOW 1000, a full page shorter than 1000 reads as the last page and the list can still be short. Check the hosted setting.
+- The overdue estimate itself still belongs on the server (`admin_balances_to_check()`, "Needs backend").
+- Preview fixtures: (a) 1001+ past bills and 1001+ Present marks in the fake client to see two pages joined (and a failing second page to see the error state); (b) a balance row with a long amount at 375 (the "billed for" line on its own); (c) several balances of different amounts (largest first); (d) the home left open across Hanoi midnight and across the 1st (alerts, queues, figures move with the agenda); (e) the header sentence at 1280 with "2 balances to check and 16 more".
