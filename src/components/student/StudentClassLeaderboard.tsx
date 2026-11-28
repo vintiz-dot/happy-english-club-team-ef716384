@@ -12,6 +12,8 @@
  */
 import { useMemo, useState } from "react";
 import { Trophy } from "lucide-react";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
+import { LkText } from "@/components/student/looking/LkText";
 import { StudentAnalyticsModal } from "@/components/student/StudentAnalyticsModal";
 import { type BoardEntry } from "@/components/shared/PodiumBoard";
 import { StyledClassBoard } from "@/components/leaderboard/StyledClassBoard";
@@ -61,7 +63,7 @@ export function StudentClassLeaderboard({
   } | null>(null);
 
   const { data: monitorStudentId } = useClassMonitor(classId);
-  const { data, isLoading, error } = useClassBoard(classId, period, "family", { category: tab ? SERVER_KEY_OF[tab] : null });
+  const { data, isLoading, error, refetch, isFetching } = useClassBoard(classId, period, "family", { category: tab ? SERVER_KEY_OF[tab] : null });
   const board = data?.board ?? null;
 
   // The function tells us who the viewer is; the prop is a fallback for
@@ -96,16 +98,23 @@ export function StudentClassLeaderboard({
       )}
 
       {isLoading ? (
-        <div className="grid min-h-[260px] place-items-center p-8 text-hec-small text-hec-ink-soft">
-          Counting up the points…
+        <div className="px-4 pb-6 sm:px-6">
+          <SkeletonRows rows={5} avatar label="Counting up the points" />
         </div>
       ) : error ? (
-        <div className="grid min-h-[260px] place-items-center p-8 text-center text-hec-small text-hec-ink-soft">
-          {error instanceof NoTermError
-            ? "No term has been set for that date yet."
-            : error instanceof BeforeJoinedError
-              ? "This board is from before you joined the class."
-              : "This board could not be loaded right now."}
+        <div className="px-4 pb-6 sm:px-6">
+          {error instanceof NoTermError ? (
+            <EmptyState kind="none" compact title="No term has been set for that date yet." />
+          ) : error instanceof BeforeJoinedError ? (
+            <EmptyState kind="none" compact title="This board is from before you joined the class." />
+          ) : (
+            <ErrorState
+              title={<LkText k="lk.loadFailed" />}
+              body="This board could not be loaded right now."
+              onRetry={() => { void refetch(); }}
+              retrying={isFetching}
+            />
+          )}
         </div>
       ) : (
         <StyledClassBoard

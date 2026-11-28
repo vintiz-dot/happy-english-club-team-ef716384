@@ -6,21 +6,28 @@
  * assigned homework). This card shows the student the latest lessons for
  * every class they're enrolled in — the transcript itself and other
  * students' analyses are never exposed.
+ *
+ * Project Aurelia (STU-LOOKING): a titled Section with a hairline list instead of a card of cards; each lesson is a
+ * dated row that opens in place. States: a skeleton while loading, a small ErrorState with Retry when the read fails
+ * (it used to vanish, which read as "no lessons"), nothing when there are no lessons (the home has its own words).
+ * The queries are unchanged.
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import dayjs from "dayjs";
-import { BookOpenCheck, BookOpen, NotebookPen, ChevronDown } from "lucide-react";
-import { CARD_TITLE, FOCUS } from "@/components/student/nova/ivory";
+import { ChevronDown, NotebookPen } from "lucide-react";
+import { ErrorState, Section, SkeletonRows, StatusBadge } from "@/components/aurelia";
+import { FOCUS } from "@/components/aurelia/shared";
+import { LkText } from "@/components/student/looking/LkText";
+import { useCopy } from "@/lib/copy/useCopy";
 
 export function LessonOverviewsCard({ studentId }: { studentId: string }) {
   const [expanded, setExpanded] = useState<string | null>(null);
+  const { en } = useCopy();
 
-  const { data: lessons = [] } = useQuery<any[]>({
+  const { data: lessons = [], isLoading, isError, refetch, isFetching } = useQuery<any[]>({
     queryKey: ["lesson-overviews", studentId],
     enabled: !!studentId,
     queryFn: async () => {
@@ -43,73 +50,81 @@ export function LessonOverviewsCard({ studentId }: { studentId: string }) {
     },
   });
 
+  const title = "Your recent lessons";
+  const description = "What we covered, the materials we used, and your homework.";
+
+  if (isLoading) {
+    return (
+      <Section title={title} description={description} as="h2" size="md">
+        <SkeletonRows rows={3} figure={false} label={en("lk.loading")} />
+      </Section>
+    );
+  }
+  if (isError) {
+    return (
+      <Section title={title} as="h2" size="md">
+        <ErrorState
+          title={<LkText k="lk.loadFailed" />}
+          body={<LkText k="lk.loadFailedBody" />}
+          onRetry={() => { void refetch(); }}
+          retrying={isFetching}
+        />
+      </Section>
+    );
+  }
   if (!lessons.length) return null;
 
   return (
-    <Card className="rounded-hec-lg border border-hec-line bg-hec-surface shadow-hec-1">
-      <CardHeader className="pb-2">
-        <CardTitle className={cn(CARD_TITLE, "flex items-center gap-2")}>
-          <BookOpenCheck className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
-          Your recent lessons
-        </CardTitle>
-        <CardDescription className="text-hec-small text-hec-ink-soft">
-          What we covered, the materials we used, and your homework.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-2">
+    <Section title={title} description={description} as="h2" size="md">
+      <ul className="divide-y divide-hec-line border-y border-hec-line">
         {lessons.map((l) => {
           const isOpen = expanded === l.id;
+          const bodyId = `lesson-overview-${l.id}`;
+          const materials: any[] = Array.isArray(l.materials) ? l.materials : [];
           return (
-            <button
-              key={l.id}
-              onClick={() => setExpanded(isOpen ? null : l.id)}
-              aria-expanded={isOpen}
-              className={cn("w-full min-h-hec-target rounded-hec-md border border-hec-line bg-hec-paper p-3 text-left transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken", FOCUS)}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="break-words font-medium text-hec-ink">{l.title || "Lesson"}</p>
-                  <p className="text-hec-small text-hec-ink-soft">
-                    {[l.classes?.name, l.lesson_date && dayjs(l.lesson_date).format("D MMM YYYY")].filter(Boolean).join(" · ")}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {l.homework && (
-                    <Badge className="gap-1 border-hec-line bg-hec-sunken text-hec-caption font-medium text-hec-ink-soft shadow-none hover:bg-hec-sunken">
-                      <NotebookPen className="h-3 w-3" />homework
-                    </Badge>
-                  )}
-                  <ChevronDown className={cn("h-5 w-5 text-hec-ink-soft transition-transform duration-hec-1 ease-hec", isOpen && "rotate-180")} aria-hidden />
-                </div>
-              </div>
+            <li key={l.id} className="min-w-0">
+              <h3>
+                <button
+                  type="button"
+                  onClick={() => setExpanded(isOpen ? null : l.id)}
+                  aria-expanded={isOpen}
+                  aria-controls={bodyId}
+                  className={cn("flex min-h-hec-target w-full items-start justify-between gap-3 rounded-hec-sm py-3 text-left", FOCUS)}
+                >
+                  <span className="block min-w-0 space-y-1">
+                    <span className="block text-hec-caption font-medium tabular-nums text-hec-ink-soft">
+                      {[l.lesson_date && dayjs(l.lesson_date).format("ddd D MMM YYYY"), l.classes?.name].filter(Boolean).join(" · ")}
+                    </span>
+                    <span className="block break-words text-hec-body font-semibold text-hec-ink">{l.title || "Lesson"}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    {l.homework && <StatusBadge tone="neutral" icon={NotebookPen}>homework</StatusBadge>}
+                    <ChevronDown className={cn("h-5 w-5 text-hec-ink-soft transition-transform duration-hec-tab ease-hec", isOpen && "rotate-180")} aria-hidden="true" />
+                  </span>
+                </button>
+              </h3>
 
               {isOpen && (
-                <div className="mt-3 space-y-2 border-t border-hec-line pt-3">
-                  {l.summary && (
-                    <p className="text-hec-small text-hec-ink-soft">{l.summary}</p>
-                  )}
-                  {Array.isArray(l.materials) && l.materials.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <BookOpen className="h-4 w-4 text-hec-ink-soft" aria-hidden />
-                      {l.materials.map((m: any, i: number) => (
-                        <Badge key={i} variant="secondary" className="border-hec-line bg-hec-sunken text-hec-caption font-normal text-hec-ink shadow-none">
-                          {m.name}{m.pages ? ` · p.${m.pages}` : ""}
-                        </Badge>
-                      ))}
-                    </div>
+                <div id={bodyId} className="space-y-3 pb-4">
+                  {l.summary && <p className="max-w-prose break-words text-hec-small text-hec-ink">{l.summary}</p>}
+                  {materials.length > 0 && (
+                    <p className="break-words text-hec-caption text-hec-ink-soft">
+                      <span className="font-medium">Used in class: </span>
+                      {materials.map((m: any) => `${m.name}${m.pages ? ` · p.${m.pages}` : ""}`).join(", ")}
+                    </p>
                   )}
                   {l.homework && (
-                    <p className="flex items-start gap-2 rounded-hec-sm bg-hec-sunken px-3 py-2 text-hec-small">
-                      <NotebookPen className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-                      <span className="text-hec-ink">{l.homework}</span>
+                    <p className="flex items-start gap-2 rounded-hec-md bg-hec-sunken px-3 py-2 text-hec-small text-hec-ink">
+                      <NotebookPen className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+                      <span className="min-w-0 break-words">{l.homework}</span>
                     </p>
                   )}
                 </div>
               )}
-            </button>
+            </li>
           );
         })}
-      </CardContent>
-    </Card>
+      </ul>
+    </Section>
   );
 }
