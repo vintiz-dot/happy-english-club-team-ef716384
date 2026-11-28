@@ -16,7 +16,8 @@
  * Not built (the page has no data for them without a new query): the teacher's latest approved feedback in full,
  * the approved CEFR skills panel, the points-by-week trend. Tuition stays in the menu.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useMotionLevel } from "@/components/fx/motion";
 import { Section, Split } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
@@ -61,6 +62,24 @@ export function TeenHome({ data }: { data: HomeData }) {
   const { en } = useCopy();
   const [view, setView] = useState<"mine" | "class">("mine");
   const classes = data.enrolledClasses.filter((e: any) => e.classes?.id);
+  // Round 4 (R3 2.1): choosing "Class table" takes the reader to it (it opens below the whole split): the view
+  // scrolls there (smoothly only at motion "full") and focus moves to the table's region. Only on the click, never on
+  // a re-render.
+  const motion = useMotionLevel();
+  const tableRef = useRef<HTMLElement>(null);
+  const [goToTable, setGoToTable] = useState(false);
+  useEffect(() => {
+    if (!goToTable || view !== "class") return;
+    setGoToTable(false);
+    const el = tableRef.current;
+    if (!el) return;
+    el.scrollIntoView({ behavior: motion === "full" ? "smooth" : "auto", block: "start" });
+    el.focus({ preventScroll: true });
+  }, [goToTable, view, motion]);
+  const choose = (v: "mine" | "class") => {
+    setView(v);
+    if (v === "class") setGoToTable(true);
+  };
   return (
     <>
       <HomeGreeting
@@ -83,7 +102,7 @@ export function TeenHome({ data }: { data: HomeData }) {
         aside={
           <>
             <div className="min-w-0 space-y-6 border-t border-hec-line pt-6 lg:pt-8">
-              <ViewSwitch view={view} onChange={setView} />
+              <ViewSwitch view={view} onChange={choose} />
               {view === "mine" ? (
                 <ProgressRing data={data} band="teen" />
               ) : (
@@ -98,7 +117,14 @@ export function TeenHome({ data }: { data: HomeData }) {
               </Section>
             )}
             {view === "mine" && (
-              <WeekStrip week={data.weekActivity} bare>
+              <WeekStrip
+                week={data.weekActivity}
+                bare
+                ready={data.streakReady}
+                failed={data.streakFailed}
+                retrying={data.streakRetrying}
+                onRetry={data.onRetryStreak}
+              >
                 <StreakLine data={data} />
               </WeekStrip>
             )}
@@ -109,7 +135,12 @@ export function TeenHome({ data }: { data: HomeData }) {
       {view === "class" && (
         // The class boards exactly as before: one per enrolled class, this month by default, with their own period
         // picker and category tabs; the wallet of an economy class stays above its board. Full width, below the split.
-        <section aria-label={en("class.table")} className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <section
+          ref={tableRef}
+          tabIndex={-1}
+          aria-label={en("class.table")}
+          className="grid scroll-mt-24 grid-cols-1 gap-4 outline-none md:grid-cols-2"
+        >
           {classes.map((e: any) => (
             <div key={e.id} className="min-w-0 space-y-4">
               {e.classes.economy_mode && (

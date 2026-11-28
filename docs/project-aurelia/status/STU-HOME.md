@@ -132,3 +132,49 @@ Needs the lead: preview fixtures for a paused homework read (offline), a paused 
 
 ### Not done
 - Ring / journey memory per page load (fx-owned). Fallback words "Homework" / "Class" in NextThing and the wallet dialogs are English only.
+
+## Round 4 (R3-STUDENT-HOME corrections + design round, branch `aurelia/stu-home-r4` from `39ee74f1`)
+
+Where I am / next step: written and committed, not run. Next: the lead type-checks (`tsc -p tsconfig.app.json`), runs the suites, renders every band at 375 and 1280 (teen dark), the streak read loading and failing, the class board failing, a teen at level 4 and 12 pressing Share.
+
+### Truth items
+| # | Item | Done | Proof |
+|---|---|---|---|
+| 1 | Check-in "+1 XP" never paid | done | `xpReward` removed from the check-in (StudentDashboard `dynamicChallenges`); DailyChallengesCard never prints XP for id "1" whatever it is passed; HowToEarnXP's "Daily Check-In +1 XP" row removed, the tip now says "keep your streak going"; `challenge.checkin.body` = "Open your homework page to keep your streak". Grep `\+1 XP|check-in` over the student files: comments only. The hook's own toast ("+1 XP earned!") is the hook owner's: Needs the lead. The insert is untouched. |
+| 2 | Streak badges "not earned" on a failed or slow read | done | Hook diff below. Dashboard: `streakReady = !streakLoading && !streakFailed`; BadgeShelf on the Achievements tab and the young home: `ready` needs it, `failed` includes it, Retry refetches it; `HomeData.streakReady / streakFailed / streakRetrying / onRetryStreak`; WeekStrip (every band) draws seven circle placeholders while loading and ErrorState + Retry on failure, the best run and StreakLine only after a successful read; StreakLine returns null until ready; junior Pip gets the streak only when ready; the profile card's streak tile is a skeleton, or a dash with "The streak could not be loaded.", and Share waits for the figure. |
+| 3 | Shared profile card printed a child title | done (by routing) | The template hard-codes `{{ data.level \| levelTitle }}` and its schema has `additionalProperties: false`, so the decided title cannot be passed as data. ProfileShareCard uses HEC Docs only when `levelTitleFor(level, band) !== null` (early / young / junior up to 10, where the filter prints exactly the rule's title); for a teen, or above level 10, the image is the html2canvas capture of the on-screen card, which follows the rule. |
+| 4 | `get_student_homeworks` sent twice | done | Below. |
+
+Hook diff (`src/hooks/useLoginChallenge.ts`, additive only): the three reads also destructure `error` and the returned data gains optional `readFailed`; the hook returns four extra fields `streakLoading` (`!!studentId && data === undefined && !isError`), `streakFailed` (`isError || data.readFailed`), `streakRetrying` (isFetching) and `refetchStreak`. No query, filter, key, staleTime, write, toast or existing field changed. Callers (Grep `useLoginChallenge`): `src/pages/StudentDashboard.tsx` (streakData + the new fields) and `src/pages/StudentAssignments.tsx` (only `recordHomeworkVisit`, unchanged).
+
+Item 4, the two derivations side by side (one response `r` of `get_student_homeworks(p_student_id)`):
+- List. Before: `fetchStudentHomework(supabase, id)`. After: the SAME function, handed a client whose `rpc` calls `supabase.rpc(fn, args)` as a method and keeps `r.data`. Same code, same answer, same list; it throws on error as before.
+- Count. Before (inside `student-achievement-data`): `(r.submissions || []).filter(s => s.status === "graded").length`. After: the same expression over the kept `r.data.submissions`.
+- Key `["student-assignments", id, "with-graded"]`, under the list's key, so every existing invalidation of `["student-assignments"]` or `["student-assignments", id]` refreshes it. The list is also written to `studentHomeworkKey(id)` with `setQueryData`, as this page's query used to fill it, so the homework page still opens from cache. `student-achievement-data` now holds only the attendance count (same request); `achievementData`, `achievementError` and its retry combine the two as before (answered when both answered, failed when either failed).
+
+### Design round
+| Item | Status | What |
+|---|---|---|
+| a teen/junior split | partly | "Also open" is a short list of rows (title; class and date as text; warn badge only for today / tomorrow; one quiet "Open"; the whole row a 56 px button with press feedback) instead of four boxed cards with four full-width buttons; the hero stays the one primary button. Teen "Class table" scrolls to the table (smooth only at "full") and moves focus there. Level said once in the ring, once in the journey's current step. |
+| b journey | done | The goal "N XP to go" is the path's centre, in the display serif at h2 under "Next level". Teen next / later rows say "Next level" / "After that" beside the number node (R3 F7); younger bands keep the title beside the number. Kept vertical: at 4/12 of 1280 four titled steps across would crowd. |
+| c young/early | partly | Young ribbon title with Vietnamese beneath (`levelTitleViFor`, drafts); week-path dates and week-strip day letters (T2..CN) bilingual; class blocks say "this month". Pip alone on a row on the narrowest young phone: not changed. |
+| d phones | unchanged, already right | Homework first after the greeting in every band; the shell pads by `--hec-bottom-bar`. |
+| e states | done | Hero skeleton shaped like the hero; homework and points failures carry a calm second sentence; week strip loading / failed; class board failure with Retry (R3 F11; no term and before-joined are not failures); finish card offers "See what you handed in" for junior / teen when there is handed-in work (R3 F12). |
+| f dark | tokens only | Nothing outside tokens. |
+| g motion | unchanged | Welcome once a day per child; ring / journey / CountTo per id; press feedback on the rows; the scroll respects the motion level. Ring / journey memory still per page load (fx). |
+
+R3 minors: F1-F3, F5, F7, F8 (except the hook toast), F9, F11, F12, F13 (unused `motion` import gone; tour traps Tab and returns focus) done. F4 (wallet cash): the wallet files are another agent's now. F6 (Sunday week): hook owner. F10 (nav links): shell.
+
+### Strings added (round 4, draft)
+`week.loading`, `week.error`, `week.errorBody`, `next.errorBody`, `progress.errorBody`, `journey.nextLevel` "Next level" / "Cấp tiếp theo", `journey.after` "After that" / "Sau đó", `journey.goal`, `card.totalXp`, `card.level`, `card.streak`, `card.streakUnknown`, `card.share`, `card.saving`, `work.open` "Open" / "Mở", `finish.seeDone` "See what you handed in" / "Xem các bài con đã nộp", `class.monthYou`, `class.monthNear`, `class.monthPodium`, `class.error`; changed `challenge.checkin.body`. Level titles in Vietnamese in levelTitle.ts.
+
+### Needs the owner
+- The daily check-in's point FAILS EVERY DAY: `useLoginChallenge` inserts `point_transactions` with `type: "engagement"`, which `point_transactions_type_check` (migration 20261023090000) refuses, and the error is not read. Options: (a) the check-in earns no points: remove that insert and the toast's "+1 XP", keep the streak; (b) it earns a point: a migration allowing the type (or a server-side award), after which "+1 XP" may come back. Not changed here (a write).
+- Badge names "Perfect Week", "Perfect Month", "Early Bird" (as round 3).
+
+### Needs the lead
+- `useLoginChallenge.ts`: its toast still says "+1 XP earned!"; the Sunday week (R3 F6: `startOf("isoWeek")`).
+- hec-docs `profile-card`: print `data.title` when given (optional `title` in the schema); then ProfileShareCard can pass `levelTitleFor(...)` and use HEC Docs for every band.
+- HowToEarnXP's "+50 Focus XP" (5-class streak) and "+5 XP bonus" are unverified figures, as the check-in was.
+- Shell (R3 F10): nav items as links; the "Class" group without My Classes.
+- `docs/VIETNAMESE_DRAFTS.md`: the keys above.

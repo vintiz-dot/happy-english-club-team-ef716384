@@ -167,10 +167,41 @@ export function WelcomeTour() {
     return () => clearTimeout(t);
   }, [isActive, currentStep]);
 
+  // Round 4 (R3 finding 13): Tab stays inside the tour while it is open, and focus goes back to where it was when the
+  // tour closes.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isActive) return;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      if (before && document.contains(before)) before.focus({ preventScroll: true });
+    };
+  }, [isActive]);
+
   useEffect(() => {
     if (!isActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeTour();
+      if (e.key === "Escape") {
+        closeTour();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const items = Array.from(
+        root.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'),
+      );
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !root.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !root.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -223,7 +254,9 @@ export function WelcomeTour() {
           animate={tipEnter.animate}
           exit={{ opacity: 0 }}
           transition={tipEnter.transition}
+          ref={dialogRef}
           role="dialog"
+          aria-modal="true"
           aria-label={en(step.title)}
           className="fixed z-[1000] w-[320px] max-w-[calc(100vw-2rem)]"
           style={{ top: tooltipPos.top, left: tooltipPos.left, position: "absolute" }}

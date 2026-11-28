@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { dayjs } from "@/lib/date";
@@ -84,8 +84,10 @@ export default function StudentDashboard() {
     }
   }, [searchParams]);
 
-  // Login challenge hook for real streak data
-  const { streakData } = useLoginChallenge(studentId);
+  // Login challenge hook for real streak data. Round 4 (R3 finding 2): its read's state too, so the streak figures,
+  // the three streak badges and the profile card's streak wait for an answered read and say when it failed.
+  const { streakData, streakLoading, streakFailed, streakRetrying, refetchStreak } = useLoginChallenge(studentId);
+  const streakReady = !streakLoading && !streakFailed;
 
   const { data: monitorClasses } = useStudentMonitorClasses(studentId);
   const isMonitor = (monitorClasses?.length || 0) > 0;
@@ -168,18 +170,43 @@ export default function StudentDashboard() {
     enabled: !!studentId,
   });
 
-  // The same query the homework page runs, so the two share one cache entry.
+  // ONE get_student_homeworks request for the home (round 4, R3 finding 5; it used to be sent twice, here and inside
+  // the badges' read). The rpc's answer is read once, under a key BELOW the homework list's own key
+  // (["student-assignments", id, "with-graded"]), so every invalidation of ["student-assignments"] or
+  // ["student-assignments", id] (hand-in, grading, profile switch) refreshes it as before. From that one answer:
+  //   the homework list  = fetchStudentHomework itself (src/lib/studentHomework.ts, unchanged), handed a client that
+  //                        returns the same answer, so the list is built by the same code from the same data;
+  //   the graded count   = the raw `submissions` with status "graded", exactly the filter the badges' read used.
+  // The list is also written into the homework page's own cache entry (studentHomeworkKey), as this page's query did
+  // before, so opening the homework page from here is still instant. Nothing about the rpc or its arguments changed.
+  const queryClient = useQueryClient();
   const {
-    data: homeworkList,
+    data: homeworkRead,
     isError: homeworkError,
     refetch: refetchHomework,
     isFetching: homeworkFetching,
   } = useQuery({
-    queryKey: studentHomeworkKey(studentId),
-    queryFn: () => fetchStudentHomework(supabase, studentId!),
+    queryKey: [...studentHomeworkKey(studentId), "with-graded"],
+    queryFn: async () => {
+      let raw: any = null;
+      // the real client, called as a method (keeps `this`), with its answer kept for the graded count
+      const capture = {
+        rpc: (fn: string, args: Record<string, unknown>) =>
+          (supabase as any).rpc(fn, args).then((r: any) => {
+            raw = r?.data ?? null;
+            return r;
+          }),
+      };
+      const list = await fetchStudentHomework(capture, studentId!);
+      const submissions: any[] = raw?.submissions || [];
+      const gradedCount = submissions.filter((s: any) => s.status === "graded").length;
+      queryClient.setQueryData(studentHomeworkKey(studentId), list);
+      return { list, gradedCount };
+    },
     enabled: !!studentId,
     staleTime: 2 * 60 * 1000,
   });
+  const homeworkList = homeworkRead?.list;
   const homeworkGroups = useMemo(() => groupHomework(homeworkList ?? []), [homeworkList]);
   // Answered = the read succeeded with data. With no connection react-query PAUSES the read (isLoading is then
   // false, nothing errored): that is still "not answered", so the home shows the loading shape, never the finish line
@@ -229,28 +256,21 @@ export default function StudentDashboard() {
     enabled: !!studentId,
   });
 
-  // The badges' figures. Same two requests as before; round 3 (R2 finding 4): a failed request is a FAILURE (thrown),
-  // not 0, so the badge shelf shows its error with Retry instead of "not earned". The homework figure counts every
-  // GRADED submission of this child, from every class they were ever in; the badge words say "marked" to match.
-  // (Not derived from the page's homework list: that list holds only current-class homework set for this child, one
-  // submission per homework, so it would count fewer. See docs/project-aurelia/status/STU-HOME.md, round 3, item 5.)
+  // The badges' figures. Round 3 (R2 finding 4): a failed request is a FAILURE (thrown), not 0, so the badge shelf
+  // shows its error with Retry instead of "not earned". The homework figure counts every GRADED submission of this
+  // child, from every class they were ever in (the rpc's raw `submissions`, not the shaped list, which keeps only
+  // current-class homework); the badge words say "marked" to match.
+  // Round 4 (R3 finding 5): that count now comes from the ONE homework read above (`gradedCount`, same response, same
+  // filter); this query keeps only the attendance count (same request as before). Unchanged key and shape.
   const {
-    data: achievementData,
-    isError: achievementError,
-    refetch: refetchAchievement,
-    isFetching: achievementFetching,
+    data: attendanceData,
+    isError: attendanceError,
+    refetch: refetchAttendance,
+    isFetching: attendanceFetching,
   } = useQuery({
     queryKey: ["student-achievement-data", studentId],
     queryFn: async () => {
-      if (!studentId) return { homeworkCompleted: 0, classesAttended: 0, perfectWeeks: 0 };
-
-      // Count completed homework submissions using RPC
-      const { data, error: homeworkReadError } = await supabase.rpc("get_student_homeworks", {
-        p_student_id: studentId,
-      });
-      if (homeworkReadError) throw homeworkReadError;
-      const submissions = (data as any)?.submissions || [];
-      const homeworkCount = submissions.filter((s: any) => s.status === "graded").length;
+      if (!studentId) return { classesAttended: 0, perfectWeeks: 0 };
 
       // Count attended classes
       const { count: attendanceCount, error: attendanceReadError } = await supabase
@@ -261,13 +281,27 @@ export default function StudentDashboard() {
       if (attendanceReadError) throw attendanceReadError;
 
       return {
-        homeworkCompleted: homeworkCount || 0,
         classesAttended: attendanceCount || 0,
         perfectWeeks: Math.floor((attendanceCount || 0) / 5), // Simplified calculation
       };
     },
     enabled: !!studentId,
   });
+  // The badges read both: answered only when both answered; failed when either failed (as when they were one query).
+  const achievementData =
+    attendanceData !== undefined && homeworkRead !== undefined
+      ? {
+          homeworkCompleted: homeworkRead.gradedCount || 0,
+          classesAttended: attendanceData.classesAttended,
+          perfectWeeks: attendanceData.perfectWeeks,
+        }
+      : undefined;
+  const achievementError = attendanceError || homeworkError;
+  const achievementFetching = attendanceFetching || homeworkFetching;
+  const refetchAchievement = async () => {
+    if (attendanceError || attendanceData === undefined) await refetchAttendance();
+    if (homeworkError) await refetchHomework();
+  };
 
   // The placeholder below is NEVER shown as a figure: every place that prints the level or the points first checks
   // that the read answered (levelReady / pointsAnswered); loading is a skeleton, a failure says so (R1 finding 8).
@@ -277,8 +311,10 @@ export default function StudentDashboard() {
   const achievementAnswered = achievementData !== undefined && !achievementError;
 
   // The day's challenges, each only as true as the page can know it (R1 finding 7, round 2):
-  //  1 check-in: the one award that exists in code: useLoginChallenge.ts inserts point_transactions with points: 1
-  //    (and daily_login_rewards.xp_awarded 1). Its "+1 XP" stays.
+  //  1 check-in: NO XP figure (round 4, R3 finding 1). useLoginChallenge.ts tries to insert a point_transactions row
+  //    with type "engagement", which point_transactions_type_check refuses (migration 20261023090000), and the error
+  //    is not read, so the point never reaches the child; daily_login_rewards.xp_awarded feeds no total. The check-in
+  //    stays as today's thing to do that keeps the streak. Whether it should pay a point is the owner's decision.
   //  2 homework: NO award for it exists in src/ or supabase/ (grep "Homework Hero", "xp_awarded"), so no XP figure.
   //    Done only when the page's own homework list shows a hand-in dated today (Hanoi day). Shown only when the read
   //    answered and there is open work or a hand-in today: a child with no homework is not "done" with it.
@@ -298,8 +334,7 @@ export default function StudentDashboard() {
       {
         id: "1",
         title: "Daily check-in",
-        description: "Open your homework page",
-        xpReward: 1,
+        description: "Open your homework page to keep your streak",
         progress: streakData.hasCheckedHomeworkToday ? 1 : 0,
         target: 1,
         completed: !streakData.canClaimReward && streakData.hasCheckedHomeworkToday,
@@ -449,6 +484,12 @@ export default function StudentDashboard() {
     streak: streakData.currentStreak,
     longestStreak: streakData.longestStreak,
     weekActivity: streakData.weekActivity,
+    streakReady,
+    streakFailed,
+    streakRetrying,
+    onRetryStreak: () => {
+      void refetchStreak();
+    },
     homework: {
       loading: homeworkPending,
       error: homeworkError,
@@ -488,10 +529,11 @@ export default function StudentDashboard() {
     },
   };
 
-  // The badge shelf's one retry: whichever of its two reads failed (both when both did).
+  // The badge shelf's one retry: whichever of its three reads failed (all when all did).
   const retryBadges = () => {
     if (pointsError) void refetchPoints();
     if (achievementError) void refetchAchievement();
+    if (streakFailed) void refetchStreak();
   };
 
   /** The points read for the Achievements tab: a skeleton while it is not answered, a failure with Retry, never 0. */
@@ -533,12 +575,13 @@ export default function StudentDashboard() {
               <div className="space-y-3">
                 {/* The medallions read the points AND the badges' own read: "not earned" only after both answered;
                     loading = medallion placeholders; failed = the reason with Retry; the h1 stays in every state
-                    (round 3, R2 findings 4 and 10). */}
+                    (round 3, R2 findings 4 and 10). Round 4 (R3 finding 2): and the streak read, which decides three
+                    badges ("Getting Started", "Week Warrior", "Consistency King"). */}
                 <BadgeShelf
                   headingAs="h1"
-                  ready={pointsAnswered && achievementAnswered}
-                  failed={!!pointsError || !!achievementError}
-                  retrying={pointsFetching || achievementFetching}
+                  ready={pointsAnswered && achievementAnswered && streakReady}
+                  failed={!!pointsError || !!achievementError || streakFailed}
+                  retrying={pointsFetching || achievementFetching || streakRetrying}
                   onRetry={retryBadges}
                   totalXp={totalPoints || 0}
                   homeworkCompleted={achievementData?.homeworkCompleted || 0}
@@ -550,7 +593,7 @@ export default function StudentDashboard() {
                   onFeatureBadge={onFeatureBadge}
                 />
                 {/* the tip is about earned badges: shown once the shelf is real */}
-                {pointsAnswered && achievementAnswered && (
+                {pointsAnswered && achievementAnswered && streakReady && (
                   <p className="text-hec-small text-hec-ink-soft">
                     <Bi k="badges.featureHelp" />
                   </p>
@@ -571,7 +614,8 @@ export default function StudentDashboard() {
                         avatarUrl={studentProfile.avatar_url}
                         level={levelInfo.level}
                         totalXp={totalPoints || 0}
-                        currentStreak={streakData.currentStreak}
+                        currentStreak={streakReady ? streakData.currentStreak : null}
+                        streakFailed={streakFailed}
                         statusMessage={(studentProfile as any).status_message}
                       />
                     ) : pointsError ? (

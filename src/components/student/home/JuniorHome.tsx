@@ -38,7 +38,7 @@ export function JuniorHome({ data }: { data: HomeData }) {
       <HomeGreeting
         data={data}
         band="junior"
-        leading={<MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} streak={data.streak} silent />}
+        leading={<MascotCompanion pendingHomework={data.homework.ready ? data.homework.todo : null} streak={data.streakReady ? data.streak : undefined} silent />}
       />
 
       <Split
@@ -66,7 +66,14 @@ export function JuniorHome({ data }: { data: HomeData }) {
                 <LevelJourney data={data} band="junior" />
               </Section>
             )}
-            <WeekStrip week={data.weekActivity} bare>
+            <WeekStrip
+              week={data.weekActivity}
+              bare
+              ready={data.streakReady}
+              failed={data.streakFailed}
+              retrying={data.streakRetrying}
+              onRetry={data.onRetryStreak}
+            >
               <StreakLine data={data} />
             </WeekStrip>
           </>

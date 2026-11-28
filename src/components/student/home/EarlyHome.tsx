@@ -60,6 +60,7 @@ function Stars({ data }: { data: HomeData }) {
     return (
       <ErrorState
         title={<Bi k="progress.error" />}
+        body={<Bi k="progress.errorBody" />}
         onRetry={data.onRetryLevel}
         retrying={!!data.levelRetrying}
         retryLabel={en("next.retry")}
@@ -93,7 +94,14 @@ export function EarlyHome({ data }: { data: HomeData }) {
       {hasVideoHomework && <VideoDoor />}
 
       <Stars data={data} />
-      <WeekStrip week={data.weekActivity} big />
+      <WeekStrip
+        week={data.weekActivity}
+        big
+        ready={data.streakReady}
+        failed={data.streakFailed}
+        retrying={data.streakRetrying}
+        onRetry={data.onRetryStreak}
+      />
       <ClassBlocks band="early" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
       <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
     </>

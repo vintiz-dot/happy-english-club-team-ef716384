@@ -19,6 +19,28 @@ export function levelTitleFor(level: number, band: AgeBand): string | null {
   return getLevelTitle(level);
 }
 
+/**
+ * The Vietnamese of each title (round 4, R3 finding 8: the young ribbon was English only). Drafts, `draft` in the
+ * STU-HOME status file's strings list. Same rule as levelTitleFor: null where the band shows the number only.
+ */
+const LEVEL_TITLES_VI: Record<number, string> = {
+  1: "Nhà thám hiểm tập sự",
+  2: "Ngôi sao đang lên",
+  3: "Người tìm tri thức",
+  4: "Chiến binh đố vui",
+  5: "Hiệp sĩ học giả",
+  6: "Bậc thầy trí tuệ",
+  7: "Phù thủy thông thái",
+  8: "Nhà vô địch lớn",
+  9: "Huyền thoại xuất sắc",
+  10: "Học giả tối cao",
+};
+
+export function levelTitleViFor(level: number, band: AgeBand): string | null {
+  if (levelTitleFor(level, band) === null) return null;
+  return LEVEL_TITLES_VI[level] ?? null;
+}
+
 /** The level's name for this band: its title where the band shows one, else "Level N" (pass the band's own words). */
 export function levelNameFor(level: number, band: AgeBand, levelLabel: (n: number) => string): string {
   return levelTitleFor(level, band) ?? levelLabel(level);

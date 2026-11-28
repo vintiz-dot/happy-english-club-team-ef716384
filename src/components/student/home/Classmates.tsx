@@ -9,6 +9,8 @@
  *   teen    the full table
  */
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ErrorState } from "@/components/aurelia";
+import { useCopy } from "@/lib/copy/useCopy";
 import { Bi } from "@/components/student/band/Bi";
 import { CARD, CARD_TITLE } from "@/components/student/nova/ivory";
 import { getAvatarUrl } from "@/lib/avatars";
@@ -28,12 +30,12 @@ function Face({ c, size = "h-12 w-12" }: { c: Classmate; size?: string }) {
   );
 }
 
-function Podium({ top }: { top: Classmate[] }) {
+function Podium({ top, label }: { top: Classmate[]; label: string }) {
   // the order a podium is drawn: second, first, third
   const order = [top[1], top[0], top[2]].filter(Boolean) as Classmate[];
   const height = (c: Classmate) => (c === top[0] ? "h-24" : c === top[1] ? "h-16" : "h-12");
   return (
-    <ol className="flex items-end justify-center gap-3" aria-label="Top three">
+    <ol className="flex items-end justify-center gap-3" aria-label={label}>
       {order.map((c) => (
         <li key={c.id} className="flex w-24 min-w-0 flex-col items-center gap-1 text-center">
           <Face c={c} />
@@ -53,7 +55,23 @@ function Podium({ top }: { top: Classmate[] }) {
 }
 
 export function Classmates({ band, data, heading }: { band: AgeBand; data: ClassData; heading?: string }) {
-  // If the board has not loaded or could not be read, nothing is guessed: the block is left out.
+  const { en } = useCopy();
+  // A board that could not be read says so with Retry (round 4, R3 finding 11: it looked like "no class"). Loading
+  // and an empty month leave the block out: nothing is guessed.
+  if (data.failed) {
+    return (
+      <section className={cn(CARD, "space-y-3")}>
+        {heading && <h2 className={CARD_TITLE}>{heading}</h2>}
+        <ErrorState
+          title={<Bi k="class.error" />}
+          onRetry={data.retry}
+          retrying={data.retrying}
+          retryLabel={en("next.retry")}
+          retryingLabel={en("next.retrying")}
+        />
+      </section>
+    );
+  }
   if (data.loading || !data.ready || data.ranked.length === 0) return null;
   const { ranked, self } = data;
 
@@ -74,10 +92,11 @@ export function Classmates({ band, data, heading }: { band: AgeBand; data: Class
         <h2 id="class-title" className={CARD_TITLE}>
           {heading ?? <Bi k="class.title" />}
         </h2>
-        <Podium top={data.podium} />
+        <Podium top={data.podium} label={en("class.monthPodium")} />
         {self && (
           <p className="text-center text-hec-body font-medium tabular-nums text-hec-ink">
-            <Bi k="class.you" vars={{ n: self.points }} />
+            {/* this month's board: the period said (round 4, R3 finding 9) */}
+            <Bi k="class.monthYou" vars={{ n: self.points }} />
           </p>
         )}
       </section>
@@ -95,11 +114,11 @@ export function Classmates({ band, data, heading }: { band: AgeBand; data: Class
         <h2 id="class-title" className={CARD_TITLE}>
           {heading ?? <Bi k="class.title" />}
         </h2>
-        <Podium top={data.podium} />
+        <Podium top={data.podium} label={en("class.monthPodium")} />
         {self && (
           <div className="space-y-2">
             <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-              <Bi k="class.near" />
+              <Bi k="class.monthNear" viClassName="normal-case tracking-normal" />
             </p>
             <ul className="divide-y divide-hec-line rounded-hec-md border border-hec-line">
               {near.map((c) => (

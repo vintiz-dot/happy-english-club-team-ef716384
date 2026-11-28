@@ -21,7 +21,7 @@ import { InkRing } from "@/components/fx/InkRing";
 import { SoundToggle } from "@/components/student/home/SoundToggle";
 import { CARD } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
-import { levelTitleFor } from "@/components/student/levelTitle";
+import { levelTitleFor, levelTitleViFor } from "@/components/student/levelTitle";
 import { HomeGreeting } from "./HomeGreeting";
 import type { HomeData } from "./types";
 
@@ -33,6 +33,7 @@ function LevelRibbon({ data }: { data: HomeData }) {
   const { en } = useCopy();
   if (!data.levelReady) return null;
   const title = levelTitleFor(data.level, "young");
+  const titleVi = levelTitleViFor(data.level, "young");
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3">
       <InkRing value={data.progress} max={100} size={56} strokeWidth={5} label={en("level.label", { n: data.level })}>
@@ -42,6 +43,11 @@ function LevelRibbon({ data }: { data: HomeData }) {
         {title && (
           <p className="inline-block min-w-0 whitespace-normal break-words rounded-hec-sm border border-hec-brass/40 px-3 py-1 text-hec-small font-medium text-hec-brass">
             {title}
+            {titleVi && (
+              <span lang="vi" className="block text-hec-caption font-normal">
+                {titleVi}
+              </span>
+            )}
           </p>
         )}
         <p className="text-hec-small font-medium tabular-nums text-hec-ink-soft">
@@ -80,12 +86,13 @@ export function YoungHome({ data }: { data: HomeData }) {
           Retry when either failed, "not earned" only after both answered (R1 finding 8; round 3, R2 finding 4). */}
       <section className={CARD}>
         <BadgeShelf
-          ready={!!data.levelAnswered && data.achievementAnswered}
-          failed={data.classPointsFailed || data.achievementError}
-          retrying={!!data.levelRetrying || data.achievementRetrying}
+          ready={!!data.levelAnswered && data.achievementAnswered && data.streakReady}
+          failed={data.classPointsFailed || data.achievementError || data.streakFailed}
+          retrying={!!data.levelRetrying || data.achievementRetrying || data.streakRetrying}
           onRetry={() => {
             if (data.classPointsFailed) data.onRetryLevel?.();
             if (data.achievementError) data.onRetryAchievement();
+            if (data.streakFailed) data.onRetryStreak();
           }}
           totalXp={data.totalXp}
           homeworkCompleted={data.achievement.homeworkCompleted}
@@ -100,7 +107,14 @@ export function YoungHome({ data }: { data: HomeData }) {
         />
       </section>
 
-      <WeekStrip week={data.weekActivity} best={data.longestStreak} />
+      <WeekStrip
+        week={data.weekActivity}
+        best={data.longestStreak}
+        ready={data.streakReady}
+        failed={data.streakFailed}
+        retrying={data.streakRetrying}
+        onRetry={data.onRetryStreak}
+      />
       <ClassBlocks band="young" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
       <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
     </>

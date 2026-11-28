@@ -1,11 +1,25 @@
+/**
+ * The profile card on the Achievements tab, and the image a child shares or saves from it.
+ *
+ * One title rule (levelTitle.ts) for what is drawn on screen AND for the image (round 4, R3 finding 3). The HEC Docs
+ * `profile-card` template prints `{{ data.level | levelTitle }}`, its own port of getLevelTitle for every band and
+ * every level ("Supreme Scholar" above 10), and its schema refuses any extra field, so the decided title cannot be
+ * handed to it as data. So the HEC Docs image is used ONLY where its filter prints exactly what the rule decides
+ * (early / young / junior up to level 10, where levelTitleFor IS getLevelTitle); for a teen, and above level 10, the
+ * image is the capture of the on-screen card below, which follows the rule. hec-docs is not edited here (see the
+ * STU-HOME status file, round 4: the template should print a `title` field when given one).
+ *
+ * The streak is the streak read's (round 4, R3 finding 2): null while it is out or after it failed; the tile then
+ * shows its shape or a dash with "could not be loaded", and Share waits until the figure is known.
+ */
 import { useRef, useState } from "react";
-import { motion } from "framer-motion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import { getAvatarUrl } from "@/lib/avatars";
 import { levelTitleFor } from "@/components/student/levelTitle";
 import { useAgeBand } from "@/hooks/useAgeBand";
-import { Share2, Download, Star, Zap, Flame } from "lucide-react";
+import { Bi } from "@/components/student/band/Bi";
+import { useCopy } from "@/lib/copy/useCopy";
+import { Share2, Star, Zap, Flame } from "lucide-react";
 import { toast } from "sonner";
 import { tryMakeDocument, imageAsPngDataUri } from "@/lib/hecDocs";
 
@@ -14,7 +28,10 @@ interface ProfileShareCardProps {
   avatarUrl?: string | null;
   level: number;
   totalXp: number;
-  currentStreak: number;
+  /** null while the streak read is out or after it failed: never printed as 0 */
+  currentStreak: number | null;
+  /** the streak read failed (the tile says so) */
+  streakFailed?: boolean;
   statusMessage?: string | null;
 }
 
@@ -24,25 +41,36 @@ export function ProfileShareCard({
   level,
   totalXp,
   currentStreak,
+  streakFailed = false,
   statusMessage,
 }: ProfileShareCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
+  const { en, vi, beneath } = useCopy();
+  // the one rule (levelTitle.ts): a teen's card shows "Level N" only, no child title (R2 finding 3)
+  const { band } = useAgeBand();
+  const title = levelTitleFor(level, band);
+  // The HEC Docs template prints getLevelTitle(level) whatever it is given. It may draw the image only when that is
+  // exactly the rule's title; otherwise (teen, above level 10) the image is the on-screen card (R3 finding 3).
+  const templateTitleMatches = title !== null;
+  const streakKnown = currentStreak !== null;
 
   const handleShare = async () => {
-    if (!cardRef.current) return;
+    if (!cardRef.current || currentStreak === null) return;
     setSaving(true);
     try {
-      // HEC Docs first (the keepsake card from the shared templates); the
-      // on-screen capture below stays as the fallback.
-      const doc = await tryMakeDocument("profile-card", {
-        name,
-        avatarUrl: await imageAsPngDataUri(getAvatarUrl(avatarUrl ?? null) || null),
-        level,
-        totalXp,
-        currentStreak,
-        statusMessage: statusMessage ?? null,
-      });
+      // HEC Docs first (the keepsake card from the shared templates) where its title follows the rule; the
+      // on-screen capture below otherwise, and as the fallback.
+      const doc = templateTitleMatches
+        ? await tryMakeDocument("profile-card", {
+            name,
+            avatarUrl: await imageAsPngDataUri(getAvatarUrl(avatarUrl ?? null) || null),
+            level,
+            totalXp,
+            currentStreak,
+            statusMessage: statusMessage ?? null,
+          })
+        : null;
       let dataUrl: string;
       if (doc) {
         dataUrl = await new Promise<string>((resolve, reject) => {
@@ -85,9 +113,17 @@ export function ProfileShareCard({
   };
 
   const initials = name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
-  // the one rule (levelTitle.ts): a teen's card shows "Level N" only, no child title (R2 finding 3)
-  const { band } = useAgeBand();
-  const title = levelTitleFor(level, band);
+  // the card is ink: the Vietnamese beneath each label in the card's own soft ivory, not the page's soft ink
+  const statLabel = (k: "card.totalXp" | "card.level" | "card.streak") => (
+    <span className="block text-hec-caption text-hec-on-action/80">
+      {en(k)}
+      {beneath && (
+        <span lang="vi" className="block text-hec-on-action/70">
+          {vi(k)}
+        </span>
+      )}
+    </span>
+  );
 
   return (
     <div className="space-y-4">
@@ -120,18 +156,29 @@ export function ProfileShareCard({
         <div className="relative mt-6 grid grid-cols-3 gap-2 border-t border-hec-brass pt-4">
           <div className="text-center">
             <Zap className="mx-auto mb-1 h-5 w-5 text-hec-on-action/80" aria-hidden />
-            <p className="font-sans text-hec-h2 font-semibold tabular-nums">{totalXp}</p>
-            <p className="text-hec-caption text-hec-on-action/80">Total XP</p>
+            <p className="font-sans text-hec-h2 font-semibold tabular-nums">{totalXp.toLocaleString()}</p>
+            {statLabel("card.totalXp")}
           </div>
           <div className="text-center">
             <Star className="mx-auto mb-1 h-5 w-5 text-hec-on-action/80" aria-hidden />
             <p className="font-sans text-hec-h2 font-semibold tabular-nums">{level}</p>
-            <p className="text-hec-caption text-hec-on-action/80">Level</p>
+            {statLabel("card.level")}
           </div>
           <div className="text-center">
             <Flame className="mx-auto mb-1 h-5 w-5 text-hec-on-action/80" aria-hidden />
-            <p className="font-sans text-hec-h2 font-semibold tabular-nums">{currentStreak}</p>
-            <p className="text-hec-caption text-hec-on-action/80">Streak</p>
+            {streakKnown ? (
+              <p className="font-sans text-hec-h2 font-semibold tabular-nums">{currentStreak}</p>
+            ) : streakFailed ? (
+              <p className="font-sans text-hec-h2 font-semibold" aria-label={en("card.streakUnknown")}>
+                <span aria-hidden>—</span>
+              </p>
+            ) : (
+              <p role="status" className="flex h-8 items-center justify-center">
+                <span className="sr-only">{en("week.loading")}</span>
+                <span aria-hidden className="hec-skeleton block h-6 w-8 rounded-hec-sm bg-hec-on-action/15" />
+              </p>
+            )}
+            {statLabel("card.streak")}
           </div>
         </div>
 
@@ -141,18 +188,24 @@ export function ProfileShareCard({
         </p>
       </div>
 
+      {streakFailed && !streakKnown && (
+        <p className="text-hec-small text-hec-ink-soft">
+          <Bi k="card.streakUnknown" />
+        </p>
+      )}
+
       <button
         type="button"
         onClick={handleShare}
-        disabled={saving}
+        disabled={saving || !streakKnown}
         className="inline-flex min-h-hec-target w-full items-center justify-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-6 text-hec-body font-medium text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
       >
         {saving ? (
-          <>Saving...</>
+          <Bi k="card.saving" viClassName="hidden" />
         ) : (
           <>
             <Share2 className="h-4 w-4" aria-hidden />
-            Share Profile Card
+            <Bi k="card.share" viClassName="text-hec-caption" />
           </>
         )}
       </button>

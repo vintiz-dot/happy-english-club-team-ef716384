@@ -13,6 +13,8 @@ import { LiveDot } from "@/components/fx/LiveDot";
 import { CARD, CARD_TITLE, FOCUS } from "@/components/student/nova/ivory";
 import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
+import { useCopy } from "@/lib/copy/useCopy";
+import { viShortDate } from "./dueWords";
 import type { HomeData } from "./types";
 
 interface Stop {
@@ -51,6 +53,7 @@ function stopsOf(data: HomeData): Stop[] {
 }
 
 export function WeekPath({ data }: { data: HomeData }) {
+  const { beneath } = useCopy();
   const stops = stopsOf(data);
   if (stops.length === 0) return null;
   const nextKey = stops.find((s) => !s.done)?.key;
@@ -70,6 +73,12 @@ export function WeekPath({ data }: { data: HomeData }) {
             <span className={cn("flex min-w-0 flex-1 flex-col text-hec-small text-hec-ink", i % 2 === 0 ? "items-end text-right" : "items-start text-left")}>
               <span className="whitespace-normal break-words font-medium">{stop.title}</span>
               <span className="tabular-nums text-hec-ink-soft">{dayjs(stop.date).format("ddd D MMM")}</span>
+              {/* the date in Vietnamese beneath (round 4, R3 finding 8) */}
+              {beneath && (
+                <span lang="vi" className="text-hec-caption tabular-nums text-hec-ink-soft">
+                  {viShortDate(String(stop.date))}
+                </span>
+              )}
             </span>
           );
           const marker = (
