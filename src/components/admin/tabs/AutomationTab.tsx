@@ -1,5 +1,4 @@
-import { Page, PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
-import { SessionGenerator } from "@/components/admin/SessionGenerator";
+import { Page, PageHeader, TextLink, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 import { ScheduleStatusCard } from "@/components/admin/ScheduleStatusCard";
 import { BulkSessionDelete } from "@/components/admin/BulkSessionDelete";
 import CancelOverridesReview from "@/components/admin/session-guard/CancelOverridesReview";
@@ -96,18 +95,17 @@ const AutomationTab = () => {
       >
         <UnderlineTabsContent value="schedule">
           <Group intro="Creates, rebuilds and cancels lessons. Lessons decide attendance, billing and pay, so check the range before you run one.">
-            <AdvancedSection
-              title="Schedule generation"
-              description="Creates a month's lessons from each class's weekly template when you press Generate. Safe to run again: it does not duplicate lessons."
-              defaultOpen
-            >
-              <SessionGenerator />
-            </AdvancedSection>
-
-            {/* R1 Minor 18: the status card carries its own section heading, so it sits beside the tools,
-                not inside a collapsible card (a serif heading inside a sans one). */}
-            <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1">
+            {/* Review R2 M3: `schedule-sessions` is offered ONCE on this tab. The older
+                "Schedule generation" tool ran the same writing function and was described as
+                "safe to run again"; it lives on the Schedule page now (for a month you choose),
+                with the same words and the same confirmation as this card.
+                R1 Minor 18: the card carries its own section heading, so it is not inside a collapsible. */}
+            <div className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1">
               <ScheduleStatusCard />
+              <p className="border-t border-hec-line pt-3 text-hec-small text-hec-ink-soft">
+                This runs for the current month. To sync another month, use “Sync lessons for a month” on the{" "}
+                <TextLink to="/schedule">Schedule page</TextLink>.
+              </p>
             </div>
 
             <AdvancedSection
