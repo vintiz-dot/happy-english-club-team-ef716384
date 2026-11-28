@@ -231,15 +231,11 @@ function WrittenHomeworkSubmission({
       setFile(null);
     },
     onError: (error: any) => {
+      // STU-PAGES-R3 (m17): the child is never shown the server's own words (in English, "Permission denied ...").
+      // The in-form alert below says what happened and offers Try again; the toast says the same short line. The
+      // server's text stays in the console for whoever looks into it.
       console.error("Homework submission error:", error);
-      const errorMessage = error.message || "Failed to submit homework";
-      if (errorMessage.includes("policy")) {
-        toast.error("Permission denied. Please make sure you're logged in as a student.");
-      } else if (errorMessage.includes("storage")) {
-        toast.error("File upload failed. Please check your file and try again.");
-      } else {
-        toast.error(errorMessage);
-      }
+      toast.error(en("hwd.failTitle"), { description: en("hwd.failBody") });
     },
   });
 
