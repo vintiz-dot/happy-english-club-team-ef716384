@@ -40,6 +40,16 @@ export interface LessonState {
 
 const TZ = "Asia/Bangkok";
 
+/**
+ * A stored status as a person reads it. Display only: the database stores "Canceled" and every
+ * comparison keeps reading the stored value; a person reads "Cancelled" (one spelling on screen).
+ */
+export function statusWord(status: string | null | undefined): string {
+  if (!status) return "Unknown";
+  if (status === "Canceled") return "Cancelled";
+  return status;
+}
+
 export function lessonState(lesson: DayLessonLike, now: Dayjs): LessonState {
   const w = registerWindow(lesson, now);
   const start = dayjs.tz(`${lesson.date} ${lesson.start_time}`, TZ);
@@ -57,7 +67,7 @@ export function lessonState(lesson: DayLessonLike, now: Dayjs): LessonState {
     return { ...base, held: true, kind: before || after ? "held" : "in_progress", word: "Lesson held", tone: "success", registerOpen };
   }
   if (lesson.status !== "Scheduled") {
-    return { ...base, kind: "other", word: lesson.status || "Unknown", tone: "neutral", registerOpen };
+    return { ...base, kind: "other", word: statusWord(lesson.status), tone: "neutral", registerOpen };
   }
   if (before) return { ...base, kind: "upcoming", word: "Upcoming", tone: "neutral", registerOpen };
   if (!after) return { ...base, kind: "in_progress", word: "In progress", tone: "brass", registerOpen };
