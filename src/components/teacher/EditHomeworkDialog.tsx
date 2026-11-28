@@ -229,7 +229,7 @@ export function EditHomeworkDialog({ homeworkId, isOpen, onClose, onSuccess }: E
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={title ? `Delete "${title}"?` : "Delete this homework?"}
-        description="The homework is removed for the whole class. This cannot be undone."
+        description="The homework is removed for every child it was set for. This cannot be undone."
         keepLabel="Keep the homework"
         actionLabel="Delete the homework"
         busyLabel="Deleting..."

@@ -480,7 +480,10 @@ export function BulkPointsDialog({
 
           {addPointsMutation.isError && (
             <p role="alert" className="text-hec-small font-medium text-hec-danger">
-              Not saved: {(addPointsMutation.error as Error)?.message || "the points were not sent"}. Nothing was added to any child.
+              {/* Not knowable from here, so not claimed either way; no "Retry all" (R2 ruling M2). */}
+              These points may or may not have been saved, for some or all of these children (
+              {(addPointsMutation.error as Error)?.message || "no answer from the server"}). Check the class board before you
+              add them again.
             </p>
           )}
 

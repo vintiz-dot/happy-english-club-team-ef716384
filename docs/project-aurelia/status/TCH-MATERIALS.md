@@ -89,3 +89,41 @@ Each line below is in the final file. `git diff -U0 b38d1a50 -- <file>` shows no
 ## 9. Files added
 
 `src/components/smart-upload/`: `types.ts`, `pickers.tsx` (the two pickers moved unchanged), `ContextPickers.tsx`, `Dropzone.tsx`, `StudentWorkPanel.tsx`, `VocabScanPanel.tsx`, `PipelineActivity.tsx`, `ReviewQueue.tsx`, `ReviewCard.tsx`.
+
+---
+
+# Round 2 (TCH-PAGES-R2, branch `aurelia/tch-pages-r2`, base `5c2aba9a`)
+
+Written, not run (no tsc, vite, tests or dev server on this machine). Corrects `reviews/R1-TEACHER-PAGES.md` for materials and records, by the lead's rulings.
+
+## R2.1 Rulings and findings
+
+| Item | State | Where |
+|---|---|---|
+| M3 exam reports | done | `TeacherExamReportsSection.tsx`: all four class reads (`teachers`, `sessions`, `teaching_assistants`, `session_participants`) throw on `error`, so the existing `ErrorState` "Your classes could not be loaded" + Retry can fire (it could not before: section 3d of round 1 was inert). `ExamReportsManager.tsx`: a non-admin with `staffClassIds` an EMPTY array, no fixed student or class, lists nothing (`noStaffClasses`: the query returns `[]` without a request) and shows "No classes, so no exam reports" / "Exam reports are listed for the classes you teach. You have no classes yet; when you do, their reports appear here." Admin (`staffClassIds={null}`, `isAdmin`) and `StudentDetail` (`fixedStudentId`) are unaffected |
+| M6 Smart Upload numbered 1-4 always | done | `PipelineActivity.tsx` renders step 3 with nothing running: "Nothing is uploading. Photos you add in step 2 appear here while they are uploaded and read." Step 4 already rendered its empty state |
+| m10 Resources | done | `TeacherResources.tsx`: "Added d MMM yyyy" (date-fns `format`); the 112 px type column is gone: the tile is just the 44 px icon from `sm` (the type in words was already the first item of the line under the title; on a phone the icon sits in that line) |
+| m11 journal column | done | `TeacherJournalViewEnhanced.tsx`: `max-w-3xl` without `mx-auto`, so the reading column starts on the page header's left edge |
+| m12 vocabulary audit says "nothing" twice | done | `TeacherVocabularyAudit.tsx`: a month with no saves, answers, points or rows shows one `EmptyState` "No vocabulary activity this month yet" (no four zero figures); otherwise the section description is only the accuracy sentence, never "No practice answers yet" beside an empty state |
+| m13 title case | done | "Exam reports" (manager default title; also the admin tab's heading, visual only), "Resources" |
+| m14 Approve before a child is chosen | done | `ReviewCard.tsx`: Approve is disabled until a child is chosen, by the same rule `reviewMutation` applies (`reviewStudent[w.id] || w.student_id`); under the picker: "Choose the child first. Approve stays off until you do, so the work cannot go to the wrong profile." (tied by `aria-describedby`). Team rows carry their first member as `student_id`, so they pass |
+| m15 journal editor while loading | done | `JournalEditor.tsx`: `entryLoading` (true from the first render when an `entryId` is given, set around `loadEntry`); while it is true the editor draws a skeleton and no form. Failed load: the round-1 `ErrorState` |
+| m17 (video) | done | in TCH-GRADING Round 2 |
+| Craft | done | the language-support set editor no longer says "You have no classes yet." when the class read failed (see R2.2); the Smart Upload steps read 1, 2, 3, 4 |
+
+## R2.2 Reads changed (before -> after; what a failure shows)
+
+1. Exam reports class ids (`TeacherExamReportsSection`): same four requests; before `const { data } = ...` (a failure gave a short or empty list, which then showed every report); after: throw -> "Your classes could not be loaded / Nothing was changed. The exam reports are not shown until your classes are known." + Retry.
+2. Exam reports list (`ExamReportsManager`): unchanged request; for a teacher with no classes it is not sent and the list is empty (before: sent without the class filter).
+3. Smart Upload classes for teachers go through `fetchAccessibleClasses`, which now throws (see TCH-CLASSROOM Round 2, R2.4): the existing step 1 `ErrorState` + Retry can fire.
+4. `SetEditor` (language support) reads `useTeacherClasses()`'s `isError` / `refetch` (same query): failure -> "Your classes could not be loaded, so they cannot be switched here. Nothing was changed." + Try again.
+5. `JournalEditor` entry read: unchanged request; only a loading flag around it.
+
+## R2.3 Writes
+
+From `git diff 5c2aba9a -- src`: no write call line changed in these files. Smart Upload's `reviewMutation.mutate({ work, decision: "approved" })` is the same call; the button is only disabled in the case where the mutation already threw "Assign a student before approving" before writing. The journal insert / update, the exam report delete and upload, the resource handlers and the set editor's writes are untouched.
+
+## R2.4 Needs the lead
+
+1. `TeacherLanguageSupport.tsx` reads `useTeacherClasses()` for class NAMES only; on a failure the list shows "On for N classes" without names. Fine to leave; say if you want a line there.
+2. Preview fixtures for the new states: (a) the exam reports `teachers` read returning `{ error }`: "Your classes could not be loaded" + Retry; (b) a teacher whose `sessions` read returns `[]` and who is not a TA: "No classes, so no exam reports"; (c) Smart Upload with no jobs: step 3 resting line; (d) a `student_work` row `needs_review`, `workflow: "general"`, `student_id: null`, not teamwork: Approve disabled with the sentence under the picker; (e) `/teacher/journal` editing an entry whose read is held for 2 s: skeleton, no form; (f) a vocabulary month with no rows: one empty state; (g) a resource created 25 Nov 2026: "Added 25 Nov 2026".

@@ -26,9 +26,22 @@ export interface PendingAward {
   label: string;
 }
 
-/** An award the server refused or never answered (the card says so in words, with Retry). */
+/**
+ * An award whose request failed. The page does not know whether it was saved
+ * (two inserts; the answer may have been lost after they committed), so the
+ * card says exactly that and offers "Check the points" (a re-read of the
+ * grid's own points read), never a blind Retry (R2 ruling M2).
+ */
 export interface FailedAward {
   label: string;
+  /** How many children the failed award was for (more than 1 = a bulk award). */
+  count: number;
+  /** The child's "today" figure as the grid showed it when the award failed. */
+  pointsBefore: number;
+  /** The check: not asked yet, reading, read (with the figure), or the read failed. */
+  check: "idle" | "checking" | "done" | "failed";
+  /** The child's "today" figure from the check (only when check is "done"). */
+  pointsNow?: number;
 }
 
 interface AssessmentStudentCardProps {
@@ -45,7 +58,8 @@ interface AssessmentStudentCardProps {
   onSelect: (id: string) => void;
   onToggle: (id: string) => void;
   onFeedbackComplete: (studentId: string, feedbackId: string) => void;
-  onRetry?: (studentId: string) => void;
+  /** Re-read the points (no write). */
+  onCheck?: (studentId: string) => void;
   onDismissFailure?: (studentId: string) => void;
 }
 
@@ -81,7 +95,7 @@ function AssessmentStudentCardImpl({
   onSelect,
   onToggle,
   onFeedbackComplete,
-  onRetry,
+  onCheck,
   onDismissFailure,
 }: AssessmentStudentCardProps) {
   const unavailable = isUnavailable(attendanceStatus);
@@ -220,19 +234,41 @@ function AssessmentStudentCardImpl({
 
       {failure && (
         <div role="alert" className="border-t border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-ink">
+          {/* The page does not know whether the award was saved, so it does not say either way (R2 ruling M2). */}
           <p className="flex items-start gap-1.5 font-medium text-hec-danger">
             <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              Not saved: {failure.label}. {fullName}'s points are unchanged.
+            <span className="min-w-0 break-words">
+              This award may or may not have been saved: {failure.label}
+              {failure.count > 1 ? ` for ${failure.count} children` : ""}.
             </span>
           </p>
+          {failure.check === "done" && failure.pointsNow !== undefined ? (
+            <p className="mt-1 break-words tabular-nums text-hec-ink">
+              Checked: {fullName} has {signed(failure.pointsNow)} today. It showed {signed(failure.pointsBefore)} before
+              this award. Give points again only if it is not there.
+            </p>
+          ) : failure.check === "failed" ? (
+            <p className="mt-1 break-words text-hec-ink">The points could not be read either. Try the check again in a moment.</p>
+          ) : (
+            <p className="mt-1 break-words text-hec-ink-soft">Check {fullName}'s points before you give these points again.</p>
+          )}
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => onRetry?.(studentId)}
-              className="inline-flex min-h-hec-target items-center rounded-hec-md bg-hec-action px-4 text-hec-small font-medium text-hec-on-action focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+              disabled={failure.check === "checking"}
+              onClick={() => onCheck?.(studentId)}
+              className="inline-flex min-h-hec-target items-center gap-1.5 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
             >
-              Retry
+              {failure.check === "checking" ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  Checking...
+                </>
+              ) : failure.check === "done" ? (
+                "Check again"
+              ) : (
+                "Check the points"
+              )}
             </button>
             <button
               type="button"

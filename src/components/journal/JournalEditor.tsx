@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { RichTextEditor } from "@/components/rich-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ErrorState, Surface } from "@/components/aurelia";
+import { ErrorState, SkeletonText, Surface } from "@/components/aurelia";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
@@ -35,6 +35,9 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
   const [saveFailed, setSaveFailed] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [entryLoadFailed, setEntryLoadFailed] = useState(false);
+  // While an entry is being read, no form is drawn (R1 m15): a fast Save would otherwise
+  // have written the typed title over the entry with empty content.
+  const [entryLoading, setEntryLoading] = useState<boolean>(!!entryId);
 
   useEffect(() => {
     loadOptions();
@@ -71,11 +74,13 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
 
   const loadEntry = async () => {
     setEntryLoadFailed(false);
+    setEntryLoading(true);
     const { data, error } = await supabase
       .from("journals" as any)
       .select("*")
       .eq("id", entryId)
       .single();
+    setEntryLoading(false);
 
     if (error) {
       setEntryLoadFailed(true);
@@ -197,6 +202,15 @@ export function JournalEditor({ type: initialType, studentId: initialStudentId, 
         onRetry={() => void loadEntry()}
         retryLabel="Try again"
       />
+    );
+  }
+
+  if (entryId && entryLoading) {
+    return (
+      <Surface padding="lg" className="space-y-6">
+        <SkeletonText lines={2} label="Loading the entry" />
+        <SkeletonText lines={6} />
+      </Surface>
     );
   }
 

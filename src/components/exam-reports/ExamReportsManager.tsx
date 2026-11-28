@@ -42,7 +42,7 @@ export function ExamReportsManager({
   staffClassIds,
   isAdmin = false,
   currentUserId,
-  title = "Exam Reports",
+  title = "Exam reports",
   pageHeading = false,
 }: ExamReportsManagerProps) {
   const { toast } = useToast();
@@ -52,9 +52,15 @@ export function ExamReportsManager({
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
 
+  // A teacher with an empty class list sees no reports (R2 ruling M3). Before, an empty list
+  // dropped the class filter, so the list showed every report the RLS allows.
+  const noStaffClasses =
+    !isAdmin && !fixedStudentId && !fixedClassId && Array.isArray(staffClassIds) && staffClassIds.length === 0;
+
   const { data: reports, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["exam-reports", { fixedClassId, fixedStudentId, staffClassIds }],
     queryFn: async () => {
+      if (noStaffClasses) return [] as any[];
       let q = supabase
         .from("exam_reports")
         .select("id, title, content_html, file_storage_key, file_name, file_size, exam_date, class_id, student_id, created_by, created_at, students(full_name), classes(name)")
@@ -117,6 +123,14 @@ export function ExamReportsManager({
         body="Nothing was changed. This is not the same as having no reports."
         onRetry={() => void refetch()}
         retrying={isFetching}
+      />
+    );
+  } else if (noStaffClasses) {
+    body = (
+      <EmptyState
+        kind="none"
+        title="No classes, so no exam reports"
+        body="Exam reports are listed for the classes you teach. You have no classes yet; when you do, their reports appear here."
       />
     );
   } else if ((reports || []).length === 0) {

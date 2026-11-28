@@ -88,3 +88,47 @@ Student-facing: `AssignmentCalendar` (student role) now shows "The homework cale
 ## 7. Files deleted
 
 - `src/components/teacher/HomeworkGrading.tsx` (572 lines). Proof: `grep -rnw "HomeworkGrading" src scripts preview` returns only `src/components/teacher/HomeworkGrading.tsx:34` (its own export). Mentions elsewhere are prose only (AGENTS.md, two migration comments, docs).
+
+---
+
+# Round 2 (TCH-PAGES-R2, branch `aurelia/tch-pages-r2`, base `5c2aba9a`)
+
+Written, not run (no tsc, vite, tests or dev server on this machine). Corrects `reviews/R1-TEACHER-PAGES.md` for assignments and grading, by the lead's rulings.
+
+## R2.1 Rulings and findings
+
+| Item | State | Where |
+|---|---|---|
+| M1 video work never graded in the text panel | done | `HomeworkGradingList.tsx`: `WAITING_SELECT` (+`submission_type` on the joined `homeworks`), `isVideoWork`, `kindOf`, `openSubmission` refuses, refusal view in the dialog, `submitGrade` refuses, "next" skips video; `VideoReviewQueue.tsx` `HomeworkVideosDialog` gains `focusStudentName` (display only: that child's videos first, `aria-current`) |
+| M4 failed `teachers` / `teaching_assistants` reads | done | `HomeworkGradingList.tsx` `fetchGradingClassIds`; also `assignments/ClassSelector.tsx` (the same two reads on this page) |
+| m2 Enter in Points | done | Points input `onKeyDown` prevents Enter (Enter saves only from the grade field) |
+| m3 confirm dialogs close on failure | done | early-bonus confirm and the rubric redraft confirm now let the rejection reach `ConfirmDestructiveDialog`, which stays open and says "It did not work." (the mutation's own `onError` still writes the panel line / toast) |
+| m4 "AI draft" for a hand-saved draft | done | `VideoRubricEditor.tsx`: "Draft, not approved" |
+| m5 class filter with more than 500 waiting | done | chip count keeps "+" with a class filter; the line says "At least N in this class (the oldest 500 across your classes were checked), oldest first." |
+| m8 four primaries, warn icon, "PDF" | done | only the first gradable card on the page has the filled button, the rest outline; no badge on To grade rows (every row there is waiting; other views say "Waiting for a grade" in neutral); `HomeworkPdfDownload` `pill-compact` reads "Homework sheet (PDF)" / "Open homework sheet" |
+| m9 Calendar tab dead end | done | `TeacherAssignments.tsx`: tabs are Create / Grade; `?tab=calendar` now falls back to Create like any unknown value |
+| m16 delete wording | done | `EditHomeworkDialog.tsx`: "The homework is removed for every child it was set for." |
+| m17 empty attention box | done | `VideoReviewPanel.tsx`: the box renders only for a non-empty string |
+| m1 home count | not done (not my file) | see Needs the lead |
+| Craft | done | one filled primary per view (above); the page filter is labelled "Show class" so it is not taken for the form's own Class field; the set-homework due date is read back under the native field as "Due 4 Dec 2026" (the field itself may show mm/dd/yyyy); an empty grade now reads as not graded on a card too (`isGraded` was true for `""`, which hid "Grade this work" on rows the To grade read returns) |
+
+Also fixed while there: a video row in To grade shows a neutral "Video homework" badge and "Review the video"; the count line adds "N of them are videos, reviewed in the video review." when any are waiting.
+
+## R2.2 Reads changed (before -> after; what a failure shows)
+
+1. To grade read (`HomeworkGradingList.tsx`, `waitingQuery`). Before: select `*, students!inner(full_name), homeworks!inner(title, class_id, classes!inner(name))`. After: the same plus `submission_type` inside `homeworks!inner(...)`. Table, `.in("homeworks.class_id")`, `.not("submitted_at","is",null)`, `.or("grade.is.null,grade.eq.")`, order, limit 501 unchanged. Failure: unchanged `ErrorState` "The homework could not be loaded" + Retry.
+2. `fetchGradingClassIds`: the `teachers` and `teaching_assistants` reads now throw on `error` (requests unchanged). Before: a failure fell through to `[]` = "Nothing is waiting for a grade". After: `ErrorState` "The homework could not be loaded ... This is not the same as having nothing to grade." + Retry.
+3. `ClassSelector.tsx`: the same two reads now throw. Failure: the existing alert line "Your classes could not be loaded, so only "Every class" is offered." + Try again (before: silently "Every class" only).
+4. Latest 100 read: unchanged. Its rows do not carry `submission_type`; a row is matched to the To grade row by id. A row the To grade read does not hold offers "Grade it under To grade" (switches the view) instead of opening the panel.
+5. `HomeworkVideosDialog`: same read (`useVideoQueue({ homeworkId })`), reordered on screen only.
+
+## R2.3 Writes
+
+From `git diff 5c2aba9a -- src`, every `+`/`-` line that holds a write call: (a) `reverseEarlyBonusMutation.mutateAsync({ homeworkId, studentId })` same call and arguments, now outside a `try/catch` so the dialog sees the rejection; (b) `draft.mutateAsync()` in the rubric redraft confirm, same, ditto; (c) `awardSkillMutation.mutate(failed.args)` REMOVED (the live grid's Retry, see TCH-CLASSROOM Round 2). No insert / update / upsert / delete / rpc / function call was added or changed in its table, arguments or order. Behaviour on purpose: the grade update and `award_homework_points` are no longer sent for a video row from this panel (M1); `approve_video_feedback` is untouched.
+
+## R2.4 Needs the lead
+
+1. `src/lib/navSections.ts:189` "Homework calendar" -> `/teacher/assignments?tab=calendar` now lands on Create. Remove the entry (or point it at Create) until the calendar has teacher data.
+2. m1: `TeacherDashboard.tsx` (TCH-DAILY) counts `status = 'submitted'` over `useTeacherClasses`; the list counts `submitted_at` set and grade null or empty over `fetchGradingClassIds`. Give the home the list's predicate (`.not("submitted_at","is",null).or("grade.is.null,grade.eq.")`) or show the list's count. It now also includes video work, which the list reviews in the video review.
+3. The review's open question stands: one live check that PostgREST accepts `grade.eq.` (empty value) inside `or()`.
+4. Preview fixtures for the new states: (a) a `homework_submissions` row, `submitted_at` set, `grade` null, whose homework has `submission_type: "video"`, plus a `video_submissions` row for the same homework and child (full_name equal) and one for another child: To grade shows "Video homework" + "Review the video", the dialog lists that child first; (b) the `teachers` read returning `{ error: { message: "boom" } }`: the Grade tab shows "The homework could not be loaded"; (c) 501 waiting rows across two classes with the filter on one class: "At least N in this class ..."; (d) a row with `grade: ""`: shows "Grade this work"; (e) the early-bonus `point_transactions` insert returning an error: the confirm dialog stays open with "It did not work." and the sentence from the mutation.

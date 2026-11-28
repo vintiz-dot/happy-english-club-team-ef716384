@@ -42,6 +42,9 @@ export function ReviewCard({
   const deciding = reviewMutation.isPending && reviewMutation.variables?.work?.id === w.id;
   const keepWords = (w.vocab_pending ?? []).filter((e: any) => e.status === "new" && !(vocabDrop[w.id] ?? []).includes(e.word));
   const noteIsAiDraft = reviewNotes[w.id] === undefined && w.teacher_notes == null && !!w.ai_draft;
+  // The same rule reviewMutation applies before approving (R1 m14): a child chosen here, or the row's own.
+  // Team rows carry their first member as student_id (runTeamPhoto), so they pass.
+  const childChosen = !!(reviewStudent[w.id] || w.student_id);
 
   return (
     <Surface padding="md" className="min-w-0 space-y-4">
@@ -191,6 +194,11 @@ export function ReviewCard({
                 value={reviewStudent[w.id] || w.student_id || ""}
                 onChange={(id) => setReviewStudent((p) => ({ ...p, [w.id]: id }))}
               />
+              {!childChosen ? (
+                <p id={`smart-upload-child-needed-${w.id}`} className="text-hec-caption text-hec-ink-soft">
+                  Choose the child first. Approve stays off until you do, so the work cannot go to the wrong profile.
+                </p>
+              ) : null}
             </div>
           )}
 
@@ -231,7 +239,9 @@ export function ReviewCard({
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button
                 className="min-h-hec-target flex-1 gap-2"
-                disabled={reviewMutation.isPending}
+                // Off until a child is chosen (R1 m14); the reason is said under the picker.
+                disabled={reviewMutation.isPending || !childChosen}
+                aria-describedby={!childChosen ? `smart-upload-child-needed-${w.id}` : undefined}
                 onClick={() => reviewMutation.mutate({ work: w, decision: "approved" })}
               >
                 <CheckCircle2 className="h-4 w-4" aria-hidden={true} />

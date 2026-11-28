@@ -16,14 +16,17 @@ export function SetMonitorControl({ classId, roster }: SetMonitorDialogProps) {
   const queryClient = useQueryClient();
   const [selectedStudent, setSelectedStudent] = useState<string>("");
 
-  const { data: currentMonitor, isLoading } = useQuery({
+  const { data: currentMonitor, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["class-monitor", classId],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("class_monitors")
         .select("id, student_id, students:student_id(full_name)")
         .eq("class_id", classId)
         .maybeSingle();
+      // Round 2: a failed read is a failure, not "no monitor" (which would offer an insert
+      // the table then refuses). Same request as before.
+      if (error) throw error;
       return data;
     },
   });
@@ -79,6 +82,13 @@ export function SetMonitorControl({ classId, roster }: SetMonitorDialogProps) {
 
       {isLoading ? (
         <SkeletonText lines={1} label="Loading the class monitor" />
+      ) : isError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-hec-small text-hec-ink">
+          <span className="min-w-0">The class monitor could not be loaded. Nothing was changed.</span>
+          <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => void refetch()} disabled={isFetching}>
+            {isFetching ? "Trying again..." : "Try again"}
+          </Button>
+        </div>
       ) : currentMonitor ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 whitespace-normal break-words text-hec-body font-semibold text-hec-ink">
@@ -100,6 +110,8 @@ export function SetMonitorControl({ classId, roster }: SetMonitorDialogProps) {
         <p className="text-hec-small text-hec-ink-soft">No monitor assigned yet.</p>
       )}
 
+      {/* The picker waits for the monitor read: which write to use depends on its answer. */}
+      {isLoading || isError ? null : (
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <label htmlFor={`monitor-pick-${classId}`} className="mb-1 block text-hec-small font-medium text-hec-ink">
@@ -118,8 +130,10 @@ export function SetMonitorControl({ classId, roster }: SetMonitorDialogProps) {
             </SelectContent>
           </Select>
         </div>
+        {/* Outline: the page's one filled primary is "Give points". */}
         <Button
           size="sm"
+          variant="outline"
           className="min-h-hec-target"
           disabled={!selectedStudent || assignMutation.isPending}
           onClick={() => selectedStudent && assignMutation.mutate(selectedStudent)}
@@ -127,6 +141,7 @@ export function SetMonitorControl({ classId, roster }: SetMonitorDialogProps) {
           {assignMutation.isPending ? "Saving..." : "Make monitor"}
         </Button>
       </div>
+      )}
     </div>
   );
 }

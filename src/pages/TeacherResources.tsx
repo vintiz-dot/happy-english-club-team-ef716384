@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { format } from "date-fns";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import {
@@ -215,12 +216,11 @@ export default function TeacherResources() {
           return (
             <li key={resource.id}>
               <Surface padding="md" className="flex flex-col gap-4 sm:flex-row sm:items-start">
-                <div className="flex items-center gap-3 sm:w-28 sm:shrink-0 sm:flex-col sm:items-start">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken text-hec-ink-soft">
-                    <TypeIcon className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <span className={cn(NAME, "text-hec-caption font-medium text-hec-ink-soft")}>{typeWord}</span>
-                </div>
+                {/* Just the tile: the type in words is the first item of the line under the title (R1 m10: the
+                    112 px column left a dead gap). */}
+                <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken text-hec-ink-soft sm:flex">
+                  <TypeIcon className="h-5 w-5" aria-hidden="true" />
+                </span>
 
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
@@ -229,11 +229,13 @@ export default function TeacherResources() {
                       {resource.visibility === "private" ? "Private" : "Shared"}
                     </StatusBadge>
                   </div>
-                  <p className="text-hec-small text-hec-ink-soft tabular-nums">
+                  <p className="flex flex-wrap items-center gap-x-1 text-hec-small text-hec-ink-soft tabular-nums">
+                    <TypeIcon className="h-4 w-4 shrink-0 sm:hidden" aria-hidden="true" />
                     {typeWord}
                     {resource.file_size ? ` · ${(resource.file_size / 1024 / 1024).toFixed(1)} MB` : ""}
                     {" · Added "}
-                    {new Date(resource.created_at).toLocaleDateString()}
+                    {/* d MMM yyyy, as every other list (R1 m10) */}
+                    {format(new Date(resource.created_at), "d MMM yyyy")}
                   </p>
                   {classNames.length > 0 ? (
                     <p className="break-words text-hec-small text-hec-ink-soft">
@@ -299,7 +301,7 @@ export default function TeacherResources() {
       <Page variant="workspace">
         <PageHeader
           eyebrow="Teaching materials"
-          title="Resource Hub"
+          title="Resources"
           description="Files, folders and links for your classes. Share a resource with students, or keep it private."
           actions={
             <Button onClick={openUpload} className="min-h-hec-target w-full sm:w-auto">

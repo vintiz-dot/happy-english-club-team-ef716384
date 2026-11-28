@@ -451,6 +451,19 @@ function MacroView({
 }) {
   const memberName = (sid: string) => members.find((m) => m.studentId === sid)?.fullName ?? "Unknown";
 
+  // Nothing at all this month: say it once (R1 m12), not as four zero figures, a line and an empty state.
+  const nothing =
+    stats.totalSaves === 0 && stats.totalAnswers === 0 && stats.totalPoints === 0 && stats.leaderboard.length === 0;
+  if (nothing) {
+    return (
+      <EmptyState
+        kind="none"
+        title="No vocabulary activity this month yet"
+        body="Words the children save and their practice answers appear here as they happen."
+      />
+    );
+  }
+
   return (
     <div className="space-y-8">
       <StatRow columns={4} phoneColumns={2}>
@@ -467,7 +480,7 @@ function MacroView({
         description={
           stats.totalAnswers > 0
             ? `${stats.accuracy.toFixed(0)}% of ${stats.totalAnswers} practice answers were correct.`
-            : "No practice answers yet this month."
+            : undefined
         }
       >
         {stats.leaderboard.length === 0 ? (

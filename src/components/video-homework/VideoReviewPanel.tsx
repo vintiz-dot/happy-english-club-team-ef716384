@@ -316,7 +316,8 @@ export function VideoReviewPanel({
         </div>
       )}
 
-      {a?.teacher_attention && (
+      {/* Only a non-empty sentence draws the box (R1 m17: a non-string value drew an empty warning). */}
+      {typeof a?.teacher_attention === "string" && a.teacher_attention.trim() !== "" && (
         <div className="flex items-start gap-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small text-hec-ink">
           <AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
           <span className="min-w-0 break-words">{a.teacher_attention}</span>

@@ -87,24 +87,30 @@ export interface AccessibleClass {
 export async function fetchAccessibleClasses(userId: string): Promise<AccessibleClass[]> {
   if (!userId) return [];
 
+  // A failed read throws (since 29 Nov 2026). Before, each read's error was
+  // ignored, so a failed `classes` read silently dropped the roster tier and a
+  // failed `teachers` read read as "no classes": the callers' error states
+  // could never fire. The reads themselves (tables, filters, order) are as before.
   const window = coverWindow();
   const byId = new Map<string, AccessibleClass>();
   const add = (cls?: { id?: string; name?: string } | null) => {
     if (cls?.id && !byId.has(cls.id)) byId.set(cls.id, { id: cls.id, name: cls.name || "Class" });
   };
 
-  const { data: teacher } = await supabase
+  const { data: teacher, error: teacherError } = await supabase
     .from("teachers")
     .select("id")
     .eq("user_id", userId)
     .maybeSingle();
+  if (teacherError) throw teacherError;
 
   if (teacher) {
     // Roster: permanent, and true before any session has been generated.
-    const { data: rostered } = await supabase
+    const { data: rostered, error: rosteredError } = await supabase
       .from("classes")
       .select("id, name, default_teacher_id, schedule_template")
       .eq("is_active", true);
+    if (rosteredError) throw rosteredError;
 
     for (const cls of rostered || []) {
       if (isRosteredFor(cls, teacher.id)) add(cls);
@@ -112,7 +118,7 @@ export async function fetchAccessibleClasses(userId: string): Promise<Accessible
 
     // Cover: bounded on both sides, cancelled sessions excluded, and limited
     // to active classes — archiving a class used to change nothing here.
-    const { data: covering } = await supabase
+    const { data: covering, error: coveringError } = await supabase
       .from("sessions")
       .select(`class_id, classes!inner(id, name, is_active)`)
       .eq("teacher_id", teacher.id)
@@ -120,6 +126,7 @@ export async function fetchAccessibleClasses(userId: string): Promise<Accessible
       .eq("classes.is_active", true)
       .gte("date", window.from)
       .lte("date", window.to);
+    if (coveringError) throw coveringError;
 
     for (const row of covering || []) {
       const cls: any = Array.isArray((row as any).classes)
@@ -131,15 +138,16 @@ export async function fetchAccessibleClasses(userId: string): Promise<Accessible
     return [...byId.values()];
   }
 
-  const { data: ta } = await supabase
+  const { data: ta, error: taError } = await supabase
     .from("teaching_assistants")
     .select("id")
     .eq("user_id", userId)
     .maybeSingle();
+  if (taError) throw taError;
 
   if (!ta) return [];
 
-  const { data: assisting } = await supabase
+  const { data: assisting, error: assistingError } = await supabase
     .from("session_participants")
     .select(`sessions!inner(class_id, date, status, classes!inner(id, name, is_active))`)
     .eq("teaching_assistant_id", ta.id)
@@ -148,6 +156,7 @@ export async function fetchAccessibleClasses(userId: string): Promise<Accessible
     .eq("sessions.classes.is_active", true)
     .gte("sessions.date", window.from)
     .lte("sessions.date", window.to);
+  if (assistingError) throw assistingError;
 
   for (const sp of assisting || []) {
     const session: any = Array.isArray((sp as any).sessions)

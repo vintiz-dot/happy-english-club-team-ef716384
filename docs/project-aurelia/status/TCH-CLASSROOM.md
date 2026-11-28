@@ -113,3 +113,51 @@ I checked every file with `git diff -w --ignore-cr-at-eol b881ee85 -- <file>`: n
 | `src/pages/TeacherLeaderboards.tsx` | No write; queries and the live-mode effects unchanged | Only the `useQuery` destructuring and the render |
 
 Also unchanged: `awardPoints`, `getTodaySession` and `pointsHelper` (not mine), the Voice points wake word / voiceprint / enrolment code, the 3-second cancel, the unsure confirmation, the 100-point cap, and the sounds (`soundManager.play(..., { classroom: true })` calls are all in place).
+
+---
+
+# Round 2 (TCH-PAGES-R2, branch `aurelia/tch-pages-r2`, base `5c2aba9a`)
+
+Written, not run (no tsc, vite, tests or dev server on this machine). Corrects `reviews/R1-TEACHER-PAGES.md` for the class page and in-lesson tools, by the lead's rulings.
+
+## R2.1 Rulings and findings
+
+| Item | State | Where |
+|---|---|---|
+| M2 no blind Retry after a failed award | done | `AssessmentStudentCard.tsx` failure strip: "This award may or may not have been saved: +10 Speaking[ for N children]." then "Check {name}'s points before you give these points again."; button "Check the points" (no Retry). `LiveAssessmentGrid.tsx` `checkAward`: re-runs the grid's own read (`refetch` of `live-assessment-students`: attendance + today's points; no write) and writes on each card of that failed award "Checked: {name} has +N today. It showed +M before this award. Give points again only if it is not there." (M = the figure the grid showed when the award failed; read failed: "The points could not be read either. Try the check again in a moment."). "Check again" after a check; Dismiss as before. Bulk: the strip says "for N children", each card shows its own figure; no "Retry all". `retryAward` and its `awardSkillMutation.mutate(failed.args)` are gone. The sentence "points are unchanged" is gone. Same change of wording in `ManualPointsDialog`, `BulkPointsDialog` ("for some or all of these children") and `ReadingTheoryScoreEntry`: "These points / scores may or may not have been saved (reason). Check the class board before you add them again." (they said "Nothing was added") |
+| M4 class page access check | done | `TeacherClassDetail.tsx`: the `teachers`, `classes`, `sessions`, `teaching_assistants`, `session_participants` access reads throw `AccessCheckFailed` on `error`; the page then shows `ErrorState` "We could not check your access to this class" + Retry, with no "No access" and no access-request button. "No access" (and "Ask the office for access", which calls the unchanged `request_class_access`) only when every read succeeded and found none. A failed `classes(id, name)` read after access was confirmed stays "The class could not be loaded" |
+| M4 `fetchAccessibleClasses` | done | `src/lib/teacherAccess.ts`: each of the five reads throws on `error` (requests unchanged). Callers: R2.4 |
+| M5 grid never awardable on a failed read | done | `LiveAssessmentGrid.tsx`: the attendance read and today's points read throw on `error`. While either has failed (or not answered: the skeleton), no card is drawn, so no child can be tapped; the grid shows "Points are paused: today's register could not be read" / "...so no child can be given points from here yet. Nothing was changed and no points were sent." + Retry. Never "everyone is present" |
+| m6 engagement card repeats itself | done | `LiveEngagementHUD.tsx`: one sentence ("X of Y children engaged in the last 10 minutes"), the meter and one list (the chips). Removed: the "N active / N quiet" badges and the line naming every quiet child again. Each chip carries its state in words for a screen reader (`sr-only` hint). Below `sm` the chips fold behind "Show the children (N)" (44 px, `aria-expanded`), so the tabs and calendar rise into the first phone screen. `Card` replaced by `Surface as="section"` with an `h2`. The HUD's own reads now throw on `error` too (they open the points popover, so a failed attendance read must not show an Absent child as present); the one exception is `sessions ... maybeSingle()` returning PGRST116 (two lessons today), which keeps the old "no attendance read" path: see R2.4 |
+| m7 phone tabs cut | done | `TeacherClassDetail.tsx`: the tab strip fades at the right edge below `sm` (`listClassName` mask) and "Leaderboard" reads "Board" below `sm` |
+| m13 "Bulk Mode" | done | "Bulk mode", "Select all" |
+| Week calendar starting at 01:00 (m6, second half) | not done | `GlobalCalendar` is not my file: R2.4 |
+| Craft | done | one filled primary on the class page ("Give points"): "Make monitor" is now outline; "View My Classes" -> "Back to my classes", "Contact Admin" -> "Ask the office for access", Layout title "No access"; the class monitor's read failure is shown ("The class monitor could not be loaded. Nothing was changed." + Try again) and its picker waits for the read, because which write it uses (update or insert) depends on that answer |
+
+## R2.2 Reads changed (before -> after; what a failure shows)
+
+All are the same requests (table, columns, filters, order); only `error` is now read.
+1. `LiveAssessmentGrid` attendance (`attendance` by `session_id`, `student_id in`) and today's points (`point_transactions` by class, date, `student_id in`): before `const { data } = ...`, a failure = no marks and "0 today", Absent lock off. After: throw -> the grid's `ErrorState` above.
+2. `TeacherClassDetail` access check (five reads): before, a failure = `hasAccess` false = "No access to this class" + "Contact Admin". After: "We could not check your access to this class" + Retry.
+3. `LiveEngagementHUD` (`enrollments`, `point_transactions`, `sessions`, `attendance`): before, failures ignored. After: throw -> the existing "Live engagement could not be loaded" + Retry (except PGRST116 on `sessions`, as before).
+4. `SetMonitorControl` (`class_monitors` by class): before, a failure = "No monitor assigned yet." and the picker would try an insert. After: the error line + Try again, picker hidden until the read answers.
+5. `fetchAccessibleClasses` (lib): see R2.4 for each caller.
+
+## R2.3 Writes
+
+From `git diff 5c2aba9a -- src`: the only write-call line in these files that changed is the removal of `awardSkillMutation.mutate(failed.args)` (the old Retry). `awardSkillMutation` (`getTodaySession` + `awardPoints`), its `onSuccess`, `handleSkillTap`, the bulk bar `mutate`, `ManualPointsDialog` / `BulkPointsDialog` / `ReadingTheoryScoreEntry` mutations, `SetMonitorControl`'s update / insert / delete and `request_class_access` are untouched. `awardPoints` itself is untouched. The new `onError` code builds the card from a ref of the grid's own data; `onMutate` / `onSettled` as before. Voice points: no file under `voiceAward/**` or `VoiceAwardTool.tsx` touched.
+
+## R2.4 Needs the lead
+
+1. Callers of `fetchAccessibleClasses` outside my files, and what each now shows when it rejects (`src/lib/teacherAccess.ts`):
+   - `src/hooks/useTeacherClasses.ts` (wrapper, not mine): passes the rejection on as `isError`. Its header still says the helper "does not report a failed read": stale, please update. Its consumers: `src/pages/TeacherDashboard.tsx` (TCH-DAILY) already has `classesQuery.isError` branches (lines ~407, ~504, ~646: "Homework to grade: your classes did not load...", an `ErrorState` with Retry), which can now fire; `TeacherLanguageSupport.tsx` (mine) still reads `data = []` only, so on a failure the set list shows "On for N classes" without the class names (no write depends on it); `SetEditor.tsx` (mine) now says "Your classes could not be loaded, so they cannot be switched here." + Try again instead of "You have no classes yet."
+   - `src/components/classroom-tools/LeaderboardTool.tsx` (not mine): `data: classes = []`, no `isError`, so a rejection shows "No classes yet — boards appear once you teach one." That is now a wrong sentence on a failure: add `isError` + Try again.
+   - `src/components/classroom-tools/TeamMaker.tsx` (not mine): same, "No classes yet — teams appear once you teach one."
+   - `src/pages/TeacherLeaderboards.tsx`: its existing `classesFailed` `ErrorState` ("Your classes could not be loaded") can now fire.
+   - `src/pages/TeacherSmartUpload.tsx` (mine): the existing step 1 `ErrorState` + Retry can now fire for teachers.
+   - `supabase/functions/chat/index.ts` mentions it in a comment only (no call).
+   All callers use React Query, whose default retries a rejected query 3 times before `isError`, so a brief failure costs a few seconds of skeleton.
+2. `GlobalCalendar` (week view opens at 01:00, so the lesson is below the fold on a projector): start the visible range at the first lesson hour. Not my file.
+3. `LiveEngagementHUD` reads today's lesson with `maybeSingle()`; with two lessons for the class on one day it gets PGRST116 and reads no attendance (as before), so Absent chips read as present there. A fix needs a different read (by the running lesson), which is not mine to make.
+4. `LiveAssessmentGrid`: two awards to one child in quick succession share one "Sending" line (round 1 note 2, unchanged).
+5. Preview fixtures for the new states: (a) `awardPoints` rejecting for one child, then the points read returning that child with `todayPoints` +10 higher: the card reads "This award may or may not have been saved ...", then after "Check the points" "Checked: ... has +N today. It showed +M before this award."; (b) the same in Bulk mode with three children selected: "for 3 children" on each card; (c) the `attendance` read returning `{ error }`: the grid shows "Points are paused ..." and no cards; (d) the `teachers` read on `/teacher/classes/:id` returning `{ error }`: "We could not check your access to this class", no access-request button; (e) the same reads succeeding with no roster and no cover lesson: "No access to this class" + "Ask the office for access"; (f) a class of 12 children at 375 px: the HUD shows "Show the children (12)" and the tab strip fades at the right; (g) `class_monitors` read returning `{ error }`.

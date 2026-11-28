@@ -35,6 +35,9 @@ export const CLASS_TAB_IDS = ["calendar", "roster", "leaderboard", "materials", 
 type ClassTabId = (typeof CLASS_TAB_IDS)[number];
 const isClassTab = (v: string | null): v is ClassTabId => !!v && (CLASS_TAB_IDS as readonly string[]).includes(v);
 
+/** A read inside the access check failed: the page cannot tell whether this teacher has access. */
+class AccessCheckFailed extends Error {}
+
 export default function TeacherClassDetail() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -97,36 +100,47 @@ export default function TeacherClassDetail() {
     };
   }, [id, queryClient]);
 
-  const { data: classData, isLoading: classLoading, isError: classFailed, refetch: refetchClass, isFetching: classFetching } = useQuery({
+  const {
+    data: classData,
+    isLoading: classLoading,
+    isError: classFailed,
+    error: classError,
+    refetch: refetchClass,
+    isFetching: classFetching,
+  } = useQuery({
     queryKey: ["teacher-class", id, user?.id],
     enabled: !!user,
     queryFn: async () => {
       if (!user) return null;
 
       // Try teacher first
-      const { data: teacher } = await supabase
+      const { data: teacher, error: teacherError } = await supabase
         .from("teachers")
         .select("id")
         .eq("user_id", user.id)
         .maybeSingle();
+      // Every access-check read throws on failure (R2 ruling M4): a failed read is
+      // "we could not check", never "no access".
+      if (teacherError) throw new AccessCheckFailed(teacherError.message);
 
       let hasAccess = false;
       const window = coverWindow();
 
       if (teacher) {
         // On the roster: permanent, and true even before any session exists.
-        const { data: cls } = await supabase
+        const { data: cls, error: clsError } = await supabase
           .from("classes")
           .select("default_teacher_id, schedule_template")
           .eq("id", id!)
           .maybeSingle();
+        if (clsError) throw new AccessCheckFailed(clsError.message);
         hasAccess = !!cls && isRosteredFor(cls, teacher.id);
 
         if (!hasAccess) {
           // Otherwise covering it, which lapses. Previously this asked only
           // "any session ever", so one cover lesson opened this console - the
           // full class monitor, attendance and point awards - permanently.
-          const { data: sessions } = await supabase
+          const { data: sessions, error: sessionsError } = await supabase
             .from("sessions")
             .select("id")
             .eq("class_id", id)
@@ -135,19 +149,21 @@ export default function TeacherClassDetail() {
             .gte("date", window.from)
             .lte("date", window.to)
             .limit(1);
+          if (sessionsError) throw new AccessCheckFailed(sessionsError.message);
           hasAccess = !!(sessions && sessions.length > 0);
         }
       } else {
         // Try TA
-        const { data: ta } = await supabase
+        const { data: ta, error: taError } = await supabase
           .from("teaching_assistants")
           .select("id")
           .eq("user_id", user.id)
           .maybeSingle();
+        if (taError) throw new AccessCheckFailed(taError.message);
 
         if (ta) {
           // Same window as the teacher branch and as is_teacher_of_class.
-          const { data: sp } = await supabase
+          const { data: sp, error: spError } = await supabase
             .from("session_participants")
             .select("id, sessions!inner(class_id, date, status)")
             .eq("teaching_assistant_id", ta.id)
@@ -157,6 +173,7 @@ export default function TeacherClassDetail() {
             .gte("sessions.date", window.from)
             .lte("sessions.date", window.to)
             .limit(1);
+          if (spError) throw new AccessCheckFailed(spError.message);
           hasAccess = !!(sp && sp.length > 0);
         }
       }
@@ -227,12 +244,14 @@ export default function TeacherClassDetail() {
   }
 
   if (classFailed) {
+    // A failed access check is said as such, with Retry only: no "No access", no "Contact admin" (R2 ruling M4).
+    const accessUnknown = classError instanceof AccessCheckFailed;
     return (
       <Layout title="Class">
         <Page variant="workspace">
           <PageHeader title={cachedName ?? "Class"} />
           <ErrorState
-            title="The class could not be loaded"
+            title={accessUnknown ? "We could not check your access to this class" : "The class could not be loaded"}
             body="Nothing was changed. Check your connection and try again."
             onRetry={() => { void refetchClass(); }}
             retrying={classFetching}
@@ -244,7 +263,7 @@ export default function TeacherClassDetail() {
 
   if (!classData) {
     return (
-      <Layout title="No Access">
+      <Layout title="No access">
         <Page variant="reading">
           <EmptyState
             kind="forbidden"
@@ -255,12 +274,13 @@ export default function TeacherClassDetail() {
                 <Button asChild variant="outline" className="min-h-hec-target">
                   <Link to={role === "admin" ? "/classes" : "/teacher/dashboard"}>
                     <ArrowLeft className="h-4 w-4 mr-2" />
-                    View My Classes
+                    Back to my classes
                   </Link>
                 </Button>
+                {/* Only after the access reads succeeded and found none (R2 ruling M4). */}
                 <Button variant="outline" className="min-h-hec-target" onClick={contactAdmin} disabled={accessAsk !== "idle"}>
                   <Mail className="h-4 w-4 mr-2" />
-                  {accessAsk === "sending" ? "Sending..." : accessAsk === "sent" ? "Request sent" : "Contact Admin"}
+                  {accessAsk === "sending" ? "Sending..." : accessAsk === "sent" ? "Request sent" : "Ask the office for access"}
                 </Button>
               </div>
             }
@@ -317,10 +337,21 @@ export default function TeacherClassDetail() {
           label="Class views"
           value={activeTab}
           onValueChange={setActiveTab}
+          // On a phone the strip scrolls: the right edge fades so the cut-off tab reads as "more this way" (R1 m7).
+          listClassName="[mask-image:linear-gradient(to_right,black_80%,transparent)] sm:[mask-image:none]"
           items={[
             { value: "calendar", label: "Calendar" },
             { value: "roster", label: "Roster", count: rosterLoading || rosterFailed ? undefined : roster.length },
-            { value: "leaderboard", label: "Leaderboard" },
+            {
+              value: "leaderboard",
+              // Shorter below sm, so more of the strip fits at 375 px.
+              label: (
+                <>
+                  <span className="sm:hidden">Board</span>
+                  <span className="hidden sm:inline">Leaderboard</span>
+                </>
+              ),
+            },
             { value: "materials", label: "Materials" },
             { value: "settings", label: "Settings" },
           ]}

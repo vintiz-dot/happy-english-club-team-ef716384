@@ -3,7 +3,6 @@ import { useState } from "react";
 import Layout from "@/components/Layout";
 import { AssignmentUpload } from "@/components/teacher/AssignmentUpload";
 import { HomeworkGradingList } from "@/components/teacher/HomeworkGradingList";
-import { AssignmentCalendar } from "@/components/assignments/AssignmentCalendar";
 import { ClassSelector } from "@/components/assignments/ClassSelector";
 import { Page, PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 
@@ -15,8 +14,13 @@ import { Page, PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/compone
  * opens the grading tab. A missing or unknown value falls back to "create",
  * the page's default before. The parameter is written with `replace` (no
  * history entry per tab) and every other parameter is kept.
+ *
+ * Round 2 (R1 m9): the Calendar tab is hidden for teachers. AssignmentCalendar
+ * returns no rows for staff by design (TCH-GRADING "Needs the lead" 2), so the
+ * tab was a dead end. An old `?tab=calendar` link falls back to Create, like
+ * any unknown value. Bring the tab back with the calendar's teacher data.
  */
-const TABS = ["create", "calendar", "grade"] as const;
+const TABS = ["create", "grade"] as const;
 type TabId = (typeof TABS)[number];
 const DEFAULT_TAB: TabId = "create";
 
@@ -47,7 +51,7 @@ export default function TeacherAssignments() {
         <PageHeader
           eyebrow="Homework"
           title="Assignments"
-          description="Set homework for your classes, see when it is due, and grade what children hand in."
+          description="Set homework for your classes and grade what children hand in."
         />
 
         <UnderlineTabs
@@ -56,7 +60,6 @@ export default function TeacherAssignments() {
           onValueChange={changeTab}
           items={[
             { value: "create", label: "Create" },
-            { value: "calendar", label: "Calendar" },
             { value: "grade", label: "Grade" },
           ]}
         >
@@ -65,13 +68,6 @@ export default function TeacherAssignments() {
               <ClassSelector value={selectedClassId} onChange={setSelectedClassId} />
             </div>
             <AssignmentUpload classFilter={selectedClassId} />
-          </UnderlineTabsContent>
-
-          <UnderlineTabsContent value="calendar" className="space-y-6">
-            <div className="max-w-sm">
-              <ClassSelector value={selectedClassId} onChange={setSelectedClassId} />
-            </div>
-            <AssignmentCalendar role="teacher" classId={selectedClassId} />
           </UnderlineTabsContent>
 
           <UnderlineTabsContent value="grade" className="space-y-6">

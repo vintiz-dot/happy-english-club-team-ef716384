@@ -92,24 +92,29 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
         return student?.id;
       }).filter(Boolean) || [];
 
-      // Fetch attendance for this session
-      const { data: attendanceData } = await supabase
+      // Fetch attendance for this session.
+      // A failed read throws (R2 ruling M5): an award to a child is attendance
+      // PROOF, so the grid never falls back to "everyone is present". While this
+      // read or the points read has failed, the grid shows its error, not cards.
+      const { data: attendanceData, error: attendanceError } = await supabase
         .from("attendance")
         .select("student_id, status")
         .eq("session_id", sessionId)
         .in("student_id", studentIds);
+      if (attendanceError) throw attendanceError;
 
       const attendanceMap = new Map<string, AttendanceStatus>();
       attendanceData?.forEach(a => {
         attendanceMap.set(a.student_id, a.status as AttendanceStatus);
       });
 
-      const { data: todayPoints } = await supabase
+      const { data: todayPoints, error: pointsError } = await supabase
         .from("point_transactions")
         .select("student_id, points")
         .eq("class_id", classId)
         .eq("date", today)
         .in("student_id", studentIds);
+      if (pointsError) throw pointsError;
 
       // Calculate today's points per student
       const pointsMap = new Map<string, number>();
@@ -135,6 +140,10 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
       }, []);
     },
   });
+
+  // Read by the award's onError for each child's figure before the failed award.
+  const studentsRef = useRef<StudentCard[]>(students);
+  studentsRef.current = students;
 
   // Helper to check if student is absent/excused
   const isStudentUnavailable = (status: AttendanceStatus) => 
@@ -229,10 +238,19 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
       console.error("Failed to award skill:", error);
       toast.error("Failed to award skill");
       soundManager.play("error", { classroom: true });
-      const card: FailedAward = { label: awardWords(vars) };
+      // One card per child, each with the figure the grid showed when the award failed.
+      const before = new Map(studentsRef.current.map((s) => [s.id, s.todayPoints] as const));
       setFailures((prev) => {
         const next = { ...prev };
-        vars.studentIds.forEach((id) => { next[id] = { card, args: vars }; });
+        vars.studentIds.forEach((id) => {
+          const card: FailedAward = {
+            label: awardWords(vars),
+            count: vars.studentIds.length,
+            pointsBefore: before.get(id) ?? 0,
+            check: "idle",
+          };
+          next[id] = { card, args: vars };
+        });
         return next;
       });
     },
@@ -281,12 +299,38 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
     }));
   }, []);
 
-  // Retry sends the same award again, with the same arguments, for every child it was for.
-  const retryAward = useCallback((studentId: string) => {
-    const failed = failures[studentId];
+  // "Check the points" (R2 ruling M2). No Retry: after a failed award the page does not know
+  // whether it was saved, and sending it again could award twice. This re-reads the grid's own
+  // read (attendance and today's points; no write) and writes each child's figure on their card.
+  // Giving points again is then the teacher's own tap, as for any award.
+  const failuresRef = useRef(failures);
+  failuresRef.current = failures;
+  const checkAward = useCallback(async (studentId: string) => {
+    const failed = failuresRef.current[studentId];
     if (!failed) return;
-    awardSkillMutation.mutate(failed.args);
-  }, [failures, awardSkillMutation]);
+    const ids = failed.args.studentIds;
+    const mark = (patch: (card: FailedAward, id: string) => FailedAward) =>
+      setFailures((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        ids.forEach((id) => {
+          const entry = next[id];
+          // only cards still showing this same failed award
+          if (!entry || entry.args !== failed.args) return;
+          next[id] = { ...entry, card: patch(entry.card, id) };
+          changed = true;
+        });
+        return changed ? next : prev;
+      });
+    mark((card) => ({ ...card, check: "checking" }));
+    const result = await refetch();
+    if (result.isError || !result.data) {
+      mark((card) => ({ ...card, check: "failed", pointsNow: undefined }));
+      return;
+    }
+    const now = new Map(result.data.map((s) => [s.id, s.todayPoints] as const));
+    mark((card, id) => ({ ...card, check: "done", pointsNow: now.get(id) ?? 0 }));
+  }, [refetch]);
 
   const dismissFailure = useCallback((studentId: string) => {
     setFailures((prev) => {
@@ -319,9 +363,10 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
 
   if (isError) {
     return (
+      // No cards, so no child can be given points, until the register and today's points are read (R2 ruling M5).
       <ErrorState
-        title="The class could not be loaded"
-        body="Nothing was changed and no points were sent."
+        title="Points are paused: today's register could not be read"
+        body="The class, its attendance or today's points did not load, so no child can be given points from here yet. Nothing was changed and no points were sent."
         onRetry={() => { void refetch(); }}
         retrying={isFetching}
       />
@@ -353,13 +398,13 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
           aria-pressed={bulkMode}
         >
           {bulkMode ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
-          Bulk Mode
+          Bulk mode
         </Button>
 
         {bulkMode && (
           <>
             <Button variant="ghost" size="sm" onClick={selectAll} className="min-h-hec-target">
-              Select All
+              Select all
             </Button>
             <Button variant="ghost" size="sm" onClick={selectNone} className="min-h-hec-target">
               Clear
@@ -388,7 +433,7 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
             feedbacks={feedbacks[student.id] || []}
             pending={pending[student.id] ?? null}
             failure={failures[student.id]?.card ?? null}
-            onRetry={retryAward}
+            onCheck={checkAward}
             onDismissFailure={dismissFailure}
             onSelect={handleSelect}
             onToggle={handleToggle}

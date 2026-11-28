@@ -163,16 +163,35 @@ export function VideoReviewQueue({
   );
 }
 
-/** Every video sent for one homework, for the assignment's "Review videos" button. */
-export function HomeworkVideosDialog({ homeworkId, onClose }: { homeworkId: string | null; onClose: () => void }) {
-  const { data = [], isLoading, isError, refetch, isFetching } = useVideoQueue({ homeworkId: homeworkId ?? undefined });
+/**
+ * Every video sent for one homework, for the assignment's "Review videos" button
+ * and the grading list's "Review the video". `focusStudentName` (display only)
+ * puts that child's videos first and marks them; the read is the same.
+ */
+export function HomeworkVideosDialog({
+  homeworkId,
+  onClose,
+  focusStudentName,
+}: {
+  homeworkId: string | null;
+  onClose: () => void;
+  focusStudentName?: string;
+}) {
+  const { data: raw = [], isLoading, isError, refetch, isFetching } = useVideoQueue({ homeworkId: homeworkId ?? undefined });
   const [open, setOpen] = useState<string | null>(null);
+  const isFocus = (v: any) => !!focusStudentName && v?.students?.full_name === focusStudentName;
+  const data = focusStudentName ? [...raw.filter(isFocus), ...raw.filter((v) => !isFocus(v))] : raw;
+  const focusFound = !!focusStudentName && raw.some(isFocus);
   return (
     <Dialog open={!!homeworkId} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[85dvh] w-[calc(100vw-2rem)] max-w-xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Videos for this homework</DialogTitle>
-          <DialogDescription>Oldest first. Nothing reaches the family until you approve a video.</DialogDescription>
+          <DialogDescription className="break-words">
+            {focusFound
+              ? `${focusStudentName}'s video is first. Open it to check the AI draft, then approve. Nothing reaches the family until you approve.`
+              : "Oldest first. Nothing reaches the family until you approve a video."}
+          </DialogDescription>
         </DialogHeader>
         {isLoading ? (
           <SkeletonRows rows={3} figure={false} label="Loading the videos" />
@@ -188,7 +207,7 @@ export function HomeworkVideosDialog({ homeworkId, onClose }: { homeworkId: stri
         ) : (
           <ul className="space-y-2">
             {data.map((v) => (
-              <li key={v.id}>
+              <li key={v.id} aria-current={isFocus(v) ? "true" : undefined}>
                 <VideoRow v={v} onOpen={() => setOpen(v.id)} />
               </li>
             ))}
