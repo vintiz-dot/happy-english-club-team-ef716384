@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { recordedLessonState } from "@/lib/recordedLessonState";
-import { lessonLifecycle, recordingRowState, type RecordingRowState } from "@/lib/lessonWorkspace";
+import {
+  canListenFor, lessonLifecycle, recordingRowState, reportReadableFor, type CallerTeacher, type RecordingRowState,
+} from "@/lib/lessonWorkspace";
 
 /**
  * The recorder's state of each lesson on the lesson reports list (Project Aurelia, LI-INTEGRATION), for the
@@ -45,11 +47,15 @@ export function useRecordingRows(userId: string | null | undefined, sessionIds: 
       const withoutLesson = orphans.ok ? orphans.count ?? 0 : null;
       if (!sessionIds.length) return { bySession: {}, withoutLesson };
 
-      const t = await soft<any[]>(db.from("teachers").select("id").eq("user_id", userId));
+      const t = await soft<any[]>(db.from("teachers").select("id, is_active").eq("user_id", userId));
       const tIds = (t.data ?? []).map((r: any) => r.id);
       if (!tIds.length) return { bySession: {}, withoutLesson };
-      const own = await soft<any[]>(db.from("sessions").select("id").in("id", sessionIds).in("teacher_id", tIds));
-      const ownIds = (own.data ?? []).map((r: any) => r.id as string);
+      const callerTeachers: CallerTeacher[] = (t.data ?? []).map((r: any) => ({ id: String(r.id), active: r.is_active !== false }));
+      // teacher_id and date only to decide whether this login could read the lesson's monitor report (ruling 2).
+      const own = await soft<any[]>(db.from("sessions").select("id, teacher_id, date").in("id", sessionIds).in("teacher_id", tIds));
+      const ownRows = (own.data ?? []) as { id: string; teacher_id: string | null; date: string | null }[];
+      const ownIds = ownRows.map((r) => r.id as string);
+      const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
       if (!ownIds.length) return { bySession: {}, withoutLesson };
 
       const [recs, reports] = await Promise.all([
@@ -86,9 +92,17 @@ export function useRecordingRows(userId: string | null | undefined, sessionIds: 
           status: rec.status, abandonReason: rec.abandon_reason ?? null, audioDeleted,
           hasReport: !!reportRow, run: null, recordedS: null, lessonS,
         });
+        const sess = ownRows.find((r) => r.id === sid);
+        const facts = {
+          isAdmin: false, callerTeachers, sessionTeacherId: sess?.teacher_id ?? null,
+          classTeacherIds: null, classDefaultTeacherId: null, lessonDate: sess?.date ?? null, today,
+        };
         const life = lessonLifecycle({
           recording: state, recordingRead: "ok", recordedS: null, abandonReason: rec.abandon_reason ?? null, runReason: null,
           lark, draft: null, approvedAt: null, runsVisible: false,
+          canListen: canListenFor(facts),
+          // A failed report read is not "no report": then the list cannot say a transcript was never made.
+          reportReadable: reports.ok ? reportReadableFor(facts) : "unknown",
         });
         const row = recordingRowState(life);
         if (row) bySession[sid] = row;
