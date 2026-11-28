@@ -1,16 +1,48 @@
 // In-memory stand-in for the Supabase client. Made-up data only.
-import { buildDb, getState, ME } from "./fixtures";
+//
+// It refuses what the real project would refuse, LOUDLY (console.error, which index.html also collects in
+// window.__errs, every message starting "[preview:<screen>]"):
+//   - a table, a view, an rpc or an edge function the project does not have (schema.generated.ts, built from
+//     types.ts + every migration + supabase/functions): answered with the error PostgREST / supabase-js gives;
+//   - a column in a select, a filter or an order that the table does not have: answered with 42703;
+//   - a fixture row carrying a scalar key the real table does not have (a fixture bug: the preview once hid a
+//     live bug by inventing attendance.date);
+//   - a real table, rpc or function the screen has no fixture for: a table is answered EMPTY (so the shell
+//     keeps working), an rpc or a function is answered with an error. Extend the screen's fixture to fix it.
+// States (fixtures.ts): &state=error fails the screen's reads, &state=empty empties them, &state=loading leaves
+// every read unanswered (writes still answer), on every screen.
+import { buildDb, getScreen, getState, ME, param, PLUMBING, SIGNED_OUT } from "./fixtures";
 import { isPicturePath, stubPicture } from "./fakeFiles";
+import { SCHEMA_FUNCTIONS, SCHEMA_RPCS, SCHEMA_TABLES } from "./schema.generated";
 
+const SCREEN = getScreen();
+const said = new Set<string>();
+/** One loud line per distinct problem (a query that runs every render would otherwise flood the console). */
+export const loud = (msg: string) => {
+  if (said.has(msg)) return;
+  said.add(msg);
+  console.error(`[preview:${SCREEN}] ${msg}`);
+};
+const never = <T,>() => new Promise<T>(() => { /* a read that is never answered (state=loading / paused) */ });
+
+// ---- no network ------------------------------------------------------------------------------------------
 // The class gallery fetches a classmate's file through a function with a plain fetch: answer it with a picture.
+// Anything else that leaves this origin is refused and logged: nothing in the preview may reach a real server.
 const realFetch = window.fetch.bind(window);
 window.fetch = ((input: any, init?: any) => {
-  const url = typeof input === "string" ? input : input?.url ?? "";
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url ?? "";
   if (url.includes("work-gallery-file")) {
     const svg = decodeURIComponent(stubPicture(String(init?.body ?? "gallery")).replace("data:image/svg+xml;utf8,", ""));
     return Promise.resolve(new Response(svg, { status: 200, headers: { "Content-Type": "image/svg+xml" } }));
   }
-  return realFetch(input, init);
+  let host = "";
+  try { host = new URL(url, window.location.href).host; } catch { /* relative */ }
+  const local = !host || host === window.location.host;
+  if (/^(data|blob):/.test(url) || local) return realFetch(input, init);
+  // ARASAAC (Language Support's live lookup): an empty answer, the page then says nothing was found.
+  if (/arasaac\.org$/.test(host)) return Promise.resolve(new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }));
+  loud(`blocked fetch to ${host} (no network in the preview)`);
+  return Promise.resolve(new Response(JSON.stringify({ error: "preview: no network" }), { status: 503, headers: { "Content-Type": "application/json" } }));
 }) as typeof window.fetch;
 
 type Row = Record<string, any>;
@@ -18,9 +50,97 @@ type Result = { data: any; error: any; count?: number | null };
 
 const copy = <T,>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const get = (row: Row, col: string) => {
-  const v = col.split(".").reduce((o: any, k) => (o == null ? o : o[k]), row);
+  const v = col.split(".").reduce((o: any, k) => (o == null ? o : Array.isArray(o) ? o[0]?.[k] : o[k]), row);
   return v === undefined ? null : v;
 };
+
+// ---- the schema ------------------------------------------------------------------------------------------
+const TABLES = SCHEMA_TABLES;
+const RPCS = new Set(SCHEMA_RPCS);
+const FUNCTIONS = new Set(SCHEMA_FUNCTIONS);
+const isTable = (t: string) => Object.prototype.hasOwnProperty.call(TABLES, t);
+const colsOf = (t: string) => (isTable(t) ? TABLES[t] : null);
+/** The bare column of a filter or order argument: `a->>b` -> a; dotted (an embedded table's column) -> null. */
+const bareCol = (c: string) => {
+  const s = String(c).split(/->>?/)[0].trim();
+  return s.includes(".") ? null : s;
+};
+const pgError = (code: string, message: string) => ({ code, message, details: null, hint: null });
+const offline = () => ({ message: "TypeError: Failed to fetch", details: "preview: state=error", hint: "", code: "" });
+const fnOffline = () => ({ name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function", context: {} });
+/** A supabase-js FunctionsHttpError: `context` is the fetch Response, so pages can read its status and body. */
+export const httpError = (status: number, body: unknown) => ({
+  name: "FunctionsHttpError",
+  message: "Edge Function returned a non-2xx status code",
+  context: new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }),
+});
+
+const splitTop = (s: string) => {
+  const out: string[] = [];
+  let depth = 0; let cur = "";
+  for (const ch of s) {
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (ch === "," && depth === 0) { out.push(cur); cur = ""; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+};
+/** Every column a select names that its table does not have, `table.column`, embedded tables included. */
+function badSelectCols(table: string, sel: string | undefined): string[] {
+  const cols = colsOf(table);
+  if (!sel || cols === null) return [];
+  const bad: string[] = [];
+  for (const raw of splitTop(sel.replace(/\s+/g, " "))) {
+    let item = raw.trim().replace(/^\.\.\./, "");
+    if (!item) continue;
+    const paren = item.indexOf("(");
+    if (paren >= 0) {
+      // alias:relation!hint(inner)  -- check the inner list against the relation when it names a table
+      let head = item.slice(0, paren).trim();
+      const inner = item.slice(paren + 1, item.lastIndexOf(")"));
+      const colon = head.search(/:(?!:)/);
+      if (colon >= 0) head = head.slice(colon + 1);
+      const rel = head.split("!")[0].trim();
+      if (isTable(rel)) bad.push(...badSelectCols(rel, inner));
+      continue;
+    }
+    const colon = item.search(/:(?!:)/);
+    if (colon >= 0 && !item.slice(0, colon).includes("::")) item = item.slice(colon + 1);
+    const col = item.split("::")[0].split(/->>?/)[0].trim();
+    if (!col || col === "*" || col === "count") continue;
+    if (!cols.includes(col)) bad.push(`${table}.${col}`);
+  }
+  return bad;
+}
+
+const checkedRows = new Set<string>();
+function checkFixtureRows(table: string, rows: Row[]) {
+  if (checkedRows.has(table)) return;
+  checkedRows.add(table);
+  const cols = colsOf(table);
+  if (cols === null || !cols) return;
+  const bad = new Set<string>();
+  for (const r of rows) for (const [k, v] of Object.entries(r)) {
+    if (cols.includes(k)) continue;
+    if (v !== null && typeof v === "object") continue; // an embedded relation, as PostgREST nests it
+    bad.add(k);
+  }
+  if (bad.size) loud(`FIXTURE BUG: rows of "${table}" carry ${[...bad].map((c) => `"${c}"`).join(", ")}, which the real table does not have`);
+}
+
+// ---- generic states ---------------------------------------------------------------------------------------
+type Db = ReturnType<typeof buildDb>;
+const exempt = (db: Db, name: string) => {
+  const bare = name.replace(/^(rpc|fn):/, "");
+  return PLUMBING.includes(bare) || (db.keep ?? []).includes(bare) || (db.keep ?? []).includes(name);
+};
+/** Fails / empties a table on this screen in this state. "*" = every table but the plumbing and `keep`. */
+const listed = (list: string[], db: Db, name: string) => list.includes(name) || (list.includes("*") && !exempt(db, name));
+const paused = (db: Db, key: string) =>
+  (getState() === "loading" && !exempt(db, key)) || (db.pause ?? []).includes(key);
+const failsAlways = (db: Db, key: string) => (db.fail ?? []).includes(key);
 
 // Writes are kept in memory for the life of the page, so a grade or an approval can be watched end to end.
 // patch: merged into the row with that id; added: inserted rows; gone: deleted ids.
@@ -41,6 +161,23 @@ export const patchRow = (table: string, id: string, values: Row) => {
 let nextId = 1;
 let defenseSent = false;
 
+const ilikeRe = (pattern: string) => new RegExp("^" + String(pattern).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".") + "$", "i");
+const cmp = (op: string, a: any, b: any): boolean => {
+  switch (op) {
+    case "eq": return String(a) === String(b);
+    case "neq": return String(a) !== String(b);
+    case "gt": return a !== null && a > b;
+    case "gte": return a !== null && a >= b;
+    case "lt": return a !== null && a < b;
+    case "lte": return a !== null && a <= b;
+    case "is": return b === "null" ? a === null : b === "true" ? a === true : b === "false" ? a === false : a === b;
+    case "in": return String(b).replace(/^\(|\)$/g, "").split(",").map((x) => x.trim().replace(/^"|"$/g, "")).includes(String(a));
+    case "like":
+    case "ilike": return a !== null && ilikeRe(b).test(String(a));
+    default: return true;
+  }
+};
+
 class Query implements PromiseLike<Result> {
   private op: { kind: "update" | "insert" | "upsert" | "delete"; payload?: any; conflict?: string } | null = null;
   private filters: Array<(r: Row) => boolean> = [];
@@ -51,43 +188,147 @@ class Query implements PromiseLike<Result> {
   private mode: "many" | "single" | "maybe" = "many";
   private head = false;
   private wantCount = false;
-  constructor(private table: string) {}
+  private throws = false;
+  private problems: string[] = [];
+  constructor(private table: string) {
+    if (!isTable(table)) this.problems.push(`unknown table "${table}"`);
+  }
+  private col(c: string) {
+    const b = bareCol(c);
+    const cols = colsOf(this.table);
+    if (b && cols && !cols.includes(b)) this.problems.push(`unknown column "${this.table}.${b}" in a filter or order`);
+  }
 
-  select(_cols?: string, opts?: { count?: string; head?: boolean }) {
+  select(cols?: string, opts?: { count?: string; head?: boolean }) {
     if (opts?.count) this.wantCount = true;
     if (opts?.head) this.head = true;
+    if (isTable(this.table)) for (const b of badSelectCols(this.table, cols)) this.problems.push(`unknown column "${b}" in a select`);
+    this.readEmbeds(cols ?? "", "");
     return this;
   }
-  private f(fn: (r: Row) => boolean) { this.filters.push(fn); return this; }
-  eq(c: string, v: any) { return this.f((r) => get(r, c) === v); }
-  neq(c: string, v: any) { return this.f((r) => get(r, c) !== v); }
-  in(c: string, vs: any[]) { return this.f((r) => (vs || []).includes(get(r, c))); }
-  is(c: string, v: any) { return this.f((r) => get(r, c) === v); }
-  gte(c: string, v: any) { return this.f((r) => get(r, c) !== null && get(r, c) >= v); }
-  lte(c: string, v: any) { return this.f((r) => get(r, c) !== null && get(r, c) <= v); }
-  gt(c: string, v: any) { return this.f((r) => get(r, c) !== null && get(r, c) > v); }
-  lt(c: string, v: any) { return this.f((r) => get(r, c) !== null && get(r, c) < v); }
-  not(c: string, op: string, v: any) {
-    return this.f((r) => (op === "is" || op === "eq" ? get(r, c) !== v : true));
+  /** alias path -> declared `!inner`, so a filter on an embedded column narrows the way PostgREST does. */
+  private inner = new Map<string, boolean>();
+  private readEmbeds(sel: string, prefix: string) {
+    for (const raw of splitTop(sel.replace(/\s+/g, " "))) {
+      const item = raw.trim().replace(/^\.\.\./, "");
+      const paren = item.indexOf("(");
+      if (paren < 0) continue;
+      const head = item.slice(0, paren).trim();
+      const colon = head.search(/:(?!:)/);
+      const alias = (colon >= 0 ? head.slice(0, colon) : head.split("!")[0]).trim();
+      const key = prefix ? `${prefix}.${alias}` : alias;
+      this.inner.set(key, /!inner\b/.test(head));
+      this.readEmbeds(item.slice(paren + 1, item.lastIndexOf(")")), key);
+    }
   }
-  or(_expr: string) { return this; }
-  filter(_c: string, _op: string, _v: any) { return this; }
-  match(obj: Row) { return this.f((r) => Object.entries(obj).every(([k, v]) => get(r, k) === v)); }
-  order(col: string, o?: { ascending?: boolean }) { this.orders.push({ col, asc: o?.ascending !== false }); return this; }
+  /**
+   * A test on a column. A dotted column is an embedded table's: its rows are narrowed, and the parent row
+   * goes only when the embed was declared `!inner` (or not declared at all, the older fixtures' reading).
+   */
+  private vf(c: string, test: (v: any) => boolean) {
+    this.col(c);
+    const segs = String(c).split(/->>?/)[0].trim().split(".");
+    if (segs.length === 1) { this.filters.push((r) => test(get(r, c))); return this; }
+    const walk = (obj: any, rest: string[], prefix: string): boolean => {
+      if (rest.length === 1) { const v = obj?.[rest[0]]; return test(v === undefined ? null : v); }
+      const [h, ...tail] = rest;
+      const key = prefix ? `${prefix}.${h}` : h;
+      const inner = this.inner.has(key) ? this.inner.get(key)! : true;
+      const v = obj?.[h];
+      if (Array.isArray(v)) {
+        const kept = v.filter((e) => walk(e, tail, key));
+        obj[h] = kept;
+        return inner ? kept.length > 0 : true;
+      }
+      if (v && typeof v === "object") {
+        const ok = walk(v, tail, key);
+        if (!ok && !inner) obj[h] = null;
+        return inner ? ok : true;
+      }
+      return !inner;
+    };
+    this.filters.push((r) => walk(r, segs, ""));
+    return this;
+  }
+  private f(c: string | null, fn: (r: Row) => boolean) { if (c) this.col(c); this.filters.push(fn); return this; }
+  eq(c: string, v: any) { return this.vf(c, (x) => x === v || (v !== null && x !== null && typeof x !== "object" && String(x) === String(v))); }
+  neq(c: string, v: any) { return this.vf(c, (x) => x !== v); }
+  in(c: string, vs: any[]) { return this.vf(c, (x) => (vs || []).includes(x)); }
+  is(c: string, v: any) { return this.vf(c, (x) => x === v); }
+  gte(c: string, v: any) { return this.vf(c, (x) => x !== null && x >= v); }
+  lte(c: string, v: any) { return this.vf(c, (x) => x !== null && x <= v); }
+  gt(c: string, v: any) { return this.vf(c, (x) => x !== null && x > v); }
+  lt(c: string, v: any) { return this.vf(c, (x) => x !== null && x < v); }
+  like(c: string, v: string) { return this.vf(c, (x) => x !== null && ilikeRe(v).test(String(x))); }
+  ilike(c: string, v: string) { return this.like(c, v); }
+  contains(c: string, v: any) {
+    return this.vf(c, (x) => {
+      if (Array.isArray(v)) return Array.isArray(x) && v.every((i) => x.includes(i));
+      if (v && typeof v === "object") return !!x && Object.entries(v).every(([k, val]) => JSON.stringify(x[k]) === JSON.stringify(val));
+      return true;
+    });
+  }
+  containedBy(c: string, _v: any) { return this.vf(c, () => true); }
+  overlaps(c: string, v: any[]) { return this.vf(c, (x) => Array.isArray(x) && (v || []).some((i) => x.includes(i))); }
+  textSearch(c: string, _q: string) { return this.vf(c, () => true); }
+  not(c: string, op: string, v: any) {
+    return this.vf(c, (x) => {
+      if (op === "is") return v === null || v === "null" ? x !== null : x !== v;
+      if (op === "eq") return x !== v;
+      if (op === "in") return !cmp("in", x, Array.isArray(v) ? `(${v.join(",")})` : v);
+      return true;
+    });
+  }
+  or(expr: string, opts?: { foreignTable?: string; referencedTable?: string }) {
+    if (opts?.foreignTable || opts?.referencedTable) return this;
+    const parts = splitTop(String(expr));
+    const tests = parts.map((p) => {
+      const m = p.trim().match(/^([^.]+)\.(not\.)?(eq|neq|gt|gte|lt|lte|is|in|like|ilike)\.(.*)$/s);
+      if (!m) return () => true; // and(...) and the rarer operators: not narrowed in the preview
+      this.col(m[1]);
+      const [, c, neg, op, val] = m;
+      return (r: Row) => { const ok = cmp(op, get(r, c), val); return neg ? !ok : ok; };
+    });
+    this.filters.push((r) => tests.some((t) => t(r)));
+    return this;
+  }
+  filter(c: string, op: string, v: any) { return this.f(c, (r) => cmp(op, get(r, c), v)); }
+  match(obj: Row) { for (const k of Object.keys(obj)) this.col(k); return this.f(null, (r) => Object.entries(obj).every(([k, v]) => get(r, k) === v)); }
+  order(col: string, o?: { ascending?: boolean; foreignTable?: string; referencedTable?: string }) {
+    if (o?.foreignTable || o?.referencedTable) return this;
+    this.col(col);
+    this.orders.push({ col, asc: o?.ascending !== false });
+    return this;
+  }
   limit(n: number) { this.lim = n; return this; }
   range(a: number, b: number) { this.lo = a; this.hi = b; return this; }
   maybeSingle() { this.mode = "maybe"; return this; }
   single() { this.mode = "single"; return this; }
+  abortSignal(_s: AbortSignal) { return this; }
+  returns() { return this; }
+  throwOnError() { this.throws = true; return this; }
+  csv() { return this; }
   insert(payload?: any) { this.op = { kind: "insert", payload }; return this; }
   update(payload?: any) { this.op = { kind: "update", payload }; return this; }
   upsert(payload?: any, opts?: { onConflict?: string }) { this.op = { kind: "upsert", payload, conflict: opts?.onConflict }; return this; }
   delete() { this.op = { kind: "delete" }; return this; }
 
-  private run(): Result {
+  private run(db: Db): Result {
+    if (this.problems.length) {
+      for (const p of this.problems) loud(p);
+      const unknownTable = this.problems.find((p) => p.startsWith("unknown table"));
+      return unknownTable
+        ? { data: null, error: pgError("PGRST205", `Could not find the table 'public.${this.table}' in the schema cache`) }
+        : { data: null, error: pgError("42703", this.problems[0].replace(/^unknown /, "") + " does not exist") };
+    }
     const state = getState();
-    const db = buildDb();
-    if (state === "error" && (db.errorOn.includes(this.table) || (this.head && db.errorOn.includes(this.table + "#head")))) return { data: null, error: { message: "offline" } };
-    const source = state === "empty" && db.emptyOn.includes(this.table) ? [] : withWrites(this.table, db.tables[this.table] ?? []);
+    const fixtured = Object.prototype.hasOwnProperty.call(db.tables, this.table) || this.op !== null;
+    if (!this.op && (failsAlways(db, this.table) || (state === "error" && (listed(db.errorOn, db, this.table) || (this.head && db.errorOn.includes(this.table + "#head"))))))
+      return { data: null, error: offline() };
+    if (!fixtured && !this.op) loud(`no fixture for table "${this.table}" (answered empty: add it to this screen's fixture)`);
+    const base = db.tables[this.table] ?? [];
+    checkFixtureRows(this.table, base);
+    const source = state === "empty" && listed(db.emptyOn, db, this.table) ? [] : withWrites(this.table, base);
     if (this.op) {
       const op = this.op;
       let touched: Row[] = [];
@@ -100,7 +341,7 @@ class Query implements PromiseLike<Result> {
       } else {
         const list = Array.isArray(op.payload) ? op.payload : [op.payload ?? {}];
         for (const item of list) {
-          const key = op.conflict && op.kind === "upsert" ? source.find((r) => get(r, op.conflict!) === item[op.conflict!]) : null;
+          const key = op.conflict && op.kind === "upsert" ? source.find((r) => get(r, op.conflict!.split(",")[0]) === item[op.conflict!.split(",")[0]]) : null;
           if (key) { patchRow(this.table, key.id, item); touched.push({ ...key, ...item }); }
           else { const row = { id: item.id ?? `new-${nextId++}`, ...item }; (writes.added[this.table] ??= []).push(row); touched.push(row); }
         }
@@ -128,41 +369,85 @@ class Query implements PromiseLike<Result> {
       : { data: null, error: { message: "no single row", code: "PGRST116" }, count };
   }
   then<A = Result, B = never>(ok?: ((v: Result) => A | PromiseLike<A>) | null, bad?: ((e: any) => B | PromiseLike<B>) | null) {
+    const db = buildDb();
+    // a read the state leaves unanswered (state=loading, or this screen's own paused list)
+    if (!this.op && paused(db, this.table)) return never<A | B>();
     // a write takes a moment, as a real save does (the screens show a pending state first)
     const wait = this.op ? 250 : 0;
-    return new Promise<void>((r) => setTimeout(r, wait)).then(() => this.run()).then(ok, bad);
+    return new Promise<void>((r) => setTimeout(r, wait))
+      .then(() => {
+        const out = this.run(db);
+        if (this.throws && out.error) throw out.error;
+        return out;
+      })
+      .then(ok, bad);
   }
 }
 
-const rpc = (name: string, args: Row = {}): PromiseLike<Result> => {
+const rpc = (name: string, args: Row = {}): PromiseLike<Result> & { single: () => any; maybeSingle: () => any; select: () => any; throwOnError: () => any } => {
   const db = buildDb();
-  let out: Result = { data: null, error: null };
-  if (name === "get_student_homeworks") {
-    const state = getState();
-    out = state === "error"
-      ? { data: null, error: { message: "offline" } }
-      : { data: copy(state === "empty" ? { homeworks: [], submissions: [] } : db.homeworkRpc), error: null };
-  } else if (name === "student_points_summary") {
-    const ids: string[] = args.p_students || [];
-    const data: Row = {};
-    for (const id of ids) if (db.points[id]) data[id] = copy(db.points[id]);
-    out = { data, error: null };
-  }
-  // Phase 7 preview: what the child handed in appears on the next read of the list.
-  if (name === "get_student_homeworks" && out.data) {
-    const added = withWrites("homework_submissions", []);
-    out = { ...out, data: { ...out.data, submissions: [...(out.data.submissions || []).filter((x: Row) => !added.some((a) => a.homework_id === x.homework_id)), ...added] } };
-  }
-  // Phase 3 preview: an approval changes what the screens read next.
-  if (name === "approve_video_feedback" && getState() !== "error") {
-    patchRow("video_submissions", args.p_video_submission, { status: "approved" });
-    patchRow("video_analyses", "va-1", { approved_at: new Date().toISOString(), final_grade: args.p_grade, final_feedback_student: args.p_feedback_student, final_feedback_parent: args.p_feedback_parent, final_gaps: args.p_gaps });
-  }
-  // Admin screens: a few rpcs answer with made-up data (adminFixtures.ts).
-  const custom = db.rpcs[name];
-  if (custom) out = { data: copy(custom(args)), error: null };
-  // a write takes a moment, as a real save does
-  return new Promise<Result>((r) => setTimeout(() => r(out), /^(approve|award)_/.test(name) ? 250 : 0));
+  const state = getState();
+  const answer = (): Promise<Result> => {
+    if (!RPCS.has(name)) {
+      loud(`unknown rpc "${name}"`);
+      return Promise.resolve({ data: null, error: pgError("PGRST202", `Could not find the function public.${name} in the schema cache`) });
+    }
+    if (paused(db, "rpc:" + name)) return never<Result>();
+    if (failsAlways(db, "rpc:" + name) || (state === "error" && listed(db.errorOn, db, "rpc:" + name)))
+      return Promise.resolve({ data: null, error: offline() });
+    let out: Result | null = null;
+    if (name === "get_student_homeworks") {
+      out = state === "error"
+        ? { data: null, error: offline() }
+        : { data: copy(state === "empty" ? { homeworks: [], submissions: [] } : db.homeworkRpc), error: null };
+      // Phase 7 preview: what the child handed in appears on the next read of the list.
+      if (out.data) {
+        const added = withWrites("homework_submissions", []);
+        out = { ...out, data: { ...out.data, submissions: [...(out.data.submissions || []).filter((x: Row) => !added.some((a) => a.homework_id === x.homework_id)), ...added] } };
+      }
+    } else if (name === "student_points_summary" && db.points) {
+      const ids: string[] = args.p_students || [];
+      const data: Row = {};
+      for (const id of ids) if (db.points[id]) data[id] = copy(db.points[id]);
+      out = { data, error: null };
+    }
+    // Phase 3 preview: an approval changes what the screens read next.
+    if (name === "approve_video_feedback" && state !== "error") {
+      patchRow("video_submissions", args.p_video_submission, { status: "approved" });
+      patchRow("video_analyses", "va-1", { approved_at: new Date().toISOString(), final_grade: args.p_grade, final_feedback_student: args.p_feedback_student, final_feedback_parent: args.p_feedback_parent, final_gaps: args.p_gaps });
+      out = out ?? { data: null, error: null };
+    }
+    // Every other rpc answers from the screen's fixture (adminFixtures.ts, screens/*.ts).
+    const custom = db.rpcs[name];
+    if (custom) {
+      const v = custom(args);
+      out = v && typeof v === "object" && "__error" in v ? { data: null, error: v.__error } : { data: copy(v), error: null };
+    }
+    if (!out) {
+      if (db.legacy) {
+        loud(`no fixture for rpc "${name}" (an original screen: answered { data: null } as before)`);
+        out = { data: null, error: null };
+      } else {
+        loud(`no fixture for rpc "${name}" (answered with an error: add it to this screen's fixture)`);
+        out = { data: null, error: pgError("PREVIEW", `preview: no fixture for rpc ${name}`) };
+      }
+    }
+    // a write takes a moment, as a real save does
+    const o = out;
+    return new Promise<Result>((r) => setTimeout(() => r(o), /^(approve|award|record|decide|set|save|ai_action_apply)_/.test(name) ? 250 : 0));
+  };
+  // rpc(...).single() / .maybeSingle() / .select() exist on the real builder: they return the same answer here.
+  let pending: Promise<Result> | null = null;
+  const run = () => (pending ??= answer());
+  const builder: any = {
+    then: (ok: any, bad: any) => run().then(ok, bad),
+    single: () => builder,
+    maybeSingle: () => builder,
+    select: () => builder,
+    abortSignal: () => builder,
+    throwOnError: () => ({ then: (ok: any, bad: any) => run().then((r) => { if (r.error) throw r.error; return r; }).then(ok, bad) }),
+  };
+  return builder;
 };
 
 const user = {
@@ -174,69 +459,116 @@ const user = {
   created_at: "2026-01-01T00:00:00Z",
 };
 const session = { access_token: "fake", refresh_token: "fake", expires_in: 3600, token_type: "bearer", user };
+// Signed-out screens: no session. The reset-password screen gets the recovery event after a moment
+// (&recovery=0 never sends it, so the "checking the link" state stays).
+const RECOVERY = SCREEN === "auth-reset" && param("recovery") !== "0";
+const currentSession = () => (SIGNED_OUT ? (RECOVERY && recovered ? session : null) : session);
+let recovered = false;
+// &login=ok|bad answers every sign-in, sign-up, reset and password change; nothing is stored or sent.
+const LOGIN_OK = param("login") !== "bad";
+const authFail = () => ({ name: "AuthApiError", message: "Invalid login credentials", status: 400, code: "invalid_credentials" });
+const authAnswer = async <T,>(data: T) => {
+  await new Promise((r) => setTimeout(r, 400));
+  return LOGIN_OK ? { data, error: null } : { data: { user: null, session: null }, error: authFail() };
+};
 
 const channel = () => {
-  const ch: any = { on: () => ch, subscribe: () => ch, unsubscribe: () => Promise.resolve("ok"), send: () => Promise.resolve("ok") };
+  const ch: any = { on: () => ch, subscribe: (cb?: (s: string) => void) => { setTimeout(() => cb?.("SUBSCRIBED"), 0); return ch; }, unsubscribe: () => Promise.resolve("ok"), send: () => Promise.resolve("ok"), track: () => Promise.resolve("ok"), presenceState: () => ({}) };
   return ch;
+};
+
+const invoke = async (name: string, opts?: { body?: any }) => {
+  if (!FUNCTIONS.has(name)) {
+    loud(`unknown edge function "${name}"`);
+    return { data: null, error: httpError(404, { error: `preview: there is no edge function ${name}` }) };
+  }
+  const db = buildDb();
+  if (paused(db, "fn:" + name)) return never<any>();
+  if (failsAlways(db, "fn:" + name) || (getState() === "error" && listed(db.errorOn, db, "fn:" + name))) return { data: null, error: fnOffline() };
+  // Smart Upload preview: the reading takes a few seconds, so a job can be seen running.
+  if (name === "ocr-student-work") {
+    await new Promise((r) => setTimeout(r, 5000));
+    patchRow("student_work", opts?.body?.work_id, { status: "needs_review" });
+    return { data: { success: true, detected_student_name: "Nguyễn Minh Anh", match_confidence: 0.92 }, error: null };
+  }
+  // Defend My Level: the last stage, then submitted (the test waits for the teacher)
+  if (name === "cefr-defense" && SCREEN === "student-defend") {
+    if (opts?.body?.action === "submit_stage") {
+      await new Promise((r) => setTimeout(r, 300));
+      defenseSent = true;
+      return { data: { success: true, test: { status: "graded" } }, error: null };
+    }
+    return {
+      data: defenseSent
+        ? { claim: { claimed_level: "B1", status: "submitted" }, tests: [{ id: "t1", status: "graded" }], approved_level: null, teacher_level: null }
+        : { claim: { claimed_level: "B1", status: "test_assigned" }, tests: [{ id: "t1", status: "in_progress", current_stage: 3, total_stages: 3, active_stage: {
+            items: [{ id: "i1", skill: "reading", prompt: "Choose the best word: She ___ a book every night.", options: ["read", "reads", "reading"] }, { id: "i2", skill: "grammar", prompt: "Which sentence is correct?", options: ["He don't like fish.", "He doesn't like fish.", "He not like fish."] }],
+            writing_tasks: [{ id: "w1", prompt: "Write two sentences about your weekend." }],
+          } }], approved_level: null, teacher_level: null },
+      error: null,
+    };
+  }
+  if (name === "ocr-vocab-scan" && opts?.body?.approve) {
+    patchRow("student_work", opts.body.work_id, { status: "approved" });
+    return { data: { success: true, points_awarded: 6, entry_ids: (opts.body.words || []).map((_: string, i: number) => `e${i}`) }, error: null };
+  }
+  const fn = db.functions[name];
+  if (!fn) {
+    if (db.legacy) {
+      loud(`no fixture for edge function "${name}" (an original screen: answered { data: null } as before)`);
+      return { data: null, error: null };
+    }
+    loud(`no fixture for edge function "${name}" (answered with an error: add it to this screen's fixture)`);
+    return { data: null, error: httpError(500, { error: `preview: no fixture for ${name}` }) };
+  }
+  const out: any = fn(opts?.body);
+  // { httpError: [status, body] } becomes a real-looking FunctionsHttpError (its context is a Response)
+  if (out && out.httpError) return { data: null, error: httpError(out.httpError[0], out.httpError[1]) };
+  const r = copy(out);
+  return out?.delay ? new Promise((res) => setTimeout(() => res({ data: r.data, error: r.error }), out.delay)) : r;
 };
 
 export const supabase: any = {
   from: (t: string) => new Query(t),
   rpc,
-  functions: {
-    // A function the preview knows (adminFixtures.ts) answers with made-up data; any other answers nothing.
-    invoke: async (name: string, opts?: { body?: any }) => {
-      // Smart Upload preview: the reading takes a few seconds, so a job can be seen running.
-      if (name === "ocr-student-work") {
-        await new Promise((r) => setTimeout(r, 5000));
-        patchRow("student_work", opts?.body?.work_id, { status: "needs_review" });
-        return { data: { success: true, detected_student_name: "Nguyễn Minh Anh", match_confidence: 0.92 }, error: null };
-      }
-      // Defend My Level: the last stage, then submitted (the test waits for the teacher)
-      if (name === "cefr-defense") {
-        if (opts?.body?.action === "submit_stage") {
-          await new Promise((r) => setTimeout(r, 300));
-          defenseSent = true;
-          return { data: { success: true, test: { status: "graded" } }, error: null };
-        }
-        return {
-          data: defenseSent
-            ? { claim: { claimed_level: "B1", status: "submitted" }, tests: [{ id: "t1", status: "graded" }], approved_level: null, teacher_level: null }
-            : { claim: { claimed_level: "B1", status: "test_assigned" }, tests: [{ id: "t1", status: "in_progress", current_stage: 3, total_stages: 3, active_stage: {
-                items: [{ id: "i1", skill: "reading", prompt: "Choose the best word: She ___ a book every night.", options: ["read", "reads", "reading"] }, { id: "i2", skill: "grammar", prompt: "Which sentence is correct?", options: ["He don't like fish.", "He doesn't like fish.", "He not like fish."] }],
-                writing_tasks: [{ id: "w1", prompt: "Write two sentences about your weekend." }],
-              } }], approved_level: null, teacher_level: null },
-          error: null,
-        };
-      }
-      if (name === "ocr-vocab-scan" && opts?.body?.approve) {
-        patchRow("student_work", opts.body.work_id, { status: "approved" });
-        return { data: { success: true, points_awarded: 6, entry_ids: (opts.body.words || []).map((_: string, i: number) => `e${i}`) }, error: null };
-      }
-      const fn = buildDb().functions[name];
-      return Promise.resolve(fn ? copy(fn(opts?.body)) : { data: null, error: null });
-    },
-  },
+  functions: { invoke },
   auth: {
-    getSession: () => Promise.resolve({ data: { session }, error: null }),
-    getUser: () => Promise.resolve({ data: { user }, error: null }),
+    getSession: () => Promise.resolve({ data: { session: currentSession() }, error: null }),
+    getUser: () => Promise.resolve({ data: { user: currentSession()?.user ?? null }, error: null }),
     onAuthStateChange: (cb: any) => {
-      setTimeout(() => cb("INITIAL_SESSION", session), 0);
+      setTimeout(() => cb("INITIAL_SESSION", currentSession()), 0);
+      if (RECOVERY) setTimeout(() => { recovered = true; cb("PASSWORD_RECOVERY", session); }, 600);
       return { data: { subscription: { unsubscribe() {} } } };
     },
     signOut: () => Promise.resolve({ error: null }),
-    refreshSession: () => Promise.resolve({ data: { session }, error: null }),
+    refreshSession: () => Promise.resolve({ data: { session: currentSession() }, error: null }),
+    // Made-up answers only (&login=ok|bad). No session is stored, so the page stays where it is.
+    signInWithPassword: () => authAnswer({ user, session }),
+    signInWithOtp: () => authAnswer({ user: null, session: null }),
+    signInWithOAuth: () => authAnswer({ provider: "preview", url: "about:blank" }),
+    signUp: () => authAnswer({ user, session: null }),
+    resetPasswordForEmail: () => authAnswer({}),
+    updateUser: () => authAnswer({ user }),
+    verifyOtp: () => authAnswer({ user, session }),
+    mfa: {
+      listFactors: () => Promise.resolve({ data: { all: [], totp: [] }, error: null }),
+      getAuthenticatorAssuranceLevel: () => Promise.resolve({ data: { currentLevel: "aal1", nextLevel: "aal1" }, error: null }),
+    },
   },
   storage: {
     from: () => ({
-      getPublicUrl: (p: string) => ({ data: { publicUrl: `about:blank#${p}` } }),
+      getPublicUrl: (p: string) => ({ data: { publicUrl: isPicturePath(p) ? stubPicture(p) : `about:blank#${p}` } }),
       createSignedUrl: (p: string) => Promise.resolve({ data: { signedUrl: isPicturePath(p) ? stubPicture(p) : `about:blank#${p}` }, error: null }),
-      createSignedUrls: () => Promise.resolve({ data: [], error: null }),
+      createSignedUrls: (ps: string[]) => Promise.resolve({ data: (ps || []).map((p) => ({ path: p, signedUrl: isPicturePath(p) ? stubPicture(p) : `about:blank#${p}`, error: null })), error: null }),
       list: () => Promise.resolve({ data: [], error: null }),
+      upload: () => new Promise((r) => setTimeout(() => r({ data: { path: "preview" }, error: null }), 250)),
+      download: () => Promise.resolve({ data: new Blob(["x"]), error: null }),
+      remove: () => Promise.resolve({ data: [], error: null }),
     }),
   },
   channel,
   removeChannel: () => Promise.resolve("ok"),
+  removeAllChannels: () => Promise.resolve([]),
   getChannels: () => [],
 };
 export default supabase;

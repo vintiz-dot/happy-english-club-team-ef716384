@@ -1,10 +1,10 @@
 // Visual UX preview: the real pages and providers over a fake Supabase client
 // (see vite.config.ts), so no sign-in and no real data.
-//   ?screen=student-home|student-homework|family|teacher
-//          |admin-overview|admin-tuition|admin-payroll|admin-dialogs
+//   ?screen=<id>   every id, its role, path and parameters: docs/project-aurelia/PREVIEW_SCREENS.md
+//   original: student-home|student-homework|family|teacher|admin-overview|admin-tuition|admin-payroll|admin-dialogs ...
 //   admin extras: &month=YYYY-MM (tuition, dialogs)  &period=closed (payroll)
 //                 &part=counts (overview, state=error)  &dialog=close|payment (dialogs)
-//   &state=ok|error|empty   &theme=light|dark
+//   &state=ok|error|empty|loading   &theme=light|dark
 import React, { Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -19,23 +19,52 @@ import { AgeBandRoot } from "@/hooks/useAgeBand";
 import { IvoryScope } from "@/components/theme/IvoryScope";
 import { themeKey } from "@/lib/ivoryScope";
 import "@/index.css";
-import { ME, PATH_OF, ROLE_OF, STUDENT_ID, getScreen, getTheme } from "./fixtures";
+import { ME, PATH_OF, ROLE_OF, SCREEN_DEF, STUDENT_ID, getScreen, getTheme } from "./fixtures";
+import { FAMILY_CHILD_ID } from "./screens/family";
 
 // A second createRoot on hot reload breaks the page; reload instead.
 if (import.meta.hot) import.meta.hot.accept(() => window.location.reload());
 
 const screen = getScreen();
 const theme = getTheme();
+const knownScreen = Object.prototype.hasOwnProperty.call(PATH_OF, screen);
+if (!knownScreen) console.error(`[preview:${screen}] unknown screen: see docs/project-aurelia/PREVIEW_SCREENS.md`);
+const path = PATH_OF[screen] ?? PATH_OF["student-home"];
 
-// Land on the page's real path (the Ivory scope is decided by it), keeping the query.
-if (window.location.pathname !== PATH_OF[screen]) {
-  window.history.replaceState(null, "", PATH_OF[screen] + window.location.search);
+// Land on the page's real path (the Ivory scope is decided by it), keeping the query and adding the
+// parameters the page needs to show this screen (an Admin tab, say) when the link does not give them.
+{
+  const q = new URLSearchParams(window.location.search);
+  for (const [k, v] of Object.entries(SCREEN_DEF?.query ?? {})) if (!q.has(k)) q.set(k, v);
+  SCREEN_DEF?.fixQuery?.(q);
+  const search = "?" + q.toString();
+  if (window.location.pathname !== path || window.location.search !== search) window.history.replaceState(null, "", path + search);
+}
+
+// A page whose tabs are not in its URL: press the asked tab once it is drawn (Radix Tabs activates on mousedown).
+if (SCREEN_DEF?.pressTab) {
+  const want = new URLSearchParams(window.location.search).get(SCREEN_DEF.pressTab);
+  if (want) {
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      const tab = Array.from(document.querySelectorAll<HTMLElement>('[role="tab"]')).find((el) => (el.id ?? "").endsWith(`-trigger-${want}`));
+      if (tab) {
+        tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+        tab.click();
+        window.clearInterval(timer);
+      } else if (Date.now() - started > 10_000) {
+        window.clearInterval(timer);
+        console.error(`[preview:${screen}] no tab "${want}" appeared to press`);
+      }
+    }, 150);
+  }
 }
 try {
   localStorage.setItem(themeKey(ME.userId), theme);
   localStorage.setItem("hec-theme-active", theme);
   if (ROLE_OF[screen] === "student") localStorage.setItem("selected_student_id", STUDENT_ID);
   else if (screen === "family" && new URLSearchParams(window.location.search).get("notif") !== null) localStorage.setItem("selected_student_id", "kid-khoi"); // so the bell reads (&notif=)
+  else if (screen === "family-tuition") localStorage.setItem("selected_student_id", FAMILY_CHILD_ID);
   else localStorage.removeItem("selected_student_id");
 } catch { /* private mode */ }
 
@@ -69,10 +98,37 @@ const AdminDialogs = lazy(() => import("./AdminDialogs"));
 const AureliaKitPage = lazy(() => import("./AureliaKitPage"));
 const AureliaMotionPage = lazy(() => import("./AureliaMotionPage"));
 const AureliaLessonWorkspacePage = lazy(() => import("./AureliaLessonWorkspacePage"));
+// Project Aurelia QA: the rebuilt pages (screens/*.ts)
+const Auth = lazy(() => import("@/pages/Auth"));
+const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
+const ClaimAccess = lazy(() => import("@/pages/ClaimAccess"));
+const NotFound = lazy(() => import("@/pages/NotFound"));
+const ParentVideos = lazy(() => import("@/pages/ParentVideos"));
+const ReceptionFeedback = lazy(() => import("@/pages/ReceptionFeedback"));
+const Students = lazy(() => import("@/pages/Students"));
+const StudentDetail = lazy(() => import("@/pages/StudentDetail"));
+const Teachers = lazy(() => import("@/pages/Teachers"));
+const TeacherProfile = lazy(() => import("@/pages/TeacherProfile"));
+const Families = lazy(() => import("@/pages/Families"));
+const FamilyDetail = lazy(() => import("@/pages/FamilyDetail"));
+const ClassDetail = lazy(() => import("@/pages/ClassDetail"));
+const Schedule = lazy(() => import("@/pages/Schedule"));
+const EnrollmentRequestsPage = lazy(() => import("./EnrollmentRequestsPage"));
+const TeacherLessonReportReview = lazy(() => import("@/pages/TeacherLessonReportReview"));
+const TeacherClassReports = lazy(() => import("@/pages/TeacherClassReports"));
+const TeacherResources = lazy(() => import("@/pages/TeacherResources"));
+const TeacherJournal = lazy(() => import("@/pages/TeacherJournal"));
+const TeacherExamReports = lazy(() => import("@/pages/TeacherExamReports"));
+const TeacherLanguageSupport = lazy(() => import("@/pages/TeacherLanguageSupport"));
+const TeacherVocabularyAudit = lazy(() => import("@/pages/TeacherVocabularyAudit"));
+const TeacherLeaderboards = lazy(() => import("@/pages/TeacherLeaderboards"));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 } },
 });
+
+// Admin's tab comes from the URL (?tab=), except the two original screens that pass it in.
+const adminTab = screen === "admin-payroll" ? "payroll" : screen === "admin-overview" ? "overview" : undefined;
 
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={queryClient}>
@@ -87,6 +143,28 @@ createRoot(document.getElementById("root")!).render(
             <IvoryScope>
               <Suspense fallback={null}>
                 <Routes>
+                  <Route path="/auth" element={<Auth />} />
+                  <Route path="/auth/reset-password" element={<ResetPassword />} />
+                  <Route path="/claim" element={<ClaimAccess />} />
+                  <Route path="/watch/:token" element={<ParentVideos />} />
+                  <Route path="/feedback" element={<ReceptionFeedback />} />
+                  <Route path="/students" element={<Students />} />
+                  <Route path="/students/:id" element={<StudentDetail />} />
+                  <Route path="/teachers" element={<Teachers />} />
+                  <Route path="/teachers/:id" element={<TeacherProfile />} />
+                  <Route path="/families" element={<Families />} />
+                  <Route path="/families/:id" element={<FamilyDetail />} />
+                  <Route path="/admin/classes/:id" element={<ClassDetail />} />
+                  <Route path="/admin/enrollment-requests" element={<EnrollmentRequestsPage />} />
+                  <Route path="/schedule" element={<Schedule />} />
+                  <Route path="/teacher/lesson-report/:sessionId" element={<TeacherLessonReportReview />} />
+                  <Route path="/teacher/class-reports" element={<TeacherClassReports />} />
+                  <Route path="/teacher/resources" element={<TeacherResources />} />
+                  <Route path="/teacher/journal" element={<TeacherJournal />} />
+                  <Route path="/teacher/exam-reports" element={<TeacherExamReports />} />
+                  <Route path="/teacher/language-support" element={<TeacherLanguageSupport />} />
+                  <Route path="/teacher/vocabulary-audit" element={<TeacherVocabularyAudit />} />
+                  <Route path="/teacher/leaderboards" element={<TeacherLeaderboards />} />
                   <Route path="/student/dashboard" element={<StudentDashboard />} />
                   <Route path="/student/assignments" element={<StudentAssignments />} />
                   <Route path="/family/dashboard" element={<FamilyDashboard />} />
@@ -111,12 +189,13 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/student/defend-level" element={<StudentDefendLevel />} />
                   <Route path="/teacher/smart-upload" element={<TeacherSmartUpload />} />
                   <Route path="/teacher/payroll" element={<TeacherPayroll />} />
-                  <Route path="/admin" element={<Admin defaultTab={screen === "admin-payroll" ? "payroll" : "overview"} />} />
+                  <Route path="/admin" element={<Admin defaultTab={adminTab} />} />
                   <Route path="/tuition" element={screen === "admin-dialogs" ? <AdminDialogs /> : <Tuition />} />
                   <Route path="/aurelia/kit" element={<AureliaKitPage />} />
                   <Route path="/aurelia/motion" element={<AureliaMotionPage />} />
                   <Route path="/aurelia/lesson-workspace" element={<AureliaLessonWorkspacePage />} />
-                  <Route path="*" element={<Navigate to={PATH_OF[screen] + window.location.search} replace />} />
+                  {/* not-found renders the app's own page for an unknown path; every other screen returns to its own */}
+                  <Route path="*" element={screen === "not-found" ? <NotFound /> : <Navigate to={path + window.location.search} replace />} />
                 </Routes>
               </Suspense>
             </IvoryScope>
