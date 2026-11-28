@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Layout from "@/components/Layout";
 import { useAuth } from "@/hooks/useAuth";
+import { Page, PageHeader } from "@/components/aurelia";
 import { SessionGenerator } from "@/components/admin/SessionGenerator";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
 import AddSessionModal from "@/components/admin/AddSessionModal";
@@ -22,19 +23,17 @@ const Schedule = () => {
 
   return (
     <Layout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="font-display text-hec-h1 font-medium text-hec-ink">
-            {role === "student" ? "My Classes" : role === "teacher" ? "My Schedule" : "Schedule"}
-          </h1>
-          <p className="text-hec-small text-hec-ink-soft">
-            {role === "student" 
-              ? "View your class schedule and attendance" 
-              : role === "teacher" 
-              ? "View your teaching schedule and mark attendance" 
-              : "View and manage class schedules"}
-          </p>
-        </div>
+      <Page variant="wide" className="space-y-6 lg:space-y-6">
+        <PageHeader
+          title={role === "student" ? "My Classes" : role === "teacher" ? "My Schedule" : "Schedule"}
+          description={
+            role === "student"
+              ? "View your class schedule and attendance"
+              : role === "teacher"
+              ? "View your teaching schedule and mark attendance"
+              : "View and manage class schedules"
+          }
+        />
 
         {role === "admin" && (
           <SessionGenerator onSuccess={() => queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] })} />
@@ -45,7 +44,7 @@ const Schedule = () => {
           onAddSession={role === "admin" ? handleAddSession : undefined}
           onEditSession={role === "admin" ? handleEditSession : undefined}
         />
-      </div>
+      </Page>
 
       {addSessionDate && role === "admin" && (
         <AddSessionModal
