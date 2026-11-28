@@ -239,7 +239,7 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
             ? `Discard the assistant's ${confirmDiscard.level} draft for ${confirmDiscard.students?.full_name?.trim() || "this child"}?`
             : "Discard this draft?"
         }
-        description="Nothing was shared: the child and the family never saw it. The draft cannot be brought back."
+        description="Discarding shares nothing: the child and the family do not see a draft. The draft leaves this list and cannot be brought back from this screen."
         keepLabel="Keep the draft"
         actionLabel="Discard the draft"
         busyLabel="Discarding…"
