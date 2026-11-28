@@ -101,12 +101,12 @@ export function TuitionStudentCard({
                 )}
                 {getIvoryTuitionStatusBadge(status, item.settled_in_month)}
                 {(item.carry_in_debt ?? 0) > 0 && (
-                  <Badge variant="warning" title="Unpaid balance from earlier months, added to this month's bill">
+                  <Badge variant="warning" className="whitespace-nowrap tabular-nums" title="Unpaid balance from earlier months, added to this month's bill">
                     Carried in · {formatVND(item.carry_in_debt)}
                   </Badge>
                 )}
                 {(item.carry_in_credit ?? 0) > 0 && (
-                  <Badge variant="secondary" title="Credit from earlier months, taken off this month's bill">
+                  <Badge variant="secondary" className="whitespace-nowrap tabular-nums" title="Credit from earlier months, taken off this month's bill">
                     Credit in · {formatVND(item.carry_in_credit)}
                   </Badge>
                 )}
@@ -152,7 +152,9 @@ export function TuitionStudentCard({
 
             {/* Actions */}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={onRecordPay} className="min-h-hec-target flex-1 sm:flex-none gap-1.5">
+              {/* Outline: the view's one filled action is the page's own
+                  ("Single Family"); several cards can be open at once. */}
+              <Button size="sm" variant="outline" onClick={onRecordPay} className="min-h-hec-target flex-1 sm:flex-none gap-1.5">
                 <CreditCard className="h-3.5 w-3.5" />
                 Record payment
               </Button>
