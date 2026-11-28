@@ -11,6 +11,7 @@ import { heldRefusedText } from "@/lib/lessonPayGuard";
 import { Calendar, Save, Users } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
 import { editsAfterSave, moneyErrorText, needsMoneyDialog } from "@/lib/moneyGuard";
 import { useMoneyChange } from "@/components/admin/money-guard/useMoneyChange";
 import { MoneyGuardDialog } from "@/components/admin/money-guard/MoneyGuardDialog";
@@ -66,7 +67,7 @@ export function PastAttendanceEditor({ classId }: PastAttendanceEditorProps) {
   const [attendance, setAttendance] = useState<Record<string, Record<string, string>>>({});
   const queryClient = useQueryClient();
 
-  const { data: sessions, isLoading } = useQuery({
+  const { data: sessions, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["past-attendance-sessions", classId, selectedMonth],
     queryFn: async () => {
       const startDate = `${selectedMonth}-01`;
@@ -241,21 +242,30 @@ export function PastAttendanceEditor({ classId }: PastAttendanceEditorProps) {
               </SelectContent>
             </Select>
             {hasChanges && (
-              <Button onClick={handleSaveAll}>
+              <Button onClick={handleSaveAll} disabled={saveAttendanceMutation.isPending}>
                 <Save className="h-4 w-4 mr-2" />
-                Save All
+                {saveAttendanceMutation.isPending ? "Saving..." : "Save All"}
               </Button>
             )}
           </div>
         </div>
 
         {isLoading ? (
-          <div className="py-8 text-center text-hec-body text-hec-ink-soft">Loading sessions...</div>
+          <SkeletonRows rows={4} figure={false} label="Loading the lessons of this month" />
+        ) : isError ? (
+          <ErrorState
+            title="The lessons of this month could not be loaded"
+            body="This is not an empty month: the register did not arrive. Nothing was changed."
+            onRetry={() => {
+              void refetch();
+            }}
+            retrying={isFetching}
+          />
         ) : sessions && sessions.length > 0 ? (
-          <div className="space-y-4">
+          <div className="space-y-6">
             {sessions.map((session: any) => (
-              <Card key={session.id}>
-                <CardHeader className="pb-3">
+              <section key={session.id} className="space-y-3 border-t border-hec-line pt-4">
+                <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2">
@@ -268,8 +278,8 @@ export function PastAttendanceEditor({ classId }: PastAttendanceEditorProps) {
                     </div>
                     <Badge variant={session.status === "Held" ? "success" : "secondary"} className="shrink-0">{session.status}</Badge>
                   </div>
-                </CardHeader>
-                <CardContent>
+                </div>
+                <div>
                   {session.attendance && session.attendance.length > 0 ? (
                     <LessonRegister
                       sessionId={session.id}
@@ -281,12 +291,12 @@ export function PastAttendanceEditor({ classId }: PastAttendanceEditorProps) {
                   ) : (
                     <p className="text-hec-small text-hec-ink-soft">No attendance records</p>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </section>
             ))}
           </div>
         ) : (
-          <div className="py-8 text-center text-hec-body text-hec-ink-soft">No sessions found for this month</div>
+          <EmptyState kind="none" compact title="No sessions found for this month" body="Pick another month, or generate this month's sessions from the Schedule." />
         )}
       </CardContent>
       <MoneyGuardDialog
