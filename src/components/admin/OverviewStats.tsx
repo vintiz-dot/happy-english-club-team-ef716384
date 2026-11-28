@@ -226,8 +226,9 @@ export function OverviewStats() {
    * Collected first, on a band of its own (the only money figure; a VND amount
    * needs the width): the label and the amount, then ONE line beneath with its
    * month and the share of what was billed, and the link at the band's right
-   * on that line's baseline, with no gap between the amount and the line. Then the four counts in one row of four equal
-   * columns (two by two below sm). No empty cell at any width.
+   * on that line's baseline, with no gap between the amount and the line.
+   * Then the four counts in one row of four equal columns (two by two below
+   * sm). No empty cell at any width.
    */
   return (
     <DataReveal id="admin-home-figures">

@@ -103,7 +103,7 @@ function PulseSentence() {
  */
 function keepLastWordsTogether(text: string): string {
   const i = text.lastIndexOf(" ");
-  return i > 0 ? `${text.slice(0, i)} ${text.slice(i + 1)}` : text;
+  return i > 0 ? text.slice(0, i) + String.fromCharCode(160) + text.slice(i + 1) : text;
 }
 
 const OverviewTab = () => {
