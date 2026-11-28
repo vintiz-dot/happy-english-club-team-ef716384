@@ -180,7 +180,8 @@ export default function ReceptionTab() {
         items={[
           { value: "content", label: "On the screen", count: data.items.length },
           { value: "feedback", label: "Feedback", count: pending > 0 ? pending : undefined },
-          { value: "screen", label: "The screen and its link" },
+          // A short label: the three tabs fit a 375 px phone without being cut (review R2, interface 2).
+          { value: "screen", label: "The screen" },
         ]}
       >
         <UnderlineTabsContent value="content" className="space-y-8">
@@ -248,11 +249,16 @@ function ContentPanel({ items, students, onChange }: { items: Item[]; students: 
       i.kind === "album" ? `${i.images.length} picture${i.images.length === 1 ? "" : "s"}` : null,
       i.kind === "video" ? `${i.video_source === "youtube" ? "YouTube" : i.video_source === "drive" ? "from Drive" : "uploaded"} · ${i.play_seconds ? `${i.play_seconds}s` : "to the end"} · ${i.sound ? "sound on" : "muted"}` : null,
       i.title_vi, i.starts_on && `from ${dayLabel(i.starts_on)}`, i.ends_on && `until ${dayLabel(i.ends_on)}`].filter(Boolean).join(" · ");
+    const stateBadge = !i.is_active
+      ? <StatusBadge tone="neutral">Hidden</StatusBadge>
+      : out ? <StatusBadge tone="warn">Outside its dates</StatusBadge> : <StatusBadge tone="success">Showing</StatusBadge>;
     return (
       <RowItem
         key={i.id}
         title={i.title_en}
-        description={<>{kindLabel}{meta ? ` · ${meta}` : ""}</>}
+        // On a phone the state sits under the title, so it does not squeeze the title into a narrow column
+        // (review R2 m2); from `sm` it is beside it.
+        description={<><span className="mb-1 flex sm:hidden">{stateBadge}</span>{kindLabel}{meta ? ` · ${meta}` : ""}</>}
         leading={(i.image_url || i.images?.[0]?.url)
           ? <img src={i.image_url || i.images[0].url} alt="" className="h-12 w-16 rounded-hec-sm object-cover" />
           : <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-hec-sm bg-hec-sunken text-hec-ink-soft" aria-hidden>
@@ -262,9 +268,7 @@ function ContentPanel({ items, students, onChange }: { items: Item[]; students: 
                 return <KindIcon className="h-5 w-5" />;
               })()}
             </div>}
-        trailing={!i.is_active
-          ? <StatusBadge tone="neutral">Hidden</StatusBadge>
-          : out ? <StatusBadge tone="warn">Outside its dates</StatusBadge> : <StatusBadge tone="success">Showing</StatusBadge>}
+        trailing={<span className="hidden sm:inline-flex">{stateBadge}</span>}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => toggle.mutate(i)} disabled={toggle.isPending}>
