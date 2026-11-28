@@ -12,9 +12,9 @@ import OAuthConsent from "./pages/OAuthConsent";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { StartupGuard } from "./components/StartupGuard";
-import { useNetworkStatus } from "./hooks/useNetworkStatus";
 import { OfflineFallback } from "./components/OfflineFallback";
-import { Suspense, lazy, type ReactNode } from "react";
+import { OfflineNotice, useOnline } from "./components/OfflineNotice";
+import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
 import { lazyRetry } from "./lib/lazyRetry";
 import { hookPreloadErrors } from "./lib/chunkReload";
 import { AppLoader } from "./components/AppLoader";
@@ -130,14 +130,24 @@ function RouteErrorBoundary({ children }: { children: ReactNode }) {
 }
 
 function AppContent() {
-  const { isOnline } = useNetworkStatus();
+  // Going offline never unmounts the app (Aurelia T11 round 2): a lesson being recorded, homework being typed and
+  // an unsaved form stay on the page, under OfflineNotice; reads show their own failed states and react-query
+  // retries them when the browser is back online. Nothing reloads on reconnect (useNetworkStatus, which reloaded
+  // the page, is no longer used here). The full offline screen is only for a COLD start with no connection: the
+  // app was never mounted, so nothing is lost, and the page reloads at the same address once a connection returns.
+  const online = useOnline();
+  const [coldOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  useEffect(() => {
+    if (coldOffline && online) window.location.reload();
+  }, [coldOffline, online]);
 
-  if (!isOnline) {
+  if (coldOffline) {
     return <OfflineFallback />;
   }
 
   return (
     <StudentProfileProvider>
+      <OfflineNotice online={online} />
       <TooltipProvider>
         <Toaster />
         <Sonner />
