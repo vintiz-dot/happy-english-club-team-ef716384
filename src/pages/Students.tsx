@@ -53,14 +53,6 @@ const Students = () => {
         <PageHeader
           title="Students"
           description="Every child on the school's books: who they are, which classes they are in, and which family they belong to."
-          meta={
-            current && !filtered ? (
-              <span>
-                {current.shown.toLocaleString("en-US")} {showInactive ? "inactive" : "active"}{" "}
-                {current.shown === 1 ? "student" : "students"}
-              </span>
-            ) : undefined
-          }
           actions={
             <Button onClick={() => setCreating(true)}>
               <Plus aria-hidden="true" />

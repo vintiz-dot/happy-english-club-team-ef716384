@@ -7,6 +7,11 @@ import { describeRate } from "@/lib/payRate";
 import { flushSync } from "react-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import {
+  DIRECTORY_CHECKBOX,
+  DIRECTORY_CHECK_LABEL,
+  DIRECTORY_NAME_LINK,
+} from "@/components/admin/people/directoryStyles";
+import {
   EmptyState,
   ErrorState,
   FilterBar,
@@ -137,7 +142,7 @@ export function TeachersList({ onCreate }: TeachersListProps) {
                       to={`/teachers/${teacher.id}`}
                       onClick={(e) => open(e, teacher.id)}
                       style={carrying === teacher.id ? { viewTransitionName: carry(`teacher-${teacher.id}`) } : undefined}
-                      className="whitespace-normal break-words font-medium text-hec-ink underline-offset-4 [hyphens:none] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                      className={DIRECTORY_NAME_LINK}
                     >
                       {teacher.full_name}
                     </Link>
@@ -188,16 +193,13 @@ export function TeachersList({ onCreate }: TeachersListProps) {
         resultCount={isLoading || isError ? undefined : shown.length}
         onReset={query !== "" ? () => setQuery("") : undefined}
       >
-        <label
-          htmlFor="teachers-show-archived"
-          className="inline-flex min-h-hec-target cursor-pointer items-center gap-2 text-hec-small text-hec-ink"
-        >
+        <label htmlFor="teachers-show-archived" className={DIRECTORY_CHECK_LABEL}>
           <input
             id="teachers-show-archived"
             type="checkbox"
             checked={showArchived}
             onChange={(e) => setShowArchived(e.target.checked)}
-            className="h-5 w-5 rounded-hec-sm border-hec-line-strong accent-hec-ink"
+            className={DIRECTORY_CHECKBOX}
           />
           <span className="tabular-nums">Show archived ({archivedCount})</span>
         </label>

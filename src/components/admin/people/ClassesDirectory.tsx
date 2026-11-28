@@ -20,6 +20,7 @@ import {
 } from "@/components/aurelia";
 import { Link } from "react-router-dom";
 import { parseWeeklySlots } from "@/lib/classSchedule";
+import { DIRECTORY_ACTIONS_CELL, DIRECTORY_NAME_LINK } from "@/components/admin/people/directoryStyles";
 
 /** One class as the directory shows it. Built by the screen from the rows it already reads. */
 export interface ClassDirectoryRow {
@@ -36,6 +37,20 @@ export interface ClassDirectoryRow {
 }
 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** A figure the screen's read did not bring: a dash with a spoken reason, never a believable 0 or "No teacher". */
+function NotLoaded() {
+  return (
+    <span className="text-hec-ink-soft" aria-label="Not loaded">
+      -
+    </span>
+  );
+}
+
+function teacherCell(row: ClassDirectoryRow) {
+  if (row.teacher === undefined) return <NotLoaded />;
+  return row.teacher || <span className="text-hec-ink-soft">No teacher</span>;
+}
 
 function scheduleLines(row: ClassDirectoryRow): string[] {
   const slots = parseWeeklySlots(row.scheduleTemplate);
@@ -128,17 +143,14 @@ export function ClassesDirectory({
               {shown.map((cls) => (
                 <Tr key={cls.id}>
                   <Td>
-                    <Link
-                      to={`/admin/classes/${cls.id}`}
-                      className="whitespace-normal break-words font-medium text-hec-ink underline-offset-4 [hyphens:none] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                    >
+                    <Link to={`/admin/classes/${cls.id}`} className={DIRECTORY_NAME_LINK}>
                       {cls.name}
                     </Link>
                   </Td>
                   {showTeacher ? (
-                    <Td>{cls.teacher || <span className="text-hec-ink-soft">No teacher</span>}</Td>
+                    <Td>{teacherCell(cls)}</Td>
                   ) : null}
-                  {showStudents ? <TdNum>{cls.students ?? 0}</TdNum> : null}
+                  {showStudents ? <TdNum>{cls.students === undefined ? <NotLoaded /> : cls.students}</TdNum> : null}
                   <Td className="tabular-nums">
                     {scheduleLines(cls).map((line) => (
                       <p key={line}>{line}</p>
@@ -147,9 +159,9 @@ export function ClassesDirectory({
                   <TdNum>
                     <Money amount={cls.rate} />
                   </TdNum>
-                  <Td>
+                  <Td className={DIRECTORY_ACTIONS_CELL}>
                     <RowActions>
-                      <ClassAdminActions classId={cls.id} classLabel={cls.name} stretch={false} />
+                      <ClassAdminActions classId={cls.id} classLabel={cls.name} layout="menu" />
                     </RowActions>
                   </Td>
                 </Tr>
@@ -163,13 +175,15 @@ export function ClassesDirectory({
               key={cls.id}
               to={`/admin/classes/${cls.id}`}
               title={cls.name}
-              description={showTeacher ? cls.teacher || "No teacher" : undefined}
+              description={showTeacher ? (cls.teacher === undefined ? "Teacher not loaded" : cls.teacher || "No teacher") : undefined}
               trailing={<Money amount={cls.rate} />}
               fields={[
-                ...(showStudents ? [{ label: "Students", value: String(cls.students ?? 0), numeric: true }] : []),
+                ...(showStudents
+                  ? [{ label: "Students", value: cls.students === undefined ? <NotLoaded /> : String(cls.students), numeric: true }]
+                  : []),
                 { label: "Schedule", value: scheduleLines(cls).join(", ") || "Not scheduled" },
               ]}
-              actions={<ClassAdminActions classId={cls.id} classLabel={cls.name} stretch={false} />}
+              actions={<ClassAdminActions classId={cls.id} classLabel={cls.name} layout="menu" />}
             />
           ))}
         </RowList>
