@@ -66,5 +66,11 @@ export interface HomeData {
   onEditProfile: () => void;
   /** the signed-in account, for the once-a-day Welcome record (per person and device) */
   userId?: string | null;
-  classPoints: (classId: string) => number;
+  /**
+   * this class's all-time points from the points summary, or null while that read has not answered or has failed
+   * (round 3: the class wallet printed "Points 0" for a loading or failed read)
+   */
+  classPoints: (classId: string) => number | null;
+  /** the points summary read failed (the wallet then says its points could not be loaded) */
+  classPointsFailed: boolean;
 }

@@ -464,7 +464,12 @@ export default function StudentDashboard() {
     onOpenHomework: (hw) => setOpenHomework(hw),
     onRetryHomework: () => refetchHomework(),
     onEditProfile: () => setShowEditProfile(true),
-    classPoints: (classId) => Number(pointsSummary?.classes?.find((c) => c.class_id === classId)?.all_time ?? 0),
+    // Only from an answered points read (round 3, R2 finding 1): null while it is out or after it failed, so the class
+    // wallet shows the figure's shape or "could not be loaded", never "Points 0". Answered with no row for the class
+    // is a true 0 (the server has no points for it).
+    classPoints: (classId) =>
+      pointsAnswered ? Number(pointsSummary?.classes?.find((c) => c.class_id === classId)?.all_time ?? 0) : null,
+    classPointsFailed: !!pointsError,
   };
 
   /** The points read for the Achievements tab: a skeleton while it is not answered, a failure with Retry, never 0. */

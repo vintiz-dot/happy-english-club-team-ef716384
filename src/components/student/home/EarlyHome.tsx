@@ -95,7 +95,7 @@ export function EarlyHome({ data }: { data: HomeData }) {
       <Stars data={data} />
       <WeekStrip week={data.weekActivity} big />
       <ClassBlocks band="early" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
-      <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} />
+      <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
     </>
   );
 }

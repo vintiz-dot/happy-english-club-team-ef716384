@@ -94,7 +94,7 @@ export function YoungHome({ data }: { data: HomeData }) {
 
       <WeekStrip week={data.weekActivity} best={data.longestStreak} />
       <ClassBlocks band="young" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
-      <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} />
+      <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
     </>
   );
 }
