@@ -1,4 +1,3 @@
-import { Card } from "@/components/ui/card";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
 
 /**
@@ -8,11 +7,14 @@ import GlobalCalendar from "@/components/schedule/GlobalCalendar";
  * query that resolved teacher-or-TA itself. The shared calendar does all of
  * that - including the TA branch - and adds week, day and list views,
  * per-class colours and the duration-mismatch flag.
+ *
+ * No card around it (Aurelia, TCH-DAILY): it sits in a titled section of the
+ * dashboard, and a card there was a box inside a box.
  */
 export default function TeacherScheduleCalendar() {
   return (
-    <Card className="p-4">
+    <div className="min-w-0">
       <GlobalCalendar role="teacher" />
-    </Card>
+    </div>
   );
 }
