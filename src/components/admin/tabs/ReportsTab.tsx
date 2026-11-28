@@ -16,9 +16,7 @@
  */
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BarChart3, Gauge, Microscope, ShieldAlert } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PageHero } from "@/components/quest/PageHero";
+import { PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 import { StudentAuditRoster } from "@/components/admin/reports/StudentAuditRoster";
 import { StudentStatementPrint } from "@/components/admin/reports/StudentStatementPrint";
 import OperationalReports from "@/components/admin/reports/OperationalReports";
@@ -36,9 +34,16 @@ type ForensicView = "trail" | "students";
 
 const ReportsTab = () => {
   // The red count in the menu links here with view=checks, straight to the problems.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [depth, setDepth] = useState<Depth>(searchParams.get("view") === "checks" ? "checks" : "executive");
-  const [forensicView, setForensicView] = useState<ForensicView>("trail");
+  // The two forensic views are mirrored in `?sub=` (this page used no `sub` before), so a link or a reload
+  // lands on the same one. The other parameters are kept as they are.
+  const forensicView: ForensicView = searchParams.get("sub") === "students" ? "students" : "trail";
+  const setForensicView = (next: ForensicView) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("sub", next);
+    setSearchParams(params, { replace: true });
+  };
   const checks = useCheckProblems(true);
   // The statement that is currently staged for printing. Held here, at
   // the top, because the print portal hides every sibling under <body>
@@ -60,65 +65,67 @@ const ReportsTab = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHero
-        eyebrow="Reports"
+    <>
+      <PageHeader
+        eyebrow="Finance"
         title="Reports"
-        subtitle="Executive summary, school-wide detail, or a forensic trace of every payment and account."
-        variant="glacier"
+        description="Executive summary, school-wide detail, a forensic trace of every payment and account, and the checks that say what is wrong."
+        className="mb-6"
       />
 
-      <Tabs value={depth} onValueChange={(v) => setDepth(v as Depth)} className="w-full">
-        <TabsList className="grid h-auto w-full grid-cols-2 rounded-xl bg-muted/60 p-1 sm:inline-grid sm:w-auto sm:grid-cols-4">
-          <TabsTrigger value="executive" className="gap-1.5 rounded-lg py-2 text-sm font-semibold">
-            <Gauge className="h-4 w-4" aria-hidden />
-            Executive
-          </TabsTrigger>
-          <TabsTrigger value="top" className="gap-1.5 rounded-lg py-2 text-sm font-semibold">
-            <BarChart3 className="h-4 w-4" aria-hidden />
-            Top level
-          </TabsTrigger>
-          <TabsTrigger value="forensic" className="gap-1.5 rounded-lg py-2 text-sm font-semibold">
-            <Microscope className="h-4 w-4" aria-hidden />
-            Forensic
-          </TabsTrigger>
-          <TabsTrigger value="checks" className="gap-1.5 rounded-lg py-2 text-sm font-semibold">
-            <ShieldAlert className="h-4 w-4" aria-hidden />
-            Checks
-            <CheckBadge total={checks.total} lines={problemLines(checks.problems)} className="ml-1" />
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="executive" className="mt-4">
+      <UnderlineTabs
+        label="Report views"
+        value={depth}
+        onValueChange={(v) => setDepth(v as Depth)}
+        items={[
+          { value: "executive", label: "Executive" },
+          { value: "top", label: "Top level" },
+          { value: "forensic", label: "Forensic" },
+          {
+            value: "checks",
+            label: (
+              <>
+                Checks
+                <CheckBadge total={checks.total} lines={problemLines(checks.problems)} className="ml-0" />
+              </>
+            ),
+          },
+        ]}
+      >
+        <UnderlineTabsContent value="executive">
           <ExecutiveReport onOpenForensic={() => { setForensicView("trail"); setDepth("forensic"); }} />
-        </TabsContent>
+        </UnderlineTabsContent>
 
-        <TabsContent value="top" className="mt-4">
+        <UnderlineTabsContent value="top">
           <OperationalReports />
-        </TabsContent>
+        </UnderlineTabsContent>
 
-        <TabsContent value="forensic" className="mt-4">
-          <Tabs value={forensicView} onValueChange={(v) => setForensicView(v as ForensicView)}>
-            <TabsList className="h-auto rounded-lg bg-muted/40 p-1">
-              <TabsTrigger value="trail" className="rounded-md text-sm">Payment trail</TabsTrigger>
-              <TabsTrigger value="students" className="rounded-md text-sm">Student accounts</TabsTrigger>
-            </TabsList>
-            <TabsContent value="trail" className="mt-4">
+        <UnderlineTabsContent value="forensic">
+          <UnderlineTabs
+            label="Forensic views"
+            value={forensicView}
+            onValueChange={(v) => setForensicView(v as ForensicView)}
+            items={[
+              { value: "trail", label: "Payment trail" },
+              { value: "students", label: "Student accounts" },
+            ]}
+          >
+            <UnderlineTabsContent value="trail">
               <ForensicPaymentTrail />
-            </TabsContent>
-            <TabsContent value="students" className="mt-4">
+            </UnderlineTabsContent>
+            <UnderlineTabsContent value="students">
               <StudentAuditRoster onPrint={print} />
-            </TabsContent>
-          </Tabs>
-        </TabsContent>
+            </UnderlineTabsContent>
+          </UnderlineTabs>
+        </UnderlineTabsContent>
 
-        <TabsContent value="checks" className="mt-4">
+        <UnderlineTabsContent value="checks">
           <ChecksPanel checks={checks} />
-        </TabsContent>
-      </Tabs>
+        </UnderlineTabsContent>
+      </UnderlineTabs>
 
       {statement && <StudentStatementPrint audit={statement} />}
-    </div>
+    </>
   );
 };
 
