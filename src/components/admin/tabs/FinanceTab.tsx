@@ -85,6 +85,9 @@ const FinanceTab = () => {
       <UnderlineTabs
         label="Finance views"
         items={FINANCE_VIEWS}
+        // Below sm the nine views wrap onto rows instead of scrolling off the
+        // edge cut mid-word ("Bulk Downlo", R1 m9); every label stays whole.
+        listClassName="max-sm:flex-wrap max-sm:gap-x-4"
         value={sub}
         onValueChange={(v) => { const next = new URLSearchParams(searchParams); next.set("sub", v); setSearchParams(next, { replace: true }); }}
       >
