@@ -250,9 +250,8 @@ export function AssignmentsOverview() {
               </>
             )}
             <p className="max-w-prose text-hec-caption text-hec-ink-soft">
-              What this page can and cannot know: the figures come from one read of all homework, hand-ins and enrolments. A part of that read
-              that is refused comes back empty rather than as an error, so a class missing here, or a count of 0, may mean it could not be
-              read. Open the class to be sure.
+              What this page can and cannot know: the figures come from one read of all homework, hand-ins and enrolments. If that read
+              fails, the page says so. Rows you are not allowed to see are left out without an error, so open the class to be sure.
             </p>
           </div>
         )}
