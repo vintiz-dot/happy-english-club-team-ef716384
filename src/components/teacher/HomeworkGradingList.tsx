@@ -154,7 +154,8 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
         .select(SUBMISSION_SELECT)
         .in("homeworks.class_id", classIds)
         .not("submitted_at", "is", null)
-        .is("grade", null)
+        // "not graded" as the list always meant it: no grade, or an empty one (the old client filter was `!grade`)
+        .or("grade.is.null,grade.eq.")
         .order("submitted_at", { ascending: true })
         .limit(WAITING_LIMIT + 1);
       if (error) throw error;
