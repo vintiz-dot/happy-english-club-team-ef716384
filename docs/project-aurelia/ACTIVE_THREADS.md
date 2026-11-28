@@ -50,3 +50,17 @@ Safe concurrency on this machine: up to 6-8 agents when none of them type-checks
 | LI-WORKSPACE | Opus | `aurelia/li-workspace` | in progress |
 
 Scopes and file ownership: `IMPLEMENTATION_LEDGER.md`. Later waves are added here as they are launched. Work item states: Not started, Assigned, In progress, Awaiting dependency, Awaiting integration, Awaiting independent review, Needs refinement, Passed, Externally blocked.
+
+## Later waves (summary; the ledger has every package)
+
+| Wave | When | What ran in parallel | Outcome |
+|---|---|---|---|
+| C1 | 29 Nov | seven builders: navigation, admin home, teacher daily, family home, student home, payments, lesson workspace | all merged |
+| C2, C3, D | 29-30 Nov | up to seven builders at a time: admin people / profiles / classes / teaching / system, finance tuition / payroll / reports, teacher grading / classroom / materials, student doing / looking, reception and operations, family shell, sign-in, lesson workspace integration, voice administration, navigation round 2, preview coverage | all merged |
+| E (review 1) | 29-30 Nov | independent reviewers (never the builder), each from rendered screenshots and the code: four homes, sign-in, finance (two), admin people and classes, admin system and operations | every area NEEDS REFINEMENT (55-80) |
+| F (rounds 2-3 of the homes) | 30 Nov | four corrective builders per round, then re-reviews R2 and R3 | homes at 76-83 after three rounds |
+| F (second corrective wave) | 30 Nov | seven corrective builders: sign-in, admin teaching, finance tuition and payments, admin system and operations, family home r4, student home r4, admin people and classes | all merged 30 Nov; not yet re-reviewed |
+| E (review 1, rest) | 30 Nov | five reviewers: teacher daily R3, Lesson Intelligence and voice, teacher pages, student pages, engineering review of the whole change | filed; none passes; engineering review 0 blockers, 2 majors (both acted on) |
+| F (third corrective wave) | 30 Nov | four corrective builders: `aurelia/li-r2`, `aurelia/stu-pages-r2`, `aurelia/tch-pages-r2`, `aurelia/tch-daily-r4` | RUNNING |
+
+Method that held throughout: builders work in their own git worktrees, edit and commit only, and run no type-check, build or suite; the lead merges, reads every changed line near a write, a money figure or an auth call, runs the checks once on the combined code, renders the pages in the preview, and hands screenshots to independent reviewers. A builder never scores its own work.
