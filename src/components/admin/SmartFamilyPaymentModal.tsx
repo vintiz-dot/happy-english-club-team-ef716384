@@ -306,7 +306,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
 
   return (
     <Dialog open={open} onOpenChange={() => { if (!loading) handleClose(); }}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Wallet className="h-5 w-5" />
@@ -357,7 +357,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <Label>Sibling Balances (Sorted by Debt)</Label>
-                {loadingBalances && <Loader2 className="h-4 w-4 animate-spin" />}
+                {loadingBalances && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
               </div>
               
               {loadingBalances ? (
@@ -570,7 +570,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             </>
           )}
 
-          <DialogFooter>
+          <DialogFooter className="sm:flex-wrap">
             <Button type="button" variant="outline" onClick={handleClose} disabled={loading}>
               Close without recording
             </Button>

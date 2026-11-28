@@ -12,6 +12,9 @@ import { formatVND } from "@/lib/money";
 import { Section, Stat, StatRow, SkeletonRows, ErrorState } from "@/components/aurelia";
 
 
+/** The eight supporting figures one step under the Net figure (Stat draws text-hec-figure). Size only. */
+const SUPPORTING_FIGURES = "[&_.text-hec-figure]:text-hec-h1";
+
 function formatClosedDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
@@ -140,7 +143,7 @@ export function FinanceSummary() {
           <>
             {/* Core 4 metrics */}
             <Section title="Bills and collection" size="md" as="h3" divided={false}>
-              <StatRow columns={4} phoneColumns={1}>
+              <StatRow columns={4} phoneColumns={1} className={SUPPORTING_FIGURES}>
                 <Stat
                   label="Total Expected Revenue"
                   value={formatVND(displayed.totalExpectedRevenue)}
@@ -162,7 +165,7 @@ export function FinanceSummary() {
 
             {/* Secondary: costs + net */}
             <Section title="Costs" size="md" as="h3">
-              <StatRow columns={4} phoneColumns={1}>
+              <StatRow columns={4} phoneColumns={1} className={SUPPORTING_FIGURES}>
                 <Stat
                   label="Billed (this month)"
                   value={formatVND(displayed.totalTuitionThisMonth)}
@@ -234,11 +237,16 @@ export function FinanceSummary() {
             </Section>
 
             {/* Net: the month's bottom line, the only figure under the 2 px ink rule (DS s.14). */}
+            {/* The page's conclusion: the largest figure on it (display size, sans,
+                tabular), while the eight figures above sit one step down at h1 size
+                (R1 m6). Red only together with the word "Loss". */}
             <section aria-labelledby="finance-net" className="border-t-2 border-hec-ink pt-4">
-              <h3 id="finance-net" className="text-hec-small font-medium text-hec-ink-soft">Net Profit</h3>
-              <p className="mt-1 flex flex-wrap items-baseline gap-x-3 text-hec-ink">
+              <h3 id="finance-net" className="text-hec-body font-semibold text-hec-ink">
+                Net Profit, {dayjs(selectedMonth).format("MMMM YYYY")}
+              </h3>
+              <p className="mt-2 flex flex-wrap items-baseline gap-x-3 text-hec-ink">
                 <span
-                  className={`whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums ${
+                  className={`whitespace-nowrap font-sans text-hec-display font-semibold tabular-nums ${
                     (data?.netActual ?? 0) < 0 ? "text-hec-danger" : "text-hec-ink"
                   }`}
                 >

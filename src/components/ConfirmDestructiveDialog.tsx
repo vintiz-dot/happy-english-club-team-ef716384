@@ -25,6 +25,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useIvory } from "@/hooks/useIvory";
 
 interface ConfirmDestructiveDialogProps {
   open: boolean;
@@ -47,6 +48,7 @@ export function ConfirmDestructiveDialog({
   busyLabel,
   onConfirm,
 }: ConfirmDestructiveDialogProps) {
+  const ivory = useIvory();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -63,8 +65,10 @@ export function ConfirmDestructiveDialog({
       onOpenChange(false);
     } catch (error) {
       // The handler may also report its failure (a toast); the dialog stays open and says it too.
+      // Presentation only: the plain sentence "It did not work." is drawn first, and this
+      // detail (the server's own message) beneath it in a quieter line.
       const message = error instanceof Error && error.message ? error.message : "";
-      setFailure(message ? `It did not work: ${message}` : "It did not work. Check what was saved before trying again.");
+      setFailure(message ? message : "Check what was saved before trying again.");
     } finally {
       setBusy(false);
     }
@@ -77,10 +81,20 @@ export function ConfirmDestructiveDialog({
           <AlertDialogTitle className="break-words">{title}</AlertDialogTitle>
           <AlertDialogDescription className="break-words">{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        {failure && (
-          <p role="alert" className="break-words rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {failure}
-          </p>
+        {failure !== null && (
+          <div
+            role="alert"
+            className={
+              ivory
+                ? "break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small"
+                : "break-words rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm"
+            }
+          >
+            <p className={ivory ? "font-medium text-hec-danger" : "font-medium text-destructive"}>It did not work.</p>
+            {failure ? (
+              <p className={ivory ? "mt-1 text-hec-ink-soft" : "mt-1 text-muted-foreground"}>{failure}</p>
+            ) : null}
+          </div>
         )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{keepLabel}</AlertDialogCancel>

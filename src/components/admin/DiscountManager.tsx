@@ -548,7 +548,7 @@ export function DiscountManager() {
 
       {/* End Discount Dialog */}
       <AlertDialog open={!!endingAssignment} onOpenChange={() => setEndingAssignment(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent className="grid-cols-[minmax(0,1fr)]">
           <AlertDialogHeader>
             <AlertDialogTitle className="break-words">
               {assignmentName(endingAssignment)
@@ -561,7 +561,7 @@ export function DiscountManager() {
               force on at least one day of it, so this month's bill may still carry it.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="sm:flex-wrap">
             <AlertDialogCancel>{"Keep the discount"}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-hec-danger-fill text-hec-on-danger hover:bg-hec-danger-fill/90"
@@ -585,7 +585,7 @@ export function DiscountManager() {
         open={!!removingAssignment}
         onOpenChange={() => setRemovingAssignment(null)}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="grid-cols-[minmax(0,1fr)]">
           <AlertDialogHeader>
             <AlertDialogTitle className="break-words">
               {assignmentName(removingAssignment)
@@ -596,7 +596,7 @@ export function DiscountManager() {
               This will permanently delete this discount assignment. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="sm:flex-wrap">
             <AlertDialogCancel>{"Keep the assignment"}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() =>
@@ -617,7 +617,7 @@ export function DiscountManager() {
 
       {/* Bulk End Dialog */}
       <AlertDialog open={bulkEndDialogOpen} onOpenChange={setBulkEndDialogOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent className="grid-cols-[minmax(0,1fr)]">
           <AlertDialogHeader>
             <AlertDialogTitle>End {selectedAssignments.length} discount{selectedAssignments.length === 1 ? "" : "s"} now?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -625,7 +625,7 @@ export function DiscountManager() {
               to yesterday.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="sm:flex-wrap">
             <AlertDialogCancel>{"Keep the discounts"}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-hec-danger-fill text-hec-on-danger hover:bg-hec-danger-fill/90"

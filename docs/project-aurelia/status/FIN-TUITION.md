@@ -113,3 +113,27 @@ For every file I changed I ran `git diff dbb49f55 -- <file>` and read every hunk
 | StudentTuitionReviewCard discount | `formatVND(discount_amount)` | `-` + `formatVND(discount_amount)` when above 0 |
 | StudentTuitionTab | prior balance and outstanding red/green; ✓ / ⚠ glyphs | same strings, ink; icons instead of glyphs; Outstanding at `text-hec-display` |
 | Status badges in AdminTuitionList, TuitionStudentTable, TuitionStudentCard | `getTuitionStatusBadge` (raw palette) | `getIvoryTuitionStatusBadge` (same words, icon + word) |
+
+## Round 2 (branch `aurelia/fin-tuition-pay-r2`, base `2c24c2d7`; written, not run)
+
+Answers R1-FINANCE-TUITION. No call, argument, filter, compare-and-set, month confirmation, rounding or status rule changed; every hunk of `git diff 2c24c2d7 -- <file>` was read.
+
+| Item | File | Before | After |
+|---|---|---|---|
+| M1 | `src/lib/tuitionStatus.tsx:64` (lead's named edit, one line) | `unpaid: { variant: "destructive" }` | `unpaid: { variant: "warning" }`; same word, icon, rule and order. Screens: family `/tuition`, admin `/tuition` (`AdminTuitionList`), Finance > Tuition table and cards, Record payment and Batch payment dialogs, per-student tab |
+| m1 | `tabs/FinanceTab.tsx` | unknown `?sub=` = blank page | unknown or empty `sub` shows Summary and the address drops it (`replace`) |
+| m9 | `tabs/FinanceTab.tsx` | nine views cut mid-word at 375 | below `sm` the strip wraps onto rows |
+| m6 | `FinanceSummary.tsx` | Net at figure size like the eight others | Net at `text-hec-display` (sans, tabular) with the month in its heading; the eight supporting figures one step down (`[&_.text-hec-figure]:text-hec-h1`); red only with "Loss" |
+| list | `AdminTuitionListEnhanced.tsx`, `tuition/*` | two-row summary `sticky` (a whole screen at 375; covered the list and the table header); four boxed stat cards; "Cancel" exits; caption `2026-11`; balance 0 read "Settled" even for an open bill | summary in the flow; counts as a `StatRow`; `Thead sticky={false}` (the app's top bar is sticky); "Stop selecting"; month named; balance 0 reads "Nothing owed"; "Record payment" |
+| review queue | `TuitionReviewQueue.tsx` | four stat cards | `StatRow`, same figures and words |
+| m5 / ruling 5 | `pages/Tuition.tsx`, `lib/copy/familyTuition.ts`, `family/tuition/TuitionCopy.tsx`, `TuitionStatement.tsx` | "Tuition for November 2026" twice; "Lessons" repeated the same figure; Vietnamese lines said "November 2026" | the line is "This month's tuition"; "Lessons" only when a discount or another difference sits between; `TuitionBi` takes `viVars`, every Vietnamese line carries "tháng 11/2026" |
+| m4 / ruling 5 | `pages/Tuition.tsx` | unresolved still offered the PDF and "Received with thanks" | neither; "The bill can be downloaded once the family discount is worked out." |
+| ruling 5 | `pages/Tuition.tsx` | nothing charged with a credit: the credit was not mentioned | "{amount} credit goes to next month." (`carryOutCredit`, as given) |
+| m2 / ruling 5 | `student/StudentTuitionTab.tsx` | hero "Outstanding" over 0 or a credit; badge twice; repeating label lines | heading "Amount due" / "Credit carried to next month" / "Nothing outstanding" (the figure's own three branches); badge once (status bar); repeating lines removed; no bill button while unresolved |
+
+Strings added (family, `draft: true`): `tuition.monthTotal` This month's tuition / Học phí tháng này; `tuition.documents.later` The bill can be downloaded once the family discount is worked out. / Có thể tải hóa đơn khi ưu đãi anh chị em đã được tính xong.; `tuition.none.credit` {amount} credit goes to next month. / {amount} số dư được chuyển sang tháng sau. `tuition.forMonth` vi is now "Học phí tháng {month}".
+
+Needs the lead (round 2):
+- `src/lib/tuitionStatus.tsx`: the old `getTuitionStatusBadge` (non-Ivory fallback, reached only by `StudentTuitionTab` outside the scope) still draws Unpaid as `destructive`; left (one-line rule). No test under `scripts/` names the variant (Grep `tuitionStatus`: only `getPaymentStatus` / `tuitionStatusInput`).
+- `StudentTuitionTab` prior-balance line prints debt as `-X` and credit as `+X` (pre-existing signs; a sign is part of the figure's form, so not changed). Words instead of signs is your call.
+- Fixtures to see round 2: `?sub=tuition` (now Summary), `calculate-tuition` with `siblingState.status = "unresolved"` and `monthPayments > 0`, `totalAmount = 0` with `carryOutCredit > 0`.

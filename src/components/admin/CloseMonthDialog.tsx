@@ -118,16 +118,18 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && !closeMutation.isPending && onClose()}>
-      <DialogContent className="max-w-md">
+      {/* One column that may shrink (minmax(0,1fr)): a nowrap button or a long word can no
+          longer widen the grid past the box and clip the counts (R1 M2). */}
+      <DialogContent className="max-w-lg grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Lock className="h-5 w-5" />
-            Close tuition for {formatMonthLabel(month)}?
+          <DialogTitle className="flex items-start gap-2 break-words">
+            <Lock className="mt-1 h-5 w-5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">Close tuition for {formatMonthLabel(month)}?</span>
           </DialogTitle>
-          <DialogDescription>
-            Freeze every active student's finance for {formatMonthLabel(month)} into an immutable snapshot.
-            Live tuition values are read from the existing edge function — no recompute, no overwrite.
-            This is the tuition snapshot only; payroll is closed separately in Payroll.
+          <DialogDescription className="break-words">
+            Closing keeps a fixed copy of each billed student's tuition for {formatMonthLabel(month)},
+            as the live tuition function reports it now: nothing is priced again and no earlier copy is
+            overwritten. This closes tuition only; payroll is closed separately in Payroll.
           </DialogDescription>
         </DialogHeader>
 
@@ -143,6 +145,15 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               <Row label="Already closed" value={alreadyClosedCount} hint="Skipped unless re-close is enabled" />
               <Row label="To be snapshotted" value={willActuallyWrite} bold />
             </div>
+          )}
+          {!loadingTargets && (
+            <p className="break-words text-hec-small text-hec-ink-soft">
+              {willActuallyWrite === 0
+                ? alreadyClosedCount > 0
+                  ? "Every student is already snapshotted. Tick \"Re-close anyway\" below to write a new version."
+                  : "There is no student to snapshot for this month."
+                : `Pressing "Close ${formatMonthLabel(month)}" saves the copy for the ${willActuallyWrite} student${willActuallyWrite === 1 ? "" : "s"} counted above.`}
+            </p>
           )}
 
           <div className="space-y-2">
@@ -193,10 +204,17 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="sm:flex-wrap">
           {/* Ivory: the safe way out is the secondary (outline) button; closing the
-              month writes immutable snapshots, so it is the one red fill. */}
-          <Button variant="outline" autoFocus onClick={onClose} disabled={closeMutation.isPending}>
+              month writes immutable snapshots, so it is the one red fill. The buttons
+              stack full width below sm and wrap rather than clip above it. */}
+          <Button
+            variant="outline"
+            autoFocus
+            onClick={onClose}
+            disabled={closeMutation.isPending}
+            className="w-full whitespace-normal text-center sm:w-auto"
+          >
             Keep the month open
           </Button>
           <Button
@@ -208,14 +226,14 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               willActuallyWrite === 0 ||
               (allowSupersede && !supersedeReason.trim())
             }
-            className="gap-2"
+            className="w-full gap-2 whitespace-normal text-center sm:w-auto"
           >
             {closeMutation.isPending ? (
               <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
             ) : (
-              <CheckCircle2 className="h-4 w-4" />
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             )}
-            {closeMutation.isPending ? "Closing..." : `Close tuition for ${formatMonthLabel(month)}`}
+            {closeMutation.isPending ? "Closing..." : `Close ${formatMonthLabel(month)}`}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -9,10 +9,13 @@ import { InkCheck } from "@/components/fx/InkCheck";
 export function TuitionBi({
   k,
   vars,
+  viVars,
   className,
 }: {
   k: FamilyTuitionCopyKey;
   vars?: Record<string, string | number>;
+  /** Values for the Vietnamese line when they differ (a month as "11/2026", not "November 2026"). */
+  viVars?: Record<string, string | number>;
   className?: string;
 }) {
   const entry = familyTuitionCopy[k];
@@ -20,7 +23,7 @@ export function TuitionBi({
     <span className={cn("inline-block", className)}>
       <span>{fill(entry.en, vars)}</span>
       <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">
-        {fill(entry.vi, vars)}
+        {fill(entry.vi, viVars ? { ...(vars ?? {}), ...viVars } : vars)}
       </span>
     </span>
   );

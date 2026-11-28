@@ -61,6 +61,8 @@ export function LedgerBalanceInspector() {
   // name its date and amount), and whether delete-payment is still running.
   const [reversingEntry, setReversingEntry] = useState<LedgerEntry | null>(null);
   const [reversing, setReversing] = useState(false);
+  // Why the last reversal did not go through, shown inside the dialog. Display only.
+  const [reverseError, setReverseError] = useState<{ lead: string; detail?: string } | null>(null);
 
   useEffect(() => {
     loadStudents();
@@ -177,8 +179,11 @@ export function LedgerBalanceInspector() {
   };
 
   const handleReversePayment = async (paymentId: string) => {
+    // Display only: the failure is also said inside the dialog (R1 m3, DS s.14).
+    setReverseError(null);
     if (!deleteReason.trim()) {
       toast.error("Please provide a reason for reversing this payment");
+      setReverseError({ lead: "Write a reason for this reversal." });
       return;
     }
 
@@ -196,6 +201,7 @@ export function LedgerBalanceInspector() {
       loadEntries();
     } catch (error: any) {
       toast.error(error.message);
+      setReverseError({ lead: "It did not work.", detail: error?.message });
     }
   };
 
@@ -226,7 +232,7 @@ export function LedgerBalanceInspector() {
               <TableBody>
                 {contributions.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center text-muted-foreground">
+                    <TableCell colSpan={5} className="text-center text-hec-ink-soft">
                       No contributions found
                     </TableCell>
                   </TableRow>
@@ -239,7 +245,7 @@ export function LedgerBalanceInspector() {
                       <TableCell className="text-right">
                         {formatVND(contribution.amount)}
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
+                      <TableCell className="text-sm text-hec-ink-soft">
                         {contribution.memo || "—"}
                       </TableCell>
                     </TableRow>
@@ -327,7 +333,7 @@ export function LedgerBalanceInspector() {
                 <TableBody>
                   {entries.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center text-muted-foreground">
+                      <TableCell colSpan={6} className="text-center text-hec-ink-soft">
                         No entries found
                       </TableCell>
                     </TableRow>
@@ -350,7 +356,7 @@ export function LedgerBalanceInspector() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              onClick={() => { setReversingEntry(entry); setReversingPayment(entry.payment_id!); }}
+                              onClick={() => { setReverseError(null); setReversingEntry(entry); setReversingPayment(entry.payment_id!); }}
                               aria-label={`Reverse the payment of ${formatVND(entry.debit > 0 ? entry.debit : entry.credit)} from ${new Date(entry.occurred_at).toLocaleDateString()}`}
                             >
                               <Undo2 className="h-4 w-4" aria-hidden="true" />
@@ -371,7 +377,7 @@ export function LedgerBalanceInspector() {
               open={!!reversingPayment}
               onOpenChange={(open) => { if (!open && !reversing) { setReversingPayment(null); setReversingEntry(null); } }}
             >
-              <AlertDialogContent>
+              <AlertDialogContent className="grid-cols-[minmax(0,1fr)]">
                 <AlertDialogHeader>
                   <AlertDialogTitle className="break-words">
                     {reversingEntry
@@ -407,7 +413,13 @@ export function LedgerBalanceInspector() {
                     The reverse button stays off until a reason is written.
                   </p>
                 </div>
-                <AlertDialogFooter>
+                {reverseError && !reversing && (
+                  <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
+                    <p className="font-medium text-hec-danger">{reverseError.lead}</p>
+                    {reverseError.detail ? <p className="mt-1 text-hec-ink-soft">{reverseError.detail}</p> : null}
+                  </div>
+                )}
+                <AlertDialogFooter className="sm:flex-wrap">
                   <AlertDialogCancel autoFocus disabled={reversing} onClick={() => setDeleteReason("")}>
                     Keep the payment
                   </AlertDialogCancel>

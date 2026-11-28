@@ -218,12 +218,20 @@ export function StudentTuitionTab({ studentId }: { studentId: string }) {
           )}
         </div>
         <div className={cn(ivory ? "flex flex-wrap items-center gap-2" : "flex items-center gap-2")}>
-          <InvoiceDownloadButton 
-            studentId={studentId} 
-            month={selectedMonth}
-            variant="default"
-            size="sm"
-          />
+          {/* No bill while the family discount is unresolved: the PDF would print a total
+              that may still change (the panel below says so in words). */}
+          {tuitionData.siblingState?.status === 'unresolved' ? (
+            <span className={cn(ivory ? "text-hec-small text-hec-ink-soft" : "text-sm text-muted-foreground")}>
+              Bill available once the family discount is worked out
+            </span>
+          ) : (
+            <InvoiceDownloadButton
+              studentId={studentId}
+              month={selectedMonth}
+              variant="default"
+              size="sm"
+            />
+          )}
         </div>
       </div>
 
@@ -271,21 +279,18 @@ export function StudentTuitionTab({ studentId }: { studentId: string }) {
       <section aria-labelledby="student-tuition-total" className="space-y-6">
         <div className="border-t-2 border-hec-ink pt-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
+            {/* The heading names the figure under it (R1 m2): what is due, a credit, or
+                nothing. The state badge is shown once, in the bar above. */}
             <h3 id="student-tuition-total" className="min-w-0 text-hec-body font-semibold text-hec-ink">
-              Outstanding
+              {tuitionData.carryOutDebt > 0
+                ? "Amount due"
+                : tuitionData.carryOutCredit > 0
+                  ? "Credit carried to next month"
+                  : "Nothing outstanding"}
             </h3>
-            <div className="flex shrink-0 items-center gap-2">{statusBadge}</div>
           </div>
           <p className="mt-2 whitespace-nowrap font-sans text-hec-display font-semibold tabular-nums text-hec-ink">
             {formatVND(tuitionData.carryOutDebt > 0 ? tuitionData.carryOutDebt : tuitionData.carryOutCredit)}
-          </p>
-          <p className="mt-1 text-hec-small font-medium text-hec-ink">
-            {tuitionData.carryOutCredit > 0 && 'Overpaid - Credit'}
-            {tuitionData.carryOutDebt > 0 && 'Amount Due'}
-            {tuitionData.carryOutDebt === 0 && tuitionData.carryOutCredit === 0 && 'Fully Settled'}
-          </p>
-          <p className="text-hec-caption text-hec-ink-soft">
-            {tuitionData.balanceStatus === 'settled' ? 'All paid up' : tuitionData.balanceStatus === 'credit' ? 'Overpaid for this month' : 'Outstanding balance'}
           </p>
         </div>
 

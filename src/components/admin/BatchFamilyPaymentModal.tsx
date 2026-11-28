@@ -348,7 +348,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
   return (
     <Dialog open={open} onOpenChange={() => { if (!processing) handleClose(); }}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Users className="h-5 w-5" />
@@ -394,7 +394,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
               {loadingFamilies ? (
                 <div className="flex items-center justify-center py-8">
-                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
                 </div>
               ) : (
                 <div className="border border-hec-line rounded-hec-md divide-y divide-hec-line max-h-[35vh] overflow-y-auto pb-1">
@@ -471,7 +471,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
             <div className="space-y-4 py-2">
               {loadingDebts ? (
                 <div className="flex flex-col items-center justify-center py-12 gap-3">
-                  <Loader2 className="h-6 w-6 animate-spin" />
+                  <Loader2 className="h-6 w-6 motion-safe:animate-spin" />
                   <p className="text-hec-small text-hec-ink-soft">
                     Loading balances for {selectedFamilyIds.size} families...
                   </p>
@@ -590,7 +590,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
           {/* STEP 3: PROCESSING */}
           {step === "processing" && (
             <div className="flex flex-col items-center justify-center py-12 gap-4">
-              <Loader2 className="h-8 w-8 animate-spin text-hec-brass" />
+              <Loader2 className="h-8 w-8 motion-safe:animate-spin text-hec-brass" />
               <div className="text-center space-y-1">
                 <p className="text-hec-body font-medium text-hec-ink">Processing payments...</p>
                 <p className="text-hec-small text-hec-ink-soft">
@@ -656,7 +656,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
         <Separator />
 
-        <DialogFooter className="gap-2">
+        <DialogFooter className="gap-2 sm:flex-wrap">
           {step === "select" && (
             <>
               <Button variant="outline" onClick={handleClose}>Close without recording</Button>

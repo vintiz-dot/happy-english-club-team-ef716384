@@ -9,6 +9,7 @@ import { getAvatarUrl } from "@/lib/avatars";
 import { formatVND } from "@/lib/money";
 import { Table, Thead, Tbody, Th, Tr, Td, TdNum, RowActions, RowList, RowItem, FOCUS, NAME } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
+import { dayjs } from "@/lib/date";
 
 interface TuitionStudentTableProps {
   items: any[];
@@ -120,8 +121,10 @@ export function TuitionStudentTable({
   return (
     <>
       <div className="hidden xl:block">
-        <Table caption={`Tuition bills, ${month}`}>
-          <Thead>
+        <Table caption={`Tuition bills, ${dayjs(`${month}-01`).format("MMMM YYYY")}`}>
+          {/* Not sticky: the app's own top bar is sticky at the top, and the
+              header slid under it. */}
+          <Thead sticky={false}>
             <tr>
               {selectionMode && (
                 <Th className="w-10">
@@ -191,7 +194,7 @@ export function TuitionStudentTable({
         </Table>
       </div>
 
-      <RowList className="xl:hidden" aria-label={`Tuition bills, ${month}`}>
+      <RowList className="xl:hidden" aria-label={`Tuition bills, ${dayjs(`${month}-01`).format("MMMM YYYY")}`}>
         {rows.map(({ item, status, studentName, classNames, balance, isSelected }) => (
           <RowItem
             key={item.id}

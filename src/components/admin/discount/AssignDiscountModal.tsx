@@ -134,7 +134,7 @@ export function AssignDiscountModal({ open, onOpenChange, studentId, onSuccess }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90vh] overflow-y-auto grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle>Assign Discount</DialogTitle>
           <DialogDescription>

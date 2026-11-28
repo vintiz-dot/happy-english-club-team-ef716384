@@ -346,7 +346,7 @@ function DecideDialog({ item, names, onClose }: { item: ReconciliationItem; name
 
   return (
     <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle>{who(item, names)} · {item.month}</DialogTitle>
           <DialogDescription>
@@ -457,7 +457,7 @@ function DecideDialog({ item, names, onClose }: { item: ReconciliationItem; name
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="sm:flex-wrap">
           <Button variant="outline" onClick={onClose} disabled={saving}>Close without deciding</Button>
           <Button onClick={submit} disabled={saving || !!problem} aria-describedby="rc-status">
             {saving ? "Recording..." : "Record the decision"}

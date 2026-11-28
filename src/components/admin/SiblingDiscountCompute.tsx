@@ -229,7 +229,7 @@ export function SiblingDiscountCompute() {
               variant="outline"
               className="gap-2"
             >
-              {previewLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+              {previewLoading && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
               {!previewLoading && <Eye className="h-4 w-4" />}
               Preview
             </Button>
@@ -238,7 +238,7 @@ export function SiblingDiscountCompute() {
               disabled={loading || previewLoading}
               className="gap-2"
             >
-              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+              {loading && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
               Apply Discounts
             </Button>
           </div>
@@ -258,7 +258,7 @@ export function SiblingDiscountCompute() {
       </Card>
 
       <Dialog open={showPreview} onOpenChange={setShowPreview}>
-        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto grid-cols-[minmax(0,1fr)]">
           <DialogHeader>
             <DialogTitle>Discount Preview for {format(new Date(selectedMonth + "-01"), "MMMM yyyy")}</DialogTitle>
             <DialogDescription>
@@ -456,7 +456,7 @@ export function SiblingDiscountCompute() {
             })}
           </div>
 
-          <DialogFooter className="gap-2">
+          <DialogFooter className="gap-2 sm:flex-wrap">
             <Button variant="outline" onClick={() => setShowPreview(false)}>
               Close without applying
             </Button>

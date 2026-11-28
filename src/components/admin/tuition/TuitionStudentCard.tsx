@@ -127,9 +127,9 @@ export function TuitionStudentCard({
             {/* Balance + chevron */}
             <div className="text-right shrink-0">
               <p className={`whitespace-nowrap font-sans text-hec-body font-semibold tabular-nums ${balance === 0 ? "text-hec-ink-soft" : "text-hec-ink"}`}>
-                {balance > 0 ? formatVND(balance) : balance < 0 ? `+${formatVND(Math.abs(balance))}` : "Settled"}
+                {balance > 0 ? formatVND(balance) : balance < 0 ? `+${formatVND(Math.abs(balance))}` : "Nothing owed"}
               </p>
-              <p className="text-hec-caption text-hec-ink-soft">{balance < 0 ? "Credit (overpaid)" : "Balance"}</p>
+              <p className="text-hec-caption text-hec-ink-soft">{balance < 0 ? "Credit (overpaid)" : balance > 0 ? "Balance owed" : "Balance"}</p>
             </div>
             <ChevronDown className={`mt-1 h-5 w-5 shrink-0 text-hec-ink-soft transition-transform duration-hec-1 ease-hec ${open ? "rotate-180" : ""}`} />
           </button>
@@ -154,7 +154,7 @@ export function TuitionStudentCard({
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={onRecordPay} className="min-h-hec-target flex-1 sm:flex-none gap-1.5">
                 <CreditCard className="h-3.5 w-3.5" />
-                Record Pay
+                Record payment
               </Button>
               <InvoiceDownloadButton 
                 studentId={item.student_id} 

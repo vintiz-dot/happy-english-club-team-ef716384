@@ -14,7 +14,7 @@ import { Accordion } from "@/components/ui/accordion";
 import Layout from "@/components/Layout";
 import { useSearchParams } from "react-router-dom";
 import { formatVND } from "@/lib/money";
-import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
+import { EmptyState, ErrorState, SkeletonRows, Stat, StatRow } from "@/components/aurelia";
 
 export function TuitionReviewQueue() {
   const [searchParams] = useSearchParams();
@@ -194,45 +194,14 @@ export function TuitionReviewQueue() {
           <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
         </div>
 
-        {/* Stats Cards */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className={statLabel}>Needs Review</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className={statFigure}>{stats.needsReview}</div>
-              <p className={statCaption}>Students flagged</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className={statLabel}>Auto-Approved</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className={statFigure}>{stats.autoApproved}</div>
-              <p className={statCaption}>Matches expected</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className={statLabel}>Total Difference</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className={statFigure}>{formatVND(stats.totalDifference)}</div>
-              <p className={statCaption}>Expected vs Actual</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className={statLabel}>Total Amount</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="whitespace-nowrap border-t-2 border-hec-ink pt-2 font-sans text-hec-h1 font-semibold tabular-nums text-hec-ink">{formatVND(stats.totalVND)}</div>
-              <p className={statCaption}>Needs review total</p>
-            </CardContent>
-          </Card>
-        </div>
+        {/* The four figures as a hairline StatRow, the same form as Finance > Summary
+            (four boxed cards before); same figures, same words. */}
+        <StatRow columns={4} phoneColumns={1}>
+          <Stat label="Needs Review" value={stats.needsReview} hint="Students flagged" />
+          <Stat label="Auto-Approved" value={stats.autoApproved} hint="Matches expected" />
+          <Stat label="Total Difference" value={formatVND(stats.totalDifference)} hint="Expected vs Actual" />
+          <Stat label="Total Amount" value={formatVND(stats.totalVND)} hint="Needs review total" />
+        </StatRow>
 
         <Tabs defaultValue="needs_review" className="space-y-4">
           <TabsList className="h-auto flex-wrap">

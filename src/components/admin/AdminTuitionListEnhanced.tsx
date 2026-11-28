@@ -277,7 +277,7 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
             className="gap-2"
           >
             {selectionMode ? <X className="h-4 w-4" /> : <CheckSquare className="h-4 w-4" />}
-            {selectionMode ? "Cancel" : "Select"}
+            {selectionMode ? "Stop selecting" : "Select"}
           </Button>
         </div>
       </div>
@@ -299,9 +299,10 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
         />
       )}
 
-      {/* Summary Cards — sticky compact strip when scrolled */}
-      <div ref={summaryRef} className="sticky top-[72px] md:top-[64px] z-30 -mx-4 px-4 sm:mx-0 sm:px-0">
-        <div className="rounded-hec-lg bg-hec-paper">
+      {/* Summary: in the flow, not sticky. It is two rows of figures (a whole
+          screen at 375 px), so pinned it covered the list and the table's header. */}
+      <div ref={summaryRef}>
+        <div>
           <TuitionSummaryCards
             stats={stats}
             isLoading={isLoading}
@@ -426,8 +427,8 @@ export const AdminTuitionListEnhanced = ({ month }: AdminTuitionListEnhancedProp
                 onClick={exitSelectionMode}
                 className="gap-1.5"
               >
-                <X className="h-3.5 w-3.5" />
-                Cancel
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                Stop selecting
               </Button>
               <Button
                 size="sm"
