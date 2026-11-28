@@ -2,15 +2,15 @@ import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchStudentsInMonth } from "@/lib/finance/studentsInMonth";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TuitionPageFilters } from "@/components/admin/TuitionPageFilters";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Eye, DollarSign, ArrowUpDown, AlertCircle, CreditCard, ChevronDown, ChevronUp } from "lucide-react";
+import { Eye, ArrowUpDown, AlertCircle, CreditCard, ChevronDown } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { dayjs } from "@/lib/date";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { getPaymentStatus, getTuitionStatusBadge } from "@/lib/tuitionStatus";
+import { getPaymentStatus, getIvoryTuitionStatusBadge } from "@/lib/tuitionStatus";
+import { EmptyState, ErrorState, FilterBar, Section, SkeletonRows, StatusBadge } from "@/components/aurelia";
 import { RecordPaymentDialog } from "@/components/admin/RecordPaymentDialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { fetchBulkTuition, liveTuitionItem } from "@/hooks/useLiveTuitionData";
@@ -204,59 +204,95 @@ export const AdminTuitionList = ({ month, filter, onFilterChange, confirmation, 
     });
   }, [tuitionData, sortBy, activeFilter, confirmationFilter]);
 
+  // A name or class search on top of the rows above (display only; not in the URL).
+  const [searchQuery, setSearchQuery] = useState("");
+  const visibleRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return filteredAndSortedData;
+    return filteredAndSortedData.filter((item: any) => {
+      const name = ((item.students as any)?.full_name || "").toLowerCase();
+      const classes = ((item as any).classes || []).map((c: any) => (c?.name || "").toLowerCase()).join(" ");
+      return name.includes(q) || classes.includes(q);
+    });
+  }, [filteredAndSortedData, searchQuery]);
+
   const getStatusBadge = (item: any) => {
     const input = tuitionStatusInput(item.figures);
-    if (!input) return <Badge variant="secondary">{figurePlaceholder(item.figures.state)}</Badge>;
-    return getTuitionStatusBadge(getPaymentStatus(input), input.settledInMonth);
+    // No figures yet: the placeholder word (e.g. still being worked out), never a status or a 0.
+    if (!input) return <StatusBadge tone={item.figures.state === "pending" ? "warn" : "neutral"}>{figurePlaceholder(item.figures.state)}</StatusBadge>;
+    return getIvoryTuitionStatusBadge(getPaymentStatus(input), input.settledInMonth);
   };
 
+  const monthLabel = dayjs(month).format("MMMM YYYY");
+
   if (isLoading) {
-    return <p className="text-hec-body text-hec-ink-soft">Loading tuition data...</p>;
+    return <SkeletonRows rows={6} label={`Loading the bills for ${monthLabel}`} />;
   }
 
   // No answer from the calculator: say so, and offer to ask again. There is
-  // no other source to fall back on. (Markup as the Finance tab's.)
+  // no other source to fall back on.
   if (isError) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-hec-lg border border-hec-danger/30 bg-hec-danger-tint p-4">
-        <div className="min-w-0">
-          <p className="font-semibold text-hec-danger">Couldn't load tuition</p>
-          <p className="text-hec-small text-hec-ink-soft">Tuition could not be calculated. No figures are shown until it can.</p>
-        </div>
-        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-          {isFetching ? "Retrying…" : "Retry"}
-        </Button>
-      </div>
+      <ErrorState
+        title={`The bills for ${monthLabel} could not be loaded`}
+        body="Tuition could not be calculated. No figures are shown until it can."
+        onRetry={() => refetch()}
+        retrying={isFetching}
+        retryLabel="Retry"
+        retryingLabel="Retrying…"
+      />
     );
   }
 
+  const reviewCount = tuitionData?.filter((i: any) => i.confirmation_status === 'needs_review').length ?? 0;
+  const anythingFiltered = activeFilter !== "all" || confirmationFilter !== "all" || searchQuery.trim() !== "";
+
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <DollarSign className="h-5 w-5 shrink-0 text-hec-ink-soft" />
-            Tuition Overview - {dayjs(month).format("MMMM YYYY")}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="mb-4 flex flex-wrap items-center gap-4">
+      <Section
+        title={`Tuition Overview - ${monthLabel}`}
+        divided={false}
+        description="Every child's bill for the month, as calculate-tuition priced it."
+      >
+        <div className="space-y-4">
+          <FilterBar
+            query={searchQuery}
+            onQueryChange={setSearchQuery}
+            searchLabel="Search the bills"
+            placeholder="Child's name or class"
+            resultCount={tuitionData ? visibleRows.length : undefined}
+            formatResultCount={(n) =>
+              tuitionData && tuitionData.length !== n
+                ? `${n} of ${tuitionData.length} ${tuitionData.length === 1 ? "child" : "children"}`
+                : `${n} ${n === 1 ? "child" : "children"}`
+            }
+            onReset={
+              anythingFiltered
+                ? () => {
+                    setSearchQuery("");
+                    setActiveFilter("all");
+                    setConfirmationFilter("all");
+                  }
+                : undefined
+            }
+            resetLabel="Show every bill"
+          >
             <Button
               variant="outline"
               onClick={() => navigate(`/admin/tuition-review?month=${month}`)}
-              className="gap-2"
+              className="min-h-hec-target gap-2"
             >
-              <AlertCircle className="h-4 w-4" />
+              <AlertCircle className="h-4 w-4" aria-hidden />
               Review Queue
-              {tuitionData?.filter((i: any) => i.confirmation_status === 'needs_review').length > 0 && (
-                <Badge variant="destructive">
-                  {tuitionData?.filter((i: any) => i.confirmation_status === 'needs_review').length}
+              {reviewCount > 0 && (
+                <Badge variant="warning" className="tabular-nums">
+                  {reviewCount} to review
                 </Badge>
               )}
             </Button>
 
             <Select value={confirmationFilter} onValueChange={setConfirmationFilter}>
-              <SelectTrigger className="w-full sm:w-[200px]">
+              <SelectTrigger aria-label="Confirmation status" className="min-h-hec-target w-full sm:w-[200px]">
                 <SelectValue placeholder="All Confirmations" />
               </SelectTrigger>
               <SelectContent>
@@ -266,7 +302,20 @@ export const AdminTuitionList = ({ month, filter, onFilterChange, confirmation, 
                 <SelectItem value="auto_approved">Auto Approved</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+
+            <Select value={sortBy} onValueChange={(value: any) => setSortBy(value)}>
+              <SelectTrigger aria-label="Sort the bills" className="min-h-hec-target w-full gap-2 sm:w-[190px]">
+                <ArrowUpDown className="h-4 w-4 text-hec-ink-soft" aria-hidden />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="name">Name</SelectItem>
+                <SelectItem value="class">Class</SelectItem>
+                <SelectItem value="balance">Owes most first</SelectItem>
+                <SelectItem value="total">Total Amount</SelectItem>
+              </SelectContent>
+            </Select>
+          </FilterBar>
 
           <TuitionPageFilters
             filters={filterChips}
@@ -274,29 +323,34 @@ export const AdminTuitionList = ({ month, filter, onFilterChange, confirmation, 
             onFilterChange={setActiveFilter}
           />
 
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <ArrowUpDown className="h-4 w-4 text-hec-ink-soft" />
-              <span className="text-hec-small font-medium text-hec-ink">Sort by:</span>
-              <Select value={sortBy} onValueChange={(value: any) => setSortBy(value)}>
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="name">Name</SelectItem>
-                  <SelectItem value="class">Class</SelectItem>
-                  <SelectItem value="balance">Owes most first</SelectItem>
-                  <SelectItem value="total">Total Amount</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {filteredAndSortedData.length === 0 ? (
-            <p className="py-8 text-center text-hec-body text-hec-ink-soft">No tuition records found</p>
+          {!tuitionData || tuitionData.length === 0 ? (
+            <EmptyState
+              kind="none"
+              title={`No bills for ${monthLabel}`}
+              body="No child has an enrolment in this month."
+            />
+          ) : visibleRows.length === 0 ? (
+            <EmptyState
+              kind="filtered"
+              title="No bill matches"
+              body="Try a different search or clear a filter."
+              action={
+                <Button
+                  variant="outline"
+                  className="min-h-hec-target"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setActiveFilter("all");
+                    setConfirmationFilter("all");
+                  }}
+                >
+                  Show every bill
+                </Button>
+              }
+            />
           ) : (
             <div className="space-y-3">
-              {filteredAndSortedData.map((item) => {
+              {visibleRows.map((item) => {
                 return (
                   <TuitionStudentRow
                     key={item.id}
@@ -310,8 +364,8 @@ export const AdminTuitionList = ({ month, filter, onFilterChange, confirmation, 
               })}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
 
       <RecordPaymentDialog
         open={!!paymentItem}
@@ -368,7 +422,7 @@ function TuitionStudentRow({
               </p>
               <p className="text-hec-caption text-hec-ink-soft">{cells.headerBalance.tone === "credit" ? "Credit (overpaid)" : cells.headerBalance.tone === "owed" ? "Balance owed" : "Balance"}</p>
             </div>
-            <ChevronDown className={`mt-1 h-5 w-5 shrink-0 text-hec-ink-soft transition-transform duration-hec-1 ease-hec ${open ? "rotate-180" : ""}`} />
+            <ChevronDown aria-hidden className={`mt-1 h-5 w-5 shrink-0 text-hec-ink-soft transition-transform duration-hec-1 ease-hec ${open ? "rotate-180" : ""}`} />
           </button>
         </CollapsibleTrigger>
 
@@ -387,11 +441,11 @@ function TuitionStudentRow({
 
             {/* Actions */}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={onRecordPay} disabled={!cells.canRecordPay || refreshing} className="flex-1 sm:flex-none gap-1.5">
+              <Button size="sm" onClick={onRecordPay} disabled={!cells.canRecordPay || refreshing} className="min-h-hec-target flex-1 sm:flex-none gap-1.5">
                 <CreditCard className="h-3.5 w-3.5" />
                 Record Pay
               </Button>
-              <Button size="sm" variant="outline" onClick={onView} className="flex-1 sm:flex-none gap-1.5">
+              <Button size="sm" variant="outline" onClick={onView} className="min-h-hec-target flex-1 sm:flex-none gap-1.5" aria-label={`Open ${studentName}'s page`}>
                 <Eye className="h-3.5 w-3.5" />
                 View
               </Button>
