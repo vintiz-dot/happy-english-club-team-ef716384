@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/aurelia";
 import { waitsFor } from "@/lib/approvals";
 import { approvalStatus, loadQueue } from "./api";
 
@@ -23,13 +23,13 @@ export function PendingApprovalBadge({ targetKey, className }: { targetKey?: str
   });
   if (targetKey) {
     if (!data?.one) return null;
-    return <Badge variant="outline" className={className}>Waiting for a second administrator</Badge>;
+    return <StatusBadge tone="warn" className={className}>Waiting for a second administrator</StatusBadge>;
   }
   const n = data?.pending ?? 0;
   if (n <= 0) return null;
   return (
-    <Badge variant="destructive" className={className}>
+    <StatusBadge tone="warn" className={className}>
       {n} change{n === 1 ? " is" : "s are"} waiting for a second administrator
-    </Badge>
+    </StatusBadge>
   );
 }
