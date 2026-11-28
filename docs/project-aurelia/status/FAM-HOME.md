@@ -1,4 +1,4 @@
-Where I am / next step: built and committed; waiting for the lead's type-check, render and review. Written, not run.
+Where I am / next step: round 2 (corrections from R1-FAMILY-HOME) committed on `aurelia/fam-home-r2` (base 15bcf479); waiting for the lead's type-check, `bun test scripts/familyDashboardBatch.test.ts`, render and review. Written, not run. Round 2 is at the end of this file.
 
 # FAM-HOME status (package F1, "The Learning Portrait")
 
@@ -57,3 +57,59 @@ Keys `home.description`, `home.loading`, `home.failed`, `home.failedBody`, `home
 ## 6. Files deleted
 
 None.
+
+# Round 2 (corrective, 29 Nov 2026; branch `aurelia/fam-home-r2`, base `15bcf479`)
+
+Written, not run: nothing here was type-checked, tested or rendered.
+
+## The blocker: the register read (lead decision 1)
+
+`attendance` has no `date` column (types.ts: id, session_id, student_id, status, notes, marked_at, marked_by, created_at, updated_at). The date and the cancelled state are the lesson's (FK `attendance_session_id_fkey`; embed syntax as in `src/lib/teacherAccess.ts:144-150`; cancelled is stored as `Canceled`, enum `session_status`).
+
+Before (both paths failed live; the per-child fallback made every child 0 of 0, after round 1 a permanent "could not be loaded"):
+- batched: `from("attendance").select("student_id, date, status").in("student_id", ids).gte("date", since)`
+- per child: `from("attendance").select("date, status").eq("student_id", kid.id).gte("date", since)`
+
+After (`src/pages/FamilyDashboard.tsx`, fetchChildren region):
+- batched: `from("attendance").select("student_id, status, sessions!inner(date, status)").in("student_id", ids).gte("sessions.date", since).lte("sessions.date", today).neq("sessions.status", "Canceled")`
+- per child: `from("attendance").select("status, sessions!inner(date, status)").eq("student_id", kid.id).gte("sessions.date", since).lte("sessions.date", today).neq("sessions.status", "Canceled")`
+- `today` / `since` are Hanoi calendar days (UTC+7, `hanoiDay`, the same day as `todayKey()`); since = today - 30. `registerRows` repeats the rule on what comes back (no lesson, cancelled, before since, after today = not counted) and maps to `{ date: sessions.date, status }`.
+- A failed register read stays `null` on the extras (shown as failed), never 0 of 0.
+
+`scripts/familyDashboardBatch.test.ts` rewritten: real-shaped rows (no `date` on attendance; `sessions: { date, status }` embedded; enrolments with `start_date` / `end_date`), a fixed Hanoi clock; the fake client gained `lte`, `neq` and dotted (embedded) filters. Cases: batched == per-child byte for byte including the symbol extras (1, 2, 6 children; fewer requests); untouched fields equal the original 6f0af6e read (which on real rows saw 0 marks: the bug, asserted); duplicates; row-cap fallback; a failed register read is `null`, not zero; a future lesson's mark and a cancelled lesson's mark are not counted; a note from a left class or from before joining is not the latest lesson.
+
+## The other findings
+
+| Finding | Done | What |
+|---|---|---|
+| Major 2 latest lesson from a left class | fixed (read fix 2) | enrolments select `class_id, start_date, end_date`; notes asked for only for classes the child is enrolled in today (the reviewer's fix); `lesson_overviews` select gains `class_id` (needed to apply the rule; stripped before the portrait); a note is kept only when its lesson date falls inside an enrolment of that class (the lead's rule). `.limit(3)` unchanged, so a child may show fewer than 3 notes. Policy: Needs the lead. |
+| Major 3 tuition outweighs the child | fixed | hero, generic headline and description removed. Phone order: one greeting line (the h1, with sr-only "Family home"), the tabs (2+), then in the child's panel: the unread alert (only when the bell has unread rows), the band, the tuition row (quiet, hairlines top and bottom, no box), then the Split. The child's full name at display size is the page's display line. `NeedsYouCard` kept unchanged for `pages/Index.tsx`; new `UnreadAlert` and `TuitionRow` in the same file. The "No new messages" + Pip reassurance is no longer on the home (it stays on the hub card). |
+| Major 4 Homework gives a point | not mine | Needs the lead (owner decision). |
+| Major 5 two levels | fixed | `portrait.pointsLevel` "Points level {level}" / "Cấp điểm thưởng {level}", in the Stat's faint hint under the figure; the approved CEFR level is the only "level" in the band; "No approved level yet" when there is none. |
+| Major 6 weak header, aside 200 px low | fixed | one band: avatar 56 / 80 px, name in the display serif at `text-hec-display`, `leading-[1.2]`, never cut (NAME); level badge with its date; "This week" as one or two lines under an eyebrow; the Split starts right after, so "The latest lesson" and the points card share the top edge. |
+| Major 7 English-only controls, English dates in Vietnamese | fixed | the note badge, read more / less, assistant button, points unit, "See every award", points level, retry (every ErrorState on the home, the points dialog and parent videos), the "Lesson" fallback, "Practice at home" in ChildMore. Vietnamese dates numeric through `src/components/family/familyDates.ts` (`dayVi` "T6 20/11", `longVi` "20/11/2026"); `FamilyBi` gained `viVars` and `inline`. No Vietnamese date formatter for this existed (Grep `vi-VN`: only `lib/invoice/formatter.ts`). |
+| Minor 8 card changes with the tab | fixed | the unread alert sits inside the selected child's panel. |
+| Minor 9 note date | fixed | "There is a note from the lesson on {date}." |
+| Minor 10 failure body | fixed | "Your children's records are still there. Nothing was changed." |
+| Minor 11 points fallback | fixed | no summary entry for a child -> `pointsFailed`. |
+| Minor 12 one-mark strip, Absent word | fixed | 3 marks or fewer: rows (date en + vi, icon, word en + vi), newest first, period "Last 30 days"; more: the strip with "Absent" under each Absent mark; singular counts (`att.summaryOne`, `week.attendedOne`); "marked lessons" in the week line. |
+| Minor 13 two assistant doors | not mine | shell (`AssistantLauncher`). |
+| Minor 14 More sheet not modal | not mine | `FamilyNav.tsx` is excluded from my files. |
+| Minor 15 orphan "in" | fixed | `text-balance` on the homework link text. |
+| Minor 15 "More about {name}" | fixed | "Earlier lesson notes". |
+| Minor 15 empty state has no action | not done | the app holds no school phone or Zalo link; inventing one is not allowed. |
+| Minor 15 recharts in the home bundle | fixed | `PointsHistoryDialog` is `React.lazy` + `Suspense`. |
+| Minor 15 Install button in dark | not mine | shell. |
+
+## Strings (round 2, all `draft: true`)
+
+Changed: `week.lessonNote`, `child.more`, `home.failedBody`, `portrait.pointsLevel`, `lesson.approved` (the reviewer's wording), `week.attended`. New: `home.srTitle`, `portrait.noLevel`, `portrait.pointsUnit`, `portrait.asideLabel`, `lesson.untitled`, `week.attendedOne`, `week.nothing`, `att.summaryOne`, `att.periodRows`. `home.heading` and `home.description` are no longer shown (kept in the module).
+
+## Needs the lead (round 2)
+
+- Major 4: `StudentAssignments.tsx` records a homework visit (a point and the streak) when a parent opens Homework. Owner decision: young children use the family login, so who is on the page is not known.
+- Policy `family_read_children_lesson_overviews` checks only that an enrolment exists: add the date condition (lesson_date inside an enrolment of that class) in a new migration. The page filters; the policy does not.
+- Preview fixture (`preview/visual-ux/fixtures.ts`): attendance rows in the real shape `{ id, session_id, student_id, status, notes, marked_at, marked_by, sessions: { date: "YYYY-MM-DD", status: "Held" | "Scheduled" } }` with NO `date` of their own, dates from today back to 29 days on the Hanoi clock, none in the future; enrolments need `start_date` (before the notes' dates) and `end_date: null`; lesson_overviews rows need `class_id` matching an enrolment. The fake builder must accept `.lte`, `.neq` and dotted filters (`sessions.date`, `sessions.status`) on the embedded row. One child with 1-3 marks (rows), one with 4 or more including an Absent (strip).
+- `fetchChildren` still asks for `student_learning_profiles` (blanked by withApprovedLevels); the reviewer recommends removing the request; not a named read fix, so left.
+- Hide `AssistantLauncher` on `/family/dashboard`; make the More sheet modal; the Install button in dark; a school contact (phone / Zalo) for the "No children linked" state.
+- `docs/VIETNAMESE_DRAFTS.md`: add the round 2 keys.
