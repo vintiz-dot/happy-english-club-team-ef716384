@@ -4,6 +4,7 @@
  * Every line on it was written by the database (ai_action_preview), not by
  * the model, so what it says is what Confirm will do.
  */
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, ClipboardCheck } from "lucide-react";
 import { motion } from "framer-motion";
@@ -21,6 +22,10 @@ interface ProposalCardProps {
 
 export function ProposalCard({ proposal, busy, onConfirm, onChange, onCancel }: ProposalCardProps) {
   const level = useMotionLevel();
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    cancelRef.current?.focus();
+  }, []);
   // Paper arriving, once: fade and an 8 px rise (calm: fade only; off: none).
   const arrive =
     level === "off"
@@ -31,7 +36,12 @@ export function ProposalCard({ proposal, busy, onConfirm, onChange, onCancel }: 
           transition: { duration: dur.reveal, ease },
         };
   return (
-    <motion.div {...arrive} className="space-y-2 rounded-hec-lg border border-hec-line bg-hec-surface p-4 text-hec-ink shadow-hec-1">
+    <motion.div
+      {...arrive}
+      role="group"
+      aria-label="Proposed change, waiting for your confirmation"
+      className="space-y-2 rounded-hec-lg border border-hec-line bg-hec-surface p-4 text-hec-ink shadow-hec-1"
+    >
       <p className="flex items-center gap-2 text-hec-caption font-medium text-hec-ink">
         <ClipboardCheck className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
         You asked me to:
@@ -62,7 +72,8 @@ export function ProposalCard({ proposal, busy, onConfirm, onChange, onCancel }: 
         <Button size="sm" variant="outline" onClick={onChange} disabled={busy}>
           Change
         </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel} disabled={busy}>
+        {/* The safe action takes focus when the card appears, so Enter cannot save by accident. */}
+        <Button ref={cancelRef} size="sm" variant="ghost" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
       </div>

@@ -5,25 +5,53 @@
  * read-only, RLS-scoped AssistantChat in a slide-up panel. Conversation
  * state lives in AssistantChat and survives open/close within the page
  * (the panel is kept mounted, just hidden) but is never persisted.
+ *
+ * Aurelia FAM-SHELL: the panel header says "AI assistant" in words (and in
+ * Vietnamese for a family); Escape closes it and returns focus to the bubble;
+ * a child in the early age band is not offered it (the child's own pages use
+ * pictures and a parent's help, not a typed chat).
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { useAgeBand } from "@/hooks/useAgeBand";
 import { AssistantChat } from "./AssistantChat";
 import { Button } from "@/components/ui/button";
 import { Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { familyCopy } from "@/lib/copy/family";
 
 export function AssistantLauncher() {
   const { user, role } = useAuth();
+  const { band, natural } = useAgeBand();
   const [open, setOpen] = useState(false);
+  const bubbleRef = useRef<HTMLButtonElement>(null);
+
+  // Escape closes the panel, as the close button does.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        bubbleRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   if (!user) return null;
 
+  // The early band is the signed-in child's own (student role) and only counts once the date of birth is known.
+  if (role === "student" && natural.known && band === "early") return null;
+
   const aboveBar = role === "student" || role === "family"; // both have a bottom bar on a phone (family: Aurelia T11)
+  const bilingual = role === "family";
   return (
     <>
       {open && (
         <div
+          role="dialog"
+          aria-label="AI assistant"
           className={cn(
             "fixed inset-x-4 z-50 mx-auto max-w-sm sm:left-auto sm:right-6 sm:mx-0 sm:w-[380px] sm:max-w-none",
             aboveBar
@@ -34,10 +62,17 @@ export function AssistantLauncher() {
           <div className="flex h-[min(70dvh,560px)] flex-col rounded-hec-lg border border-hec-line bg-hec-raised text-hec-ink shadow-hec-3 animate-hec-in">
             <div className="flex items-center justify-between gap-2 border-b border-hec-line py-1 pl-4 pr-1">
               <p className="flex items-center gap-2 text-hec-body font-medium">
-                <Sparkles className="h-4 w-4 text-hec-brass" aria-hidden />
-                HEC Assistant
+                <Sparkles className="h-4 w-4 shrink-0 text-hec-brass" aria-hidden />
+                <span className="min-w-0">
+                  {familyCopy["assistant.panelTitle"].en}
+                  {bilingual && (
+                    <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">
+                      {familyCopy["assistant.panelTitle"].vi}
+                    </span>
+                  )}
+                </span>
               </p>
-              <Button variant="ghost" size="icon" onClick={() => setOpen(false)} aria-label="Close the assistant">
+              <Button variant="ghost" size="icon" onClick={() => { setOpen(false); bubbleRef.current?.focus(); }} aria-label="Close the assistant">
                 <X className="h-5 w-5" />
               </Button>
             </div>
@@ -48,9 +83,10 @@ export function AssistantLauncher() {
         </div>
       )}
       <button
+        ref={bubbleRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
-        aria-label={open ? "Close the HEC assistant" : "Open the HEC assistant"}
+        aria-label={open ? "Close the AI assistant" : "Open the AI assistant"}
         aria-expanded={open}
         className={cn(
           "fixed right-4 z-50 inline-flex h-12 w-12 items-center justify-center rounded-full border border-hec-line bg-hec-surface text-hec-ink shadow-hec-2 transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken md:right-6",
