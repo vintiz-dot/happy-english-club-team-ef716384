@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { EmptyState, ErrorState, RowItem, RowList, Section, SkeletonRows, StatusBadge, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
+import { EmptyState, ErrorState, RowItem, RowList, Section, SkeletonRows, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
 import { useIsPhone } from "./useIsPhone";
 import { toast } from "sonner";
 import { dayjs } from "@/lib/date";
@@ -432,7 +432,7 @@ export default function RecurringSessionsManager({ classId }: RecurringSessionsM
                 ) : (
                   <Tr key={index}>
                     <Td>
-                      <StatusBadge tone="neutral" icon={null}>{dayNames[slot.dayOfWeek]}</StatusBadge>
+                      <span className="font-medium text-hec-ink">{dayNames[slot.dayOfWeek]}</span>
                     </Td>
                     <Td className="tabular-nums">
                       {slot.startTime} - {slot.endTime}
