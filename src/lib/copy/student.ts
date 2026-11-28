@@ -205,7 +205,7 @@ export const studentCopy = {
   "challenge.checkin": { en: "Daily check-in", vi: "Điểm danh hằng ngày", draft: true },
   "challenge.checkin.body": { en: "Open your homework page", vi: "Mở trang bài tập", draft: true },
   "challenge.homework": { en: "Homework hero", vi: "Siêu sao bài tập", draft: true },
-  "challenge.homework.body": { en: "Finish your open homework", vi: "Làm xong bài tập đang mở", draft: true },
+  "challenge.homework.body": { en: "Hand in one piece of homework today", vi: "Nộp một bài tập trong hôm nay", draft: true },
   "challenge.class": { en: "Class champion", vi: "Nhà vô địch lớp học", draft: true },
   "challenge.class.body": { en: "Come to a lesson", vi: "Đến một buổi học", draft: true },
   "demo.eyebrow": { en: "Happy English Club", vi: "Happy English Club", draft: true },

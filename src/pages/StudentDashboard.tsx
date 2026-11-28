@@ -299,7 +299,7 @@ export default function StudentDashboard() {
       list.push({
         id: "2",
         title: "Homework hero",
-        description: "Finish your open homework",
+        description: "Hand in one piece of homework today",
         progress: handedInToday ? 1 : 0,
         target: 1,
         completed: handedInToday,
