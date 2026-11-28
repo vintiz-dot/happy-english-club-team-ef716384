@@ -11,14 +11,13 @@
 import { useState } from "react";
 import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
-import { AchievementBadges } from "@/components/student/AchievementBadges";
+import { BadgeShelf } from "@/components/student/home/BadgeShelf";
 import { NextThing } from "@/components/student/home/NextThing";
 import { WeekPath } from "@/components/student/home/WeekPath";
 import { WeekStrip } from "@/components/student/home/WeekStrip";
 import { ClassBlocks } from "@/components/student/home/ClassBlocks";
 import { ClassWallets } from "@/components/student/home/ClassWallets";
 import { InkRing } from "@/components/fx/InkRing";
-import { ErrorState, SkeletonCard } from "@/components/aurelia";
 import { SoundToggle } from "@/components/student/home/SoundToggle";
 import { CARD } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
@@ -77,33 +76,29 @@ export function YoungHome({ data }: { data: HomeData }) {
 
       <WeekPath data={data} />
 
-      {/* The XP badges read the points: not before the read answered, never "not earned" on a failed read
-          (R1 finding 8). */}
-      {data.levelError ? (
-        <ErrorState
-          title={<Bi k="progress.error" />}
-          onRetry={data.onRetryLevel}
-          retrying={!!data.levelRetrying}
-          retryLabel={en("next.retry")}
-          retryingLabel={en("next.retrying")}
+      {/* The medallions read the points AND the badges' own read: placeholders while either is out, the reason with
+          Retry when either failed, "not earned" only after both answered (R1 finding 8; round 3, R2 finding 4). */}
+      <section className={CARD}>
+        <BadgeShelf
+          ready={!!data.levelAnswered && data.achievementAnswered}
+          failed={data.classPointsFailed || data.achievementError}
+          retrying={!!data.levelRetrying || data.achievementRetrying}
+          onRetry={() => {
+            if (data.classPointsFailed) data.onRetryLevel?.();
+            if (data.achievementError) data.onRetryAchievement();
+          }}
+          totalXp={data.totalXp}
+          homeworkCompleted={data.achievement.homeworkCompleted}
+          perfectAttendanceWeeks={data.achievement.perfectWeeks}
+          currentStreak={data.streak}
+          longestStreak={data.longestStreak}
+          classesAttended={data.achievement.classesAttended}
+          featuredBadgeId={data.featuredBadgeId ?? undefined}
+          onFeatureBadge={data.onFeatureBadge}
+          lockedLimit={3}
+          placeholders={4}
         />
-      ) : !data.levelAnswered ? (
-        <SkeletonCard lines={2} label={en("progress.loading")} />
-      ) : (
-        <section className={CARD}>
-          <AchievementBadges
-            totalXp={data.totalXp}
-            homeworkCompleted={data.achievement.homeworkCompleted}
-            perfectAttendanceWeeks={data.achievement.perfectWeeks}
-            currentStreak={data.streak}
-            longestStreak={data.longestStreak}
-            classesAttended={data.achievement.classesAttended}
-            featuredBadgeId={data.featuredBadgeId ?? undefined}
-            onFeatureBadge={data.onFeatureBadge}
-            lockedLimit={3}
-          />
-        </section>
-      )}
+      </section>
 
       <WeekStrip week={data.weekActivity} best={data.longestStreak} />
       <ClassBlocks band="young" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />

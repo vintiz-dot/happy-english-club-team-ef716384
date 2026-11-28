@@ -12,11 +12,14 @@ import { Award, BookOpen, CalendarCheck, CalendarDays, Lock, Star, type LucideIc
 import { Bi } from "@/components/student/band/Bi";
 import { CARD_TITLE, FOCUS } from "@/components/student/nova/ivory";
 import { cn } from "@/lib/utils";
+import { useAgeBand } from "@/hooks/useAgeBand";
 
 interface Badge {
   id: string;
   name: string;
   description: string;
+  viName?: string;
+  viDescription?: string;
   icon: string;
   earned: boolean;
   earnedAt?: string;
@@ -42,34 +45,43 @@ interface AchievementBadgesProps {
   headingAs?: "h1" | "h2";
 }
 
-const badgeDefinitions: Omit<Badge, "earned" | "earnedAt">[] = [
+/**
+ * The catalogue. Round 3 (R2 findings 4 and 7): every rule is now worded as the code below counts it (the counts are
+ * unchanged), and every name and rule has its Vietnamese (draft), shown beneath for the bands that read it.
+ *   homework badges count submissions a teacher has MARKED (status "graded"), so they say "marked", not "complete";
+ *   "Perfect Week / Month" count lessons attended (5 and 20 Present marks in all), so they say so;
+ *   the streak badges are the best run of days in a row the home shows;
+ *   "Early Bird" is counted exactly as "First Steps" in code (a first marked homework; no due date is checked), so it
+ *   says that too. Its name and the two "Perfect" names are the owner's to change (status file, round 3).
+ */
+const badgeDefinitions: (Omit<Badge, "earned" | "earnedAt"> & { viName: string; viDescription: string })[] = [
   // Homework badges
-  { id: "first_homework", name: "First Steps", description: "Complete your first homework", icon: "📝", category: "homework", rarity: "common" },
-  { id: "homework_5", name: "Homework Hero", description: "Complete 5 homework assignments", icon: "📚", category: "homework", rarity: "common" },
-  { id: "homework_25", name: "Scholar", description: "Complete 25 homework assignments", icon: "🎓", category: "homework", rarity: "rare" },
-  { id: "homework_100", name: "Academic Master", description: "Complete 100 homework assignments", icon: "🏆", category: "homework", rarity: "epic" },
+  { id: "first_homework", name: "First Steps", viName: "Những bước đầu tiên", description: "Have your first homework marked", viDescription: "Có bài tập đầu tiên được chấm", icon: "📝", category: "homework", rarity: "common" },
+  { id: "homework_5", name: "Homework Hero", viName: "Siêu sao bài tập", description: "Have 5 homework marked", viDescription: "Có 5 bài tập được chấm", icon: "📚", category: "homework", rarity: "common" },
+  { id: "homework_25", name: "Scholar", viName: "Học giả", description: "Have 25 homework marked", viDescription: "Có 25 bài tập được chấm", icon: "🎓", category: "homework", rarity: "rare" },
+  { id: "homework_100", name: "Academic Master", viName: "Bậc thầy học tập", description: "Have 100 homework marked", viDescription: "Có 100 bài tập được chấm", icon: "🏆", category: "homework", rarity: "epic" },
 
   // XP badges
-  { id: "xp_100", name: "Rising Star", description: "Earn 100 XP", icon: "⭐", category: "xp", rarity: "common" },
-  { id: "xp_500", name: "XP Hunter", description: "Earn 500 XP", icon: "🌟", category: "xp", rarity: "rare" },
-  { id: "xp_1000", name: "XP Master", description: "Earn 1,000 XP", icon: "💫", category: "xp", rarity: "epic" },
-  { id: "xp_5000", name: "XP Legend", description: "Earn 5,000 XP", icon: "👑", category: "xp", rarity: "legendary" },
+  { id: "xp_100", name: "Rising Star", viName: "Ngôi sao đang lên", description: "Earn 100 XP", viDescription: "Đạt 100 XP", icon: "⭐", category: "xp", rarity: "common" },
+  { id: "xp_500", name: "XP Hunter", viName: "Thợ săn XP", description: "Earn 500 XP", viDescription: "Đạt 500 XP", icon: "🌟", category: "xp", rarity: "rare" },
+  { id: "xp_1000", name: "XP Master", viName: "Bậc thầy XP", description: "Earn 1,000 XP", viDescription: "Đạt 1.000 XP", icon: "💫", category: "xp", rarity: "epic" },
+  { id: "xp_5000", name: "XP Legend", viName: "Huyền thoại XP", description: "Earn 5,000 XP", viDescription: "Đạt 5.000 XP", icon: "👑", category: "xp", rarity: "legendary" },
 
   // Attendance badges
-  { id: "perfect_week", name: "Perfect Week", description: "Attend all classes in a week", icon: "🔥", category: "attendance", rarity: "common" },
-  { id: "perfect_month", name: "Perfect Month", description: "Perfect attendance for 4 weeks", icon: "🏅", category: "attendance", rarity: "rare" },
-  { id: "class_10", name: "Regular", description: "Attend 10 classes", icon: "✅", category: "attendance", rarity: "common" },
-  { id: "class_50", name: "Dedicated", description: "Attend 50 classes", icon: "🎯", category: "attendance", rarity: "rare" },
+  { id: "perfect_week", name: "Perfect Week", viName: "Tuần trọn vẹn", description: "Come to 5 lessons", viDescription: "Đến lớp 5 buổi", icon: "🔥", category: "attendance", rarity: "common" },
+  { id: "perfect_month", name: "Perfect Month", viName: "Tháng trọn vẹn", description: "Come to 20 lessons", viDescription: "Đến lớp 20 buổi", icon: "🏅", category: "attendance", rarity: "rare" },
+  { id: "class_10", name: "Regular", viName: "Chăm chỉ", description: "Come to 10 lessons", viDescription: "Đến lớp 10 buổi", icon: "✅", category: "attendance", rarity: "common" },
+  { id: "class_50", name: "Dedicated", viName: "Bền bỉ", description: "Come to 50 lessons", viDescription: "Đến lớp 50 buổi", icon: "🎯", category: "attendance", rarity: "rare" },
 
   // Streak badges
-  { id: "streak_3", name: "Getting Started", description: "3-day login streak", icon: "🔥", category: "streak", rarity: "common" },
-  { id: "streak_7", name: "Week Warrior", description: "7-day login streak", icon: "⚡", category: "streak", rarity: "rare" },
-  { id: "streak_30", name: "Consistency King", description: "30-day login streak", icon: "👑", category: "streak", rarity: "epic" },
+  { id: "streak_3", name: "Getting Started", viName: "Khởi đầu", description: "3 days in a row", viDescription: "3 ngày liên tiếp", icon: "🔥", category: "streak", rarity: "common" },
+  { id: "streak_7", name: "Week Warrior", viName: "Chiến binh của tuần", description: "7 days in a row", viDescription: "7 ngày liên tiếp", icon: "⚡", category: "streak", rarity: "rare" },
+  { id: "streak_30", name: "Consistency King", viName: "Vua kiên trì", description: "30 days in a row", viDescription: "30 ngày liên tiếp", icon: "👑", category: "streak", rarity: "epic" },
 
   // Special badges
-  { id: "early_bird", name: "Early Bird", description: "Submit homework before due date", icon: "🌅", category: "special", rarity: "common" },
-  { id: "level_5", name: "Level 5", description: "Reach Level 5", icon: "🚀", category: "special", rarity: "rare" },
-  { id: "level_10", name: "Level 10", description: "Reach Level 10", icon: "💎", category: "special", rarity: "legendary" },
+  { id: "early_bird", name: "Early Bird", viName: "Chim sớm", description: "Have your first homework marked", viDescription: "Có bài tập đầu tiên được chấm", icon: "🌅", category: "special", rarity: "common" },
+  { id: "level_5", name: "Level 5", viName: "Cấp 5", description: "Earn 1,000 XP", viDescription: "Đạt 1.000 XP", icon: "🚀", category: "special", rarity: "rare" },
+  { id: "level_10", name: "Level 10", viName: "Cấp 10", description: "Earn 4,500 XP", viDescription: "Đạt 4.500 XP", icon: "💎", category: "special", rarity: "legendary" },
 ];
 
 /** One drawn icon per kind of badge, in ink (no emoji on the medallions). */
@@ -119,6 +131,8 @@ export function AchievementBadges({
   lockedLimit,
   headingAs = "h2",
 }: AchievementBadgesProps) {
+  // the names and rules carry their Vietnamese beneath for the bands that read it (round 3, R2 finding 7)
+  const { viBeneath } = useAgeBand();
   // Calculate which badges are earned (unchanged rules)
   const badges: Badge[] = badgeDefinitions.map((def) => {
     let earned = false;
@@ -179,9 +193,9 @@ export function AchievementBadges({
         )}
         <span className="text-hec-small tabular-nums text-hec-ink-soft">
           {lockedLimit === undefined ? (
-            <Bi k="badges.earnedOf" vars={{ n: earnedCount, total: badges.length }} viClassName="hidden" />
+            <Bi k="badges.earnedOf" vars={{ n: earnedCount, total: badges.length }} viClassName="text-hec-caption" />
           ) : (
-            <Bi k="badges.earnedCount" vars={{ n: earnedCount }} viClassName="hidden" />
+            <Bi k="badges.earnedCount" vars={{ n: earnedCount }} viClassName="text-hec-caption" />
           )}
         </span>
       </div>
@@ -194,17 +208,25 @@ export function AchievementBadges({
             <>
               <Medallion badge={badge} featured={featured} />
               <span className="min-w-0 space-y-0.5">
-                <span className="block whitespace-normal break-words text-hec-small font-semibold text-hec-ink">{badge.name}</span>
+                <span className="block whitespace-normal break-words text-hec-small font-semibold text-hec-ink">
+                  {badge.name}
+                  {viBeneath && badge.viName ? (
+                    <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{badge.viName}</span>
+                  ) : null}
+                </span>
                 {badge.earned ? (
                   <span className="block text-hec-caption font-medium text-hec-brass">
-                    {featured ? <Bi k="badges.featured" viClassName="hidden" /> : <Bi k="badges.earned" viClassName="hidden" />}
+                    {featured ? <Bi k="badges.featured" viClassName="text-hec-caption text-hec-brass" /> : <Bi k="badges.earned" viClassName="text-hec-caption text-hec-brass" />}
                   </span>
                 ) : (
                   <>
                     <span className="sr-only">
                       <Bi k="badges.notYet" viClassName="hidden" />:{" "}
                     </span>
-                    <span className="block whitespace-normal break-words text-hec-caption text-hec-ink-soft">{badge.description}</span>
+                    <span className="block whitespace-normal break-words text-hec-caption text-hec-ink-soft">
+                      {badge.description}
+                      {viBeneath && badge.viDescription ? <span lang="vi" className="block">{badge.viDescription}</span> : null}
+                    </span>
                   </>
                 )}
               </span>

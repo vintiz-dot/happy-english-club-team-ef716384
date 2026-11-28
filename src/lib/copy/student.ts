@@ -421,6 +421,10 @@ export const studentCopy = {
   "journey.stateDone": { en: "Done", vi: "Đã qua", draft: true },
   "journey.stateNext": { en: "Next", vi: "Tiếp theo", draft: true },
   "journey.stateLater": { en: "Later", vi: "Sau đó", draft: true },
+  // ---- Aurelia STU-HOME round 3: the badge shelf's states
+  "badges.loading": { en: "Looking at your badges", vi: "Đang xem huy hiệu của con", draft: true },
+  "badges.error": { en: "We couldn't load your badges.", vi: "Không tải được huy hiệu của con.", draft: true },
+  "badges.errorBody": { en: "Your badges are safe. Nothing was changed. Try again.", vi: "Huy hiệu của con vẫn an toàn. Không có gì bị thay đổi. Hãy thử lại.", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */

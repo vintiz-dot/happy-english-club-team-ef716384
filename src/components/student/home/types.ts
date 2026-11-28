@@ -72,4 +72,12 @@ export interface HomeData {
   classPoints: (classId: string) => number | null;
   /** the points summary read failed (the wallet then says its points could not be loaded) */
   classPointsFailed: boolean;
+  /**
+   * The badges' own read (homework marked, classes attended): answered = it succeeded; failed = its isError. The
+   * shelf says "not earned" only after it AND the points read answered (round 3, R2 finding 4).
+   */
+  achievementAnswered: boolean;
+  achievementError: boolean;
+  achievementRetrying: boolean;
+  onRetryAchievement: () => void;
 }
