@@ -48,6 +48,14 @@ export const familyCopy = {
   "portrait.points": { en: "{points} points", vi: "{points} điểm", draft: true },
   "portrait.pointsLevel": { en: "Level {level}", vi: "Cấp {level}", draft: true },
   "portrait.pointsOpen": { en: "See every award", vi: "Xem tất cả điểm thưởng", draft: true },
+  "portrait.pointsLabel": { en: "Points", vi: "Điểm thưởng", draft: true },
+  "portrait.pointsPeriod": { en: "Every point earned, all classes", vi: "Tất cả điểm đã nhận, mọi lớp", draft: true },
+
+  "err.lessons": { en: "The lesson notes could not be loaded", vi: "Không tải được ghi chú buổi học", draft: true },
+  "err.register": { en: "The register could not be loaded", vi: "Không tải được điểm danh", draft: true },
+  "err.points": { en: "The points could not be loaded", vi: "Không tải được điểm thưởng", draft: true },
+  "err.level": { en: "The approved level could not be loaded just now.", vi: "Hiện chưa tải được trình độ đã xác nhận.", draft: true },
+  "err.nothingChanged": { en: "Nothing was changed.", vi: "Không có gì bị thay đổi.", draft: true },
 
   "lesson.title": { en: "The latest lesson", vi: "Buổi học gần nhất", draft: true },
   "lesson.approved": { en: "Approved lesson note", vi: "Ghi chú buổi học đã được duyệt", draft: true },
