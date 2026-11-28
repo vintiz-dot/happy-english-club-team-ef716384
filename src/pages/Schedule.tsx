@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { useAuth } from "@/hooks/useAuth";
 import { Page, PageHeader } from "@/components/aurelia";
@@ -12,6 +13,10 @@ const Schedule = () => {
   const { role } = useAuth();
   const [addSessionDate, setAddSessionDate] = useState<Date | null>(null);
   const [editSession, setEditSession] = useState<any>(null);
+  // ?session=<id> opens that lesson's register once (the admin home's "register not taken" rows);
+  // the calendar reads it as the signed-in person and removes the parameter when the sheet closes.
+  const [searchParams] = useSearchParams();
+  const sessionParam = searchParams.get("session") || undefined;
 
   const handleAddSession = (date: Date) => {
     setAddSessionDate(date);
@@ -43,6 +48,7 @@ const Schedule = () => {
           role={role as "admin" | "teacher" | "student"}
           onAddSession={role === "admin" ? handleAddSession : undefined}
           onEditSession={role === "admin" ? handleEditSession : undefined}
+          initialSessionId={role === "student" ? undefined : sessionParam}
         />
       </Page>
 

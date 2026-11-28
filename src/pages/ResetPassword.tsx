@@ -32,9 +32,11 @@ const SLOW_MS = 10000;
 /**
  * Supabase reports a bad recovery link in the address it sends the browser back to: in the hash for the
  * implicit flow (`#error=access_denied&error_code=otp_expired&error_description=...`), in the query for
- * PKCE. Read once on arrival; nothing is sent.
+ * PKCE. Read once on arrival; nothing is sent. Only THAT the link came back with an error is kept: the
+ * address is written by whoever made the link, so none of its text is ever shown on this page (anyone can
+ * send a parent a link to the school's own site with a sentence of their choosing in `error_description`).
  */
-function linkErrorFromUrl(): { description: string | null } | null {
+function linkErrorFromUrl(): { present: true } | null {
   if (typeof window === "undefined") return null;
   const sources = [window.location.hash, window.location.search];
   for (const raw of sources) {
@@ -43,7 +45,7 @@ function linkErrorFromUrl(): { description: string | null } | null {
     const error = p.get("error");
     const code = p.get("error_code");
     const description = p.get("error_description");
-    if (error || code || description) return { description: description ? description.trim() : null };
+    if (error || code || description) return { present: true };
   }
   return null;
 }
@@ -155,12 +157,6 @@ const ResetPassword = () => {
             title={<BiLine k={expired ? "reset.expiredTitle" : "reset.slowTitle"} viClassName="mt-1 font-sans text-hec-small" />}
             sub={<BiLine k={expired ? "reset.expiredBody" : "reset.slowBody"} viClassName="text-hec-caption" />}
           />
-          {expired && urlError?.description ? (
-            <p className="-mt-4 border-l-2 border-hec-line-strong pl-3 text-hec-caption text-hec-ink-faint">
-              <BiLine k="error.detailLabel" className="mb-1 block"viClassName="text-hec-caption text-hec-ink-faint" />
-              <span className="block break-words font-mono">{urlError.description}</span>
-            </p>
-          ) : null}
         </div>
         <div className="mt-8 space-y-3">
           <Button type="button" onClick={requestNewLink} className="h-auto w-full whitespace-normal py-3">
