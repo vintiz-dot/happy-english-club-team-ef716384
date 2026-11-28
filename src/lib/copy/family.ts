@@ -158,6 +158,7 @@ export const familyCopy = {
   // ---- Aurelia FAM-SHELL (29 Nov 2026): child picker, switcher, assistant panel
   "picker.title": { en: "Who is this for?", vi: "Dành cho con nào?", draft: true },
   "picker.body": { en: "Choose a child to see their pages. You can change this at any time from the top of the page.", vi: "Chọn một con để xem các trang của con. Bạn có thể đổi bất cứ lúc nào ở đầu trang.", draft: true },
+  "picker.back": { en: "Back to the family home", vi: "Về trang chủ của gia đình", draft: true },
   "switcher.viewing": { en: "Viewing", vi: "Đang xem", draft: true },
   "switcher.label": { en: "Child being viewed", vi: "Con đang xem", draft: true },
   "assistant.panelTitle": { en: "AI assistant", vi: "Trợ lý AI", draft: true },

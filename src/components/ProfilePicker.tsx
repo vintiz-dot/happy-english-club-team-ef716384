@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { FamilyBi } from "@/components/family/FamilyBi";
@@ -13,6 +13,7 @@ export default function ProfilePicker() {
   const { studentId, setStudentId, isHydrated } = useStudentProfile();
   const { user, role } = useAuth();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [students, setStudents] = useState<any[] | null>(null);
   const [loading, setLoading] = useState(true);
   const hasAutoSelectedRef = useRef(false);
@@ -103,14 +104,24 @@ export default function ProfilePicker() {
   // The family home offers the choice itself (tabs with each child's full name): nothing blocks it there.
   if (pathname === "/family/dashboard" || pathname.startsWith("/family/dashboard/")) return null;
 
+  // A family login is never trapped here (R3-FAMILY-HOME Major 2): "Back to the family home" and Escape both go to
+  // the family home, where nothing needs a child chosen first. Nothing is stored by leaving. Other roles keep the
+  // old behaviour (a child must be chosen).
+  const canLeave = role === "family";
+  const leave = () => navigate("/family/dashboard");
+
   // A calm dialog, only where a page is about one child and none is chosen. The same choice is stored the same way
-  // (setStudentId); no date of birth is shown. Radix focuses the first child on open and keeps focus inside.
+  // (setStudentId); no date of birth is shown. Radix focuses the first child on open (the way out comes after the
+  // list) and keeps focus inside.
   return (
-    <DialogPrimitive.Root open onOpenChange={() => { /* a child must be chosen: there is no way to dismiss it */ }}>
+    <DialogPrimitive.Root open onOpenChange={() => { /* closed only by choosing a child or by leaving (family) */ }}>
       <DialogPortal>
         <DialogOverlay />
         <DialogPrimitive.Content
-          onEscapeKeyDown={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => {
+            e.preventDefault();
+            if (canLeave) leave();
+          }}
           onInteractOutside={(e) => e.preventDefault()}
           className="fixed left-[50%] top-[50%] z-[100] grid w-[calc(100%-2rem)] max-w-md max-h-[85dvh] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-hec-ink shadow-hec-3 data-[state=open]:animate-hec-in data-[state=closed]:animate-hec-out"
         >
@@ -147,6 +158,15 @@ export default function ProfilePicker() {
               </li>
             ))}
           </ul>
+          {canLeave && (
+            <button
+              type="button"
+              onClick={leave}
+              className="inline-flex min-h-hec-target items-center justify-self-start rounded-hec-sm px-1 text-left text-hec-small text-hec-ink-soft underline-offset-4 transition-colors duration-hec-1 ease-hec hover:text-hec-ink hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+            >
+              <FamilyBi k="picker.back" viClassName="text-hec-caption text-hec-ink-faint" />
+            </button>
+          )}
         </DialogPrimitive.Content>
       </DialogPortal>
     </DialogPrimitive.Root>
