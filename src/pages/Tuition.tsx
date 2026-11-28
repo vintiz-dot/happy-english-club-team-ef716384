@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useQuery, skipToken } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { dayjs } from "@/lib/date";
 import Layout from "@/components/Layout";
@@ -8,18 +9,32 @@ import { AdminTuitionList } from "@/components/admin/AdminTuitionList";
 import { MonthPicker } from "@/components/MonthPicker";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { InvoiceDownloadButton } from "@/components/invoice/InvoiceDownloadButton";
-import { CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useStudentMonthFinance, formatVND } from "@/hooks/useStudentMonthFinance";
 import { getPaymentStatus, getIvoryTuitionStatusBadge } from "@/lib/tuitionStatus";
 import { SmartFamilyPaymentModal } from "@/components/admin/SmartFamilyPaymentModal";
 import { Button } from "@/components/ui/button";
 import { Wallet } from "lucide-react";
-import { PageLoading } from "@/components/ui/loading";
 import { TuitionBi, ReceivedWithThanks } from "@/components/family/tuition/TuitionCopy";
+import { TuitionLine, TuitionStatementSkeleton, UnresolvedPanel } from "@/components/family/tuition/TuitionStatement";
+import { shellStudentsKey } from "@/hooks/useShellQueries";
+import { sincePaidLine } from "@/lib/sincePaidLine";
+import { familyTuitionCopy, type FamilyTuitionCopyKey } from "@/lib/copy/familyTuition";
+import { fill } from "@/lib/copy/student";
+import { Page, EmptyState, ErrorState, StatusBadge, Section, NAME } from "@/components/aurelia";
+import { cn } from "@/lib/utils";
+
+/** The Vietnamese word shown under the existing English state word (the rule itself is lib/tuitionStatus). */
+const STATE_KEY: Record<string, FamilyTuitionCopyKey> = {
+  settled: "tuition.state.settled",
+  overpaid: "tuition.state.overpaid",
+  settled_later: "tuition.state.settled_later",
+  underpaid: "tuition.state.underpaid",
+  unpaid: "tuition.state.unpaid",
+  open: "tuition.state.open",
+};
 
 export default function Tuition() {
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const { studentId } = useStudentProfile();
   // The admin view keeps month and filters in the URL so Back and shared
   // links return to the same place. Other roles keep their own month.
@@ -39,6 +54,13 @@ export default function Tuition() {
   };
   const currentMonth = dayjs().format("YYYY-MM");
   const [smartPayOpen, setSmartPayOpen] = useState(false);
+
+  // The child's name, read from the cache the shell's ProfileSwitcher already fills
+  // (useShellQueries). skipToken: this asks the database for nothing.
+  const shell = useQuery<{ students: { id: string; full_name?: string | null }[] | null }>({
+    queryKey: shellStudentsKey(user?.id ?? "none"),
+    queryFn: skipToken,
+  });
 
   // Admin tuition page
   if (role === "admin") {
@@ -80,36 +102,68 @@ export default function Tuition() {
   }
 
   // Use the same hook as StudentTuitionTab for consistent data
-  const { data: tuitionData, isLoading } = useStudentMonthFinance(studentId, month);
+  const { data: tuitionData, isLoading, isError, refetch, isFetching } = useStudentMonthFinance(studentId, month);
+
+  const monthLabel = dayjs(month).format("MMMM YYYY");
+  const childName = studentId ? shell.data?.students?.find((s) => s.id === studentId)?.full_name ?? null : null;
+
+  // Month control, then the child's name (DS s.14: what is owed is found in one second).
+  const header = (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <MonthPicker value={month} onChange={setMonth} maxMonth={currentMonth} />
+      </div>
+      <header className="space-y-2">
+        <p className="text-hec-body text-hec-ink-soft">
+          <TuitionBi k="tuition.forMonth" vars={{ month: monthLabel }} />
+        </p>
+        <h1 className={cn(NAME, "font-display text-hec-display font-medium text-hec-ink")}>
+          {childName ?? <TuitionBi k="tuition.title" />}
+        </h1>
+      </header>
+    </>
+  );
+
+  const frame = (body: ReactNode) => (
+    <Layout title="Tuition">
+      {/* The shell's <main> already sets the 16 px gutter, so the Page adds none of its own. */}
+      <Page variant="reading" className="px-0 pt-0 sm:px-0 lg:px-0">
+        {header}
+        {body}
+      </Page>
+    </Layout>
+  );
 
   if (!studentId) {
-    return (
-      <Layout title="Tuition">
-        <Card>
-          <CardContent className="py-12 text-center">
-            <p className="text-hec-body text-hec-ink-soft">Please select a student profile</p>
-          </CardContent>
-        </Card>
-      </Layout>
-    );
+    return frame(<EmptyState kind="none" title={<TuitionBi k="tuition.chooseChild" />} body="" />);
   }
 
   if (isLoading) {
-    return (
-      <Layout title="Tuition">
-        <PageLoading message="Loading tuition" />
-      </Layout>
+    return frame(<TuitionStatementSkeleton label={fill(familyTuitionCopy["tuition.loading"].en, { month: monthLabel })} />);
+  }
+
+  // A failed read is never "no tuition": a parent would read it as nothing owed.
+  if (isError && !tuitionData) {
+    return frame(
+      <ErrorState
+        as="h2"
+        title={<TuitionBi k="tuition.failed.title" vars={{ month: monthLabel }} />}
+        body={<TuitionBi k="tuition.failed.body" />}
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />,
     );
   }
 
   // Calculate status using shared utility
-  const statusBadge = tuitionData ? getIvoryTuitionStatusBadge(getPaymentStatus({
+  const paymentStatus = tuitionData ? getPaymentStatus({
     carryOutDebt: tuitionData.carryOutDebt,
     carryOutCredit: tuitionData.carryOutCredit,
     totalAmount: tuitionData.totalAmount,
     monthPayments: tuitionData.monthPayments,
     settledInMonth: tuitionData.settledInMonth,
-  }), tuitionData.settledInMonth) : null;
+  }) : null;
+  const statusBadge = tuitionData && paymentStatus ? getIvoryTuitionStatusBadge(paymentStatus, tuitionData.settledInMonth) : null;
 
   // Display balance correctly based on debt/credit
   const getBalanceDisplay = () => {
@@ -122,105 +176,161 @@ export default function Tuition() {
     }
     return formatVND(0);
   };
+  // The words for the figure above, following the same three branches as getBalanceDisplay.
+  const balanceKey: FamilyTuitionCopyKey = !tuitionData
+    ? "tuition.nothingToPay"
+    : tuitionData.carryOutDebt > 0
+      ? "tuition.toPay"
+      : tuitionData.carryOutCredit > 0
+        ? "tuition.credit"
+        : "tuition.nothingToPay";
 
-  return (
-    <Layout title="Tuition">
-      {/* Same reading width as Homework (max-w-5xl), so a 1280 screen does not stretch the figures apart. */}
-      <div className="mx-auto max-w-5xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <MonthPicker value={month} onChange={setMonth} maxMonth={currentMonth} />
-          {tuitionData && studentId && <InvoiceDownloadButton studentId={studentId} month={month} />}
-        </div>
+  const documents = tuitionData && studentId ? (
+    <Section title={<TuitionBi k="tuition.documents" vars={{ month: monthLabel }} />} size="md">
+      <InvoiceDownloadButton studentId={studentId} month={month} />
+    </Section>
+  ) : null;
 
-        {!tuitionData || tuitionData.totalAmount === 0 ? (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <p className="text-hec-body text-hec-ink-soft">No tuition record found for {dayjs(month).format("MMMM YYYY")}</p>
-            </CardContent>
-          </Card>
-        ) : (
-          <>
-            <Card>
-              <CardHeader className="pb-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardDescription>Current Balance</CardDescription>
+  if (!tuitionData || tuitionData.totalAmount === 0) {
+    return frame(
+      <>
+        <EmptyState
+          kind="none"
+          as="h2"
+          title={<TuitionBi k="tuition.none.title" vars={{ month: monthLabel }} />}
+          body={
+            <>
+              <TuitionBi k="tuition.none.body" />
+              {tuitionData && tuitionData.carryOutDebt > 0 && (
+                <span className="mt-2 block">
+                  <TuitionBi k="tuition.none.openEarlier" vars={{ amount: formatVND(tuitionData.carryOutDebt) }} />
+                </span>
+              )}
+            </>
+          }
+        />
+        {documents}
+      </>,
+    );
+  }
+
+  const unresolved = tuitionData.siblingState?.status === "unresolved";
+  const since = sincePaidLine(tuitionData.sincePaid);
+  const hasCarryIn = tuitionData.carryInDebt > 0 || tuitionData.carryInCredit > 0;
+
+  return frame(
+    <>
+      {unresolved ? (
+        // The family discount is still being worked out (the hook asks again by itself, lib/siblingRetry):
+        // words, never a total that may change silently (DS s.14).
+        <UnresolvedPanel monthLabel={monthLabel} />
+      ) : (
+        <section aria-labelledby="tuition-total" className="space-y-6">
+          {/* The total: the largest figure on the screen and the only one under the 2 px ink rule (DS s.14). */}
+          <div className="border-t-2 border-hec-ink pt-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <h2 id="tuition-total" className="min-w-0 text-hec-body font-semibold text-hec-ink">
+                <TuitionBi k={balanceKey} />
+              </h2>
+              {statusBadge && paymentStatus && (
+                <div className="flex shrink-0 flex-col items-end gap-1">
                   {statusBadge}
+                  <span lang="vi" className="text-hec-caption text-hec-ink-soft">
+                    {familyTuitionCopy[STATE_KEY[paymentStatus] ?? "tuition.state.open"].vi}
+                  </span>
                 </div>
-                <p className="text-hec-body text-hec-ink-soft">
-                  <TuitionBi k="tuition.forMonth" vars={{ month: dayjs(month).format("MMMM YYYY") }} />
-                </p>
-                {/* An amount: sans, ink, tabular (DS s.14) - never the CardTitle serif. */}
-                <CardTitle className="whitespace-nowrap font-sans text-hec-display font-semibold tabular-nums text-hec-ink">{getBalanceDisplay()}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="min-w-0">
-                    <dt className="text-hec-small text-hec-ink-soft">Base Amount</dt>
-                    <dd className="whitespace-nowrap text-hec-h3 font-semibold tabular-nums text-hec-ink">{formatVND(tuitionData.baseAmount)}</dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-hec-small text-hec-ink-soft">Discounts</dt>
-                    <dd className="whitespace-nowrap text-hec-h3 font-semibold tabular-nums text-hec-ink">
-                      -{formatVND(tuitionData.totalDiscount)}
-                    </dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-hec-small text-hec-ink-soft">Total Payable</dt>
-                    <dd className="whitespace-nowrap text-hec-h3 font-semibold tabular-nums text-hec-ink">{formatVND(tuitionData.totalAmount)}</dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-hec-small text-hec-ink-soft">Recorded Pay</dt>
-                    <dd className="whitespace-nowrap text-hec-h3 font-semibold tabular-nums text-hec-ink">{formatVND(tuitionData.monthPayments)}</dd>
-                  </div>
-                </dl>
-                {/* H4: a payment the page already holds (Recorded Pay above). One line and a tick; nothing celebrates. */}
-                {tuitionData.monthPayments > 0 && (
-                  <div className="mt-4">
-                    <ReceivedWithThanks />
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+              )}
+            </div>
+            <p className="mt-2 whitespace-nowrap font-sans text-hec-display font-semibold tabular-nums text-hec-ink">{getBalanceDisplay()}</p>
+          </div>
 
-            {tuitionData?.sessionDetails && tuitionData.sessionDetails.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Session Details</CardTitle>
-                  <CardDescription>Classes attended in {dayjs(month).format("MMMM YYYY")}</CardDescription>
-                </CardHeader>
-                <CardContent className="px-4 sm:px-6">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="px-2 sm:px-4">Date</TableHead>
-                        <TableHead className="px-2 text-right sm:px-4">Rate</TableHead>
-                        <TableHead className="px-2 sm:px-4">Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {tuitionData.sessionDetails.map((session, idx) => (
-                        <TableRow key={idx}>
-                          <TableCell className="px-2 tabular-nums sm:whitespace-nowrap sm:px-4">{dayjs(session.date).format("MMM D, YYYY")}</TableCell>
-                          <TableCell className="whitespace-nowrap px-2 text-right tabular-nums sm:px-4">{formatVND(session.rate)}</TableCell>
-                          <TableCell className="px-2 sm:px-4">
-                            <span
-                              className={`inline-flex items-center rounded-full border px-2 py-1 sm:px-3 text-hec-caption font-medium ${
-                                session.status === "Held" ? "border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf" : "border-hec-line bg-hec-sunken text-hec-ink-soft"
-                              }`}
-                            >
-                              {session.status}
-                            </span>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            )}
-          </>
-        )}
-      </div>
-    </Layout>
+          {/* The lines that make it up, in the order the data gives (calculate-tuition's figures, as given). */}
+          <div>
+            <h3 className="sr-only">{familyTuitionCopy["tuition.lines"].en}</h3>
+            <dl className="space-y-3 text-hec-body text-hec-ink">
+              <TuitionLine label={<TuitionBi k="tuition.lessons" />} value={formatVND(tuitionData.baseAmount)} />
+              {tuitionData.totalDiscount !== 0 && (
+                <TuitionLine
+                  label={<TuitionBi k="tuition.discounts" />}
+                  value={`-${formatVND(tuitionData.totalDiscount)}`}
+                  detail={
+                    tuitionData.discounts && tuitionData.discounts.length > 0 ? (
+                      <ul className="mt-1 space-y-0.5">
+                        {tuitionData.discounts.map((d, i) => (
+                          <li key={i} className="text-hec-small text-hec-ink-soft">
+                            <span className="break-words">{d.name}</span>
+                            {": "}
+                            <span className="whitespace-nowrap tabular-nums text-hec-ink">-{formatVND(d.amount)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null
+                  }
+                />
+              )}
+              <TuitionLine
+                label={<TuitionBi k="tuition.forMonth" vars={{ month: monthLabel }} />}
+                value={formatVND(tuitionData.totalAmount)}
+              />
+              {tuitionData.carryInDebt > 0 && (
+                <TuitionLine label={<TuitionBi k="tuition.carryInDebt" />} value={formatVND(tuitionData.carryInDebt)} />
+              )}
+              {tuitionData.carryInCredit > 0 && (
+                <TuitionLine label={<TuitionBi k="tuition.carryInCredit" />} value={`-${formatVND(tuitionData.carryInCredit)}`} />
+              )}
+              {hasCarryIn && (
+                <TuitionLine
+                  label={<TuitionBi k="tuition.payable" vars={{ month: monthLabel }} />}
+                  // calculate-tuition's carry.payable, shown as given; never added up here.
+                  value={tuitionData.payable === null ? <TuitionBi k="tuition.unavailable" className="text-right" /> : formatVND(tuitionData.payable)}
+                  strong
+                />
+              )}
+              <TuitionLine label={<TuitionBi k="tuition.paid" />} value={formatVND(tuitionData.monthPayments)} />
+            </dl>
+          </div>
+
+          {/* What this month's payment paid for: the function's answer, worded by sincePaidLine. */}
+          {since && (
+            <div
+              role="note"
+              className={cn(
+                "rounded-hec-md border bg-hec-surface p-4",
+                since.tone === "check" ? "border-hec-warn/40" : "border-hec-line",
+              )}
+            >
+              <p className="text-hec-body text-hec-ink">{since.en}</p>
+              <p lang="vi" className="mt-1 text-hec-small text-hec-ink-soft">{since.vi}</p>
+            </div>
+          )}
+          {tuitionData.heldMessage && (
+            <p className="text-hec-small text-hec-ink-soft">
+              <TuitionBi k="tuition.held" />
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* H4: a payment the page already holds (Paid this month above). One line and a tick; nothing celebrates. */}
+      {tuitionData.monthPayments > 0 && <ReceivedWithThanks />}
+
+      {documents}
+
+      {tuitionData.sessionDetails && tuitionData.sessionDetails.length > 0 && (
+        <Section title={<TuitionBi k="tuition.lessonsTitle" vars={{ month: monthLabel }} />} size="md">
+          <ul className="divide-y divide-hec-line border-y border-hec-line">
+            {tuitionData.sessionDetails.map((session, idx) => (
+              <li key={idx} className="flex min-h-hec-target items-center justify-between gap-3 py-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="text-hec-body tabular-nums text-hec-ink">{dayjs(session.date).format("MMM D, YYYY")}</span>
+                  <StatusBadge tone={session.status === "Held" ? "success" : "neutral"}>{session.status}</StatusBadge>
+                </div>
+                <span className="shrink-0 whitespace-nowrap text-hec-body tabular-nums text-hec-ink">{formatVND(session.rate)}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </>,
   );
 }

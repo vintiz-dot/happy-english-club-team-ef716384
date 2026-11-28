@@ -7,6 +7,59 @@ import type { CopyEntry } from "@/lib/copy/student";
 export const familyTuitionCopy = {
   "tuition.forMonth": { en: "Tuition for {month}", vi: "Học phí: {month}", draft: true },
   "tuition.received": { en: "Received with thanks", vi: "Đã nhận, xin cảm ơn", draft: true },
+
+  // ---- Aurelia FIN-TUITION: the statement (src/pages/Tuition.tsx, family and student view)
+  "tuition.title": { en: "Tuition", vi: "Học phí", draft: true },
+  "tuition.chooseChild": { en: "Choose a child first, with the name at the top of the page.", vi: "Vui lòng chọn tên con ở đầu trang trước.", draft: true },
+  "tuition.loading": { en: "Loading the bill for {month}", vi: "Đang tải hóa đơn tháng {month}", draft: true },
+  "tuition.failed.title": { en: "The bill for {month} could not be loaded", vi: "Chưa tải được hóa đơn tháng {month}", draft: true },
+  "tuition.failed.body": {
+    en: "This does not mean nothing is owed. Try again, or ask the school office.",
+    vi: "Điều này không có nghĩa là không có khoản cần thanh toán. Vui lòng thử lại hoặc hỏi văn phòng trung tâm.",
+    draft: true,
+  },
+  "tuition.none.title": { en: "No tuition charged for {month}", vi: "Không có học phí tháng {month}", draft: true },
+  "tuition.none.body": { en: "There is no charge on the bill for this month.", vi: "Hóa đơn tháng này không có khoản phí nào.", draft: true },
+  "tuition.none.openEarlier": { en: "{amount} is still open from earlier months.", vi: "Còn {amount} chưa thanh toán từ các tháng trước.", draft: true },
+  "tuition.unresolved.title": {
+    en: "The family discount for {month} is still being worked out",
+    vi: "Ưu đãi anh chị em tháng {month} đang được tính",
+    draft: true,
+  },
+  "tuition.unresolved.body": {
+    en: "So the total is not shown yet. This page asks again by itself. If this message stays, open the page again later or ask the school office.",
+    vi: "Vì vậy tổng số tiền chưa được hiển thị. Trang sẽ tự kiểm tra lại. Nếu thông báo này vẫn còn, vui lòng mở lại trang sau hoặc hỏi văn phòng trung tâm.",
+    draft: true,
+  },
+  "tuition.toPay": { en: "To pay now", vi: "Cần thanh toán", draft: true },
+  "tuition.credit": { en: "Credit for next month", vi: "Số dư chuyển sang tháng sau", draft: true },
+  "tuition.nothingToPay": { en: "Nothing to pay now", vi: "Hiện không có khoản cần thanh toán", draft: true },
+  "tuition.lines": { en: "How this is made up", vi: "Chi tiết", draft: true },
+  "tuition.lessons": { en: "Lessons", vi: "Các buổi học", draft: true },
+  "tuition.discounts": { en: "Discounts", vi: "Ưu đãi", draft: true },
+  "tuition.carryInDebt": { en: "Still open from earlier months", vi: "Chưa thanh toán từ các tháng trước", draft: true },
+  "tuition.carryInCredit": { en: "Credit from earlier months", vi: "Số dư từ các tháng trước", draft: true },
+  "tuition.payable": { en: "To pay for {month}, with earlier months", vi: "Cần thanh toán tháng {month}, gồm các tháng trước", draft: true },
+  "tuition.paid": { en: "Paid this month", vi: "Đã thanh toán trong tháng", draft: true },
+  "tuition.unavailable": { en: "Figure unavailable", vi: "Chưa có số liệu", draft: true },
+  "tuition.held": {
+    en: "This month is closed, so the bill stays as it was charged.",
+    vi: "Tháng này đã chốt, nên hóa đơn giữ nguyên như đã tính.",
+    draft: true,
+  },
+  "tuition.lessonsTitle": { en: "Lessons in {month}", vi: "Các buổi học tháng {month}", draft: true },
+  "tuition.col.date": { en: "Date", vi: "Ngày", draft: true },
+  "tuition.col.price": { en: "Price", vi: "Học phí", draft: true },
+  "tuition.col.status": { en: "Status", vi: "Trạng thái", draft: true },
+  "tuition.documents": { en: "Bill for {month}", vi: "Hóa đơn tháng {month}", draft: true },
+
+  // The bill's state, Vietnamese under the existing English word (lib/tuitionStatus getIvoryTuitionStatusBadge decides it).
+  "tuition.state.settled": { en: "Settled", vi: "Đã thanh toán", draft: true },
+  "tuition.state.overpaid": { en: "Overpaid", vi: "Trả dư", draft: true },
+  "tuition.state.settled_later": { en: "Settled later", vi: "Đã thanh toán sau", draft: true },
+  "tuition.state.underpaid": { en: "Underpaid", vi: "Đã thanh toán một phần", draft: true },
+  "tuition.state.unpaid": { en: "Unpaid", vi: "Chưa thanh toán", draft: true },
+  "tuition.state.open": { en: "Open", vi: "Chưa phát sinh", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 export type FamilyTuitionCopyKey = keyof typeof familyTuitionCopy;
