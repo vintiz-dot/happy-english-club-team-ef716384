@@ -1,18 +1,49 @@
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { Link } from "react-router-dom";
-import { Pencil, Check, X, Settings, ChevronRight } from "lucide-react";
 import { ModifyEnrollmentModal } from "../ModifyEnrollmentModal";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
+import {
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  RowItem,
+  RowList,
+  Section,
+  SkeletonRows,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
+import { FOCUS, NAME } from "@/components/aurelia/shared";
+
+/** True below Tailwind's `sm` (640 px): the phone form of a table is a list. */
+function useIsPhone(): boolean {
+  const [phone, setPhone] = useState<boolean>(() =>
+    typeof window === "undefined" ? false : window.matchMedia("(max-width: 639px)").matches,
+  );
+  useEffect(() => {
+    const mql = window.matchMedia("(max-width: 639px)");
+    const onChange = () => setPhone(mql.matches);
+    mql.addEventListener("change", onChange);
+    onChange();
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return phone;
+}
+
+const DATE_INPUT =
+  "min-h-hec-target rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-body tabular-nums text-hec-ink";
 
 /**
  * The student's name, linked to their profile.
@@ -27,22 +58,21 @@ const StudentLink = ({ enrollment }: any) => {
   const name = enrollment.students?.full_name;
 
   if (!studentId || !name) {
-    return <span className="text-muted-foreground">{name || "Unknown student"}</span>;
+    return <span className="text-hec-ink-soft">{name || "Unknown student"}</span>;
   }
 
   return (
     <Link
       to={`/students/${studentId}`}
-      className="group inline-flex items-center gap-1 font-medium hover:text-primary hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+      className={`${NAME} inline-flex min-h-hec-target items-center rounded-hec-sm font-medium text-hec-ink underline-offset-4 hover:underline ${FOCUS}`}
       title={`Open ${name}'s profile`}
     >
       {name}
-      <ChevronRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-70" />
     </Link>
   );
 };
 
-const EnrollmentRow = ({ enrollment, onUpdate, onModify }: any) => {
+const EnrollmentRow = ({ enrollment, onUpdate, onModify, phone }: any) => {
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState(enrollment.start_date);
   const [saving, setSaving] = useState(false);
@@ -85,72 +115,80 @@ const EnrollmentRow = ({ enrollment, onUpdate, onModify }: any) => {
     }
   };
 
-  if (!editing) {
+  const name = enrollment.students?.full_name || "this child";
+  const since = format(new Date(enrollment.start_date), "d MMM yyyy");
+
+  const actions = editing ? (
+    <>
+      <Button className="min-h-hec-target" onClick={handleSave} disabled={saving}>
+        {saving ? "Saving..." : "Save the date"}
+      </Button>
+      <Button
+        variant="outline"
+        className="min-h-hec-target"
+        onClick={() => {
+          setDate(enrollment.start_date);
+          setEditing(false);
+        }}
+        disabled={saving}
+      >
+        Keep the date
+      </Button>
+    </>
+  ) : (
+    <>
+      <Button variant="outline" className="min-h-hec-target" onClick={() => setEditing(true)}>
+        Change start date
+      </Button>
+      <Button variant="outline" className="min-h-hec-target" onClick={() => onModify(enrollment)}>
+        Modify enrolment
+      </Button>
+    </>
+  );
+
+  const dateField = (
+    <div className="space-y-2">
+      <label htmlFor={`enrollment-start-${enrollment.id}`} className="block text-hec-small font-medium text-hec-ink">
+        Start date for {name}
+      </label>
+      <input
+        id={`enrollment-start-${enrollment.id}`}
+        type="date"
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+        className={`${DATE_INPUT} ${FOCUS}`}
+      />
+    </div>
+  );
+
+  if (phone) {
     return (
-      <div className="flex items-center justify-between p-2 border rounded hover:bg-muted/40 transition-colors">
-        <StudentLink enrollment={enrollment} />
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">
-            Since {format(new Date(enrollment.start_date), "MMM dd, yyyy")}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={() => onModify(enrollment)}
-            title="Modify enrollment"
-          >
-            <Settings className="h-3 w-3" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={() => setEditing(true)}
-            title="Edit start date"
-          >
-            <Pencil className="h-3 w-3" />
-          </Button>
-        </div>
-        {moneyDialog}
-      </div>
+      <RowItem
+        title={<StudentLink enrollment={enrollment} />}
+        selected={editing}
+        fields={editing ? undefined : [{ label: "Enrolled since", value: since, numeric: true }]}
+        actions={
+          <>
+            {editing ? <div className="w-full">{dateField}</div> : null}
+            {actions}
+            {moneyDialog}
+          </>
+        }
+      />
     );
   }
 
   return (
-    <div className="flex items-center justify-between p-2 border rounded bg-muted/50">
-      <StudentLink enrollment={enrollment} />
-      <div className="flex items-center gap-2">
-        <Input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className="h-8 w-36"
-        />
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
-          onClick={handleSave}
-          disabled={saving}
-        >
-          <Check className="h-3 w-3" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
-          onClick={() => {
-            setDate(enrollment.start_date);
-            setEditing(false);
-          }}
-          disabled={saving}
-        >
-          <X className="h-3 w-3" />
-        </Button>
-      </div>
-      {moneyDialog}
-    </div>
+    <Tr selected={editing}>
+      <Td className={NAME}>
+        <StudentLink enrollment={enrollment} />
+      </Td>
+      <Td className="tabular-nums">{editing ? dateField : since}</Td>
+      <Td>
+        <div className="flex flex-wrap justify-end gap-2">{actions}</div>
+        {moneyDialog}
+      </Td>
+    </Tr>
   );
 };
 
@@ -159,6 +197,8 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
   const [startDate, setStartDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [enrolling, setEnrolling] = useState(false);
   const [modifyingEnrollment, setModifyingEnrollment] = useState<any>(null);
+  const [studentSearch, setStudentSearch] = useState("");
+  const phone = useIsPhone();
   const queryClient = useQueryClient();
   // D4 step 3B (G-13): enrolling is a checked change. From today on it is
   // tier 0 (no dialog); a start date in a month already taught opens the
@@ -192,7 +232,13 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
     };
   }, [classId, queryClient]);
 
-  const { data: enrollments, refetch: refetchEnrollments } = useQuery({
+  const {
+    data: enrollments,
+    refetch: refetchEnrollments,
+    isLoading: enrollmentsLoading,
+    isError: enrollmentsError,
+    isFetching: enrollmentsFetching,
+  } = useQuery({
     queryKey: ["class-enrollments", classId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -211,7 +257,13 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
     },
   });
 
-  const { data: availableStudents } = useQuery({
+  const {
+    data: availableStudents,
+    isLoading: availableLoading,
+    isError: availableError,
+    refetch: refetchAvailable,
+    isFetching: availableFetching,
+  } = useQuery({
     queryKey: ["available-students", classId],
     queryFn: async () => {
       // Get all active students
@@ -271,30 +323,63 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
     );
   };
 
+  const studentQuery = studentSearch.trim().toLowerCase();
+  const visibleStudents = (availableStudents ?? []).filter(
+    (s) => !studentQuery || s.full_name.toLowerCase().includes(studentQuery),
+  );
+
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Current Enrollments</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2">
-            {enrollments?.map((enrollment) => (
+    <div className="space-y-8">
+      <Section
+        title="Enrolled now"
+        description={enrollments ? (enrollments.length === 1 ? "1 child is enrolled in this class." : `${enrollments.length} children are enrolled in this class.`) : undefined}
+        divided={false}
+      >
+        {enrollmentsLoading ? (
+          <SkeletonRows rows={5} avatar={false} figure={false} label="Loading the enrolments" />
+        ) : enrollmentsError ? (
+          <ErrorState
+            title="The enrolments could not be loaded"
+            body="This is not an empty class: the list did not arrive. Nothing was changed."
+            onRetry={() => { void refetchEnrollments(); }}
+            retrying={enrollmentsFetching}
+          />
+        ) : !enrollments?.length ? (
+          <EmptyState kind="none" title="No children are enrolled yet" body="Enrol children with the form below." />
+        ) : phone ? (
+          <RowList>
+            {enrollments.map((enrollment) => (
               <EnrollmentRow
                 key={enrollment.id}
                 enrollment={enrollment}
                 onUpdate={refetchEnrollments}
                 onModify={setModifyingEnrollment}
+                phone
               />
             ))}
-            {!enrollments?.length && (
-              <p className="text-muted-foreground text-center py-4">No enrollments yet</p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* ... keep existing code (bulk enroll card) */}
+          </RowList>
+        ) : (
+          <Table caption="Children enrolled in this class now">
+            <Thead>
+              <tr>
+                <Th>Child</Th>
+                <Th>Enrolled since</Th>
+                <Th><span className="sr-only">Actions</span></Th>
+              </tr>
+            </Thead>
+            <Tbody>
+              {enrollments.map((enrollment) => (
+                <EnrollmentRow
+                  key={enrollment.id}
+                  enrollment={enrollment}
+                  onUpdate={refetchEnrollments}
+                  onModify={setModifyingEnrollment}
+                />
+              ))}
+            </Tbody>
+          </Table>
+        )}
+      </Section>
 
       {modifyingEnrollment && (
         <ModifyEnrollmentModal
@@ -304,52 +389,87 @@ const ClassEnrollments = ({ classId }: { classId: string }) => {
         />
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Bulk Enroll Students</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <Section
+        title="Enrol children"
+        description="Choose a start date and the children to enrol. A start date in a month already taught asks for a reason for each child."
+      >
+        <div className="space-y-6">
           <div className="space-y-2">
-            <Label>Start Date</Label>
+            <label htmlFor="class-enrol-start" className="block text-hec-small font-medium text-hec-ink">Start date</label>
             <Input
+              id="class-enrol-start"
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
+              className="min-h-hec-target w-full tabular-nums sm:w-56"
             />
           </div>
 
-          <div className="space-y-2">
-            <Label>Select Students</Label>
-            <div className="border rounded p-4 max-h-64 overflow-auto space-y-2">
-              {availableStudents?.map((student) => (
-                <div key={student.id} className="flex items-center gap-2">
-                  <Checkbox
-                    id={student.id}
-                    checked={selected.includes(student.id)}
-                    onCheckedChange={() => handleToggle(student.id)}
-                  />
-                  <label htmlFor={student.id} className="cursor-pointer flex-1">
-                    {student.full_name}
-                  </label>
-                </div>
-              ))}
-              {!availableStudents?.length && (
-                <p className="text-muted-foreground text-center">
-                  All active students are already enrolled
-                </p>
+          {enrollmentsError && !availableStudents ? (
+            <EmptyState
+              kind="failed"
+              compact
+              title="Children cannot be listed yet"
+              body="The enrolments above did not load, so who is already enrolled is not known. Try again above."
+            />
+          ) : availableLoading || (!availableStudents && !availableError) ? (
+            <SkeletonRows rows={4} avatar={false} figure={false} label="Loading the children who can be enrolled" />
+          ) : availableError ? (
+            <ErrorState
+              title="The children who can be enrolled could not be loaded"
+              body="This is not an empty list: the names did not arrive. Nothing was changed."
+              onRetry={() => { void refetchAvailable(); }}
+              retrying={availableFetching}
+            />
+          ) : (
+            <div className="space-y-3">
+              <FilterBar
+                query={studentSearch}
+                onQueryChange={setStudentSearch}
+                searchLabel="Find a child to enrol"
+                placeholder="Part of a name"
+                resultCount={visibleStudents.length}
+                formatResultCount={(n) => (n === 1 ? "1 child can be enrolled" : `${n} children can be enrolled`)}
+                onReset={studentSearch ? () => setStudentSearch("") : undefined}
+              />
+              {!availableStudents?.length ? (
+                <EmptyState kind="none" compact title="Every active child is already enrolled" />
+              ) : visibleStudents.length === 0 ? (
+                <EmptyState kind="filtered" compact title="No child matches" />
+              ) : (
+                <ul
+                  aria-label="Children who can be enrolled"
+                  className="max-h-80 divide-y divide-hec-line overflow-auto rounded-hec-lg border border-hec-line bg-hec-surface"
+                >
+                  {visibleStudents.map((student) => (
+                    <li key={student.id}>
+                      <label
+                        htmlFor={student.id}
+                        className="flex min-h-hec-target cursor-pointer items-center gap-3 px-4 py-2 hover:bg-hec-sunken/60"
+                      >
+                        <Checkbox
+                          id={student.id}
+                          checked={selected.includes(student.id)}
+                          onCheckedChange={() => handleToggle(student.id)}
+                        />
+                        <span className={`${NAME} flex-1 text-hec-body text-hec-ink`}>{student.full_name}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
-          </div>
+          )}
 
           <Button
             onClick={handleBulkEnroll}
             disabled={enrolling || selected.length === 0}
-            className="w-full"
+            className="min-h-hec-target w-full sm:w-auto"
           >
-            {enrolling ? "Enrolling..." : `Enroll ${selected.length} Student(s)`}
+            {enrolling ? "Enrolling..." : selected.length === 1 ? "Enrol 1 child" : `Enrol ${selected.length} children`}
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
       <MoneyInputDialog
         guard={money.guard}
         subject={availableStudents?.find((s) => s.id === money.guard.request?.args?.student_id)?.full_name}
