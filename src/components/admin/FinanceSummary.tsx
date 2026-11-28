@@ -9,10 +9,10 @@ import { useEarliestFinanceMonth } from "@/hooks/useEarliestFinanceMonth";
 import { MonthPicker } from "@/components/MonthPicker";
 import { dayjs } from "@/lib/date";
 import { formatVND } from "@/lib/money";
-import { Section, Stat, StatRow, SkeletonRows, ErrorState } from "@/components/aurelia";
+import { Section, Stat, StatRow, SkeletonRows, ErrorState, Money } from "@/components/aurelia";
 
 
-/** The eight supporting figures one step under the Net figure (Stat draws text-hec-figure). Size only. */
+/** The supporting figures, one step under Owed / Collected and the Net figure (Stat draws text-hec-figure). Size only. */
 const SUPPORTING_FIGURES = "[&_.text-hec-figure]:text-hec-h1";
 
 function formatClosedDate(iso: string): string {
@@ -52,6 +52,16 @@ export function FinanceSummary() {
       : "snapshot"
     : "live";
 
+  // A read that failed falls back to 0 inside the hook. Those zeros are never
+  // shown as figures and never turned into a net (the Executive report's rule).
+  const payrollOut = !!data?.payrollUnavailable;
+  const opsOut = !!data?.expendituresFailed;
+  const netOut = payrollOut || opsOut;
+  const missing = [payrollOut ? "payroll" : null, opsOut ? "the operating costs" : null]
+    .filter(Boolean)
+    .join(" and ");
+  const monthLabel = dayjs(selectedMonth).format("MMMM YYYY");
+
   return (
     <TooltipProvider>
       <div className="space-y-8">
@@ -59,7 +69,7 @@ export function FinanceSummary() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="flex flex-wrap items-center gap-2 font-display text-hec-h1 font-medium text-hec-ink">
-              Finance Summary
+              Summary, {monthLabel}
               {data?.isClosed && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -141,53 +151,67 @@ export function FinanceSummary() {
           />
         ) : (
           <>
-            {/* Core 4 metrics */}
-            <Section title="Bills and collection" size="md" as="h3" divided={false}>
-              <StatRow columns={4} phoneColumns={1} className={SUPPORTING_FIGURES}>
-                <Stat
-                  label="Total Expected Revenue"
-                  value={formatVND(displayed.totalExpectedRevenue)}
-                  hint={`${displayed.studentCount} student${displayed.studentCount === 1 ? "" : "s"} • includes carry-in`}
-                />
-                <Stat
-                  label="Total Collected"
-                  value={formatVND(displayed.totalCollected)}
-                  hint={`${displayed.collectionRate}% of expected`}
-                />
-                <Stat label="Total Outstanding" value={formatVND(displayed.totalOutstanding)} hint="Expected − Collected" />
-                <Stat
-                  label="Lost Revenues"
-                  value={`${displayed.lostRevenueCount} student${displayed.lostRevenueCount === 1 ? "" : "s"}`}
-                  hint={`${formatVND(displayed.lostRevenueVnd)} • debt > ${formatVND(LOST_REVENUE_THRESHOLD_VND)}`}
-                />
-              </StatRow>
+            {/* What is owed and what came in answer the page first, at figure
+                size; the rest of the bills sit one step down (R2 craft). The
+                same figures as before, in a new order. */}
+            <Section title="Owed and collected" size="md" as="h3" divided={false}>
+              <div className="space-y-6">
+                <StatRow columns={2} phoneColumns={1}>
+                  <Stat
+                    label="Outstanding, net of credit"
+                    value={formatVND(displayed.totalOutstanding)}
+                    hint="Expected − Collected, so credit and overpayments are already taken off"
+                  />
+                  <Stat
+                    label="Total Collected"
+                    value={formatVND(displayed.totalCollected)}
+                    hint={`${displayed.collectionRate}% of expected`}
+                  />
+                </StatRow>
+                <StatRow columns={2} phoneColumns={1} className={SUPPORTING_FIGURES}>
+                  <Stat
+                    label="Total Expected Revenue"
+                    value={formatVND(displayed.totalExpectedRevenue)}
+                    hint={`${displayed.studentCount} student${displayed.studentCount === 1 ? "" : "s"} • includes carry-in`}
+                  />
+                  <Stat
+                    label="Lost Revenues"
+                    value={`${displayed.lostRevenueCount} student${displayed.lostRevenueCount === 1 ? "" : "s"}`}
+                    hint={
+                      <>
+                        <Money amount={displayed.lostRevenueVnd} /> • debt &gt; <Money amount={LOST_REVENUE_THRESHOLD_VND} />
+                      </>
+                    }
+                  />
+                </StatRow>
+              </div>
             </Section>
 
-            {/* Secondary: costs + net */}
-            <Section title="Costs" size="md" as="h3">
+            {/* Secondary: what was billed, what it cost, then the net */}
+            <Section title="Billed and costs" size="md" as="h3">
               <StatRow columns={4} phoneColumns={1} className={SUPPORTING_FIGURES}>
                 <Stat
                   label="Billed (this month)"
                   value={formatVND(displayed.totalTuitionThisMonth)}
                   hint={
                     <span className="block space-y-1 tabular-nums">
-                      <span className="block">Gross: {formatVND(displayed.grossTuition)}</span>
-                      <span className="block">Discounts: {`−${formatVND(displayed.totalDiscounts)}`}</span>
+                      <span className="block">Gross: <Money amount={displayed.grossTuition} /></span>
+                      <span className="block">Discounts: <span className="whitespace-nowrap">{`−${formatVND(displayed.totalDiscounts)}`}</span></span>
                     </span>
                   }
                 />
                 <Stat
                   label="Teacher Salary"
                   // calculate-payroll failed: the hook reports 0, which is not the wage bill. Say so instead.
-                  value={data?.payrollUnavailable ? <Unavailable /> : formatVND(data?.totalSalaryActual ?? 0)}
+                  value={payrollOut ? <Unavailable /> : formatVND(data?.totalSalaryActual ?? 0)}
                   hint={
                     <span className="block space-y-1">
                       <span className="block tabular-nums">
-                        Projected: {data?.payrollUnavailable ? "figure unavailable" : formatVND(data?.totalSalaryProjected ?? 0)}
+                        Projected: {payrollOut ? "figure unavailable" : <Money amount={data?.totalSalaryProjected ?? 0} />}
                       </span>
-                      {data?.payrollUnavailable && (
+                      {payrollOut && (
                         <span className="block text-hec-warn">
-                          Payroll could not be calculated. Showing what was booked to expenditures.
+                          Payroll could not be calculated. This is not zero.
                         </span>
                       )}
                       <span className="block">
@@ -215,18 +239,26 @@ export function FinanceSummary() {
                     actual spend was zero. */}
                 <Stat
                   label="Expenditures"
-                  value={formatVND(data?.operatingExpenditures ?? 0)}
+                  // The expenditures read failed: the hook reports none, which is not the month's costs.
+                  value={opsOut ? <Unavailable /> : formatVND(data?.operatingExpenditures ?? 0)}
                   hint={
-                    <span className="block space-y-1">
-                      <span className="block">Operating costs • subtracted from net</span>
-                      {(data?.payrollExpenditures ?? 0) > 0 && (
-                        <span className="block tabular-nums">
-                          + {formatVND(data?.payrollExpenditures ?? 0)} payroll booked here, counted once
-                          under Teacher Salary
-                        </span>
-                      )}
-                    </span>
+                    opsOut ? (
+                      <span className="block text-hec-warn">
+                        The month's expenditures could not be loaded. This is not zero.
+                      </span>
+                    ) : (
+                      <span className="block space-y-1">
+                        <span className="block">Operating costs • subtracted from net</span>
+                        {(data?.payrollExpenditures ?? 0) > 0 && (
+                          <span className="block tabular-nums">
+                            + <Money amount={data?.payrollExpenditures ?? 0} /> payroll booked here, counted once
+                            under Teacher Salary
+                          </span>
+                        )}
+                      </span>
+                    )
                   }
+                  action={opsOut ? { label: isFetching ? "Reading again…" : "Retry", onClick: () => { void refetch(); } } : undefined}
                 />
                 <Stat
                   label="Excused Loss"
@@ -240,10 +272,42 @@ export function FinanceSummary() {
             {/* The page's conclusion: the largest figure on it (display size, sans,
                 tabular), while the eight figures above sit one step down at h1 size
                 (R1 m6). Red only together with the word "Loss". */}
+            {/* When payroll or the expenditures could not be read, no net is
+                drawn at all (the Executive report's rule): a sentence says it
+                cannot be worked out yet and why, with Retry. The figure is the
+                page's largest only when every part of it was read. */}
             <section aria-labelledby="finance-net" className="border-t-2 border-hec-ink pt-4">
               <h3 id="finance-net" className="text-hec-body font-semibold text-hec-ink">
-                Net Profit, {dayjs(selectedMonth).format("MMMM YYYY")}
+                Net Profit, {monthLabel}
               </h3>
+              <p className="text-hec-small text-hec-ink-soft">
+                Billed this month less teacher salary and operating costs.
+              </p>
+              {netOut ? (
+                <div role="status" className="mt-2 space-y-3">
+                  <p className="text-hec-h3 font-semibold text-hec-ink">Cannot be worked out yet</p>
+                  <p className="max-w-prose text-hec-small text-hec-ink-soft">
+                    Net profit needs {missing}, which could not be read. Retry when it loads.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="min-h-hec-target"
+                    onClick={() => { void refetch(); }}
+                    disabled={isFetching}
+                  >
+                    {isFetching ? "Reading again…" : "Retry"}
+                  </Button>
+                </div>
+              ) : (
+              <>
+              {showingMode === "live" && data?.isClosed && (
+                // The net is always the closed month's (snapshot) figure, even
+                // while the eight figures above show the live recompute.
+                <p className="mt-1 text-hec-small text-hec-ink-soft">
+                  As closed: this figure is from the month's snapshot, not the live values shown above.
+                </p>
+              )}
               <p className="mt-2 flex flex-wrap items-baseline gap-x-3 text-hec-ink">
                 <span
                   className={`whitespace-nowrap font-sans text-hec-display font-semibold tabular-nums ${
@@ -260,8 +324,10 @@ export function FinanceSummary() {
                 )}
               </p>
               <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                Projected: {formatVND(data?.netProjected ?? 0)}
+                Projected: <Money amount={data?.netProjected ?? 0} />
               </p>
+              </>
+              )}
               <div className="mt-1 text-hec-small">
                 <DurationVarianceNotice
                   count={data?.payrollDiscrepancies ?? 0}
