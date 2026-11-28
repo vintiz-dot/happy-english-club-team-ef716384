@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { dayjs } from "@/lib/date";
@@ -170,18 +170,43 @@ export default function StudentDashboard() {
     enabled: !!studentId,
   });
 
-  // The same query the homework page runs, so the two share one cache entry.
+  // ONE get_student_homeworks request for the home (round 4, R3 finding 5; it used to be sent twice, here and inside
+  // the badges' read). The rpc's answer is read once, under a key BELOW the homework list's own key
+  // (["student-assignments", id, "with-graded"]), so every invalidation of ["student-assignments"] or
+  // ["student-assignments", id] (hand-in, grading, profile switch) refreshes it as before. From that one answer:
+  //   the homework list  = fetchStudentHomework itself (src/lib/studentHomework.ts, unchanged), handed a client that
+  //                        returns the same answer, so the list is built by the same code from the same data;
+  //   the graded count   = the raw `submissions` with status "graded", exactly the filter the badges' read used.
+  // The list is also written into the homework page's own cache entry (studentHomeworkKey), as this page's query did
+  // before, so opening the homework page from here is still instant. Nothing about the rpc or its arguments changed.
+  const queryClient = useQueryClient();
   const {
-    data: homeworkList,
+    data: homeworkRead,
     isError: homeworkError,
     refetch: refetchHomework,
     isFetching: homeworkFetching,
   } = useQuery({
-    queryKey: studentHomeworkKey(studentId),
-    queryFn: () => fetchStudentHomework(supabase, studentId!),
+    queryKey: [...studentHomeworkKey(studentId), "with-graded"],
+    queryFn: async () => {
+      let raw: any = null;
+      // the real client, called as a method (keeps `this`), with its answer kept for the graded count
+      const capture = {
+        rpc: (fn: string, args: Record<string, unknown>) =>
+          (supabase as any).rpc(fn, args).then((r: any) => {
+            raw = r?.data ?? null;
+            return r;
+          }),
+      };
+      const list = await fetchStudentHomework(capture, studentId!);
+      const submissions: any[] = raw?.submissions || [];
+      const gradedCount = submissions.filter((s: any) => s.status === "graded").length;
+      queryClient.setQueryData(studentHomeworkKey(studentId), list);
+      return { list, gradedCount };
+    },
     enabled: !!studentId,
     staleTime: 2 * 60 * 1000,
   });
+  const homeworkList = homeworkRead?.list;
   const homeworkGroups = useMemo(() => groupHomework(homeworkList ?? []), [homeworkList]);
   // Answered = the read succeeded with data. With no connection react-query PAUSES the read (isLoading is then
   // false, nothing errored): that is still "not answered", so the home shows the loading shape, never the finish line
@@ -231,28 +256,21 @@ export default function StudentDashboard() {
     enabled: !!studentId,
   });
 
-  // The badges' figures. Same two requests as before; round 3 (R2 finding 4): a failed request is a FAILURE (thrown),
-  // not 0, so the badge shelf shows its error with Retry instead of "not earned". The homework figure counts every
-  // GRADED submission of this child, from every class they were ever in; the badge words say "marked" to match.
-  // (Not derived from the page's homework list: that list holds only current-class homework set for this child, one
-  // submission per homework, so it would count fewer. See docs/project-aurelia/status/STU-HOME.md, round 3, item 5.)
+  // The badges' figures. Round 3 (R2 finding 4): a failed request is a FAILURE (thrown), not 0, so the badge shelf
+  // shows its error with Retry instead of "not earned". The homework figure counts every GRADED submission of this
+  // child, from every class they were ever in (the rpc's raw `submissions`, not the shaped list, which keeps only
+  // current-class homework); the badge words say "marked" to match.
+  // Round 4 (R3 finding 5): that count now comes from the ONE homework read above (`gradedCount`, same response, same
+  // filter); this query keeps only the attendance count (same request as before). Unchanged key and shape.
   const {
-    data: achievementData,
-    isError: achievementError,
-    refetch: refetchAchievement,
-    isFetching: achievementFetching,
+    data: attendanceData,
+    isError: attendanceError,
+    refetch: refetchAttendance,
+    isFetching: attendanceFetching,
   } = useQuery({
     queryKey: ["student-achievement-data", studentId],
     queryFn: async () => {
-      if (!studentId) return { homeworkCompleted: 0, classesAttended: 0, perfectWeeks: 0 };
-
-      // Count completed homework submissions using RPC
-      const { data, error: homeworkReadError } = await supabase.rpc("get_student_homeworks", {
-        p_student_id: studentId,
-      });
-      if (homeworkReadError) throw homeworkReadError;
-      const submissions = (data as any)?.submissions || [];
-      const homeworkCount = submissions.filter((s: any) => s.status === "graded").length;
+      if (!studentId) return { classesAttended: 0, perfectWeeks: 0 };
 
       // Count attended classes
       const { count: attendanceCount, error: attendanceReadError } = await supabase
@@ -263,13 +281,27 @@ export default function StudentDashboard() {
       if (attendanceReadError) throw attendanceReadError;
 
       return {
-        homeworkCompleted: homeworkCount || 0,
         classesAttended: attendanceCount || 0,
         perfectWeeks: Math.floor((attendanceCount || 0) / 5), // Simplified calculation
       };
     },
     enabled: !!studentId,
   });
+  // The badges read both: answered only when both answered; failed when either failed (as when they were one query).
+  const achievementData =
+    attendanceData !== undefined && homeworkRead !== undefined
+      ? {
+          homeworkCompleted: homeworkRead.gradedCount || 0,
+          classesAttended: attendanceData.classesAttended,
+          perfectWeeks: attendanceData.perfectWeeks,
+        }
+      : undefined;
+  const achievementError = attendanceError || homeworkError;
+  const achievementFetching = attendanceFetching || homeworkFetching;
+  const refetchAchievement = async () => {
+    if (attendanceError || attendanceData === undefined) await refetchAttendance();
+    if (homeworkError) await refetchHomework();
+  };
 
   // The placeholder below is NEVER shown as a figure: every place that prints the level or the points first checks
   // that the read answered (levelReady / pointsAnswered); loading is a skeleton, a failure says so (R1 finding 8).
