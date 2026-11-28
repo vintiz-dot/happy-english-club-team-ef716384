@@ -43,6 +43,7 @@ export function AttendanceRepairTool() {
   const [preview, setPreview] = useState<any>(null);
   const [failure, setFailure] = useState<{ text: string; proof: boolean } | null>(null);
   const [studentsFailed, setStudentsFailed] = useState(false);
+  const [studentsRetrying, setStudentsRetrying] = useState(false);
 
   useEffect(() => {
     loadStudents();
@@ -58,7 +59,8 @@ export function AttendanceRepairTool() {
   }, [selectedStudent]);
 
   const loadStudents = async () => {
-    setStudentsFailed(false);
+    // The failure stays on screen while the retry runs, and its button says it is trying (review R2, interface 3).
+    setStudentsRetrying(true);
     const { data, error } = await supabase
       .from("students")
       .select("id, full_name")
@@ -66,7 +68,8 @@ export function AttendanceRepairTool() {
       .order("full_name");
 
     // A failed read must not look like "no students": it is said, with a retry.
-    if (error) setStudentsFailed(true);
+    setStudentsFailed(!!error);
+    setStudentsRetrying(false);
     if (data) setStudents(data);
   };
 
@@ -179,6 +182,7 @@ export function AttendanceRepairTool() {
           title="The list of children could not be loaded"
           body="Nothing was changed. Try again before choosing a child."
           onRetry={() => { void loadStudents(); }}
+          retrying={studentsRetrying}
         />
       )}
 
