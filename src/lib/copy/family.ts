@@ -22,10 +22,12 @@ export const familyCopy = {
   "needs.tuitionNote": { en: "Open to see this month's amount.", vi: "Mở để xem số tiền tháng này.", draft: true },
 
   "week.title": { en: "This week", vi: "Tuần này", draft: true },
-  "week.lessonNote": { en: "A lesson note was added on {date}.", vi: "Ghi chú buổi học đã được thêm vào {date}.", draft: true },
+  // Round 2: the date is the lesson's, not when the note was added (R1 Minor 9).
+  "week.lessonNote": { en: "There is a note from the lesson on {date}.", vi: "Có ghi chú của buổi học ngày {date}.", draft: true },
 
   "child.reports": { en: "Daily class reports", vi: "Báo cáo buổi học của con", draft: true },
-  "child.more": { en: "More about {name}", vi: "Xem thêm về {name}", draft: true },
+  // Round 2: it opens the earlier class notes, not more about the child (R1 Minor 15). {name} is no longer used.
+  "child.more": { en: "Earlier lesson notes", vi: "Các ghi chú buổi học trước", draft: true },
   "child.less": { en: "Show less", vi: "Thu gọn", draft: true },
   "child.worked": { en: "What we worked on", vi: "Nội dung đã học", draft: true },
   "child.progress": { en: "Progress", vi: "Tiến bộ", draft: true },
@@ -36,7 +38,8 @@ export const familyCopy = {
   "home.description": { en: "How each child is doing: lessons, attendance, points and what to practise at home.", vi: "Tình hình học tập của từng con: buổi học, chuyên cần, điểm thưởng và bài luyện tập ở nhà.", draft: true },
   "home.loading": { en: "Loading your children's records", vi: "Đang tải hồ sơ của các con", draft: true },
   "home.failed": { en: "Your family's records could not be loaded", vi: "Không tải được hồ sơ của gia đình bạn", draft: true },
-  "home.failedBody": { en: "This is a connection problem, not a missing record. Nothing was changed.", vi: "Đây là lỗi kết nối, không phải hồ sơ bị thiếu. Không có gì bị thay đổi.", draft: true },
+  // Round 2: says what is known, not that the connection is to blame (R1 Minor 10).
+  "home.failedBody": { en: "Your children's records are still there. Nothing was changed.", vi: "Hồ sơ của các con vẫn còn. Không có gì bị thay đổi.", draft: true },
   "home.retry": { en: "Try again", vi: "Thử lại", draft: true },
   "home.retrying": { en: "Trying again…", vi: "Đang thử lại…", draft: true },
   "home.noChildren": { en: "No children are linked to this account yet", vi: "Tài khoản này chưa được liên kết với con nào", draft: true },
@@ -46,7 +49,8 @@ export const familyCopy = {
   "portrait.level": { en: "Level approved by the teacher", vi: "Trình độ được giáo viên xác nhận", draft: true },
   "portrait.levelOn": { en: "Approved on {date}", vi: "Xác nhận ngày {date}", draft: true },
   "portrait.points": { en: "{points} points", vi: "{points} điểm", draft: true },
-  "portrait.pointsLevel": { en: "Level {level}", vi: "Cấp {level}", draft: true },
+  // Round 2: the points ladder, never to be read as an English level beside the approved one (R1 Major 5).
+  "portrait.pointsLevel": { en: "Points level {level}", vi: "Cấp điểm thưởng {level}", draft: true },
   "portrait.pointsOpen": { en: "See every award", vi: "Xem tất cả điểm thưởng", draft: true },
   "portrait.pointsLabel": { en: "Points", vi: "Điểm thưởng", draft: true },
   "portrait.pointsPeriod": { en: "Every point earned, all classes", vi: "Tất cả điểm đã nhận, mọi lớp", draft: true },
@@ -67,7 +71,8 @@ export const familyCopy = {
   "err.nothingChanged": { en: "Nothing was changed.", vi: "Không có gì bị thay đổi.", draft: true },
 
   "lesson.title": { en: "The latest lesson", vi: "Buổi học gần nhất", draft: true },
-  "lesson.approved": { en: "Approved lesson note", vi: "Ghi chú buổi học đã được duyệt", draft: true },
+  // Round 2: the note is the class's and the teacher's check is the gate (R1 "Verified in code" d).
+  "lesson.approved": { en: "Class note, checked by the teacher", vi: "Ghi chú của lớp, giáo viên đã duyệt", draft: true },
   "lesson.none": { en: "No lesson note yet", vi: "Chưa có ghi chú buổi học", draft: true },
   "lesson.noneBody": { en: "A note appears here after the teacher approves the lesson.", vi: "Ghi chú sẽ hiện ở đây sau khi giáo viên duyệt buổi học.", draft: true },
   "lesson.practice": { en: "Practice at home", vi: "Luyện tập ở nhà", draft: true },
@@ -84,7 +89,8 @@ export const familyCopy = {
   "att.Excused": { en: "Excused", vi: "Vắng có phép", draft: true },
   "att.legend": { en: "Key", vi: "Chú thích", draft: true },
 
-  "week.attended": { en: "This week's register: {present} of {total} lessons attended.", vi: "Điểm danh tuần này: có mặt {present} trên {total} buổi.", draft: true },
+  // Round 2: "marked" as in the attendance sentence (R1 "Verified in code" c3), and a singular form.
+  "week.attended": { en: "This week's register: {present} of {total} marked lessons attended.", vi: "Điểm danh tuần này: có mặt {present} trên {total} buổi đã điểm danh.", draft: true },
 
   "links.title": { en: "Open for this child", vi: "Mở cho con", draft: true },
   "links.homework": { en: "Homework", vi: "Bài tập về nhà", draft: true },
@@ -112,6 +118,16 @@ export const familyCopy = {
   "videos.noneBody": { en: "A video appears here after the teacher approves it.", vi: "Video sẽ hiện ở đây sau khi giáo viên duyệt.", draft: true },
   "videos.note": { en: "Teacher's note, approved", vi: "Nhận xét của giáo viên, đã duyệt", draft: true },
   "videos.grade": { en: "Grade", vi: "Điểm", draft: true },
-} as const satisfies Record<string, CopyEntry>;
+
+  // ---- Aurelia FAM-HOME round 2 (29 Nov 2026)
+  "home.srTitle": { en: "Family home", vi: "Trang gia đình", draft: true },
+  "portrait.noLevel": { en: "No approved level yet", vi: "Chưa có trình độ được xác nhận", draft: true },
+  "portrait.pointsUnit": { en: "points", vi: "điểm", draft: true },
+  "portrait.asideLabel": { en: "{name}: points and reports", vi: "{name}: điểm thưởng và báo cáo", draft: true },
+  "lesson.untitled": { en: "Lesson", vi: "Buổi học", draft: true },
+  "week.attendedOne": { en: "This week's register: {present} of 1 marked lesson attended.", vi: "Điểm danh tuần này: có mặt {present} trên 1 buổi đã điểm danh.", draft: true },
+  "week.nothing": { en: "No register marks or lesson notes yet this week.", vi: "Tuần này chưa có điểm danh hoặc ghi chú buổi học.", draft: true },
+  "att.summaryOne": { en: "{present} of 1 marked lesson attended (present or late).", vi: "Có mặt {present} trên 1 buổi đã điểm danh (đúng giờ hoặc đến muộn).", draft: true },
+  "att.periodRows": { en: "Last 30 days", vi: "30 ngày qua", draft: true },} as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;
