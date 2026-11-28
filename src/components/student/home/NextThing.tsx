@@ -58,16 +58,18 @@ function DueBadge({ due }: { due: string | null | undefined }) {
       )}
     </span>
   );
-  if (kind === "today") return <StatusBadge tone="warn">{words(en("next.dueToday"), vi("next.dueToday"))}</StatusBadge>;
-  if (kind === "tomorrow") return <StatusBadge tone="warn">{words(en("next.dueTomorrow"), vi("next.dueTomorrow"))}</StatusBadge>;
+  // two lines (English over Vietnamese) read as a label, not a stretched pill
+  const shape = beneath ? "rounded-hec-md py-1.5" : undefined;
+  if (kind === "today") return <StatusBadge tone="warn" className={shape}>{words(en("next.dueToday"), vi("next.dueToday"))}</StatusBadge>;
+  if (kind === "tomorrow") return <StatusBadge tone="warn" className={shape}>{words(en("next.dueTomorrow"), vi("next.dueTomorrow"))}</StatusBadge>;
   // later AND past: the plain date in the neutral badge ("Due Thu 26 Nov"), as the cards' dateLine prints it.
   // Past work keeps its date: never red, never "late", never hidden (R1 finding 4, round 2).
   if ((kind === "later" || kind === "past") && due) {
     return (
-      <StatusBadge>{words(en("next.due", { date: shortDate(due) }), vi("next.due", { date: viShortDate(due) }))}</StatusBadge>
+      <StatusBadge className={shape}>{words(en("next.due", { date: shortDate(due) }), vi("next.due", { date: viShortDate(due) }))}</StatusBadge>
     );
   }
-  return <StatusBadge>{words(en("next.noDue"), vi("next.noDue"))}</StatusBadge>;
+  return <StatusBadge className={shape}>{words(en("next.noDue"), vi("next.noDue"))}</StatusBadge>;
 }
 
 export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {

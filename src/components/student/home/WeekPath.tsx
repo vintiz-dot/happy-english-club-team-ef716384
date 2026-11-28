@@ -59,7 +59,8 @@ export function WeekPath({ data }: { data: HomeData }) {
       <h2 id="week-path" className={CARD_TITLE}>
         <Bi k="path.title" />
       </h2>
-      <ol className="relative space-y-3">
+      {/* a compact centred column: with two or three stops it no longer floats in the middle of a wide card (R2) */}
+      <ol className="relative mx-auto max-w-md space-y-3">
         {/* the ink line the stops sit on */}
         <span aria-hidden className="absolute bottom-4 left-1/2 top-4 w-0.5 -translate-x-1/2 rounded-full bg-hec-ink" />
         {stops.map((stop, i) => {
