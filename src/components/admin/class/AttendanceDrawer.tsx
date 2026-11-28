@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Users, Save, Award, Settings, ArrowLeftRight, FileText, Mic } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import { toast } from "sonner";
 import { dayjs } from "@/lib/date";
@@ -342,17 +342,58 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     showSeal("Register complete");
   };
 
-  // Closing with a register that was never saved, or with changes not saved, asks once.
-  // Only when Save is on screen (editable, loaded, not failed) and nothing is saving.
+  // THE CLOSE RULE (lead, round 3). Saving happens ONLY from the sheet's own Save button, pressed on
+  // purpose. Closing never saves:
+  //  - no marks changed since the load (or the last save): it just closes, even on a register never saved
+  //    (the status line, the attendance page and the home already say it is not saved);
+  //  - at least one mark changed: it asks once, "Keep editing" (focused; what Escape does) or
+  //    "Close without saving". No button in that question saves.
+  // Every way out goes through requestClose or leaveTo: the sheet's X, Escape and the scrim
+  // (Sheet onOpenChange), and the links inside the sheet (they would navigate away). A reload or a
+  // closed tab gets the browser's own "Leave site?" question while marks are changed.
   const [confirmClose, setConfirmClose] = useState(false);
-  const confirmSaveRef = useRef<HTMLButtonElement>(null);
+  // Where a link inside the sheet was going when the question was asked (null: just closing).
+  const [pendingNav, setPendingNav] = useState<string | null>(null);
+  const keepEditingRef = useRef<HTMLButtonElement>(null);
+  const navigate = useNavigate();
   const closeNeedsAsk =
-    canEdit && !studentsLoading && !studentsFailed && !saveAllMutation.isPending
-    && (notSavedYet || unsavedCount > 0);
+    canEdit && !studentsLoading && !studentsFailed && !saveAllMutation.isPending && unsavedCount > 0;
   const requestClose = () => {
-    if (closeNeedsAsk) setConfirmClose(true);
-    else onClose();
+    if (closeNeedsAsk) {
+      setPendingNav(null);
+      setConfirmClose(true);
+    } else onClose();
   };
+  // A link inside the sheet: with changed marks, the same question first; then close and go.
+  // A modified click (new tab or window) leaves this register open, so it is not asked about.
+  const leaveTo = (to: string) => (e: ReactMouseEvent) => {
+    if (!closeNeedsAsk) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    setPendingNav(to);
+    setConfirmClose(true);
+  };
+  const keepEditing = () => {
+    setConfirmClose(false);
+    setPendingNav(null);
+  };
+  const closeWithoutSaving = () => {
+    const to = pendingNav;
+    setConfirmClose(false);
+    setPendingNav(null);
+    onClose();
+    if (to) navigate(to);
+  };
+  // Reload or tab close with changed marks: the browser asks (it shows its own words).
+  useEffect(() => {
+    if (!closeNeedsAsk) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [closeNeedsAsk]);
 
   const currentTeacherName = session.teachers?.full_name || session.teacher?.full_name || 
     teachers?.find(t => t.id === session.teacher_id)?.full_name || "No teacher";
@@ -421,7 +462,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
             {/* Schedule -> class report (25 Nov 2026): the lesson's report, plan, talk time, each child and the transcript. */}
             <Button asChild variant="outline" className="h-auto min-h-hec-target w-full justify-start whitespace-normal py-3 text-left">
-              <Link to={`/class-report/${session.id}`}>
+              <Link to={`/class-report/${session.id}`} onClick={leaveTo(`/class-report/${session.id}`)}>
                 <FileText className="h-5 w-5 shrink-0" aria-hidden />
                 <span className="flex min-w-0 flex-col">
                   <span className="font-medium">Class report</span>
@@ -434,7 +475,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
             {session.status !== 'Canceled'
               && session.date === dayjs().tz('Asia/Bangkok').format('YYYY-MM-DD') && (
               <Button asChild variant="outline" className="h-auto min-h-hec-target w-full justify-start whitespace-normal py-3 text-left">
-                <Link to={`/teacher/speakers/${session.id}`}>
+                <Link to={`/teacher/speakers/${session.id}`} onClick={leaveTo(`/teacher/speakers/${session.id}`)}>
                   <Mic className="h-5 w-5 shrink-0" aria-hidden />
                   <span className="flex min-w-0 flex-col">
                     <span className="font-medium">Who's speaking</span>
@@ -714,7 +755,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-medium flex items-center gap-2"><FileText className="h-4 w-4" /> Lesson report</h3>
               <Button asChild size="sm" variant="outline">
-                <Link to={`/teacher/lesson-report/${session.id}`}>Open lesson report</Link>
+                <Link to={`/teacher/lesson-report/${session.id}`} onClick={leaveTo(`/teacher/lesson-report/${session.id}`)}>Open lesson report</Link>
               </Button>
             </div>
             <LessonPhotoCapture sessionId={session.id} classId={session.class_id} compact />
@@ -722,43 +763,27 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
         )}
       </SheetContent>
 
-      {/* Closing a register that is not saved asks once. Save is focused; Escape or the X go back to the register. */}
-      <Dialog open={confirmClose} onOpenChange={(open) => { if (!open) setConfirmClose(false); }}>
+      {/* Changed marks, and the teacher is leaving: asked once. "Keep editing" is focused and is what
+          Escape and the dialog's X do. No button here saves: saving is only the sheet's own Save. */}
+      <Dialog open={confirmClose} onOpenChange={(open) => { if (!open) keepEditing(); }}>
         <DialogContent
           onOpenAutoFocus={(e) => {
             e.preventDefault();
-            confirmSaveRef.current?.focus();
+            keepEditingRef.current?.focus();
           }}
         >
           <DialogHeader>
-            <DialogTitle>{notSavedYet ? "This register has not been saved" : "Your changes are not saved"}</DialogTitle>
+            <DialogTitle>You changed marks and have not saved them</DialogTitle>
             <DialogDescription>
-              {notSavedYet
-                ? `Nothing has been saved for this lesson yet${isFutureSession ? "" : ", so it is not marked held"}. If you close now, the marks on screen are not recorded.`
-                : `${unsavedCount} change${unsavedCount === 1 ? "" : "s"} to the register will be lost if you close now.`}
+              {`${unsavedCount} change${unsavedCount === 1 ? "" : "s"} to this register will be lost if you close now. Nothing is saved until you press Save the register.`}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setConfirmClose(false);
-                onClose();
-              }}
-            >
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={closeWithoutSaving}>
               Close without saving
             </Button>
-            <Button
-              ref={confirmSaveRef}
-              type="button"
-              onClick={() => {
-                setConfirmClose(false);
-                void saveAndSeal();
-              }}
-            >
-              <Save className="h-4 w-4 mr-2" aria-hidden />
-              Save the register
+            <Button ref={keepEditingRef} type="button" onClick={keepEditing}>
+              Keep editing
             </Button>
           </DialogFooter>
         </DialogContent>
