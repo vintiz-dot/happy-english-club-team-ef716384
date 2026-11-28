@@ -203,7 +203,8 @@ console.log('\n2. every RPC called is pinned');
     cancel_session_checked: 'D2 checked path', cancel_sessions_checked_bulk: 'D2 checked path', claim_vocab_for_student: 'no',
     class_overhead_breakdown: 'read', class_overhead_for_month: 'read', class_overhead_pool: 'read', count_vocab_saves_today: 'read',
     get_class_skill_points: 'read', get_class_skill_summary: 'read', get_class_video_wall: 'read', get_student_homeworks: 'read',
-    get_student_weekly_stats: 'read', get_video_homework_for_student: 'read', get_video_progress: 'read', has_role: 'read',
+    // get_student_weekly_stats left the list on 29 Nov 2026: its only caller, WeeklyProgressCard.tsx, was imported nowhere and was deleted (Aurelia STU-HOME).
+    get_video_homework_for_student: 'read', get_video_progress: 'read', has_role: 'read',
     is_teacher_of_class: 'read', log_money_automation_refused: 'D4 event',
     money_change_checked: 'D4 checked path', money_change_preview: 'read', money_changes_checked_bulk: 'D4 checked path',
     post_sibling_retro_credit: 'tuition credit (admin / cron secret only, Q7)', prune_admin_auth_state: 'no',
