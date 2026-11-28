@@ -1,14 +1,10 @@
-import { useRef, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { GraduationCap, Trash2, Eye, RotateCcw } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { flushSync } from "react-dom";
+import { Link } from "react-router-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import {
   AlertDialog,
@@ -27,24 +23,58 @@ import { inputErrorText, needsInputDialog } from "@/lib/moneyInputs";
 import { previewMoneyChange } from "@/components/admin/money-guard/api";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
+import {
+  EmptyState,
+  ErrorState,
+  RowActions,
+  RowItem,
+  RowList,
+  SkeletonRows,
+  StatusBadge,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
 
 interface StudentsListProps {
   searchQuery?: string;
   sortBy?: string;
   filterClass?: string;
+  /** Show the inactive children instead of the active ones. */
+  showInactive?: boolean;
+  /** Only the children with no date of birth, among the rows held (nothing is fetched for it). */
+  noDobOnly?: boolean;
+  /** The page's "New student" action, offered when there are no students at all. */
+  onCreate?: () => void;
+  /** "Clear filters" in the filtered-empty state. */
+  onClearFilters?: () => void;
+  /** Tells the page what is on screen, for its result count; undefined while there are no rows yet. */
+  onSummary?: (summary: { shown: number; noDob: number } | undefined) => void;
 }
 
-export function StudentsList({ searchQuery = "", sortBy = "name-asc", filterClass = "all" }: StudentsListProps) {
+const BUTTON_QUIET_TEXT = "px-3 text-hec-small";
+
+export function StudentsList({
+  searchQuery = "",
+  sortBy = "name-asc",
+  filterClass = "all",
+  showInactive = false,
+  noDobOnly = false,
+  onCreate,
+  onClearFilters,
+  onSummary,
+}: StudentsListProps) {
   const queryClient = useQueryClient();
   // Carry: the pressed row's name travels to the profile heading. Only that row holds the name.
   const carryNavigate = useCarryNavigate();
   const [carrying, setCarrying] = useState<string | null>(null);
-  const [showInactive, setShowInactive] = useState(false);
-  // "No date of birth": a filter over the rows already held, nothing is fetched for it.
-  const [noDobOnly, setNoDobOnly] = useState(false);
-  
-  const { data: students, isLoading } = useQuery({
+
+  const { data: students, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["students-list", searchQuery, sortBy, filterClass, showInactive],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       let query = supabase
         .from("students")
@@ -181,130 +211,198 @@ export function StudentsList({ searchQuery = "", sortBy = "name-asc", filterClas
     },
   });
 
+
+  const rows = students ?? [];
+  const noDobCount = rows.filter((s) => !s.date_of_birth).length;
+  const shown = noDobOnly ? rows.filter((s) => !s.date_of_birth) : rows;
+
+  useEffect(() => {
+    if (!onSummary) return;
+    onSummary(students ? { shown: shown.length, noDob: noDobCount } : undefined);
+  }, [onSummary, students, shown.length, noDobCount]);
+
   if (isLoading) {
-    return <p className="text-hec-body text-hec-ink-soft">Loading students...</p>;
+    return <SkeletonRows rows={6} avatar figure={false} label="Loading students" />;
   }
 
-  const noDobCount = (students ?? []).filter((s) => !s.date_of_birth).length;
-  const shown = noDobOnly ? (students ?? []).filter((s) => !s.date_of_birth) : students;
+  if (isError) {
+    return (
+      <ErrorState
+        title="The student list could not be loaded"
+        body="Nothing has been changed. Check the connection and try again."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    );
+  }
+
+  const classNames = (student: any): string =>
+    [...new Set(((student.enrollments as any[]) ?? []).map((e: any) => e.classes?.name).filter(Boolean))].join(", ");
+
+  const initials = (name: string) =>
+    name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase();
+
+  const open = (e: React.MouseEvent, studentId: string) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    flushSync(() => setCarrying(studentId));
+    carryNavigate(`/students/${studentId}`);
+  };
+
+  const rowAction = (student: any) =>
+    showInactive ? (
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => reactivateMutation.mutate(student.id)}
+        disabled={reactivateMutation.isPending}
+        aria-label={`Reactivate ${student.full_name}`}
+      >
+        {reactivateMutation.isPending ? "Saving..." : "Reactivate"}
+      </Button>
+    ) : (
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="quiet" size="sm" className={BUTTON_QUIET_TEXT} aria-label={`Deactivate ${student.full_name}`}>
+            Deactivate
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Deactivate Student</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to deactivate {student.full_name}? They can be reactivated later.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => deleteMutation.mutate(student.id)}>Deactivate</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    );
+
+  const filtered = searchQuery !== "" || filterClass !== "all" || noDobOnly;
+
+  let body: React.ReactNode;
+  if (shown.length === 0) {
+    body = filtered ? (
+      <EmptyState
+        kind="filtered"
+        title="No student matches"
+        body="Try a different name, another class, or clear the filters."
+        action={
+          onClearFilters ? (
+            <Button variant="outline" onClick={onClearFilters}>
+              Clear filters
+            </Button>
+          ) : undefined
+        }
+      />
+    ) : showInactive ? (
+      <EmptyState kind="none" title="No inactive students" body="Nobody has been deactivated." />
+    ) : (
+      <EmptyState
+        kind="none"
+        title="No students yet"
+        body="Add the first student to start enrolling and billing."
+        action={onCreate ? <Button onClick={onCreate}>New student</Button> : undefined}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <div className="hidden sm:block">
+          <Table caption={showInactive ? "Inactive students" : "Active students"}>
+            <Thead>
+              <tr>
+                <Th>Student</Th>
+                <Th>Classes</Th>
+                <Th>Family</Th>
+                <Th>Status</Th>
+                <Th>
+                  <span className="sr-only">Actions</span>
+                </Th>
+              </tr>
+            </Thead>
+            <Tbody>
+              {shown.map((student) => (
+                <Tr key={student.id}>
+                  <Td>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <Avatar className="h-10 w-10 shrink-0">
+                        <AvatarImage src={getAvatarUrl(student.avatar_url) || undefined} alt="" className="object-cover" />
+                        <AvatarFallback className="bg-hec-sunken font-semibold text-hec-ink-soft">
+                          {initials(student.full_name)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <Link
+                          to={`/students/${student.id}`}
+                          onClick={(e) => open(e, student.id)}
+                          style={carrying === student.id ? { viewTransitionName: carry(`student-${student.id}`) } : undefined}
+                          className="whitespace-normal break-words font-medium text-hec-ink underline-offset-4 [hyphens:none] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                        >
+                          {student.full_name}
+                        </Link>
+                        {student.email ? <p className="break-all text-hec-ink-soft">{student.email}</p> : null}
+                      </div>
+                    </div>
+                  </Td>
+                  <Td>{classNames(student) || <span className="text-hec-ink-soft">Not enrolled</span>}</Td>
+                  <Td>{(student.families as any)?.name || <span className="text-hec-ink-soft">No family</span>}</Td>
+                  <Td>
+                    <StatusBadge tone={student.is_active ? "success" : "neutral"}>
+                      {student.is_active ? "Active" : "Inactive"}
+                    </StatusBadge>
+                  </Td>
+                  <Td>
+                    <RowActions>{rowAction(student)}</RowActions>
+                  </Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        </div>
+        <RowList className="sm:hidden" aria-label={showInactive ? "Inactive students" : "Active students"}>
+          {shown.map((student) => (
+            <RowItem
+              key={student.id}
+              to={`/students/${student.id}`}
+              title={student.full_name}
+              leading={
+                <Avatar className="h-10 w-10">
+                  <AvatarImage src={getAvatarUrl(student.avatar_url) || undefined} alt="" className="object-cover" />
+                  <AvatarFallback className="bg-hec-sunken font-semibold text-hec-ink-soft">
+                    {initials(student.full_name)}
+                  </AvatarFallback>
+                </Avatar>
+              }
+              trailing={
+                <StatusBadge tone={student.is_active ? "success" : "neutral"}>
+                  {student.is_active ? "Active" : "Inactive"}
+                </StatusBadge>
+              }
+              fields={[
+                { label: "Classes", value: classNames(student) || "Not enrolled" },
+                { label: "Family", value: (student.families as any)?.name || "No family" },
+              ]}
+              actions={rowAction(student)}
+            />
+          ))}
+        </RowList>
+      </>
+    );
+  }
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <CardTitle className="flex items-center gap-2">
-              <GraduationCap className="h-5 w-5 shrink-0" aria-hidden />
-              {showInactive ? "Inactive" : "All"} Students ({shown?.length || 0})
-            </CardTitle>
-            <CardDescription>Manage your student records</CardDescription>
-            <button
-              type="button"
-              aria-pressed={noDobOnly}
-              onClick={() => setNoDobOnly((v) => !v)}
-              className={
-                "mt-3 inline-flex min-h-hec-target items-center rounded-full border px-3 text-hec-small tabular-nums transition-colors duration-hec-1 ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring " +
-                (noDobOnly
-                  ? "border-hec-ink bg-hec-sunken text-hec-ink"
-                  : "border-hec-line bg-hec-surface text-hec-ink-soft hover:bg-hec-sunken")
-              }
-            >
-              No date of birth ({noDobCount})
-            </button>
-          </div>
-          <div className="flex min-h-hec-target items-center gap-2">
-            <Switch id="show-inactive" checked={showInactive} onCheckedChange={setShowInactive} />
-            <Label htmlFor="show-inactive" className="flex min-h-hec-target cursor-pointer items-center text-hec-small font-medium text-hec-ink">Show Inactive</Label>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {shown?.length === 0 ? (
-          <p className="py-8 text-center text-hec-body text-hec-ink-soft">No students found</p>
-        ) : (
-          <ul className="rounded-hec-lg border border-hec-line bg-hec-surface">
-            {shown?.map((student) => (
-              <li key={student.id} className="flex flex-col gap-3 border-b border-hec-line px-4 py-3 last:border-b-0 sm:flex-row sm:items-start">
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <Avatar className="h-12 w-12 shrink-0">
-                    <AvatarImage
-                      src={getAvatarUrl(student.avatar_url) || undefined}
-                      alt={student.full_name}
-                      className="object-cover"
-                    />
-                    <AvatarFallback className="bg-hec-sunken font-semibold text-hec-ink-soft">
-                      {student.full_name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-start gap-2">
-                      <p style={carrying === student.id ? { viewTransitionName: carry(`student-${student.id}`) } : undefined} className="min-w-0 whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{student.full_name}</p>
-                      <Badge variant={student.is_active ? "success" : "secondary"} className="shrink-0">
-                        {student.is_active ? "Active" : "Inactive"}
-                      </Badge>
-                    </div>
-                    {(student.enrollments as any)?.length > 0 && (
-                      <p className="break-words text-hec-small text-hec-ink-soft">
-                        📚 {[...new Set((student.enrollments as any).map((e: any) => e.classes?.name).filter(Boolean))].join(", ")}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-hec-small text-hec-ink-soft">
-                      {student.families && (
-                        <span className="break-words">👨‍👩‍👧 {(student.families as any).name}</span>
-                      )}
-                      {student.email && (
-                        <span className="hidden break-all sm:inline">✉️ {student.email}</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex shrink-0 gap-2 pl-16 sm:pl-0">
-                  <Button variant="outline" size="sm" onClick={() => {
-                    flushSync(() => setCarrying(student.id));
-                    carryNavigate(`/students/${student.id}`);
-                  }}>
-                    <Eye className="h-4 w-4" aria-hidden />
-                    View
-                  </Button>
-                  {showInactive ? (
-                    <Button variant="outline" size="sm" onClick={() => reactivateMutation.mutate(student.id)} disabled={reactivateMutation.isPending}>
-                      <RotateCcw className="h-4 w-4" aria-hidden />
-                      Reactivate
-                    </Button>
-                  ) : (
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button variant="ghost" size="icon" aria-label={`Deactivate ${student.full_name}`}>
-                          <Trash2 className="h-5 w-5" aria-hidden />
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Deactivate Student</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Are you sure you want to deactivate {student.full_name}? They can be reactivated later.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => deleteMutation.mutate(student.id)}>
-                            Deactivate
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
+    <>
+      {body}
       <MoneyInputDialog
         guard={money.guard}
         subject={students?.find((s) => s.id === money.guard.request?.args?.student_id)?.full_name}
         names={Object.fromEntries((students ?? []).map((s) => [s.id, s.full_name]))}
       />
-    </Card>
+    </>
   );
 }
