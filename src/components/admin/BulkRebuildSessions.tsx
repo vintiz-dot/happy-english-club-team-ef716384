@@ -76,11 +76,11 @@ export function BulkRebuildSessions() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="class">Class</Label>
+            <Label htmlFor="class" className="text-hec-small font-medium text-hec-ink">Class</Label>
             <Select value={classId} onValueChange={setClassId}>
-              <SelectTrigger>
+              <SelectTrigger id="class">
                 <SelectValue placeholder="Select class" />
               </SelectTrigger>
               <SelectContent>
@@ -94,10 +94,11 @@ export function BulkRebuildSessions() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="month">Month</Label>
+            <Label htmlFor="month" className="text-hec-small font-medium text-hec-ink">Month</Label>
             <Input
               id="month"
               type="month"
+              className="text-base tabular-nums"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
             />
@@ -105,8 +106,8 @@ export function BulkRebuildSessions() {
         </div>
 
         {result && (
-          <div className="bg-muted rounded-lg p-4 space-y-2">
-            <p className="font-medium">Rebuild Results</p>
+          <div role="status" className="space-y-2 rounded-hec-md border border-hec-line bg-hec-sunken p-4">
+            <p className="font-medium text-hec-ink">Rebuild Results</p>
             <div className="flex flex-wrap gap-2">
               <Badge variant="default">Created: {result.created}</Badge>
               <Badge variant="secondary">Updated: {result.updated}</Badge>
@@ -123,7 +124,8 @@ export function BulkRebuildSessions() {
         <Button
           onClick={handleRebuild}
           disabled={loading || !classId}
-          className="w-full"
+          variant="outline"
+          className="w-full sm:w-auto"
         >
           {loading ? "Rebuilding..." : "Rebuild Sessions"}
         </Button>

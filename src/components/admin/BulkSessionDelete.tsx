@@ -235,14 +235,14 @@ export function BulkSessionDelete() {
               <Label htmlFor="to-date">To date</Label>
               <Input id="to-date" type="date" className="min-h-11" value={toDate} onChange={(e) => { setToDate(e.target.value); reset(); }} aria-describedby="bulk-range-help" />
             </div>
-            <p id="bulk-range-help" className="text-xs text-hec-ink-soft sm:col-span-2">
+            <p id="bulk-range-help" className="text-hec-caption text-hec-ink-soft sm:col-span-2">
               Both dates are required, at most 62 days apart. Lessons already cancelled are not listed.
             </p>
           </div>
         )}
 
         {error && (
-          <div role="alert" className="space-y-1 rounded-hec-lg border border-hec-danger/30 bg-hec-danger-tint p-3 text-sm">
+          <div role="alert" className="space-y-1 rounded-hec-lg border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
             <p className="flex items-center gap-2 font-semibold">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               {errorStep === "confirm" && UNKNOWN_OUTCOME_CODES.has(error.code) ? "Not confirmed" : "Nothing was changed by this step"}
@@ -252,7 +252,7 @@ export function BulkSessionDelete() {
                 ? `${OUTCOME_UNKNOWN_TEXT} For a batch: check these lessons again; any already cancelled are no longer listed.`
                 : errorText(error.code, error.message)}
             </p>
-            <p className="text-xs text-hec-ink-soft">Code: {error.code}</p>
+            <p className="text-hec-caption text-hec-ink-soft">Code: {error.code}</p>
             {offer && <SendBatchForApproval offer={offer} />}
           </div>
         )}
@@ -268,7 +268,7 @@ export function BulkSessionDelete() {
 
         {preview && counts && busy !== "preview" && (
           <div className="space-y-5">
-            <p className="text-sm" role="status">
+            <p className="text-hec-small" role="status">
               <strong>{counts.plain + counts.needsAck + counts.refused + counts.failed}</strong> lessons checked:{" "}
               {counts.plain} with nothing recorded, {counts.needsAck} with evidence they took place, {counts.refused} that cannot be cancelled here
               {counts.failed ? `, ${counts.failed} that could not be checked` : ""}.
@@ -276,13 +276,13 @@ export function BulkSessionDelete() {
 
             {/* Plain lessons */}
             <section aria-labelledby="bulk-plain-h" className="space-y-2">
-              <h3 id="bulk-plain-h" className="text-sm font-semibold">
+              <h3 id="bulk-plain-h" className="text-hec-small font-semibold">
                 Nothing recorded ({counts.plain})
               </h3>
               {counts.plain === 0 ? (
-                <p className="text-sm text-hec-ink-soft">No lessons in this group.</p>
+                <p className="text-hec-small text-hec-ink-soft">No lessons in this group.</p>
               ) : (
-                <ul className="max-h-56 space-y-1 overflow-y-auto rounded-hec-lg border border-hec-line p-2 text-sm">
+                <ul className="max-h-56 space-y-1 overflow-y-auto rounded-hec-lg border border-hec-line p-2 text-hec-small">
                   {preview.plain.map((r) => (
                     <li key={r.id} className="break-words px-1 py-1">
                       {longDate(r.date)}, {hm(r.start_time)}-{hm(r.end_time)} - {className(r.class_id)}
@@ -296,10 +296,10 @@ export function BulkSessionDelete() {
             {/* Evidence lessons */}
             {counts.needsAck > 0 && (
               <section aria-labelledby="bulk-ack-h" className="space-y-3">
-                <h3 id="bulk-ack-h" className="text-sm font-semibold">
+                <h3 id="bulk-ack-h" className="text-hec-small font-semibold">
                   Evidence they took place ({counts.needsAck}) - not included unless you tick them
                 </h3>
-                <p className="text-sm text-hec-ink-soft">
+                <p className="text-hec-small text-hec-ink-soft">
                   Each lesson here needs its own tick and its own reason. Strong evidence also needs its date typed.
                 </p>
                 <ul className="space-y-3">
@@ -313,10 +313,10 @@ export function BulkSessionDelete() {
             {/* Refused */}
             {(counts.refused > 0 || counts.failed > 0) && (
               <section aria-labelledby="bulk-refused-h" className="space-y-2">
-                <h3 id="bulk-refused-h" className="text-sm font-semibold">
+                <h3 id="bulk-refused-h" className="text-hec-small font-semibold">
                   Cannot be cancelled here ({counts.refused + counts.failed})
                 </h3>
-                <ul className="space-y-1 text-sm">
+                <ul className="space-y-1 text-hec-small">
                   {preview.refused.map((r) => (
                     <li key={r.id} className="break-words rounded-hec-md border border-hec-line p-2">
                       {longDate(r.date)}, {hm(r.start_time)} - {className(r.class_id)}: {errorText(r.refuse_code)}
@@ -340,23 +340,23 @@ export function BulkSessionDelete() {
               disabled={busy === "confirm"}
             />
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-              <Button size="lg" className="min-h-12 w-full sm:w-auto sm:min-w-44" onClick={reset} disabled={busy === "confirm"}>
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button variant="outline" size="lg" className="min-h-12 w-full sm:w-auto sm:min-w-44" onClick={reset} disabled={busy === "confirm"}>
                 Keep all lessons
               </Button>
               <Button
-                variant="outline"
+                variant="destructive"
                 size="lg"
-                className="min-h-12 w-full border-hec-danger text-hec-ink hover:bg-hec-danger-tint hover:text-hec-ink [&_svg]:text-hec-danger sm:w-auto"
+                className="min-h-12 w-full sm:w-auto"
                 disabled={!canGo}
                 aria-describedby="bulk-go-help"
                 onClick={() => void handleConfirm()}
               >
                 {busy === "confirm" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Ban aria-hidden="true" />}
-                {busy === "confirm" ? "Working..." : goCount === 1 ? "Cancel 1 lesson" : `Cancel ${goCount} lessons`}
+                {busy === "confirm" ? "Cancelling..." : goCount === 1 ? "Cancel 1 lesson" : `Cancel ${goCount} lessons`}
               </Button>
             </div>
-            <p id="bulk-go-help" className="text-xs text-hec-ink-soft">
+            <p id="bulk-go-help" className="text-hec-caption text-hec-ink-soft">
               {goCount === 0
                 ? "No lesson is selected to cancel."
                 : !reasonOk
@@ -406,7 +406,7 @@ function AckRow({ row, ack, className, disabled, onChange }: { row: BulkRow; ack
           disabled={disabled}
           onCheckedChange={(v) => onChange({ included: v === true })}
         />
-        <Label htmlFor={`inc-${row.id}`} className="cursor-pointer text-sm font-normal leading-snug break-words">
+        <Label htmlFor={`inc-${row.id}`} className="cursor-pointer text-hec-small font-normal leading-snug break-words">
           <span className="font-medium">
             {longDate(row.date)}, {hm(row.start_time)}-{hm(row.end_time)} - {className}
           </span>{" "}
@@ -415,7 +415,7 @@ function AckRow({ row, ack, className, disabled, onChange }: { row: BulkRow; ack
         </Label>
       </div>
       {items.length > 0 && (
-        <ul className="list-disc space-y-1 pl-9 text-sm text-hec-ink-soft" aria-label="Evidence for this lesson">
+        <ul className="list-disc space-y-1 pl-9 text-hec-small text-hec-ink-soft" aria-label="Evidence for this lesson">
           {items.map((i, k) => (
             <li key={`${i.type}-${k}`} className="break-words">
               {describeEvidence(i)}
@@ -423,8 +423,8 @@ function AckRow({ row, ack, className, disabled, onChange }: { row: BulkRow; ack
           ))}
         </ul>
       )}
-      {row.settled_any && <p className="pl-9 text-sm">This lesson is already billed or paid: a correction reason is needed.</p>}
-      {row.review_required && <p className="pl-9 text-sm font-medium">This one goes to review.</p>}
+      {row.settled_any && <p className="pl-9 text-hec-small">This lesson is already billed or paid: a correction reason is needed.</p>}
+      {row.review_required && <p className="pl-9 text-hec-small font-medium">This one goes to review.</p>}
       {ack.included && (
         <div className="space-y-4 pl-0 sm:pl-9">
           <ReasonField label="Reason for this lesson (required)" value={ack.reason} onChange={(v) => onChange({ reason: v })} min={min} disabled={disabled} />
@@ -443,7 +443,7 @@ function AckRow({ row, ack, className, disabled, onChange }: { row: BulkRow; ack
           </ConfirmTick>
           {strong && <TypedDateField lessonDate={row.date} value={ack.typedDate} onChange={(v) => onChange({ typedDate: v })} disabled={disabled} />}
           {problem && (
-            <p role="status" className="text-xs text-hec-ink-soft">
+            <p role="status" className="text-hec-caption text-hec-ink-soft">
               {problem}
             </p>
           )}
@@ -492,7 +492,7 @@ function BulkResultView({
 
   return (
     <div className="space-y-4">
-      <p className="flex items-start gap-2 text-sm" role="status">
+      <p className="flex items-start gap-2 text-hec-small" role="status">
         <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
         <span>
           <strong>{result.done.length}</strong> {result.done.length === 1 ? "lesson was" : "lessons were"} cancelled.
@@ -502,7 +502,7 @@ function BulkResultView({
         </span>
       </p>
       {result.stopped && (
-        <div role="alert" className="rounded-hec-lg border border-hec-danger/30 bg-hec-danger-tint p-3 text-sm">
+        <div role="alert" className="rounded-hec-lg border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
           <p className="font-semibold">The batch stopped part-way.</p>
           <p className="break-words">
             {errorText(result.stopped.code, result.stopped.message)} The lessons listed as cancelled below stay cancelled; the ones listed as not attempted were not changed.
@@ -510,7 +510,7 @@ function BulkResultView({
         </div>
       )}
       {(result.tuitionFailed.length > 0 || result.tuitionRetry.length > 0) && (
-        <div role="alert" className="space-y-2 rounded-hec-lg border border-hec-danger/30 bg-hec-danger-tint p-3 text-sm">
+        <div role="alert" className="space-y-2 rounded-hec-lg border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
           {allRetried ? (
             <p className="font-semibold">The retry recalculated the bills of every lesson listed below.</p>
           ) : (
@@ -531,8 +531,8 @@ function BulkResultView({
                   <li key={t.id} className="flex flex-col gap-2 rounded-hec-md border border-hec-line bg-hec-surface p-2 sm:flex-row sm:items-center sm:justify-between">
                     <span className="min-w-0 break-words">
                       {lesson(t.id)}
-                      {st?.ok ? <span className="block text-xs font-medium">Bills refreshed.</span> : null}
-                      {st && !st.busy && !st.ok ? <span className="block text-xs font-medium">Retry failed: {errorText(st.code)}</span> : null}
+                      {st?.ok ? <span className="block text-hec-caption font-medium">Bills refreshed.</span> : null}
+                      {st && !st.busy && !st.ok ? <span className="block text-hec-caption font-medium">Retry failed: {errorText(st.code)}</span> : null}
                     </span>
                     {!st?.ok && (
                       <Button
@@ -558,7 +558,7 @@ function BulkResultView({
       <ResultList id="bulk-res-refused" title={`Refused - not changed (${result.refused.length})`} items={result.refused.map((r) => ({ id: r.id, text: lesson(r.id), note: `${errorText(r.code)} (code: ${r.code ?? "unknown"})` }))} />
       <ResultList id="bulk-res-not" title={`Not attempted - not changed (${result.notAttempted.length})`} items={result.notAttempted.map((r) => ({ id: r.id, text: lesson(r.id), note: r.code ? `code: ${r.code}` : undefined }))} />
       {result.done.length > 0 && (
-        <p className="text-xs text-hec-ink-soft">
+        <p className="text-hec-caption text-hec-ink-soft">
           {reviewCount > 0 ? `${reviewCount} ${reviewCount === 1 ? "is" : "are"} recorded for review. ` : ""}
           Every cancellation is recorded with your name and reason.
         </p>
@@ -594,7 +594,7 @@ function SendBatchForApproval({ offer }: { offer: ApprovalOffer }) {
     setState("error" in r ? { busy: false, error: approvalErrorText(r.error.code, r.error.detail) } : { busy: false, sent: true });
   };
   return (
-    <div role="status" className="space-y-2 rounded-hec-lg border border-hec-line bg-hec-sunken p-3 text-sm">
+    <div role="status" className="space-y-2 rounded-hec-lg border border-hec-line bg-hec-sunken p-3 text-hec-small">
       {state.sent ? (
         <p>Sent: {offer.count} {offer.count === 1 ? "lesson waits" : "lessons wait"}, unchanged, until another administrator approves them in Automation, Approvals.</p>
       ) : (
@@ -612,14 +612,14 @@ function ResultList({ id, title, items }: { id: string; title: string; items: Ar
   if (!items.length) return null;
   return (
     <section aria-labelledby={id} className="space-y-1">
-      <h3 id={id} className="text-sm font-semibold">
+      <h3 id={id} className="text-hec-small font-semibold">
         {title}
       </h3>
-      <ul className="max-h-64 space-y-1 overflow-y-auto text-sm">
+      <ul className="max-h-64 space-y-1 overflow-y-auto text-hec-small">
         {items.map((it) => (
           <li key={it.id} className="break-words rounded-hec-md border border-hec-line p-2">
             {it.text}
-            {it.note ? <span className="block text-xs text-hec-ink-soft">{it.note}</span> : null}
+            {it.note ? <span className="block text-hec-caption text-hec-ink-soft">{it.note}</span> : null}
           </li>
         ))}
       </ul>
