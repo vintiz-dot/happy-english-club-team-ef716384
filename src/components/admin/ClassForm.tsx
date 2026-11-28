@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FormShell } from "@/components/admin/people/FormShell";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, X } from "lucide-react";
 import { fallbackLengthFromSlots, slotLengthMinutes } from "@/lib/classSchedule";
@@ -33,7 +33,7 @@ const SESSION_RATES = [
   { value: 260000, label: "260,000 VND" },
 ];
 
-export function ClassForm({ onSuccess }: { onSuccess?: () => void }) {
+export function ClassForm({ onSuccess, embedded = false }: { onSuccess?: () => void; embedded?: boolean }) {
   const { toast } = useToast();
   const [name, setName] = useState("");
   const [teacherId, setTeacherId] = useState("");
@@ -43,6 +43,7 @@ export function ClassForm({ onSuccess }: { onSuccess?: () => void }) {
   const [curriculum, setCurriculum] = useState("");
   const [ageRange, setAgeRange] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const { data: teachers } = useQuery({
     queryKey: ["teachers"],
@@ -75,6 +76,12 @@ export function ClassForm({ onSuccess }: { onSuccess?: () => void }) {
     e.preventDefault();
     
     if (!name || !teacherId || weeklySlots.length === 0) {
+      setFormError(
+        [!name ? "a class name" : null, !teacherId ? "a teacher" : null, weeklySlots.length === 0 ? "at least one weekly session" : null]
+          .filter(Boolean)
+          .join(", ")
+          .replace(/^/, "Still needed: ") + ".",
+      );
       toast({
         title: "Missing Information",
         description: "Please fill in all information and add at least one session",
@@ -83,6 +90,7 @@ export function ClassForm({ onSuccess }: { onSuccess?: () => void }) {
       return;
     }
 
+    setFormError(null);
     setIsSubmitting(true);
     try {
       // The weekly slots are the real schedule, but the per-class column is
@@ -126,11 +134,7 @@ export function ClassForm({ onSuccess }: { onSuccess?: () => void }) {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Create New Class</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <FormShell embedded={embedded} title="Create New Class" icon={Plus}>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <Label htmlFor="name">Class Name</Label>
@@ -278,11 +282,16 @@ export function ClassForm({ onSuccess }: { onSuccess?: () => void }) {
             ))}
           </div>
 
+          {formError ? (
+            <p role="alert" className="text-hec-small text-hec-danger">
+              {formError}
+            </p>
+          ) : null}
+
           <Button type="submit" disabled={isSubmitting} className="w-full">
-            {isSubmitting ? "Creating..." : "Create Class"}
+            {isSubmitting ? "Saving..." : "Create Class"}
           </Button>
         </form>
-      </CardContent>
-    </Card>
+    </FormShell>
   );
 }

@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FormShell } from "@/components/admin/people/FormShell";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { UserPlus } from "lucide-react";
@@ -14,7 +14,7 @@ import { format } from "date-fns";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 
-export function StudentForm({ onSuccess }: { onSuccess?: () => void }) {
+export function StudentForm({ onSuccess, embedded = false }: { onSuccess?: () => void; embedded?: boolean }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [fullName, setFullName] = useState("");
@@ -26,6 +26,7 @@ export function StudentForm({ onSuccess }: { onSuccess?: () => void }) {
   const [classIds, setClassIds] = useState<string[]>([]);
   const [startDate, setStartDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
 
   const { data: families } = useQuery({
     queryKey: ["families"],
@@ -73,6 +74,7 @@ export function StudentForm({ onSuccess }: { onSuccess?: () => void }) {
     e.preventDefault();
     
     if (!fullName) {
+      setNameError("Enter the student's name.");
       toast({
         title: "Missing Information",
         description: "Please fill in student name",
@@ -173,14 +175,17 @@ export function StudentForm({ onSuccess }: { onSuccess?: () => void }) {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <UserPlus className="h-5 w-5" />
-          Create New Student
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <FormShell
+      embedded={embedded}
+      title="Create New Student"
+      icon={UserPlus}
+      footer={
+        <MoneyInputDialog
+          guard={money.guard}
+          subject={classes?.find((c) => c.id === money.guard.request?.args?.class_id)?.name}
+        />
+      }
+    >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <div>
@@ -188,9 +193,12 @@ export function StudentForm({ onSuccess }: { onSuccess?: () => void }) {
               <Input
                 id="fullName"
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => { setFullName(e.target.value); setNameError(null); }}
                 placeholder="e.g: Nguyen Van B"
+                aria-invalid={nameError ? true : undefined}
+                aria-describedby={nameError ? "fullName-error" : undefined}
               />
+              {nameError ? <p id="fullName-error" role="alert" className="mt-1 text-hec-small text-hec-danger">{nameError}</p> : null}
             </div>
 
             <div>
@@ -299,17 +307,12 @@ export function StudentForm({ onSuccess }: { onSuccess?: () => void }) {
 
           <Button type="submit" disabled={isSubmitting} className="w-full">
             {isSubmitting
-              ? "Creating..."
+              ? "Saving..."
               : classIds.length > 0
                 ? `Create Student & Enroll in ${classIds.length} Class${classIds.length === 1 ? "" : "es"}`
                 : "Create Student"}
           </Button>
         </form>
-      </CardContent>
-      <MoneyInputDialog
-        guard={money.guard}
-        subject={classes?.find((c) => c.id === money.guard.request?.args?.class_id)?.name}
-      />
-    </Card>
+    </FormShell>
   );
 }

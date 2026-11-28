@@ -14,6 +14,7 @@ import { Users, Plus, X, UserPlus } from "lucide-react";
 import { canSubmitMoney, moneyAck, type MoneyForm, type MoneyPlan } from "@/lib/moneyGuard";
 import { functionErrorBody, functionErrorText, needsInputDialogBody } from "@/lib/moneyInputs";
 import { MoneyInputDialogView } from "@/components/admin/money-guard/MoneyInputDialog";
+import { FormShell } from "@/components/admin/people/FormShell";
 
 interface StudentEnrollment {
   classId: string;
@@ -32,7 +33,7 @@ interface FamilyStudent {
   enrollments: StudentEnrollment[];
 }
 
-export function FamilyForm({ onSuccess }: { onSuccess?: () => void }) {
+export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => void; embedded?: boolean }) {
   const { toast } = useToast();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -40,6 +41,7 @@ export function FamilyForm({ onSuccess }: { onSuccess?: () => void }) {
   const [address, setAddress] = useState("");
   const [students, setStudents] = useState<FamilyStudent[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
   // D4 step 3B (b.5): create-family previews every enrolment before it
   // creates anything. A start date in a month already taught comes back as
   // 409 with the preview; this dialog collects the reason and the same
@@ -185,6 +187,7 @@ export function FamilyForm({ onSuccess }: { onSuccess?: () => void }) {
     e.preventDefault();
 
     if (!name) {
+      setNameError("Enter the family's name.");
       toast({
         title: "Missing Information",
         description: "Please fill in family name",
@@ -197,14 +200,27 @@ export function FamilyForm({ onSuccess }: { onSuccess?: () => void }) {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Users className="h-5 w-5" />
-          Create New Family
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <FormShell
+      embedded={embedded}
+      title="Create New Family"
+      icon={Users}
+      footer={
+      <MoneyInputDialogView
+        open={!!ackPlan}
+        plan={ackPlan}
+        form={ackForm}
+        setForm={setAckForm}
+        busy={isSubmitting}
+        error={ackError}
+        canSubmit={canSubmitMoney(ackPlan, ackForm)}
+        onClose={() => { setAckPlan(null); setAckError(null); }}
+        onSubmit={() => { if (ackPlan) void create(moneyAck(ackPlan, ackForm)); }}
+        subject={name}
+        extraLines={(ackPlan?.items ?? []).filter((i: any) => Number(i.tier ?? 0) >= 1).map((i: any) =>
+          `${i.student_name ?? "A child"}: ${classes?.find((c) => c.id === i.class_id)?.name ?? "a class"} from ${i.start_date}.`)}
+      />
+      }
+    >
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Family Information */}
           <div className="space-y-4">
@@ -215,9 +231,12 @@ export function FamilyForm({ onSuccess }: { onSuccess?: () => void }) {
                 <Input
                   id="name"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => { setName(e.target.value); setNameError(null); }}
                   placeholder="e.g: Nguyen Family"
+                  aria-invalid={nameError ? true : undefined}
+                  aria-describedby={nameError ? "name-error" : undefined}
                 />
+                {nameError ? <p id="name-error" role="alert" className="mt-1 text-hec-small text-hec-danger">{nameError}</p> : null}
               </div>
 
               <div>
@@ -451,24 +470,9 @@ export function FamilyForm({ onSuccess }: { onSuccess?: () => void }) {
           )}
 
           <Button type="submit" disabled={isSubmitting} className="w-full">
-            {isSubmitting ? "Creating..." : `Create Family${students.length > 0 ? ` with ${students.length} Student(s)` : ""}`}
+            {isSubmitting ? "Saving..." : `Create Family${students.length > 0 ? ` with ${students.length} Student(s)` : ""}`}
           </Button>
         </form>
-      </CardContent>
-      <MoneyInputDialogView
-        open={!!ackPlan}
-        plan={ackPlan}
-        form={ackForm}
-        setForm={setAckForm}
-        busy={isSubmitting}
-        error={ackError}
-        canSubmit={canSubmitMoney(ackPlan, ackForm)}
-        onClose={() => { setAckPlan(null); setAckError(null); }}
-        onSubmit={() => { if (ackPlan) void create(moneyAck(ackPlan, ackForm)); }}
-        subject={name}
-        extraLines={(ackPlan?.items ?? []).filter((i: any) => Number(i.tier ?? 0) >= 1).map((i: any) =>
-          `${i.student_name ?? "A child"}: ${classes?.find((c) => c.id === i.class_id)?.name ?? "a class"} from ${i.start_date}.`)}
-      />
-    </Card>
+    </FormShell>
   );
 }

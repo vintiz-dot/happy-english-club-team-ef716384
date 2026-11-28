@@ -1,0 +1,43 @@
+Where I am / next step: The five directories (Students, Teachers + Assistants, Families, Classes tab, Classes page) and the five create forms are written and committed on aurelia/adm-people; nothing has been run. Next: the lead type-checks and looks at each page at 375 / 768 / 1280 px.
+
+# ADM-PEOPLE status (written, not run)
+
+## Screens, tabs and dialogs
+
+| Screen | What was wrong | What I changed | 4 states | Phone form | Left |
+|---|---|---|---|---|---|
+| `/students` (`pages/Students.tsx`, `StudentsList`, `StudentsPageFilters`) | Create form under the list; bare "Loading..." text; a failed read showed an empty card; emoji icons; search refetched on every key | `Page` + `PageHeader` (count line when unfiltered, one "New student"), `FilterBar` with live "N results" + Reset, sort / class / show-inactive / no-date-of-birth beside it, `Table` + `RowList`, name = link (carry kept), `StatusBadge`; New student in a dialog | yes / yes (none, filtered with Clear filters, inactive-none) / yes (ErrorState + Retry) / yes | yes | Deactivate / Reactivate keep their old dialogs and money guard untouched |
+| New student dialog (`StudentForm embedded`) | Card below list | Same component, same fields, validation, submit, money guard; inline name error beside the toast; button says "Saving..." while pending | n/a | yes | Typed input is lost on close, as it was when leaving the page (no new unsaved-changes system) |
+| `/teachers` (`pages/Teachers.tsx`, `TeachersList`) | Form above the list; tabs not in URL; plain list | `Page` + `PageHeader`; `UnderlineTabs` with `?tab=` (teachers is the default and leaves the URL clean); New teacher / New assistant by tab; `TeachersList`: search over loaded rows, "Show archived (N)", table / row list, name = link | yes / yes / yes / yes | yes | The four other tabs' bodies (Schedule transfer, Admins, Points, Leaderboard) are unchanged |
+| New teacher dialog (`TeacherForm embedded`) | as above | as above; inline name and email errors | n/a | yes | The temporary password still arrives in the success toast, which outlives the dialog |
+| Teaching assistants (`TeachingAssistantsList`, `TeachingAssistantForm`) | "Loading..." text; whole-row click; icon-only toggle | Table / row list; name opens the same profile drawer as a real button; Activate / Deactivate is a worded button (same write, same no-confirm as before); search | yes / yes / yes / yes | yes | `ta/*` drawers untouched |
+| `/families` (`pages/Families.tsx`, `FamiliesList`, `FamilyForm`) | Form above the list; no error state | `Page` + `PageHeader`; table / row list; name = link; Delete (still "mark inactive" via the money guard) keeps its confirm; search; New family dialog; inline family-name error | yes / yes / yes / yes | yes | The students-inside-the-form cards are still cards inside the form |
+| Classes tab (`tabs/ClassesTab.tsx`) | `PageHero`, form above, a failed read read as "No active classes" | `Page` + `PageHeader` (count, New class), `ClassesDirectory` (table / row list; class name links to `/admin/classes/:id`; students, schedule slots, rate with `Money`; `ClassAdminActions` unchanged), New class dialog | yes / yes / yes / yes | yes | Same query, same realtime channel |
+| Classes page (`pages/Classes.tsx`, `ClassesList`) | Cards, form above | Same directory (with a Teacher column), forbidden state uses `EmptyState`, Enrollment management in a `Section` | yes / yes / yes / yes | yes | `EnrollmentManager` itself is not restyled |
+| New class dialog (`ClassForm embedded`) | Card | as above; a single "Still needed: ..." line when name, teacher or sessions are missing | n/a | yes | |
+| `EnrollmentManager`, `ManualPointAdjustment`, `TeacherScheduleTransfer`, `ta/*` | Large old-style components with their own state | NOT touched (time; no instruction named a defect in them) | no | no | Next pass if the lead wants them |
+
+New shared files in my folder: `src/components/admin/people/CreateDialog.tsx` (the dialog frame), `FormShell.tsx` (card around a form, or nothing when `embedded`), `ClassesDirectory.tsx`.
+
+## Defect fixes
+- a. Student search: `pages/Students.tsx` holds `searchInput` (what is typed) and `searchQuery`; the second follows the first after 300 ms (`SEARCH_PAUSE_MS`). Before: the query key held the typed text and the whole table was read on every key. After: one read per pause; `StudentsList` also keeps the previous rows on screen while the next read runs (`placeholderData: keepPreviousData`), so the list does not flash. The query and its client-side filtering are the same.
+- b. Failed read: `StudentsList.tsx` reads `isError` and shows `ErrorState` with Retry. Before: the card showed "All Students (0)" with an empty body.
+
+## Not a rule change, but note
+- Teachers, assistants, families and classes gained a client-side search over the rows already loaded (no query changed, default rows identical). The student list's rows, `is_active` rule and month-roster rule are unchanged.
+- Classes now link to `/admin/classes/:id` from the name on both class screens.
+
+## Strings added (English / Vietnamese draft)
+All screens in this package are English-only today and the strings are staff-facing; no `src/lib/copy/` file was appended. Drafts if wanted: "New student" / "Học sinh mới", "New teacher" / "Giáo viên mới", "New family" / "Gia đình mới", "New class" / "Lớp mới", "Saving..." / "Đang lưu...", "Clear filters" / "Xóa bộ lọc", "Try again" / "Thử lại".
+
+## Needs the lead
+- `/classes` is still routed to `pages/Classes.tsx` (the inventory says retire it); I kept it working. Menu "Enrolments" points there.
+- `EnrollmentRequestsManager` (another package) is not mounted on Students; nothing here blocks that.
+- Preview fixtures: a Supabase fake that returns an error for `students` shows the failed state; an empty `students` list shows the none state.
+- Check by eye: `/students` and `/teachers?tab=assistants`, `/families`, `/admin?tab=classes` at 375 px (row list, 44 px targets, badges not crowding the name), then open each "New ..." dialog on a short screen (it scrolls inside itself) and open a Select inside it.
+
+## Needs backend
+- None.
+
+## Files deleted
+- `src/components/admin/tabs/StudentsTab.tsx`, `src/components/admin/tabs/TeachersTab.tsx`. Grep of `src/`, `scripts/`, `preview/` for `StudentsTab|TeachersTab|tabs/Students|tabs/Teachers` found only a comment in `src/App.tsx:94` and the two files themselves (no import anywhere).

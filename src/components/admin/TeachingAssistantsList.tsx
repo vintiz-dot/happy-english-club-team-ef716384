@@ -1,19 +1,39 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { GraduationCap, ToggleLeft, ToggleRight } from "lucide-react";
 import { toast } from "sonner";
 import { TAProfileDrawer } from "./ta/TAProfileDrawer";
 import { describeRate } from "@/lib/payRate";
+import {
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  RowActions,
+  RowItem,
+  RowList,
+  SkeletonRows,
+  StatusBadge,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
 
-export function TeachingAssistantsList() {
+interface TeachingAssistantsListProps {
+  /** The page's "New assistant" action, offered when there are none at all. */
+  onCreate?: () => void;
+}
+
+export function TeachingAssistantsList({ onCreate }: TeachingAssistantsListProps) {
   const queryClient = useQueryClient();
   const [selectedTA, setSelectedTA] = useState<any>(null);
+  // A search over the rows already held: nothing is fetched for it.
+  const [query, setQuery] = useState("");
 
-  const { data: assistants, isLoading } = useQuery({
+  const { data: assistants, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["teaching-assistants"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -40,66 +60,145 @@ export function TeachingAssistantsList() {
     onError: (err: any) => toast.error(err.message),
   });
 
+  const needle = query.trim().toLowerCase();
+  const shown = (assistants ?? []).filter(
+    (ta) =>
+      needle === "" ||
+      ta.full_name?.toLowerCase().includes(needle) ||
+      ta.email?.toLowerCase().includes(needle) ||
+      ta.phone?.toLowerCase().includes(needle),
+  );
+
+  const toggleButton = (ta: any) => (
+    <Button
+      variant="quiet"
+      size="sm"
+      disabled={toggleActive.isPending}
+      aria-label={ta.is_active ? `Deactivate ${ta.full_name}` : `Activate ${ta.full_name}`}
+      onClick={() => toggleActive.mutate({ id: ta.id, isActive: ta.is_active })}
+    >
+      {ta.is_active ? "Deactivate" : "Activate"}
+    </Button>
+  );
+
+  const statusBadges = (ta: any) => (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <StatusBadge tone={ta.is_active ? "success" : "neutral"}>{ta.is_active ? "Active" : "Inactive"}</StatusBadge>
+      {ta.user_id ? <StatusBadge tone="neutral">Has account</StatusBadge> : null}
+    </span>
+  );
+
+  let body: React.ReactNode;
   if (isLoading) {
-    return <p className="text-hec-body text-hec-ink-soft">Loading teaching assistants...</p>;
+    body = <SkeletonRows rows={4} figure={false} label="Loading teaching assistants" />;
+  } else if (isError) {
+    body = (
+      <ErrorState
+        title="The teaching assistants could not be loaded"
+        body="Nothing has been changed. Check the connection and try again."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    );
+  } else if (shown.length === 0) {
+    body =
+      needle !== "" ? (
+        <EmptyState
+          kind="filtered"
+          title="No teaching assistant matches"
+          action={
+            <Button variant="outline" onClick={() => setQuery("")}>
+              Clear filters
+            </Button>
+          }
+        />
+      ) : (
+        <EmptyState
+          kind="none"
+          title="No teaching assistants yet"
+          body="Add one to assign them to classes."
+          action={onCreate ? <Button onClick={onCreate}>New assistant</Button> : undefined}
+        />
+      );
+  } else {
+    body = (
+      <>
+        <div className="hidden sm:block">
+          <Table caption="Teaching assistants">
+            <Thead>
+              <tr>
+                <Th>Assistant</Th>
+                <Th>Phone</Th>
+                <Th>Pay rate</Th>
+                <Th>Status</Th>
+                <Th>
+                  <span className="sr-only">Actions</span>
+                </Th>
+              </tr>
+            </Thead>
+            <Tbody>
+              {shown.map((ta) => (
+                <Tr key={ta.id}>
+                  <Td>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTA(ta)}
+                      className="whitespace-normal break-words rounded-hec-sm text-left font-medium text-hec-ink underline-offset-4 [hyphens:none] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                    >
+                      {ta.full_name}
+                    </button>
+                    {ta.email ? <p className="break-all text-hec-ink-soft">{ta.email}</p> : null}
+                  </Td>
+                  <Td className="tabular-nums">{ta.phone || <span className="text-hec-ink-soft">No phone</span>}</Td>
+                  <Td className="tabular-nums">{describeRate(ta)}</Td>
+                  <Td>{statusBadges(ta)}</Td>
+                  <Td>
+                    <RowActions>{toggleButton(ta)}</RowActions>
+                  </Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        </div>
+        <RowList className="sm:hidden" aria-label="Teaching assistants">
+          {shown.map((ta) => (
+            <RowItem
+              key={ta.id}
+              title={
+                <button
+                  type="button"
+                  onClick={() => setSelectedTA(ta)}
+                  className="rounded-hec-sm text-left after:absolute after:inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                >
+                  {ta.full_name}
+                </button>
+              }
+              description={ta.email}
+              trailing={statusBadges(ta)}
+              fields={[
+                { label: "Phone", value: ta.phone || "No phone", numeric: true },
+                { label: "Pay rate", value: describeRate(ta) },
+              ]}
+              actions={toggleButton(ta)}
+            />
+          ))}
+        </RowList>
+      </>
+    );
   }
 
   return (
-    <>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <GraduationCap className="h-5 w-5 shrink-0" aria-hidden />
-            All Teaching Assistants
-          </CardTitle>
-          <CardDescription>Click a teaching assistant to view profile & assign to classes</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {assistants?.length === 0 ? (
-            <p className="py-8 text-center text-hec-body text-hec-ink-soft">No teaching assistants found</p>
-          ) : (
-            <div className="rounded-hec-lg border border-hec-line bg-hec-surface">
-              {assistants?.map((ta) => (
-                <div
-                  key={ta.id}
-                  className="flex min-h-hec-target cursor-pointer items-start gap-3 border-b border-hec-line px-4 py-3 transition-colors duration-hec-1 ease-hec last:border-b-0 hover:bg-hec-sunken/60"
-                  onClick={() => setSelectedTA(ta)}
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-start gap-2">
-                      <p className="min-w-0 whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{ta.full_name}</p>
-                      <Badge variant={ta.is_active ? "success" : "secondary"} className="shrink-0">
-                        {ta.is_active ? "Active" : "Inactive"}
-                      </Badge>
-                      {ta.user_id && (
-                        <Badge variant="outline" className="shrink-0">Has Account</Badge>
-                      )}
-                    </div>
-                    {ta.email && <p className="break-all text-hec-small text-hec-ink-soft">{ta.email}</p>}
-                    {ta.phone && <p className="text-hec-small text-hec-ink-soft">📱 {ta.phone}</p>}
-                    <p className="text-hec-small font-medium tabular-nums text-hec-ink">
-                      {describeRate(ta)}
-                    </p>
-                    {ta.bio && <p className="line-clamp-1 text-hec-caption text-hec-ink-soft">{ta.bio}</p>}
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="shrink-0"
-                    aria-label={ta.is_active ? `Deactivate ${ta.full_name}` : `Activate ${ta.full_name}`}                    onClick={(e) => { e.stopPropagation(); toggleActive.mutate({ id: ta.id, isActive: ta.is_active }); }}
-                  >
-                    {ta.is_active ? <ToggleRight className="h-5 w-5 text-hec-leaf" aria-hidden /> : <ToggleLeft className="h-5 w-5 text-hec-ink-faint" aria-hidden />}
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {selectedTA && (
-        <TAProfileDrawer ta={selectedTA} onClose={() => setSelectedTA(null)} />
-      )}
-    </>
+    <div className="space-y-4">
+      <FilterBar
+        query={query}
+        onQueryChange={setQuery}
+        searchLabel="Search assistants"
+        placeholder="Name, email or phone"
+        resultCount={isLoading || isError ? undefined : shown.length}
+        onReset={query !== "" ? () => setQuery("") : undefined}
+      />
+      {body}
+      {selectedTA && <TAProfileDrawer ta={selectedTA} onClose={() => setSelectedTA(null)} />}
+    </div>
   );
 }
