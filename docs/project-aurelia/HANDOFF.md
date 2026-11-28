@@ -19,21 +19,57 @@ Where I am / next step (keep this line current): **30 Nov 2026 (late) - Every pa
 
 See `IMPLEMENTATION_LEDGER.md`. Unmerged agent branches: `git branch --list "aurelia/*" --no-merged`.
 
-## Open decisions for the owner (work continues on the stated default)
+## Decisions waiting on the owner (30 Nov 2026)
 
-| # | Question | Default in force |
+Work has continued on the default in the last column. Nothing here blocks the branch from being reviewed; several of them hold a score under its bar or leave a live problem in place.
+
+### Do first (live today, not waiting for this branch)
+
+| # | What | Default in force |
 |---|---|---|
-| 1 | Self-hosted Newsreader as the display serif (about 150-300 kB once, cached), instead of the device's own serif | yes, on the branch |
-| 2 | Vietnamese for every new line | drafts, listed for a native reader |
-| 3 | Two recorder screens say audio "never leaves" the school laptop while the server pipeline sends it to Groq and Cloudflare; one says audio is kept 3 hours while a migration keeps it up to 7 days. Which wording is true? | privacy wording is not touched |
-| 4 | The reception QR page `/feedback` sends signed-out visitors to sign-in on the live site (fixed on the branch). Ship that one fix now? | waits with the branch |
-| 5 | Should admins land on the new admin home after sign-in (today they land on Schedule)? | unchanged |
-| 6 | Should admins be able to add participation points (the button was hidden from them by a logic slip; restored as hidden)? On which date? | hidden, as before |
-| 7 | A parent opening Homework gives the child a point and moves the streak; young children also use the family login. Keep? | unchanged |
-| 8 | The create-administrator form has a "Use Test Admin" button that fills a fixed e-mail and a password kept in the source. Remove it, and check whether that account exists? | untouched |
-| 9 | The old admin Voices header said "no voiceprint leaves the school laptop"; the rebuilt page no longer says it (wording under review). Restore, or say what is true? | removed |
-| 10 | Families can read a lesson only while the child's enrolment in that class is current, so the family register loses lessons of a class the child left. A dated policy would fix it (condition in status/FAM-HOME.md). Approve the migration? | page says the list may be incomplete |
-| 11 | Replace the admin home's heavy overdue read with one server function (spec in status/ADM-HOME.md, round 3)? | unchanged; estimate labelled as an estimate |
-| 12 | The student lesson page shows a "share of class talk" figure from older transcript data. Keep or remove? | unchanged |
-| 13 | The journal's "New entry" buttons, missing since the 16 Nov staff release, were restored. Was the removal deliberate? | restored |
-| 14 | When to ship: one release, or portal by portal | nothing ships until asked |
+| 1 | **The test-admin account.** The create-administrator form had a "Use Test Admin" button with a fixed e-mail and a password in the source, so the password is in the shipped site. An October 2025 migration refers to that account. Delete the account or change its password. | Button and credentials removed on the branch; the account is untouched |
+| 2 | **A child's lesson page shows a model's words and figures.** Text written by the analysis model was headed "Your teacher says", with a model-made level and machine-counted speaking figures. The school's rule is that a model-made level is staff-only until approved. Should a child see any of this? | Branch: level hidden, the rest under "the computer's notes, not checked by your teacher". The live site is unchanged |
+| 3 | **Bonuses promised and never paid.** "+5 XP" for early homework and the daily check-in point have never been recorded (live counts, 30 Nov: 12 early markers and 548 check-ins, 0 points rows). Pay them (needs a small server change) or drop them for good? | Branch promises neither; nothing is paid |
+| 4 | **The reception QR page** sends a signed-out visitor to sign-in on the live site. Ship that one fix now, ahead of the rest? | Fixed on the branch only |
+| 5 | **Recorder privacy wording.** Screens say audio "never leaves" the school laptop and is "kept 3 hours"; the server pipeline sends audio to transcription services and a migration keeps it up to 7 days. Which sentences are true? Every such sentence is listed with file and line in `reviews/R1-LESSON-INTELLIGENCE.md`, answer (h). | Not touched |
+
+### Product decisions that hold a score down
+
+| # | What | Default in force |
+|---|---|---|
+| 6 | A parent opening Homework gives the child a check-in and a streak day. Some families share one login with the child. The family home now selects the first child, so a parent's first tap on Homework counts for that child without asking which. Should a family login's visit count? | Unchanged |
+| 7 | Where an admin lands after sign-in: Schedule (today) or the new admin home. | Schedule |
+| 8 | The whole-school position on a child's board ("38th of 40") and rank titles on classmates. | Branch: no titles; the school position only for the top ten |
+| 9 | The register's marking changed from tap-to-cycle to choosing Present / Absent / Excused directly (one tap for Excused instead of two). | New control on the branch |
+| 10 | The admin menu has seven headings (six were agreed earlier); the junior phone bar has five buttons (it had six). | As built |
+| 11 | Four teacher-or-admin pages are now in the admin menu and do not ask for the admin unlock prompt (they never did by address). Should they? | No prompt, as before |
+| 12 | Password length: 6 characters on sign-up, reset and change; 8 on claim. One rule? | Each screen states its own |
+| 13 | A family login is offered the assistant whatever its children's ages; a child in the youngest band never is. | As built |
+| 14 | Admins adding participation points (the button was hidden from them by a logic slip; restored as hidden). | Hidden |
+| 15 | The journal's "New entry" buttons, missing since the 16 Nov staff release, were restored. Was the removal deliberate? | Restored |
+| 16 | The old Voices header said "no voiceprint leaves the school laptop"; the rebuilt page does not say it. Restore, or say what is true? | Not shown |
+| 17 | The teacher profile's notes box saves nothing (it used to say "saved"). Build saving (needs a table) or remove the box? | The box says the truth |
+
+### Small server changes that would close a finding
+
+| # | What | Why |
+|---|---|---|
+| 18 | One server read for overdue balances on the admin home (spec in `status/ADM-HOME.md`, round 3). | The browser works it out from every past bill and ignores carried credit; a family in credit can read as overdue |
+| 19 | A dated policy so a family can read lessons of a class the child has left (condition in `status/FAM-HOME.md`). | The family register loses those lessons; the page can only say the list may be incomplete |
+| 20 | Close the child's read of the model's lesson rows, if the answer to 2 is "no". | The page hides them; the login can still read them |
+| 21 | A table for teacher notes, if the answer to 17 is "build it". | - |
+
+### People this needs
+
+| # | What |
+|---|---|
+| 22 | A native reader for about 500 new Vietnamese lines (all marked as drafts in `src/lib/copy/`). |
+| 23 | Someone to use it on a real phone, including the Zalo in-app browser, and to watch the motion: nobody has. |
+| 24 | A screen-reader and keyboard-only pass (`ACCESSIBILITY_REPORT.md`). |
+
+### Shipping
+
+| # | What | Default in force |
+|---|---|---|
+| 25 | The Newsreader display serif, self-hosted (217 kB of font files, fetched as needed). | On the branch |
+| 26 | One release or by area (`ROLLBACK_PLAN.md` describes both). Every signed-in page is 10 to 15 % heavier in JavaScript than before (`PERFORMANCE_REPORT.md`). | Nothing ships until asked |
