@@ -1,16 +1,17 @@
 /**
  * The finish line (docs/EXPERIENCE_DESIGN_BRIEF.md I7): what a visit ends on when there is nothing left to do today.
  *   early   Pip waves (see the home). "All done! See you in class." with the Vietnamese beneath. No buttons.
- *   young   "You finished everything for today." (the weekly path under it carries today's stamp)
- *   junior  "Nothing left today."
- *   teen    "You're up to date." and the Seal, no mascot.
+ *   young   "You finished everything for today." with an ink tick (the weekly path under it carries today's stamp)
+ *   junior  "Nothing left today." with an ink tick
+ *   teen    "You're up to date." and the Seal, no mascot, no emoji.
  * (Pip waves from the top of the early home, not here: one Pip per screen.)
- * It is the last frame most visits end on, so it is designed, not an empty state. Only shown when it is true:
- * the homework has loaded and nothing is open (the caller decides).
+ * It is the last frame most visits end on, so it is designed, not an empty state: a quiet raised surface, the mark
+ * centred, the line in the display serif and the next class beneath when the page knows it. Only shown when it is
+ * true: the homework has loaded and nothing is open (the caller decides). Also used by the homework pages.
  */
 import { Seal } from "@/components/fx/Seal";
+import { InkCheck } from "@/components/fx/InkCheck";
 import { Bi } from "@/components/student/band/Bi";
-import { CARD } from "@/components/student/nova/ivory";
 import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
 import { fill, studentCopy } from "@/lib/copy/student";
@@ -23,9 +24,27 @@ export function FinishState({ band, nextSession }: { band: AgeBand; nextSession?
   const { viBeneath } = useAgeBand();
   const when = nextSession ? `${dayjs(nextSession.date).format("ddd D MMM")} ${String(nextSession.start_time).slice(0, 5)}` : null;
   return (
-    <section aria-labelledby="finish-line" className={cn(CARD, "flex flex-col items-center gap-4 text-center", band === "early" && "py-8")}>
-      {band === "teen" && <Seal show label={studentCopy[LINE[band]].en} />}
-      <h2 id="finish-line" className={cn("font-display font-medium text-hec-ink", band === "early" ? "text-hec-h1 font-bold" : "text-hec-h2")}>
+    <section
+      aria-labelledby="finish-line"
+      className={cn(
+        "flex min-w-0 flex-col items-center gap-4 rounded-hec-lg border border-hec-line bg-hec-raised px-6 py-10 text-center shadow-hec-1 sm:px-10 sm:py-12",
+        band === "early" && "py-12",
+      )}
+    >
+      {band === "teen" ? (
+        <Seal show label={studentCopy[LINE[band]].en} />
+      ) : band === "young" || band === "junior" ? (
+        <span aria-hidden className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-hec-leaf/40 bg-hec-leaf-tint text-hec-leaf">
+          <InkCheck size={28} />
+        </span>
+      ) : null}
+      <h2
+        id="finish-line"
+        className={cn(
+          "max-w-prose whitespace-normal break-words text-balance font-display text-hec-ink [hyphens:none]",
+          band === "early" ? "text-hec-display font-bold" : band === "young" ? "text-hec-h1 font-bold" : "text-hec-h1 font-medium",
+        )}
+      >
         <Bi k={LINE[band]} />
       </h2>
       {when && band !== "early" && (

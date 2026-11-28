@@ -15,6 +15,11 @@ export interface HomeData {
   level: number;
   /** the level figure has been read (false while the points are loading: level is then a placeholder) */
   levelReady?: boolean;
+  /** the points summary read failed (its own query's isError); the progress part then says so with a retry */
+  levelError?: boolean;
+  /** that query's refetch, and whether it is running */
+  onRetryLevel?: () => void;
+  levelRetrying?: boolean;
   levelTitle: string;
   currentXp: number;
   nextLevelXp: number;
@@ -54,5 +59,7 @@ export interface HomeData {
   onOpenHomework: (hw: HomeworkItem) => void;
   onRetryHomework: () => void;
   onEditProfile: () => void;
+  /** the signed-in account, for the once-a-day Welcome record (per person and device) */
+  userId?: string | null;
   classPoints: (classId: string) => number;
 }
