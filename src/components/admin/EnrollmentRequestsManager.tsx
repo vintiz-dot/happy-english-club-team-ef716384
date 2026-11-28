@@ -165,7 +165,7 @@ export function EnrollmentRequestsManager() {
   return (
     <div className="space-y-4">
       <p className="text-hec-small text-hec-ink-soft" role="status">
-        <span className="tabular-nums font-medium text-hec-ink">{requests.length}</span> request{requests.length === 1 ? "" : "s"} waiting. Approving enrols the child in the class from today.
+        <span className="tabular-nums font-medium text-hec-ink">{requests.length}</span> request{requests.length === 1 ? "" : "s"} waiting.
       </p>
 
       <div className="hidden sm:block">
