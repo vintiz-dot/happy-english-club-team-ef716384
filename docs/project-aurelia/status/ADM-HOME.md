@@ -1,4 +1,4 @@
-Where I am / next step: all ten owned files and one new file written and committed; waiting for the lead's type-check, render and corrections. Written, not run.
+Where I am / next step: round 2 (corrective, branch `aurelia/adm-home-r2` from `238ead0f`) written and committed, see "Round 2" at the end; waiting for the lead's type-check, render and eye check. Written, not run.
 
 # ADM-HOME status (package P2 - Home, "The Executive Pulse")
 
@@ -52,5 +52,78 @@ Header sentence pieces ("Two lessons today, and seven items need a decision."; "
 - Activity search still searches action and id only; a search by record name needs the function to search the diff.
 
 ## 6. Files deleted
+
+None.
+
+## Round 2 (corrective, after R1-ADMIN-HOME, 63/100)
+
+Branch `aurelia/adm-home-r2`, base `238ead0f`. Nothing type-checked, built, tested or rendered on this machine. Written, not run.
+
+### Majors
+
+| # | Finding | What I did | Result |
+|---|---|---|---|
+| 1 | Decision list omits Reports > Checks; all-clear beside a red "Reports 6" | `AdminAlerts.tsx` `checksRow`: a Money row "Problems in Reports > Checks" fed by `useCheckProblems(true)`, the hook Layout's Reports badge reads (`Layout.tsx:91,161`), figure = `checks.total` (the badge's number, by construction), link `/admin?tab=reports&view=checks` (Layout.tsx:157's target). Hook semantics kept: `isLoading` = a muted "Still checking..." row with no number (header gives no total yet); `total > 0` = the figure; `total 0` with `notes` = a muted note row "Some checks could not give an answer, so this is not an all-clear" with NO number (a check that cannot run is a note); `total 0`, no notes = no row. The all-clear needs every row known and none present, so it can no longer show beside a red badge. Nothing re-counted. | fixed |
+| 2 | Ended, unmarked lesson says "Upcoming"; "0 of n marked" before a lesson starts | `TodayAgenda.tsx` `phaseOf` / `stateWords` / `StateBadge` from `nowFraction` (the Hanoi clock the file already used): before start "Upcoming"; inside "In progress" (LiveDot + NowLine, as before); after the end with no marks "Register not taken" (warn, icon + word; "Held" beside it when the status says Held); with marks "n of m marked · p present, a absent"; Held as the status says; "Ended" for a Scheduled lesson past its end that has marks; "Cancelled" if such a row ever comes (the read only asks for Scheduled and Held, so today it never does). The marks line appears only when marks exist, so "0 of n" is gone everywhere. Each row is a `Link` to `/admin/classes/<class id>` (route exists, `App.tsx:192`; `class_id` was already read, now carried as `classId`) with its own `aria-label` (class, times, teacher, state, marks, "Open the class"). Agenda day key is `todayKey()` (Hanoi) instead of the device's day: same select and filters, the date VALUE only differs on a device outside UTC+7. | fixed |
+| 3 | Header "seven items" counts rows | `useDecisions()` in `AdminAlerts.tsx` is the one model for list and header: each row carries `count` (1 for a family/student row, the queue's count, the ungraded count, the low-attendance count, `checks.total`); `total` = their sum, or null when the alerts failed, anything is still being read, or any count is unavailable. `OverviewTab.tsx` header, digits: "2 lessons today. 18 items are waiting for a decision." / "1 item is waiting..." / "Nothing is waiting for a decision." / "Some counts could not be read, so no total is given." / "The alerts could not be checked, so this is not an all-clear." / "Today's lessons could not be read." | fixed |
+| 4 | Group numbers include unreadable rows | Group heading = sum of its rows' counts (`groupSum`); no number at all when any row in the group is unknown. | fixed |
+| 5 | "Nothing billed yet" can be a failed read | Named additive edit in `src/hooks/useFinanceSummary.ts` (diff below): `billsFailed?: boolean` in the result; no query, arithmetic or fallback changed, every existing field identical. `OverviewStats.tsx`: `billsFailed` → "Collected: Unavailable" with "November 2026's bills could not be read, so nothing is shown."; "Nothing billed yet" only after a successful read, its hint no longer says "or they could not be read". | fixed |
+| 6 | Danger-red overdue is a browser money rule ignoring carry balances | Arithmetic and query untouched. Wording only: the title is the family's / child's name, the badge is `warn` "May be overdue" (was `danger` "Overdue"), the icon warn; detail "Bills show 600.000 ₫ unpaid over 1 billed month." (family: names, "net for the family"), then a second line "Estimated from the bills alone; credit carried between months is not counted."; verb "Check the bills" (same link: `/families/:id`, `/students/:id`). The month count the row already had is now text ("3 billed months"; note it is the number of past months with any bill, which is all the code knows, so it is not called "months overdue"). See Needs backend. | partly (by design: the figure stays the browser's until a server answer exists) |
+| 7 | Three stacked entrances | `Admin.tsx:78-86` cross-fades every tab (read, not edited), so `enter={false}` on `Page` in `OverviewTab`, `ActivityTab`, `AiActionsTab`. Layout's own `motion.main` fade remains (lead's file). | fixed in my files; one fade left in Layout |
+| 8 | Admin does not land on the home | not my file | Needs the lead |
+| 9 | Sidebar naming and grouping | not my file | Needs the lead |
+
+### Minors in my files
+
+- Today and decision headings off by ~13 px: the cause was not only `size="md"` but the 44 px `TextLink` "Schedule" in the Today heading row (`items-end` pushed the heading down). Today is now `size` lg with no heading action; the schedule link moved under the list ("Open the schedule"). Today's list starts with a caption "Lessons n" in the exact style of the decision groups, so "Money" and "Lessons" start on one rule. fixed (eye check).
+- Figures hole: one `StatRow` of five from lg, as a 6-column grid (`lg:grid-cols-6`, each count 1 column, Collected 2 because a VND figure needs the width); below lg four counts in a row (2 x 2 on a phone) and Collected full width under them, so no empty cell at any width. Collected keeps the same figure size as the others (not louder than the decision list), period "Recorded on November 2026's bills", hint "40% of the 6.000.000 ₫ billed". Uses `className` overrides on `StatRow` (merged by `cn`/tailwind-merge). fixed (eye check at 640, 1024, 1280).
+- Ungraded row with its count in the title: now "Ungraded submissions", figure 3, verb "Review"; "Students with low attendance" likewise. Figure column right-aligned at a fixed min width. fixed.
+- "month(s)": gone ("1 billed month" / "3 billed months"). fixed.
+- "Active students · Enrolled now" overstated: period "With a current or upcoming enrolment", comparison "Up 5% on those enrolled in October" / "As many as were enrolled in October". Query unchanged. fixed (wording).
+- "Lessons scheduled · From today on" has no end: relabelled "Every future lesson on the timetable". Not bounded to a week: that is a filter change the lead did not name. partly.
+- Teachers / classes "now": "Marked active" (the reads are `is_active = true`). fixed.
+- Reset confirmation overstates, raw `2026-11`: "Every point transaction of X in November 2026 is deleted. Other months are not touched."; scope "all" reads "all students in all classes except those in economy mode" (reset-points skips them, `index.ts:124-150`); month in words in the button, title, toast. Save standings: month in words everywhere, and the help no longer names the function `reset-monthly-leaderboard`. fixed.
+- Greeting and date on the device clock: `nowBangkok()` (Asia/Bangkok = Hanoi's UTC+7). fixed.
+- Bills needing review detail: "November 2026 bills". fixed.
+- Public leaderboard in the middle of the home: not moved. The destination (`/teacher/leaderboards`) is not my file; moving the boards off the home without their new home would remove a working tool. Needs the lead.
+- Performance (every past invoice, calculate-payroll for "Collected", four realtime channels): reads not changed (not named). Needs backend / the lead.
+
+### `useFinanceSummary.ts` diff (the named additive edit)
+
+```diff
+@@ export interface FinanceSummaryData {
+   netProjected: number;
++  /**
++   * The month's bills could not be read. Every figure above then falls back
++   * exactly as before (the bills count as none), so a caller that shows them
++   * must read this first: "nothing billed" and "bills not read" look the same.
++   */
++  billsFailed?: boolean;
+ }
+@@
+-      const { data: invoices } = await supabase
++      const { data: invoices, error: invoicesError } = await supabase
+         .from("invoices")
+@@
+         payrollVariance,
++        billsFailed: !!invoicesError,
+       };
+```
+
+### Needs the lead (round 2)
+
+- `src/pages/Dashboard.tsx:20`: send an admin to `/admin` after sign-in (owner decision; finding 8).
+- `src/lib/navSections.ts`: regrouping and sentence case (finding 9), Home `alsoOn` / lit on `/admin` whatever the other params; `src/lib/breadcrumbs.ts` + `Admin.tsx` title "Home" (one page, three names).
+- `src/components/Layout.tsx`: the `motion.main` fade still stacks on the Admin tab cross-fade; drop one. Change Password into the account menu; `AdminTopBar.tsx` "Ctrl K" off Apple; `PWAInstallButton.tsx` styling.
+- Move PointsCentre / PointsAdministration to the Leaderboard page and leave one link on the home (reviewer's minor), if the lead agrees.
+- Lessons scheduled bounded to a week (`.lt("date", today + 7)`) if the lead names it.
+- Preview fixtures for the new states: `useCheckProblems` loading, `total > 0`, notes only; `finance-summary` with `billsFailed: true`; `today-agenda` with one lesson past its end and no marks (Register not taken), one past its end with marks, one in progress, one later today.
+
+### Needs backend (round 2)
+
+- Overdue: a server read (rpc or view) returning, per family (and per child with no family): payable now from `recorded_payment` and the trigger-kept `carry_*` balances (AGENTS "Bill status labels", `carry.payable`), the number of months with an unpaid balance (not months with any bill), the oldest such month, and the link to the bill. Then the row can say "Overdue, 3 months" in its own tone again. Until then the home says "may be overdue".
+- "Collected" should not need `calculate-payroll`: a light month-bills summary read would do.
+
+### Files deleted
 
 None.

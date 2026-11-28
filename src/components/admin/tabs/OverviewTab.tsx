@@ -2,82 +2,82 @@
  * The admin home ("The Executive Pulse"): the calm first page that answers
  * "what needs a decision today?".
  *
- *   header      date, greeting, one sentence from figures the page already holds
+ *   header      date, greeting, two short sentences from figures the page already holds
  *   main        Needs a decision (AdminAlerts, grouped by kind)
  *   aside       Today (TodayAgenda, time-ordered)
  *   figures     one StatRow (OverviewStats)
  *   points      the centre's boards, audit and terms (PointsCentre)
  *   bottom      Points administration, closed by default (the two destructive tools)
  *
- * The header sentence reads the same react-query entries as the parts below
- * (same keys, so no second request) and says nothing it does not know.
+ * The header reads the same hooks as the parts below (same react-query keys,
+ * so no second request) and says nothing it does not know. It counts ITEMS
+ * (the sum of the rows' counts), in digits, and gives no total when any count
+ * could not be read.
+ *
+ * The Admin page already cross-fades its tabs, so this Page does not add its
+ * own entrance (one entrance per page, not three stacked).
  */
 import { useMemo } from "react";
 import { OverviewStats } from "@/components/admin/OverviewStats";
 import { TodayAgenda, useTodayAgenda } from "@/components/admin/TodayAgenda";
-import { AdminAlerts, decisionCount, useAdminAlerts, useAdminQueues } from "@/components/admin/AdminAlerts";
+import { AdminAlerts, useDecisions } from "@/components/admin/AdminAlerts";
 import { PointsCentre } from "@/components/admin/PointsCentre";
 import { PointsAdministration } from "@/components/admin/home/PointsAdministration";
-import { Page, PageHeader, Section, Split, TextLink } from "@/components/aurelia";
+import { Page, PageHeader, Section, Split } from "@/components/aurelia";
+import { nowBangkok } from "@/lib/date";
 
+/** The greeting word and the date, by the school's clock (Hanoi), not the device's. */
 function useGreeting() {
   return useMemo(() => {
-    const h = new Date().getHours();
+    const now = nowBangkok();
+    const h = now.hour();
     const word = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-    const date = new Date().toLocaleDateString(undefined, {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-    });
-    return { word, date };
+    return { word, date: now.format("dddd, MMMM D") };
   }, []);
 }
 
-const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
-
-/** "One lesson", "12 lessons": a count at the start of a sentence. */
-function counted(n: number, one: string, many: string): string {
-  const head = n <= 10 ? NUMBER_WORDS[n] : String(n);
-  return `${head} ${n === 1 ? one : many}`;
+/** "1 lesson today.", "12 lessons today.": digits, as the rows below show them. */
+function lessonsSentence(n: number): string {
+  if (n === 0) return "No lessons today.";
+  return `${n} ${n === 1 ? "lesson" : "lessons"} today.`;
 }
 
-/** The header's one sentence, built only from what has been read. null while nothing is known. */
+/** The header's sentences, built only from what has been read. null while nothing is known. */
 function usePulseSentence(): string | null {
   const agenda = useTodayAgenda();
-  const alerts = useAdminAlerts();
-  const queues = useAdminQueues();
+  const decisions = useDecisions();
 
   const parts: string[] = [];
 
-  if (agenda.isError) parts.push("today's lessons could not be read");
-  else if (agenda.data) parts.push(`${counted(agenda.data.sessions.length, "lesson", "lessons")} today`.toLowerCase());
+  if (agenda.isError) parts.push("Today's lessons could not be read.");
+  else if (agenda.data) parts.push(lessonsSentence(agenda.data.sessions.length));
 
-  if (alerts.isError) {
-    parts.push("the alerts could not be checked, so this is not an all-clear");
-  } else {
-    const n = decisionCount(alerts.data, alerts.isError, queues.data);
-    if (n !== null) {
-      const q = queues.data;
-      const partial = !!q && [q.review, q.recon, q.feedback, q.enrol].some((v) => v === null);
-      const head = n === 0 ? "nothing needs a decision" : `${counted(n, "item needs", "items need")} a decision`.toLowerCase();
-      parts.push(partial ? `${head}, though some review queues could not be read` : head);
+  if (decisions.alertsFailed) {
+    parts.push("The alerts could not be checked, so this is not an all-clear.");
+  } else if (!decisions.pending) {
+    if (decisions.total === null) {
+      parts.push("Some counts could not be read, so no total is given.");
+    } else if (decisions.total === 0) {
+      parts.push("Nothing is waiting for a decision.");
+    } else {
+      parts.push(
+        `${decisions.total} ${decisions.total === 1 ? "item is" : "items are"} waiting for a decision.`,
+      );
     }
   }
 
-  if (parts.length === 0) return null;
-  const sentence = parts.join(", and ");
-  return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
+  return parts.length === 0 ? null : parts.join(" ");
 }
 
 const OverviewTab = () => {
   const { word, date } = useGreeting();
   const sentence = usePulseSentence();
   return (
-    <Page variant="workspace">
+    <Page variant="workspace" enter={false}>
       <PageHeader
         eyebrow={date}
         title={word}
-        description={sentence ?? <span className="text-hec-ink-faint">Reading today's lessons and alerts…</span>}
+        description={sentence ?? <span className="text-hec-ink-faint">Reading today's lessons and what needs a decision…</span>}
       />
 
       <Split
@@ -89,12 +89,10 @@ const OverviewTab = () => {
           </Section>
         }
         aside={
-          <Section
-            title="Today"
-            size="md"
-            divided={false}
-            action={<TextLink to="/schedule" arrow>Schedule</TextLink>}
-          >
+          // Same heading size as "Needs a decision" and no heading action (a 44 px link beside the
+          // heading pushed "Today" 12 px lower), so both headings share a line and the first caption
+          // under each ("Money", "Lessons") starts on the same rule. The schedule link sits under the list.
+          <Section title="Today" divided={false}>
             <TodayAgenda />
           </Section>
         }

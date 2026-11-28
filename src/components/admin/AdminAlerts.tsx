@@ -3,11 +3,17 @@
  *
  * The reads and the arithmetic below are unchanged (overdue balances are
  * still worked out here from every past bill: see the status file, "Needs
- * backend / lead"). Only the presentation changed: the rows are grouped by
- * kind (Money, Admissions, Teaching, Front desk), each with an icon, what it
- * is, the figure exactly as before and where to act. Overdue money is the one
- * danger tone; review queues are neutral with a brass count. A failed read is
- * never an all-clear, and a count that could not be read says "unavailable".
+ * backend"). Only the presentation changed: the rows are grouped by kind
+ * (Money, Admissions, Teaching, Front desk), each with an icon, what it is,
+ * the figure exactly as before and where to act.
+ *
+ * Round 2: Reports > Checks is a Money row, read through the hook the menu's
+ * Reports badge reads (useCheckProblems), so the two numbers are one. Counts
+ * are ITEMS: a row about one family is 1, a queue is its count; a group's
+ * number is the sum of its rows and is left out when any of them is unknown.
+ * Overdue says "may be overdue" in the warn tone, because the browser's sum
+ * does not read the carry balances. A failed read is never an all-clear, and
+ * a count that could not be read says "unavailable".
  */
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -19,6 +25,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   DollarSign,
+  ListChecks,
   MessageSquare,
   Scale,
   UserPlus,
@@ -27,6 +34,7 @@ import {
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { formatVND } from "@/lib/money";
+import { useCheckProblems, type CheckProblems } from "@/hooks/useCheckProblems";
 import { EmptyState, ErrorState, FOCUS, NAME, SkeletonRows, StatusBadge } from "@/components/aurelia";
 
 interface Alert {
@@ -37,7 +45,16 @@ interface Alert {
   detail: string;
   icon: typeof AlertTriangle;
   link?: string;
+  /**
+   * How many things this one row stands for (a row about one family is 1; the
+   * ungraded row is its submission count). Presentation only: it feeds the
+   * row's figure, the group's sum and the header's total.
+   */
+  count: number;
 }
+
+/** "1 billed month", "3 billed months". */
+const billedMonths = (n: number) => `${n} billed month${n === 1 ? "" : "s"}`;
 
 /** Overdue balances, ungraded work and low attendance. Shared with the home's header sentence. */
 export function useAdminAlerts() {
@@ -107,10 +124,11 @@ export function useAdminAlerts() {
               id: `overdue-${sid}`,
               type: "overdue",
               severity: info.months.size >= 2 ? "high" : "medium",
-              title: `${info.name} — overdue payment`,
-              detail: `${formatVND(netDebt)} across ${info.months.size} month(s)`,
+              title: info.name,
+              detail: `Bills show ${formatVND(netDebt)} unpaid over ${billedMonths(info.months.size)}.`,
               icon: DollarSign,
               link: `/students/${sid}`,
+              count: 1,
             });
           }
         }
@@ -123,16 +141,17 @@ export function useAdminAlerts() {
         const owingStudents = group.students.filter((s) => s.netDebt > 0);
         const allMonths = new Set(group.students.flatMap((s) => [...s.months]));
         const detail = owingStudents.length > 0
-          ? `${owingStudents.map((s) => s.name).join(", ")} — net ${formatVND(group.netBalance)}`
-          : `${formatVND(group.netBalance)} across ${allMonths.size} month(s)`;
+          ? `${owingStudents.map((s) => s.name).join(", ")}: bills show ${formatVND(group.netBalance)} unpaid, net for the family, over ${billedMonths(allMonths.size)}.`
+          : `Bills show ${formatVND(group.netBalance)} unpaid over ${billedMonths(allMonths.size)}.`;
         results.push({
           id: `overdue-family-${familyId}`,
           type: "overdue",
           severity: allMonths.size >= 2 ? "high" : "medium",
-          title: `${familyName} — overdue payment`,
+          title: familyName,
           detail,
           icon: DollarSign,
           link: `/families/${familyId}`,
+          count: 1,
         });
       }
 
@@ -150,10 +169,11 @@ export function useAdminAlerts() {
           id: "ungraded-hw",
           type: "ungraded",
           severity: ungradedCount >= 10 ? "high" : "medium",
-          title: `${ungradedCount} ungraded submission${ungradedCount > 1 ? "s" : ""}`,
-          detail: `Submitted more than 3 days ago and waiting for review`,
+          title: "Ungraded submissions",
+          detail: "Submitted more than 3 days ago and waiting for review",
           icon: BookOpen,
           link: "/admin?tab=assignments",
+          count: ungradedCount,
         });
       }
 
@@ -219,9 +239,10 @@ export function useAdminAlerts() {
                 type: "attendance",
                 severity: "medium",
                 title: `${student.name} — low attendance`,
-                detail: `Below 50% attendance rate this month`,
+                detail: "Present at fewer than half of this month's held lessons",
                 icon: UserX,
                 link: `/students/${student.id}`,
+                count: 1,
               });
             }
           } else {
@@ -230,10 +251,11 @@ export function useAdminAlerts() {
               id: "low-attendance",
               type: "attendance",
               severity: "high",
-              title: `${lowAttendance.length} students with low attendance`,
-              detail: names.join(", ") + ` and ${lowAttendance.length - 3} more`,
+              title: "Students with low attendance",
+              detail: `${names.join(", ")} and ${lowAttendance.length - 3} more, present at fewer than half of this month's held lessons`,
               icon: UserX,
               link: "/students",
+              count: lowAttendance.length,
             });
           }
         }
@@ -282,39 +304,244 @@ export function useAdminQueues() {
 type QueueData = { month: string; review: number | null; recon: number | null; feedback: number | null; enrol: number | null };
 type GroupKey = "money" | "admissions" | "teaching" | "front-desk";
 
-interface QueueRow {
+/** Where the Reports badge in the menu opens when it has problems (Layout's Reports entry): the same page. */
+const CHECKS_LINK = "/admin?tab=reports&view=checks";
+
+/**
+ * One row of the decision list, whatever it came from (an alert, a review
+ * queue, Reports > Checks).
+ *
+ * `count` is how many things the row stands for: 1 for a row about one family,
+ * the queue's count for a queue. null when it is not known: `pending` says it
+ * is still being read, otherwise it could not be read.
+ */
+interface DecisionRow {
   id: string;
   group: GroupKey;
-  label: string;
-  detail?: string;
-  count: number | null;
   icon: typeof AlertTriangle;
-  link: string;
+  iconClass: string;
+  title: ReactNode;
+  detail?: ReactNode;
+  badge?: ReactNode;
+  /** The figure column. Absent on a row that is about one thing. */
+  figure?: number;
+  count: number | null;
+  pending?: boolean;
+  /** Quieter text: a count that could not be read, or a check still running. */
+  muted?: boolean;
+  link?: string;
+  /** The verb beside the row: what following its link does. */
+  action?: string;
 }
 
 /** The four review queues. Link targets are exactly the ones the home had. */
-function queueRowsOf(queues: QueueData | undefined): QueueRow[] {
-  if (!queues) return [];
-  return [
-    { id: "q-review", group: "money", label: "Bills needing review", detail: `${dayjs(queues.month + "-01").format("MMMM")} bills`, count: queues.review, icon: ClipboardCheck, link: `/admin/tuition-review?month=${queues.month}` },
-    { id: "q-recon", group: "money", label: "Open audit items", detail: "Finance > Audit", count: queues.recon, icon: Scale, link: "/admin?tab=finance&sub=audit" },
-    { id: "q-enrol", group: "admissions", label: "Pending enrolment requests", count: queues.enrol, icon: UserPlus, link: "/admin/enrollment-requests" },
-    { id: "q-feedback", group: "front-desk", label: "Unread reception feedback", detail: "Reception TV", count: queues.feedback, icon: MessageSquare, link: "/admin?tab=reception" },
+function queueRowsOf(queues: QueueData): DecisionRow[] {
+  const monthLabel = dayjs(queues.month + "-01").format("MMMM YYYY");
+  const defs: { id: string; group: GroupKey; title: string; detail?: string; count: number | null; icon: typeof AlertTriangle; link: string }[] = [
+    { id: "q-review", group: "money", title: "Bills needing review", detail: `${monthLabel} bills`, count: queues.review, icon: ClipboardCheck, link: `/admin/tuition-review?month=${queues.month}` },
+    { id: "q-recon", group: "money", title: "Open audit items", detail: "Finance > Audit", count: queues.recon, icon: Scale, link: "/admin?tab=finance&sub=audit" },
+    { id: "q-enrol", group: "admissions", title: "Pending enrolment requests", count: queues.enrol, icon: UserPlus, link: "/admin/enrollment-requests" },
+    { id: "q-feedback", group: "front-desk", title: "Unread reception feedback", detail: "Reception TV", count: queues.feedback, icon: MessageSquare, link: "/admin?tab=reception" },
   ];
+  const rows: DecisionRow[] = [];
+  for (const d of defs) {
+    if (d.count === null) {
+      rows.push({
+        id: d.id,
+        group: d.group,
+        icon: d.icon,
+        iconClass: "text-hec-ink-faint",
+        title: d.title,
+        detail: "Count unavailable: this queue could not be read.",
+        count: null,
+        muted: true,
+      });
+    } else if (d.count > 0) {
+      rows.push({
+        id: d.id,
+        group: d.group,
+        icon: d.icon,
+        iconClass: "text-hec-ink-soft",
+        title: d.title,
+        detail: d.detail,
+        figure: d.count,
+        count: d.count,
+        link: d.link,
+        action: "Review",
+      });
+    }
+  }
+  return rows;
+}
+
+/** The verb on an alert's row: what following its link does. */
+function alertAction(a: Alert): string {
+  if (!a.link) return "";
+  if (a.type === "overdue") return "Check the bills";
+  if (a.link.startsWith("/students/")) return "Open the student";
+  if (a.link === "/students") return "Open students";
+  if (a.link.startsWith("/admin?tab=assignments")) return "Review";
+  return "Open";
+}
+
+/*
+ * Overdue is worked out in the browser from the bills alone (see the header
+ * note): it does not read the carry balances, so a family in credit may show.
+ * The row therefore says "may be overdue" in the warn tone, never a verdict in
+ * red, and sends the reader to the bills to check.
+ */
+function alertRow(a: Alert): DecisionRow {
+  if (a.type === "overdue") {
+    return {
+      id: a.id,
+      group: "money",
+      icon: a.icon,
+      iconClass: "text-hec-warn",
+      title: a.title,
+      detail: (
+        <>
+          {a.detail}
+          <span className="block text-hec-ink-faint">
+            Estimated from the bills alone; credit carried between months is not counted.
+          </span>
+        </>
+      ),
+      badge: <StatusBadge tone="warn">May be overdue</StatusBadge>,
+      count: a.count,
+      link: a.link,
+      action: a.link ? alertAction(a) : undefined,
+    };
+  }
+  // A row standing for several things carries its number in the figure column, like the queues.
+  const several = a.type === "ungraded" || a.id === "low-attendance";
+  return {
+    id: a.id,
+    group: "teaching",
+    icon: a.icon,
+    iconClass: "text-hec-ink-soft",
+    title: a.title,
+    detail: a.detail,
+    figure: several ? a.count : undefined,
+    count: a.count,
+    link: a.link,
+    action: a.link ? alertAction(a) : undefined,
+  };
 }
 
 /**
- * How many rows need a decision, as the list below shows them: one per alert
- * and one per queue with something in it. null while unknown (loading or failed).
+ * Reports > Checks, read through the very hook the menu's Reports badge reads
+ * (useCheckProblems), so the two numbers are one number. Its own rules: the
+ * count is `total`; a check that cannot run is a note, never a number.
  */
-export function decisionCount(
-  alerts: Alert[] | undefined,
-  alertsFailed: boolean,
-  queues: QueueData | undefined,
-): number | null {
-  if (alertsFailed || !alerts || !queues) return null;
-  const open = queueRowsOf(queues).filter((r) => r.count !== null && r.count > 0).length;
-  return alerts.length + open;
+function checksRow(checks: CheckProblems): DecisionRow | null {
+  if (checks.isLoading) {
+    return {
+      id: "checks",
+      group: "money",
+      icon: ListChecks,
+      iconClass: "text-hec-ink-faint",
+      title: "Problems in Reports > Checks",
+      detail: "Still checking the bills, the changes waiting to be repriced and the registers…",
+      count: null,
+      pending: true,
+      muted: true,
+      link: CHECKS_LINK,
+      action: "Open",
+    };
+  }
+  if (checks.total > 0) {
+    return {
+      id: "checks",
+      group: "money",
+      icon: ListChecks,
+      iconClass: "text-hec-ink-soft",
+      title: "Problems in Reports > Checks",
+      detail:
+        checks.notes.length > 0
+          ? "Bills, changes and lessons waiting for a person. Some checks could not give an answer."
+          : "Bills, changes and lessons waiting for a person",
+      figure: checks.total,
+      count: checks.total,
+      link: CHECKS_LINK,
+      action: "Review",
+    };
+  }
+  if (checks.notes.length > 0) {
+    return {
+      id: "checks",
+      group: "money",
+      icon: ListChecks,
+      iconClass: "text-hec-ink-faint",
+      title: "Reports > Checks",
+      detail: "Some checks could not give an answer, so this is not an all-clear. The page says why.",
+      count: null,
+      muted: true,
+      link: CHECKS_LINK,
+      action: "Open",
+    };
+  }
+  return null;
+}
+
+export interface Decisions {
+  /** The alerts' first read is under way: nothing is listed yet. */
+  loading: boolean;
+  /** The alerts could not be read: never an all-clear, never a total. */
+  alertsFailed: boolean;
+  rows: DecisionRow[];
+  /** Something is still being read (the review queues or the checks). */
+  pending: boolean;
+  /** At least one count could not be read. */
+  unavailable: boolean;
+  /** The number of ITEMS (the sum of the rows' counts); null whenever any of it is unknown. */
+  total: number | null;
+  retry: () => void;
+  retrying: boolean;
+}
+
+/** The decision list's rows and totals. Shared by the list and the home's header sentence. */
+export function useDecisions(): Decisions {
+  const alerts = useAdminAlerts();
+  const queues = useAdminQueues();
+  const checks = useCheckProblems(true);
+
+  const alertsFailed = alerts.isError;
+  const rows: DecisionRow[] = [];
+  if (!alertsFailed) for (const a of alerts.data ?? []) rows.push(alertRow(a));
+  if (queues.data) rows.push(...queueRowsOf(queues.data));
+  else if (queues.isError) {
+    rows.push({
+      id: "q-all",
+      group: "money",
+      icon: ClipboardCheck,
+      iconClass: "text-hec-ink-faint",
+      title: "Review queues",
+      detail: "Count unavailable: the review queues could not be read.",
+      count: null,
+      muted: true,
+    });
+  }
+  const c = checksRow(checks);
+  if (c) rows.push(c);
+
+  const pending = alerts.isLoading || (!queues.data && !queues.isError) || checks.isLoading;
+  const unavailable = rows.some((r) => r.count === null && !r.pending);
+  const total =
+    alertsFailed || pending || unavailable ? null : rows.reduce((sum, r) => sum + (r.count ?? 0), 0);
+
+  return {
+    loading: alerts.isLoading,
+    alertsFailed,
+    rows,
+    pending,
+    unavailable,
+    total,
+    retry: () => {
+      void alerts.refetch();
+      void queues.refetch();
+    },
+    retrying: alerts.isFetching || queues.isFetching,
+  };
 }
 
 const GROUPS: { key: GroupKey; title: string }[] = [
@@ -324,57 +551,37 @@ const GROUPS: { key: GroupKey; title: string }[] = [
   { key: "front-desk", title: "Front desk" },
 ];
 
-const groupOfAlert = (a: Alert): GroupKey => (a.type === "overdue" ? "money" : "teaching");
-
-/** The verb on a row: what following its link does. */
-function alertAction(a: Alert): string {
-  if (!a.link) return "";
-  if (a.link.startsWith("/families/")) return "Open the family";
-  if (a.link.startsWith("/students/")) return "Open the student";
-  if (a.link === "/students") return "Open students";
-  if (a.link.startsWith("/admin?tab=assignments")) return "Open assignments";
-  return "Open";
-}
-
 const ROW_LINK = cn(
   "-mx-2 flex min-h-hec-target min-w-0 items-start gap-3 rounded-hec-md px-2 py-3 transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60",
   FOCUS,
 );
 
-function RowBody({
-  icon: Icon,
-  iconClass,
-  title,
-  detail,
-  figure,
-  badge,
-  action,
-}: {
-  icon: typeof AlertTriangle;
-  iconClass: string;
-  title: ReactNode;
-  detail?: ReactNode;
-  figure?: ReactNode;
-  badge?: ReactNode;
-  action?: string;
-}) {
+function RowBody({ row }: { row: DecisionRow }) {
+  const Icon = row.icon;
   return (
     <>
-      <Icon aria-hidden className={cn("mt-0.5 h-5 w-5 shrink-0", iconClass)} />
+      <Icon aria-hidden className={cn("mt-0.5 h-5 w-5 shrink-0", row.iconClass)} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className={cn(NAME, "text-hec-body font-medium text-hec-ink")}>{title}</span>
-          {badge}
+          <span className={cn(NAME, "text-hec-body font-medium", row.muted ? "text-hec-ink-soft" : "text-hec-ink")}>
+            {row.title}
+          </span>
+          {row.badge}
         </span>
-        {detail ? (
-          <span className="mt-0.5 block break-words text-hec-small tabular-nums text-hec-ink-soft">{detail}</span>
+        {row.detail ? (
+          <span className="mt-0.5 block break-words text-hec-small tabular-nums text-hec-ink-soft">{row.detail}</span>
         ) : null}
       </span>
-      {figure ? <span className="shrink-0 whitespace-nowrap pt-0.5 text-hec-h3 font-semibold tabular-nums">{figure}</span> : null}
-      {action ? (
+      {/* The figure column: right-aligned digits, the same width on every row that has one. */}
+      {row.figure !== undefined ? (
+        <span className="min-w-[2.5rem] shrink-0 whitespace-nowrap pt-0.5 text-right text-hec-h3 font-semibold tabular-nums text-hec-brass">
+          {row.figure}
+        </span>
+      ) : null}
+      {row.action ? (
         <>
           <span className="hidden shrink-0 items-center gap-1 pt-0.5 text-hec-small font-medium text-hec-brass sm:inline-flex">
-            {action}
+            {row.action}
             <ChevronRight aria-hidden className="h-4 w-4" />
           </span>
           <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-hec-ink-soft sm:hidden" />
@@ -384,113 +591,78 @@ function RowBody({
   );
 }
 
+/** A group's number: the sum of its rows' counts, or none when any of them is unknown. */
+function groupSum(rows: DecisionRow[]): number | null {
+  let sum = 0;
+  for (const r of rows) {
+    if (r.count === null) return null;
+    sum += r.count;
+  }
+  return sum;
+}
+
 export function AdminAlerts() {
-  const { data: alerts, isLoading, isError, isFetching, refetch } = useAdminAlerts();
-  const { data: queues, refetch: refetchQueues } = useAdminQueues();
+  const d = useDecisions();
 
-  if (isLoading) return <SkeletonRows rows={4} figure={false} label="Checking what needs a decision" />;
+  if (d.loading) return <SkeletonRows rows={4} figure={false} label="Checking what needs a decision" />;
 
-  const queueRows = queueRowsOf(queues);
-  const queueOpen = queueRows.filter((r) => r.count !== null && r.count > 0);
-  const queueUnavailable = queueRows.filter((r) => r.count === null);
-  const queuesLoading = !queues;
-  const shownAlerts = isError ? [] : alerts ?? [];
-
-  const errorBlock = isError ? (
+  const errorBlock = d.alertsFailed ? (
     <ErrorState
       title="The alerts could not be checked"
       body="This is not an all-clear: overdue balances, ungraded work and attendance were not read. Nothing was changed."
-      onRetry={() => { void refetch(); void refetchQueues(); }}
-      retrying={isFetching}
+      onRetry={d.retry}
+      retrying={d.retrying}
     />
   ) : null;
 
-  const allClear =
-    !isError && shownAlerts.length === 0 && !queuesLoading && queueOpen.length === 0 && queueUnavailable.length === 0;
+  const allClear = !d.alertsFailed && !d.pending && !d.unavailable && d.rows.length === 0;
 
   if (allClear) {
     return (
       <EmptyState
         compact
         title="Nothing needs a decision"
-        body="No overdue balances, no work ungraded for more than three days, no low attendance this month, and every review queue is empty."
+        body="No balances that may be overdue, no work ungraded for more than three days, no low attendance this month, every review queue is empty and Reports > Checks found no problems."
       />
     );
   }
 
-  const groups = GROUPS.map((g) => {
-    const items: ReactNode[] = [];
-    for (const a of shownAlerts) {
-      if (groupOfAlert(a) !== g.key) continue;
-      const overdue = a.type === "overdue";
-      const body = (
-        <RowBody
-          icon={a.icon}
-          iconClass={overdue ? "text-hec-danger" : "text-hec-ink-soft"}
-          title={a.title}
-          detail={a.detail}
-          badge={overdue ? <StatusBadge tone="danger">Overdue</StatusBadge> : undefined}
-          action={a.link ? alertAction(a) : undefined}
-        />
-      );
-      items.push(
-        <li key={a.id}>
-          {a.link ? (
-            <Link to={a.link} className={ROW_LINK}>{body}</Link>
-          ) : (
-            <div className="flex min-w-0 items-start gap-3 py-3">{body}</div>
-          )}
-        </li>,
-      );
-    }
-    for (const r of queueOpen) {
-      if (r.group !== g.key) continue;
-      items.push(
-        <li key={r.id}>
-          <Link to={r.link} className={ROW_LINK}>
-            <RowBody
-              icon={r.icon}
-              iconClass="text-hec-ink-soft"
-              title={r.label}
-              detail={r.detail}
-              figure={<span className="text-hec-brass">{r.count}</span>}
-              action="Review"
-            />
-          </Link>
-        </li>,
-      );
-    }
-    for (const r of queueUnavailable) {
-      if (r.group !== g.key) continue;
-      items.push(
-        <li key={r.id} className="flex min-h-hec-target min-w-0 items-start gap-3 py-3">
-          <RowBody
-            icon={r.icon}
-            iconClass="text-hec-ink-faint"
-            title={<span className="text-hec-ink-soft">{r.label}</span>}
-            detail="Count unavailable: this queue could not be read."
-          />
-        </li>,
-      );
-    }
-    return { ...g, items };
-  }).filter((g) => g.items.length > 0);
+  const groups = GROUPS.map((g) => ({ ...g, rows: d.rows.filter((r) => r.group === g.key) })).filter(
+    (g) => g.rows.length > 0,
+  );
 
   return (
     <div className="min-w-0 space-y-8">
       {errorBlock}
-      {groups.map((g) => (
-        <div key={g.key} className="min-w-0">
-          <h3 className="flex items-baseline gap-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-            {g.title}
-            <span className="tabular-nums text-hec-ink-faint">{g.items.length}</span>
-          </h3>
-          <ul className="mt-2 divide-y divide-hec-line border-t border-hec-line">{g.items}</ul>
-        </div>
-      ))}
-      {queuesLoading && (
-        <p role="status" className="text-hec-small text-hec-ink-soft">Checking the review queues…</p>
-      )}
+      {groups.map((g) => {
+        const sum = groupSum(g.rows);
+        return (
+          <div key={g.key} className="min-w-0">
+            <h3 className="flex items-baseline gap-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+              {g.title}
+              {sum !== null ? <span className="tabular-nums text-hec-ink-faint">{sum}</span> : null}
+            </h3>
+            <ul className="mt-2 divide-y divide-hec-line border-t border-hec-line">
+              {g.rows.map((r) => (
+                <li key={r.id}>
+                  {r.link ? (
+                    <Link to={r.link} className={ROW_LINK}>
+                      <RowBody row={r} />
+                    </Link>
+                  ) : (
+                    <div className="flex min-h-hec-target min-w-0 items-start gap-3 py-3">
+                      <RowBody row={r} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      {d.pending && !d.alertsFailed ? (
+        <p role="status" className="text-hec-small text-hec-ink-soft">Still reading some counts…</p>
+      ) : null}
     </div>
   );
 }

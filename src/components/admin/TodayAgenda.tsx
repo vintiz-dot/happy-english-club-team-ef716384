@@ -5,18 +5,28 @@
  *
  * The read is unchanged; a failed read now throws instead of becoming an
  * empty day, and a failed register read says "marks unavailable" instead of 0.
+ *
+ * Each lesson says where it stands by the Hanoi clock and its own data:
+ * before its start "Upcoming"; between start and end "In progress"; after its
+ * end with no marks "Register not taken" (warn); with marks "n of m marked";
+ * Held as the status says. A lesson that has not started never shows
+ * "0 of n marked". Each row opens that class's workspace.
  */
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { dayjs } from "@/lib/date";
+import { todayKey } from "@/lib/date";
 import { cn } from "@/lib/utils";
-import { EmptyState, ErrorState, NAME, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
+import { EmptyState, ErrorState, FOCUS, NAME, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
 import { LiveDot } from "@/components/fx/LiveDot";
 import { NowLine, nowFraction } from "@/components/fx/NowLine";
 
 export interface AgendaSession {
   id: string;
+  /** The lesson's class, for the row's link to the class workspace. */
+  classId: string;
   className: string;
   teacherName: string;
   startTime: string;
@@ -30,7 +40,8 @@ export interface AgendaSession {
 
 /** Today's lessons. Shared by the agenda and the home's header sentence (one query, one cache entry). */
 export function useTodayAgenda() {
-  const today = dayjs().format("YYYY-MM-DD");
+  // Today in Hanoi, the same clock that decides "in progress" below (was the device's day).
+  const today = todayKey();
   return useQuery({
     queryKey: ["today-agenda", today],
     queryFn: async () => {
@@ -89,6 +100,7 @@ export function useTodayAgenda() {
 
       const sessions: AgendaSession[] = (sessionsData || []).map((s: any) => ({
         id: s.id,
+        classId: s.class_id,
         className: s.class?.name || "Class",
         teacherName: s.teacher?.full_name || "TBD",
         startTime: s.start_time?.slice(0, 5) || "",
@@ -115,16 +127,73 @@ function useMinuteClock() {
   return now;
 }
 
-/** The register as given: marked of enrolled, then present and absent. */
+type LessonPhase = "before" | "live" | "after";
+
+/** Where the Hanoi clock is against the lesson's own times. Without times, nothing is claimed about the clock. */
+function phaseOf(s: AgendaSession, now: Date): LessonPhase | null {
+  if (!s.startTime || !s.endTime) return null;
+  const f = nowFraction(s.startTime, s.endTime, now);
+  if (f >= 1) return "after";
+  if (f > 0) return "live";
+  return "before";
+}
+
+/** How many marks the register holds for this lesson (0 when none were read). */
+const marksTaken = (s: AgendaSession) => s.attendance?.total ?? 0;
+
+/**
+ * The register as given: "n of m marked", then present and absent. Shown only
+ * once there are marks; a lesson with none says so through its state instead.
+ */
 function marksLine(s: AgendaSession): string | null {
   if (s.marksUnavailable) return "Marks unavailable";
+  const n = marksTaken(s);
+  if (n === 0 || !s.attendance) return null;
   const parts: string[] = [];
-  if (s.enrolledCount > 0) parts.push(`${s.attendance?.total || 0} of ${s.enrolledCount} marked`);
-  if (s.attendance) {
-    parts.push(`${s.attendance.present} present${s.attendance.absent > 0 ? `, ${s.attendance.absent} absent` : ""}`);
-  }
-  return parts.length > 0 ? parts.join(" · ") : null;
+  parts.push(s.enrolledCount > 0 ? `${n} of ${s.enrolledCount} marked` : `${n} marked`);
+  parts.push(`${s.attendance.present} present${s.attendance.absent > 0 ? `, ${s.attendance.absent} absent` : ""}`);
+  return parts.join(" · ");
 }
+
+/** The lesson's state, in words (also the row's accessible name). */
+function stateWords(s: AgendaSession, phase: LessonPhase | null): string {
+  if (s.status === "Cancelled") return "Cancelled";
+  const unmarked = !s.marksUnavailable && marksTaken(s) === 0;
+  if (phase === "live") return "In progress";
+  if (phase === "after" && unmarked) return s.status === "Held" ? "Held, register not taken" : "Register not taken";
+  if (s.status === "Held") return "Held";
+  if (phase === "after") return "Ended";
+  return "Upcoming";
+}
+
+function StateBadge({ s, phase }: { s: AgendaSession; phase: LessonPhase | null }) {
+  if (s.status === "Cancelled") return <StatusBadge tone="neutral">Cancelled</StatusBadge>;
+  const unmarked = !s.marksUnavailable && marksTaken(s) === 0;
+  if (phase === "live") {
+    return (
+      <span className="inline-flex items-center gap-2 text-hec-caption font-medium text-hec-brass">
+        <LiveDot />
+        In progress
+      </span>
+    );
+  }
+  if (phase === "after" && unmarked) {
+    return (
+      <>
+        {s.status === "Held" ? <StatusBadge tone="success">Held</StatusBadge> : null}
+        <StatusBadge tone="warn">Register not taken</StatusBadge>
+      </>
+    );
+  }
+  if (s.status === "Held") return <StatusBadge tone="success">Held</StatusBadge>;
+  if (phase === "after") return <StatusBadge tone="neutral">Ended</StatusBadge>;
+  return <StatusBadge tone="neutral">Upcoming</StatusBadge>;
+}
+
+const ROW_LINK = cn(
+  "relative -mx-2 flex min-h-hec-target min-w-0 items-start gap-4 rounded-hec-md px-2 py-4 transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60",
+  FOCUS,
+);
 
 export function TodayAgenda() {
   const { data, isLoading, isError, isFetching, refetch } = useTodayAgenda();
@@ -157,39 +226,45 @@ export function TodayAgenda() {
   }
 
   return (
-    <ol aria-label="Today's lessons, by start time" className="min-w-0 divide-y divide-hec-line border-y border-hec-line">
-      {sessions.map((s) => {
-        const fraction = s.startTime && s.endTime ? nowFraction(s.startTime, s.endTime, now) : 0;
-        const live = fraction > 0 && fraction < 1;
-        const marks = marksLine(s);
-        return (
-          <li key={s.id} className="relative flex min-w-0 items-start gap-4 py-4">
-            <p className="shrink-0 whitespace-nowrap pt-0.5 text-hec-small tabular-nums text-hec-ink-soft">
-              <time>{s.startTime}</time>–<time>{s.endTime}</time>
-            </p>
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className={cn(NAME, "text-hec-body font-medium text-hec-ink")}>{s.className}</p>
-              <p className={cn(NAME, "text-hec-small text-hec-ink-soft")}>{s.teacherName}</p>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-                {live ? (
-                  <span className="inline-flex items-center gap-2 text-hec-caption font-medium text-hec-brass">
-                    <LiveDot />
-                    In progress
+    <div className="min-w-0">
+      {/* Same caption line as the first group under "Needs a decision", so both columns start on one rule. */}
+      <h3 className="flex items-baseline gap-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+        Lessons
+        <span className="tabular-nums text-hec-ink-faint">{sessions.length}</span>
+      </h3>
+      <ol aria-label="Today's lessons, by start time" className="mt-2 min-w-0 divide-y divide-hec-line border-y border-hec-line">
+        {sessions.map((s) => {
+          const phase = phaseOf(s, now);
+          const live = phase === "live";
+          const marks = marksLine(s);
+          const words = stateWords(s, phase);
+          const name = `${s.className}, ${s.startTime}–${s.endTime}, ${s.teacherName}. ${words}${marks ? `, ${marks}` : ""}. Open the class`;
+          return (
+            <li key={s.id} className="min-w-0">
+              <Link to={`/admin/classes/${s.classId}`} aria-label={name} className={ROW_LINK}>
+                <span className="shrink-0 whitespace-nowrap pt-0.5 text-hec-small tabular-nums text-hec-ink-soft">
+                  <time>{s.startTime}</time>–<time>{s.endTime}</time>
+                </span>
+                <span className="block min-w-0 flex-1 space-y-1">
+                  <span className={cn(NAME, "block text-hec-body font-medium text-hec-ink")}>{s.className}</span>
+                  <span className={cn(NAME, "block text-hec-small text-hec-ink-soft")}>{s.teacherName}</span>
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+                    <StateBadge s={s} phase={phase} />
+                    {marks && (
+                      <span className="text-hec-caption tabular-nums text-hec-ink-soft">{marks}</span>
+                    )}
                   </span>
-                ) : s.status === "Held" ? (
-                  <StatusBadge tone="success">Done</StatusBadge>
-                ) : s.status === "Scheduled" ? (
-                  <StatusBadge tone="neutral">Upcoming</StatusBadge>
-                ) : null}
-                {marks && (
-                  <span className="text-hec-caption tabular-nums text-hec-ink-soft">{marks}</span>
-                )}
-              </div>
-            </div>
-            {live && <NowLine start={s.startTime} end={s.endTime} />}
-          </li>
-        );
-      })}
-    </ol>
+                </span>
+                <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-hec-ink-soft" />
+                {live && <NowLine start={s.startTime} end={s.endTime} />}
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-2">
+        <TextLink to="/schedule" arrow>Open the schedule</TextLink>
+      </p>
+    </div>
   );
 }

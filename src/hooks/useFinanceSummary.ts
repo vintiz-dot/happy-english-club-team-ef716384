@@ -17,6 +17,12 @@ export interface FinanceSummaryData {
   operatingExpenditures: number;
   netActual: number;
   netProjected: number;
+  /**
+   * The month's bills could not be read. Every figure above then falls back
+   * exactly as before (the bills count as none), so a caller that shows them
+   * must read this first: "nothing billed" and "bills not read" look the same.
+   */
+  billsFailed?: boolean;
 }
 
 export function useFinanceSummary(month: string) {
@@ -30,7 +36,7 @@ export function useFinanceSummary(month: string) {
       nextMonth.setMonth(nextMonth.getMonth() + 1);
       const endDate = format(nextMonth, "yyyy-MM-dd");
 
-      const { data: invoices } = await supabase
+      const { data: invoices, error: invoicesError } = await supabase
         .from("invoices")
         .select("base_amount, discount_amount, total_amount, recorded_payment")
         .eq("month", month);
@@ -92,6 +98,7 @@ export function useFinanceSummary(month: string) {
         netProjected,
         payrollDiscrepancies,
         payrollVariance,
+        billsFailed: !!invoicesError,
       };
     },
     staleTime: 60000,

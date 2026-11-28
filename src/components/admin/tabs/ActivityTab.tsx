@@ -417,7 +417,8 @@ export default function ActivityTab() {
   }
 
   return (
-    <Page variant="wide">
+    // The Admin page already cross-fades its tabs: one entrance, not two.
+    <Page variant="wide" enter={false}>
       <PageHeader
         eyebrow="System"
         title="Activity"

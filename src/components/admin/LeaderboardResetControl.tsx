@@ -24,7 +24,10 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { Archive, Info, Loader2 } from "lucide-react";
-import { monthKey } from "@/lib/date";
+import { dayjs, monthKey } from "@/lib/date";
+
+/** "November 2026" for a "2026-11" key; anything else as typed. */
+const monthWords = (key: string) => (/^[0-9]{4}-[0-9]{2}$/.test(key) ? dayjs(key + "-01").format("MMMM YYYY") : key);
 
 export function LeaderboardResetControl() {
   const [targetMonth, setTargetMonth] = useState(monthKey());
@@ -44,7 +47,7 @@ export function LeaderboardResetControl() {
 
       toast({
         title: "Standings saved",
-        description: `Saved ${data.archived} final standings for ${targetMonth}. No points were changed.`,
+        description: `Saved ${data.archived} final standings for ${monthWords(targetMonth)}. No points were changed.`,
       });
     } catch (error: any) {
       toast({
@@ -83,7 +86,7 @@ export function LeaderboardResetControl() {
           className="sm:max-w-xs"
         />
         <p id={helpId} className="text-hec-caption text-hec-ink-soft">
-          This month is {monthKey()}.
+          This month is {monthWords(monthKey())}.
         </p>
       </div>
 
@@ -91,16 +94,16 @@ export function LeaderboardResetControl() {
         <AlertDialogTrigger asChild>
           <Button variant="outline" className="w-full sm:w-auto" disabled={isResetting}>
             {isResetting ? <Loader2 className="animate-spin" aria-hidden /> : <Archive aria-hidden />}
-            {isResetting ? "Saving the standings…" : `Save the standings for ${targetMonth}`}
+            {isResetting ? "Saving the standings…" : `Save the standings for ${monthWords(targetMonth)}`}
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Save the standings for {targetMonth}?</AlertDialogTitle>
+            <AlertDialogTitle>Save the standings for {monthWords(targetMonth)}?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-3">
                 <ul className="list-disc space-y-1 pl-5">
-                  <li>Every class's final places for {targetMonth} are saved.</li>
+                  <li>Every class's final places for {monthWords(targetMonth)} are saved.</li>
                   <li>Each class's champion is saved.</li>
                   <li>No points change.</li>
                 </ul>
@@ -120,7 +123,7 @@ export function LeaderboardResetControl() {
       <div className="flex items-start gap-2 rounded-hec-md bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
         <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <p>
-          A scheduled job can call reset-monthly-leaderboard on the 1st of each month to save last month's standings. Boards, the TV champions and premium avatars work without it.
+          A scheduled job can save last month's standings on the 1st of each month. Boards, the TV champions and premium avatars work without it.
         </p>
       </div>
     </div>
