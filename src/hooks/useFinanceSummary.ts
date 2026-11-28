@@ -29,6 +29,13 @@ export interface FinanceSummaryData {
    * so a caller that shows payroll or a net must read this first.
    */
   payrollUnavailable?: boolean;
+  /**
+   * The month's expenditures could not be read. The expenditure figures above
+   * then fall back exactly as before (to none, so 0), and so do the nets
+   * worked out from them, so a caller that shows costs or a net must read
+   * this first: "no costs" and "costs not read" look the same.
+   */
+  expendituresFailed?: boolean;
 }
 
 export function useFinanceSummary(month: string) {
@@ -67,7 +74,7 @@ export function useFinanceSummary(month: string) {
       const payrollDiscrepancies = payrollError ? 0 : (payrollResult?.totalDiscrepancies || 0);
       const payrollVariance = payrollError ? 0 : (payrollResult?.grandTotalVariance || 0);
 
-      const { data: expenditures } = await supabase
+      const { data: expenditures, error: expendituresError } = await supabase
         .from("expenditures")
         .select("amount, category, source_kind")
         .gte("date", startDate)
@@ -106,6 +113,7 @@ export function useFinanceSummary(month: string) {
         payrollVariance,
         billsFailed: !!invoicesError,
         payrollUnavailable: payrollFailed,
+        expendituresFailed: !!expendituresError,
       };
     },
     staleTime: 60000,
