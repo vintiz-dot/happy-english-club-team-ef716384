@@ -25,10 +25,16 @@ import {
   chartTheme,
 } from "@/components/aurelia";
 import { DataReveal } from "@/components/fx";
-import { VOICE_RULES, reliabilityView, type Overview, type ReliabilityView } from "@/lib/voiceAdmin";
+import { BUCKET_MIN_NAMED_S, VOICE_RULES, modelComparison, reliabilityView, type Overview, type ReliabilityView } from "@/lib/voiceAdmin";
 import { Note, secs, when } from "./voiceKit";
 
 const pctText = (x: number | null): string => (x === null ? "–" : `${x.toFixed(1)}%`);
+
+/** A band's wrong share, or why there is none: nothing named, or under the engine's 60 s named (R1 finding 17). */
+function bandWrong(b: { wrongPct: number | null; namedS: number }): string {
+  if (b.wrongPct !== null) return pctText(b.wrongPct);
+  return b.namedS > 0 ? `under ${BUCKET_MIN_NAMED_S} s named` : "nothing named";
+}
 
 function Verdict({ r }: { r: ReliabilityView }) {
   if (r.state === "meets") return <StatusBadge tone="success">Meets the bar</StatusBadge>;
@@ -47,12 +53,14 @@ function BucketChart({ r }: { r: ReliabilityView }) {
   const yMax = Math.max(r.limitPct * 2, Math.ceil(top * 1.2));
   const parts = r.buckets.map((b) =>
     b.wrongPct === null
-      ? `${b.label}: nothing named of ${secs(b.seconds)}`
+      ? b.namedS > 0
+        ? `${b.label}: ${secs(b.namedS)} named, under the ${BUCKET_MIN_NAMED_S} s a share needs`
+        : `${b.label}: nothing named of ${secs(b.seconds)}`
       : `${b.label}: ${b.wrongPct.toFixed(1)}% wrong of ${secs(b.namedS)} named`,
   );
   const summary =
     drawn.length === 0
-      ? `At threshold ${r.threshold === null ? "–" : r.threshold.toFixed(2)} nothing was named in any length band.`
+      ? `At threshold ${r.threshold === null ? "–" : r.threshold.toFixed(2)} no length band has ${BUCKET_MIN_NAMED_S} s named yet.`
       : `Wrong among named, by length of speech, against the ${r.limitPct}% bar. ${parts.join("; ")}.`;
   return (
     <DataReveal id="voice-reliability-buckets">
@@ -66,7 +74,7 @@ function BucketChart({ r }: { r: ReliabilityView }) {
         ]}
         summary={summary}
         empty={drawn.length === 0}
-        emptyTitle="Nothing named in any length band yet"
+        emptyTitle={`No length band has ${BUCKET_MIN_NAMED_S} s named yet`}
       >
         <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
           <CartesianGrid {...t.gridProps} />
@@ -74,7 +82,7 @@ function BucketChart({ r }: { r: ReliabilityView }) {
           <YAxis {...t.axisProps} domain={[0, yMax]} tickFormatter={(v: number) => `${v}%`} allowDecimals={false} />
           <Tooltip
             {...t.tooltipProps}
-            formatter={(v: number | null) => (v === null || v === undefined ? "nothing named" : `${Number(v).toFixed(1)}%`)}
+            formatter={(v: number | null) => (v === null || v === undefined ? `no share (under ${BUCKET_MIN_NAMED_S} s named)` : `${Number(v).toFixed(1)}%`)}
           />
           <ReferenceLine
             y={r.limitPct}
@@ -110,7 +118,7 @@ function BucketTable({ r }: { r: ReliabilityView }) {
                 <Td>{b.label}</Td>
                 <TdNum>{secs(b.seconds)}</TdNum>
                 <TdNum>{secs(b.namedS)}</TdNum>
-                <TdNum>{b.wrongPct === null ? "nothing named" : pctText(b.wrongPct)}</TdNum>
+                <TdNum>{bandWrong(b)}</TdNum>
                 <TdNum>{pctText(b.coveragePct)}</TdNum>
               </Tr>
             ))}
@@ -125,7 +133,7 @@ function BucketTable({ r }: { r: ReliabilityView }) {
             fields={[
               { label: "Answered", value: secs(b.seconds), numeric: true },
               { label: "Named", value: secs(b.namedS), numeric: true },
-              { label: "Wrong among named", value: b.wrongPct === null ? "nothing named" : pctText(b.wrongPct), numeric: true },
+              { label: "Wrong among named", value: bandWrong(b), numeric: true },
               { label: "Covered", value: pctText(b.coveragePct), numeric: true },
             ]}
           />
@@ -139,6 +147,12 @@ export function ReliabilitySection({ o }: { o: Overview }) {
   const r = reliabilityView(o);
   const published = when(r.publishedAt);
   const engineLine = [r.engine ? `Engine ${r.engine}` : null, r.model ? `model ${r.model}` : null].filter(Boolean).join(", ");
+  // When this part has no verdict but the Models part below does, say how the two relate (R1 hierarchy note):
+  // a pointer, not a verdict of its own.
+  const modelsScored = modelComparison(o).length > 0;
+  const pointer = modelsScored && (r.state === "not-reported" || r.state === "too-few-blind")
+    ? "The Models part below gives each model its own verdict, on every answer so far with shown and blind together; this bar is judged on blind answers only, so the two can differ."
+    : null;
 
   return (
     <Section
@@ -225,6 +239,8 @@ export function ReliabilitySection({ o }: { o: Overview }) {
           )}
         </div>
       ) : null}
+
+      {pointer ? <Note className="mt-4">{pointer}</Note> : null}
 
       {r.state !== "not-reported" ? (
         <Note className="mt-6">
