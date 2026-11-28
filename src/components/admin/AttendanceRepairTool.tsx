@@ -1,14 +1,13 @@
 import { useState, useEffect } from "react";
 import { proofRefusalFromBody } from "@/lib/attendanceProof";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Wrench, AlertCircle } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { EmptyState, RowItem, RowList, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { moneyErrorText, needsMoneyDialog } from "@/lib/moneyGuard";
 import { useMoneyChange } from "@/components/admin/money-guard/useMoneyChange";
 import { MoneyGuardDialog } from "@/components/admin/money-guard/MoneyGuardDialog";
@@ -35,6 +34,7 @@ export function AttendanceRepairTool() {
   const [defaultStatus, setDefaultStatus] = useState<"Present" | "Absent" | "Excused">("Present");
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<any>(null);
+  const [failure, setFailure] = useState<{ text: string; proof: boolean } | null>(null);
 
   useEffect(() => {
     loadStudents();
@@ -94,6 +94,7 @@ export function AttendanceRepairTool() {
     }
 
     setLoading(true);
+    setFailure(null);
     try {
       const { data, error } = await supabase.functions.invoke("repair-attendance", {
         body: {
@@ -117,7 +118,7 @@ export function AttendanceRepairTool() {
           return;
         }
         const proofText = proofRefusalFromBody(body);
-        if (proofText) throw new Error(proofText);
+        if (proofText) { const pe: any = new Error(proofText); pe.proof = true; throw pe; }
         throw new Error(moneyErrorText(body?.code, body?.kind, body?.error ?? body?.message ?? error.message));
       }
 
@@ -130,6 +131,7 @@ export function AttendanceRepairTool() {
       }
     } catch (error: any) {
       toast.error(error.message || "Failed to repair attendance");
+      setFailure({ text: error.message || "Failed to repair attendance", proof: !!error.proof });
       if (previewOnly) setPreview(null);
     } finally {
       setLoading(false);
@@ -147,128 +149,180 @@ export function AttendanceRepairTool() {
     setDefaultStatus("Present");
   };
 
+  const sessions: any[] = preview?.sessions ?? [];
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const inputsReady = !!selectedStudent && !!selectedClass && !!startDate && !!endDate;
+  // Changing anything after a dry run makes the dry run out of date: it is dropped, so
+  // the repair below always applies exactly what the dry run listed.
+  const changed = (fn: () => void) => { fn(); if (preview) setPreview(null); };
+  const studentName = students.find((s) => s.id === selectedStudent)?.full_name ?? "this child";
+  const className = enrollments.find((e) => e.class_id === selectedClass)?.classes?.name ?? "the class";
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Wrench className="h-5 w-5" />
-          Attendance Repair Tool
-        </CardTitle>
-        <CardDescription>
-          Manually seed missing attendance records for a student
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label>Student</Label>
-            <Select value={selectedStudent} onValueChange={setSelectedStudent}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select student" />
-              </SelectTrigger>
-              <SelectContent>
-                {students.map((student) => (
-                  <SelectItem key={student.id} value={student.id}>
-                    {student.full_name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+    <div className="space-y-5">
+      <p className="text-hec-small text-hec-ink-soft">
+        Adds the missing attendance marks for one child in one class and date range, as {defaultStatus}.
+        It never changes a mark that already exists. Run the dry run first: it only reads and lists what would be written.
+      </p>
 
-          <div className="space-y-2">
-            <Label>Class</Label>
-            <Select
-              value={selectedClass}
-              onValueChange={setSelectedClass}
-              disabled={!selectedStudent}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select class" />
-              </SelectTrigger>
-              <SelectContent>
-                {enrollments.map((enrollment) => (
-                  <SelectItem key={enrollment.class_id} value={enrollment.class_id}>
-                    {enrollment.classes.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label>Start Date</Label>
-            <Input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label>End Date</Label>
-            <Input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-2 col-span-2">
-            <Label>Default Status</Label>
-            <Select value={defaultStatus} onValueChange={(v: any) => setDefaultStatus(v)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Present">Present</SelectItem>
-                <SelectItem value="Absent">Absent</SelectItem>
-                <SelectItem value="Excused">Excused</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="ar-student">Student</Label>
+          <Select value={selectedStudent} onValueChange={(v) => changed(() => setSelectedStudent(v))}>
+            <SelectTrigger id="ar-student">
+              <SelectValue placeholder="Select student" />
+            </SelectTrigger>
+            <SelectContent>
+              {students.map((student) => (
+                <SelectItem key={student.id} value={student.id}>
+                  {student.full_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
-        {preview && (
-          <Alert>
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>
-              <div className="space-y-2">
-                <p className="font-semibold">{preview.message}</p>
-                {preview.sessions && preview.sessions.length > 0 && (
-                  <div className="text-sm">
-                    <p className="font-medium">Sessions to be repaired:</p>
-                    <ul className="list-disc list-inside">
-                      {preview.sessions.map((s: any, i: number) => (
-                        <li key={i}>
-                          {s.date} - Status: {s.status}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            </AlertDescription>
-          </Alert>
-        )}
-
-        <div className="flex gap-2">
-          <Button
-            onClick={handlePreview}
-            disabled={loading || !selectedStudent || !selectedClass || !startDate || !endDate}
-            className="flex-1"
+        <div className="space-y-2">
+          <Label htmlFor="ar-class">Class</Label>
+          <Select
+            value={selectedClass}
+            onValueChange={(v) => changed(() => setSelectedClass(v))}
+            disabled={!selectedStudent}
           >
-            {preview ? "Repair Attendance" : "Preview"}
-          </Button>
-          <Button onClick={handleReset} variant="outline">
-            Reset
-          </Button>
+            <SelectTrigger id="ar-class">
+              <SelectValue placeholder="Select class" />
+            </SelectTrigger>
+            <SelectContent>
+              {enrollments.map((enrollment) => (
+                <SelectItem key={enrollment.class_id} value={enrollment.class_id}>
+                  {enrollment.classes.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-      </CardContent>
+
+        <div className="space-y-2">
+          <Label htmlFor="ar-start">Start date</Label>
+          <Input
+            id="ar-start"
+            type="date"
+            value={startDate}
+            onChange={(e) => changed(() => setStartDate(e.target.value))}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="ar-end">End date</Label>
+          <Input
+            id="ar-end"
+            type="date"
+            value={endDate}
+            onChange={(e) => changed(() => setEndDate(e.target.value))}
+          />
+        </div>
+
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="ar-status">Status to write for each missing mark</Label>
+          <Select value={defaultStatus} onValueChange={(v: any) => changed(() => setDefaultStatus(v))}>
+            <SelectTrigger id="ar-status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="Present">Present</SelectItem>
+              <SelectItem value="Absent">Absent</SelectItem>
+              <SelectItem value="Excused">Excused</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {failure && (
+        <div role="alert" className="rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-4 text-hec-small">
+          <p className="font-medium text-hec-danger">
+            {failure.proof ? "Refused: the register shows this child was in the room" : "The repair did not run"}
+          </p>
+          <p className="mt-1 text-hec-ink">{failure.text}</p>
+          {failure.proof && (
+            <p className="mt-1 text-hec-ink-soft">
+              Nothing was written. To mark such a child absent, remove the mistaken points award for that lesson first.
+            </p>
+          )}
+        </div>
+      )}
+
+      {preview && (
+        <div className="space-y-3" role="status">
+          <h3 className="text-hec-h3 text-hec-ink">Dry run result</h3>
+          <p className="text-hec-body text-hec-ink">
+            {preview.message ?? `${sessions.length} missing mark${sessions.length === 1 ? "" : "s"} found.`}
+          </p>
+          {sessions.length > 0 ? (
+            <>
+              <div className="hidden sm:block">
+                <Table caption={`Marks that would be written for ${studentName} in ${className}`}>
+                  <Thead>
+                    <tr>
+                      <Th>Lesson date</Th>
+                      <Th>Mark that would be written</Th>
+                    </tr>
+                  </Thead>
+                  <Tbody>
+                    {sessions.map((s: any, i: number) => (
+                      <Tr key={i}>
+                        <Td className="tabular-nums">{s.date}</Td>
+                        <Td>{s.status}</Td>
+                      </Tr>
+                    ))}
+                  </Tbody>
+                </Table>
+              </div>
+              <RowList className="sm:hidden">
+                {sessions.map((s: any, i: number) => (
+                  <RowItem key={i} title={String(s.date)} description={`Would be marked ${s.status}`} />
+                ))}
+              </RowList>
+            </>
+          ) : (
+            <EmptyState kind="none" compact title="Nothing to repair" body="Every held lesson in this range already has a mark." />
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {!preview ? (
+          <Button onClick={() => callRepair(true)} disabled={loading || !inputsReady}>
+            {loading ? "Running the dry run..." : "Run the dry run"}
+          </Button>
+        ) : (
+          <>
+            {sessions.length > 0 && (
+              <Button onClick={() => setConfirmOpen(true)} disabled={loading}>
+                {loading ? "Repairing..." : `Write ${sessions.length} mark${sessions.length === 1 ? "" : "s"}`}
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => callRepair(true)} disabled={loading}>Run the dry run again</Button>
+          </>
+        )}
+        <Button onClick={handleReset} variant="ghost">
+          Clear the form
+        </Button>
+      </div>
+
+      <ConfirmDestructiveDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={`Write ${sessions.length} attendance mark${sessions.length === 1 ? "" : "s"}?`}
+        description={`${studentName}, ${className}, ${startDate} to ${endDate}: each missing lesson is marked ${defaultStatus}, exactly the ${sessions.length} listed in the dry run. Billed months may ask for a reason next. Marks that already exist are not changed.`}
+        keepLabel="Do not write them"
+        actionLabel={`Write ${sessions.length} mark${sessions.length === 1 ? "" : "s"}`}
+        busyLabel="Writing..."
+        onConfirm={() => callRepair(false)}
+      />
       <MoneyGuardDialog
         guard={guard}
         names={Object.fromEntries(students.map((st) => [st.id, st.full_name]))}
       />
-    </Card>
+    </div>
   );
 }

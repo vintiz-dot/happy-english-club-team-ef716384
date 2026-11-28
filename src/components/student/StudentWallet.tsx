@@ -1,14 +1,12 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Wallet, ArrowDownToLine, ArrowUpFromLine, History, Coins, Banknote } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, History } from "lucide-react";
+import { ErrorState, SkeletonCard, StatusBadge } from "@/components/aurelia";
 import { WithdrawModal } from "./WithdrawModal";
 import { DepositModal } from "./DepositModal";
 import { StudentLedger } from "./StudentLedger";
-import { motion } from "framer-motion";
 
 interface StudentWalletProps {
   studentId: string;
@@ -25,17 +23,20 @@ export function StudentWallet({ studentId, classId, className, totalPoints, econ
   const [showLedger, setShowLedger] = useState(false);
   const queryClient = useQueryClient();
 
-  const { data: cashOnHand = 0 } = useQuery({
+  const cashQuery = useQuery({
     queryKey: ["student-cash", studentId],
     queryFn: async () => {
-      const { data } = await supabase
+      // A failed read is thrown (it used to read as a balance of 0) so the card can say so.
+      const { data, error } = await supabase
         .from("students")
         .select("cash_on_hand")
         .eq("id", studentId)
         .single();
+      if (error) throw error;
       return data?.cash_on_hand || 0;
     },
   });
+  const cashOnHand = cashQuery.data ?? 0;
 
   const { data: pendingCount = 0 } = useQuery({
     queryKey: ["student-pending-tx", studentId, classId],
@@ -56,78 +57,83 @@ export function StudentWallet({ studentId, classId, className, totalPoints, econ
 
   return (
     <>
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+      <section
+        aria-label={`My bank, ${className}`}
+        className="hec-page-enter space-y-4 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1"
       >
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-start gap-2">
-              <Wallet className="mt-1 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
-              <span className="min-w-0 whitespace-normal break-words hyphens-none">My Bank — {className}</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {/* Balance Display */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-hec-md bg-hec-sunken p-3 text-center">
-                <Coins className="mx-auto mb-1 h-5 w-5 text-hec-brass" aria-hidden />
-                <p className="whitespace-nowrap text-hec-h2 font-semibold tabular-nums text-hec-ink">{totalPoints}</p>
-                <p className="text-hec-caption text-hec-ink-soft">Points</p>
-              </div>
-              <div className="rounded-hec-md bg-hec-sunken p-3 text-center">
-                <Banknote className="mx-auto mb-1 h-5 w-5 text-hec-ink-soft" aria-hidden />
-                <p className="whitespace-nowrap text-hec-h2 font-semibold tabular-nums text-hec-ink">{cashOnHand}</p>
-                <p className="text-hec-caption text-hec-ink-soft">Cash on Hand</p>
-              </div>
-            </div>
+        <div>
+          <h3 className="whitespace-normal break-words text-hec-h2 font-display font-medium text-hec-ink">My bank: {className}</h3>
+          <p className="text-hec-caption text-hec-ink-soft">Class play money. It is not tuition and it has nothing to do with school fees.</p>
+        </div>
 
-            <p className="text-center text-hec-caption tabular-nums text-hec-ink-soft">
-              Rate: {pointsToCashRate} pts = 1 cash unit
-              {potentialCash > 0 && ` • You can withdraw up to ${potentialCash} cash`}
+        {cashQuery.isLoading ? (
+          <SkeletonCard label="Loading your bank" />
+        ) : cashQuery.isError ? (
+          <ErrorState
+            title="Your bank could not be loaded"
+            body="Your points and cash are safe. Nothing was changed."
+            onRetry={() => { void cashQuery.refetch(); }}
+            retrying={cashQuery.isFetching}
+          />
+        ) : (
+          <>
+            <dl className="grid grid-cols-2 gap-4">
+              <div className="border-t border-hec-line pt-3">
+                <dt className="text-hec-caption text-hec-ink-soft">Points</dt>
+                <dd className="whitespace-nowrap text-hec-figure font-semibold tabular-nums text-hec-ink">{totalPoints}</dd>
+                <dd className="text-hec-caption text-hec-ink-soft">points earned</dd>
+              </div>
+              <div className="border-t border-hec-line pt-3">
+                <dt className="text-hec-caption text-hec-ink-soft">Cash on hand</dt>
+                <dd className="whitespace-nowrap text-hec-figure font-semibold tabular-nums text-hec-ink">{cashOnHand}</dd>
+                <dd className="text-hec-caption text-hec-ink-soft">cash units</dd>
+              </div>
+            </dl>
+
+            <p className="text-hec-caption tabular-nums text-hec-ink-soft">
+              Rate: {pointsToCashRate} points = 1 cash unit
+              {potentialCash > 0 && `. You can withdraw up to ${potentialCash} cash units.`}
             </p>
 
             {pendingCount > 0 && (
-              <Badge variant="secondary" className="w-full justify-center">
-                {pendingCount} pending request{pendingCount > 1 ? "s" : ""}
-              </Badge>
+              <StatusBadge tone="neutral">
+                {pendingCount} request{pendingCount > 1 ? "s" : ""} waiting for your teacher
+              </StatusBadge>
             )}
 
-            {/* Action Buttons */}
             <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-3">
               <Button
                 variant="default"
-                size="sm"
                 onClick={() => setShowWithdraw(true)}
                 disabled={potentialCash < 1}
                 className="gap-1"
               >
-                <ArrowDownToLine className="h-3.5 w-3.5" />
+                <ArrowDownToLine className="h-4 w-4" aria-hidden />
                 <span>Withdraw</span>
               </Button>
               <Button
                 variant="outline"
-                size="sm"
                 onClick={() => setShowDeposit(true)}
                 className="gap-1"
               >
-                <ArrowUpFromLine className="h-3.5 w-3.5" />
+                <ArrowUpFromLine className="h-4 w-4" aria-hidden />
                 <span>Deposit</span>
               </Button>
               <Button
                 variant="ghost"
-                size="sm"
                 onClick={() => setShowLedger(true)}
                 className="gap-1"
               >
-                <History className="h-3.5 w-3.5" />
+                <History className="h-4 w-4" aria-hidden />
                 <span>History</span>
               </Button>
             </div>
-          </CardContent>
-        </Card>
-      </motion.div>
+            {potentialCash < 1 && (
+              <p className="text-hec-caption text-hec-ink-soft">Withdraw opens when you have at least {pointsToCashRate} points.</p>
+            )}
+          </>
+        )}
+      </section>
 
       <WithdrawModal
         open={showWithdraw}

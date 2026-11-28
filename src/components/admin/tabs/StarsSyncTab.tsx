@@ -37,7 +37,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { PageHero } from "@/components/quest/PageHero";
+import { ErrorState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
 import { SectionHeader } from "@/components/quest/SectionHeader";
 import { toast } from "sonner";
 import { dayjs } from "@/lib/date";
@@ -572,18 +572,16 @@ export default function StarsSyncTab() {
   const loadError = connection.error || cursor.error || classMap.error || readiness.error || studentMap.error;
   if (loadError) {
     return (
-      <Card className="border-hec-danger/30">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-hec-h3">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-hec-danger" />
-            Stars Sync could not be loaded
-          </CardTitle>
-          <CardDescription>
-            {loadError instanceof Error ? loadError.message : "Something went wrong."}
-            {" "}If a table is reported missing from the schema cache, migration 20261027100000 has not been applied yet.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <Page variant="workspace">
+        <PageHeader eyebrow="Integrations" title="Stars Sync" />
+        <ErrorState
+          title="Stars Sync could not be loaded"
+          body={`${loadError instanceof Error ? loadError.message : "Something went wrong."} If a table is reported missing from the schema cache, migration 20261027100000 has not been applied yet. Nothing was changed.`}
+          onRetry={() => {
+            void connection.refetch(); void cursor.refetch(); void classMap.refetch(); void readiness.refetch(); void studentMap.refetch();
+          }}
+        />
+      </Page>
     );
   }
 
@@ -594,18 +592,15 @@ export default function StarsSyncTab() {
   if (!loading && !opened.has(section)) setOpened(new Set(opened).add(section));
 
   return (
-    <div className="space-y-6">
-      <PageHero
+    <Page variant="workspace">
+      <PageHeader
         eyebrow="Integrations"
         title="Stars Sync"
-        subtitle="What is recorded in Pixel Pal, applied to HEC as your teacher."
-        variant="glacier"
+        description="What is recorded in Pixel Pal, applied to HEC as your teacher. Every link between a Pixel Pal child or class and HEC is made by an administrator; nothing is matched automatically."
       />
 
       {loading ? (
-        <div className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading…
-        </div>
+        <SkeletonRows rows={4} label="Loading Stars Sync" />
       ) : (
         <>
           {/* --------------------------------------------- state of play */}
@@ -682,7 +677,7 @@ export default function StarsSyncTab() {
                   {(st?.pending ?? 0) > 0 && <Badge variant="outline" className="ml-0.5 px-2 py-0 tabular-nums">{st?.pending}</Badge>}
                 </TabsTrigger>
                 <TabsTrigger value="tools" className="gap-1.5">
-                  <Wrench className="h-4 w-4" /> Tools
+                  <Wrench className="h-4 w-4" /> Link children
                   {unlinkedChildren > 0 && <Badge variant="warning" className="ml-0.5 px-2 py-0 tabular-nums">{unlinkedChildren}</Badge>}
                 </TabsTrigger>
                 <TabsTrigger value="settle" className="gap-1.5">
@@ -1250,6 +1245,6 @@ export default function StarsSyncTab() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </Page>
   );
 }

@@ -14,19 +14,30 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, CheckCircle2, Copy, Eye, EyeOff, Film, Images, ImagePlus, Loader2, MonitorPlay, Pencil, Plus, RefreshCw, Star, Trash2, Tv, Upload, Volume2, VolumeX, Youtube, Power, PowerOff } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, Copy, Eye, EyeOff, Film, Images, ImagePlus, Loader2, MonitorPlay, Pencil, Plus, RefreshCw, Star, Trash2, Upload, Volume2, VolumeX, Youtube, Power, PowerOff } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
+import {
+  ErrorState,
+  EmptyState,
+  Page,
+  PageHeader,
+  RowItem,
+  RowList,
+  Section,
+  SkeletonRows,
+  StatusBadge,
+  UnderlineTabs,
+  UnderlineTabsContent,
+} from "@/components/aurelia";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { MAX_VIDEO_BYTES, VIDEO_BUCKET, looksLikeDriveLink, uploadForTv, uploadPhotoForTv, videoExt } from "@/lib/receptionMedia";
 import { parseYoutubeId } from "@/lib/auditClips";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -88,7 +99,7 @@ const nullIfBlank = (s: string | null | undefined) => (s && s.trim() ? s.trim() 
 export default function ReceptionTab() {
   const qc = useQueryClient();
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: [...KEY, "all"],
     retry: false,
     queryFn: async () => {
@@ -109,16 +120,29 @@ export default function ReceptionTab() {
     },
   });
 
-  if (isLoading) return <div className="flex items-center gap-2 text-muted-foreground p-6"><Loader2 className="h-4 w-4 animate-spin" /> Loading reception…</div>;
+  if (isLoading) {
+    return (
+      <Page variant="workspace">
+        <PageHeader title="Reception display" description="What the TV in reception shows." />
+        <SkeletonRows rows={5} label="Loading the reception display" />
+      </Page>
+    );
+  }
   if (error || !data) {
     const msg = (error as any)?.message ?? "";
+    const notInstalled = /schema cache|does not exist/i.test(msg);
     return (
-      <Card><CardHeader><CardTitle>Reception display</CardTitle>
-        <CardDescription>
-          {/schema cache|does not exist/i.test(msg)
-            ? "The reception tables are not installed yet. Paste supabase/migrations/20261116090000_reception_display.sql into the Supabase SQL editor."
-            : `Could not load: ${msg}`}
-        </CardDescription></CardHeader></Card>
+      <Page variant="workspace">
+        <PageHeader title="Reception display" description="What the TV in reception shows." />
+        <ErrorState
+          title={notInstalled ? "The reception tables are not installed yet" : "The reception display could not be loaded"}
+          body={notInstalled
+            ? "Paste supabase/migrations/20261116090000_reception_display.sql into the Supabase SQL editor, then try again. Nothing was changed."
+            : `${msg ? `${msg}. ` : ""}Nothing was changed.`}
+          onRetry={() => { void refetch(); }}
+          retrying={isFetching}
+        />
+      </Page>
     );
   }
 
@@ -126,28 +150,37 @@ export default function ReceptionTab() {
   const refresh = () => qc.invalidateQueries({ queryKey: KEY });
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2"><Tv className="h-6 w-6" /> Reception display</h1>
-          <p className="text-muted-foreground text-sm">What the TV in reception shows. Leaderboards, champions, programmes and figures update on their own from HEC.</p>
-        </div>
-        <ScreenStatus settings={data.settings} />
-      </div>
-      <Tabs defaultValue="content">
-        <TabsList>
-          <TabsTrigger value="content">Content</TabsTrigger>
-          <TabsTrigger value="feedback">Feedback {pending > 0 && <Badge className="ml-2" variant="destructive">{pending}</Badge>}</TabsTrigger>
-          <TabsTrigger value="screen">Screen</TabsTrigger>
-        </TabsList>
-        <TabsContent value="content"><ContentPanel items={data.items} students={data.students} onChange={refresh} /></TabsContent>
-        <TabsContent value="feedback"><FeedbackPanel feedback={data.feedback} onChange={refresh} /></TabsContent>
-        <TabsContent value="screen" className="space-y-6">
-          {data.settings && <TvPowerCard settings={data.settings} onChange={refresh} />}
-          {data.settings && <ScreenPanel settings={data.settings} onChange={refresh} />}
-        </TabsContent>
-      </Tabs>
-    </div>
+    <Page variant="workspace">
+      <PageHeader
+        title="Reception display"
+        description="What the TV in reception shows. Leaderboards, champions, programmes and figures update on their own from HEC."
+        meta={<ScreenStatus settings={data.settings} />}
+      />
+      <UnderlineTabs
+        label="Reception display"
+        defaultValue="content"
+        items={[
+          { value: "content", label: "On the screen", count: data.items.length },
+          { value: "feedback", label: "Feedback", count: pending > 0 ? pending : undefined },
+          { value: "screen", label: "The screen and its link" },
+        ]}
+      >
+        <UnderlineTabsContent value="content" className="space-y-8">
+          <ContentPanel items={data.items} students={data.students} onChange={refresh} />
+        </UnderlineTabsContent>
+        <UnderlineTabsContent value="feedback">
+          <FeedbackPanel feedback={data.feedback} onChange={refresh} />
+        </UnderlineTabsContent>
+        <UnderlineTabsContent value="screen" className="space-y-8">
+          {data.settings
+            ? <>
+                <TvPowerCard settings={data.settings} onChange={refresh} />
+                <ScreenPanel settings={data.settings} onChange={refresh} />
+              </>
+            : <EmptyState kind="none" title="No screen settings yet" body="The settings row has not been created. Paste the reception migration into the Supabase SQL editor." />}
+        </UnderlineTabsContent>
+      </UnderlineTabs>
+    </Page>
   );
 }
 
@@ -156,10 +189,9 @@ function ScreenStatus({ settings }: { settings: Settings | null }) {
   const minutes = seen ? Math.round((Date.now() - seen.getTime()) / 60000) : null;
   const live = minutes !== null && minutes <= 10;
   return (
-    <Badge variant={live ? "default" : "secondary"} className="gap-1.5 py-1">
-      <span className={`h-2 w-2 rounded-full ${live ? "bg-hec-leaf" : "bg-hec-ink-faint"}`} />
+    <StatusBadge tone={live ? "success" : "neutral"}>
       {seen ? (live ? "Screen on now" : `Screen last checked in ${minutes! < 120 ? `${minutes} min` : seen.toLocaleString()} ago`) : "Screen has not checked in yet"}
-    </Badge>
+    </StatusBadge>
   );
 }
 
@@ -186,51 +218,77 @@ function ContentPanel({ items, students, onChange }: { items: Item[]; students: 
     onError: (e: any) => toast.error(e.message),
   });
 
+  const [deleting, setDeleting] = useState<Item | null>(null);
+
+  const renderRow = (i: Item) => {
+    // Same rule as reception-feed: an event shows until its day (or "show until") has passed.
+    const last = i.kind === "event" ? i.ends_on ?? i.starts_on : i.ends_on;
+    const out = (last && last < today) || (i.kind !== "event" && i.starts_on && i.starts_on > today);
+    const kindLabel = KINDS.find((k) => k.value === i.kind)?.label;
+    const meta = [i.student_id ? studentName.get(i.student_id) : null,
+      i.kind === "album" ? `${i.images.length} picture${i.images.length === 1 ? "" : "s"}` : null,
+      i.kind === "video" ? `${i.video_source === "youtube" ? "YouTube" : i.video_source === "drive" ? "from Drive" : "uploaded"} · ${i.play_seconds ? `${i.play_seconds}s` : "to the end"} · ${i.sound ? "sound on" : "muted"}` : null,
+      i.title_vi, i.starts_on && `from ${i.starts_on}`, i.ends_on && `until ${i.ends_on}`].filter(Boolean).join(" · ");
+    return (
+      <RowItem
+        key={i.id}
+        title={i.title_en}
+        description={<>{kindLabel}{meta ? ` · ${meta}` : ""}</>}
+        leading={(i.image_url || i.images?.[0]?.url)
+          ? <img src={i.image_url || i.images[0].url} alt="" className="h-12 w-16 rounded-hec-sm object-cover" />
+          : <div className="flex h-12 w-16 items-center justify-center rounded-hec-sm bg-hec-sunken text-hec-caption text-hec-ink-soft">
+              {i.kind === "video" ? (i.video_source === "youtube" ? <Youtube className="h-5 w-5" aria-hidden /> : <Film className="h-5 w-5" aria-hidden />) : i.stat_value || kindLabel?.split(" ")[0]}
+            </div>}
+        trailing={!i.is_active
+          ? <StatusBadge tone="neutral">Hidden</StatusBadge>
+          : out ? <StatusBadge tone="warn">Outside its dates</StatusBadge> : <StatusBadge tone="success">Showing</StatusBadge>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => toggle.mutate(i)} disabled={toggle.isPending}>
+              {i.is_active ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />} {i.is_active ? "Hide from the screen" : "Show on the screen"}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setEditing(i)}><Pencil className="h-4 w-4" aria-hidden /> Edit</Button>
+            <Button size="sm" variant="ghost" onClick={() => setDeleting(i)}><Trash2 className="h-4 w-4" aria-hidden /> Delete</Button>
+          </div>
+        }
+      />
+    );
+  };
+
+  const media = items.filter((i) => i.kind === "album" || i.kind === "video");
+  const rest = items.filter((i) => i.kind !== "album" && i.kind !== "video");
+
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-4">
-        <div>
-          <CardTitle>Content</CardTitle>
-          <CardDescription>Each item plays as its own scene (news and events three at a time). Dated items show only between their dates.</CardDescription>
-        </div>
-        <Button onClick={() => setEditing(blank())}><Plus className="h-4 w-4 mr-1" /> Add</Button>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {items.length === 0 && <p className="text-sm text-muted-foreground">Nothing added yet. The screen still plays the live leaderboards, champions, programmes and figures.</p>}
-        {items.map((i) => {
-          // Same rule as reception-feed: an event shows until its day (or "show until") has passed.
-          const last = i.kind === "event" ? i.ends_on ?? i.starts_on : i.ends_on;
-          const out = (last && last < today) || (i.kind !== "event" && i.starts_on && i.starts_on > today);
-          return (
-            <div key={i.id} className="flex items-center gap-3 rounded-lg border p-3">
-              {(i.image_url || i.images?.[0]?.url)
-                ? <img src={i.image_url || i.images[0].url} alt="" className="h-12 w-16 rounded object-cover" />
-                : <div className="h-12 w-16 rounded bg-muted flex items-center justify-center text-xs text-muted-foreground">
-                    {i.kind === "video" ? (i.video_source === "youtube" ? <Youtube className="h-5 w-5" /> : <Film className="h-5 w-5" />) : i.stat_value || KINDS.find((k) => k.value === i.kind)?.label.split(" ")[0]}
-                  </div>}
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium truncate">{i.title_en}</span>
-                  <Badge variant="outline">{KINDS.find((k) => k.value === i.kind)?.label}</Badge>
-                  {!i.is_active && <Badge variant="secondary">Hidden</Badge>}
-                  {i.is_active && out && <Badge variant="secondary">Outside its dates</Badge>}
-                </div>
-                <div className="text-xs text-muted-foreground truncate">
-                  {[i.student_id ? studentName.get(i.student_id) : null,
-                    i.kind === "album" ? `${i.images.length} picture${i.images.length === 1 ? "" : "s"}` : null,
-                    i.kind === "video" ? `${i.video_source === "youtube" ? "YouTube" : i.video_source === "drive" ? "from Drive" : "uploaded"} · ${i.play_seconds ? `${i.play_seconds}s` : "to the end"} · ${i.sound ? "sound on" : "muted"}` : null,
-                    i.title_vi, i.starts_on && `from ${i.starts_on}`, i.ends_on && `until ${i.ends_on}`].filter(Boolean).join(" · ")}
-                </div>
-              </div>
-              <Button size="icon" variant="ghost" title={i.is_active ? "Hide" : "Show"} onClick={() => toggle.mutate(i)}>{i.is_active ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}</Button>
-              <Button size="icon" variant="ghost" title="Edit" onClick={() => setEditing(i)}><Pencil className="h-4 w-4" /></Button>
-              <Button size="icon" variant="ghost" title="Delete" onClick={() => { if (confirm(`Delete "${i.title_en}"?`)) remove.mutate(i); }}><Trash2 className="h-4 w-4" /></Button>
-            </div>
-          );
-        })}
-      </CardContent>
+    <>
+      <Section
+        title="What is on the screen now"
+        description="Each item plays as its own scene (news and events three at a time). Dated items show only between their dates."
+        divided={false}
+        action={<Button onClick={() => setEditing(blank())}><Plus className="h-4 w-4" aria-hidden /> Add to the screen</Button>}
+      >
+        {items.length === 0
+          ? <EmptyState kind="none" title="Nothing added yet" body="The screen still plays the live leaderboards, champions, programmes and figures." />
+          : rest.length === 0
+            ? <EmptyState kind="none" compact title="No news, events, awards or photos added" body="Albums and videos are listed below." />
+            : <RowList>{rest.map(renderRow)}</RowList>}
+      </Section>
+      <Section title="Albums and videos" description="Pictures are shrunk to TV size before upload. Videos play inside the display.">
+        {media.length === 0
+          ? <EmptyState kind="none" compact title="No albums or videos yet" />
+          : <RowList>{media.map(renderRow)}</RowList>}
+      </Section>
       {editing && <ItemDialog item={editing} students={students} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onChange(); }} />}
-    </Card>
+      <ConfirmDestructiveDialog
+        open={deleting !== null}
+        onOpenChange={(o) => { if (!o) setDeleting(null); }}
+        title={`Delete "${deleting?.title_en ?? ""}"?`}
+        description="It is removed from the reception screen for good. Hide it instead if you may want it again."
+        keepLabel="Keep it"
+        actionLabel="Delete it"
+        busyLabel="Deleting..."
+        onConfirm={() => { if (deleting) remove.mutate(deleting); }}
+      />
+    </>
   );
 }
 
@@ -243,11 +301,16 @@ function ItemDialog({ item, students, onClose, onSaved }: { item: Partial<Item>;
   const kind = KINDS.find((k) => k.value === f.kind)!;
 
   // Pictures are shrunk to TV size in the browser first (src/lib/receptionMedia.ts).
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [lastPicked, setLastPicked] = useState<File | null>(null);
   const upload = async (picked: File) => {
     setUploading(true);
+    setUploadError(null);
+    setLastPicked(picked);
     try {
       set("image_url", await uploadPhotoForTv(picked));
     } catch (e: any) {
+      setUploadError(e.message ?? "Upload failed.");
       toast.error(e.message ?? "Upload failed.");
     } finally {
       setUploading(false);
@@ -334,10 +397,19 @@ function ItemDialog({ item, students, onClose, onSaved }: { item: Partial<Item>;
                 {f.image_url && <img src={f.image_url} alt="" className="h-20 w-32 rounded object-cover border" />}
                 <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
                 <Button type="button" variant="outline" disabled={uploading} onClick={() => file.current?.click()}>
-                  {uploading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <ImagePlus className="h-4 w-4 mr-1" />} {f.image_url ? "Replace" : "Upload"}
+                  {uploading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <ImagePlus className="h-4 w-4 mr-1" />} {uploading ? "Shrinking and uploading..." : f.image_url ? "Replace the picture" : "Upload a picture"}
                 </Button>
-                {f.image_url && <Button type="button" variant="ghost" onClick={() => set("image_url", null)}>Remove</Button>}
+                {f.image_url && <Button type="button" variant="ghost" onClick={() => set("image_url", null)}>Remove the picture</Button>}
               </div>
+              <p role="status" className="text-hec-small text-hec-ink-soft">
+                {uploading ? "Shrinking the picture to TV size, then uploading it." : uploadError ? null : f.image_url ? "Picture saved. It shows on the screen once you save this item." : "No picture yet."}
+              </p>
+              {uploadError && !uploading && (
+                <p role="alert" className="text-hec-small text-hec-danger">
+                  Upload failed: {uploadError}{" "}
+                  {lastPicked && <button type="button" className="font-medium underline underline-offset-2" onClick={() => upload(lastPicked)}>Try again</button>}
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">Landscape photos look best (the screen is 16:9). Anyone with the link can open an uploaded image.</p>
             </div>
           )}
@@ -351,7 +423,7 @@ function ItemDialog({ item, students, onClose, onSaved }: { item: Partial<Item>;
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => save.mutate()} disabled={save.isPending || uploading}>{save.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} Save</Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending || uploading}>{save.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} {save.isPending ? "Saving..." : "Save"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -365,23 +437,36 @@ function AlbumEditor({ images, onChange }: { images: AlbumImage[]; onChange: (v:
   const latest = useRef(images);
   latest.current = images;
 
-  const add = async (files: FileList | null) => {
-    const list = Array.from(files ?? []);
-    if (input.current) input.current.value = "";
+  const [failed, setFailed] = useState<File[]>([]);
+  const [savedCount, setSavedCount] = useState<number | null>(null);
+  const addFiles = async (list: File[]) => {
     if (!list.length) return;
     if (images.length + list.length > 80) return toast.error("An album holds up to 80 pictures.");
     setBusy({ done: 0, total: list.length });
+    setFailed([]);
+    setSavedCount(null);
+    const notSaved: File[] = [];
+    let saved = 0;
     for (const file of list) {
       try {
         const url = await uploadPhotoForTv(file, "albums");
         latest.current = [...latest.current, { url, caption: "" }];
         onChange(latest.current);
+        saved += 1;
       } catch (e: any) {
+        notSaved.push(file);
         toast.error(e.message ?? `${file.name}: upload failed.`);
       }
       setBusy((b) => (b ? { ...b, done: b.done + 1 } : b));
     }
     setBusy(null);
+    setFailed(notSaved);
+    setSavedCount(saved);
+  };
+  const add = async (files: FileList | null) => {
+    const list = Array.from(files ?? []);
+    if (input.current) input.current.value = "";
+    await addFiles(list);
   };
   const move = (i: number, d: number) => {
     const j = i + d;
@@ -398,10 +483,19 @@ function AlbumEditor({ images, onChange }: { images: AlbumImage[]; onChange: (v:
         <input ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif" className="hidden" onChange={(e) => add(e.target.files)} />
         <Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={() => input.current?.click()}>
           {busy ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Images className="h-4 w-4 mr-1" />}
-          {busy ? `Uploading ${busy.done}/${busy.total}` : "Add pictures"}
+          {busy ? `Shrinking and uploading ${Math.min(busy.done + 1, busy.total)} of ${busy.total}` : "Add pictures"}
         </Button>
       </div>
       {busy && <Progress value={(busy.done / busy.total) * 100} aria-label="Album upload progress" />}
+      <p role="status" className="text-hec-small text-hec-ink-soft">
+        {!busy && savedCount !== null && savedCount > 0 ? `${savedCount} picture${savedCount === 1 ? "" : "s"} saved to the album. They show once you save this item.` : ""}
+      </p>
+      {failed.length > 0 && !busy && (
+        <p role="alert" className="text-hec-small text-hec-danger">
+          {failed.length} picture{failed.length === 1 ? "" : "s"} did not upload ({failed.map((x) => x.name).join(", ")}).{" "}
+          <button type="button" className="font-medium underline underline-offset-2" onClick={() => addFiles(failed)}>Try again</button>
+        </p>
+      )}
       {images.length === 0 && !busy && <p className="text-xs text-muted-foreground">Pick several pictures at once. They are shrunk to TV size before upload, so phone photos are fine.</p>}
       <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
         {images.map((m, i) => (
@@ -409,9 +503,9 @@ function AlbumEditor({ images, onChange }: { images: AlbumImage[]; onChange: (v:
             <img src={m.url} alt="" className="h-14 w-24 rounded object-cover" />
             <Input className="flex-1" maxLength={140} placeholder="Caption (optional)" value={m.caption ?? ""}
               onChange={(e) => onChange(images.map((x, k) => (k === i ? { ...x, caption: e.target.value } : x)))} />
-            <Button type="button" size="icon" variant="ghost" title="Earlier" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-4 w-4" /></Button>
-            <Button type="button" size="icon" variant="ghost" title="Later" disabled={i === images.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-4 w-4" /></Button>
-            <Button type="button" size="icon" variant="ghost" title="Remove" onClick={() => onChange(images.filter((_, k) => k !== i))}><Trash2 className="h-4 w-4" /></Button>
+            <Button type="button" size="icon" variant="ghost" title="Move earlier" aria-label={`Move picture ${i + 1} earlier`} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-4 w-4" /></Button>
+            <Button type="button" size="icon" variant="ghost" title="Move later" aria-label={`Move picture ${i + 1} later`} disabled={i === images.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-4 w-4" /></Button>
+            <Button type="button" size="icon" variant="ghost" title="Remove from the album" aria-label={`Remove picture ${i + 1} from the album`} onClick={() => onChange(images.filter((_, k) => k !== i))}><Trash2 className="h-4 w-4" /></Button>
           </div>
         ))}
       </div>
@@ -428,9 +522,13 @@ function VideoEditor({ f, set }: { f: Partial<Item>; set: (k: keyof Item, v: any
   const [copying, setCopying] = useState(false);
   const source = (f.video_source ?? "upload") as VideoSource;
 
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [lastVideo, setLastVideo] = useState<File | null>(null);
   const pick = async (file?: File) => {
     if (input.current) input.current.value = "";
     if (!file) return;
+    setVideoError(null);
+    setLastVideo(file);
     const ext = videoExt(file);
     if (!ext) return toast.error(`${file.name}: use an MP4, MOV (iPhone) or WebM video.`);
     if (file.size > MAX_VIDEO_BYTES) return toast.error(`${file.name} is ${Math.round(file.size / 1048576)} MB; the limit is 250 MB.`);
@@ -442,6 +540,7 @@ function VideoEditor({ f, set }: { f: Partial<Item>; set: (k: keyof Item, v: any
       set("source_url", null);
       toast.success("Video uploaded.");
     } catch (e: any) {
+      setVideoError(e.message ?? "Upload failed.");
       toast.error(e.message ?? "Upload failed.");
     } finally {
       setPct(null);
@@ -502,6 +601,15 @@ function VideoEditor({ f, set }: { f: Partial<Item>; set: (k: keyof Item, v: any
             {pct !== null ? `Uploading ${pct}%` : f.video_url ? "Replace the video" : "Choose a video"}
           </Button>
           {pct !== null && <Progress value={pct} aria-label="Video upload progress" />}
+          <p role="status" className="text-hec-small text-hec-ink-soft">
+            {pct !== null ? "Uploading. Keep this window open." : videoError ? "" : f.video_url ? "Video saved. It shows once you save this item." : ""}
+          </p>
+          {videoError && pct === null && (
+            <p role="alert" className="text-hec-small text-hec-danger">
+              Upload failed: {videoError}{" "}
+              {lastVideo && <button type="button" className="font-medium underline underline-offset-2" onClick={() => pick(lastVideo)}>Try again</button>}
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">MP4, iPhone MOV or WebM, up to 250 MB. Keep this window open until it reaches 100%. A video on HEC's YouTube channel: download it from YouTube Studio (Content › ⋮ › Download) and upload it here.</p>
         </div>
       )}
@@ -519,7 +627,7 @@ function VideoEditor({ f, set }: { f: Partial<Item>; set: (k: keyof Item, v: any
       {source === "youtube" && (
         <div className="space-y-2">
           <Input placeholder="https://www.youtube.com/watch?v=…" value={link || f.source_url || ""} onChange={(e) => setYoutube(e.target.value)} />
-          {(link || f.source_url) && !f.youtube_id && <p className="text-xs text-destructive">That is not a YouTube video link.</p>}
+          {(link || f.source_url) && !f.youtube_id && <p className="text-hec-small text-hec-danger">That is not a YouTube video link.</p>}
           <p className="text-xs text-muted-foreground">
             The TV's 2016 browser cannot play YouTube inside the display, so the helper on the centre's computer switches the TV to its YouTube app
             for this video, then brings the display back. YouTube videos take turns, one every few minutes (set under Screen).
@@ -570,39 +678,60 @@ function FeedbackPanel({ feedback, onChange }: { feedback: Feedback[]; onChange:
     onError: (e: any) => toast.error(e.message),
   });
 
+  const [deleting, setDeleting] = useState<Feedback | null>(null);
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Feedback</CardTitle>
-        <CardDescription>
-          Sent from the QR code on the screen. A message appears on the screen only when the sender ticked "you may show this" and you approve it.
-          Messages the sender kept private are for you only; approving one marks it as read.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {feedback.length === 0 && <p className="text-sm text-muted-foreground">No feedback yet.</p>}
-        {feedback.map((f) => (
-          <div key={f.id} className={`rounded-lg border p-4 ${f.approved_at ? "" : "border-primary/50 bg-primary/5"}`}>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-medium">{f.name || "No name"}</span>
-              <Badge variant="outline">{f.relation}</Badge>
-              {f.rating && <span className="flex items-center text-hec-brass">{Array.from({ length: f.rating }, (_, i) => <Star key={i} className="h-3.5 w-3.5 fill-current" />)}</span>}
-              {f.may_show ? <Badge variant="secondary">May be shown</Badge> : <Badge variant="outline">Private</Badge>}
-              {f.approved_at && (f.may_show ? <Badge className="gap-1"><MonitorPlay className="h-3 w-3" /> On the screen</Badge> : <Badge variant="secondary">Read</Badge>)}
-              <span className="ml-auto text-xs text-muted-foreground">{new Date(f.created_at).toLocaleString()}</span>
-            </div>
-            <p className="mt-2 whitespace-pre-wrap text-sm">{f.message}</p>
-            {f.contact && <p className="mt-1 text-xs text-muted-foreground">Contact: {f.contact}</p>}
-            <div className="mt-3 flex gap-2">
-              {f.approved_at
-                ? <Button size="sm" variant="outline" onClick={() => set.mutate({ f, approve: false })}>{f.may_show ? "Take off the screen" : "Mark unread"}</Button>
-                : <Button size="sm" onClick={() => set.mutate({ f, approve: true })}><CheckCircle2 className="h-4 w-4 mr-1" /> {f.may_show ? "Approve for the screen" : "Mark read"}</Button>}
-              <Button size="sm" variant="ghost" onClick={() => { if (confirm("Delete this feedback?")) remove.mutate(f); }}><Trash2 className="h-4 w-4 mr-1" /> Delete</Button>
-            </div>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
+    <Section
+      title="Feedback from visitors"
+      description='Sent from the QR code on the screen. A message appears on the screen only when the sender ticked "you may show this" and you approve it. Messages the sender kept private are for you only; approving one marks it as read.'
+      divided={false}
+    >
+      {feedback.length === 0
+        ? <EmptyState kind="none" title="No feedback yet" body="Messages sent from the QR code on the screen appear here." />
+        : (
+          <ul className="divide-y divide-hec-line rounded-hec-lg border border-hec-line bg-hec-surface">
+            {feedback.map((f) => (
+              <li key={f.id} className="space-y-3 px-4 py-4">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-hec-small">
+                  <span className="text-hec-body font-medium text-hec-ink">{f.name || "No name"}</span>
+                  <span className="text-hec-ink-soft">{f.relation}</span>
+                  {f.rating ? (
+                    <span className="flex items-center text-hec-brass" role="img" aria-label={`${f.rating} of 5 stars`}>
+                      {Array.from({ length: f.rating }, (_, i) => <Star key={i} className="h-3.5 w-3.5 fill-current" aria-hidden />)}
+                    </span>
+                  ) : null}
+                  <time className="tabular-nums text-hec-ink-soft sm:ml-auto" dateTime={f.created_at}>{new Date(f.created_at).toLocaleString()}</time>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {!f.approved_at && <StatusBadge tone="neutral">Unread</StatusBadge>}
+                  {f.may_show
+                    ? <StatusBadge tone="neutral">Sender agreed to show it</StatusBadge>
+                    : <StatusBadge tone="neutral">Private: the sender did not agree to show it</StatusBadge>}
+                  {f.approved_at && (f.may_show ? <StatusBadge tone="success">On the screen</StatusBadge> : <StatusBadge tone="neutral">Read</StatusBadge>)}
+                </div>
+                <p className="whitespace-pre-wrap text-hec-body text-hec-ink">{f.message}</p>
+                {f.contact && <p className="text-hec-small text-hec-ink-soft">Contact (for staff only): {f.contact}</p>}
+                <div className="flex flex-wrap gap-2">
+                  {f.approved_at
+                    ? <Button size="sm" variant="outline" onClick={() => set.mutate({ f, approve: false })}>{f.may_show ? "Take off the screen" : "Mark unread"}</Button>
+                    : <Button size="sm" onClick={() => set.mutate({ f, approve: true })}><CheckCircle2 className="h-4 w-4 mr-1" aria-hidden /> {f.may_show ? "Approve for the screen" : "Mark read"}</Button>}
+                  <Button size="sm" variant="ghost" onClick={() => setDeleting(f)}><Trash2 className="h-4 w-4 mr-1" aria-hidden /> Delete</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      <ConfirmDestructiveDialog
+        open={deleting !== null}
+        onOpenChange={(o) => { if (!o) setDeleting(null); }}
+        title="Delete this feedback?"
+        description="The message is removed for good, from this list and from the screen. This cannot be undone."
+        keepLabel="Keep it"
+        actionLabel="Delete it"
+        busyLabel="Deleting..."
+        onConfirm={() => { if (deleting) remove.mutate(deleting); }}
+      />
+    </Section>
   );
 }
 
@@ -643,46 +772,55 @@ function TvPowerCard({ settings, onChange }: { settings: Settings; onChange: () 
       : e.message),
   });
 
+  const [offOpen, setOffOpen] = useState(false);
+
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-        <div>
-          <CardTitle className="flex items-center gap-2"><Tv className="h-5 w-5" /> Reception TV</CardTitle>
-          <CardDescription>
-            Switch the TV from here. The computer at the centre does it within about 20 seconds; it switches the TV on and off by itself at opening and closing times too.
-          </CardDescription>
-        </div>
-        <Badge variant={helperLive ? "default" : "secondary"} className="gap-1.5 py-1">
-          <span className={`h-2 w-2 rounded-full ${helperLive ? "bg-hec-leaf" : "bg-hec-ink-faint"}`} />
+    <Section
+      title="Reception TV power"
+      description="Switch the TV from here. The computer at the centre does it within about 20 seconds; it switches the TV on and off by itself at opening and closing times too."
+      divided={false}
+      action={
+        <StatusBadge tone={helperLive ? "success" : "neutral"}>
           {helperLive ? "Reception computer connected" : helperSeen ? `Reception computer last seen ${helperSeen.toLocaleString()}` : "Reception computer not connected"}
-        </Badge>
-      </CardHeader>
-      <CardContent className="space-y-3">
+        </StatusBadge>
+      }
+    >
+      <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => send.mutate("on")} disabled={send.isPending || pending}><Power className="h-4 w-4 mr-1" /> Turn on</Button>
-          <Button variant="outline" onClick={() => send.mutate("show")} disabled={send.isPending || pending}><MonitorPlay className="h-4 w-4 mr-1" /> Show the display</Button>
-          <Button variant="outline" onClick={() => { if (confirm("Turn the reception TV off? It stays off until its next opening time.")) send.mutate("off"); }} disabled={send.isPending || pending}>
-            <PowerOff className="h-4 w-4 mr-1" /> Turn off
+          <Button onClick={() => send.mutate("on")} disabled={send.isPending || pending}><Power className="h-4 w-4 mr-1" aria-hidden /> Turn on</Button>
+          <Button variant="outline" onClick={() => send.mutate("show")} disabled={send.isPending || pending}><MonitorPlay className="h-4 w-4 mr-1" aria-hidden /> Show the display</Button>
+          <Button variant="outline" onClick={() => setOffOpen(true)} disabled={send.isPending || pending}>
+            <PowerOff className="h-4 w-4 mr-1" aria-hidden /> Turn off
           </Button>
         </div>
-        {!installed && <p className="text-sm text-muted-foreground">Not installed yet: paste migration 20261121090000_reception_tv_commands.sql in Supabase.</p>}
+        {!installed && <p className="text-hec-small text-hec-ink-soft">Not installed yet: paste migration 20261121090000_reception_tv_commands.sql in Supabase.</p>}
         {pending && (
-          <p className="text-sm flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />
+          <p role="status" className="flex items-center gap-2 text-hec-small text-hec-ink"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             {COMMAND_LABEL[settings.tv_command!]}: waiting for the reception computer{helperLive ? "…" : " (it has not checked in recently, so this may not happen)."}
           </p>
         )}
         {!pending && settings.tv_command_result && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-hec-small text-hec-ink-soft">
             Last: {COMMAND_LABEL[settings.tv_command ?? ""] ?? settings.tv_command} · {settings.tv_command_result}
             {settings.tv_command_done_at ? ` (${new Date(settings.tv_command_done_at).toLocaleTimeString()})` : ""}
           </p>
         )}
-        {expired && <p className="text-sm text-destructive">The reception computer did not pick up the last command within 15 minutes. Check it is switched on and signed in.</p>}
+        {expired && <p role="alert" className="text-hec-small text-hec-danger">The reception computer did not pick up the last command within 15 minutes. Check it is switched on and signed in.</p>}
         {installed && !helperLive && (
-          <p className="text-xs text-muted-foreground">The buttons work while the computer at the centre is on and signed in (later, the Raspberry Pi).</p>
+          <p className="text-hec-small text-hec-ink-soft">The buttons work while the computer at the centre is on and signed in (later, the Raspberry Pi).</p>
         )}
-      </CardContent>
-    </Card>
+      </div>
+      <ConfirmDestructiveDialog
+        open={offOpen}
+        onOpenChange={setOffOpen}
+        title="Turn the reception TV off?"
+        description="It stays off until its next opening time. Use Turn on to bring it back sooner."
+        keepLabel="Keep it on"
+        actionLabel="Turn it off"
+        busyLabel="Sending..."
+        onConfirm={() => { send.mutate("off"); }}
+      />
+    </Section>
   );
 }
 
@@ -713,58 +851,68 @@ function ScreenPanel({ settings, onChange }: { settings: Settings; onChange: () 
     onError: (e: any) => toast.error(e.message),
   });
 
+  const [tokenOpen, setTokenOpen] = useState(false);
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-      <Card>
-        <CardHeader><CardTitle>Settings</CardTitle><CardDescription>Timing, sections and the three QR codes.</CardDescription></CardHeader>
-        <CardContent className="space-y-5">
+    <Section title="The screen and its link" description="Timing, sections, the three QR codes and the key the TV uses.">
+      <div className="grid gap-8 lg:grid-cols-[1fr_1.2fr]">
+        <div className="space-y-6">
           <div className="space-y-1.5">
-            <Label>Seconds per scene</Label>
-            <Input type="number" min={6} max={120} value={f.scene_seconds} onChange={(e) => setF({ ...f, scene_seconds: Number(e.target.value) })} />
-            <p className="text-xs text-muted-foreground">The leaderboard, programmes and feedback scenes stay a little longer.</p>
+            <Label htmlFor="rc-scene-seconds">Seconds per scene</Label>
+            <Input id="rc-scene-seconds" type="number" min={6} max={120} value={f.scene_seconds} onChange={(e) => setF({ ...f, scene_seconds: Number(e.target.value) })} />
+            <p className="text-hec-small text-hec-ink-soft">The leaderboard, programmes and feedback scenes stay a little longer.</p>
           </div>
-          <div className="space-y-2">
-            <Label>Sections</Label>
-            <div className="grid grid-cols-2 gap-2">
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-hec-ink">Sections that play</legend>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {SECTIONS.map((s) => (
-                <label key={s.key} className="flex items-center gap-2 text-sm">
+                <label key={s.key} className="flex min-h-hec-target items-center gap-2 text-hec-small text-hec-ink">
                   <Switch checked={f.sections[s.key] !== false} onCheckedChange={(v) => setF({ ...f, sections: { ...f.sections, [s.key]: v } })} /> {s.label}
                 </label>
               ))}
             </div>
-          </div>
-          <div className="space-y-1.5"><Label>Feedback form link</Label><Input value={f.feedback_url} onChange={(e) => setF({ ...f, feedback_url: e.target.value })} />
-            <p className="text-xs text-muted-foreground">Normally {defaultFeedbackUrl}</p></div>
-          <div className="space-y-1.5"><Label>Zalo link</Label><Input value={f.zalo_url} onChange={(e) => setF({ ...f, zalo_url: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label>Google review link</Label><Input value={f.google_review_url} onChange={(e) => setF({ ...f, google_review_url: e.target.value })} /></div>
-          <Button onClick={() => save.mutate(f)} disabled={save.isPending}>{save.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} Save settings</Button>
+          </fieldset>
+          <div className="space-y-1.5"><Label htmlFor="rc-feedback-url">Feedback form link</Label><Input id="rc-feedback-url" value={f.feedback_url} onChange={(e) => setF({ ...f, feedback_url: e.target.value })} />
+            <p className="text-hec-small text-hec-ink-soft">Normally {defaultFeedbackUrl}</p></div>
+          <div className="space-y-1.5"><Label htmlFor="rc-zalo-url">Zalo link</Label><Input id="rc-zalo-url" value={f.zalo_url} onChange={(e) => setF({ ...f, zalo_url: e.target.value })} /></div>
+          <div className="space-y-1.5"><Label htmlFor="rc-google-url">Google review link</Label><Input id="rc-google-url" value={f.google_review_url} onChange={(e) => setF({ ...f, google_review_url: e.target.value })} /></div>
+          <Button onClick={() => save.mutate(f)} disabled={save.isPending}>{save.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} {save.isPending ? "Saving..." : "Save settings"}</Button>
 
-          <div className="border-t pt-4 space-y-2">
-            <Label>Display token</Label>
-            <p className="text-xs text-muted-foreground">The TV's key to the feed. It is built into the LG app when it is installed; changing it disconnects the TV until the app is reinstalled with the new one.</p>
-            <div className="flex gap-2">
-              <Input readOnly value={showToken ? settings.display_token : "•".repeat(24)} className="font-mono text-xs" />
-              <Button size="icon" variant="outline" onClick={() => setShowToken((s) => !s)} title={showToken ? "Hide" : "Show"}>{showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button>
-              <Button size="icon" variant="outline" title="Copy" onClick={() => { navigator.clipboard.writeText(settings.display_token); toast.success("Copied."); }}><Copy className="h-4 w-4" /></Button>
-              <Button size="icon" variant="outline" title="Make a new token" onClick={() => {
-                if (confirm("Make a new display token? The TV stops updating until the app is reinstalled with the new token.")) save.mutate({ display_token: newToken() });
-              }}><RefreshCw className="h-4 w-4" /></Button>
+          <div className="space-y-2 border-t border-hec-line pt-6">
+            <Label htmlFor="rc-token">Display token</Label>
+            <p className="text-hec-small text-hec-ink-soft">The TV's key to the feed. It is built into the LG app when it is installed; changing it disconnects the TV until the app is reinstalled with the new one.</p>
+            <Input id="rc-token" readOnly value={showToken ? settings.display_token : "•".repeat(24)} className="font-mono text-xs tabular-nums" />
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setShowToken((s) => !s)}>{showToken ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />} {showToken ? "Hide the token" : "Show the token"}</Button>
+              <Button variant="outline" onClick={() => { navigator.clipboard.writeText(settings.display_token); toast.success("Copied."); }}><Copy className="h-4 w-4" aria-hidden /> Copy the token</Button>
+              <Button variant="outline" onClick={() => setTokenOpen(true)}><RefreshCw className="h-4 w-4" aria-hidden /> Make a new token</Button>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-3">
-          <div><CardTitle>Preview</CardTitle><CardDescription>Exactly what the TV shows, live. Any browser can also show it full screen.</CardDescription></div>
-          <Button variant="outline" asChild><a href={previewUrl} target="_blank" rel="noreferrer"><MonitorPlay className="h-4 w-4 mr-1" /> Open full screen</a></Button>
-        </CardHeader>
-        <CardContent>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-hec-h3 text-hec-ink">Preview</h3>
+              <p className="text-hec-small text-hec-ink-soft">Exactly what the TV shows, live. Any browser can also show it full screen.</p>
+            </div>
+            <Button variant="outline" asChild><a href={previewUrl} target="_blank" rel="noreferrer"><MonitorPlay className="h-4 w-4 mr-1" aria-hidden /> Open full screen</a></Button>
+          </div>
           <div className="relative w-full overflow-hidden rounded-hec-md border border-hec-line bg-hec-ink" style={{ aspectRatio: "16 / 9" }}>
             <iframe key={previewKey} title="Reception preview" src={previewUrl} className="absolute inset-0 h-full w-full" />
           </div>
-        </CardContent>
-      </Card>
-    </div>
+        </div>
+      </div>
+      <ConfirmDestructiveDialog
+        open={tokenOpen}
+        onOpenChange={setTokenOpen}
+        title="Make a new display token?"
+        description="The TV stops updating until the app is reinstalled on it with the new token. The old token stops working at once."
+        keepLabel="Keep the current token"
+        actionLabel="Make a new token"
+        busyLabel="Saving..."
+        onConfirm={() => { save.mutate({ display_token: newToken() }); }}
+      />
+    </Section>
   );
 }

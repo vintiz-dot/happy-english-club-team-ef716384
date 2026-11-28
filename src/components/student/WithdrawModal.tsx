@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { ArrowDownToLine, Coins, Banknote, ArrowRight, Loader2 } from "lucide-react";
+import { ArrowDownToLine, Loader2 } from "lucide-react";
 
 interface WithdrawModalProps {
   open: boolean;
@@ -80,8 +80,8 @@ export function WithdrawModal({ open, onOpenChange, studentId, classId, totalPoi
         await supabase.from("notifications").insert(notifications);
       }
 
-      toast.success("Withdrawal request sent!", {
-        description: "Your teacher will review and hand you the cash.",
+      toast.success("Withdrawal request sent", {
+        description: "Your points and cash have not changed yet. They change when your teacher approves, and your teacher hands you the cash in class.",
       });
       onSuccess();
       onOpenChange(false);
@@ -99,22 +99,24 @@ export function WithdrawModal({ open, onOpenChange, studentId, classId, totalPoi
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ArrowDownToLine className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
-            Withdraw to Cash
+            Withdraw points as cash
           </DialogTitle>
+          <DialogDescription>Class play money, not tuition. Your teacher approves every request.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div className="text-center space-y-1">
-            <p className="text-hec-small text-hec-ink-soft">Your Points Balance</p>
-            <p className="whitespace-nowrap text-hec-h1 font-semibold tabular-nums text-hec-ink">{totalPoints}</p>
-            <p className="text-hec-caption tabular-nums text-hec-ink-soft">{pointsToCashRate} pts = 1 cash unit</p>
+            <p className="text-hec-small text-hec-ink-soft">Your points</p>
+            <p className="whitespace-nowrap text-hec-h1 font-semibold tabular-nums text-hec-ink">{totalPoints} <span className="text-hec-small font-normal text-hec-ink-soft">points</span></p>
+            <p className="text-hec-caption tabular-nums text-hec-ink-soft">{pointsToCashRate} points = 1 cash unit</p>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="withdraw-cash-amount">Cash to withdraw</Label>
+            <Label htmlFor="withdraw-cash-amount">Cash units to withdraw</Label>
             <Input
               id="withdraw-cash-amount"
               type="number"
+              inputMode="numeric"
               min={1}
               max={maxCash}
               value={cashAmount}
@@ -123,31 +125,27 @@ export function WithdrawModal({ open, onOpenChange, studentId, classId, totalPoi
             <p className="text-hec-caption tabular-nums text-hec-ink-soft">Max: {maxCash} cash units</p>
           </div>
 
-          {/* Visual conversion */}
-          <div className="flex items-center justify-center gap-3 rounded-hec-md bg-hec-sunken p-3">
-            <div className="text-center">
-              <Coins className="mx-auto mb-1 h-5 w-5 text-hec-brass" aria-hidden />
-              <p className="whitespace-nowrap font-semibold tabular-nums text-hec-ink">-{pointsCost}</p>
-              <p className="text-hec-caption text-hec-ink-soft">Points</p>
+          <dl className="space-y-2 rounded-hec-md bg-hec-sunken p-3 text-hec-small">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-hec-ink-soft">Points you give</dt>
+              <dd className="whitespace-nowrap font-semibold tabular-nums text-hec-ink">{pointsCost} points</dd>
             </div>
-            <ArrowRight className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-            <div className="text-center">
-              <Banknote className="mx-auto mb-1 h-5 w-5 text-hec-ink-soft" aria-hidden />
-              <p className="whitespace-nowrap font-semibold tabular-nums text-hec-ink">+{cashAmount}</p>
-              <p className="text-hec-caption text-hec-ink-soft">Cash</p>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-hec-ink-soft">Cash you get</dt>
+              <dd className="whitespace-nowrap font-semibold tabular-nums text-hec-ink">{cashAmount} cash units</dd>
             </div>
-          </div>
+          </dl>
 
-          <p className="text-center text-hec-caption text-hec-ink-soft">
-            Your teacher will approve this and hand you the cash in class.
+          <p className="text-hec-caption text-hec-ink-soft">
+            This sends a request. Nothing changes until your teacher approves it and hands you the cash in class.
           </p>
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Keep my points</Button>
           <Button onClick={handleSubmit} disabled={!isValid || submitting}>
-            {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            Request Withdrawal
+            {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden />}
+            {submitting ? "Sending..." : "Send withdrawal request"}
           </Button>
         </DialogFooter>
       </DialogContent>

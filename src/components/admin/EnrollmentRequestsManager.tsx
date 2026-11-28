@@ -1,12 +1,24 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Check, X, Inbox, Loader2 } from "lucide-react";
+import { Check, X } from "lucide-react";
+import {
+  EmptyState,
+  ErrorState,
+  RowItem,
+  RowList,
+  SkeletonRows,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 
@@ -15,14 +27,16 @@ export function EnrollmentRequestsManager() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
-  const { data: requests, isLoading } = useQuery({
+  const { data: requests, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["admin-enrollment-requests"],
     queryFn: async () => {
-      const { data } = await supabase
+      // A failed read must not look like "no requests": it is thrown so the page can say so.
+      const { data, error } = await supabase
         .from("enrollment_requests" as any)
         .select("*, students(full_name), classes(name)")
         .eq("status", "pending")
         .order("created_at", { ascending: false });
+      if (error) throw error;
       return (data as any[]) || [];
     },
   });
@@ -40,7 +54,7 @@ export function EnrollmentRequestsManager() {
   };
   const announce = (action: "approved" | "declined") => {
     toast({
-      title: action === "approved" ? "Student Enrolled ✅" : "Request Declined",
+      title: action === "approved" ? "Student enrolled" : "Request declined",
       description: action === "approved"
         ? "The student has been enrolled in the class."
         : "The request has been declined.",
@@ -98,78 +112,129 @@ export function EnrollmentRequestsManager() {
     },
   });
 
+  const [declining, setDeclining] = useState<any | null>(null);
+  const busyId: string | null = resolveMutation.isPending ? (resolveMutation.variables?.requestId ?? null) : null;
+  const askedOn = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
+
   if (isLoading) {
+    return <SkeletonRows rows={4} label="Loading enrolment requests" />;
+  }
+
+  if (isError) {
     return (
-      <Card>
-        <CardContent className="flex items-center justify-center py-8">
-          <Loader2 className="h-6 w-6 animate-spin text-hec-ink-faint" aria-hidden />
-        </CardContent>
-      </Card>
+      <ErrorState
+        title="Enrolment requests could not be loaded"
+        body="This is a failed read, not an empty list. Nothing was changed."
+        onRetry={() => { void refetch(); }}
+        retrying={isFetching}
+      />
     );
   }
 
-  if (!requests || requests.length === 0) return null;
+  if (!requests || requests.length === 0) {
+    return <EmptyState kind="none" title="No request is waiting" body="When a family asks for a class, the request appears here to approve or decline." />;
+  }
+
+  const approveButton = (req: any) => (
+    <Button
+      size="sm"
+      onClick={() => resolveMutation.mutate({
+        requestId: req.id,
+        action: "approved",
+        studentId: req.student_id,
+        classId: req.class_id,
+      })}
+      disabled={resolveMutation.isPending}
+    >
+      <Check className="h-4 w-4" aria-hidden />
+      {busyId === req.id && resolveMutation.variables?.action === "approved" ? "Approving..." : "Approve and enrol"}
+    </Button>
+  );
+  const declineButton = (req: any) => (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => setDeclining(req)}
+      disabled={resolveMutation.isPending}
+    >
+      <X className="h-4 w-4" aria-hidden />
+      Decline
+    </Button>
+  );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          <Inbox className="h-5 w-5 shrink-0" aria-hidden />
-          Enrollment Requests
-          <Badge variant="warning" className="font-sans tabular-nums">{requests.length}</Badge>
-        </CardTitle>
-        <CardDescription>Students requesting to join classes</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ul className="rounded-hec-lg border border-hec-line bg-hec-surface">
+    <div className="space-y-4">
+      <p className="text-hec-small text-hec-ink-soft" role="status">
+        <span className="tabular-nums font-medium text-hec-ink">{requests.length}</span> request{requests.length === 1 ? "" : "s"} waiting. Approving enrols the child in the class from today.
+      </p>
+
+      <div className="hidden sm:block">
+        <Table caption="Enrolment requests waiting for a decision">
+          <Thead>
+            <tr>
+              <Th>Child</Th>
+              <Th>Class</Th>
+              <Th>Asked on</Th>
+              <Th>Message</Th>
+              <Th><span className="sr-only">Decision</span></Th>
+            </tr>
+          </Thead>
+          <Tbody>
+            {requests.map((req: any) => (
+              <Tr key={req.id}>
+                <Td className="font-medium text-hec-ink">{req.students?.full_name}</Td>
+                <Td>{req.classes?.name}</Td>
+                <Td className="whitespace-nowrap tabular-nums">{askedOn(req.created_at)}</Td>
+                <Td className="max-w-xs break-words text-hec-ink-soft">{req.message ? `"${req.message}"` : ""}</Td>
+                <Td>
+                  <div className="flex justify-end gap-2">
+                    {declineButton(req)}
+                    {approveButton(req)}
+                  </div>
+                </Td>
+              </Tr>
+            ))}
+          </Tbody>
+        </Table>
+      </div>
+
+      <RowList className="sm:hidden">
         {requests.map((req: any) => (
-          <li key={req.id} className="flex flex-col gap-3 border-b border-hec-line px-4 py-3 last:border-b-0 sm:flex-row sm:items-start">
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{req.students?.full_name}</p>
-              <p className="text-hec-small text-hec-ink-soft">
-                Wants to join <span className="break-words font-medium text-hec-ink">{req.classes?.name}</span>
-              </p>
-              {req.message && (
-                <p className="break-words text-hec-caption italic text-hec-ink-soft">"{req.message}"</p>
-              )}
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                aria-label={`Decline ${req.students?.full_name ?? "request"}`}
-                onClick={() => resolveMutation.mutate({
-                  requestId: req.id,
-                  action: "declined",
-                  studentId: req.student_id,
-                  classId: req.class_id,
-                })}
-                disabled={resolveMutation.isPending}
-              >
-                <X className="h-5 w-5" aria-hidden />
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => resolveMutation.mutate({
-                  requestId: req.id,
-                  action: "approved",
-                  studentId: req.student_id,
-                  classId: req.class_id,
-                })}
-                disabled={resolveMutation.isPending}
-              >
-                <Check className="h-4 w-4" aria-hidden />
-                Approve
-              </Button>
-            </div>
-          </li>
+          <RowItem
+            key={req.id}
+            title={req.students?.full_name ?? "A child"}
+            description={<>Wants to join {req.classes?.name}</>}
+            fields={[
+              { label: "Asked on", value: askedOn(req.created_at) },
+              ...(req.message ? [{ label: "Message", value: `"${req.message}"` }] : []),
+            ]}
+            actions={<div className="flex flex-wrap gap-2">{approveButton(req)}{declineButton(req)}</div>}
+          />
         ))}
-        </ul>
-      </CardContent>
+      </RowList>
+
+      <ConfirmDestructiveDialog
+        open={declining !== null}
+        onOpenChange={(o) => { if (!o) setDeclining(null); }}
+        title={`Decline ${declining?.students?.full_name ?? "this request"}?`}
+        description={`The request to join ${declining?.classes?.name ?? "the class"} is marked declined and leaves this list. The child is not enrolled.`}
+        keepLabel="Keep the request"
+        actionLabel="Decline the request"
+        busyLabel="Declining..."
+        onConfirm={() => {
+          if (!declining) return;
+          resolveMutation.mutate({
+            requestId: declining.id,
+            action: "declined",
+            studentId: declining.student_id,
+            classId: declining.class_id,
+          });
+        }}
+      />
       <MoneyInputDialog
         guard={money.guard}
         names={Object.fromEntries((requests ?? []).map((r: any) => [r.student_id, r.students?.full_name ?? "A child"]))}
       />
-    </Card>
+    </div>
   );
 }
