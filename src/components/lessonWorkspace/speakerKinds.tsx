@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { CircleDashed, CircleHelp, GraduationCap, Hand, Lock, Mic, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { KIND_MEANING, KIND_WORD, type LineSpeaker, type SpeakerKind } from "@/lib/lessonWorkspace";
+import { KIND_MEANING, KIND_WORD, REPORTS_OPEN_FOR, type LineSpeaker, type SpeakerKind } from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
 
 /**
@@ -31,7 +31,8 @@ export const KIND_FILL: Record<SpeakerKind, { className: string; style?: CSSProp
   tapped: { className: "bg-hec-chart-5" },
   suggested: { className: "bg-transparent", style: stripe("--hec-chart-2") },
   mic: { className: "bg-transparent", style: stripe("--hec-chart-4") },
-  several: { className: "bg-hec-chart-4" },
+  // Its own fill (not the mic's clay): a dark neutral, "more than one voice, unresolved".
+  several: { className: "bg-hec-ink-soft" },
   unknown: { className: "bg-hec-line-strong" },
 };
 
@@ -45,17 +46,18 @@ export function SpeakerChip({ speaker }: { speaker: LineSpeaker }) {
   const Icon = KIND_ICON[speaker.kind];
   const word = KIND_WORD[speaker.kind];
   const showsName = speaker.kind === "named" || speaker.kind === "tapped" || speaker.kind === "suggested";
-  const tone = speaker.kind === "teacher"
+  // A person's answer (teacher, named, tapped) in ink; the computer's kinds in soft ink. The colour that ties
+  // the chip to the strip above is the kind's own swatch, so the two always match.
+  const tone = speaker.kind === "teacher" || speaker.kind === "named" || speaker.kind === "tapped"
     ? "text-hec-ink"
-    : speaker.kind === "named" || speaker.kind === "tapped"
-      ? "text-hec-leaf"
-      : "text-hec-ink-soft";
+    : "text-hec-ink-soft";
   return (
     <span
       className={cn("inline-flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-hec-sm border border-hec-line bg-hec-surface px-1.5 py-0.5 text-hec-caption", tone,
         (speaker.kind === "suggested" || speaker.kind === "mic") && "border-dashed")}
       title={KIND_MEANING[speaker.kind]}
     >
+      <KindSwatch kind={speaker.kind} className="h-2.5 w-2.5" />
       <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 whitespace-normal break-words">
         {showsName ? <>{speaker.label}<span className="sr-only">, {word.toLowerCase()}</span></> : speaker.kind === "mic" ? speaker.label : word}
@@ -69,7 +71,9 @@ export function MonitorNotice({ access, what }: { access: MonitorAccess; what: s
   if (access === "visible") return null;
   const text = access === "not_own_teacher"
     ? `Only the lesson's own teacher can open the lesson monitor's ${what}. The office cannot, by design.`
-    : `No lesson monitor report you can open for this lesson. A report opens only for the lesson's own teacher.`;
+    : access === "read_failed"
+      ? `The lesson monitor's report could not be read, so its ${what} cannot be shown.`
+      : `No lesson monitor report you can open for this lesson. ${REPORTS_OPEN_FOR}`;
   return (
     <p className="flex items-start gap-2 rounded-hec-md bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
       <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
