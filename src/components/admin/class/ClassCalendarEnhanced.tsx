@@ -22,6 +22,7 @@ import {
   isSameDay,
 } from "date-fns";
 import { formatVND } from "@/lib/money";
+import { getStatusKey } from "@/components/calendar/lib/calendarStatus";
 import { EmptyState, ErrorState, SkeletonRows, StatusBadge } from "@/components/aurelia";
 
 interface EnhancedClassCalendarProps {
@@ -127,30 +128,34 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
     },
   });
 
+  // Round 3 (ruling M1): the calendar no longer prints its own "Children enrolled now" (open-ended rows,
+  // a different rule from the header's dated "enrolled today"); the header answers that question once.
   const monthStats = useMemo(() => {
-    if (!sessions) return { total: 0, enrolled: 0 };
-    return {
-      total: sessions.length,
-      enrolled: enrolledStudents?.length || 0,
-    };
-  }, [sessions, enrolledStudents]);
+    if (!sessions) return { total: 0 };
+    return { total: sessions.length };
+  }, [sessions]);
 
+  // Round 3 (ruling M2, review finding 15): the lesson's state is decided by the Schedule's own display
+  // rule (`getStatusKey`: Cancelled and Holiday first, then Held, then a started lesson never marked
+  // "Needs attendance", then today, then scheduled). "Today" is a separate, secondary marker beside the
+  // state, never instead of it, so a lesson cancelled today reads Cancelled, struck through.
   const getSessionStatus = (session: any) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const sessionDate = new Date(session.date);
-    sessionDate.setHours(0, 0, 0, 0);
-
-    // Colours per DESIGN_SYSTEM s.14 (labels and order unchanged): today has
-    // the brass mark, cancelled is red, the rest are quiet and told apart by
-    // their words.
-    if (isToday(sessionDate)) return { color: "bg-hec-surface border-hec-brass", label: "Today" };
+    const key = getStatusKey({
+      id: session.id,
+      date: session.date,
+      start_time: session.start_time || "00:00",
+      end_time: session.end_time || session.start_time || "00:00",
+      class_name: "",
+      status: session.status,
+    });
+    const today = isToday(new Date(`${session.date}T00:00:00`));
     // The stored value is "Canceled"; a person reads "Cancelled", as on the Schedule (review R1 minor 12).
-    if (session.status === "Canceled") return { color: "bg-hec-danger-tint border-hec-danger/30", label: "Cancelled" };
-    if (session.status === "Holiday") return { color: "bg-hec-sunken border-hec-line", label: "Holiday" };
-    if (session.status === "Held") return { color: "bg-hec-sunken border-hec-line", label: "Held" };
-    if (sessionDate > today) return { color: "bg-hec-surface border-hec-line", label: "Scheduled" };
-    return { color: "bg-hec-surface border-hec-line", label: "Scheduled" };
+    if (key === "canceled") return { color: "bg-hec-danger-tint border-hec-danger/30", label: "Cancelled", today };
+    if (key === "holiday") return { color: "bg-hec-sunken border-hec-line", label: "Holiday", today };
+    if (key === "held") return { color: "bg-hec-sunken border-hec-line", label: "Held", today };
+    if (key === "needsAttention") return { color: "bg-hec-warn-tint border-hec-warn/30", label: "Needs attendance", today };
+    if (key === "today") return { color: "bg-hec-surface border-hec-brass", label: "Scheduled", today };
+    return { color: "bg-hec-surface border-hec-line", label: "Scheduled", today };
   };
 
   // Month grid days
@@ -172,8 +177,14 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
     return map;
   }, [filteredSessions]);
 
-  const statusTone = (label: string): "neutral" | "success" | "danger" | "brass" =>
-    label === "Cancelled" ? "danger" : label === "Held" ? "success" : label === "Today" ? "brass" : "neutral";
+  const statusTone = (label: string): "neutral" | "success" | "danger" | "warn" =>
+    label === "Cancelled"
+      ? "danger"
+      : label === "Held"
+        ? "success"
+        : label === "Needs attendance"
+          ? "warn"
+          : "neutral";
 
   return (
     <div className="space-y-6">
@@ -228,10 +239,6 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
         <div className="flex items-baseline gap-2">
           <dt className="text-hec-ink-soft">Lessons this month</dt>
           <dd className="font-medium tabular-nums text-hec-ink">{isLoading || isError ? "-" : monthStats.total}</dd>
-        </div>
-        <div className="flex items-baseline gap-2">
-          <dt className="text-hec-ink-soft">Children enrolled now</dt>
-          <dd className="font-medium tabular-nums text-hec-ink">{enrolledStudents ? monthStats.enrolled : "-"}</dd>
         </div>
         {classPay !== undefined && (classPay === null || classPay > 0) && (
           <div className="flex items-baseline gap-2" title="Staff pay for this class this month (from payroll)">
@@ -305,7 +312,10 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
             <ul className="min-w-0 divide-y divide-hec-line rounded-hec-lg border border-hec-line bg-hec-surface shadow-hec-1">
               {filteredSessions.map((session) => {
                 const status = getSessionStatus(session);
-                const enrolledCount = enrolledStudents?.length || 0;
+                // Round 3 (ruling M1b): no roster count on a lesson row. Who was enrolled on THIS lesson's
+                // date is not loaded here (the enrolment read keeps only open-ended rows), so today's roster
+                // is not printed beside a September lesson. The lesson's own marks are its own data.
+                const markedCount = Array.isArray(session.attendance) ? session.attendance.length : 0;
                 const teacherName = (session.teachers as any)?.full_name as string | undefined;
                 return (
                   <li key={session.id}>
@@ -322,10 +332,14 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
                       </span>
                       <span className="col-start-1 min-w-0 whitespace-normal break-words text-hec-small text-hec-ink-soft [hyphens:none] sm:col-start-auto">
                         {teacherName || "No teacher"}
-                        <span className="tabular-nums"> · {enrolledCount} {enrolledCount === 1 ? "child" : "children"}</span>
+                        {markedCount > 0 ? <span className="tabular-nums"> · {markedCount} marked</span> : null}
                       </span>
-                      <span className="col-start-2 row-start-1 justify-self-end sm:col-start-auto sm:row-start-auto">
+                      <span className="col-start-2 row-start-1 flex flex-wrap items-center justify-end gap-1.5 justify-self-end sm:col-start-auto sm:row-start-auto">
                         <StatusBadge tone={statusTone(status.label)}>{status.label}</StatusBadge>
+                        {/* "Today" is secondary: a plain brass word beside the state, never instead of it. */}
+                        {status.today ? (
+                          <span className="text-hec-caption font-semibold text-hec-brass">Today</span>
+                        ) : null}
                       </span>
                     </button>
                   </li>
@@ -375,7 +389,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
                             key={s.id}
                             type="button"
                             onClick={() => setSelectedSession(s)}
-                            aria-label={`${format(day, "d MMMM")}, ${s.start_time?.slice(0, 5)}, ${teacherName || "no teacher"}: ${status.label}`}
+                            aria-label={`${format(day, "d MMMM")}${status.today ? " (today)" : ""}, ${s.start_time?.slice(0, 5)}, ${teacherName || "no teacher"}: ${status.label}`}
                             className={`min-h-hec-target w-full whitespace-normal break-words rounded-hec-sm border px-1 py-1 text-left text-hec-caption text-hec-ink [hyphens:none] transition-shadow duration-hec-1 ease-hec hover:shadow-hec-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring ${status.color} ${status.label === "Cancelled" ? "line-through decoration-hec-danger/60" : ""}`}
                           >
                             <span className="font-medium tabular-nums">{s.start_time?.slice(0, 5)}</span>
@@ -406,7 +420,8 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
             {/* Legend for the month grid, where a lesson is a tinted box: the word, the box and a note. */}
             <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-hec-caption text-hec-ink" aria-label="What the boxes mean">
               <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-line bg-hec-surface" />Scheduled</li>
-              <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-brass bg-hec-surface" />Today</li>
+              <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-brass bg-hec-surface" />Today, still to come</li>
+              <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-warn/30 bg-hec-warn-tint" />Needs attendance</li>
               <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-line bg-hec-sunken" />Held or holiday</li>
               <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-danger/30 bg-hec-danger-tint" />Cancelled (struck through)</li>
             </ul>
