@@ -101,6 +101,7 @@ const NOT_FOR = {
     "/teacher/payroll": "admin uses Payroll (/admin?tab=payroll)", "/teacher/attendance": "admin uses Schedule",
     "/teacher/assignments": "admin uses Assignments (/admin?tab=assignments)", "/teacher/journal": "admin uses Journal (/admin?tab=journal)",
     "/teacher/exam-reports": "admin uses Exam Reports (/admin?tab=exam-reports)", "/teacher/level-defense": "admin uses Level Defence (/admin?tab=level-defense)",
+    "/teacher/highlights": "admin reviews class highlights in Reception > Class highlights (HighlightsReview); the page is the teacher's upload page",
     "/teacher/leaderboards": "admin uses Classes > class > Leaderboard", "/teacher/classes/:id": "admin uses /admin/classes/:id (palette and Classes)",
   },
   teacher: { "/tuition": "the page refuses a teacher (Tuition.tsx teacher branch)" },
