@@ -3,8 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { recordedLessonState } from "@/lib/recordedLessonState";
 import {
-  isStaffRole, lessonLifecycle, monitorView,
-  type GroupRowIn, type Lifecycle, type MonitorView,
+  canListenFor, classTeacherIdsOf, isStaffRole, lessonLifecycle, monitorView, reportReadableFor,
+  type GroupRowIn, type Lifecycle, type MonitorView, type Tri,
 } from "@/lib/lessonWorkspace";
 
 /**
@@ -39,7 +39,9 @@ export type MonitorAccess =
   /** An admin: the database never lets the office read a monitor report. */
   | "not_own_teacher"
   /** No report row came back: none exists, or the caller is not the lesson's own teacher. */
-  | "none_readable";
+  | "none_readable"
+  /** The read of the report failed: say so, with Retry; never "not your report". */
+  | "read_failed";
 
 export interface WorkspaceLesson {
   id: string;
@@ -75,31 +77,62 @@ export interface LessonWorkspaceData {
   /** The caller's role is staff (admin or teacher) by the app's role check. */
   isStaff: boolean;
   isAdmin: boolean;
+  /** May this login read the lesson's recordings (recorder_can_listen, mirrored by canListenFor)? */
+  canListen: Tri;
+  /** Could this login read the lesson monitor's report if one existed (reportReadableFor)? */
+  reportReadable: Tri;
 }
 
 const EMPTY_LIFE: Lifecycle = lessonLifecycle({
   recording: null, recordingRead: "none", recordedS: null, lark: null, draft: null, approvedAt: null, runsVisible: false,
 });
 
+/** Today in Hanoi (UTC+7), as lesson_monitor__today and the lesson reports list read it. */
+const hanoiToday = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+
 export function useLessonWorkspace(sessionId: string | undefined) {
-  const { role } = useAuth() as any;
+  const { role, user } = useAuth() as any;
+  const userId: string | null = user?.id ?? null;
   const isAdmin = role === "admin";
   const isStaff = isStaffRole(role);
   return useQuery({
-    queryKey: ["lesson-workspace", sessionId, role ?? null],
+    queryKey: ["lesson-workspace", sessionId, role ?? null, userId],
     enabled: !!sessionId,
     staleTime: 60_000,
     queryFn: async (): Promise<LessonWorkspaceData> => {
       const { data: s, error } = await db.from("sessions")
-        .select("id, class_id, date, start_time, end_time, status, classes(name)").eq("id", sessionId).maybeSingle();
+        .select("id, class_id, date, start_time, end_time, status, teacher_id, classes(name)").eq("id", sessionId).maybeSingle();
       if (error) throw error;
       if (!s) {
         return {
           lesson: null, recording: null, lifecycle: EMPTY_LIFE, audio: "none", report: null, monitor: null,
           monitorAccess: isAdmin ? "not_own_teacher" : "none_readable", groups: [], roster: [], isStaff, isAdmin,
+          canListen: isAdmin ? "yes" : "unknown", reportReadable: "unknown",
         };
       }
       const sid = s.id as string;
+
+      // Who this login is to the lesson (Project Aurelia LI r2, ruling 1): the caller's own teacher rows and the
+      // class's standing teachers, read only to decide whether an EMPTY recordings or report read means "none"
+      // or "not visible to you". Both soft: a failed read makes the answer "unknown", never "none".
+      const [mineT, cls] = await Promise.all([
+        userId
+          ? soft<any[]>(db.from("teachers").select("id, is_active").eq("user_id", userId))
+          : Promise.resolve({ ok: false, data: null }),
+        s.class_id
+          ? soft<any>(db.from("classes").select("default_teacher_id, schedule_template").eq("id", s.class_id).maybeSingle())
+          : Promise.resolve({ ok: true, data: null }),
+      ]);
+      const facts = {
+        isAdmin,
+        callerTeachers: mineT.ok ? (mineT.data ?? []).map((t: any) => ({ id: String(t.id), active: t.is_active !== false })) : null,
+        sessionTeacherId: (s.teacher_id as string | null) ?? null,
+        classTeacherIds: cls.ok ? classTeacherIdsOf(cls.data) : null,
+        classDefaultTeacherId: cls.ok && cls.data && typeof cls.data.default_teacher_id === "string" ? cls.data.default_teacher_id : null,
+        lessonDate: (s.date as string | null) ?? null,
+        today: hanoiToday(),
+      };
+      const canListen = canListenFor(facts);
 
       const [recs, reports, draft, approved] = await Promise.all([
         soft<any[]>(db.from("class_recordings")
@@ -155,9 +188,13 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         })
         : null;
       const draftStatus = draft.data?.status;
+      // An empty report read says "no transcript" only when this login could read the report and the read worked.
+      const reportReadable: Tri = reports.ok ? reportReadableFor(facts) : "unknown";
       const lifecycle = lessonLifecycle({
         recording: state,
         recordingRead: recording ? "ok" : recs.ok ? "none" : "unreadable",
+        canListen,
+        reportReadable,
         recordedS: recording?.recordedS ?? null,
         abandonReason: rec?.abandon_reason ?? null,
         runReason: run?.reason ?? null,
@@ -193,11 +230,13 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         audio: !recording ? "none" : recording.audioDeleted ? "deleted" : "present",
         report: reportRow ? { id: reportRow.id, recordingId: reportRow.recording_id, madeAt: reportRow.made_at ?? null } : null,
         monitor,
-        monitorAccess: reportRow ? "visible" : isAdmin ? "not_own_teacher" : "none_readable",
+        monitorAccess: reportRow ? "visible" : !reports.ok ? "read_failed" : isAdmin ? "not_own_teacher" : "none_readable",
         groups,
         roster,
         isStaff,
         isAdmin,
+        canListen,
+        reportReadable,
       };
     },
   });
