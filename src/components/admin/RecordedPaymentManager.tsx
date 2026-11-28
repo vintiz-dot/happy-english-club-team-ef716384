@@ -321,9 +321,17 @@ export function RecordedPaymentManager() {
     return m;
   }, [checks.data, selectedMonth]);
 
+  // What the table may show: only bills of the month selected, and none at all
+  // when that month's read failed (R1 M3: October's rows sat under November's
+  // error). Display only; `invoices` and every handler that reads it are unchanged.
+  const monthInvoices = useMemo(
+    () => (loadFailed ? [] : invoices.filter((inv) => inv.month === selectedMonth)),
+    [invoices, loadFailed, selectedMonth],
+  );
+
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return invoices.filter((inv) => {
+    return monthInvoices.filter((inv) => {
       if (q && !inv.students.full_name.toLowerCase().includes(q)) return false;
       const label = inv.status === "credit" ? "credit" : invoicePaidLabel(inv);
       const flags = (findingsByStudent.get(inv.student_id) ?? []).filter((f) => f.severity !== "note");
@@ -335,8 +343,8 @@ export function RecordedPaymentManager() {
         default: return true;
       }
     });
-  }, [invoices, search, filter, findingsByStudent]);
-  const flaggedCount = invoices.filter((inv) => (findingsByStudent.get(inv.student_id) ?? []).some((f) => f.severity !== "note")).length;
+  }, [monthInvoices, search, filter, findingsByStudent]);
+  const flaggedCount = monthInvoices.filter((inv) => (findingsByStudent.get(inv.student_id) ?? []).some((f) => f.severity !== "note")).length;
 
   return (
     <div className="space-y-6">
@@ -380,7 +388,7 @@ export function RecordedPaymentManager() {
               <Select value={filter} onValueChange={(v) => setFilter(v as RowFilter)}>
                 <SelectTrigger className="w-[190px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All bills ({invoices.length})</SelectItem>
+                  <SelectItem value="all">All bills ({monthInvoices.length})</SelectItem>
                   <SelectItem value="flagged">Flagged ({flaggedCount})</SelectItem>
                   <SelectItem value="owing">Still owing</SelectItem>
                   <SelectItem value="partial">Partly paid</SelectItem>
@@ -417,7 +425,7 @@ export function RecordedPaymentManager() {
           {loadFailed && !loading ? (
             <ErrorState
               title={`The bills for ${monthLabel} could not be loaded`}
-              body={`Nothing was changed. The list below is not empty; it did not arrive. ${loadFailed}`}
+              body={`Nothing was changed. No bill is listed until the month loads, so this does not mean there are none. ${loadFailed}`}
               onRetry={() => { loadInvoices(); }}
               retrying={loading}
             />
@@ -438,7 +446,13 @@ export function RecordedPaymentManager() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {loading && invoices.length === 0 ? (
+                {loadFailed && !loading ? (
+                  <TableRow>
+                    <TableCell colSpan={8} className="text-center text-hec-ink-soft">
+                      The bills for {monthLabel} could not be loaded (see above).
+                    </TableCell>
+                  </TableRow>
+                ) : loading && monthInvoices.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="text-center text-muted-foreground">
                       <Loading size="sm" className="py-6" />
@@ -446,12 +460,10 @@ export function RecordedPaymentManager() {
                   </TableRow>
                 ) : rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center text-muted-foreground">
-                      {loadFailed
-                        ? "The bills could not be loaded (see above)."
-                        : invoices.length === 0
-                          ? "No bills for this month"
-                          : "No bills match this filter"}
+                    <TableCell colSpan={8} className="text-center text-hec-ink-soft">
+                      {monthInvoices.length === 0
+                        ? `No bills for ${monthLabel}`
+                        : "No bills match this filter"}
                     </TableCell>
                   </TableRow>
                 ) : (
