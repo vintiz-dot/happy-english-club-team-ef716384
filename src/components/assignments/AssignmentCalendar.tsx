@@ -42,6 +42,9 @@ function CalFrame({ kid, children }: { kid: boolean; children: ReactNode }) {
   return kid ? <Surface padding="md">{children}</Surface> : <Card className="p-4 md:p-6">{children}</Card>;
 }
 
+// A function, not a comparison: inside the staff-or-student branches TypeScript has already narrowed `role`.
+const isStudentRole = (r: string) => r === "student";
+
 export function AssignmentCalendar({ onSelectAssignment, role, classId }: AssignmentCalendarProps) {
   const [currentMonth, setCurrentMonth] = useState(dayjs().format("YYYY-MM"));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -270,17 +273,17 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
         <div className="flex flex-wrap gap-x-3 gap-y-2 text-hec-caption text-hec-ink-soft">
           <div className="flex items-center gap-1">
             <div className="h-2 w-2 rounded-full bg-hec-leaf" />
-            <span>{role === "student" ? "Graded" : "All Graded"}</span>
+            <span>{isStudentRole(role) ? "Graded" : "All Graded"}</span>
           </div>
           <div className="flex items-center gap-1">
             <div className="h-2 w-2 rounded-full bg-hec-ink" />
-            <span>{role === "student" ? "Submitted" : "Has Submissions"}</span>
+            <span>{isStudentRole(role) ? "Submitted" : "Has Submissions"}</span>
           </div>
           <div className="flex items-center gap-1">
             <div className="h-2 w-2 rounded-full bg-hec-warn" />
             <span>Due Today</span>
           </div>
-          {role === "student" ? (
+          {isStudentRole(role) ? (
             <div className="flex items-center gap-1">
               <div className="h-2 w-2 rounded-full bg-hec-ink-faint" />
               <span>{studentCopy["hwl.badge.todo"].en}</span>
@@ -425,7 +428,7 @@ export function AssignmentCalendar({ onSelectAssignment, role, classId }: Assign
                             ? "Submitted"
                             : status === "has-submissions"
                             ? `${submissions.filter(s => s.status === "submitted").length} Submissions`
-                            : role === "student"
+                            : isStudentRole(role)
                             ? studentCopy["hwl.badge.todo"].en
                             : "Pending"}
                         </StatusBadge>
