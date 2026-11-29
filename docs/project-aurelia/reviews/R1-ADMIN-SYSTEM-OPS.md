@@ -84,7 +84,7 @@ Points: 8 + 9 + 9 + 9 + 6 + 3.2 + 4.2 + 4 + 3 = **55.4**
 |---|---|---|---|
 | Visual craftsmanship | 20 | 3 | Not captured; from code the picker is a calm dialog with full names, the answer bubble a dashed sunken box |
 | Information hierarchy | 15 | 4 | Picker no longer blocks the family home; each answer named |
-| Animation (from code) | 15 | 3 | Chat messages animate with framer-motion `initial={{ opacity: 0, y: 6 }}` (`AssistantChat.tsx:354`) and follow only the OS reduced-motion setting via `MotionConfig`, not the app's Calm / Off (`useMotionLevel`), unlike `ProposalCard` beside it. Motion judged from code, not seen |
+| Animation (from code) | 15 | 3 | Chat messages animate with framer-motion `initial={ { opacity: 0, y: 6 } }` (`AssistantChat.tsx:354`) and follow only the OS reduced-motion setting via `MotionConfig`, not the app's Calm / Off (`useMotionLevel`), unlike `ProposalCard` beside it. Motion judged from code, not seen |
 | Functional completeness | 15 | 4 | Failed send keeps the text and offers Retry; IME Enter does not send |
 | Navigation | 10 | 4 | Switcher names the child in full and marks "Viewing" in words |
 | Responsive | 8 | 3 | Not captured; the sticky-header announcement still covers the shell header (package's own note) |

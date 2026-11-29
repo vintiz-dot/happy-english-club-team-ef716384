@@ -18,7 +18,7 @@ import { RichTextEditor, RichTextView, sanitizeRichHtml } from "@/components/ric
   disabled={saving}
   onUploadImage={async (file) => url} // optional: without it there is no picture button
   locale="vi"                  // "en" (default) | "vi"
-  strings={{ bold: "Đậm" }}    // optional override of any string
+  strings={ { bold: "Đậm" } }    // optional override of any string
   minHeight="12rem" maxHeight="24rem"
   fallback={<p>Loading…</p>}  // optional: shown while the editor chunk loads
 />

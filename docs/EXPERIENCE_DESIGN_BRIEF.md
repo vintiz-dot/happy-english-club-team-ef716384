@@ -158,7 +158,7 @@ Each component takes no data of its own: it renders what it is given.
 ### B6. Carry: continuity between pages
 
 - Use the View Transitions API through one helper. Because the app uses `<BrowserRouter>` (not a data router), do not rely on React Router's `viewTransition` prop until you have confirmed it works with this router; the safe form is `document.startViewTransition(() => flushSync(() => navigate(to)))` inside `useCarryNavigate()`. Do not migrate the router for this.
-- The element that carries gets `style={{ viewTransitionName: carry(id) }}` on both pages: a class card's title becomes the class page's title; a student row's avatar becomes the profile avatar; a homework card becomes the homework header.
+- The element that carries gets `style={ { viewTransitionName: carry(id) } }` on both pages: a class card's title becomes the class page's title; a student row's avatar becomes the profile avatar; a homework card becomes the homework header.
 - Only one named element carries per navigation. Everything else cross-fades in 240 ms.
 - Where the API is missing (older Safari, some in-app browsers), navigation is instant. Never polyfill.
 - Back navigation carries in reverse.
@@ -207,7 +207,7 @@ Scope: every route in the teacher sidebar in `Layout.tsx` except the recorder. R
 | Today's Agenda rows | lesson ends while on screen | the row's dot turns from brass to ink-faint, the row eases to the completed style in 240 ms |
 | Schedule / Leaderboards tabs | switch | the tab marker glides; content cross-fades 140 ms out, 240 ms in. Do not touch the leaderboard's own rendering |
 
-Remove from this page the per-item `initial={{ x: -8 }}` and `x: 8` entrances; `Arrive` replaces them.
+Remove from this page the per-item `initial={ { x: -8 } }` and `x: 8` entrances; `Arrive` replaces them.
 
 ### C3. Attendance (`TeacherAttendance.tsx`, `teacher/AttendanceMarking.tsx`)
 
