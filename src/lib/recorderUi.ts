@@ -379,7 +379,7 @@ export function refusalView(r: ServerRefusal): ErrorView {
     case "session_canceled":
       return view("info", "This lesson was cancelled", "Nothing will be recorded.", "none");
     case "already_live":
-      return view("warn", "This lesson is already being recorded", "Another laptop or tab is recording it. Stop that one first.", "close_other_tab");
+      return view("warn", "This lesson is already being recorded", "Another laptop or tab is recording it. If that device goes offline for 2 minutes, this one can take over and carry on recording.", "close_other_tab");
     case "stopped_after_window":
       return view("warn", "Stopped too late to count", "The server closed this recording. The audio is kept on this laptop.", "ask_admin");
     case "stop_requested":

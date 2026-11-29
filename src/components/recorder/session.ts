@@ -46,7 +46,10 @@ const CAN_ARM: RecorderState[] = ["ready", "complete", "abandoned", "error", "up
  * else (a 429, PostgREST "no rows", a timeout, an unclassified text) is retried
  * with backoff, as the Start is, and the bar says so meanwhile.
  */
-export const FINAL_ARM_REFUSALS: ServerRefusal[] = ["switch_off", "consent_missing", "session_canceled", "not_teacher", "no_longer_teaching", "window_closed", "already_live", "session_invalid"];
+export const FINAL_ARM_REFUSALS: ServerRefusal[] = ["switch_off", "consent_missing", "session_canceled", "not_teacher", "no_longer_teaching", "window_closed", "session_invalid"];
+// 30 Nov 2026: "already_live" is NOT final any more. The server hands the lesson over to this device once the
+// recording laptop has been silent for 2 minutes (20261130140000), so the arm is retried and the bar says why.
+export const ALREADY_LIVE_NOTE = "another device is recording this lesson - this one takes over by itself if that device goes offline for 2 minutes";
 
 // ------------------------------------------------------------ "Ready for today", per teacher, per day, this device
 
@@ -427,6 +430,7 @@ export async function armTick(): Promise<void> {
         d.armAttempts += 1;
         d.retryAt = now + backoffDelay(d.armAttempts, { maxMs: 60000 });
         if (err?.code === "storage_low" || err?.code === "not_durable") d.problem = String(err.message).replace(/^Not armed:\s*/i, "");
+        else if (err?.code === "server_refused" && err.refusal === "already_live") { d.notArmed = ALREADY_LIVE_NOTE; d.retryAt = now + 15_000; }
         else d.notArmed = err?.code === "offline" ? "no connection" : "the school server has not confirmed it";
       }
     }
