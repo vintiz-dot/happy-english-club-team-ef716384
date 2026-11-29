@@ -4,9 +4,8 @@
 // it, and this suite reached sideways into that folder for the file;
 // both halves of that are fixed.
 import { PGlite } from '@electric-sql/pglite';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { transform } from 'esbuild';
 let pass = 0, fail = 0;
 const ok = (name, value) => { console.log(`  ${value ? 'PASS' : 'FAIL'} ${name}`); value ? pass++ : fail++; };
@@ -94,9 +93,9 @@ ok('editing an already-cancelled lesson leaves attendance Excused',
 await db.close();
 
 const load = async (name) => {
- const path = `/tmp/${name}.${process.pid}.mjs`;
- writeFileSync(path, (await transform(readFileSync(resolve(`supabase/functions/_lib/${name}.ts`), 'utf8'), { loader:'ts',format:'esm' })).code);
- return import(pathToFileURL(path).href);
+ const source = readFileSync(resolve(`supabase/functions/_lib/${name}.ts`), 'utf8');
+ const { code } = await transform(source, { loader: 'ts', format: 'esm' });
+ return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 };
 const { isBillableTuitionSession } = await load('tuition-session');
 for (const attendance of ['Present','Absent','Late','Excused',undefined]) {
