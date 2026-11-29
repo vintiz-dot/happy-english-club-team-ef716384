@@ -1,12 +1,14 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Film, Loader2, Trash2, Upload } from "lucide-react";
+import { Camera, Film, Loader2, Trash2, Upload } from "lucide-react";
 import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useTeacherClasses } from "@/hooks/useLanguageSupport";
 import { videoExt } from "@/lib/receptionMedia";
+import { VideoRecorder } from "@/components/video-homework/VideoRecorder";
+import { canRecordHere, type RecordedTake } from "@/lib/video/recorder";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,6 +62,7 @@ export default function TeacherHighlights() {
   const [captionEn, setCaptionEn] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [consent, setConsent] = useState(false);
+  const [recording, setRecording] = useState(false);
 
   const sessions = useQuery({
     queryKey: ["highlight-sessions", classId],
@@ -109,6 +112,14 @@ export default function TeacherHighlights() {
     }
     setFile(f);
     setDuration(d);
+  }
+
+  /** A take from the in-app camera goes through the same checks as a chosen file. */
+  async function useTake(t: RecordedTake) {
+    const ext = t.videoMime === "video/mp4" ? "mp4" : t.videoMime === "video/quicktime" ? "mov" : "webm";
+    const f = new File([t.video], `highlight-${Date.now()}.${ext}`, { type: t.videoMime });
+    await pick(f);
+    setRecording(false);
   }
 
   const send = useMutation({
@@ -201,12 +212,24 @@ export default function TeacherHighlights() {
             <div className="space-y-1.5">
               <Label>Video</Label>
               <input ref={fileRef} type="file" accept="video/mp4,video/quicktime,video/webm" capture="environment" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+              {recording ? (
+                <div className="space-y-2">
+                  <VideoRecorder maxSeconds={MAX_SECONDS} onUse={(t) => void useTake(t)} />
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setRecording(false)}>Cancel recording / Hủy quay</Button>
+                </div>
+              ) : (
               <div className="flex flex-wrap items-center gap-3">
+                {canRecordHere() && (
+                  <Button type="button" onClick={() => setRecording(true)}>
+                    <Camera className="mr-2 h-4 w-4" />{file ? "Record again" : "Record in the app / Quay ngay"}
+                  </Button>
+                )}
                 <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
-                  <Upload className="mr-2 h-4 w-4" />{file ? "Choose another" : "Record or choose a video"}
+                  <Upload className="mr-2 h-4 w-4" />{file ? "Choose another" : "Choose a video / Chọn video"}
                 </Button>
                 {file && <span className="text-hec-small text-hec-ink-soft">{file.name} · {(file.size / 1048576).toFixed(1)} MB{duration ? ` · ${duration}s` : ""}</span>}
               </div>
+              )}
               <p className="text-hec-small text-hec-ink-soft">
                 iPhone: Settings &gt; Camera &gt; Formats &gt; Most Compatible, so the reception TV can play it. / iPhone: Cài đặt &gt; Camera &gt; Định dạng &gt; Tương thích nhất.
               </p>
