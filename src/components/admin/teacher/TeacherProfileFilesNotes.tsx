@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Save } from "lucide-react";
-import { EmptyState, Section } from "@/components/aurelia";
+import { EmptyState, ErrorState, Section } from "@/components/aurelia";
 
 interface TeacherProfileFilesNotesProps {
   teacherId: string;
@@ -15,33 +18,39 @@ export function TeacherProfileFilesNotes({ teacherId }: TeacherProfileFilesNotes
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  // teacher_admin_notes is new (migration 20261130120000), so the generated types do not know it yet.
+  const table = () => (supabase as any).from("teacher_admin_notes");
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["teacher-admin-notes", teacherId],
+    queryFn: async () => {
+      const { data, error } = await table().select("notes").eq("teacher_id", teacherId).maybeSingle();
+      if (error) throw error;
+      return (data?.notes as string | undefined) ?? "";
+    },
+  });
+  useEffect(() => { if (data !== undefined) setNotes(data); }, [data]);
 
   const handleSave = async () => {
     setSaving(true);
-    try {
-      // In a real implementation, this would save to a teacher_notes table
-      // For now, we'll just show a success message
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      // Said plainly: nothing was written anywhere, so no success is claimed.
-      toast({
-        title: "Notes are not stored yet",
-        description: "This tab has no database table to save to, so nothing was kept.",
-      });
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    } finally {
-      setSaving(false);
+    const { error } = await table().upsert(
+      { teacher_id: teacherId, notes, updated_at: new Date().toISOString(), updated_by: user?.id ?? null },
+      { onConflict: "teacher_id" },
+    );
+    setSaving(false);
+    if (error) {
+      toast({ title: "Notes were not saved", description: error.message, variant: "destructive" });
+      return;
     }
+    await qc.invalidateQueries({ queryKey: ["teacher-admin-notes", teacherId] });
+    toast({ title: "Notes saved" });
   };
 
   return (
     <div className="space-y-10">
       <p role="note" className="max-w-prose text-hec-small text-hec-ink-soft">
-        Notes and document links on this tab are not saved yet: there is no table behind them.
+        Admin notes are saved. Document links are not saved yet: there is no table behind them.
       </p>
 
       <Section
@@ -50,6 +59,7 @@ export function TeacherProfileFilesNotes({ teacherId }: TeacherProfileFilesNotes
         size="md"
         divided={false}
       >
+        {isError ? <ErrorState title="The notes could not be loaded" onRetry={() => refetch()} /> : (
         <div className="max-w-2xl space-y-4">
           <div className="space-y-2">
             <Label htmlFor="teacher-admin-notes">Notes</Label>
@@ -61,11 +71,12 @@ export function TeacherProfileFilesNotes({ teacherId }: TeacherProfileFilesNotes
               rows={8}
             />
           </div>
-          <Button onClick={handleSave} disabled={saving}>
+          <Button onClick={handleSave} disabled={saving || isLoading}>
             <Save className="h-4 w-4" aria-hidden="true" />
-            Save notes
+            {saving ? "Saving…" : "Save notes"}
           </Button>
         </div>
+        )}
       </Section>
 
       <Section title="Document links" description="Add links to contracts, certificates, etc." size="md">

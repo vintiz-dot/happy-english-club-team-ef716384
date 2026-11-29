@@ -183,34 +183,14 @@ function WrittenHomeworkSubmission({
           .maybeSingle();
 
         if (!existingBonus) {
-          const effectiveDate = homework.due_date || dayjs().format("YYYY-MM-DD");
-          const month = effectiveDate.slice(0, 7);
-
-          const { data: pointTx } = await supabase
-            .from("point_transactions")
-            .insert({
-              student_id: studentId,
-              class_id: homework.class_id,
-              homework_id: homeworkId,
-              homework_title: homework.title,
-              points: 5,
-              type: "early_submission",
-              // `notes`, not `reason` - point_transactions has no reason column,
-              // so this insert was rejected every time it ran.
-              notes: "Early submission bonus",
-              date: effectiveDate,
-              month
-            })
-            .select("id")
-            .single();
-
           await supabase
             .from("early_submission_rewards")
             .insert({
               homework_id: homeworkId,
               student_id: studentId,
-              points_awarded: 5,
-              point_transaction_id: pointTx?.id
+              points_awarded: 5
+              // The +5 points row is written by a database trigger on this insert (migration 20261130090000):
+              // a student's login may not write points itself.
             });
 
           // STU-PAGES-R2 (ruling 7, minor 16): no emoji and no exclamation in any band.

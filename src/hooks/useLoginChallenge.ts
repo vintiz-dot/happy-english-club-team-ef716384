@@ -122,30 +122,8 @@ export function useLoginChallenge(studentId: string | undefined) {
           xp_awarded: 1
         });
 
-      // Get student's enrolled classes for point transaction
-      const { data: enrollments } = await supabase
-        .from("enrollments")
-        .select("class_id")
-        .eq("student_id", studentId)
-        .is("end_date", null)
-        .limit(1);
-
-      const classId = enrollments?.[0]?.class_id;
-
-      if (classId) {
-        const currentMonth = dayjs().format("YYYY-MM");
-        await supabase
-          .from("point_transactions")
-          .insert({
-            student_id: studentId,
-            class_id: classId,
-            points: 1,
-            type: "engagement",
-            reason: "Daily check-in: Logged in and checked homework",
-            date: today,
-            month: currentMonth
-          });
-      }
+      // The +1 point row is written by a database trigger on the reward insert above (migration 20261130090000),
+      // and only for the child's own login: a student's login may not write points itself.
 
       // Update streak
       const { data: streak } = await supabase
