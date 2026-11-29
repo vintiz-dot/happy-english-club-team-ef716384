@@ -20,7 +20,7 @@ export function NavProgress() {
   const mutating = useIsMutating() > 0;
   const location = useLocation();
   const [showMutating, setShowMutating] = useState(false);
-  const [leaving, setLeaving] = useState(false);
+  const [keepForFade, setKeepForFade] = useState(false);
   const startKey = useRef(location.key);
 
   // Any in-app anchor click (react-router <Link> renders a real <a href>).
@@ -67,15 +67,18 @@ export function NavProgress() {
 
   const visible = navActive || showMutating;
   useEffect(() => {
-    if (visible) { setLeaving(false); return; }
-    setLeaving(true);
-    const t = setTimeout(() => setLeaving(false), 250);
+    if (visible) {
+      setKeepForFade(true);
+      return;
+    }
+    if (!keepForFade) return;
+    const t = setTimeout(() => setKeepForFade(false), 250);
     return () => clearTimeout(t);
-  }, [visible]);
+  }, [visible, keepForFade]);
 
   return (
     <>
-      {(visible || leaving) && (
+      {(visible || keepForFade) && (
         <div
           aria-hidden
           className={`hec-progress ${navActive ? "hec-progress-nav" : "hec-progress-saving"} ${visible ? "" : "hec-progress-leave"}`}

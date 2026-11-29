@@ -1,7 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { isChunkLoadError, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
-import { authCopy } from "@/lib/copy/auth";
+import { shellCopy } from "@/lib/copy/shell";
 import { FOCUS } from "@/components/student/nova/ivory";
 
 /**
@@ -71,7 +71,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!error) return this.props.children;
     if (reloading) {
       // Round 2: no spinner (it ignored the motion levels). The words and the loader's still brass hairline.
-      const words = authCopy["error.reloading"];
+      const words = shellCopy["error.reloading"];
       return (
         <div data-hec-theme="ivory" className="flex min-h-[50vh] items-center justify-center bg-hec-paper p-4 text-hec-ink" role="status">
           <div className="flex flex-col items-center space-y-4 text-center">
@@ -87,8 +87,8 @@ export class ErrorBoundary extends Component<Props, State> {
     }
     const chunk = isChunkLoadError(error);
     const busy = recorderBusy();
-    const title = chunk ? authCopy["error.chunkTitle"] : authCopy["error.title"];
-    const body = chunk ? authCopy["error.chunkBody"] : authCopy["error.body"];
+    const title = chunk ? shellCopy["error.chunkTitle"] : shellCopy["error.title"];
+    const body = chunk ? shellCopy["error.chunkBody"] : shellCopy["error.body"];
     return (
       <div data-hec-theme="ivory" className="flex min-h-[50vh] items-center justify-center bg-hec-paper px-4 py-8 text-hec-ink" role="alert">
         <div className="w-full max-w-md space-y-6">
@@ -103,8 +103,8 @@ export class ErrorBoundary extends Component<Props, State> {
             </h1>
             {busy ? (
               <p className="text-hec-body text-hec-ink-soft">
-                <span className="block">{authCopy["error.recording"].en}</span>
-                <span lang="vi" className="mt-1 block text-hec-small">{authCopy["error.recording"].vi}</span>
+                <span className="block">{shellCopy["error.recording"].en}</span>
+                <span lang="vi" className="mt-1 block text-hec-small">{shellCopy["error.recording"].vi}</span>
               </p>
             ) : (
               <p className="text-hec-body text-hec-ink-soft">
@@ -116,33 +116,33 @@ export class ErrorBoundary extends Component<Props, State> {
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <button type="button" className={PRIMARY} onClick={() => window.location.reload()}>
               <span>
-                <span className="block">{authCopy[busy ? "error.reloadRecording" : "error.reload"].en}</span>
+                <span className="block">{shellCopy[busy ? "error.reloadRecording" : "error.reload"].en}</span>
                 <span lang="vi" className="block text-hec-caption font-normal">
-                  {authCopy[busy ? "error.reloadRecording" : "error.reload"].vi}
+                  {shellCopy[busy ? "error.reloadRecording" : "error.reload"].vi}
                 </span>
               </span>
             </button>
             {!chunk ? (
               <button type="button" className={SECONDARY} onClick={this.retry}>
                 <span>
-                  <span className="block">{authCopy["error.tryAgain"].en}</span>
-                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{authCopy["error.tryAgain"].vi}</span>
+                  <span className="block">{shellCopy["error.tryAgain"].en}</span>
+                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{shellCopy["error.tryAgain"].vi}</span>
                 </span>
               </button>
             ) : null}
             {this.props.resetKey !== undefined && canGoBack() ? (
               <button type="button" className={SECONDARY} onClick={() => window.history.back()}>
                 <span>
-                  <span className="block">{authCopy["error.back"].en}</span>
-                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{authCopy["error.back"].vi}</span>
+                  <span className="block">{shellCopy["error.back"].en}</span>
+                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{shellCopy["error.back"].vi}</span>
                 </span>
               </button>
             ) : null}
             {!busy ? (
               <a href="/dashboard" className={SECONDARY}>
                 <span>
-                  <span className="block">{authCopy["error.home"].en}</span>
-                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{authCopy["error.home"].vi}</span>
+                  <span className="block">{shellCopy["error.home"].en}</span>
+                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{shellCopy["error.home"].vi}</span>
                 </span>
               </a>
             ) : null}

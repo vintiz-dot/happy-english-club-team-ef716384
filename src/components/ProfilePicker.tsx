@@ -5,9 +5,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
-import { FamilyBi } from "@/components/family/FamilyBi";
+import { shellCopy } from "@/lib/copy/shell";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { loadMyStudents, clearShellCache } from "@/hooks/useShellQueries";
+
+function PickerWords({ entry, viClassName }: { entry: { en: string; vi: string }; viClassName: string }) {
+  return (
+    <span className="inline-block">
+      <span>{entry.en}</span>
+      <span lang="vi" className={cn("block text-hec-small font-normal text-hec-ink-soft", viClassName)}>{entry.vi}</span>
+    </span>
+  );
+}
 
 export default function ProfilePicker() {
   const { studentId, setStudentId, isHydrated } = useStudentProfile();
@@ -127,10 +137,10 @@ export default function ProfilePicker() {
         >
           <div className="space-y-1">
             <DialogPrimitive.Title className="font-display text-hec-h2 font-medium text-hec-ink">
-              <FamilyBi k="picker.title" viClassName="font-sans text-hec-body" />
+              <PickerWords entry={shellCopy["picker.title"]} viClassName="font-sans text-hec-body" />
             </DialogPrimitive.Title>
             <DialogPrimitive.Description className="text-hec-small text-hec-ink-soft">
-              <FamilyBi k="picker.body" viClassName="text-hec-caption text-hec-ink-faint" />
+              <PickerWords entry={shellCopy["picker.body"]} viClassName="text-hec-caption text-hec-ink-faint" />
             </DialogPrimitive.Description>
           </div>
           <ul className="space-y-2">
@@ -164,7 +174,7 @@ export default function ProfilePicker() {
               onClick={leave}
               className="inline-flex min-h-hec-target items-center justify-self-start rounded-hec-sm px-1 text-left text-hec-small text-hec-ink-soft underline-offset-4 transition-colors duration-hec-1 ease-hec hover:text-hec-ink hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
             >
-              <FamilyBi k="picker.back" viClassName="text-hec-caption text-hec-ink-faint" />
+              <PickerWords entry={shellCopy["picker.back"]} viClassName="text-hec-caption text-hec-ink-faint" />
             </button>
           )}
         </DialogPrimitive.Content>

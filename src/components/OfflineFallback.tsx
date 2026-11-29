@@ -13,7 +13,7 @@
  */
 import { useState } from "react";
 import { WifiOff, RefreshCw } from "lucide-react";
-import { authCopy } from "@/lib/copy/auth";
+import { shellCopy } from "@/lib/copy/shell";
 // the one focus-ring recipe (round 3, R2-AUTH Minor 12); ivory.ts imports nothing, so this screen stays standalone
 import { FOCUS } from "@/components/student/nova/ivory";
 
@@ -28,10 +28,10 @@ export function OfflineFallback() {
     window.location.reload();
   };
 
-  const title = authCopy["offline.title"];
-  const body = authCopy["offline.body"];
-  const retry = authCopy["offline.retry"];
-  const still = authCopy["offline.still"];
+  const title = shellCopy["offline.title"];
+  const body = shellCopy["offline.body"];
+  const retry = shellCopy["offline.retry"];
+  const still = shellCopy["offline.still"];
 
   return (
     <div data-hec-theme="ivory" className="grid min-h-screen place-items-center bg-hec-paper px-4 py-8 text-hec-ink">

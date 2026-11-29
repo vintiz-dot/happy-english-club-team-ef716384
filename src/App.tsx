@@ -8,7 +8,6 @@ import { AgeBandRoot } from "@/hooks/useAgeBand";
 import { TimerProvider } from "./contexts/TimerContext";
 import { NoiseMeterProvider } from "./contexts/NoiseMeterContext";
 import ProfilePicker from "./components/ProfilePicker";
-import OAuthConsent from "./pages/OAuthConsent";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { StartupGuard } from "./components/StartupGuard";
@@ -28,6 +27,7 @@ import { VoiceAwardProvider, useVoiceAward } from "./contexts/VoiceAwardContext"
 
 // Lazy-load every route — keeps initial bundle small and speeds up navigation
 const Index = lazy(() => import("./pages/Index"));
+const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
 const Auth = lazy(() => import("./pages/Auth"));
 const ClaimAccess = lazy(() => import("./pages/ClaimAccess"));
 const NotFound = lazy(() => import("./pages/NotFound"));

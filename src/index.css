@@ -1993,29 +1993,26 @@ html[data-hec-theme="ivory"][data-hec-tide]:not(.dark) {
   pointer-events: none; background: hsl(var(--hec-brass, var(--primary)));
   transform-origin: left center;
 }
-.hec-progress-nav { animation: hec-progress-crawl 10s cubic-bezier(0.1, 0.6, 0.3, 1) forwards; }
-.hec-progress-saving {
-  width: 100%; background: linear-gradient(90deg, transparent 0, hsl(var(--hec-brass, var(--primary))) 40%, hsl(var(--hec-brass, var(--primary))) 60%, transparent 100%);
-  background-size: 40% 100%; background-repeat: no-repeat; animation: hec-progress-sweep 1.1s ease-in-out infinite;
-}
-.hec-progress-leave { opacity: 0; transition: opacity 200ms ease-out; }
+[data-hec-theme="ivory"] .hec-progress { height: 2px; background: hsl(var(--hec-brass)); }
+.hec-progress-leave { opacity: 0; }
 @keyframes hec-progress-crawl { from { transform: scaleX(0.02); } 20% { transform: scaleX(0.5); } to { transform: scaleX(0.92); } }
 @keyframes hec-progress-sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .hec-progress-nav { animation: none; transform: scaleX(1); opacity: 0.7; }
-  .hec-progress-saving { animation: none; background: hsl(var(--hec-brass, var(--primary))); opacity: 0.5; }
-}
-/* Inside the Ivory scope (Signature tier, brief C1): a brass hairline. 2 px, solid, no gradient and no glow;
-   a save in flight crawls like a page change instead of sweeping a gradient. Outside the scope: unchanged.
-   The component, its timing and its screen-reader status are not touched. */
-[data-hec-theme="ivory"] .hec-progress { height: 2px; background: hsl(var(--hec-brass)); }
-[data-hec-theme="ivory"] .hec-progress-saving {
-  background: hsl(var(--hec-brass)); background-image: none;
-  animation: hec-progress-crawl 10s cubic-bezier(0.1, 0.6, 0.3, 1) forwards;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-hec-theme="ivory"] .hec-progress-nav { animation: none; transform: scaleX(1); opacity: 0.7; }
-  [data-hec-theme="ivory"] .hec-progress-saving { animation: none; transform: scaleX(1); opacity: 0.5; }
+
+/* The line stays still for reduced motion, Off, and before preferences are ready. Calm only fades it away. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-hec-motion="full"] .hec-progress-nav,
+  html[data-hec-motion="full"][data-hec-theme="ivory"] .hec-progress-saving {
+    animation: hec-progress-crawl 10s cubic-bezier(0.1, 0.6, 0.3, 1) forwards;
+  }
+  html[data-hec-motion="full"]:not([data-hec-theme="ivory"]) .hec-progress-saving {
+    background: linear-gradient(90deg, transparent 0, hsl(var(--hec-brass, var(--primary))) 40%, hsl(var(--hec-brass, var(--primary))) 60%, transparent 100%);
+    background-size: 40% 100%;
+    background-repeat: no-repeat;
+    animation: hec-progress-sweep 1.1s ease-in-out infinite;
+  }
+  html:is([data-hec-motion="full"], [data-hec-motion="calm"]) .hec-progress-leave {
+    transition: opacity 200ms ease-out;
+  }
 }
 
 /* A Vietnamese line under the English inside a dark action button (Bi, BiText): it takes the button's own text

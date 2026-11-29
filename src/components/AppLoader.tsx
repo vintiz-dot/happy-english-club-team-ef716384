@@ -19,7 +19,7 @@
  * the theme attribute itself and imports no router or auth.
  */
 import { useEffect, useState } from "react";
-import { authCopy } from "@/lib/copy/auth";
+import { shellCopy } from "@/lib/copy/shell";
 import { useMotionLevel } from "@/components/fx/motion";
 
 /**
@@ -36,9 +36,9 @@ interface AppLoaderProps {
 }
 
 function loaderWords(message: LoaderMessage): { en: string; vi: string } {
-  if (message === "Initializing") return authCopy["load.starting"];
-  if (message === "Verifying access") return authCopy["load.access"];
-  return authCopy["load.default"];
+  if (message === "Initializing") return shellCopy["load.starting"];
+  if (message === "Verifying access") return shellCopy["load.access"];
+  return shellCopy["load.default"];
 }
 
 export function AppLoader({ message = "Loading", delayMs = 0 }: AppLoaderProps) {
