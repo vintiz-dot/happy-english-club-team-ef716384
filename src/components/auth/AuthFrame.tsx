@@ -63,7 +63,7 @@ export function AuthFrame({
   return (
     <div className={cn("min-h-screen overflow-x-clip bg-hec-paper text-hec-ink lg:grid lg:grid-cols-12", className)}>
       {/* ───── brand side (desktop) ───── */}
-      {/* Composed like a cover: the masthead at the top, the drawn mark and the one editorial line anchored
+      {/* Composed like a cover: the masthead at the top, the mascot and the one editorial line anchored
           low on the same left edge, a hairline footer. It stays in view (sticky, one screen tall) when the
           form side is longer than the screen, so the line never scrolls away. */}
       <aside
