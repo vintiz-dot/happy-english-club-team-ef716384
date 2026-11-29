@@ -12,7 +12,7 @@ import {
   downloadChunk, useDeleteReport, useFeedback, useLessonRoster, useMyLessons, useMyPilotClasses, useMyReports, useRecordingAudioGone, useReport, useRoomChunks,
   useSetTargets, useStopPilot, useVoiceGroups, type ReportRow,
 } from "@/hooks/useLessonMonitor";
-import { groupHints, hasVoices, lineVoices, speakerOf } from "@/lib/lessonMonitorVoices";
+import { groupHints, groupSpans, hasVoices, lineVoices, speakerOf } from "@/lib/lessonMonitorVoices";
 import { VoiceGroups } from "@/components/lessonMonitor/VoiceGroups";
 
 /**
@@ -105,6 +105,7 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const player = usePlayer(q.data?.recording_id ?? null, view?.offsetS ?? 0);
   // Who said each line (Option B, 24 Nov 2026): taps, voice groups and the teacher's answers.
   const voices = useMemo(() => (q.data ? lineVoices(q.data.body) : []), [q.data]);
+  const spans = useMemo(() => (q.data ? groupSpans(q.data.body) : new Map()), [q.data]);
   const hints = useMemo(() => (q.data ? groupHints(q.data.body) : new Map()), [q.data]);
   const groups = useVoiceGroups(q.data && hasVoices(q.data.body) ? id : null);
   const roster = useLessonRoster(groups.data?.length ? (q.data as { session_id?: string | null } | undefined)?.session_id ?? null : null);
@@ -172,7 +173,7 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
 
       {groups.data && groups.data.length > 0 && (
         <VoiceGroups reportId={id} rows={groups.data} voices={voices} lines={view.lines} kids={roster.data ?? []}
-          nameOf={nameOf} play={player.gone ? undefined : (t) => void player.play(t)} hints={hints} />
+          nameOf={nameOf} play={player.gone ? undefined : (t, until) => void player.play(t, until)} hints={hints} spans={spans} />
       )}
 
       <Feedback row={q.data} />
@@ -219,7 +220,7 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
           </div>
         )}
       </section>
-      <audio ref={player.ref} className="sr-only" />
+      <audio ref={player.ref} onTimeUpdate={player.onTime} className="sr-only" />
       <DeleteReport id={id} onDone={onBack} />
     </article>
   );
@@ -263,7 +264,8 @@ function usePlayer(recordingId: string | null, offsetS: number) {
   const gone = useRecordingAudioGone(recordingId).data === true;
   const [error, setError] = useState<string | null>(null);
   useEffect(() => () => { if (url.current) URL.revokeObjectURL(url.current); }, []);
-  const play = async (t: number) => {
+  const stopAt = useRef<number | null>(null);
+  const play = async (t: number, until?: number) => {
     setError(null);
     if (gone) { setError(WORDING_AUDIO_GONE); return; }
     const hit = chunkAt(chunks.data ?? [], offsetS, t);
@@ -274,12 +276,17 @@ function usePlayer(recordingId: string | null, offsetS: number) {
       url.current = URL.createObjectURL(blob);
       ref.current.src = url.current;
       ref.current.currentTime = hit.at;
+      stopAt.current = until !== undefined ? hit.at + Math.max(0.5, until - t) : null;
       await ref.current.play();
     } catch {
       setError("The recording of this moment could not be played. Its audio may already have been deleted.");
     }
   };
-  return { ref, play, error, gone };
+  const onTime = () => {
+    const el = ref.current;
+    if (el && stopAt.current !== null && el.currentTime >= stopAt.current) { el.pause(); stopAt.current = null; }
+  };
+  return { ref, play, error, gone, onTime };
 }
 
 function PlayAt({ t, player }: { t: number; player: Player }) {

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { mmss, type ViewLine } from "@/lib/lessonMonitor";
 import {
-  VOICE_WORDING, groupsToName, linesOf, tappedIn, type GroupHint, type GroupRow, type LineVoice, type VoiceAnswer,
+  VOICE_WORDING, groupsToName, linesOf, tappedIn, type GroupHint, type GroupRow, type GroupSpan, type LineVoice, type VoiceAnswer,
 } from "@/lib/lessonMonitorVoices";
 import { useNameVoiceGroup } from "@/hooks/useLessonMonitor";
 
@@ -16,7 +16,7 @@ import { useNameVoiceGroup } from "@/hooks/useLessonMonitor";
  * known to the laptop. The computer's suggestion is a question; nothing is
  * named until the teacher answers.
  */
-export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play, hints }: {
+export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play, hints, spans }: {
   reportId: string;
   rows: GroupRow[];
   voices: LineVoice[];
@@ -24,7 +24,9 @@ export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play,
   kids: { id: string; name: string }[];
   nameOf: (id: string) => string;
   /** Absent when the lesson's audio is gone: the times are shown without a play button. */
-  play?: (t: number) => void;
+  play?: (t: number, until?: number) => void;
+  /** Where each group can be heard (body.voice.groups[].spans), so a group with no transcript line can still be listened to. */
+  spans?: Map<string, GroupSpan[]>;
   /** The Lark engine's per-group mic and the children the mic board seated there (groupHints); older reports: none. */
   hints?: Map<string, GroupHint>;
 }) {
@@ -76,6 +78,16 @@ export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play,
                   <span className="text-hec-caption text-hec-ink-faint">{VOICE_WORDING.notSure}</span>
                 )}
               </div>
+              {(spans?.get(g.group_key) ?? []).length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-hec-small" data-group-spans={g.group_key}>
+                  {(spans?.get(g.group_key) ?? []).map((sp, n) => play ? (
+                    <button key={n} type="button" onClick={() => play(sp.a, sp.e)} aria-label={`Play ${n + 1}, ${mmss(sp.a)}`}
+                      className="inline-flex items-center gap-0.5 tabular-nums text-hec-brass hover:underline">
+                      <Play className="h-3 w-3" aria-hidden />Play {n + 1} <span className="text-hec-ink-soft">({mmss(sp.a)})</span>
+                    </button>
+                  ) : <span key={n} className="tabular-nums text-hec-ink-soft">{mmss(sp.a)}</span>)}
+                </div>
+              )}
               <ul className="space-y-0.5">
                 {idx.map((i) => lines[i] && (
                   <li key={i} className="flex items-baseline gap-2 text-hec-small text-hec-ink">

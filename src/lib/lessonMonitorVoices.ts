@@ -77,6 +77,30 @@ export function groupHints(body: unknown): Map<string, GroupHint> {
   return out;
 }
 
+/** A moment of a group to listen to, in lesson seconds. */
+export interface GroupSpan { a: number; e: number }
+
+/** body.voice.groups[].spans per group key (the engine's, longest first, at most 6). Malformed or older reports: none.
+ * Times only. An span longer than 20 s or shorter than 0.2 s is clamped so one tap never plays minutes. */
+export function groupSpans(body: unknown): Map<string, GroupSpan[]> {
+  const out = new Map<string, GroupSpan[]>();
+  for (const x of arr(obj(obj(body).voice).groups)) {
+    const g = obj(x);
+    const k = key(g.key);
+    if (!k) continue;
+    const spans: GroupSpan[] = [];
+    for (const s of arr(g.spans)) {
+      const p = arr(s);
+      const a = p[0], e = p[1];
+      if (typeof a !== "number" || typeof e !== "number" || !Number.isFinite(a) || !Number.isFinite(e) || a < 0 || e <= a) continue;
+      spans.push({ a, e: Math.min(e, a + 20) });
+      if (spans.length === 6) break;
+    }
+    if (spans.length) out.set(k, spans);
+  }
+  return out;
+}
+
 /** Whether the report carries the voice step at all (older reports and a skipped step do not). */
 export function hasVoices(body: unknown): boolean {
   return arr(obj(obj(body).voice).groups).length > 0;

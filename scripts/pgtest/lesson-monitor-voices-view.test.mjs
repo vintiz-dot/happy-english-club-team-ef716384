@@ -86,5 +86,18 @@ console.log("=== the screen and its hooks ===");
   ok("the mapping imports nothing", !/^\s*import\s/m.test(readFileSync(resolve(repo, "src/lib/lessonMonitorVoices.ts"), "utf8")));
 }
 
+// Spans: where a group can be heard, so a group with no transcript line still has a play button
+{
+  const sp = V.groupSpans({ voice: { groups: [
+    { key: "G1", spans: [[10, 12.5], [30, 31], [5, 5], [-1, 2], ["x", 3], [7, 90]] },
+    { key: "G2" }, { key: "G3", spans: [] }, { key: "bad", spans: [[1, 2]] },
+  ] } });
+  eq("spans keep the valid ones, in the engine's order", sp.get("G1"), [{ a: 10, e: 12.5 }, { a: 30, e: 31 }, { a: 7, e: 27 }]);
+  ok("a group with no spans has no entry (older reports keep today's screen)", !sp.has("G2") && !sp.has("G3"));
+  ok("a bad key is ignored", !sp.has("bad"));
+  eq("no voice part: no spans", V.groupSpans({}).size, 0);
+  const many = V.groupSpans({ voice: { groups: [{ key: "G1", spans: Array.from({ length: 9 }, (_, i) => [i, i + 1]) }] } });
+  eq("at most 6 per group", many.get("G1").length, 6);
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
