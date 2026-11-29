@@ -10,6 +10,7 @@
  */
 import { createClient } from "npm:@supabase/supabase-js@2";
 import QRCode from "npm:qrcode@1.5.4";
+import { fileStoreEnvFromDeno, signedReadUrls } from "../_lib/file-store.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -303,10 +304,13 @@ Deno.serve(async (req) => {
       }
       const ok = hlRows.filter((h) => classById.has(h.class_id) && h.storage_path
         && (h.student_ids ?? []).every((id: string) => !optedOut.has(id) && kids.has(id)));
-      const { data: signed } = ok.length
-        ? await db.storage.from("class-highlights").createSignedUrls(ok.map((h) => h.storage_path), 12 * 3600)
-        : { data: [] as any[] };
-      const urlOf = new Map<string, string>((signed ?? []).filter((x: any) => x?.signedUrl).map((x: any) => [x.path, x.signedUrl]));
+      // Each clip is read from wherever it is stored: R2 (a file_objects row) or Supabase Storage.
+      let linked: Record<string, string> = {};
+      if (ok.length) {
+        try { linked = await signedReadUrls(db as any, fileStoreEnvFromDeno(), "class-highlights", ok.map((h) => h.storage_path), 12 * 3600); }
+        catch (e) { console.warn("reception-feed: highlight links failed", e instanceof Error ? e.message : e); }
+      }
+      const urlOf = new Map<string, string>(Object.entries(linked));
       highlights = ok.filter((h) => urlOf.has(h.storage_path)).map((h) => ({
         id: h.id, class_name: classById.get(h.class_id).name, title: h.title ?? null,
         caption_vi: h.caption_vi ?? null, caption_en: h.caption_en ?? null,

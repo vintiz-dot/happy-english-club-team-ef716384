@@ -2,7 +2,7 @@
 // the REAL Worker code: a file with a file_objects row is read and moved in
 // R2 (row follows, uploader kept, old copy gone); a file without one is read
 // and moved in Supabase as before; a non-service key gets nothing.
-import { downloadFile, moveFile } from "../../supabase/functions/_lib/file-store.ts";
+import { downloadFile, moveFile, signedReadUrls } from "../../supabase/functions/_lib/file-store.ts";
 import { handle } from "../../hec-files/worker/src/index.ts";
 
 let pass = 0, fail = 0;
@@ -72,6 +72,23 @@ r2.set("student-work/students/s1/general/clash.jpg", { b: Buffer.from("someone e
 ok("a move onto an existing file fails and leaves both alone",
   /already there/.test(await moveFile(sb, fs, "student-work", "incoming/clash.jpg", "students/s1/general/clash.jpg").then(() => "", (e) => e.message))
   && r2.get("student-work/students/s1/general/clash.jpg").b.toString() === "someone else's" && rows.has("incoming/clash.jpg"));
+
+console.log("=== read links for many files (the reception feed's highlights) ===");
+env.R2_BUCKETS = "student-work,class-highlights";
+const linkSecs = (u) => Number(new URL(u).searchParams.get("e")) - Math.floor(Date.now() / 1000);
+const hlRows = new Set(["c1/in-r2.mp4"]);
+const sb2 = {
+  from: () => { const q = { select: () => q, eq: () => q, in: async (_k, paths) => ({ data: paths.filter((p) => hlRows.has(p)).map((path) => ({ path })), error: null }) }; return q; },
+  storage: { from: () => ({
+    createSignedUrls: async (paths, sec) => ({ data: paths.map((path) => ({ path, signedUrl: `https://supabase/sign/${path}?t=${sec}` })), error: null }),
+  }) },
+};
+const urls = await signedReadUrls(sb2, fs, "class-highlights", ["c1/in-r2.mp4", "c1/in-supabase.mp4"], 43200);
+ok("an R2 clip gets a Worker link good for about 12 hours", /^https:\/\/files\.example\/f\/class-highlights\/c1\/in-r2\.mp4\?/.test(urls["c1/in-r2.mp4"] ?? "") && Math.abs(linkSecs(urls["c1/in-r2.mp4"]) - 43200) < 10);
+eq("a clip still in Supabase gets Supabase's link", urls["c1/in-supabase.mp4"], "https://supabase/sign/c1/in-supabase.mp4?t=43200");
+eq("no paths, no calls", await signedReadUrls(sb2, fs, "class-highlights", [], 60), {});
+eq("a key that is not the service key leaves the R2 clip out, not the others",
+  Object.keys(await signedReadUrls(sb2, { ...fs, serviceKey: "teacher-jwt" }, "class-highlights", ["c1/in-r2.mp4", "c1/in-supabase.mp4"], 60)), ["c1/in-supabase.mp4"]);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

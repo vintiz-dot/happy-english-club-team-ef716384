@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Check, Loader2, Search, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { files } from "@/lib/files";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -91,9 +92,9 @@ function Item({ r, kids, uploader, onDone }: { r: Highlight; kids: Map<string, K
   const blocked = tagged.some((k) => k.reception_video_opt_out);
 
   async function load() {
-    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(r.storage_path, 600);
-    if (error) return toast.error(error.message);
-    setUrl(data.signedUrl);
+    const link = await files.signedUrl(BUCKET, r.storage_path, 600).catch(() => null);
+    if (!link) return toast.error("Could not open the clip.");
+    setUrl(link);
   }
 
   const approve = useMutation({
@@ -110,8 +111,8 @@ function Item({ r, kids, uploader, onDone }: { r: Highlight; kids: Map<string, K
     mutationFn: async (why: string) => {
       const { error } = await supabase.from("class_highlights" as any).update({ status: "rejected", reject_reason: why || null }).eq("id", r.id);
       if (error) throw new Error(error.message);
-      const rm = await supabase.storage.from(BUCKET).remove([r.storage_path]);
-      if (rm.error) toast.error(`Marked, but the file could not be deleted: ${rm.error.message}`);
+      try { await files.remove(BUCKET, [r.storage_path]); }
+      catch (e: any) { toast.error(`Marked, but the file could not be deleted: ${e?.message ?? "unknown error"}`); }
     },
     onSuccess: () => { toast.success("Done."); onDone(); },
     onError: (e: any) => toast.error(e.message),

@@ -49,6 +49,8 @@ export interface Env {
 export const READ_SECONDS = 300;
 export const WRITE_SECONDS = 900;
 export const MAX_PATHS = 200;
+/** The longest read link a SERVER caller (an edge function) may ask for: the reception TV keeps one for 12 hours. */
+export const MAX_SERVER_READ_SECONDS = 12 * 3600;
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // the free plan's request body limit
 
 type Op = "r" | "w";
@@ -82,9 +84,9 @@ const linkMessage = (op: Op, bucket: string, path: string, exp: number, size: st
 
 export async function signLink(
   origin: string, secret: string, op: Op, bucket: string, path: string, now: number,
-  size = "", type = "",
+  size = "", type = "", seconds?: number,
 ): Promise<string> {
-  const exp = Math.floor(now / 1000) + (op === "r" ? READ_SECONDS : WRITE_SECONDS);
+  const exp = Math.floor(now / 1000) + (seconds ?? (op === "r" ? READ_SECONDS : WRITE_SECONDS));
   const s = await hmac(secret, linkMessage(op, bucket, path, exp, size, type));
   const q = new URLSearchParams({ o: op, e: String(exp), s });
   if (op === "w") { q.set("n", size); q.set("t", type); }
@@ -213,8 +215,11 @@ async function handleSign(req: Request, env: Env, now: number, h: Record<string,
       if (!r.ok) return json({ error: "Could not check access" }, 502, h);
       allowed = (await r.json() as unknown[]).filter((p): p is string => typeof p === "string" && wanted.includes(p));
     }
+    // Only a server caller may ask for a longer link (`ttl`, seconds); a person's link is always 5 minutes.
+    const ttl = asServer && Number.isInteger(body.ttl)
+      ? Math.min(Math.max(body.ttl, READ_SECONDS), MAX_SERVER_READ_SECONDS) : undefined;
     const urls: Record<string, string> = {};
-    for (const p of allowed) urls[p] = await signLink(origin, env.LINK_SECRET, "r", bucket, p, now);
+    for (const p of allowed) urls[p] = await signLink(origin, env.LINK_SECRET, "r", bucket, p, now, "", "", ttl);
     return json({ urls }, 200, h);
   }
 

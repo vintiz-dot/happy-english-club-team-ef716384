@@ -5,6 +5,7 @@ import { Camera, Film, Loader2, Trash2, Upload } from "lucide-react";
 import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { files } from "@/lib/files";
 import { useTeacherClasses } from "@/hooks/useLanguageSupport";
 import { videoExt } from "@/lib/receptionMedia";
 import { VideoRecorder } from "@/components/video-homework/VideoRecorder";
@@ -19,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const BUCKET = "class-highlights";
-const MAX_BYTES = 41943040; // the bucket's 40 MB
+const MAX_BYTES = 100 * 1024 * 1024; // the file store's 100 MB a file
 const MAX_SECONDS = 90;
 
 type Row = {
@@ -105,7 +106,7 @@ export default function TeacherHighlights() {
     if (!f) return;
     const ext = videoExt(f);
     if (!ext) return toast.error("Use an MP4, MOV (iPhone) or WebM video. Dùng video MP4, MOV hoặc WebM.");
-    if (f.size > MAX_BYTES) return toast.error("Clip is over 40 MB. Trim it to 15-45 seconds on your phone (or record it in the app). Clip quá 40 MB, hãy cắt còn 15-45 giây hoặc quay trong ứng dụng.");
+    if (f.size > MAX_BYTES) return toast.error("Clip is over 100 MB. Trim it to 15-45 seconds on your phone (or record it in the app). Clip quá 100 MB, hãy cắt còn 15-45 giây hoặc quay trong ứng dụng.");
     const d = await readDuration(f);
     if (d != null && d > MAX_SECONDS) {
       return toast.error(`That clip is ${d} seconds. Keep it under ${MAX_SECONDS} (15 to 45 is best). Clip dài ${d} giây, hãy giữ dưới ${MAX_SECONDS} giây.`);
@@ -128,8 +129,7 @@ export default function TeacherHighlights() {
       const ext = videoExt(file)!;
       const type = ext === "mov" ? "video/quicktime" : ext === "webm" ? "video/webm" : "video/mp4";
       const path = `${classId}/${crypto.randomUUID()}.${ext}`;
-      const up = await supabase.storage.from(BUCKET).upload(path, file, { contentType: type, upsert: false });
-      if (up.error) throw new Error(up.error.message);
+      await files.upload(BUCKET, path, file, type);
       const { error } = await supabase.from("class_highlights" as any).insert({
         class_id: classId,
         session_id: sessionId === "none" ? null : sessionId,
@@ -142,7 +142,7 @@ export default function TeacherHighlights() {
         uploaded_by: user!.id,
       });
       if (error) {
-        await supabase.storage.from(BUCKET).remove([path]); // do not leave a file nobody points at
+        await files.remove(BUCKET, [path]).catch(() => {}); // do not leave a file nobody points at
         throw new Error(error.message);
       }
     },
@@ -157,9 +157,10 @@ export default function TeacherHighlights() {
 
   const remove = useMutation({
     mutationFn: async (r: Row) => {
+      // The file first: the rule that lets a teacher delete it is "its clip is still pending", which the row proves.
+      await files.remove(BUCKET, [r.storage_path]);
       const { error } = await supabase.from("class_highlights" as any).delete().eq("id", r.id);
       if (error) throw new Error(error.message);
-      await supabase.storage.from(BUCKET).remove([r.storage_path]);
     },
     onSuccess: () => { toast.success("Deleted."); qc.invalidateQueries({ queryKey: ["my-highlights"] }); },
     onError: (e: any) => toast.error(e.message ?? "Could not delete."),

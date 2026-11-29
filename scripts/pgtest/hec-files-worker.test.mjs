@@ -167,6 +167,17 @@ calls.length = 0;
 await asService("service-jwt", { op: "write", bucket: "homework", path: "moved/x.jpg", size: 3, type: "image/jpeg" });
 eq("a service write records no row itself (the function does)", calls.filter((c) => c.url.includes("file_objects")).length, 0);
 
+// A server caller (the reception feed) may ask for a longer read link; a person never can.
+const linkSeconds = async (res, path) => {
+  const u = new URL((await res.json()).urls[path]);
+  return Number(u.searchParams.get("e")) - Math.floor(Date.now() / 1000);
+};
+const near = (n, want) => Math.abs(n - want) <= 5;
+eq("a service read with ttl 12 h gets a 12 h link", near(await linkSeconds(await asService("service-jwt", { op: "read", bucket: "homework", paths: ["a.jpg"], ttl: 43200 }), "a.jpg"), 43200), true);
+eq("a longer ttl is capped at 12 h", near(await linkSeconds(await asService("service-jwt", { op: "read", bucket: "homework", paths: ["a.jpg"], ttl: 999999 }), "a.jpg"), 43200), true);
+eq("a service read without ttl keeps the 5 minute link", near(await linkSeconds(await asService("service-jwt", { op: "read", bucket: "homework", paths: ["a.jpg"] }), "a.jpg"), READ_SECONDS), true);
+eq("a person asking for ttl still gets 5 minutes", near(await linkSeconds(await sign({ op: "read", bucket: "student-work", paths: ["classes/c1/a.jpg"], ttl: 43200 }), "classes/c1/a.jpg"), READ_SECONDS), true);
+
 console.log("=== set-up and CORS ===");
 eq("no LINK_SECRET, nothing served", (await handle(new Request(`${W}/healthz`), { ...env, LINK_SECRET: "" })).status, 500);
 r = await handle(new Request(`${W}/v1/sign`, { method: "OPTIONS", headers: { Origin: "https://user.hanoienglish.com" } }), env);

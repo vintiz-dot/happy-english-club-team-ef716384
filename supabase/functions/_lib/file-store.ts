@@ -19,6 +19,7 @@ export interface ServiceClient {
   storage: {
     from(bucket: string): {
       download(path: string): PromiseLike<{ data: Blob | null; error: Err }>;
+      createSignedUrls?(paths: string[], seconds: number): PromiseLike<{ data: { path: string | null; signedUrl: string; error?: string | null }[] | null; error: Err }>;
       move(from: string, to: string): PromiseLike<{ data: unknown; error: Err }>;
     };
   };
@@ -62,6 +63,35 @@ function worker(env: FileStoreEnv) {
     if (!r.ok) throw new Error(`file store: ${j?.error ?? r.status}`);
     return j;
   };
+}
+
+/**
+ * Read links for many files of one bucket, each from wherever it is (R2 for a
+ * file_objects row, Supabase for the rest), good for `seconds` (R2: at most 12 h).
+ * A file that cannot be linked is left out of the answer.
+ */
+export async function signedReadUrls(sb: ServiceClient, env: FileStoreEnv, bucket: string, paths: string[], seconds: number): Promise<Record<string, string>> {
+  const wanted = [...new Set(paths.filter(Boolean))];
+  const out: Record<string, string> = {};
+  if (wanted.length === 0) return out;
+  const { data: rows, error } = await sb.from("file_objects").select("path").eq("bucket_id", bucket).in("path", wanted);
+  if (error) throw new Error(`file_objects: ${error.message}`);
+  const inR2 = new Set<string>((rows ?? []).map((r: { path: string }) => r.path));
+  if (inR2.size) {
+    try {
+      const { urls } = await worker(env)({ op: "read", bucket, paths: [...inR2], ttl: seconds });
+      Object.assign(out, urls ?? {});
+    } catch (e) {
+      console.warn("file store: read links failed", e instanceof Error ? e.message : e);
+    }
+  }
+  const rest = wanted.filter((p) => !inR2.has(p));
+  const bucketApi = sb.storage.from(bucket);
+  if (rest.length && bucketApi.createSignedUrls) {
+    const { data } = await bucketApi.createSignedUrls(rest, seconds);
+    for (const d of data ?? []) if (d.path && d.signedUrl && !d.error) out[d.path] = d.signedUrl;
+  }
+  return out;
 }
 
 /** The file's bytes, from R2 or Supabase. */
