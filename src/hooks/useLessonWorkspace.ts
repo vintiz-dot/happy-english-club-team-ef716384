@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { recordedLessonState } from "@/lib/recordedLessonState";
 import {
-  canListenFor, classTeacherIdsOf, isStaffRole, lessonLifecycle, monitorView, reportReadableFor,
+  canListenFor, classTeacherIdsOf, isStaffRole, lessonLifecycle, monitorView, reportDaysOf, reportReadableFor,
   type GroupRowIn, type Lifecycle, type MonitorView, type Tri,
 } from "@/lib/lessonWorkspace";
 
@@ -36,7 +36,7 @@ async function soft<T>(p: PromiseLike<{ data: T | null; error: any }>): Promise<
 export type MonitorAccess =
   /** The caller read the monitor report: the panels show it. */
   | "visible"
-  /** An admin: the database never lets the office read a monitor report. */
+  /** An admin who is not the lesson's own teacher: the database never lets the office read a monitor report. */
   | "not_own_teacher"
   /** No report row came back: none exists, or the caller is not the lesson's own teacher. */
   | "none_readable"
@@ -81,6 +81,8 @@ export interface LessonWorkspaceData {
   canListen: Tri;
   /** Could this login read the lesson monitor's report if one existed (reportReadableFor)? */
   reportReadable: Tri;
+  /** The report window as read (lesson_monitor_settings.report_days), or null when it could not be read. */
+  reportDays: number | null;
 }
 
 const EMPTY_LIFE: Lifecycle = lessonLifecycle({
@@ -107,7 +109,7 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         return {
           lesson: null, recording: null, lifecycle: EMPTY_LIFE, audio: "none", report: null, monitor: null,
           monitorAccess: isAdmin ? "not_own_teacher" : "none_readable", groups: [], roster: [], isStaff, isAdmin,
-          canListen: isAdmin ? "yes" : "unknown", reportReadable: "unknown",
+          canListen: isAdmin ? "yes" : "unknown", reportReadable: "unknown", reportDays: null,
         };
       }
       const sid = s.id as string;
@@ -115,26 +117,17 @@ export function useLessonWorkspace(sessionId: string | undefined) {
       // Who this login is to the lesson (Project Aurelia LI r2, ruling 1): the caller's own teacher rows and the
       // class's standing teachers, read only to decide whether an EMPTY recordings or report read means "none"
       // or "not visible to you". Both soft: a failed read makes the answer "unknown", never "none".
-      const [mineT, cls] = await Promise.all([
+      // The report window (LI r3, ruling 3): lesson_monitor_settings.report_days, readable by admins and
+      // teachers (lesson_monitor_settings_read); a failed read leaves the window unknown, never 30.
+      // All run in one batch with the lesson's own reads (none of them depends on another).
+      const [mineT, cls, settings, recs, reports, draft, approved] = await Promise.all([
         userId
           ? soft<any[]>(db.from("teachers").select("id, is_active").eq("user_id", userId))
           : Promise.resolve({ ok: false, data: null }),
         s.class_id
           ? soft<any>(db.from("classes").select("default_teacher_id, schedule_template").eq("id", s.class_id).maybeSingle())
           : Promise.resolve({ ok: true, data: null }),
-      ]);
-      const facts = {
-        isAdmin,
-        callerTeachers: mineT.ok ? (mineT.data ?? []).map((t: any) => ({ id: String(t.id), active: t.is_active !== false })) : null,
-        sessionTeacherId: (s.teacher_id as string | null) ?? null,
-        classTeacherIds: cls.ok ? classTeacherIdsOf(cls.data) : null,
-        classDefaultTeacherId: cls.ok && cls.data && typeof cls.data.default_teacher_id === "string" ? cls.data.default_teacher_id : null,
-        lessonDate: (s.date as string | null) ?? null,
-        today: hanoiToday(),
-      };
-      const canListen = canListenFor(facts);
-
-      const [recs, reports, draft, approved] = await Promise.all([
+        soft<any>(db.from("lesson_monitor_settings").select("report_days").eq("id", 1).maybeSingle()),
         soft<any[]>(db.from("class_recordings")
           .select("id, status, scheduled_start, scheduled_end, started_at, abandon_reason, audio_deleted_at")
           .eq("session_id", sid).eq("purpose", "lesson").neq("status", "armed")
@@ -144,6 +137,18 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         soft<any>(db.from("lesson_report_drafts").select("status").eq("session_id", sid).maybeSingle()),
         soft<any>(db.from("lesson_reports").select("approved_at").eq("session_id", sid).maybeSingle()),
       ]);
+      const reportDays = reportDaysOf(settings);
+      const facts = {
+        isAdmin,
+        callerTeachers: mineT.ok ? (mineT.data ?? []).map((t: any) => ({ id: String(t.id), active: t.is_active !== false })) : null,
+        sessionTeacherId: (s.teacher_id as string | null) ?? null,
+        classTeacherIds: cls.ok ? classTeacherIdsOf(cls.data) : null,
+        classDefaultTeacherId: cls.ok && cls.data && typeof cls.data.default_teacher_id === "string" ? cls.data.default_teacher_id : null,
+        lessonDate: (s.date as string | null) ?? null,
+        today: hanoiToday(),
+        reportDays,
+      };
+      const canListen = canListenFor(facts);
 
       const reportRows = reports.data ?? [];
       const recRows = recs.data ?? [];
@@ -195,12 +200,16 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         recordingRead: recording ? "ok" : recs.ok ? "none" : "unreadable",
         canListen,
         reportReadable,
+        reportDays,
         recordedS: recording?.recordedS ?? null,
         abandonReason: rec?.abandon_reason ?? null,
         runReason: run?.reason ?? null,
         lark,
         draft: draftStatus === "building" || draftStatus === "ready" || draftStatus === "failed" ? draftStatus : null,
         approvedAt: approved.data?.approved_at ?? null,
+        // A failed read is carried, never turned into "no draft" / "not approved" (LI r3, ruling 4).
+        draftRead: draft.ok ? "ok" : "failed",
+        approvalRead: approved.ok ? "ok" : "failed",
         runsVisible: isAdmin,
       });
 
@@ -230,13 +239,15 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         audio: !recording ? "none" : recording.audioDeleted ? "deleted" : "present",
         report: reportRow ? { id: reportRow.id, recordingId: reportRow.recording_id, madeAt: reportRow.made_at ?? null } : null,
         monitor,
-        monitorAccess: reportRow ? "visible" : !reports.ok ? "read_failed" : isAdmin ? "not_own_teacher" : "none_readable",
+        // An admin who is the lesson's own teacher is not told "the office cannot" (R2 finding 5).
+        monitorAccess: reportRow ? "visible" : !reports.ok ? "read_failed" : isAdmin && reportReadable !== "yes" ? "not_own_teacher" : "none_readable",
         groups,
         roster,
         isStaff,
         isAdmin,
         canListen,
         reportReadable,
+        reportDays,
       };
     },
   });

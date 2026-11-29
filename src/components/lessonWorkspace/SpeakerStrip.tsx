@@ -26,6 +26,15 @@ export interface SpeakerStripProps {
 
 const pct = (n: number, total: number) => `${Math.max(0, Math.min(100, (n / total) * 100))}%`;
 
+/**
+ * "Others" on the microphone split is not a voice kind: it is "not the teacher's microphone, not known who".
+ * So it is hatched in the line colour over the track (R2 finding 6), never a solid slate that reads like
+ * "Several voices" one chart above.
+ */
+const OTHERS_STYLE = {
+  backgroundImage: "repeating-linear-gradient(135deg, hsl(var(--hec-line-strong)) 0 2px, transparent 2px 5px)",
+};
+
 export function SpeakerStrip({ view, access, position, title = "Who spoke when", headingAs = "h3", divided = true, className }: SpeakerStripProps) {
   if (access !== "visible") {
     return (
@@ -99,12 +108,16 @@ export function SpeakerStrip({ view, access, position, title = "Who spoke when",
             className="flex h-3 w-full overflow-hidden rounded-hec-sm bg-hec-chart-track"
           >
             {view.talk.timeline.split("").map((c, i) => (
-              <span key={i} className={cn("h-full flex-1", c === "T" ? "bg-hec-chart-1" : c === "O" ? "bg-hec-ink-faint" : "bg-transparent")} />
+              <span key={i} className={cn("h-full flex-1", c === "T" ? "bg-hec-chart-1" : "bg-transparent")}
+                style={c === "O" ? OTHERS_STYLE : undefined} />
             ))}
           </div>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-hec-caption text-hec-ink" aria-label="Legend for the microphone split">
             <li className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3 w-3 rounded-hec-sm bg-hec-chart-1" />Teacher's microphone</li>
-            <li className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3 w-3 rounded-hec-sm bg-hec-ink-faint" />Others</li>
+            <li className="inline-flex items-center gap-2">
+              <span aria-hidden="true" className="h-3 w-3 rounded-hec-sm border border-hec-line-strong bg-hec-chart-track" style={OTHERS_STYLE} />
+              Others
+            </li>
           </ul>
           <p className="text-hec-caption text-hec-ink-soft">{WORDING.others} A range, because the microphones cannot tell exactly.</p>
         </div>

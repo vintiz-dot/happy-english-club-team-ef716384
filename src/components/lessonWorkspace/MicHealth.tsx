@@ -20,6 +20,8 @@ export interface MicHealthProps {
   headingAs?: HeadingLevel;
   divided?: boolean;
   className?: string;
+  /** The report window as read, for the notice shown when no report can be opened. */
+  reportDays?: number | null;
 }
 
 const MIC_FLAG = /(_missing|^teacher_mic_loud|^recorder_gap)$/;
@@ -31,11 +33,11 @@ function coverageWord(key: string): string {
   return `${track}: audio until`;
 }
 
-export function MicHealth({ view, access, nameOf, title = "Microphones", headingAs = "h3", divided = true, className }: MicHealthProps) {
+export function MicHealth({ view, access, nameOf, title = "Microphones", headingAs = "h3", divided = true, className, reportDays }: MicHealthProps) {
   if (access !== "visible") {
     return (
       <Section title={title} as={headingAs} size="md" divided={divided} className={className}>
-        <MonitorNotice access={access} what="microphone details" />
+        <MonitorNotice access={access} what="microphone details" reportDays={reportDays} />
       </Section>
     );
   }

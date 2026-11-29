@@ -69,6 +69,15 @@ export interface LifecycleInput {
    * Default "unknown".
    */
   reportReadable?: Tri;
+  /**
+   * The report window as read (lesson_monitor_settings.report_days), or null / absent when it could not be
+   * read. Used only to word who may open a report; no sentence prints a number of days the page did not read.
+   */
+  reportDays?: number | null;
+  /** The read of lesson_report_drafts: "failed" when it errored (then the draft step says so). Default "ok". */
+  draftRead?: "ok" | "failed";
+  /** The read of lesson_reports (the approval): "failed" when it errored. Default "ok". */
+  approvalRead?: "ok" | "failed";
   /** Seconds of confirmed teacher/room audio, or null when the chunks could not be read. */
   recordedS: number | null;
   /** Why the recorder abandoned it, as stored (class_recordings.abandon_reason). */
@@ -85,8 +94,11 @@ export interface LifecycleInput {
   runsVisible: boolean;
 }
 
-/** "hidden": this login cannot see whether the step happened (never shown as "did not happen"). */
-export type StepState = "done" | "current" | "blocked" | "failed" | "later" | "skipped" | "hidden";
+/**
+ * "hidden": this login cannot see whether the step happened (never shown as "did not happen").
+ * "unread": the read that would say failed; the page says so and offers Retry (never "none").
+ */
+export type StepState = "done" | "current" | "blocked" | "failed" | "later" | "skipped" | "hidden" | "unread";
 
 export interface LifecycleStep {
   id: "record" | "upload" | "lark" | "transcribe" | "draft" | "approve";
@@ -131,6 +143,7 @@ const STATE_WORD: Record<StepState, string> = {
   later: "Not yet",
   skipped: "Not used",
   hidden: "Not visible to you",
+  unread: "Could not be loaded",
 };
 
 /** "Next: ..." for a step that has not started. */
@@ -145,8 +158,22 @@ const NEXT_WORD: Record<LifecycleStep["id"], string> = {
 
 /** Who may read a lesson's recordings, in words (class_recordings_read). */
 export const RECORDINGS_OPEN_FOR = "Recordings open for the lesson's teacher and administrators.";
-/** Who may open a lesson monitor report, in words (lesson_monitor_can_read_report). */
-export const REPORTS_OPEN_FOR = "A report opens only for the lesson's own teacher, for up to 30 days after the lesson.";
+/**
+ * Who may open a lesson monitor report, in words (lesson_monitor_can_read_report). The window is named in
+ * days only when the page read it (lesson_monitor_settings.report_days); otherwise no number is printed.
+ */
+export function reportsOpenFor(days: number | null | undefined): string {
+  return typeof days === "number" && Number.isFinite(days) && days >= 1
+    ? `A report opens only for the lesson's own teacher, until ${days} day${days === 1 ? "" : "s"} after the lesson.`
+    : "A report opens only for the lesson's own teacher, for a set number of days after the lesson; this page could not read how many.";
+}
+/** The wording when the window was not read (kept for callers that have no window to pass). */
+export const REPORTS_OPEN_FOR = reportsOpenFor(null);
+
+/** Said instead of "waiting to be transcribed" to a login that could not read the report if one existed. */
+const PROCESSING_NOT_VISIBLE = "This lesson's processing state is not visible to this login, so this page cannot say whether it has been transcribed.";
+/** The header chip for the same case. */
+const PROCESSING_NOT_VISIBLE_HEADLINE = "Processing: not visible to this login";
 
 /** Refusal codes of lesson_monitor_runs.reason, in plain words (no claim about where or how long). */
 const REFUSED_WORDS: Record<string, string> = {
@@ -168,6 +195,7 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   const steps: LifecycleStep[] = [];
   const canListen: Tri = i.canListen ?? "unknown";
   const reportReadable: Tri = i.reportReadable ?? "unknown";
+  const opensFor = reportsOpenFor(i.reportDays);
 
   // What the page knows about a recording. An empty read means "none" ONLY for a caller the database lets
   // read recordings (class_recordings_read); for anyone else it means "not visible to this login".
@@ -222,31 +250,44 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
       // otherwise a transcript may exist for another teacher, or past the report window.
       steps.push(reportReadable === "yes"
         ? step("transcribe", "Transcribed", "blocked", "The audio was deleted before a transcript was made.", "Paste a transcript if you have one.")
-        : step("transcribe", "Transcribed", "hidden", `The audio has been deleted, and no lesson monitor report is visible to this login. ${REPORTS_OPEN_FOR}`, "Paste a transcript if you have one."));
+        : step("transcribe", "Transcribed", "hidden", `The audio has been deleted, and no lesson monitor report is visible to this login. ${opensFor}`, "Paste a transcript if you have one."));
     }
     else if (r.key === "refused") {
       const why = REFUSED_WORDS[i.runReason ?? ""] ?? "it was refused";
       steps.push(step("transcribe", "Transcribed", "blocked", `It will not be transcribed: ${why}.`, "Paste a transcript if you have one."));
     } else if (r.key === "retry") {
       steps.push(step("transcribe", "Transcribed", "current", `The last attempt failed${i.runReason ? ` (${i.runReason})` : ""}.`, "It is tried again on the next processing run."));
-    } else {
+    } else if (reportReadable === "yes") {
+      // queued: "waiting" only where an empty report read means none was made (Aurelia LI r3, ruling 2).
       steps.push(step("transcribe", "Transcribed", "current", "Waiting to be transcribed.", "The transcript appears here once it is saved."));
+    } else {
+      steps.push(step("transcribe", "Transcribed", "hidden", `${PROCESSING_NOT_VISIBLE} ${opensFor}`));
     }
   }
 
-  // 5. draft (independent of the recorder: a pasted transcript can feed it too)
-  if (i.draft === "building") steps.push(step("draft", "Lesson report draft", "current", "The draft is being written.", "It appears on this page when it is ready."));
-  else if (i.draft === "ready" || (i.approvedAt && i.draft !== "failed")) steps.push(step("draft", "Lesson report draft", "done", "A draft is ready to review."));
-  else if (i.draft === "failed") steps.push(step("draft", "Lesson report draft", "failed", "Writing the draft failed.", "Build it again from the lesson report."));
+  // 5. draft (independent of the recorder: a pasted transcript can feed it too). A failed read is said as
+  // such, never "No draft yet" (ruling 4); an approval that was read still implies the draft existed.
+  const draftUnread = i.draftRead === "failed";
+  const approvalUnread = i.approvalRead === "failed";
+  const approvedAt = approvalUnread ? null : i.approvedAt;
+  if (!draftUnread && i.draft === "building") steps.push(step("draft", "Lesson report draft", "current", "The draft is being written.", "It appears on this page when it is ready."));
+  else if (!draftUnread && i.draft === "ready") steps.push(step("draft", "Lesson report draft", "done", "A draft is ready to review."));
+  else if (approvedAt && (draftUnread || i.draft !== "failed")) steps.push(step("draft", "Lesson report draft", "done", "A draft is ready to review."));
+  else if (!draftUnread && i.draft === "failed") steps.push(step("draft", "Lesson report draft", "failed", "Writing the draft failed.", "Build it again from the lesson report."));
+  else if (draftUnread) steps.push(step("draft", "Lesson report draft", "unread", "This page could not read the lesson report draft, so whether one exists is not known here."));
   else steps.push(step("draft", "Lesson report draft", "later", "No draft yet."));
 
   // 6. approve
-  steps.push(i.approvedAt
-    ? step("approve", "Approved for families", "done", "Approved. Families can see the class part and their own child's part.")
-    : step("approve", "Approved for families", "later", "Not approved. Families see nothing of this lesson's report yet."));
+  steps.push(approvalUnread
+    ? step("approve", "Approved for families", "unread", "This page could not read whether the report is approved, so what families can see is not known here.")
+    : approvedAt
+      ? step("approve", "Approved for families", "done", "Approved. Families can see the class part and their own child's part.")
+      : step("approve", "Approved for families", "later", "Not approved. Families see nothing of this lesson's report yet."));
 
-  // The step that needs attention: a failure first, then work under way, then the first step not reached.
+  // The step that needs attention: a failure first, then a read that failed, then work under way, then the
+  // first step not reached.
   const current = steps.find((s) => s.state === "failed")
+    ?? steps.find((s) => s.state === "unread")
     ?? steps.find((s) => s.state === "current")
     ?? steps.find((s) => s.state === "blocked" && s.id === "transcribe")
     ?? steps.find((s) => s.state === "hidden" && (s.id === "transcribe" || s.id === "record"))
@@ -256,16 +297,17 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   let tone: Lifecycle["tone"] = "neutral";
   if (steps.some((s) => s.state === "failed")) tone = "danger";
   else if (steps.some((s) => s.state === "blocked" && s.id === "transcribe")) tone = "warn";
-  else if (i.approvedAt) tone = "success";
+  else if (approvedAt) tone = "success";
 
-  const headline = current
-    ? `${current.title}: ${current.stateWord.toLowerCase()}`
-    : "Every step is done";
+  const headline = !current
+    ? "Every step is done"
+    : current.id === "transcribe" && current.state === "hidden" && r?.key === "queued"
+      ? PROCESSING_NOT_VISIBLE_HEADLINE
+      : `${current.title}: ${current.stateWord.toLowerCase()}`;
 
-  const caveat = !i.runsVisible && r?.key === "queued"
-    ? reportReadable === "yes"
-      ? "This account cannot see the processing log, so a lesson that will not be transcribed still reads as waiting."
-      : `This login cannot see the processing log or this lesson's monitor report, so a lesson already transcribed for another teacher, or one that will not be transcribed, still reads as waiting. ${REPORTS_OPEN_FOR}`
+  // Only where the step says "waiting" (the report is readable): a refusal the login cannot see reads as waiting.
+  const caveat = !i.runsVisible && r?.key === "queued" && reportReadable === "yes"
+    ? "This account cannot see the processing log, so a lesson that will not be transcribed still reads as waiting."
     : null;
 
   // Paste is offered only where the page knows the state: never when the recording may exist unseen.
@@ -297,8 +339,21 @@ export interface AccessFacts {
   lessonDate: string | null;
   /** Today in Hanoi (YYYY-MM-DD), as lesson_monitor__today. */
   today: string;
-  /** The report window in days (lesson_monitor_settings.report_days: at most 30, default 30). */
-  reportDays?: number;
+  /**
+   * The report window in days as read (lesson_monitor_settings.report_days, which the database holds between
+   * 1 and 30), or null / absent when it could not be read: then the window is unknown, never assumed.
+   */
+  reportDays?: number | null;
+}
+
+/** The database's own bounds on report_days (CHECK report_days BETWEEN 1 AND 30). */
+const REPORT_DAYS_MIN = 1, REPORT_DAYS_MAX = 30;
+
+/** report_days from a lesson_monitor_settings read: the number, or null when the read failed or holds none. */
+export function reportDaysOf(read: { ok: boolean; data: unknown }): number | null {
+  if (!read.ok) return null;
+  const n = num(obj(read.data).report_days);
+  return n !== null && Number.isInteger(n) && n >= REPORT_DAYS_MIN && n <= REPORT_DAYS_MAX ? n : null;
 }
 
 const lower = (s: string | null | undefined) => (s ?? "").toLowerCase();
@@ -341,12 +396,22 @@ function daysBetween(a: string | null, b: string): number | null {
  * lesson_monitor_can_read_report: the report's teacher is the lesson's teacher (the session's teacher,
  * else the class's default teacher), the caller may listen, and the lesson is inside the report window.
  * An admin is no exception: the office reads no report unless it is the lesson's own teacher.
+ *
+ * The window is the one read (reportDays). When it was not read, only what holds for every window the
+ * database allows is used: a lesson past 30 days is outside, one within a day is inside; anything between is
+ * "unknown" (Aurelia LI r3, ruling 3: never an assumed 30).
  */
 export function reportReadableFor(f: AccessFacts): Tri {
   const listen = canListenFor(f);
   if (listen === "no") return "no";
   const days = daysBetween(f.lessonDate, f.today);
-  if (days !== null && days > (f.reportDays ?? 30)) return "no";
+  const windowDays = typeof f.reportDays === "number" ? f.reportDays : null;
+  let inWindow: Tri = "unknown";
+  if (days !== null) {
+    if (windowDays !== null) inWindow = days > windowDays ? "no" : "yes";
+    else inWindow = days > REPORT_DAYS_MAX ? "no" : days <= REPORT_DAYS_MIN ? "yes" : "unknown";
+  }
+  if (inWindow === "no") return "no";
   if (!f.callerTeachers) return "unknown";
   const mine = new Set(f.callerTeachers.filter((t) => t.active).map((t) => lower(t.id)));
   let lessonTeacher: Tri;
@@ -360,7 +425,7 @@ export function reportReadableFor(f: AccessFacts): Tri {
       : f.classDefaultTeacherId && mine.has(lower(f.classDefaultTeacherId)) ? "yes" : "no";
   }
   if (lessonTeacher === "no") return "no";
-  if (days === null || listen === "unknown" || lessonTeacher === "unknown") return "unknown";
+  if (inWindow === "unknown" || listen === "unknown" || lessonTeacher === "unknown") return "unknown";
   return "yes";
 }
 
@@ -393,6 +458,32 @@ export function recordingRowState(l: Lifecycle): RecordingRowState | null {
     ?? rec[rec.length - 1];
   const tone: RecordingRowState["tone"] = s.state === "failed" ? "danger" : s.state === "blocked" ? "warn" : s.state === "done" ? "success" : "neutral";
   return { step: s.id, state: s.state, title: s.title, stateWord: s.stateWord, detail: s.detail, tone };
+}
+
+/**
+ * The page holds the transcript: the lesson monitor's report was read by this login and its body has lines
+ * (Aurelia LI r3, ruling 1). Only then may anything say "the transcript remains".
+ */
+export function transcriptInHand(access: string, view: { status: string; lines: unknown[] } | null): boolean {
+  return access === "visible" && !!view && view.status !== "refused" && view.lines.length > 0;
+}
+
+/**
+ * Which audio line Processing may show, from what was read: "none" only when the login could have seen a
+ * recording and none exists; "present" when a recording row says its audio is kept; "deleted" (whose words
+ * say the transcript remains) only when the transcript is in hand. Otherwise no audio line: the transcribe
+ * step already says what is known.
+ */
+export function processingAudio(
+  audio: "present" | "deleted" | "none",
+  recordingSeen: Lifecycle["recordingSeen"],
+  inHand: boolean,
+): "present" | "deleted" | "none" | null {
+  if (recordingSeen === "none") return "none";
+  if (recordingSeen !== "ok") return null;
+  if (audio === "present") return "present";
+  if (audio === "deleted") return inHand ? "deleted" : null;
+  return null;
 }
 
 // ---------------------------------------------------------------- 2. the monitor view
@@ -883,10 +974,34 @@ export function alignReasonWord(code: string | null | undefined): string {
   return ALIGN_REASON[code] ?? "another reason the report names";
 }
 
+/**
+ * align.py's method, in words a teacher reads (R1 finding 13, R2 finding 10). align.py stores the first guess
+ * and the refinement joined by "+" ("claps+gcc", "envelope+gcc-piecewise", "timecode+gcc").
+ */
+const ALIGN_METHOD_PART: Record<string, string> = {
+  timecode: "the timecode",
+  claps: "claps",
+  clap: "claps",
+  envelope: "loudness",
+  gcc: "sound pattern",
+  "gcc-phat": "sound pattern",
+  gcc_phat: "sound pattern",
+  "gcc-piecewise": "sound pattern, piece by piece",
+};
+
+export function alignMethodWord(method: string | null | undefined): string | null {
+  if (!method) return null;
+  const parts = method.toLowerCase().split("+").map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const words = parts.map((p) => ALIGN_METHOD_PART[p] ?? "another method the report names");
+  return `matched by ${words.join(", then by ")}`;
+}
+
 /** A fit's figures for a teacher: offset to 0.1 s, drift in whole ppm, residual to 0.1 ms. */
 export function fitFigures(f: Pick<MicTrackFit, "method" | "residualMs" | "driftPpm" | "offsetS" | "windows" | "inliers">): string {
   const parts: string[] = [];
-  if (f.method) parts.push(`lined up by ${f.method}`);
+  const how = alignMethodWord(f.method);
+  if (how) parts.push(how);
   if (f.residualMs !== null) parts.push(`timing within ${round1(f.residualMs)} ms`);
   if (f.driftPpm !== null) parts.push(`clock drift ${Math.round(f.driftPpm)} ppm`);
   if (f.offsetS !== null) parts.push(`offset ${round1(f.offsetS)} s`);

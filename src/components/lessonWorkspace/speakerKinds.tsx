@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { CircleDashed, CircleHelp, GraduationCap, Hand, Lock, Mic, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { KIND_MEANING, KIND_WORD, REPORTS_OPEN_FOR, type LineSpeaker, type SpeakerKind } from "@/lib/lessonWorkspace";
+import { KIND_MEANING, KIND_WORD, reportsOpenFor, type LineSpeaker, type SpeakerKind } from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
 
 /**
@@ -66,14 +66,17 @@ export function SpeakerChip({ speaker }: { speaker: LineSpeaker }) {
   );
 }
 
-/** The one honest line shown in place of a monitor panel when the caller cannot read the report. */
-export function MonitorNotice({ access, what }: { access: MonitorAccess; what: string }) {
+/**
+ * The one honest line shown in place of a monitor panel when the caller cannot read the report.
+ * `reportDays` is the window as read (lesson_monitor_settings); without it no number of days is printed.
+ */
+export function MonitorNotice({ access, what, reportDays }: { access: MonitorAccess; what: string; reportDays?: number | null }) {
   if (access === "visible") return null;
   const text = access === "not_own_teacher"
     ? `Only the lesson's own teacher can open the lesson monitor's ${what}. The office cannot, by design.`
     : access === "read_failed"
       ? `The lesson monitor's report could not be read, so its ${what} cannot be shown.`
-      : `No lesson monitor report you can open for this lesson. ${REPORTS_OPEN_FOR}`;
+      : `No lesson monitor report you can open for this lesson. ${reportsOpenFor(reportDays)}`;
   return (
     <p className="flex items-start gap-2 rounded-hec-md bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
       <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />

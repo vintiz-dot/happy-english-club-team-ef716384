@@ -1,14 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Mic } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ChevronRight, Mic, RotateCw } from "lucide-react";
 import Layout from "@/components/Layout";
 import {
-  EmptyState, ErrorState, Page, PageHeader, Section, SkeletonRows, StatusBadge, SurfaceLink, type Tone,
+  EmptyState, ErrorState, FOCUS, Page, PageHeader, Section, SkeletonRows, StatusBadge, SurfaceLink, type Tone,
 } from "@/components/aurelia";
 import ClassReportDownloadButton from "@/components/lessonReports/ClassReportDownload";
 import { MonitorStrip } from "@/components/lessonWorkspace/MonitorStrip";
 import { useRecordingRows } from "@/components/lessonWorkspace/recordingRows";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { cn } from "@/lib/utils";
 
 /**
  * /teacher/class-reports - every lesson report a teacher (or TA, or admin) can
@@ -20,11 +22,25 @@ import { useAuth } from "@/hooks/useAuth";
  * recording stands, in the lesson workspace's lifecycle words (useRecordingRows, reads only); the lesson
  * monitor strip names what still lives only in the lesson monitor and links there. The lesson query
  * below is unchanged.
+ *
+ * LI r3 (ruling 4): a failed read of the caller's teacher or TA rows, the lessons they assist, the drafts or
+ * the reports is an error with Retry. It never reads as "No lessons of yours" or "No report yet".
  */
 const db = supabase as any;
 const DAYS = 21;
 
-type Row = { id: string; date: string; start: string; end: string; className: string; state: "approved" | "ready" | "building" | "failed" | "none" };
+type Row = {
+  id: string; date: string; start: string; end: string; className: string;
+  state: "approved" | "ready" | "building" | "failed" | "none";
+  /** sessions.status is "Held" (already read by the lesson query). */
+  held: boolean;
+};
+
+/** A read that failed throws, so the list shows its ErrorState instead of a quiet "none". */
+function must<T>(r: { data: T | null; error: any }): T | null {
+  if (r.error) throw r.error;
+  return r.data;
+}
 
 async function myLessons(userId: string, isAdmin: boolean): Promise<Row[]> {
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
@@ -33,15 +49,17 @@ async function myLessons(userId: string, isAdmin: boolean): Promise<Row[]> {
     .gte("date", from).lte("date", today).neq("status", "Canceled")
     .order("date", { ascending: false }).order("start_time", { ascending: false }).limit(200);
   if (!isAdmin) {
-    const [{ data: t }, { data: ta }] = await Promise.all([
+    const [tRes, taRes] = await Promise.all([
       db.from("teachers").select("id").eq("user_id", userId),
       db.from("teaching_assistants").select("id").eq("user_id", userId),
     ]);
+    const t = must<any[]>(tRes);
+    const ta = must<any[]>(taRes);
     const tIds = (t ?? []).map((r: any) => r.id);
     const taIds = (ta ?? []).map((r: any) => r.id);
     let taSessions: string[] = [];
     if (taIds.length) {
-      const { data: sp } = await db.from("session_participants").select("session_id").in("teaching_assistant_id", taIds);
+      const sp = must<any[]>(await db.from("session_participants").select("session_id").in("teaching_assistant_id", taIds));
       taSessions = (sp ?? []).map((r: any) => r.session_id);
     }
     const ors = [
@@ -55,15 +73,18 @@ async function myLessons(userId: string, isAdmin: boolean): Promise<Row[]> {
   if (error) throw error;
   const ids = (sessions ?? []).map((s: any) => s.id);
   if (!ids.length) return [];
-  const [{ data: drafts }, { data: reports }] = await Promise.all([
+  const [draftRes, reportRes] = await Promise.all([
     db.from("lesson_report_drafts").select("session_id, status").in("session_id", ids),
     db.from("lesson_reports").select("session_id").in("session_id", ids),
   ]);
+  const drafts = must<any[]>(draftRes);
+  const reports = must<any[]>(reportRes);
   const approved = new Set((reports ?? []).map((r: any) => r.session_id));
   const draft = new Map((drafts ?? []).map((d: any) => [d.session_id, d.status]));
   return (sessions ?? []).map((s: any) => ({
     id: s.id, date: s.date, start: String(s.start_time).slice(0, 5), end: String(s.end_time).slice(0, 5),
     className: s.classes?.name ?? "",
+    held: s.status === "Held",
     state: approved.has(s.id) ? "approved" : ((draft.get(s.id) as Row["state"]) ?? "none"),
   }));
 }
@@ -80,9 +101,10 @@ const LABEL: Record<Row["state"], { text: string; tone: Tone }> = {
 
 export default function TeacherClassReports() {
   const { user, role } = useAuth() as any;
+  const isAdmin = role === "admin";
   const lessons = useQuery({
     queryKey: ["teacher-class-reports", user?.id, role],
-    queryFn: () => myLessons(user.id, role === "admin"),
+    queryFn: () => myLessons(user.id, isAdmin),
     enabled: !!user?.id,
     staleTime: 30_000,
   });
@@ -91,46 +113,89 @@ export default function TeacherClassReports() {
   const isTeacher = role === "teacher";
   const recording = useRecordingRows(user?.id, rows.map((r) => r.id), isTeacher && lessons.isSuccess);
   const recBy = recording.data?.bySession ?? {};
-  // A teacher's question here is "which report needs me": drafts ready to review, and drafts that failed.
-  const needsMe = rows.filter((r) => r.state === "ready" || r.state === "failed");
-  const rest = rows.filter((r) => r.state !== "ready" && r.state !== "failed");
 
-  const renderRow = (r: Row) => {
+  // A teacher's question here is "which report needs me": drafts ready to review and drafts that failed; then
+  // lessons marked Held with no report started (R2 finding 14; the session's own status, so a lesson not yet
+  // held today is not lifted). For the office every lesson is listed once.
+  const needsMe = rows.filter((r) => r.state === "ready" || r.state === "failed");
+  const heldNone = isAdmin ? [] : rows.filter((r) => r.state === "none" && r.held);
+  const lifted = new Set([...needsMe, ...heldNone].map((r) => r.id));
+  const rest = rows.filter((r) => !lifted.has(r.id));
+
+  const recordingBadge = (r: Row) => {
     const rec = recBy[r.id];
-    return (
-      <li key={r.id} className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-        <SurfaceLink to={`/teacher/lesson-report/${r.id}`} padding="sm" className="flex flex-1 min-w-0 items-center gap-3">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="font-medium text-hec-ink break-words">{r.className || "Lesson"}</div>
-            <div className="text-hec-small text-hec-ink-soft tabular-nums">{r.date} · {r.start}-{r.end}</div>
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge tone={LABEL[r.state].tone}>{LABEL[r.state].text}</StatusBadge>
-              {rec ? (
-                <StatusBadge tone={rec.tone} icon={Mic}>
-                  <span className="sr-only">Recording: </span>{rec.title}: {rec.stateWord.toLowerCase()}
-                </StatusBadge>
-              ) : null}
-            </div>
-            {/* The sentence only when it adds to the badge: "Transcribed: done" needs no "The transcript was saved." */}
-            {rec && rec.tone !== "success" ? <p className="text-hec-caption text-hec-ink-soft">{rec.detail}</p> : null}
-          </div>
-          <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-hec-ink-soft" />
-        </SurfaceLink>
-        {r.state === "approved" && (
-          <div className="flex items-center sm:shrink-0">
-            <ClassReportDownloadButton sessionId={r.id} label="Download reports" />
-          </div>
-        )}
-      </li>
-    );
+    return rec ? (
+      <StatusBadge tone={rec.tone} icon={Mic}>
+        <span className="sr-only">Recording: </span>{rec.title}: {rec.stateWord.toLowerCase()}
+      </StatusBadge>
+    ) : null;
   };
+  // The sentence only when it adds to the badge: "Transcribed: done" needs no "The transcript was saved."
+  const recordingLine = (r: Row) => {
+    const rec = recBy[r.id];
+    return rec && rec.tone !== "success" ? <p className="text-hec-caption text-hec-ink-soft">{rec.detail}</p> : null;
+  };
+
+  /** A lesson that needs the teacher: its own card. */
+  const renderCard = (r: Row) => (
+    <li key={r.id} className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+      <SurfaceLink to={`/teacher/lesson-report/${r.id}`} padding="sm" className="flex flex-1 min-w-0 items-center gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="font-medium text-hec-ink break-words">{r.className || "Lesson"}</div>
+          <div className="text-hec-small text-hec-ink-soft tabular-nums">{r.date} · {r.start}-{r.end}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge tone={LABEL[r.state].tone}>{LABEL[r.state].text}</StatusBadge>
+            {recordingBadge(r)}
+          </div>
+          {recordingLine(r)}
+        </div>
+        <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-hec-ink-soft" />
+      </SurfaceLink>
+      {r.state === "approved" && (
+        <div className="flex items-center sm:shrink-0">
+          <ClassReportDownloadButton sessionId={r.id} label="Download reports" />
+        </div>
+      )}
+    </li>
+  );
+
+  /** Every other lesson: a compact row between hairlines, not a card each (the run of identical cards). */
+  const renderRow = (r: Row) => (
+    <li key={r.id} className="flex flex-col gap-2 py-1 sm:flex-row sm:items-center">
+      <Link to={`/teacher/lesson-report/${r.id}`}
+        className={cn("flex min-h-hec-target min-w-0 flex-1 items-center gap-3 rounded-hec-sm px-1 py-2 transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span className="font-medium text-hec-ink break-words">{r.className || "Lesson"}</span>
+            <span className="text-hec-small text-hec-ink-soft tabular-nums">{r.date} · {r.start}-{r.end}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge tone={LABEL[r.state].tone}>{LABEL[r.state].text}</StatusBadge>
+            {recordingBadge(r)}
+          </div>
+          {recordingLine(r)}
+        </div>
+        <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-hec-ink-soft" />
+      </Link>
+      {r.state === "approved" && (
+        <div className="flex items-center pb-2 sm:shrink-0 sm:pb-0">
+          <ClassReportDownloadButton sessionId={r.id} label="Download reports" />
+        </div>
+      )}
+    </li>
+  );
+
+  const lifts = needsMe.length + heldNone.length > 0;
+  const restTitle = isAdmin ? "Lessons" : lifts ? "Your other lessons" : "Your lessons";
 
   return (
     <Layout title="Lesson reports">
       <Page variant="reading">
         <PageHeader
           title="Lesson reports"
-          description={`Your lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.`}
+          description={isAdmin
+            ? `Lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.`
+            : `Your lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.`}
         />
 
         <MonitorStrip enabled={isTeacher} withoutLesson={recording.data?.withoutLesson ?? null} />
@@ -140,21 +205,40 @@ export default function TeacherClassReports() {
         ) : lessons.error ? (
           <ErrorState title="Your lessons could not be loaded" body="Nothing was changed." onRetry={() => void lessons.refetch()} retrying={lessons.isFetching} />
         ) : rows.length === 0 ? (
-          <EmptyState kind="none" title={`No lessons of yours in the last ${DAYS} days`}
-            body="A lesson you teach or assist appears here on its day, with its report's state." />
+          <EmptyState kind="none" title={isAdmin ? `No lessons in the last ${DAYS} days` : `No lessons of yours in the last ${DAYS} days`}
+            body={isAdmin ? "A lesson appears here on its day, with its report's state." : "A lesson you teach or assist appears here on its day, with its report's state."} />
         ) : (
           <>
+            {recording.isError || recording.data?.incomplete ? (
+              // The recorder's lines are extra; their failure is said, never read as "not recorded".
+              <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-hec-small text-hec-ink-soft">
+                <span>Where some recordings stand could not be loaded, so a lesson without a recording line may still have one.</span>
+                <button type="button" onClick={() => void recording.refetch()} disabled={recording.isFetching}
+                  className={cn("inline-flex min-h-hec-target items-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken disabled:opacity-60", FOCUS)}>
+                  <RotateCw aria-hidden="true" className="h-4 w-4" />
+                  {recording.isFetching ? "Trying again…" : "Try again"}
+                </button>
+              </p>
+            ) : null}
             {needsMe.length ? (
               <Section title={`Ready for you to review (${needsMe.length})`} as="h2" divided={false}
                 description="Drafts written and waiting for you, and drafts that failed and need building again.">
                 <ul className="space-y-2" aria-label="Lesson reports ready for you to review">
-                  {needsMe.map(renderRow)}
+                  {needsMe.map(renderCard)}
+                </ul>
+              </Section>
+            ) : null}
+            {heldNone.length ? (
+              <Section title={`Held, no report yet (${heldNone.length})`} as="h2" divided={needsMe.length > 0}
+                description="Lessons marked held, with no report started. Open one to build its draft.">
+                <ul className="divide-y divide-hec-line" aria-label="Lessons held with no report yet">
+                  {heldNone.map(renderRow)}
                 </ul>
               </Section>
             ) : null}
             {rest.length ? (
-              <Section title={needsMe.length ? "Your other lessons" : "Your lessons"} as="h2" divided={needsMe.length > 0}>
-                <ul className="space-y-2" aria-label={needsMe.length ? "Your other lessons" : "Your lessons"}>
+              <Section title={restTitle} as="h2" divided={lifts}>
+                <ul className="divide-y divide-hec-line" aria-label={restTitle}>
                   {rest.map(renderRow)}
                 </ul>
               </Section>

@@ -159,16 +159,20 @@ export function ReliabilitySection({ o }: { o: Overview }) {
       divided={false}
       title="Is it meeting its bar?"
       description={`The bar: of everything the engine names, at most ${VOICE_RULES.wrongPctLimit}% may be the wrong child (at least ${100 - VOICE_RULES.wrongPctLimit}% right). It is judged on blind answers only, where the teacher saw no guess, so a guess cannot lead the answer.`}
-      action={<Verdict r={r} />}
+      // Beside the title from sm up; on a phone it sits under the description instead, so the title and the
+      // description keep the full width (R2 finding 13b).
+      action={<span className="hidden sm:inline-flex"><Verdict r={r} /></span>}
     >
+      <div className="mb-4 sm:hidden"><Verdict r={r} /></div>
       {r.state === "not-reported" ? (
+        // The badge already says "Not reported"; this says why, once (R2 finding 13c). No migration id.
         <EmptyState
           kind="none"
           compact
-          title="Not reported"
+          title={o.snapshot ? "No precision figures in the latest snapshot" : "No figures published yet"}
           body={
             o.snapshot
-              ? "The lesson monitor's latest figures carry no precision report: the four-mic engine has not run since, or the database did not accept its health part (migration 20261128190000)."
+              ? "The lesson monitor's latest figures carry no precision report: the four-mic engine has not run since, or the database did not accept its health part."
               : "The lesson monitor has not published any figures yet, so nothing is known about how often it names the right child."
           }
         />
