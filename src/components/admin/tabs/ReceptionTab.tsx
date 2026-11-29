@@ -12,6 +12,7 @@
  * here prices or ranks anything. The TV reads it all through reception-feed.
  */
 import { useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Award, CalendarDays, CheckCircle2, Copy, Eye, EyeOff, Film, GraduationCap, Image as ImageIcon, Images, ImagePlus, Loader2, Megaphone, MonitorPlay, Pencil, Plus, RefreshCw, Star, Trash2, TrendingUp, Upload, Volume2, VolumeX, Youtube, Power, PowerOff, type LucideIcon } from "lucide-react";
@@ -178,11 +179,11 @@ export default function ReceptionTab() {
       <UnderlineTabs
         label="Reception display"
         defaultValue="content"
+        listClassName="max-sm:flex-wrap max-sm:gap-x-4"
         items={[
           { value: "content", label: "On the screen", count: data.items.length },
           { value: "highlights", label: "Class highlights" },
           { value: "feedback", label: "Feedback", count: pending > 0 ? pending : undefined },
-          // A short label: the three tabs fit a 375 px phone without being cut (review R2, interface 2).
           { value: "screen", label: "The screen" },
         ]}
       >
@@ -715,9 +716,12 @@ function FeedbackPanel({ feedback, onChange }: { feedback: Feedback[]; onChange:
   return (
     <Section
       title="Feedback from visitors"
-      description='Sent from the QR code on the screen. A message appears on the screen only when the sender ticked "you may show this" and you approve it. Messages the sender kept private are for you only; approving one marks it as read.'
+      description="Visitors can send a message using the HEC feedback form. You can approve a message for the reception screen when its sender has agreed to share it."
       divided={false}
     >
+      <Button asChild variant="outline" className="mb-4 min-h-hec-target">
+        <Link to="/feedback" target="_blank" rel="noopener noreferrer">Open visitor feedback form<span className="sr-only"> (opens in a new tab)</span></Link>
+      </Button>
       {feedback.length === 0
         ? <EmptyState kind="none" title="No feedback yet" body="Messages sent from the QR code on the screen appear here." />
         : (
