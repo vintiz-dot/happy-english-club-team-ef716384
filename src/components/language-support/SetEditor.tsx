@@ -56,8 +56,15 @@ export function SetEditor({ set, onSaved, onDeleted }: Props) {
     isError: classesFailed,
     refetch: refetchClasses,
     isFetching: classesFetching,
+    isLoading: classesLoading,
   } = useTeacherClasses();
-  const { data: activations = {} } = useActivations(set ? [set.id] : []);
+  const {
+    data: activations = {},
+    isError: activationsFailed,
+    isLoading: activationsLoading,
+    refetch: refetchActivations,
+    isFetching: activationsFetching,
+  } = useActivations(set ? [set.id] : []);
   const live = set ? activations[set.id] ?? {} : {};
 
   useEffect(() => { void loadLexicon().then(setLexicon); }, []);
@@ -335,21 +342,31 @@ export function SetEditor({ set, onSaved, onDeleted }: Props) {
             : "Save the set first, then choose which classes can read it."
         }
       >
-        {!set ? null : classesFailed ? (
-          // fetchAccessibleClasses now throws on a failed read (R2 ruling M4): never "no classes" then.
-          <div role="alert" className="flex flex-wrap items-center gap-2 text-hec-small text-hec-ink">
-            <span className="min-w-0">Your classes could not be loaded, so they cannot be switched here. Nothing was changed.</span>
+        {!set ? null : classesFailed || activationsFailed ? (
+          // useTeacherClasses (useLanguageSupport.ts) and useActivations throw on a failed read (R3 N1):
+          // never "no classes" then, and never a switch that says Off when the read could not tell.
+          <div role="alert" className="flex max-w-prose flex-col items-start gap-2 text-hec-small text-hec-ink">
+            <span>
+              {classesFailed
+                ? "Your classes could not be loaded, so they cannot be switched here. Nothing was changed."
+                : "Which classes this set is on for could not be loaded, so the switches are not shown. Nothing was changed."}
+            </span>
             <Button
               type="button"
               variant="outline"
               size="sm"
               className="min-h-hec-target"
-              onClick={() => void refetchClasses()}
-              disabled={classesFetching}
+              onClick={() => {
+                if (classesFailed) void refetchClasses();
+                if (activationsFailed) void refetchActivations();
+              }}
+              disabled={classesFetching || activationsFetching}
             >
-              {classesFetching ? "Trying again..." : "Try again"}
+              {classesFetching || activationsFetching ? "Trying again..." : "Try again"}
             </Button>
           </div>
+        ) : classesLoading || activationsLoading ? (
+          <p className="text-hec-small text-hec-ink-soft" role="status">Loading your classes...</p>
         ) : classes.length === 0 ? (
           <p className="text-hec-small text-hec-ink-soft">You have no classes yet.</p>
         ) : (

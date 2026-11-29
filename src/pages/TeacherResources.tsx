@@ -251,7 +251,8 @@ export default function TeacherResources() {
                   ) : null}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 sm:w-44 sm:shrink-0 sm:flex-col sm:items-stretch">
+                {/* The three actions on one line beside the text (R2 craft: stacked, each row was 200 px tall). */}
+                <div className="flex flex-wrap items-center gap-1 sm:shrink-0 sm:flex-nowrap sm:justify-end">
                   <Button
                     variant="outline"
                     className="min-h-hec-target gap-2"
@@ -317,7 +318,7 @@ export default function TeacherResources() {
             query={query}
             onQueryChange={(v) => { setQuery(v); setPage(1); }}
             searchLabel="Search resources"
-            placeholder="Title, description, tag or file name"
+            placeholder="Search title, tag or file"
             resultCount={isLoading ? undefined : totalItems}
             formatResultCount={(n) => (n === 1 ? "1 resource" : `${n} resources`)}
             onReset={anyFilter ? resetFilters : undefined}

@@ -357,6 +357,29 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
     },
   });
 
+  // Whether the open submission HAS an unreversed early bonus, and whether points were ever linked to it
+  // (R3 N3). A read added for the wording and for offering the action at all: the same table, filters and
+  // caller as the reversal's own read below, which stays the authority. While this read is loading or has
+  // failed, the reversal is not offered.
+  const bonusHomeworkId: string | undefined = selectedSubmission?.homework_id ?? undefined;
+  const bonusStudentId: string | undefined = selectedSubmission?.student_id ?? undefined;
+  const earlyBonusQuery = useQuery({
+    queryKey: ["grading-early-bonus", bonusHomeworkId, bonusStudentId],
+    enabled: !!user && !!bonusHomeworkId && !!bonusStudentId && kindOf(selectedSubmission) === "text",
+    queryFn: async (): Promise<{ id: string; point_transaction_id: string | null } | null> => {
+      const { data, error } = await supabase
+        .from("early_submission_rewards")
+        .select("id, point_transaction_id")
+        .eq("homework_id", bonusHomeworkId!)
+        .eq("student_id", bonusStudentId!)
+        .is("reversed_at", null)
+        .maybeSingle();
+      if (error) throw error;
+      return (data as any) ?? null;
+    },
+  });
+  const earlyBonus = earlyBonusQuery.data;
+
   // Reverse the early-submission bonus. The same three steps as before; each
   // write's error is now read and reported in words instead of ignored.
   const reverseEarlyBonusMutation = useMutation({
@@ -426,6 +449,8 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
       );
       invalidateLists();
       queryClient.invalidateQueries({ queryKey: ["class-board"] });
+      // Cache only: the panel's own reward read, so the action is no longer offered.
+      queryClient.invalidateQueries({ queryKey: ["grading-early-bonus"] });
     },
     onError: (error: any) => {
       const message = error?.message || "The early bonus was not reversed.";
@@ -1001,22 +1026,61 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
                   </button>
                   <Disclosure id="grade-more" open={moreOpen}>
                     <div className="space-y-3 px-2 pb-2 pt-3">
-                      <p className="text-hec-small text-hec-ink-soft">
-                        If this work was handed in early but empty, you can take back the early-submission bonus (5 points).
-                      </p>
-                      <Button
-                        type="button"
-                        variant="destructive-quiet"
-                        className="w-full sm:w-auto"
-                        onClick={() => {
-                          setReverseError(null);
-                          setConfirmReverse(true);
-                        }}
-                        disabled={reverseEarlyBonusMutation.isPending || reverseDone}
-                      >
-                        <Undo2 className="h-4 w-4" aria-hidden="true" />
-                        {reverseDone ? "Early bonus reversed" : "Reverse the early bonus"}
-                      </Button>
+                      {/* Offered only for a submission that HAS an unreversed early bonus (R3 N3); the words follow
+                          what the reward row says about points. */}
+                      {reverseDone ? (
+                        <p className="text-hec-small text-hec-ink-soft" role="status">
+                          The early bonus for this work is marked as reversed.
+                        </p>
+                      ) : earlyBonusQuery.isLoading ? (
+                        <p className="text-hec-small text-hec-ink-soft" role="status">
+                          Checking whether this work has an early bonus...
+                        </p>
+                      ) : earlyBonusQuery.isError ? (
+                        <div role="alert" className="flex max-w-prose flex-col items-start gap-2 text-hec-small text-hec-ink">
+                          <span>
+                            Whether this work has an early bonus could not be checked, so it cannot be reversed from here.
+                            Nothing was changed.
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="min-h-hec-target"
+                            onClick={() => void earlyBonusQuery.refetch()}
+                            disabled={earlyBonusQuery.isFetching}
+                          >
+                            {earlyBonusQuery.isFetching ? "Checking..." : "Try again"}
+                          </Button>
+                        </div>
+                      ) : !earlyBonus ? (
+                        <p className="text-hec-small text-hec-ink-soft">
+                          This work has no early bonus, so there is nothing to reverse.
+                        </p>
+                      ) : (
+                        <>
+                          <p className="text-hec-small text-hec-ink-soft">
+                            If this work was handed in early but empty, you can take back its early-submission bonus. The
+                            bonus is marked as reversed.{" "}
+                            {earlyBonus.point_transaction_id
+                              ? "Its 5 points were added, so 5 points come off."
+                              : "No points come off: no bonus points were ever linked to it (for most past rewards they were never added)."}
+                          </p>
+                          <Button
+                            type="button"
+                            variant="destructive-quiet"
+                            className="w-full sm:w-auto"
+                            onClick={() => {
+                              setReverseError(null);
+                              setConfirmReverse(true);
+                            }}
+                            disabled={reverseEarlyBonusMutation.isPending}
+                          >
+                            <Undo2 className="h-4 w-4" aria-hidden="true" />
+                            Reverse the early bonus
+                          </Button>
+                        </>
+                      )}
                       {reverseError ? (
                         <p role="alert" className="flex items-start gap-2 break-words text-hec-small text-hec-danger">
                           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -1038,8 +1102,11 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
         title={`Reverse ${name || "this child"}'s early bonus?`}
         description={
           <>
-            {title ? `${title}. ` : ""}5 points come off {name || "this child"}'s points for this homework, as a minus 5 points
-            line on the class board. This cannot be undone from this screen.
+            {title ? `${title}. ` : ""}The early bonus is marked as reversed.{" "}
+            {earlyBonus?.point_transaction_id
+              ? `Its 5 points were added, so 5 points come off ${name || "this child"}'s points for this homework, as a minus 5 points line on the class board.`
+              : "No points come off: no bonus points were ever linked to this reward."}{" "}
+            This cannot be undone from this screen.
           </>
         }
         keepLabel="Keep the bonus"

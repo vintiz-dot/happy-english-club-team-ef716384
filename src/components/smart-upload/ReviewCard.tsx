@@ -185,6 +185,12 @@ export function ReviewCard({
               <p className="break-words text-hec-small text-hec-ink-soft">
                 {(w.member_student_ids || []).map((id: string) => assignableStudents.find((x) => x.id === id)?.full_name || "...").join(", ")}
               </p>
+              {/* A team row with no child on it: Approve is off, and this says why (R2, m14 edge). */}
+              {!childChosen ? (
+                <p id={`smart-upload-child-needed-${w.id}`} className="text-hec-caption text-hec-ink-soft">
+                  This team work has no child on it, so Approve stays off: it would have no profile to go to.
+                </p>
+              ) : null}
             </div>
           ) : (
             <div className="space-y-2">

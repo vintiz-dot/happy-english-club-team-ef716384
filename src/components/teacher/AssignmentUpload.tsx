@@ -378,7 +378,8 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => setGradingHomeworkId(hw.id)} className="min-h-hec-target">
                   <Users className="h-4 w-4" aria-hidden="true" />
-                  Grade work handed in on paper
+                  {/* On video homework a paper grade is not how the video is marked (R2 N5): it says so. */}
+                  {hw.submission_type === "video" ? "Grade without a video (no recording)" : "Grade work handed in on paper"}
                 </Button>
                 {hw.submission_type === "video" ? (
                   <>

@@ -165,7 +165,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
             {classLine(lesson)}
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               {badge(state)}
-              {sentence && <span className="text-hec-small tabular-nums text-hec-ink-soft">{sentence}</span>}
+              {sentence && <span className="text-pretty text-hec-small tabular-nums text-hec-ink-soft">{sentence}</span>}
             </span>
           </span>
           <span
@@ -195,7 +195,9 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
     const line = (
       <>
         {time(lesson, true)}
-        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {/* On a phone the badge goes under the class name, so a two-word name keeps its line beside "No
+            register" (R4 Minor 10: "Kindy / Sunbeams" broke); side by side from sm. */}
+        <span className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
           {classLine(lesson)}
           {badge(state)}
         </span>

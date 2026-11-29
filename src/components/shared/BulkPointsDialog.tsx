@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -87,8 +87,13 @@ export function BulkPointsDialog({
     ? (SKILL_CONFIG[selectedSkill] || BEHAVIOR_CONFIG[selectedSkill]) 
     : null;
 
+  // Presentation only (R3 N2): whether this attempt reached awardPoints. Before it, a thrown error is a
+  // check that stopped the send, so "not sent" is true; after it, the page cannot know what was saved.
+  const sentRef = useRef(false);
+
   const addPointsMutation = useMutation({
     mutationFn: async () => {
+      sentRef.current = false;
       const pointsValue = parseInt(points);
       if (!points) {
         throw new Error("Please enter points");
@@ -132,6 +137,7 @@ export function BulkPointsDialog({
         subTag = selectedCorrection;
       }
 
+      sentRef.current = true;
       await awardPoints({
         studentIds: selectedStudents.map(s => s.id),
         classId,
@@ -170,8 +176,12 @@ export function BulkPointsDialog({
       onSuccess?.();
     },
     onError: (error: any) => {
-      toast.error("Failed to add points", {
-        description: error.message,
+      if (!sentRef.current) {
+        toast.error("Not sent", { description: error?.message });
+        return;
+      }
+      toast.error("These points may or may not have been saved", {
+        description: `${error?.message || "No answer from the server"}. Check the points before you give them again.`,
       });
     },
   });
@@ -478,12 +488,18 @@ export function BulkPointsDialog({
             />
           </div>
 
-          {addPointsMutation.isError && (
+          {addPointsMutation.isError && !sentRef.current && (
+            <p role="alert" className="text-hec-small font-medium text-hec-danger">
+              {/* A check before the send stopped it: nothing reached the server. */}
+              Not sent: {(addPointsMutation.error as Error)?.message}
+            </p>
+          )}
+          {addPointsMutation.isError && sentRef.current && (
             <p role="alert" className="text-hec-small font-medium text-hec-danger">
               {/* Not knowable from here, so not claimed either way; no "Retry all" (R2 ruling M2). */}
               These points may or may not have been saved, for some or all of these children (
-              {(addPointsMutation.error as Error)?.message || "no answer from the server"}). Check the class board before you
-              add them again.
+              {(addPointsMutation.error as Error)?.message || "no answer from the server"}). Check the points before you
+              give them again.
             </p>
           )}
 

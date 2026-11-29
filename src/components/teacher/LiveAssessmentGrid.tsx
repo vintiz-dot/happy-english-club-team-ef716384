@@ -70,10 +70,11 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
 
   const today = dayjs().format("YYYY-MM-DD");
 
-  // Fetch enrolled students with attendance status
-  const { data: students = [], isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ["live-assessment-students", classId, sessionId, today],
-    queryFn: async () => {
+  // Fetch enrolled students with attendance status. The read is a named function so "Check the points"
+  // can run the SAME requests outside the grid's query (R2 N6): a failed check then leaves the grid as it
+  // was and the card can say the check failed, instead of the whole grid turning into its error state.
+  const gridKey = ["live-assessment-students", classId, sessionId, today];
+  const readGridStudents = async (): Promise<StudentCard[]> => {
       // Get enrolled students
       const { data: enrollments, error: enrollError } = await supabase
         .from("enrollments")
@@ -138,7 +139,10 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
         }
         return acc;
       }, []);
-    },
+  };
+  const { data: students = [], isLoading, isError, refetch, isFetching } = useQuery({
+    queryKey: gridKey,
+    queryFn: readGridStudents,
   });
 
   // Read by the award's onError for each child's figure before the failed award.
@@ -235,8 +239,11 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
       });
     },
     onError: (error, vars: AwardArgs) => {
-      console.error("Failed to award skill:", error);
-      toast.error("Failed to award skill");
+      console.error("Award got no clear answer:", error);
+      // The same true thing the card says (R3 N2): the page cannot know whether the award was saved.
+      toast.error("This award may or may not have been saved", {
+        description: "Check the points on the card before you give it again.",
+      });
       soundManager.play("error", { classroom: true });
       // One card per child, each with the figure the grid showed when the award failed.
       const before = new Map(studentsRef.current.map((s) => [s.id, s.todayPoints] as const));
@@ -247,6 +254,7 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
             label: awardWords(vars),
             count: vars.studentIds.length,
             pointsBefore: before.get(id) ?? 0,
+            points: vars.points,
             check: "idle",
           };
           next[id] = { card, args: vars };
@@ -305,6 +313,10 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
   // Giving points again is then the teacher's own tap, as for any award.
   const failuresRef = useRef(failures);
   failuresRef.current = failures;
+  const readGridRef = useRef(readGridStudents);
+  readGridRef.current = readGridStudents;
+  const gridKeyRef = useRef(gridKey);
+  gridKeyRef.current = gridKey;
   const checkAward = useCallback(async (studentId: string) => {
     const failed = failuresRef.current[studentId];
     if (!failed) return;
@@ -323,14 +335,19 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
         return changed ? next : prev;
       });
     mark((card) => ({ ...card, check: "checking" }));
-    const result = await refetch();
-    if (result.isError || !result.data) {
+    // The grid's own requests, run outside its query (R2 N6): a failure here leaves the grid on screen.
+    let data: StudentCard[];
+    try {
+      data = await readGridRef.current();
+    } catch {
       mark((card) => ({ ...card, check: "failed", pointsNow: undefined }));
       return;
     }
-    const now = new Map(result.data.map((s) => [s.id, s.todayPoints] as const));
+    // Cache only: the grid shows the figures the check just read.
+    queryClient.setQueryData(gridKeyRef.current, data);
+    const now = new Map(data.map((s) => [s.id, s.todayPoints] as const));
     mark((card, id) => ({ ...card, check: "done", pointsNow: now.get(id) ?? 0 }));
-  }, [refetch]);
+  }, [queryClient]);
 
   const dismissFailure = useCallback((studentId: string) => {
     setFailures((prev) => {

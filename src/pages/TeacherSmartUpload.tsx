@@ -60,8 +60,10 @@ function useUploadClasses(userId?: string, role?: string | null) {
     enabled: !!userId && !!role,
     queryFn: async () => {
       if (role === "admin") {
-        const { data } = await supabase
+        // Same read; a failure now throws (R3), so step 1's ErrorState fires for an admin too.
+        const { data, error } = await supabase
           .from("classes").select("id, name").eq("is_active", true).order("name");
+        if (error) throw error;
         return data || [];
       }
       const classes = await fetchAccessibleClasses(userId!);
@@ -522,11 +524,11 @@ export default function TeacherSmartUpload() {
   }, [reviewQueue]);
 
   return (
-    <Layout title="Smart Upload">
+    <Layout title="Smart upload">
       <Page variant="workspace">
         <PageHeader
           eyebrow="Student work"
-          title="Smart Upload"
+          title="Smart upload"
           description="Photograph a child's work. The assistant reads the page and drafts what it finds; you check it and decide. Nothing reaches a child until you approve it."
         />
 

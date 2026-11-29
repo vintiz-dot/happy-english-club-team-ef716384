@@ -38,6 +38,8 @@ export interface FailedAward {
   count: number;
   /** The child's "today" figure as the grid showed it when the award failed. */
   pointsBefore: number;
+  /** The points of the failed award itself (so the check can say "the +10 is there / is not there"). */
+  points?: number;
   /** The check: not asked yet, reading, read (with the figure), or the read failed. */
   check: "idle" | "checking" | "done" | "failed";
   /** The child's "today" figure from the check (only when check is "done"). */
@@ -244,8 +246,20 @@ function AssessmentStudentCardImpl({
           </p>
           {failure.check === "done" && failure.pointsNow !== undefined ? (
             <p className="mt-1 break-words tabular-nums text-hec-ink">
-              Checked: {fullName} has {signed(failure.pointsNow)} today. It showed {signed(failure.pointsBefore)} before
-              this award. Give points again only if it is not there.
+              {/* Said outright, so the teacher does not have to subtract (R2 N6). Only an exact match is called
+                  "there", and only no change at all "not there"; anything else is reported as it is. */}
+              {(() => {
+                const now = failure.pointsNow as number;
+                const diff = now - failure.pointsBefore;
+                const award = failure.points;
+                if (award !== undefined && award !== 0 && diff === award) {
+                  return `Checked: ${fullName} has ${signed(now)} today, ${signed(award)} more than before. The ${signed(award)} is there; do not give it again.`;
+                }
+                if (diff === 0 && award !== undefined) {
+                  return `Checked: ${fullName} still has ${signed(now)} today, as before. The ${signed(award)} is not there; give it again if you meant to.`;
+                }
+                return `Checked: ${fullName} has ${signed(now)} today (${signed(failure.pointsBefore)} before): a change of ${signed(diff)}${award !== undefined ? `, not the ${signed(award)} of this award` : ""}. Look at the board before you give points again.`;
+              })()}
             </p>
           ) : failure.check === "failed" ? (
             <p className="mt-1 break-words text-hec-ink">The points could not be read either. Try the check again in a moment.</p>

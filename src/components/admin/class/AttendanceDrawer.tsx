@@ -496,7 +496,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       {/* 200 ms in and out (the shared sheet opens in 500 ms; the teacher's budget is 200 ms). tailwind-merge
           lets these replace the sheet's own duration classes for this sheet only. */}
       <SheetContent className="w-full sm:max-w-2xl overflow-y-auto data-[state=closed]:duration-200 data-[state=open]:duration-200">
-        <SheetHeader>
+        {/* Left-aligned at every width, like the body under it (R4 Minor 10: centred on a phone). */}
+        <SheetHeader className="text-left">
           {/* A register that cannot be changed here is a register to look at, not to mark. */}
           <SheetTitle>{canEdit ? "Mark attendance" : "Register"}</SheetTitle>
           <SheetDescription>
@@ -505,7 +506,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
         </SheetHeader>
 
         {/* The lesson's two other places, quiet (Save is the sheet's one primary). Short labels with the
-            detail as a caption, so nothing is cut at 375 px: they stack on a phone, sit side by side from sm. */}
+            detail as a caption from sm, so nothing is cut at 375 px: side by side at every width, captions hidden on a phone. */}
         {(role === "admin" || role === "teacher") && (
           <div className="mt-4 grid grid-cols-2 gap-2">
             {/* The lesson report (one page since 25 Nov 2026: /class-report/:id only redirects here): plan, talk
@@ -655,7 +656,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           </div>
         )}
 
-        <div className="space-y-4 mt-6">
+        <div className="mt-4 space-y-3 sm:mt-6 sm:space-y-4">
           <div className="flex items-center gap-2">
             <Users className={ivory ? "h-5 w-5 shrink-0 text-hec-ink-soft" : "h-4 w-4 text-muted-foreground"} aria-hidden={ivory || undefined} />
             <Input
@@ -708,7 +709,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                   // Late adds a fourth mark, and the name must never be squeezed into a column of letters.)
                   // The row the teacher is on (keyboard focus inside it, or the last one tapped) is unmistakable
                   // without colour: a thicker ring-coloured edge and a raised surface.
-                  ? "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-3 transition-colors duration-hec-hover ease-hec focus-within:border-hec-ring focus-within:bg-hec-raised focus-within:ring-1 focus-within:ring-hec-ring data-[current]:border-hec-ring data-[current]:bg-hec-raised data-[current]:ring-1 data-[current]:ring-hec-ring sm:px-4"
+                  // (Round 5: a phone row is 8 px tighter top, bottom and between name and marks, so more children fit.)
+                  ? "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-2 sm:gap-y-3 sm:py-3 transition-colors duration-hec-hover ease-hec focus-within:border-hec-ring focus-within:bg-hec-raised focus-within:ring-1 focus-within:ring-hec-ring data-[current]:border-hec-ring data-[current]:bg-hec-raised data-[current]:ring-1 data-[current]:ring-hec-ring sm:px-4"
                   : "flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50"}
               >
                 {ivory ? (
@@ -730,8 +732,14 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                         onPick={(mark) => {
                           if (!canEdit) return;
                           // A locked mark: setMark refuses it below, as before; the reason is shown in words here.
-                          if (proof.locked(student.id) && statusIsLockedOut(mark)) showRefusal(student.id);
+                          const refused = proof.locked(student.id) && statusIsLockedOut(mark);
+                          if (refused) showRefusal(student.id);
                           setMark(student.id, mark, student.full_name);
+                          // Spoken with its reason (R4 Minor 6): the name, that the mark stays, and why. This later
+                          // announcement replaces setMark's own through announceTimer; setMark is unchanged.
+                          if (refused) {
+                            announce(`${student.full_name} stays ${attendance[student.id] || "Present"}. ${proof.reason(student.id) ?? ""}`.trim());
+                          }
                         }}
                         onStep={moveFocus}
                         onVisit={() => setCurrentId(student.id)}
@@ -765,16 +773,18 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           {/* No Save while the register is loading or failed: there are no marks on screen to save. */}
           {canEdit && !studentsLoading && !studentsFailed && (
             <>
-            {/* Kept in view at the bottom of the sheet while the list scrolls, so Save is always one thumb away. */}
-            <div className="sticky bottom-0 z-10 -mx-6 space-y-3 border-t border-hec-line bg-hec-raised px-6 pb-2 pt-4">
+            {/* Kept in view at the bottom of the sheet while the list scrolls, so Save is always one thumb away.
+                Flush with the sheet's edge (R4 Minor 1): -bottom-6 takes up the sheet's own 24 px padding, pb-8 keeps
+                8 px under Save, so no row shows through beneath the bar. On a phone the bar is compact (R4 Major 3,
+                round 5): badge and tally on one line, the sentence in caption size, Save beneath at 44 px. */}
+            <div className="sticky -bottom-6 z-10 -mx-6 space-y-2 border-t border-hec-line bg-hec-raised px-6 pb-8 pt-3 sm:space-y-3 sm:pt-4">
               {/* Marks changed by a tap or a key: "<name>: <state>", said and nothing else. */}
               <span aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</span>
               {/* Beside Save, always: the register's state as an icon and a word (saved and failed differ in
-                  icon and word, not only colour), the count of each mark in words, and how many children nobody
-                  has looked at yet. Then the honest line. None of it is a live region (it would be re-read with
+                  icon and word, not only colour) and the count of each mark in words. Then the honest line. None of it is a live region (it would be re-read with
                   every mark); a failed save is said by the alert below. */}
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-              <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+              <div className="min-w-0 flex-1 space-y-1 sm:space-y-1.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {saveAllMutation.isPending ? (
                   <StatusBadge tone="neutral" icon={Hourglass}>Saving</StatusBadge>
@@ -791,7 +801,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                 ) : null}
                 {tally && <span className="text-hec-small font-medium tabular-nums text-hec-ink">{tally}</span>}
               </div>
-              <p className="text-hec-small tabular-nums text-hec-ink-soft">
+              <p className="text-hec-caption tabular-nums text-hec-ink-soft sm:text-hec-small">
                 {saveAllMutation.isPending ? (
                   "Saving the register…"
                 ) : isFutureSession ? (
@@ -821,7 +831,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
               <Button
                 onClick={() => void saveAndSeal()}
                 disabled={saveAllMutation.isPending}
-                className="w-full sm:w-auto sm:min-w-[12rem] sm:shrink-0"
+                className="min-h-hec-target w-full sm:w-auto sm:min-w-[12rem] sm:shrink-0"
               >
                 <Save className="h-4 w-4 mr-2" />
                 {saveAllMutation.isPending ? "Saving…" : "Save the register"}

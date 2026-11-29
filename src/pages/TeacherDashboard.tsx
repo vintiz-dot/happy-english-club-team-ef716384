@@ -144,14 +144,13 @@ function TeacherDashboardInner() {
   const classesQuery = useTeacherClasses();
   const teacherClasses = classesQuery.data;
 
-  // Can the class list be trusted as complete? fetchAccessibleClasses (src/lib/teacherAccess.ts) never
-  // reports a failed read: a failed roster or cover read just returns fewer classes, so "success" can be
-  // incomplete. One case IS detectable from data this page already has: a lesson of today that is not
-  // cancelled always falls inside the cover window (today-7 .. today+60, non-cancelled), so its class
-  // must be in the list when every read succeeded. If one is missing, the list is not complete (a read
-  // failed, or the class was archived since), and the page says so and shows today's classes instead of
-  // "No classes yet". Not detectable: a failed roster read for a class with no lesson today, or a
-  // failed read on a day with no lessons; those still look like a shorter list.
+  // Can the class list be trusted as complete? Since 29 Nov 2026 fetchAccessibleClasses
+  // (src/lib/teacherAccess.ts) THROWS on a failed read, so a failed roster or cover read is
+  // `classesQuery.isError` (the branches below say so with Try again), not a shorter list (R2 N12: this
+  // comment used to say the opposite). One gap remains that a successful read can still show: a lesson of
+  // today that is not cancelled always falls inside the cover window (today-7 .. today+60, non-cancelled),
+  // so its class must be in the list; if one is missing (for example the class was archived since), the
+  // page says so and shows today's classes instead of "No classes yet".
   const todaysClasses = new Map<string, string>();
   for (const l of today.data ?? []) {
     if (l.status !== "Canceled" && l.class_id && !todaysClasses.has(l.class_id)) todaysClasses.set(l.class_id, l.class_name);
@@ -381,7 +380,10 @@ function TeacherDashboardInner() {
                           : ", in progress, open now, not saved"}
                       </span>
                     </p>
-                    <TextLink to={registerHref(lesson.id)} arrow>Mark attendance</TextLink>
+                    {/* On a wide screen the day's rows beside this list (and the card above) hold the same link,
+                        so it is not repeated here (R4 Minor 3: five "Mark attendance" for two registers). On a
+                        phone this list comes after the day, so the link stays. */}
+                    <TextLink to={registerHref(lesson.id)} arrow className="lg:hidden">Mark attendance</TextLink>
                   </li>
                 ))}
               </ul>
@@ -471,7 +473,8 @@ function TeacherDashboardInner() {
 
   return (
     <Layout title="Home">
-      <Page variant="workspace">
+      {/* No entrance: a teacher opens this page many times a day (R4: as the attendance page). */}
+      <Page variant="workspace" enter={false}>
         <PageHeader
           eyebrow={dayjs().tz().format("dddd D MMMM YYYY")}
           title={name ? `${greetingFor(hour)}, ${name}` : greetingFor(hour)}

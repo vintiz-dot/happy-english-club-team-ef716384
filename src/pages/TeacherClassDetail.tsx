@@ -57,6 +57,23 @@ export default function TeacherClassDetail() {
   const { user, role } = useAuth();
   const [accessAsk, setAccessAsk] = useState<"idle" | "sending" | "sent">("idle");
 
+  // The tab strip's right-edge fade says "more this way" only while there IS more (R2 N10): it lifts once
+  // the strip is scrolled to its end or fits. Presentation only; reads the strip's own scroll position.
+  const [tabsWrap, setTabsWrap] = useState<HTMLDivElement | null>(null);
+  const [tabsMore, setTabsMore] = useState(true);
+  useEffect(() => {
+    const list = tabsWrap?.querySelector<HTMLElement>('[role="tablist"]');
+    if (!list) return;
+    const update = () => setTabsMore(list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
+    update();
+    list.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      list.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [tabsWrap]);
+
   // "Contact Admin": one notification in every admin's bell, worded by the
   // server (request_class_access, 20261122140000).
   const contactAdmin = async () => {
@@ -333,12 +350,14 @@ export default function TeacherClassDetail() {
         {/* Real-time engagement telemetry — always visible during class */}
         <LiveEngagementHUD classId={id!} />
 
+        <div ref={setTabsWrap} className="min-w-0">
         <UnderlineTabs
           label="Class views"
           value={activeTab}
           onValueChange={setActiveTab}
-          // On a phone the strip scrolls: the right edge fades so the cut-off tab reads as "more this way" (R1 m7).
-          listClassName="[mask-image:linear-gradient(to_right,black_80%,transparent)] sm:[mask-image:none]"
+          // On a phone the strip scrolls: the right edge fades so the cut-off tab reads as "more this way" (R1 m7),
+          // and only while there is more (R2 N10).
+          listClassName={tabsMore ? "[mask-image:linear-gradient(to_right,black_80%,transparent)] sm:[mask-image:none]" : undefined}
           items={[
             { value: "calendar", label: "Calendar" },
             { value: "roster", label: "Roster", count: rosterLoading || rosterFailed ? undefined : roster.length },
@@ -424,6 +443,7 @@ export default function TeacherClassDetail() {
             <ClassEconomySettings classId={id!} />
           </UnderlineTabsContent>
         </UnderlineTabs>
+        </div>
       </Page>
     </Layout>
   );
