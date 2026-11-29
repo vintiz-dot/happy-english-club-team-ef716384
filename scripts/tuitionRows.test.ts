@@ -276,7 +276,9 @@ describe("the page itself (src/components/admin/AdminTuitionList.tsx)", () => {
       const tag = code.match(new RegExp(`<FinanceCell[^>]*label="${label.replace(".", "\\.")}"[^>]*/>`));
       expect(tag?.[0] ?? `no ${label} cell`).toContain(`value={cells.${cell}.text}`);
     }
-    expect(code).toContain("{cells.headerBalance.text}");
+    // The header figure is the cell's own text; the only change is the word for zero ("Settled" is shown as
+    // "Nothing owed", Aurelia FIN round 3: "unpaid" and "owed" read one way across finance).
+    expect(code).toContain('{cells.headerBalance.text === "Settled" ? "Nothing owed" : cells.headerBalance.text}');
     // Exactly the six cells: no seventh figure drawn from somewhere else.
     expect(code.match(/<FinanceCell\s/g)?.length).toBe(6);
   });
