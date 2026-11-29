@@ -73,3 +73,12 @@ Work has continued on the default in the last column. Nothing here blocks the br
 |---|---|---|
 | 25 | The Newsreader display serif, self-hosted (217 kB of font files, fetched as needed). | On the branch |
 | 26 | One release or by area (`ROLLBACK_PLAN.md` describes both). Every signed-in page is 10 to 15 % heavier in JavaScript than before (`PERFORMANCE_REPORT.md`). | Nothing ships until asked |
+
+## Paste these four migrations, in this order (29 Nov 2026; none is applied)
+
+1. `supabase/migrations/20261130090000_pay_early_and_checkin_points.sql`: pays +5 early bonus and +1 check-in (also the past ones). After it is live, restore the "+5 XP" line in `HowToEarnXP.tsx` and "+5 XP" in `streak.earlyBird` (studentPages.ts): they were removed because nothing paid them.
+2. `20261130100000_family_reads_lessons_of_left_classes.sql`: then `registerMayBeShort` and its caveat in the family home can go.
+3. `20261130110000_admin_balances_to_check.sql`: then wire the admin home's overdue rows to `admin_balances_to_check()` instead of reading every past bill.
+4. `20261130120000_teacher_admin_notes.sql`: the notes box on the teacher profile saves from then on (until pasted it shows "could not be loaded").
+
+Done and live 29 Nov 2026: admin lands on the new home; claim password 6 characters (page and `redeem-access-code` v6); recorder audio worded "secured end to end" (not verified end-to-end encrypted); a parent's Homework visit no longer counts. Not merged: the reset page's recovery-only gate (needs a real recovery link to prove the token claim).
