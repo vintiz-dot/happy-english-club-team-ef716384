@@ -42,10 +42,39 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
   ({ items, value, defaultValue, onValueChange, label, listClassName, className, children, ...rest }, ref) => {
     const [inner, setInner] = React.useState<string | undefined>(defaultValue ?? items[0]?.value);
     const active = value ?? inner;
+    const stripRef = React.useRef<HTMLDivElement>(null);
+    const activeTabRef = React.useRef<HTMLButtonElement>(null);
     const groupId = React.useId();
     const level = useMotionLevel();
     const prefersReduced = useReducedMotion();
     const still = level === "off" || prefersReduced === true;
+
+    React.useLayoutEffect(() => {
+      const strip = stripRef.current;
+      const tab = activeTabRef.current;
+      if (!strip || !tab) return;
+
+      // A deep link or a narrower window can hide the selected tab. Move only
+      // the tab strip, without moving keyboard focus or scrolling the page.
+      const revealTab = () => {
+        const bounds = strip.getBoundingClientRect();
+        const selected = tab.getBoundingClientRect();
+        if (selected.left < bounds.left || selected.width > bounds.width) {
+          strip.scrollLeft += selected.left - bounds.left;
+        } else if (selected.right > bounds.right) {
+          strip.scrollLeft += selected.right - bounds.right;
+        }
+      };
+      revealTab();
+      if (typeof ResizeObserver === "undefined") {
+        window.addEventListener("resize", revealTab);
+        return () => window.removeEventListener("resize", revealTab);
+      }
+      const observer = new ResizeObserver(revealTab);
+      observer.observe(strip);
+      observer.observe(tab);
+      return () => observer.disconnect();
+    }, [active]);
 
     return (
       <TabsPrimitive.Root
@@ -60,9 +89,10 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
       >
         <LayoutGroup id={groupId}>
           <TabsPrimitive.List
+            ref={stripRef}
             aria-label={label}
             className={cn(
-              "flex min-w-0 gap-x-6 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_0_hsl(var(--hec-line))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+              "flex min-w-0 gap-x-6 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_0_hsl(var(--hec-line))] [scrollbar-width:thin]",
               listClassName,
             )}
           >
@@ -70,6 +100,7 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
               const selected = item.value === active;
               return (
                 <TabsPrimitive.Trigger
+                  ref={selected ? activeTabRef : undefined}
                   key={item.value}
                   value={item.value}
                   disabled={item.disabled}

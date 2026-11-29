@@ -2,17 +2,21 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ArchivedClassesSection } from "@/components/admin/class/ClassAdminActions";
 import { ClassesDirectory } from "@/components/admin/people/ClassesDirectory";
+import { readAllPages } from "@/components/admin/home/readAllPages";
 
 export function ClassesList({ onCreate }: { onCreate?: () => void }) {
   const { data: classes, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["classes", "directory"],
     queryFn: async () => {
       const [classResult, enrolmentResult] = await Promise.all([
-        supabase.from("classes")
+        readAllPages((from, to) => supabase.from("classes")
           .select("id, name, session_rate_vnd, schedule_template, default_session_length_minutes, teachers:default_teacher_id(full_name)")
           .eq("is_active", true)
-          .order("name"),
-        supabase.from("enrollments").select("class_id").is("end_date", null),
+          .order("name").order("id")
+          .range(from, to)),
+        readAllPages((from, to) => supabase.from("enrollments")
+          .select("class_id").is("end_date", null)
+          .order("id").range(from, to)),
       ]);
       if (classResult.error) throw classResult.error;
       if (enrolmentResult.error) throw enrolmentResult.error;

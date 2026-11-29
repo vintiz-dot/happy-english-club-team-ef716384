@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -82,6 +82,9 @@ const rememberLastTab = (sectionId: string, path: string) => {
 let lastMarker: { pathname: string; search: string } | null = null;
 
 const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
+  const mainId = useId();
+  const mobileNavId = useId();
+  const menuTrigger = useRef<HTMLButtonElement>(null);
   const { user, role, signOut: rawSignOut } = useAuth();
   // Motion level (Full / Calm / Off): load this person's own choice onto <html data-hec-motion>.
   useSyncMotionLevel(user?.id);
@@ -158,6 +161,20 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
     );
   }
 
+  const skipNavigation = (
+    <a
+      href={`#${mainId}`}
+      className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-hec-md focus:bg-hec-surface focus:px-4 focus:py-3 focus:text-hec-ink focus:shadow-lg"
+      onClick={(event) => {
+        event.preventDefault();
+        setMobileMenuOpen(false);
+        document.getElementById(mainId)?.focus();
+      }}
+    >
+      Skip to main content
+    </a>
+  );
+
   const navGroups = navGroupsFor(role, { pilot: (pilotClasses.data ?? []).length > 0 });
   const lastTabs = readLastTabs();
   // One sidebar entry per section; it opens the section's first page and is current on any member page.
@@ -186,6 +203,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
         {/* The age band of the selected child (brief F2): data-hec-band / data-hec-scale on a wrapper, on the child's own pages only. */}
         <AgeBandProvider>
         <div className="min-h-screen bg-hec-paper text-hec-ink">
+          {skipNavigation}
           {/* The header and the desktop navigation row stick together as ONE block, so the row can never slide
               under a header that grew (a wrapped name, a 44 px control): no measured offsets, no shift on mount. */}
           <div className="sticky top-0 z-50 bg-hec-paper">
@@ -219,6 +237,8 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
           {role === "family" && <FamilyNav />}
           </div>
           <main
+            id={mainId}
+            tabIndex={-1}
             className={
               role === "student" || role === "family"
                 ? // Room below for the fixed bottom bar (its height is --hec-bottom-bar, set by the bar itself), the
@@ -242,6 +262,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
   return (
     <MotionConfig reducedMotion="user">
     <div className={ivory ? "min-h-screen w-full flex bg-hec-paper text-hec-ink" : "min-h-screen bg-background flex w-full"}>
+      {skipNavigation}
       {!ivory && <AmbientBackground intensity="subtle" />}
       {/* Global Cmd+K / Ctrl+K command bar */}
       <CommandPalette />
@@ -467,7 +488,15 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
       {/* Mobile Header + Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Mobile Header */}
-        <header className={ivory ? "md:hidden sticky top-0 z-50 border-b border-hec-line bg-hec-paper" : "md:hidden sticky top-0 z-50 border-b bg-card/95 backdrop-blur shadow-sm"}>
+        <header
+          className={ivory ? "md:hidden sticky top-0 z-50 border-b border-hec-line bg-hec-paper" : "md:hidden sticky top-0 z-50 border-b bg-card/95 backdrop-blur shadow-sm"}
+          onKeyDown={(event) => {
+            if (!mobileMenuOpen || event.key !== "Escape" || event.defaultPrevented) return;
+            event.preventDefault();
+            setMobileMenuOpen(false);
+            menuTrigger.current?.focus();
+          }}
+        >
           <div className={ivory ? "flex items-center justify-between gap-2 px-4 py-2" : "px-4 py-3 flex items-center justify-between"}>
             <div className={ivory ? "flex min-w-0 items-center gap-2" : "flex items-center gap-3"}>
               <Button
@@ -475,6 +504,8 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                 size="icon"
                 className={cn("group relative shrink-0", ivory && "min-h-hec-target min-w-hec-target")}
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                ref={menuTrigger}
+                aria-controls={mobileMenuOpen ? mobileNavId : undefined}
                 aria-label={mobileMenuOpen ? "Close the menu" : "Open the menu"}
                 aria-expanded={mobileMenuOpen}
               >
@@ -501,6 +532,8 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
           <AnimatePresence initial={false}>
           {mobileMenuOpen && (
             <motion.nav
+              id={mobileNavId}
+              aria-label="Main navigation"
               initial={ivory && motionLevel !== "off" ? { opacity: 0, y: -8 } : false}
               animate={{ opacity: 1, y: 0 }}
               exit={ivory && motionLevel !== "off" ? { opacity: 0, y: -8, transition: { duration: dur.press, ease } } : { opacity: 1, transition: { duration: 0 } }}
@@ -574,6 +607,8 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
             top of both, so the home entered two or three times. A page without either simply appears. The
             sidebar and the header never animate. */}
         <main
+          id={mainId}
+          tabIndex={-1}
           className={ivory ? "flex-1 overflow-auto px-4 py-4 pb-24 sm:px-6 md:py-6 lg:px-8 lg:py-8" : "flex-1 p-4 md:p-6 lg:p-8 overflow-auto"}
         >
           {/* What the assistant set up, until the admin says it looks right or undoes it */}
