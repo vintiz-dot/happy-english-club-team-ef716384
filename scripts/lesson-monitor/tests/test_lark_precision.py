@@ -197,3 +197,16 @@ def test_blind_fraction_is_one_in_five():
     n = sum(voice.is_blind(f"rec-{i}", "G1", dict(voice.SETTINGS, blind_fraction=A.SETTINGS["blind_fraction"]))
             for i in range(2000))
     assert 0.17 < n / 2000 < 0.23
+
+
+def test_group_spans_are_times_only_longest_first_and_capped():
+    rest = [{"a": float(i * 10), "e": float(i * 10) + 1 + i} for i in range(9)]
+    g = {"key": "G1", "segments": list(range(9)), "lines": [], "seconds": 1.0, "suggested": "kid-1", "score": 0.5}
+    sp = multimic.group_spans(g, rest)
+    assert len(sp) == 6 and sp[0] == [80.0, 89.0] and sp == sorted(sp, key=lambda x: -(x[1] - x[0]))
+    part = multimic.voice_part([g], rest)["groups"][0]
+    assert part["spans"] == sp
+    eg = {"key": "G2", "segments": [], "lines": [], "seconds": 3.0, "suggested": None, "score": None, "enrol": {"mics": ["mic1"]},
+          "spans": [(5.0, 8.0), (1.0, 1.0)]}
+    assert multimic.group_spans(eg, rest) == [[5.0, 8.0]]
+    assert multimic.group_spans(g, None) == []

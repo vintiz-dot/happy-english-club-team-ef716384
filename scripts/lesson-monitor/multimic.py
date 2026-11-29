@@ -351,7 +351,23 @@ def recount_targets(body: dict) -> None:
             w["room"] = len(idx) - w["teacher_mic"]
 
 
-def voice_part(groups: list[dict]) -> dict:
+MAX_SPANS = 6
+
+
+def group_spans(g: dict, rest: list[dict] | None) -> list[list[float]]:
+    """Where a voice group can be heard, in lesson seconds: [[a, e], ...], longest first, at most MAX_SPANS. Times only
+    (no child id), so a teacher can listen to a group that has no transcript line. Enrolment groups carry their own."""
+    raw = g.get("spans") if g.get("enrol") else [(rest[i]["a"], rest[i]["e"]) for i in g.get("segments", [])] if rest else []
+    out = []
+    for a, e in raw or []:
+        a, e = float(a), float(e)
+        if a == a and e == e and e > a >= 0:
+            out.append([round(a, 1), round(e, 1)])
+    out.sort(key=lambda x: (-(x[1] - x[0]), x[0]))
+    return out[:MAX_SPANS]
+
+
+def voice_part(groups: list[dict], rest: list[dict] | None = None) -> dict:
     import voice
     shown = voice.SETTINGS["shown_model"]
     return {"model": voice.SETTINGS["model"] if shown == "ecapa" else shown,
@@ -363,7 +379,8 @@ def voice_part(groups: list[dict]) -> dict:
             # teacher may still pick anyone, "several" or themself); an enrolment group says so
             "groups": [{"key": g["key"], "seconds": g["seconds"], "lines": len(g["lines"]), "suggested": g["suggested"],
                         "score": g["score"], "mic": g.get("mic") or ((g.get("enrol") or {}).get("mics") or [None])[0],
-                        "seated": g.get("seated") or [], "enrol": bool(g.get("enrol"))} for g in groups],
+                        "seated": g.get("seated") or [], "enrol": bool(g.get("enrol")),
+                        "spans": group_spans(g, rest)} for g in groups],
             "samples_seconds": {}}
 
 
@@ -455,7 +472,7 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     tt = attribute.talk_time(results, lk.teacher_spans, body["lesson"]["duration_s"])
     if tt is not None:
         body["talk_time"] = tt
-    body["voice"] = voice_part(groups)
+    body["voice"] = voice_part(groups, rest)
     body["lesson"]["transcribed_track"] = "composite"
     lk.timing["attribute"] = round(time.time() - t)
     body["mics"] = {"teacher_worn": True, "engine": ENGINE, "tracks": lk.tracks, "alignment": lk.alignment,
