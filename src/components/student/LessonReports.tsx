@@ -182,7 +182,8 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience }:
   const kid = audience === "child";
   const childToday = kid ? P["rep.child.today"] : { en: "Your child today", vi: "Con hôm nay" };
   const tipsTitle = kid ? P["rep.child.tryAtHome"] : { en: "Tips for home", vi: "Gợi ý ở nhà" };
-  const askTitle = kid ? P["rep.child.tellFamily"] : { en: "Ask your child", vi: "Hỏi con" };
+  // STU-PAGES-R3 (m14): the questions are written for a parent to ask, so the child's page says who asks them.
+  const askTitle = kid ? P["rep.child.familyAsks"] : { en: "Ask your child", vi: "Hỏi con" };
   const workAlt = kid ? P["rep.child.work"].en : "Your child's work";
   const bodyId = `report-${v.reportId}`;
   const when = v.date ? dayjs(v.date).format("ddd D MMM YYYY") : "";

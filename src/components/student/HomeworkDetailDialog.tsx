@@ -13,7 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { files as fileStore } from "@/lib/files";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { CalendarDays, CheckCircle2, ChevronDown, Download, FileText, X } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronDown, Clock, Download, FileText, X } from "lucide-react";
 import { format } from "date-fns";
 import { getHomeworkStatus } from "@/lib/homeworkStatus";
 import { HomeworkPdfDownload } from "@/components/homework/HomeworkPdfDownload";
@@ -134,7 +134,8 @@ export default function HomeworkDetailDialog({ homework, studentId, isReadOnly =
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="min-w-0 whitespace-normal break-words text-hec-small text-hec-ink-soft">{className}</span>
-            <StatusBadge tone={state.tone}>{en(state.badge)}</StatusBadge>
+            {/* STU-PAGES-R3 (m6): the child's "Due today / tomorrow" carries a clock; the read-only staff view is unchanged */}
+            <StatusBadge tone={state.tone} icon={!isReadOnly && state.tone === "warn" ? Clock : undefined}>{en(state.badge)}</StatusBadge>
           </div>
           {isMobile ? (
             <SheetTitle className="mt-3 break-words font-display text-hec-h2 font-medium text-hec-ink sm:text-hec-h1 [[data-hec-scale=young]_&]:font-bold">

@@ -33,6 +33,9 @@ import { GradeCelebration } from "@/components/student/GradeCelebration";
 import { HomeworkCard } from "@/components/student/homework/HomeworkCard";
 import { EarlyHomework } from "@/components/student/homework/EarlyHomework";
 import { Bi } from "@/components/student/band/Bi";
+import { BiText } from "@/components/student/walls/BiText";
+import { useChildAudience } from "@/components/student/familyAudience";
+import { studentPagesCopy as P } from "@/lib/copy/studentPages";
 import { FinishState } from "@/components/student/home/FinishState";
 import { dueKind, shortDay } from "@/components/student/home/dueWords";
 import { Disclosure } from "@/components/fx/Disclosure";
@@ -63,7 +66,9 @@ function Heading({ k, count }: { k: StudentCopyKey; count?: number }) {
 function PagedCards({ paged, onOpen, lead = false }: { paged: Paged; onOpen: (a: any) => void; lead?: boolean }) {
   return (
     <>
-      <ul className="grid gap-3 sm:gap-4 md:grid-cols-2">
+      {/* STU-PAGES-R3 (R2 craft, Homework): a list of ONE is not half a row with an empty half beside it; the card
+          takes the row, held to a readable width. */}
+      <ul className={cn("grid gap-3 sm:gap-4", paged.slice.length === 1 ? "max-w-3xl" : "md:grid-cols-2")}>
         {paged.slice.map((a: any, i: number) => (
           <li key={a.id} className="long-list-item min-w-0">
             <HomeworkCard homework={a} index={lead && paged.page === 1 ? i : i + 1} onOpen={() => onOpen(a)} />
@@ -106,13 +111,16 @@ export function HomeworkView(p: HomeworkViewProps) {
   const queryClient = useQueryClient();
   const oldId = useId();
   const { assignments, groups, todoCount, isLoading, isError } = p;
+  const audience = useChildAudience();
   const open = (a: any) => p.onSelectHomework(a);
   // the grade moment is up: the page's own Pip steps out (one Pip per screen)
   const [momentUp, setMomentUp] = useState(false);
 
-  // ONE sentence from what the page holds: how many things are open, and when the next is due. The "next" is the
-  // first of the list's own order; when it is already past due the sentence carries no date words at all.
-  const nextItem = groups.late[0] ?? groups.next[0] ?? null;
+  // ONE sentence from what the page holds: how many things are open, and when the next is due. STU-PAGES-R3 (m7): the
+  // date words come from the first homework that is not yet past its date (the "Coming up" list), so "7 things are
+  // open." still says "One is due tomorrow" when the first item on the screen is already past due. Work past its date
+  // never gets date words.
+  const nextItem = groups.next[0] ?? groups.late[0] ?? null;
   const say = (t: (k: StudentCopyKey, v?: Record<string, string | number>) => string): string => {
     if (assignments.length === 0) return t("hwl.sub.none");
     if (todoCount === 0) return t("status.allDone");
@@ -268,9 +276,20 @@ export function HomeworkView(p: HomeworkViewProps) {
     );
   }
 
+  // STU-PAGES-R3 (m15): a family sign-in reads "Châu's homework" (English and Vietnamese, as every family page does).
   const header = (
     <PageHeader
-      title={<Bi k="hw.title" />}
+      title={
+        audience.family ? (
+          <BiText
+            entry={audience.childName ? P["hw.titleFamily"] : P["hw.titleFamilyNoName"]}
+            vars={audience.childName ? { name: audience.childName } : undefined}
+            always
+          />
+        ) : (
+          <Bi k="hw.title" />
+        )
+      }
       description={isLoading || isError ? undefined : sentence}
     />
   );

@@ -13,7 +13,6 @@ export const studentPagesCopy = {
   "sched.classes": { en: "Classes", vi: "Buổi học", draft: true },
   "sched.upcoming": { en: "Upcoming classes", vi: "Buổi học sắp tới", draft: true },
   "sched.inClass": { en: "In class", vi: "Có mặt", draft: true },
-  "sched.notMarked": { en: "Not marked present", vi: "Chưa được điểm danh có mặt", draft: true },
   "sched.classComing": { en: "Class coming", vi: "Sắp có buổi học", draft: true },
   "sched.hwDue": { en: "Homework due", vi: "Bài tập đến hạn", draft: true },
   "sched.xp": { en: "XP earned", vi: "Điểm XP", draft: true },
@@ -24,6 +23,23 @@ export const studentPagesCopy = {
   "sched.hw.waiting": { en: "Waiting", vi: "Đang chờ", draft: true },
   "sched.hw.graded": { en: "Graded", vi: "Đã chấm", draft: true },
   "sched.runs": { en: "Classes in a row", vi: "Số buổi đi học liên tiếp", draft: true },
+  // STU-PAGES-R3 (M3): what the register says for the child's own past lessons. Present reuses "sched.inClass".
+  // The same words as the class report's attendance chip (lessonReportView attendanceLabel). No mark = no word.
+  "sched.mark.late": { en: "Came a little late", vi: "Đến muộn một chút", draft: true },
+  "sched.mark.absent": { en: "Absent", vi: "Vắng mặt", draft: true },
+  "sched.mark.excused": { en: "Absent (excused)", vi: "Vắng có phép", draft: true },
+  // the short word inside a day of the month (the popover and the legend carry the full words)
+  "sched.cell.late": { en: "Late", vi: "Muộn", draft: true },
+  "sched.cell.excused": { en: "Excused", vi: "Có phép", draft: true },
+  // STU-PAGES-R3 (M4, m15): the tab's own header, and the family's words about the chosen child.
+  "sched.title": { en: "My classes", vi: "Lớp học của con", draft: true },
+  "sched.sub": { en: "Your lessons, attendance and homework in one place.", vi: "Buổi học, điểm danh và bài tập của con ở cùng một chỗ.", draft: true },
+  "sched.titleFamily": { en: "{name}'s classes", vi: "Lớp học của {name}", draft: true },
+  "sched.titleFamilyNoName": { en: "Classes", vi: "Lớp học", draft: true },
+  "sched.subFamily": { en: "Lessons, attendance and homework in one place.", vi: "Buổi học, điểm danh và bài tập ở cùng một chỗ.", draft: true },
+  "sched.nextFamily": { en: "{name}'s next class", vi: "Buổi học tiếp theo của {name}", draft: true },
+  "sched.nextNoName": { en: "Next class", vi: "Buổi học tiếp theo", draft: true },
+  "sched.monthLabel": { en: "Classes in the month", vi: "Các buổi học trong tháng", draft: true },
 
   // Analytics pop-up (StudentAnalyticsModal) and the class board line (StudentClassLeaderboard)
   "an.points": { en: "{n} points", vi: "{n} điểm", draft: true },
@@ -41,7 +57,8 @@ export const studentPagesCopy = {
   // Class reports on the CHILD's own page (LessonReports audience "child"); the family's page keeps its wording.
   "rep.child.today": { en: "You today", vi: "Con hôm nay", draft: true },
   "rep.child.tryAtHome": { en: "Try at home", vi: "Con thử ở nhà nhé", draft: true },
-  "rep.child.tellFamily": { en: "Tell your family about...", vi: "Kể cho gia đình nghe về...", draft: true },
+  // STU-PAGES-R3 (m14): the askYourChild items are questions a parent asks; on the child's page they sit under this.
+  "rep.child.familyAsks": { en: "Questions your family might ask you", vi: "Câu hỏi gia đình có thể hỏi con", draft: true },
   "rep.child.work": { en: "Your work", vi: "Bài làm của con", draft: true },
   "rep.due": { en: "due {date}", vi: "hạn {date}", draft: true },
 
@@ -50,6 +67,21 @@ export const studentPagesCopy = {
   "streak.none": { en: "Hand in your next homework to start a run.", vi: "Nộp bài tập tiếp theo để bắt đầu một chuỗi nhé.", draft: true },
   "streak.current": { en: "{n} in a row", vi: "{n} bài liên tiếp", draft: true },
   "streak.best": { en: "Best: {n} in a row", vi: "Nhiều nhất: {n} bài liên tiếp", draft: true },
+  "streak.keepGoing": { en: "Hand in your next homework to add one more.", vi: "Nộp bài tập tiếp theo để thêm một bài nữa nhé.", draft: true },
+  // STU-PAGES-R3 (m8): the homework page's Calendar tab, in the child's words (the staff branch keeps its own).
+  "hwcal.errorTitle": { en: "The homework calendar didn't load.", vi: "Không tải được lịch bài tập.", draft: true },
+  "hwcal.emptyTitle": { en: "No homework yet", vi: "Chưa có bài tập nào", draft: true },
+  "hwcal.emptyBody": { en: "Homework from your teacher appears here on the day it is due.", vi: "Bài tập cô/thầy giao sẽ hiện ở đây vào ngày đến hạn.", draft: true },
+  "hwcal.dueToday": { en: "Due today", vi: "Hạn hôm nay", draft: true },
+  "hwcal.dayTitle": { en: "Homework due {date}", vi: "Bài tập đến hạn {date}", draft: true },
+  "hwcal.prev": { en: "Previous month", vi: "Tháng trước", draft: true },
+  "hwcal.next": { en: "Next month", vi: "Tháng sau", draft: true },
+  "hwcal.loading": { en: "Loading the calendar", vi: "Đang tải lịch", draft: true },
+  // STU-PAGES-R3 (m15): a family sign-in reads the homework page about the chosen child.
+  "hw.titleFamily": { en: "{name}'s homework", vi: "Bài tập của {name}", draft: true },
+  "hw.titleFamilyNoName": { en: "Homework", vi: "Bài tập", draft: true },
+  "streak.none.family": { en: "The next homework handed in starts a run.", vi: "Bài tập nộp tiếp theo sẽ bắt đầu một chuỗi.", draft: true },
+  "streak.keepGoing.family": { en: "The next homework handed in adds one more.", vi: "Bài tập nộp tiếp theo sẽ thêm một bài nữa.", draft: true },
   "streak.earlyBird": { en: "Handed in early", vi: "Nộp sớm", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 

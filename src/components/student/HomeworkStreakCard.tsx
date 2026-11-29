@@ -2,6 +2,7 @@ import { Flame, Trophy } from "lucide-react";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { BiText } from "@/components/student/walls/BiText";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
+import { useChildAudience } from "@/components/student/familyAudience";
 
 interface HomeworkStreakCardProps {
   studentId: string;
@@ -70,19 +71,16 @@ function calculateStreak(assignments: any[]): { current: number; best: number; t
   return { current, best, total };
 }
 
-function getStreakXPBonus(streak: number): number {
-  if (streak >= 10) return 15;
-  if (streak >= 7) return 10;
-  if (streak >= 5) return 7;
-  if (streak >= 3) return 5;
-  return 0;
-}
-
 /**
  * Aurelia STU-PAGES-R2 (ruling 7, R1-STUDENT-PAGES finding 7): the card follows the band rules. No emoji and no
  * exclamation marks in any band, no "on time" pressure, one plain sentence that invites ("Hand in your next homework
  * to start a run."), never warns. The early band sees no streak numbers at all (G2): the card is not drawn for it.
- * The counting above (calculateStreak, getStreakXPBonus) is unchanged; only the words and the picture changed.
+ *
+ * Aurelia STU-PAGES-R3 (ruling M1): the card printed "+5 / +7 / +10 / +15 XP" for a run of 3 / 5 / 7 / 10. No code
+ * records a homework-streak bonus (no writer in supabase/functions or the migrations, no such row in the points
+ * table), so the figure, the bonus table behind it (getStreakXPBonus) and the "{n} / {next mark}" bar that counted
+ * towards the next bonus are gone. The card shows the run itself and invites the next hand-in. calculateStreak is
+ * unchanged.
  */
 export default function HomeworkStreakCard({ assignments }: HomeworkStreakCardProps) {
   const { band } = useAgeBand();
@@ -92,9 +90,8 @@ export default function HomeworkStreakCard({ assignments }: HomeworkStreakCardPr
 
 function StreakCardBody({ assignments }: { assignments: any[] }) {
   const { current, best } = calculateStreak(assignments);
-  const bonus = getStreakXPBonus(current);
-  const nextMark = current < 3 ? 3 : current < 5 ? 5 : current < 7 ? 7 : 10;
-  const fromMark = current < 3 ? 0 : current < 5 ? 3 : current < 7 ? 5 : 7;
+  // STU-PAGES-R3 (m15): a family sign-in is told about the run, not asked to hand anything in.
+  const { family } = useChildAudience();
 
   return (
     <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6">
@@ -111,37 +108,25 @@ function StreakCardBody({ assignments }: { assignments: any[] }) {
             <BiText entry={P["streak.title"]} />
           </h3>
           {current > 0 ? (
-            <p className="text-hec-body font-semibold tabular-nums text-hec-ink">
-              <BiText entry={P["streak.current"]} vars={{ n: current }} />
-            </p>
+            <>
+              <p className="text-hec-body font-semibold tabular-nums text-hec-ink">
+                <BiText entry={P["streak.current"]} vars={{ n: current }} />
+              </p>
+              <p className="text-hec-small text-hec-ink-soft"><BiText entry={family ? P["streak.keepGoing.family"] : P["streak.keepGoing"]} always={family} /></p>
+            </>
           ) : (
-            <p className="text-hec-small text-hec-ink-soft"><BiText entry={P["streak.none"]} /></p>
+            <p className="text-hec-small text-hec-ink-soft"><BiText entry={family ? P["streak.none.family"] : P["streak.none"]} always={family} /></p>
           )}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-hec-caption text-hec-ink-soft">
-            {best > 0 && (
-              <span className="inline-flex items-center gap-1 tabular-nums">
-                <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <BiText entry={P["streak.best"]} vars={{ n: best }} viClassName="text-hec-caption" />
-              </span>
-            )}
-            {bonus > 0 && <span className="font-medium tabular-nums text-hec-brass">+{bonus} XP</span>}
-          </div>
+          {best > 0 && (
+            <p className="inline-flex items-center gap-1 text-hec-caption tabular-nums text-hec-ink-soft">
+              <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <BiText entry={P["streak.best"]} vars={{ n: best }} viClassName="text-hec-caption" />
+            </p>
+          )}
         </div>
       </div>
-
-      {current > 0 && current < 10 && (
-        <div className="mt-3" aria-hidden="true">
-          <div className="mb-1 flex justify-end text-hec-caption tabular-nums text-hec-ink-soft">{current} / {nextMark}</div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-hec-sunken">
-            <div
-              className="h-2 rounded-full bg-hec-brass"
-              style={{ width: `${((current - fromMark) / (nextMark - fromMark)) * 100}%` }}
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
-export { calculateStreak, getStreakXPBonus };
+export { calculateStreak };
