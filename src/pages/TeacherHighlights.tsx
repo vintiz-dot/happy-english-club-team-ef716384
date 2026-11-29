@@ -51,7 +51,7 @@ const STATUS_LABEL: Record<Row["status"], string> = { pending: "Waiting for appr
 export default function TeacherHighlights() {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const { data: classes = [] } = useTeacherClasses();
+  const { data: classes = [], isLoading: classesLoading, isError: classesFailed, refetch: reloadClasses } = useTeacherClasses();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [classId, setClassId] = useState("");
@@ -197,6 +197,16 @@ export default function TeacherHighlights() {
                   <SelectTrigger><SelectValue placeholder="Choose a class" /></SelectTrigger>
                   <SelectContent>{classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
                 </Select>
+                {classesLoading && <p className="text-hec-small text-hec-ink-soft">Loading your classes... / Đang tải lớp...</p>}
+                {classesFailed && (
+                  <p className="text-hec-small text-hec-danger">
+                    Could not load your classes. / Không tải được lớp.{" "}
+                    <button type="button" className="underline" onClick={() => void reloadClasses()}>Try again / Thử lại</button>
+                  </p>
+                )}
+                {!classesLoading && !classesFailed && classes.length === 0 && (
+                  <p className="text-hec-small text-hec-ink-soft">No classes found for your login. Ask an admin to check you are the teacher or TA of a class. / Chưa có lớp nào cho tài khoản này.</p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label>Lesson (optional)</Label>
