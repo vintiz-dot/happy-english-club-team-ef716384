@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { loadMyStudents, clearShellCache } from "@/hooks/useShellQueries";
 import { useQueryClient } from "@tanstack/react-query";
+import { useMatch, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,6 +23,8 @@ export default function ProfileSwitcher() {
   const [loading, setLoading] = useState(true);
   const hasAutoSelectedRef = useRef(false);
   const queryClient = useQueryClient();
+  const onClassReports = useMatch("/student/lesson-reports");
+  const [params, setParams] = useSearchParams();
   const { user } = useAuth();
   // In the shell of every area (Layout): the system only where the route is listed.
   const ivory = useIvory();
@@ -103,6 +106,11 @@ export default function ProfileSwitcher() {
               key={student.id}
               onClick={() => {
                 setStudentId(student.id);
+                if (onClassReports && params.has("student")) {
+                  const next = new URLSearchParams(params);
+                  next.set("student", student.id);
+                  setParams(next, { replace: true });
+                }
                 // Invalidate assignment queries to force refetch
                 queryClient.invalidateQueries({ queryKey: ["assignment-calendar"] });
                 queryClient.invalidateQueries({ queryKey: ["student-assignments"] });

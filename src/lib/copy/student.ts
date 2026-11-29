@@ -259,6 +259,7 @@ export const studentCopy = {
   "hwl.done.title": { en: "Nothing handed in yet", vi: "Chưa nộp bài nào", draft: true },
   "hwl.done.body": { en: "Homework you hand in appears here.", vi: "Bài con đã nộp sẽ hiện ở đây.", draft: true },
   "hwl.pick": { en: "Choose a child at the top of the page to see their homework.", vi: "Chọn một bạn nhỏ ở đầu trang để xem bài tập của bạn ấy.", draft: true },
+  "hwl.linkUnavailable": { en: "This homework link doesn’t match any assignment for the selected student.", vi: "Không tìm thấy bài tập trong liên kết này trong danh sách bài tập của học sinh đang được chọn.", draft: true },
   "hwd.what": { en: "What to do", vi: "Việc cần làm", draft: true },
   "hwd.files": { en: "Files from your teacher", vi: "Tệp từ thầy cô", draft: true },
   "hwd.copy": { en: "Keep a copy", vi: "Lưu một bản", draft: true },

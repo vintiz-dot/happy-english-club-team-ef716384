@@ -6,6 +6,7 @@
 import type { CopyEntry } from "@/lib/copy/student";
 
 export const studentLessonsCopy = {
+  "reports.childUnavailable": { en: "The student in this link is unavailable on this account.", vi: "Tài khoản này không xem được báo cáo của học sinh trong liên kết.", draft: true },
   "lessons.title": { en: "My Lessons", vi: "Bài học của con", draft: true },
   "lessons.subtitle": { en: "Every lesson — what we covered, your feedback, and your work.", vi: "Mỗi buổi học: con đã học gì, nhận xét và bài làm của con.", draft: true },
   "lessons.subtitleShort": { en: "What we did in class.", vi: "Con đã học gì ở lớp.", draft: true },

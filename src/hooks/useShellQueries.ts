@@ -74,18 +74,22 @@ async function fetchMyStudents(userId: string): Promise<StudentsAnswer> {
   return { students: studentData ?? null, complete: !familyError && !studentError };
 }
 
+export function shellStudentsQuery(userId: string) {
+  return {
+    queryKey: shellStudentsKey(userId),
+    queryFn: () => fetchMyStudents(userId),
+    staleTime: SHELL_STUDENTS_STALE_MS,
+  };
+}
+
 /**
  * Returns what the components' own loops returned (`data`, possibly null).
  * Callers keep their own `studentData || []` and their own selection logic.
  */
 export async function loadMyStudents(queryClient: QueryClient, userId: string): Promise<any[] | null> {
-  const key = shellStudentsKey(userId);
-  const answer = await queryClient.fetchQuery({
-    queryKey: key,
-    queryFn: () => fetchMyStudents(userId),
-    staleTime: SHELL_STUDENTS_STALE_MS,
-  });
-  if (!answer.complete) queryClient.removeQueries({ queryKey: key, exact: true });
+  const options = shellStudentsQuery(userId);
+  const answer = await queryClient.fetchQuery(options);
+  if (!answer.complete) queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
   return answer.students;
 }
 
