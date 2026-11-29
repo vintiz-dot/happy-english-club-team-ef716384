@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import LessonPlanPicker from "@/components/lessonReports/LessonPlanPicker";
-import { Page, PageHeader, StatusBadge, TextLink } from "@/components/aurelia";
+import { ErrorState, Page, PageHeader, StatusBadge, TextLink } from "@/components/aurelia";
 import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspace/LessonWorkspace";
 import { ReportStage, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
 import { Download } from "lucide-react";
@@ -99,13 +99,18 @@ const EN_VI: Field<{ en: string; vi: string }>[] = [{ key: "en", label: "English
 
 export default function TeacherLessonReportReview() {
   const { sessionId } = useParams<{ sessionId: string }>();
+  // Runs are numbered within a lesson. A new route must start with its own edits, quiz and photos.
+  return sessionId ? <LessonReportEditor key={sessionId} sessionId={sessionId} /> : null;
+}
+
+function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const lesson = useLessonInfo(sessionId);
   const teacherCan = useLessonReportTeacherCan(sessionId);
   const draftRow = useLessonDraft(sessionId);
   const approved = useApprovedReport(sessionId);
   const photos = useLessonPhotos(sessionId);
-  const buildDraft = useBuildDraft(sessionId ?? "");
-  const approve = useApproveReport(sessionId ?? "");
+  const buildDraft = useBuildDraft(sessionId);
+  const approve = useApproveReport(sessionId);
   const download = useClassReportDownload();
 
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -162,7 +167,6 @@ export default function TeacherLessonReportReview() {
     void download.run(sessionId);
   };
 
-  if (!sessionId) return null;
   const L = lesson.data;
 
   // The lesson report editor, exactly as it was: the first region of the lesson workspace.
@@ -180,8 +184,10 @@ export default function TeacherLessonReportReview() {
           </Section>
         )}
 
-        {draftRow.error ? (
-          <p className="rounded-hec-md border border-hec-danger/30 p-3 text-sm text-hec-danger">Lesson reports are not switched on yet. Ask the school's admin to apply the latest database update.</p>
+        {draftRow.isLoading ? (
+          <p role="status" className="text-sm text-hec-ink-soft">Loading this lesson’s draft…</p>
+        ) : draftRow.error ? (
+          <ErrorState title="The lesson draft could not be loaded" onRetry={() => void draftRow.refetch()} retrying={draftRow.isFetching} />
         ) : row?.status === "building" ? (
           <p className={card + " text-sm flex items-center gap-2"}><Loader2 className="h-4 w-4 animate-spin" /> The draft is being written from the lesson's transcript, photos, work and records…</p>
         ) : row?.status === "failed" && !draft ? (

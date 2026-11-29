@@ -10,7 +10,7 @@ const db = supabase as any;
 
 export interface PilotClass { class_id: string; class_name: string; enabled: boolean; starts_on: string | null; ends_on: string | null }
 export interface ReportRow {
-  id: string; recording_id: string; class_id: string; session_date: string; made_at: string;
+  id: string; session_id: string | null; recording_id: string; class_id: string; session_date: string; made_at: string;
   first_opened_at: string | null; reading_minutes: number | null; used_something: string | null; body?: unknown;
 }
 export interface LessonRow { session_id: string; class_id: string; class_name: string; lesson_date: string; start_time: string; words: string[]; structures: string[] }
@@ -24,7 +24,8 @@ export function useMyPilotClasses(enabled = true) {
     retry: false,
     queryFn: async (): Promise<PilotClass[]> => {
       const { data, error } = await db.rpc("lesson_monitor_my_classes");
-      if (error) return [];
+      if (error?.code === "PGRST202") return []; // A school without the pilot RPC has no pilot classes.
+      if (error) throw error;
       return (data ?? []) as PilotClass[];
     },
   });
@@ -36,7 +37,7 @@ export function useMyReports() {
     queryKey: ["lesson-monitor", "reports"],
     queryFn: async (): Promise<ReportRow[]> => {
       const { data, error } = await db.from("lesson_monitor_reports")
-        .select("id, recording_id, class_id, session_date, made_at, first_opened_at, reading_minutes, used_something")
+        .select("id, session_id, recording_id, class_id, session_date, made_at, first_opened_at, reading_minutes, used_something")
         .order("session_date", { ascending: false });
       if (error) throw error;
       return (data ?? []) as ReportRow[];

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, FileAudio, Loader2, Play, ShieldCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, Loader2, Play, ShieldCheck, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import Layout from "@/components/Layout";
+import { ErrorState, Page, PageHeader, TextLink } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -33,65 +34,66 @@ export default function TeacherLessonReports() {
   const pilot = classes.data ?? [];
 
   return (
-    <Layout title="Lesson reports">
-      <div className="max-w-4xl mx-auto p-4 md:p-6 space-y-6">
-        <header className="flex flex-wrap items-center gap-3">
-          <div className="h-11 w-11 shrink-0 rounded-hec-lg bg-hec-sunken flex items-center justify-center">
-            <FileAudio className="h-6 w-6 text-hec-ink-soft" />
-          </div>
-          <div className="min-w-0 flex-1 basis-56">
-            <h1 className="font-display text-hec-h1 font-medium text-hec-ink">Lesson reports</h1>
-            <p className="text-hec-small text-hec-ink-soft">
-              Pilot{pilot.length ? `: ${pilot.map((c) => c.class_name).join(", ")}` : ""}. What was said in your lesson, written by the school laptop overnight.
-            </p>
-          </div>
-        </header>
+    <Layout title="Lesson monitor">
+      <Page variant="reading" className="max-w-4xl" enter={false}>
+        <PageHeader
+          title="Lesson monitor"
+          description="Review a recording, give feedback on the monitor, or set target words for an upcoming lesson."
+          actions={<TextLink to="/teacher/class-reports" arrow>All lesson reports</TextLink>}
+        />
 
         <p className="flex items-start gap-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
           <ShieldCheck className="h-4 w-4 mt-0.5 shrink-0 text-hec-leaf" aria-hidden />
           <span>{WORDING.forYouOnly} {WORDING.deleted30}</span>
         </p>
 
-        {classes.isLoading || reports.isLoading ? (
-          <p className="text-hec-small text-hec-ink-soft flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
-        ) : reports.error ? (
-          <p className="rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger">
-            Lesson reports are not switched on yet. Ask the school's admin to apply the latest database update.
-          </p>
-        ) : !pilot.length && !(reports.data ?? []).length ? (
-          <p className="rounded-hec-md border border-dashed border-hec-line-strong p-4 text-hec-small text-hec-ink-soft">
-            The lesson monitor pilot is not on for any of your classes.
-          </p>
-        ) : selected ? (
-          <ReportDetail id={selected} onBack={() => setSelected(null)} />
+        {selected ? (
+          <ReportDetail key={selected} id={selected} onBack={() => setSelected(null)} />
         ) : (
           <>
-            <ReportList rows={reports.data ?? []} onOpen={setSelected} />
-            {pilot.some((c) => c.enabled) && <TargetWords />}
-            {pilot.filter((c) => c.enabled).map((c) => <StopPilot key={c.class_id} classId={c.class_id} name={c.class_name} />)}
+            {reports.isLoading ? (
+              <p role="status" className="text-hec-small text-hec-ink-soft">Loading your monitor reports…</p>
+            ) : reports.isError ? (
+              <ErrorState title="Your monitor reports could not be loaded" onRetry={() => void reports.refetch()} retrying={reports.isFetching} />
+            ) : <ReportList rows={reports.data ?? []} onOpen={setSelected} />}
+            {classes.isError ? (
+              <ErrorState title="Your monitor classes could not be loaded" onRetry={() => void classes.refetch()} retrying={classes.isFetching} />
+            ) : classes.isLoading ? (
+              <p role="status" className="text-hec-small text-hec-ink-soft">Loading your monitor classes…</p>
+            ) : (
+              <>
+                {pilot.some((c) => c.enabled) && <TargetWords />}
+                {pilot.filter((c) => c.enabled).map((c) => <StopPilot key={c.class_id} classId={c.class_id} name={c.class_name} />)}
+              </>
+            )}
           </>
         )}
-      </div>
+      </Page>
     </Layout>
   );
 }
 
 function ReportList({ rows, onOpen }: { rows: ReportRow[]; onOpen: (id: string) => void }) {
   if (!rows.length) {
-    return <p className={cn(card, "text-hec-small text-hec-ink-soft")}>No reports yet. A report appears the morning after a recorded lesson.</p>;
+    return <p className={cn(card, "text-hec-small text-hec-ink-soft")}>No monitor reports are available yet.</p>;
   }
   return (
     <ul className="space-y-2" aria-label="Your lesson reports">
       {rows.map((r) => (
-        <li key={r.id}>
+        <li key={r.id} className="flex flex-wrap items-center gap-x-4 border-b border-hec-line py-2">
           <button type="button" onClick={() => onOpen(r.id)}
-            className="w-full min-h-hec-target text-left rounded-hec-lg border border-hec-line bg-hec-surface p-3 shadow-hec-1 transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+            className="min-w-0 flex-1 basis-56 min-h-hec-target text-left rounded-hec-md px-2 py-1 transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="font-medium text-hec-body text-hec-ink tabular-nums">Lesson of {r.session_date}</span>
+              <span className="font-medium text-hec-body text-hec-ink tabular-nums">Monitor report · {r.session_date}</span>
               {!r.first_opened_at && <span className="rounded-hec-sm bg-hec-brass-fill px-2 py-0.5 text-hec-caption text-hec-on-brass">New</span>}
               {r.reading_minutes !== null && <span className="text-hec-caption text-hec-ink-soft">you noted {r.reading_minutes} min</span>}
             </span>
           </button>
+          {r.session_id && (
+            <TextLink to={`/teacher/lesson-report/${r.session_id}?view=recording`} arrow>
+              Open lesson workspace<span className="sr-only"> for {r.session_date}</span>
+            </TextLink>
+          )}
         </li>
       ))}
     </ul>
@@ -108,7 +110,7 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const spans = useMemo(() => (q.data ? groupSpans(q.data.body) : new Map()), [q.data]);
   const hints = useMemo(() => (q.data ? groupHints(q.data.body) : new Map()), [q.data]);
   const groups = useVoiceGroups(q.data && hasVoices(q.data.body) ? id : null);
-  const roster = useLessonRoster(groups.data?.length ? (q.data as { session_id?: string | null } | undefined)?.session_id ?? null : null);
+  const roster = useLessonRoster(groups.data?.length ? q.data?.session_id ?? null : null);
   const nameOf = useMemo(() => {
     const m = new Map((roster.data ?? []).map((k) => [k.id, k.name]));
     return (sid: string) => m.get(sid) ?? "a child";
@@ -117,16 +119,22 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const lineIndex = useMemo(() => new Map((view?.lines ?? []).map((l, i) => [l, i])), [view]);
 
   if (q.isLoading) return <p className="text-hec-small text-hec-ink-soft flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Opening…</p>;
-  if (!q.data || !view) return <p className={card}>This report is no longer there. <Button variant="link" onClick={onBack}>Back</Button></p>;
+  if (q.isError) return (
+    <div className="space-y-3">
+      <Button variant="outline" onClick={onBack}>All monitor reports</Button>
+      <ErrorState title="This monitor report could not be loaded" onRetry={() => void q.refetch()} retrying={q.isFetching} />
+    </div>
+  );
+  if (!q.data || !view) return <p className={card}>This report is no longer available. <Button variant="link" onClick={onBack}>All monitor reports</Button></p>;
 
   return (
     <article className="space-y-4" aria-label={`Report for the lesson of ${q.data.session_date}`}>
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" onClick={onBack}>All reports</Button>
+        <Button variant="outline" onClick={onBack}>All monitor reports</Button>
         {/* The way back to the lesson's own report page, opened on its recording (Aurelia T11 r2; LI-INTEGRATION). */}
-        {(q.data as { session_id?: string | null }).session_id && (
+        {q.data.session_id && (
           <Button variant="link" asChild>
-            <Link to={`/teacher/lesson-report/${(q.data as { session_id?: string | null }).session_id}?view=recording`}>Open this lesson's report</Link>
+            <Link to={`/teacher/lesson-report/${q.data.session_id}?view=recording`}>Open lesson workspace</Link>
           </Button>
         )}
         <h2 className="font-display text-hec-h2 text-hec-ink tabular-nums">Lesson of {q.data.session_date}</h2>
