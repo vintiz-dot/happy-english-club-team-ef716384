@@ -33,8 +33,8 @@ const find = (s) => MIGS.find((f) => f.includes(s));
 const CHAIN = ["20260717090000", "20261111110000", "class_recorder", "lesson_monitor_pilot", "lesson_monitor_cover_earlier",
   "20261124120000_lesson_monitor_voiceprints", "recorder_delete_after_transcribed", "recorder_byte_floor_16khz",
   "recorder_import_recording", "recorder_audio_grace_3h", "recorder_audio_in_r2", "recorder_audio_kept_for_voice_groups",
-  "recorder_lark_tracks"].map(find);
-if (CHAIN.some((f) => !f)) { console.log("usage: recorder-lark-tracks.test.mjs <its 13 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
+  "recorder_lark_tracks", "lark_mics_for_late_stopped"].map(find);
+if (CHAIN.some((f) => !f)) { console.log("usage: recorder-lark-tracks.test.mjs <its 14 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
@@ -77,6 +77,7 @@ await db.exec(MINE);
   try { await db.exec(MINE); } catch (e) { again = e.message; }
   ok("installs on the real chain, and a second time", again === null, again ?? "");
 }
+await db.exec(readFileSync(CHAIN[13], "utf8"));   // the late-stopped rule is in force for everything below
 const q = async (s, p) => (await db.query(s, p)).rows;
 const one = async (s, p) => (await q(s, p))[0];
 const raw = async (s, p) => { await db.exec(`SET session_replication_role = replica`); try { return await q(s, p); } finally { await db.exec(`SET session_replication_role = DEFAULT`); } };
@@ -248,6 +249,66 @@ refused("no chunk is added after it is complete", await tryAs(VICTOR, CH, [R, 1,
   const s0 = (await reg(VICTOR, S, 1, 0, audio(0), 0, 240000)).storage_path;
   await inR2(s0, audio(0).length); await callAs(VICTOR, CONFIRM, [s0, sha(audio(0))]);
   refused("chunks that stop short of the transmitter's length are refused", await tryAs(VICTOR, FINISH, [S, 1]), /cover 240000 ms, the transmitter recorded/);
+}
+
+console.log("=== a recording stopped late takes microphones (20261130160000) ===");
+{
+  // An abandoned recording of a 20-minute lesson with `roomMin` / `teacherMin` minutes of confirmed audio.
+  let n = 0;
+  const abandoned = async (reason, roomMin = 14, teacherMin = 14) => {
+    const A = await recording("abandoned");
+    await raw(`UPDATE public.class_recordings SET scheduled_end = scheduled_start + interval '20 minutes', abandoned_at = now(), abandon_reason = $2 WHERE id = $1`, [A, reason]);
+    for (const [track, min] of [["room", roomMin], ["teacher", teacherMin]]) {
+      for (let i = 0; i * 4 < min; i++) {
+        const t0 = i * 240000, t1 = Math.min((i + 1) * 240000, min * 60000);
+        await raw(`INSERT INTO public.class_recording_chunks (recording_id, track, seq, storage_path, byte_size, sha256, t_start_ms, t_end_ms, stored_size, confirmed_at)
+          VALUES ($1, $2, $3, $4, 5000, $5, $6, $7, 5000, now())`, [A, track, i, `${MARS}/${A}/${track}/${String(i).padStart(6, "0")}.flac`, sha(Buffer.from(`${A}${track}${i}${n++}`)), t0, t1]);
+      }
+    }
+    return A;
+  };
+  const LATE = await abandoned("stopped after the lesson window");
+  eq("the page's own question: a late stop with 14 of 20 minutes may add mics", (await callAs(VICTOR, `SELECT public.recorder_can_add_mics($1) AS r`, [LATE])).r, true);
+  eq("...not another class's teacher", (await callAs(OTHER, `SELECT public.recorder_can_add_mics($1) AS r`, [LATE])).r, false);
+  const bl = (await callAs(VICTOR, BEGIN, [LATE, 1, MIC_MS, SRC()])).r;
+  eq("accepted: transmitter 1 of a late-stopped recording that holds the lesson", [bl.track, bl.resumed], ["mic1", false]);
+  const l0 = (await reg(VICTOR, LATE, 1, 0, audio(0), 0, 240000)).storage_path;
+  const l1 = (await reg(VICTOR, LATE, 1, 1, audio(1), 240000, 480000)).storage_path;
+  const l2 = (await reg(VICTOR, LATE, 1, 2, audio(2), 480000, MIC_MS)).storage_path;
+  eq("its chunks are uploadable by the importer", await canUp(VICTOR, l0), true);
+  for (const [p, a] of [[l0, audio(0)], [l1, audio(1)], [l2, audio(2)]]) { await inR2(p, a.length); await callAs(VICTOR, CONFIRM, [p, sha(a)]); }
+  eq("finished", (await callAs(VICTOR, FINISH, [LATE, 1])).r.already_complete, false);
+  eq("the recording is still abandoned: it never becomes complete", (await one(`SELECT status FROM public.class_recordings WHERE id = $1`, [LATE])).status, "abandoned");
+  refused("the same transmitter again is still refused", await tryAs(VICTOR, BEGIN, [LATE, 1, MIC_MS, SRC()]), /already added/);
+  eq("a mic import in progress holds it", await (async () => { await callAs(ADMIN, BEGIN, [LATE, 2, MIC_MS, SRC()]); return inProgress(LATE); })(), true);
+  eq("retention lists the abandoned recording at delete_after, with the whole prefix (mic files included)",
+    (await q(`SELECT storage_prefix FROM public.recorder_retention_due(now() + interval '30 days') WHERE recording_id = $1`, [LATE])).map((x) => x.storage_prefix),
+    [`${MARS}/${LATE}/`]);
+  eq("and not before delete_after", (await q(`SELECT 1 FROM public.recorder_retention_due(now()) WHERE recording_id = $1`, [LATE])).length, 0);
+
+  const GONE = await abandoned("stopped after the lesson window");
+  await raw(`UPDATE public.class_recordings SET audio_deleted_at = now() WHERE id = $1`, [GONE]);
+  refused("refused when its audio is deleted", await tryAs(VICTOR, BEGIN, [GONE, 1, MIC_MS, SRC()]), /whose audio is still kept/);
+  const ASKED = await abandoned("stopped after the lesson window");
+  await raw(`UPDATE public.class_recordings SET deletion_requested_at = now() WHERE id = $1`, [ASKED]);
+  refused("refused when a deletion was asked for", await tryAs(VICTOR, BEGIN, [ASKED, 1, MIC_MS, SRC()]), /asked for this recording to be deleted|still kept/);
+  for (const why of ["session_canceled", "switch_off", "deletion requested", "never finished"]) {
+    const C = await abandoned(why);
+    refused(`refused when abandoned for '${why}'`, await tryAs(VICTOR, BEGIN, [C, 1, MIC_MS, SRC()]), /whose audio is still kept/);
+  }
+  const FAIL = await abandoned("stopped after the lesson window", 2, 2);
+  refused("refused when it holds almost no audio (a failed 2-minute start)", await tryAs(VICTOR, BEGIN, [FAIL, 1, MIC_MS, SRC()]), /whose audio is still kept/);
+  const NOTEACH = await abandoned("stopped after the lesson window", 14, 2);
+  refused("refused when the teacher track is the short one", await tryAs(VICTOR, BEGIN, [NOTEACH, 1, MIC_MS, SRC()]), /whose audio is still kept/);
+  const UNCONF = await abandoned("stopped after the lesson window");
+  await raw(`UPDATE public.class_recording_chunks SET confirmed_at = NULL WHERE recording_id = $1 AND track = 'room'`, [UNCONF]);
+  refused("unconfirmed chunks do not count", await tryAs(VICTOR, BEGIN, [UNCONF, 1, MIC_MS, SRC()]), /whose audio is still kept/);
+  refused("a stranger is refused on a good late-stopped recording", await tryAs(OTHER, BEGIN, [LATE, 3, MIC_MS, SRC()]), /Only a teacher of this lesson or an admin/);
+  refused("a mic of the wrong length is still refused", await tryAs(VICTOR, BEGIN, [LATE, 3, 4 * 3600000, SRC()]), /not this lesson/);
+  const OFF = await abandoned("stopped after the lesson window");
+  await callAs(ADMIN, `SELECT public.recorder_set_class_recording($1, false, 'v1-2026-11', 'ZALO')`, [MARS]);
+  refused("a class switched off is still refused", await tryAs(VICTOR, BEGIN, [OFF, 1, MIC_MS, SRC()]), /switched off/);
+  await callAs(ADMIN, `SELECT public.recorder_set_class_recording($1, true, 'v1-2026-11', 'ZALO')`, [MARS]);
 }
 
 console.log("=== the signal and the deletion rule ===");

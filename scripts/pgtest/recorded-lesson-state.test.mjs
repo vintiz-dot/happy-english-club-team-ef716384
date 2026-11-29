@@ -13,7 +13,7 @@ const src = readFileSync(resolve(repo, "src/lib/recordedLessonState.ts"), "utf8"
 ok("imports nothing", !/^\s*import\s/m.test(src));
 const out = join(mkdtempSync(join(tmpdir(), "rls-")), "s.mjs");
 writeFileSync(out, (await transform(src, { loader: "ts", format: "esm" })).code);
-const { recordedLessonState: S } = await import(pathToFileURL(out).href);
+const { recordedLessonState: S, canAddLarkMics: LARK } = await import(pathToFileURL(out).href);
 
 const base = { status: "complete", audioDeleted: false, hasReport: false, run: null, recordedS: 3000, lessonS: 3600 };
 eq("complete, no report: queued for tonight", [S(base).key, S(base).tone, S(base).canPaste], ["queued", "wait", true]);
@@ -24,6 +24,14 @@ const late = { ...base, status: "abandoned", abandonReason: "stopped after the l
 eq("stopped after the window with audio saved: queued, not failed", [S(late).key, S(late).tone, S(late).canPaste], ["queued", "wait", true]);
 ok("it says the audio is kept and transcribed", /audio is kept and is transcribed/.test(S(late).text));
 eq("stopped late and the report is made: ready", S({ ...late, hasReport: true }).key, "ready");
+ok("a late stop holding the lesson says so, the minutes saved, transcription and mics", /stopped after the lesson window; 94 of 90 min were saved.*transcribed, and Lark mics can still be added/.test(S(late).text), S(late).text);
+ok("a late stop is never called failed", !/failed/.test(S(late).text));
+eq("late stop at 60 % of the lesson: Lark mics offered", LARK({ ...late, recordedS: 54 * 60 }), true);
+eq("late stop under 60 %: no mics", LARK({ ...late, recordedS: 54 * 60 - 1 }), false);
+eq("late stop with the audio deleted: no mics", LARK({ ...late, audioDeleted: true }), false);
+eq("late stop, length unknown: no mics", LARK({ ...late, recordedS: null }), false);
+eq("abandoned for switch_off / session_canceled / never finished: no mics", ["switch_off", "session_canceled", "never finished", "deletion requested"].map((r) => LARK({ ...late, abandonReason: r })), [false, false, false, false]);
+eq("complete with audio kept: mics; complete with audio deleted: none; still uploading: none", [LARK(base), LARK({ ...base, audioDeleted: true }), LARK({ ...base, status: "uploading" })], [true, false, false]);
 eq("withdrawn on purpose (switch off): still failed", S({ ...late, abandonReason: "switch_off" }).key, "failed");
 eq("cancelled lesson: still failed", S({ ...late, abandonReason: "session_canceled" }).key, "failed");
 eq("abandoned with no audio saved: failed, paste offered", [S({ ...base, status: "abandoned", abandonReason: "no chunks", recordedS: 0 }).key, S({ ...base, status: "abandoned", recordedS: 0 }).canPaste], ["failed", true]);

@@ -34,6 +34,21 @@ const REFUSED: Record<string, string> = {
   no_teacher: "the lesson has no teacher on record",
 };
 
+/** A recording stopped after its lesson window (the server marks it abandoned: never proof the lesson ran) that keeps
+ * the whole lesson's audio: at least this share of the lesson. The same figure as recorder__mic_target_ok in the
+ * database (20261130160000), which holds teacher and room each to it. */
+export const LATE_STOP_MIN_SHARE = 0.6;
+
+function lateStopHoldsLesson(i: RecordedLessonInput): boolean {
+  return i.status === "abandoned" && String(i.abandonReason ?? "").trim().toLowerCase() === "stopped after the lesson window"
+    && !i.audioDeleted && i.recordedS != null && i.lessonS != null && i.lessonS > 0 && i.recordedS >= i.lessonS * LATE_STOP_MIN_SHARE;
+}
+
+/** "Add Lark mics" is offered for a complete recording whose audio is kept, and for a late-stopped one that holds the lesson. */
+export function canAddLarkMics(i: RecordedLessonInput): boolean {
+  return (i.status === "complete" && !i.audioDeleted) || lateStopHoldsLesson(i);
+}
+
 export function recordedLessonState(i: RecordedLessonInput): RecordedLessonState {
   const lessonMin = i.lessonS ? Math.round(i.lessonS / 60) : null;
   const mk = (key: RecordedLessonState["key"], tone: RecordedLessonState["tone"], text: string, canPaste = false): RecordedLessonState =>
@@ -64,6 +79,8 @@ export function recordedLessonState(i: RecordedLessonInput): RecordedLessonState
   if (i.run?.outcome === "failed") {
     return mk("retry", "wait", `The last try failed${i.run.reason ? ` (${i.run.reason})` : ""}; the school laptop tries again tonight.${amount}`, true);
   }
-  const late = rescued ? " It was stopped after the lesson window, but the audio is kept and is transcribed." : "";
+  const late = lateStopHoldsLesson(i)
+    ? ` It was stopped after the lesson window; ${Math.round(i.recordedS! / 60)} of ${lessonMin} min were saved. The audio is kept and is transcribed, and Lark mics can still be added.`
+    : rescued ? " It was stopped after the lesson window, but the audio is kept and is transcribed." : "";
   return mk("queued", thin ? "bad" : "wait", `In the queue: the school laptop transcribes it tonight.${late}${amount}`, true);
 }

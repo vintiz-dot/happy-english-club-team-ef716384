@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, Clock, Mic } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { recordedLessonState, type RecordedLessonState } from "@/lib/recordedLessonState";
+import { canAddLarkMics, recordedLessonState, type RecordedLessonInput, type RecordedLessonState } from "@/lib/recordedLessonState";
 import { LarkImport } from "@/components/recorder/LarkImport";
 
 /**
@@ -30,6 +30,16 @@ const TONE: Record<RecordedLessonState["tone"], { icon: typeof Clock; cls: strin
   good: { icon: CheckCircle2, cls: "text-emerald-700" },
   wait: { icon: Clock, cls: "text-sky-700" },
   bad: { icon: AlertTriangle, cls: "text-rose-700" },
+};
+
+// Same rule as the server (recorder__mic_target_ok): a complete recording, or one stopped late that holds the lesson.
+const larkOffered = (r: Row) => {
+  if (!r.scheduled_start || !r.scheduled_end) return false;
+  const input: RecordedLessonInput = {
+    status: r.status, abandonReason: r.abandon_reason, audioDeleted: !!r.audio_deleted_at, hasReport: false, run: null,
+    recordedS: r.recordedS, lessonS: Math.round((Date.parse(r.scheduled_end) - Date.parse(r.scheduled_start)) / 1000),
+  };
+  return canAddLarkMics(input);
 };
 
 const minutes = (s: number | null) => (s == null ? "" : `${Math.round(s / 60)} min`);
@@ -116,7 +126,7 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
                   <span className={`flex items-center gap-1.5 ${T.cls}`}><T.icon className="h-4 w-4 shrink-0" aria-hidden />{r.state.text}</span>
                   {r.recordedS != null && r.recordedS > 0 && <span className="block text-xs text-muted-foreground">{minutes(r.recordedS)} recorded{r.state.lessonMin ? ` of a ${r.state.lessonMin} min lesson` : ""}</span>}
                 </span>
-                {r.status === "complete" && !r.audio_deleted_at && r.scheduled_start && r.scheduled_end && larkFor !== r.id && (
+                {larkOffered(r) && larkFor !== r.id && (
                   <Button size="sm" variant="outline" className="min-h-9" onClick={() => setLarkFor(r.id)}>Add Lark mics</Button>
                 )}
                 {r.state.canPaste && (
