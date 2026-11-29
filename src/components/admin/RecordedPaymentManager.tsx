@@ -16,7 +16,7 @@ import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
 import { DIFFERENT_PAYMENT_LABEL, paymentKeys, receiptDateToday, recordPayment, waitingDuplicateMessage } from "@/lib/recordPayment";
 import { formatVND } from "@/lib/money";
 import { showSeal } from "@/components/fx/showSeal";
-import { dayjs } from "@/lib/date";
+import { dayjs, monthKey } from "@/lib/date";
 import { invoicePaidLabel, monthPayable } from "@/lib/invoiceStatus";
 import { CHECK_INFO, type Finding } from "@/lib/finance/paymentChecks";
 import { usePaymentChecks } from "@/hooks/usePaymentChecks";
@@ -76,15 +76,15 @@ interface EditingInvoice {
   reason: string;
 }
 
-export function RecordedPaymentManager() {
+export function RecordedPaymentManager({ period }: { period?: { value: string; onChange: (month: string) => void } }) {
   const queryClient = useQueryClient();
   // The list form below xl, the table from xl; only one is mounted, so the
   // edit form's fields (and the month confirmation) exist once.
   const isMobile = useBelowXl();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  // Hanoi's month: toISOString() is UTC and read the wrong month for the
-  // first seven hours of every month.
-  const [selectedMonth, setSelectedMonth] = useState(() => dayjs().tz().format("YYYY-MM"));
+  const [localMonth, setLocalMonth] = useState(monthKey);
+  const selectedMonth = period?.value ?? localMonth;
+  const setSelectedMonth = period?.onChange ?? setLocalMonth;
   const [filter, setFilter] = useState<RowFilter>("all");
   const [search, setSearch] = useState("");
   const checks = usePaymentChecks(selectedMonth);
@@ -402,18 +402,15 @@ export function RecordedPaymentManager() {
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-2">
-              <Label>Month</Label>
+              <Label htmlFor="recorded-payment-month">Month</Label>
               <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-                <SelectTrigger className="w-[200px]">
+                <SelectTrigger id="recorded-payment-month" className="w-[200px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {generateMonthOptions().map(month => (
                     <SelectItem key={month} value={month}>
-                      {new Date(month + "-01").toLocaleDateString('en-US', { 
-                        year: 'numeric', 
-                        month: 'long' 
-                      })}
+                      {dayjs(month + "-01").format("MMMM YYYY")}
                     </SelectItem>
                   ))}
                 </SelectContent>

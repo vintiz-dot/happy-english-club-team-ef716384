@@ -7,7 +7,7 @@ import { Lock, AlertTriangle, Eye, EyeOff } from "lucide-react";
 import { useFinanceOverview, LOST_REVENUE_THRESHOLD_VND, FinanceMetrics } from "@/hooks/useFinanceOverview";
 import { useEarliestFinanceMonth } from "@/hooks/useEarliestFinanceMonth";
 import { MonthPicker } from "@/components/MonthPicker";
-import { dayjs } from "@/lib/date";
+import { dayjs, monthKey } from "@/lib/date";
 import { formatVND } from "@/lib/money";
 import { Section, Stat, StatRow, SkeletonRows, ErrorState, Money } from "@/components/aurelia";
 
@@ -20,9 +20,11 @@ function formatClosedDate(iso: string): string {
   return dayjs(iso).format("D MMM YYYY");
 }
 
-export function FinanceSummary() {
+export function FinanceSummary({ period }: { period?: { value: string; onChange: (month: string) => void } }) {
   const { data: earliestMonth } = useEarliestFinanceMonth();
-  const [selectedMonth, setSelectedMonth] = useState(() => dayjs().format("YYYY-MM"));
+  const [localMonth, setLocalMonth] = useState(monthKey);
+  const selectedMonth = period?.value ?? localMonth;
+  const setSelectedMonth = period?.onChange ?? setLocalMonth;
   const [showLiveOnClosed, setShowLiveOnClosed] = useState(false);
 
   const { data, isLoading, isError, refetch, isFetching } = useFinanceOverview(selectedMonth);
@@ -135,7 +137,7 @@ export function FinanceSummary() {
               value={selectedMonth}
               onChange={setSelectedMonth}
               minMonth={earliestMonth}
-              maxMonth={dayjs().add(2, "month").format("YYYY-MM")}
+              maxMonth={dayjs().tz().add(2, "month").format("YYYY-MM")}
             />
           </div>
         </div>

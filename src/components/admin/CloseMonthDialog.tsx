@@ -17,6 +17,7 @@ import { Lock, Loader2, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { useMonthSnapshots } from "@/hooks/useMonthlyFinanceSnapshots";
 import { fetchBilledStudentIds } from "@/lib/finance/studentsInMonth";
+import { dayjs } from "@/lib/date";
 
 interface CloseMonthDialogProps {
   open: boolean;
@@ -255,6 +256,5 @@ function Row({ label, value, hint, bold }: { label: string; value: number; hint?
 }
 
 function formatMonthLabel(month: string): string {
-  const d = new Date(`${month}-01`);
-  return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  return dayjs(month + "-01").format("MMMM YYYY");
 }

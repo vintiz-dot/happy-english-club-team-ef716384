@@ -10,7 +10,7 @@ import { RecurringExpendituresManager } from "@/components/admin/RecurringExpend
 import { RecordedPaymentManager } from "@/components/admin/RecordedPaymentManager";
 import { ReconciliationRegister } from "@/components/admin/ReconciliationRegister";
 import { MonthPicker } from "@/components/MonthPicker";
-import { dayjs } from "@/lib/date";
+import { dayjs, monthKey } from "@/lib/date";
 import { useEarliestFinanceMonth } from "@/hooks/useEarliestFinanceMonth";
 import { Button } from "@/components/ui/button";
 import { Wallet, Users, Lock } from "lucide-react";
@@ -52,9 +52,12 @@ const FinanceTab = () => {
   const [smartPaymentOpen, setSmartPaymentOpen] = useState(false);
   const [batchPaymentOpen, setBatchPaymentOpen] = useState(false);
   const [closeMonthOpen, setCloseMonthOpen] = useState(false);
-  const [currentMonth, setCurrentMonth] = useState(dayjs().format("YYYY-MM"));
+  const [currentMonth, setCurrentMonth] = useState(monthKey);
   const { data: earliestMonth } = useEarliestFinanceMonth();
-
+  const period = { value: currentMonth, onChange: setCurrentMonth };
+  const monthPicker = (
+    <MonthPicker {...period} minMonth={earliestMonth} maxMonth={dayjs().tz().add(2, "month").format("YYYY-MM")} />
+  );
 
   return (
     <>
@@ -79,7 +82,7 @@ const FinanceTab = () => {
             </Button>
             <Button onClick={() => setCloseMonthOpen(true)} variant="outline" className="min-h-hec-target gap-2">
               <Lock className="h-4 w-4" aria-hidden />
-              Close Month
+              Close {dayjs(currentMonth + "-01").format("MMM YYYY")}
             </Button>
           </>
         }
@@ -95,25 +98,26 @@ const FinanceTab = () => {
         onValueChange={(v) => { const next = new URLSearchParams(searchParams); next.set("sub", v); setSearchParams(next, { replace: true }); }}
       >
       <UnderlineTabsContent value="summary" className="space-y-4">
-        <FinanceSummary />
+        <FinanceSummary period={period} />
       </UnderlineTabsContent>
 
       <UnderlineTabsContent value="overview" className="space-y-4">
-        <MonthPicker value={currentMonth} onChange={setCurrentMonth} minMonth={earliestMonth} maxMonth={dayjs().add(2, "month").format("YYYY-MM")} />
+        {monthPicker}
         <AdminTuitionListEnhanced month={currentMonth} />
       </UnderlineTabsContent>
 
       <UnderlineTabsContent value="quickpay" className="space-y-4">
-        <MonthPicker value={currentMonth} onChange={setCurrentMonth} minMonth={earliestMonth} maxMonth={dayjs().add(2, "month").format("YYYY-MM")} />
+        {monthPicker}
         <QuickPayPanel month={currentMonth} />
       </UnderlineTabsContent>
 
-      <UnderlineTabsContent value="bulk">
-        <TuitionBulkDownload month={currentMonth} />
+      <UnderlineTabsContent value="bulk" className="space-y-4">
+        {monthPicker}
+        <TuitionBulkDownload key={currentMonth} month={currentMonth} />
       </UnderlineTabsContent>
 
       <UnderlineTabsContent value="recorded">
-        <RecordedPaymentManager />
+        <RecordedPaymentManager period={period} />
       </UnderlineTabsContent>
 
       <UnderlineTabsContent value="audit">
@@ -125,7 +129,7 @@ const FinanceTab = () => {
       </UnderlineTabsContent>
 
       <UnderlineTabsContent value="expenditures" className="space-y-4">
-        <MonthPicker value={currentMonth} onChange={setCurrentMonth} minMonth={earliestMonth} maxMonth={dayjs().add(2, "month").format("YYYY-MM")} />
+        {monthPicker}
         <RecurringExpendituresManager selectedMonth={currentMonth} />
         <ExpendituresManager selectedMonth={currentMonth} />
       </UnderlineTabsContent>
