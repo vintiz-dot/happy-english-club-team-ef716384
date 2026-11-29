@@ -250,7 +250,7 @@ ok("admin alert: enrolment requests open their page", /\/admin\/enrollment-reque
 ok("payroll calendar: no /schedule?date= (nothing reads date)", !/schedule\?date=/.test(src("src/components/teacher/TeacherPayrollCalendar.tsx")));
 ok("palette: no ?new=1 (no page reads it)", !/\?new=1/.test(src("src/components/AdminTopBar.tsx")));
 ok("'Open the bill' opens the child, not the whole-school list", !/\/tuition\?month=/.test(src("src/lib/checkProblems.ts")));
-ok("teacher no-access card: /classes only for an admin", /role === "admin" \? "\/classes"/.test(src("src/pages/TeacherClassDetail.tsx")));
+ok("class fallback sends admins to the directory and teachers to their dashboard", src("src/pages/TeacherClassDetail.tsx").includes('role === "admin" ? "/admin?tab=classes" : "/teacher/dashboard"'));
 ok("/feedback is public for a signed-out visitor", /PUBLIC_PATHS = \[[^\]]*"\/feedback"/.test(src("src/components/StartupGuard.tsx")));
 ok("the recorder's phone-microphone address is a link in a new tab", /href="\/teacher\/recorder\/phone" target="_blank" rel="noopener"/.test(src("src/components/recorder/SetupWizard.tsx")));
 

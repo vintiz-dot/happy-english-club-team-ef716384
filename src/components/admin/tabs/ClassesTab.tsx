@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ClassForm } from "@/components/admin/ClassForm";
-import { ArchivedClassesSection } from "@/components/admin/class/ClassAdminActions";
-import { ClassesDirectory } from "@/components/admin/people/ClassesDirectory";
+import { ClassesList } from "@/components/admin/ClassesList";
 import { CreateDialog } from "@/components/admin/people/CreateDialog";
 import { Page, PageHeader } from "@/components/aurelia";
 
@@ -35,41 +35,6 @@ const ClassesTab = () => {
     };
   }, [queryClient]);
 
-  const { data: classes, isLoading, isError, isFetching, refetch } = useQuery({
-    // Its own key (Aurelia ADM r2, ruling 3): rows with counts, not another reader's shape.
-    // invalidateQueries({ queryKey: ["classes"] }) still refreshes it by prefix.
-    queryKey: ["classes", "tab"],
-    queryFn: async () => {
-      const { data: classesData, error: classesError } = await supabase
-        .from("classes")
-        .select("*")
-        .eq("is_active", true)
-        .order("name");
-
-      if (classesError) throw classesError;
-
-      // Fetch only active enrollments (end_date IS NULL)
-      const { data: enrollmentCounts, error: enrollmentError } = await supabase
-        .from("enrollments")
-        .select("class_id")
-        .is("end_date", null);
-
-      if (enrollmentError) throw enrollmentError;
-
-      // Count active enrollments per class
-      const countByClass = (enrollmentCounts || []).reduce((acc, e) => {
-        acc[e.class_id] = (acc[e.class_id] || 0) + 1;
-        return acc;
-      }, {} as Record<string, number>);
-
-      // Merge counts into classes
-      return (classesData || []).map(cls => ({
-        ...cls,
-        activeEnrollmentCount: countByClass[cls.id] || 0
-      }));
-    },
-  });
-
   return (
     <Page variant="wide">
       <PageHeader
@@ -78,33 +43,19 @@ const ClassesTab = () => {
         // not "enrolled now"; a class's own page gives the dated "enrolled today".
         description="Every active class with its weekly timetable, its open enrolments (not yet ended, later starts included) and the session rate."
         actions={
-          <Button onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" />
-            New class
-          </Button>
+          <>
+            <Button onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" />
+              New class
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/classes">Enrolment changes</Link>
+            </Button>
+          </>
         }
       />
 
-      <div className="space-y-6">
-        <ClassesDirectory
-          rows={classes?.map((cls) => ({
-            id: cls.id,
-            name: cls.name,
-            students: cls.activeEnrollmentCount,
-            rate: cls.session_rate_vnd,
-            scheduleTemplate: cls.schedule_template,
-            defaultSessionLengthMinutes: cls.default_session_length_minutes,
-          }))}
-          isLoading={isLoading}
-          isError={isError}
-          isFetching={isFetching}
-          onRetry={() => void refetch()}
-          onCreate={() => setCreating(true)}
-          showStudents
-        />
-
-        <ArchivedClassesSection />
-      </div>
+      <ClassesList onCreate={() => setCreating(true)} />
 
       <CreateDialog
         open={creating}

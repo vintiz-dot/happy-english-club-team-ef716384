@@ -133,6 +133,7 @@ function prettifySegment(seg: string): string {
  * reads "Detail".
  */
 export function buildCrumbs(pathname: string, tab: string | null, search = "", name?: string): Crumb[] {
+  if (pathname.replace(/\/+$/, "") === "/classes") return [{ label: "Enrolment changes" }];
   // A home page is one crumb, "Home" (it used to read "Admin", or "Teacher > Home").
   if (isHomePage(pathname, tab)) return [{ label: "Home" }];
   const segments = pathname.split("/").filter(Boolean);

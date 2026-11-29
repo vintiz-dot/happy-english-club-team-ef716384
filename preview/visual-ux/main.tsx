@@ -112,6 +112,7 @@ const TeacherProfile = lazy(() => import("@/pages/TeacherProfile"));
 const Families = lazy(() => import("@/pages/Families"));
 const FamilyDetail = lazy(() => import("@/pages/FamilyDetail"));
 const ClassDetail = lazy(() => import("@/pages/ClassDetail"));
+const Classes = lazy(() => import("@/pages/Classes"));
 const Schedule = lazy(() => import("@/pages/Schedule"));
 const EnrollmentRequestsPage = lazy(() => import("./EnrollmentRequestsPage"));
 const TeacherLessonReportReview = lazy(() => import("@/pages/TeacherLessonReportReview"));
@@ -155,6 +156,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/families" element={<Families />} />
                   <Route path="/families/:id" element={<FamilyDetail />} />
                   <Route path="/admin/classes/:id" element={<ClassDetail />} />
+                  <Route path="/classes" element={<Classes />} />
                   <Route path="/admin/enrollment-requests" element={<EnrollmentRequestsPage />} />
                   <Route path="/schedule" element={<Schedule />} />
                   <Route path="/teacher/lesson-report/:sessionId" element={<TeacherLessonReportReview />} />

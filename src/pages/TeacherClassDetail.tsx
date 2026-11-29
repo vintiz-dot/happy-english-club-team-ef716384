@@ -289,7 +289,7 @@ export default function TeacherClassDetail() {
             action={
               <div className="flex flex-wrap justify-center gap-3">
                 <Button asChild variant="outline" className="min-h-hec-target">
-                  <Link to={role === "admin" ? "/classes" : "/teacher/dashboard"}>
+                  <Link to={role === "admin" ? "/admin?tab=classes" : "/teacher/dashboard"}>
                     <ArrowLeft className="h-4 w-4 mr-2" />
                     Back to my classes
                   </Link>

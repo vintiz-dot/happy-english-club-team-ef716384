@@ -34,6 +34,7 @@ const ALL_CLASSES = [CLASSES.starters, CLASSES.movers, CLASSES.flyers, CLASSES.k
 export const classRow = (c: { id: string; name: string; is_active: boolean }) => ({
   ...c,
   default_teacher_id: teacherOf[c.id].id,
+  teachers: { id: teacherOf[c.id].id, full_name: teacherOf[c.id].full_name },
   session_rate_vnd: c.id === CLASSES.kindy.id ? 225_000 : 300_000,
   default_session_length_minutes: c.id === CLASSES.kindy.id ? 60 : 90,
   schedule_template: { weeklySlots: SLOTS[c.id].map(([d, s, e]) => ({ dayOfWeek: d, startTime: s, endTime: e, teacherId: teacherOf[c.id].id })) },
