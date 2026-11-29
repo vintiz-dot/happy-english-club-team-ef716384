@@ -283,7 +283,7 @@ export const authCopy = {
     draft: true,
   },
   "claim.password": { en: "Choose a password", vi: "Chọn mật khẩu", draft: true },
-  "claim.passwordRule8": { en: "At least 8 characters.", vi: "Ít nhất 8 ký tự.", draft: true },
+  "claim.passwordRule8": { en: "At least 6 characters.", vi: "Ít nhất 6 ký tự.", draft: true },
   "claim.confirm": { en: "Type the password again", vi: "Nhập lại mật khẩu", draft: true },
   "claim.mismatchLive": { en: "The two passwords do not match yet.", vi: "Hai mật khẩu chưa khớp.", draft: true },
   "claim.matchLive": { en: "The passwords match.", vi: "Hai mật khẩu đã khớp.", draft: true },
@@ -303,8 +303,8 @@ export const authCopy = {
   "claim.signIn": { en: "Sign in", vi: "Đăng nhập", draft: true },
   // The two local checks. `en` is EXACTLY the sentence ClaimAccess sets, so the screen can find the Vietnamese.
   "claim.error.short": {
-    en: "Please choose a password of at least 8 characters.",
-    vi: "Hãy chọn mật khẩu có ít nhất 8 ký tự.",
+    en: "Please choose a password of at least 6 characters.",
+    vi: "Hãy chọn mật khẩu có ít nhất 6 ký tự.",
     draft: true,
   },
   "claim.error.mismatch": { en: "The two passwords do not match.", vi: "Hai mật khẩu không khớp.", draft: true },

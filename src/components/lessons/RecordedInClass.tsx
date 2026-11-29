@@ -98,7 +98,7 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
       <CardHeader className="pb-2">
         <CardTitle className="text-base flex items-center gap-2"><Mic className="h-4 w-4" aria-hidden /> Recorded in class</CardTitle>
         <p className="text-sm text-muted-foreground">
-          The audio is transcribed on the school laptop, overnight, and never leaves it. {queued > 0
+          Lesson audio is secured end to end: it is sent only over encrypted connections, kept in the school's private storage, and used only to make the transcript. {queued > 0
             ? `${queued} lesson${queued === 1 ? " is" : "s are"} waiting in the queue for tonight.`
             : "Nothing is waiting in the queue."} Once a lesson's transcript is saved its audio is deleted from the server within a few hours.
           If a lesson failed or the laptop does not cover it, paste a transcript yourself.

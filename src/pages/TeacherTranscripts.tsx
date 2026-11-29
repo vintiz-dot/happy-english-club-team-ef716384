@@ -866,7 +866,7 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
             )}
             {embedded ? (
               <p className="text-hec-caption text-hec-ink-soft -mt-1">
-                Lesson audio is transcribed on the school laptop and never leaves it. Upload or paste the draft transcript it
+                Lesson audio is secured end to end. Upload or paste the draft transcript made from it
                 produces (read it through first and fix anything wrong). "Analyze transcript" then sends only that text, not the audio,
                 to the analysis service, and makes a draft that only the class's staff can see. Pick the lesson it belongs to and
                 the lesson report reads this text exactly as it reads the recorder's transcript.

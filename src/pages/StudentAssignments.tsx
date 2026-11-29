@@ -6,6 +6,7 @@ import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import Layout from "@/components/Layout";
 import { EmptyState, Page } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
+import { useAuth } from "@/hooks/useAuth";
 import { useLoginChallenge } from "@/hooks/useLoginChallenge";
 import { fetchStudentHomework, groupHomework, studentHomeworkKey } from "@/lib/studentHomework";
 import { usePagedList } from "@/components/shared/PagedListControls";
@@ -19,9 +20,11 @@ export default function StudentAssignments() {
   const [showOldMisses, setShowOldMisses] = useState(false);
   const { recordHomeworkVisit } = useLoginChallenge(studentId);
 
+  // A parent's visit never counts for the child (owner, 29 Nov 2026): only the child's own login records it.
+  const { role } = useAuth();
   useEffect(() => {
-    if (studentId) recordHomeworkVisit();
-  }, [studentId]);
+    if (studentId && role === "student") recordHomeworkVisit();
+  }, [studentId, role]);
 
   // ?homework=<id> (the lesson report's "Review quiz" button) opens that homework once the list is in.
   const [searchParams, setSearchParams] = useSearchParams();

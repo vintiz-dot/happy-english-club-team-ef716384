@@ -17,7 +17,7 @@ export default function Dashboard() {
 
     // Redirect based on user role
     if (role === "admin") {
-      navigate("/schedule");
+      navigate("/admin");
     } else if (role === "teacher") {
       navigate("/teacher/dashboard");
     } else if (role === "student") {

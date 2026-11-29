@@ -40,14 +40,14 @@ import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField
 import { BiLine, authText, type BiText } from "@/components/auth/BiLine";
 import type { ClaimArrivalState } from "@/components/auth/claimArrival";
 
-const MIN_PASSWORD = 8;
+const MIN_PASSWORD = 6;
 
 /**
  * Every way a claim can fail, named. The server's answers (redeem-access-code/index.ts):
  *   400 "That code is not valid. It may have been used already or expired — ask the school for a new one."
  *       (deliberately ONE sentence for unknown, used, expired, revoked, locked after 5 tries, a staff account,
  *       a code shorter than 6 characters, and any internal failure; the page cannot and must not tell them apart)
- *   400 "Please choose a password of at least 8 characters."           (also the page's own local check)
+ *   400 "Please choose a password of at least 6 characters."           (also the page's own local check)
  *   400 "Could not set that password. Please try another."              (code accepted, password refused; the try counts)
  *   429 "Rate limit exceeded. Please try again later." + retryAfter s   (_lib/rate-limit.ts: 10 tries per IP per 10 min)
  *   200 { success: true, email }                                        (the login address)

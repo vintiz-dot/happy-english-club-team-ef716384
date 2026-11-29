@@ -45,7 +45,7 @@ const corsHeaders = {
 };
 
 const MAX_ATTEMPTS = 5;
-const MIN_PASSWORD = 8;
+const MIN_PASSWORD = 6;
 const FORBIDDEN_ROLES = ["admin", "teacher"];
 
 /** One sentence for every failure mode. Never say which one it was. */
