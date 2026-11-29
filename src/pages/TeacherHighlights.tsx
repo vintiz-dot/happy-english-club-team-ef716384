@@ -105,7 +105,7 @@ export default function TeacherHighlights() {
     if (!f) return;
     const ext = videoExt(f);
     if (!ext) return toast.error("Use an MP4, MOV (iPhone) or WebM video. Dùng video MP4, MOV hoặc WebM.");
-    if (f.size > MAX_BYTES) return toast.error("Clip too big: keep it under 45 seconds. Clip quá lớn, hãy quay dưới 45 giây.");
+    if (f.size > MAX_BYTES) return toast.error("Clip is over 40 MB. Trim it to 15-45 seconds on your phone (or record it in the app). Clip quá 40 MB, hãy cắt còn 15-45 giây hoặc quay trong ứng dụng.");
     const d = await readDuration(f);
     if (d != null && d > MAX_SECONDS) {
       return toast.error(`That clip is ${d} seconds. Keep it under ${MAX_SECONDS} (15 to 45 is best). Clip dài ${d} giây, hãy giữ dưới ${MAX_SECONDS} giây.`);
@@ -211,7 +211,7 @@ export default function TeacherHighlights() {
 
             <div className="space-y-1.5">
               <Label>Video</Label>
-              <input ref={fileRef} type="file" accept="video/mp4,video/quicktime,video/webm" capture="environment" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+              <input ref={fileRef} type="file" accept="video/mp4,video/quicktime,video/webm,video/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
               {recording ? (
                 <div className="space-y-2">
                   <VideoRecorder maxSeconds={MAX_SECONDS} onUse={(t) => void useTake(t)} />
