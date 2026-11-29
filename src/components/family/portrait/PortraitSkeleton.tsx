@@ -11,10 +11,19 @@ import { cn } from "@/lib/utils";
 
 const BLOCK = "hec-skeleton block rounded-hec-sm bg-hec-sunken";
 
-export function PortraitSkeleton({ label }: { label: string }) {
+export function PortraitSkeleton({ label, tabs = false }: { label: string; /** hold the children's tab row (2+) */ tabs?: boolean }) {
   return (
     <div role="status" aria-live="polite" className="min-w-0">
       <span className="sr-only">{label}</span>
+      {/* Round 5 (R4 Minor 5): the tab row's place, when the page expects two or more children (the caller knows from
+          the shell's cached roster), so the band does not drop ~60 px when the tabs arrive. Its bottom margin is the
+          tabs' content margin (mt-6). */}
+      {tabs ? (
+        <div aria-hidden="true" className="mb-6 flex min-h-[3.25rem] items-end gap-6 border-b border-hec-line pb-3">
+          <span className={cn(BLOCK, "h-4 w-28")} />
+          <span className={cn(BLOCK, "h-4 w-24")} />
+        </div>
+      ) : null}
       <div aria-hidden="true" className="space-y-12">
         <div className={cn(surfaceClass("raised", "lg"), "relative overflow-hidden")}>
           <span className="absolute inset-x-0 top-0 h-1 bg-hec-brass/40" />

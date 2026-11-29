@@ -72,7 +72,9 @@ export function AuthFrame({
       >
         <SchoolName />
 
-        <div className="mt-auto max-w-md pt-16">
+        {/* Round 3 (R2-AUTH Minor 11): centred between the masthead and the footer (my-auto), not pushed to the foot,
+            so there is no 230 px dead band under the masthead on a laptop screen. */}
+        <div className="my-auto max-w-md pt-16">
           <AuthMark className="mb-8" />
           <p className="font-display text-hec-hero font-medium text-hec-ink [text-wrap:balance]">
             <BiLine k="brand.line" viClassName="mt-3 font-sans text-hec-body" />
@@ -94,8 +96,10 @@ export function AuthFrame({
           <div className="mb-8 lg:hidden">
             <SchoolName size="sm" />
           </div>
+          {/* Round 3 (R2-AUTH Minor 8): the Zalo / Facebook line comes BEFORE the form, as one quiet line, so a parent
+              in an in-app browser reads it before signing in, not after it has misbehaved. */}
+          <InAppBrowserNote className="mb-6" />
           {children}
-          <InAppBrowserNote className="mt-8" />
           <p className="mt-8 text-center text-hec-caption text-hec-ink-faint lg:hidden">
             © {year} Happy English Club
           </p>

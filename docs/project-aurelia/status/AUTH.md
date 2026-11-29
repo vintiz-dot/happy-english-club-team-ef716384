@@ -1,4 +1,4 @@
-Where I am / next step: all screens of package AUTH written and committed on `aurelia/auth` (base 3469247a). Written, not run: the lead type-checks, renders and reviews. Next step is the lead's review and corrections.
+Where I am / next step: round 3 (HOMES-R5, R2-AUTH corrections) committed on `aurelia/homes-r5` from `d6a3f30e`, see "Round 3" at the end; waiting for the lead's type-check, render and a real reset-link test. Written, not run.
 
 # AUTH - sign-in, reset, claim, consent, loading, offline, error, not found
 
@@ -175,3 +175,40 @@ The two calls (`functions.invoke("redeem-access-code", { body: { code, new_passw
 ## Needs backend
 
 - None. (The function's uniform sentence also covers its own internal failure; the page says "not valid" there because the server does.)
+
+## Round 3 (HOMES-R5, corrective, branch `aurelia/homes-r5` from `d6a3f30e`; R2-AUTH) - written, not run
+
+Already done by the lead before this round: the reset page shows no text from the address (Major 1).
+
+| Finding | State | Where |
+|---|---|---|
+| G2 / item 14: any ordinary session opens the new-password form | **Done without changing an auth call.** The form opens only for a RECOVERY session: the `PASSWORD_RECOVERY` event of this visit, or a session whose access token's `amr` claim says `recovery` within the last hour (the page already holds the token from `getSession`; the payload is only read, nothing is called or sent). Why not the event alone: the page is lazy-loaded and the client usually handles the link (fires the event, clears the hash) before the page's listener exists, which is why the page always also asked `getSession`. An ordinary session (or a recovery older than an hour) gets "You are already signed in": the account's login, the app's own Change password (the `ChangePassword` dialog the account menu opens, rendered here; its own call unchanged) and "Go to my home page". An error in the address now wins over any session except this visit's recovery event (expired state). The form names the account ("Account · Tài khoản" + login). If the `amr` reading were ever wrong, a real reset lands on the signed-in panel, whose Change password still sets the password. | `ResetPassword.tsx` (`isRecoverySession`, `AccountLine`) |
+| Minor 2: "saved, not signed in" link drops the login | **Done.** The login from the answer is kept in a ref when the password is saved; the link carries `state.claimArrival { saved: true, email }`. | `ClaimAccess.tsx` |
+| Minor 3: notices born with their text; focus moved away | **Done.** One always-mounted `role="status"` region (tabIndex -1) holds the arrival and reset-sent notices (`FormAlert live={false}`); after "Send reset link" focus goes to it, not the email field; the arrival notice's id is in the password field's `aria-describedby`. | `Auth.tsx`, `AuthField.tsx` (`FormAlert` `id`, `live`) |
+| Minor 4 / G1: claimed login stays in history | **Done.** After reading it, `navigate(location.pathname + location.search, { replace: true, state: null })` once (also for the "forgot" mode state). | `Auth.tsx` |
+| Minor 5: loader idiom | **Done.** One short brass rule, no track (loader and boundary). | `AppLoader.tsx`, `ErrorBoundary.tsx` |
+| Minor 6: two logos | **Not done.** One brass mark needs an asset outside these files (`public/`), and the shell's header uses the same favicon; a front-door-only change would split it from the shell. Lead / owner. | - |
+| Minor 7: boundary Back leaves the app | **Done.** Back only when `history.state.idx > 0`. | `ErrorBoundary.tsx` |
+| Minor 8: in-app note last | **Done.** Rendered above the form (under the compact brand row). | `AuthFrame.tsx` |
+| Minor 9: claim submit below the fold | **Done (copy).** `claim.sub` "Use the code on the card the school gave you."; `claim.codeHelp` "Capitals are added for you." Not measured. | `auth.ts` |
+| Minor 10: "earlier try" gives no way to sign in | **Done.** A "Sign in now" link right under the code field when that line shows, with `claimArrival { saved: false, email: null }` (the sign-in page says to use the login on the card). | `ClaimAccess.tsx` |
+| Minor 11: brand side void, waveform mark | **Half.** The editorial block is centred between masthead and footer (`my-auto`). The mark's stroke is not redrawn. | `AuthFrame.tsx` |
+| Minor 12: repeated recipes, dead key | **Done.** `components/auth/recipes.ts` (`LINK_BUTTON`, `SUBMIT_DISABLED`, `BRASS_LINK`) used by Auth, Reset and Claim; OfflineFallback and ErrorBoundary import the one `FOCUS`; `field.hidePassword` removed (no reader). The missing space at the old ResetPassword:160 went with the lead's Major 1 fix. | as named |
+| Minor 13: one failure said two ways | **Done.** `claim.error.unreachable` now has `error.network`'s words. | `auth.ts` |
+
+### Reads changed (before -> after)
+None. (The reset page reads the `amr` claim out of the token `getSession` / `onAuthStateChange` already return.)
+
+### Writes and auth calls
+`git diff d6a3f30e -- src` read in full: every `signInWithPassword`, `signUp`, `resetPasswordForEmail`, `updateUser`, `functions.invoke` and `onAuthStateChange` / `getSession` keeps its arguments; none added or removed. New: (1) `ResetPassword` renders the existing `ChangePassword` component (its own `updateUser({ password })`, unchanged) in the signed-in state; (2) one `navigate(..., { replace: true, state: null })` on the sign-in page; (3) router state on two more `Link`s to `/auth` in ClaimAccess (never the URL). No storage written.
+
+### Strings added / changed (English / Vietnamese draft)
+Added `reset.signedInTitle`, `reset.signedInBody`, `reset.account`, `reset.toHome`, `claim.signInNow`; changed `claim.sub`, `claim.codeHelp`, `claim.error.unreachable`; removed `field.hidePassword`. All `draft: true`.
+
+### Owner decisions
+- One school mark across the public pages (brass logo vs the green favicon) and whether the shell follows (Minor 6).
+
+### Needs the lead
+- Confirm on a real reset (implicit flow and, if used, PKCE) that the session's token carries `amr: [{ method: "recovery" }]`; if not, the reset lands on the signed-in panel (still able to set the password through Change password).
+- `ChangePassword`'s own dialog is English-only with a 6-character rule (unchanged component).
+- Preview fixtures: (a) `/auth/reset-password` with an ordinary session (signed-in panel, account named); (b) with a recovery token (form, account named); (c) with `#error=...` while signed in (expired state wins); (d) `/auth` arriving with `claimArrival` (notice, password focused, Back does not bring it back); (e) "Send reset link" success (focus on the notice); (f) Claim with the "earlier try" line (Sign in now link) and the saved-not-signed-in notice; (g) the loader and the error boundary (short rule), the boundary on a fresh tab (no Back); (h) `/auth` in a Zalo user agent (note above the form).

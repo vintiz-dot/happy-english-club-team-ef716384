@@ -2,6 +2,18 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { isChunkLoadError, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
 import { authCopy } from "@/lib/copy/auth";
+import { FOCUS } from "@/components/student/nova/ivory";
+
+/**
+ * Round 3 (R2-AUTH Minor 7): Back only when there is an in-app page to go back to, as on the 404. React Router keeps
+ * the entry's index in `history.state.idx`; the boundary may sit outside the router, so it is read from there. A
+ * fresh tab (idx 0, or no state) has no Back, so it never leaves the app.
+ */
+function canGoBack(): boolean {
+  if (typeof window === "undefined") return false;
+  const idx = (window.history.state as { idx?: unknown } | null)?.idx;
+  return typeof idx === "number" && idx > 0;
+}
 
 interface Props {
   children: ReactNode;
@@ -67,9 +79,8 @@ export class ErrorBoundary extends Component<Props, State> {
               <span className="block">{words.en}</span>
               <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">{words.vi}</span>
             </p>
-            <span aria-hidden="true" className="flex h-0.5 w-40 overflow-hidden rounded-full bg-hec-line">
-              <span className="block h-full w-10 rounded-full bg-hec-brass" />
-            </span>
+            {/* round 3 (Minor 5): one short brass rule, no track, so it cannot read as a bar stuck at a quarter */}
+            <span aria-hidden="true" className="block h-0.5 w-10 rounded-full bg-hec-brass" />
           </div>
         </div>
       );
@@ -119,7 +130,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 </span>
               </button>
             ) : null}
-            {this.props.resetKey !== undefined ? (
+            {this.props.resetKey !== undefined && canGoBack() ? (
               <button type="button" className={SECONDARY} onClick={() => window.history.back()}>
                 <span>
                   <span className="block">{authCopy["error.back"].en}</span>
@@ -142,7 +153,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 }
 
-const FOCUS_RING =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
+// the one focus-ring recipe (round 3, R2-AUTH Minor 12); ivory.ts imports nothing
+const FOCUS_RING = FOCUS;
 const PRIMARY = `inline-flex min-h-hec-target items-center justify-center rounded-hec-md bg-hec-action px-5 py-2 text-center text-hec-body font-medium text-hec-on-action transition-colors duration-hec-hover ease-hec hover:bg-hec-action/90 ${FOCUS_RING}`;
 const SECONDARY = `inline-flex min-h-hec-target items-center justify-center rounded-hec-md border border-hec-line-strong bg-hec-raised px-5 py-2 text-center text-hec-body font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken ${FOCUS_RING}`;

@@ -11,8 +11,15 @@
  *
  * The streak is the streak read's (round 4, R3 finding 2): null while it is out or after it failed; the tile then
  * shows its shape or a dash with "could not be loaded", and Share waits until the figure is known.
+ *
+ * The chosen badge (round 5, R4 finding 3): the Achievements tab says a tapped badge is "On your card", so the card
+ * draws it: a small medallion with the badge's kind icon and its name, under the level line, on screen AND in the
+ * image. The HEC Docs template has no badge field (its schema refuses extra fields), so when a badge is chosen the
+ * image is the capture of the on-screen card, as for teens. Only an earned badge of this child reaches here
+ * (cardBadgeFor in AchievementBadges.tsx).
  */
 import { useRef, useState } from "react";
+import type { CardBadge } from "@/components/student/AchievementBadges";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarUrl } from "@/lib/avatars";
 import { levelTitleFor } from "@/components/student/levelTitle";
@@ -33,6 +40,8 @@ interface ProfileShareCardProps {
   /** the streak read failed (the tile says so) */
   streakFailed?: boolean;
   statusMessage?: string | null;
+  /** the earned badge the child chose for the card, or null (drawn small under the level line) */
+  badge?: CardBadge | null;
 }
 
 export function ProfileShareCard({
@@ -43,6 +52,7 @@ export function ProfileShareCard({
   currentStreak,
   streakFailed = false,
   statusMessage,
+  badge = null,
 }: ProfileShareCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
@@ -52,8 +62,15 @@ export function ProfileShareCard({
   const title = levelTitleFor(level, band);
   // The HEC Docs template prints getLevelTitle(level) whatever it is given. It may draw the image only when that is
   // exactly the rule's title; otherwise (teen, above level 10) the image is the on-screen card (R3 finding 3).
-  const templateTitleMatches = title !== null;
+  // ...and only when no badge is chosen: the template cannot draw one, so the capture (which does) is used instead.
+  const templateTitleMatches = title !== null && badge === null;
   const streakKnown = currentStreak !== null;
+  // the share answers in the child's words, Vietnamese as the toast's second line for the bands that read it (R4 13)
+  const say = (k: "card.shared" | "card.saved" | "card.failed", kind: "success" | "error") => {
+    const opts = beneath ? { description: vi(k) } : undefined;
+    if (kind === "success") toast.success(en(k), opts);
+    else toast.error(en(k), opts);
+  };
 
   const handleShare = async () => {
     if (!cardRef.current || currentStreak === null) return;
@@ -81,9 +98,13 @@ export function ProfileShareCard({
         });
       } else {
         const { default: html2canvas } = await import("html2canvas");
+        // useCORS: an uploaded photo lives on another origin (storage); without it html2canvas leaves it out of the
+        // image (R4 finding 13). If storage does not allow it, the photo is still left out and the initials stay
+        // under it, as before.
         const canvas = await html2canvas(cardRef.current, {
           backgroundColor: null,
           scale: 2,
+          useCORS: true,
         });
         dataUrl = canvas.toDataURL("image/png");
       }
@@ -94,7 +115,7 @@ export function ProfileShareCard({
         const file = new File([blob], `${name}-profile.png`, { type: "image/png" });
         if (navigator.canShare({ files: [file] })) {
           await navigator.share({ files: [file], title: `${name}'s Profile Card` });
-          toast.success("Shared!");
+          say("card.shared", "success");
           setSaving(false);
           return;
         }
@@ -105,9 +126,9 @@ export function ProfileShareCard({
       link.download = `${name}-profile.png`;
       link.href = dataUrl;
       link.click();
-      toast.success("Profile card saved!");
+      say("card.saved", "success");
     } catch (e) {
-      toast.error("Failed to capture profile card");
+      say("card.failed", "error");
     }
     setSaving(false);
   };
@@ -149,6 +170,26 @@ export function ProfileShareCard({
               {title ? <span className="text-hec-small font-medium">{title}</span> : null}
               <span className="text-hec-caption tabular-nums text-hec-on-action/80">LV {level}</span>
             </div>
+            {/* the chosen badge (round 5): a small struck medallion and its name, in the card's own ivory */}
+            {badge ? (
+              <p className="flex items-center gap-2 pt-1">
+                <span
+                  aria-hidden
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-hec-brass text-hec-on-action"
+                >
+                  <badge.Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </span>
+                <span className="min-w-0 break-words text-hec-small font-medium">
+                  <span className="sr-only">{en("card.badge")}: </span>
+                  {badge.name}
+                  {beneath ? (
+                    <span lang="vi" className="block text-hec-caption font-normal text-hec-on-action/70">
+                      {badge.viName}
+                    </span>
+                  ) : null}
+                </span>
+              </p>
+            ) : null}
           </div>
         </div>
 

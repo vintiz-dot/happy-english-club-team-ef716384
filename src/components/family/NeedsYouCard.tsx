@@ -76,31 +76,8 @@ export function UnreadAlert({ className }: { className?: string }) {
   );
 }
 
-/**
- * `TuitionRow`: the tuition link as one quiet row (no box, no amount, no status, no colour), placed after the
- * portrait's first part. The page reads no amount, so none is shown or guessed (I4, I6).
- */
-export function TuitionRow({ className }: { className?: string }) {
-  return (
-    <Link
-      to="/tuition"
-      className={cn(
-        // square ends: a radius curls the two hairlines at both ends (R2 Minor 5)
-        "flex min-h-hec-target min-w-0 items-center justify-between gap-3 rounded-none border-y border-hec-line py-2 text-hec-small text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
-        FOCUS,
-        className,
-      )}
-    >
-      <span className="min-w-0">
-        <FamilyBi k="needs.tuition" inline className="font-medium" />
-        <span className="block text-hec-caption text-hec-ink-soft">
-          <FamilyBi k="needs.tuitionNote" inline />
-        </span>
-      </span>
-      <ChevronRight className="h-5 w-5 shrink-0 text-hec-ink-faint" aria-hidden />
-    </Link>
-  );
-}
+// `TuitionRow` was removed in round 5 (R4-FAMILY-HOME Minor 9): no caller since round 4 (the tuition link is one of the
+// portrait's "Elsewhere" rows). Grep of src/, scripts/ and preview/ found no import.
 
 /** The original card (both parts in one box), still used by the family hub (`pages/Index.tsx`). */
 export function NeedsYouCard({ className }: { className?: string }) {

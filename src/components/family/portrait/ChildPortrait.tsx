@@ -21,7 +21,7 @@
  *    unread alert that needs the parent). The tuition row moved from under the band to the "Elsewhere" rows.
  *  - Desktop: main = lesson, attendance, earlier notes; aside = points and the rows, sticky from lg; both columns start
  *    on the same line.
- *  - A failed part says what could not be read and that nothing is wrong with the child's record, with Retry.
+ *  - A failed part says what could not be read, and only what the page knows (round 5 wording), with Retry.
  *
  * Not shown because the page does not hold it (status/FAM-HOME.md "Needs backend"): the child's class name, the
  * teacher's name on a note, homework due / handed in, dated points on the home, the next lesson.
@@ -38,7 +38,7 @@ import { Welcome } from "@/components/fx/Welcome";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { ThisWeek } from "@/components/family/ThisWeek";
 import { ChildMore } from "@/components/family/ChildMore";
-import { givenName } from "@/components/family/weekSentence";
+import { givenName, type ShortCause } from "@/components/family/weekSentence";
 import { dayEn, dayVi, longEn, longVi } from "@/components/family/familyDates";
 import { AttendanceStrip, type AttendanceMark } from "@/components/family/portrait/AttendanceStrip";
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
@@ -71,10 +71,7 @@ export interface PortraitChild {
   lessons: PortraitLesson[];
 }
 
-/** "2026-11-20" -> "Fri 20 Nov" (kept for callers; the Vietnamese line uses dayVi). */
-export function lessonDay(d: string): string {
-  return dayEn(d);
-}
+// `lessonDay` was removed in round 5 (R4 Minor 9): no caller (grep of src/, scripts/, preview/).
 
 /** The initial a family uses: the given name's (the last word), not the family name's (R2 Minor 5). */
 function initials(name: string): string {
@@ -227,7 +224,8 @@ function PageRow({
           <FamilyBi k={label} className="block text-hec-body font-medium" viClassName="text-hec-caption text-hec-ink-faint" />
           {note ? (
             <span className="mt-1 block text-hec-small text-hec-ink-soft">
-              <FamilyBi k={note} inline viClassName="text-hec-caption" />
+              {/* stacked, like every other pair on the page (round 5, R4 design consistency) */}
+              <FamilyBi k={note} viClassName="text-hec-caption text-hec-ink-faint" />
             </span>
           ) : null}
         </span>
@@ -244,6 +242,7 @@ export function ChildPortrait({
   attendanceFailed,
   lessonsFailed,
   registerMayBeShort = false,
+  registerShortCause = null,
   onOpenPoints,
   onRetry,
   retrying,
@@ -259,6 +258,8 @@ export function ChildPortrait({
   attendanceFailed?: boolean;
   /** some of the child's lessons may be hidden from the family's read: the register is never presented as complete */
   registerMayBeShort?: boolean;
+  /** why (round 5): "unread" = the enrolments could not be read; "ended" = a class with an end date */
+  registerShortCause?: ShortCause | null;
   /** the lesson-note read failed for this child (not "no note") */
   lessonsFailed?: boolean;
   onOpenPoints: () => void;
@@ -279,7 +280,7 @@ export function ChildPortrait({
   const retryLabel = biText("home.retry");
   const retryingLabel = biText("home.retrying");
 
-  /** A failed part: what could not be read, and that nothing is wrong with the child's record. */
+  /** A failed part: what could not be read, and that this page changed nothing (it cannot know more). */
   const failed = (k: FamilyCopyKey) => (
     <ErrorState
       title={<FamilyBi k={k} viClassName="text-hec-caption" />}
@@ -313,7 +314,9 @@ export function ChildPortrait({
   );
 
   const band = (
-    <section aria-label={child.full_name} className={cn(surfaceClass("raised", "lg"), "relative overflow-hidden")}>
+    // Round 5 (R4 Minor 9): no aria-label here; the article around the portrait carries the child's name and the
+    // band's own heading names it, so two regions no longer share one name.
+    <section className={cn(surfaceClass("raised", "lg"), "relative overflow-hidden")}>
       <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-hec-brass" />
       <div className="lg:grid lg:grid-cols-12 lg:gap-12">
         {/* Welcome: on the day's first arrival the avatar settles and the name rises once; every other visit it is there. */}
@@ -342,6 +345,7 @@ export function ChildPortrait({
           latestLessonDate={latest?.lesson_date ?? null}
           attendance={attendanceFailed ? undefined : marks}
           mayBeShort={registerMayBeShort}
+          shortCause={registerShortCause}
           className="mt-6 border-t border-hec-line pt-6 lg:col-span-5 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-12 lg:pt-0"
         />
       </div>
@@ -410,6 +414,8 @@ export function ChildPortrait({
           present={child.attendance.present}
           total={child.attendance.total}
           mayBeShort={registerMayBeShort}
+          shortCause={registerShortCause}
+          name={given}
         />
       )}
     </Part>
@@ -433,22 +439,15 @@ export function ChildPortrait({
   );
 
   // ---- the other pages: homework and daily reports for this child, tuition for the family (no amount is read here)
+  // Round 5 (R4 Minor 7): one heading and the three rows; the eyebrow and the framing sentence went (four text levels
+  // for three links). Each row still says what it opens.
   const pagesPart = (
     <Part
-      eyebrow="sec.pages"
       weight="aside"
       title={familyCopy["sec.pagesTitle"].en}
       titleVi={familyCopy["sec.pagesTitle"].vi}
-      fact={
-        <p className="text-hec-small text-hec-ink-soft">
-          {fill(familyCopy["sec.pagesFact"].en, { name: given })}
-          <span lang="vi" className="mt-0.5 block text-hec-caption text-hec-ink-faint">
-            {fill(familyCopy["sec.pagesFact"].vi, { name: given })}
-          </span>
-        </p>
-      }
     >
-      <ul className="-mt-2 divide-y divide-hec-line border-b border-hec-line">
+      <ul className="divide-y divide-hec-line border-b border-hec-line">
         <PageRow to="/student/assignments" icon={NotebookPen} label="links.homework" note="links.homeworkNote" />
         <PageRow
           to={reportsTo}
@@ -473,7 +472,7 @@ export function ChildPortrait({
       <Split
         phoneOrder="main-first"
         ratio="8-4"
-        asideLabel={fill(familyCopy["portrait.asideLabel"].en, { name: child.full_name })}
+        asideLabel={biText("portrait.asideLabel", { name: child.full_name })}
         stickyAside
         main={
           <>

@@ -21,7 +21,10 @@
  *   2+ marks, none attended                   -> "{name} attended none of the {n} lessons marked so far this week."
  *   2+ marks, some attended                   -> "{name} attended {a} of the {n} lessons marked so far this week."
  *   + when the latest note is from this week  -> "A class note from the lesson on {day} is below."
+ *     (round 5: the band no longer asks for this line, ThisWeek passes noteDay null: the lesson part right under the
+ *     band says the same, R4 Minor 7)
  *   nothing at all to say                     -> null
+ * Round 5: the caveat is the band's own wording (no "list" there), and names a failed read as a failed read.
  * Attended = Present or Late, as everywhere on the page.
  */
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
@@ -44,10 +47,35 @@ export interface RegisterFraming {
   caveat: BiLine | null;
 }
 
-/** The one rule: a register that may be short is never presented as complete, anywhere on the page. */
-export function registerFraming(mayBeShort: boolean | null | undefined): RegisterFraming {
+/**
+ * Why the register may be short (round 5, R4-FAMILY-HOME Minor 2):
+ *   "ended"   an enrolment with an end date reaches into the window (that class's lessons may be hidden)
+ *   "unread"  the enrolments could not be read, so the page cannot tell whether anything is missing
+ */
+export type ShortCause = "ended" | "unread";
+
+export interface FramingOptions {
+  /** why it may be short; unknown = "ended", the wording before round 5 */
+  cause?: ShortCause | null;
+  /** where the caveat stands: under the band's sentence (no list there) or under the register's list */
+  where?: "band" | "list";
+  /** the child's given name, for the caveat's sentence */
+  name?: string;
+}
+
+/**
+ * The one rule: a register that may be short is never presented as complete, anywhere on the page. Round 5: the
+ * caveat is true where it stands: in the band it does not say "this list" (there is none), and when the enrolments
+ * read FAILED it says the page could not check, instead of blaming a class the child left.
+ */
+export function registerFraming(mayBeShort: boolean | null | undefined, opts: FramingOptions = {}): RegisterFraming {
   const complete = mayBeShort !== true;
-  return { complete, caveat: complete ? null : line("att.mayBeShort", {}) };
+  if (complete) return { complete, caveat: null };
+  const en = { name: opts.name ?? "your child" };
+  const vi = { name: opts.name ?? "con" };
+  if (opts.cause === "unread") return { complete, caveat: line("att.mayBeShortUnread", en, vi) };
+  if (opts.where === "band") return { complete, caveat: line("att.mayBeShortBand", en, vi) };
+  return { complete, caveat: line("att.mayBeShort", {}) };
 }
 
 /** A Vietnamese name is family name first, given name last ("Lê Bảo Châu" is Châu). */
@@ -73,6 +101,8 @@ export interface WeekInput {
   marks: Array<{ date: string; status: string }> | null;
   /** the family's read may be missing lessons */
   mayBeShort: boolean;
+  /** why (round 5); unset = "ended" */
+  shortCause?: ShortCause | null;
   /** the latest approved class note's lesson date, ONLY when it falls in this week; else null */
   noteDay: string | null;
 }
@@ -83,9 +113,10 @@ export interface WeekSentence {
   caveat: BiLine | null;
 }
 
-export function weekSentence({ fullName, marks, mayBeShort, noteDay }: WeekInput): WeekSentence | null {
+export function weekSentence({ fullName, marks, mayBeShort, shortCause = null, noteDay }: WeekInput): WeekSentence | null {
   const name = givenName(fullName);
-  const framing = registerFraming(mayBeShort);
+  // the band's caveat: no "list" here (round 5)
+  const framing = registerFraming(mayBeShort, { cause: shortCause, where: "band", name });
   const lines: BiLine[] = [];
 
   if (marks) {

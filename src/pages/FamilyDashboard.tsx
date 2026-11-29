@@ -59,6 +59,9 @@ import { PortraitSkeleton } from "@/components/family/portrait/PortraitSkeleton"
 import { FamilyAssistant } from "@/components/family/portrait/FamilyAssistant";
 import type { AttendanceMark } from "@/components/family/portrait/AttendanceStrip";
 import { familyCopy } from "@/lib/copy/family";
+import type { ShortCause } from "@/components/family/weekSentence";
+import { useQueryClient } from "@tanstack/react-query";
+import { shellStudentsKey } from "@/hooks/useShellQueries";
 
 // The points history (and its chart library) loads only when a parent opens it.
 const PointsHistoryDialog = lazy(() =>
@@ -97,11 +100,15 @@ function withPortraitExtra(
   attendance: AttRow[] | null,
   lessonsFailed: boolean,
   registerMayBeShort: boolean,
+  registerShortCause: ShortCause | null = null,
 ): ChildSummary {
   (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] = {
     attendance: attendance ? attendance.map((r) => ({ date: r.date, status: r.status })) : null,
     lessonsFailed,
     registerMayBeShort,
+    // Round 5 (R4 Minor 2): WHY it may be short, so the caveat names a failed read as one ("unread"), not as a class
+    // the child left ("ended"). Presentation only: registerMayBeShort itself is unchanged.
+    registerShortCause: registerMayBeShort ? registerShortCause ?? "ended" : null,
   };
   return c;
 }
@@ -232,7 +239,7 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string,
           total: attRows.length,
         },
         lessons,
-      }, att.error ? null : attRows, lessonsFailed, registerMayBeShort(enr.error ? null : enrolments, since, today));
+      }, att.error ? null : attRows, lessonsFailed, registerMayBeShort(enr.error ? null : enrolments, since, today), enr.error ? "unread" : "ended");
     }),
   );
 }
@@ -321,7 +328,7 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string, 
           total: attRows.length,
         },
         lessons,
-      }, attRows, lessonsFailed, registerMayBeShort(enrolments, since, today));
+      }, attRows, lessonsFailed, registerMayBeShort(enrolments, since, today), "ended");
     }),
   );
 }
@@ -416,12 +423,23 @@ function useChildren(userId?: string) {
 }
 
 /** The register rows and read failures fetchChildren carried on its symbol key (see PORTRAIT_EXTRA). */
-type PortraitExtra = { attendance: AttendanceMark[] | null; lessonsFailed: boolean; registerMayBeShort: boolean };
+type PortraitExtra = {
+  attendance: AttendanceMark[] | null;
+  lessonsFailed: boolean;
+  registerMayBeShort: boolean;
+  registerShortCause?: ShortCause | null;
+};
 function portraitExtraOf(c: ChildSummary): PortraitExtra {
   const raw = (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] as PortraitExtra | undefined;
-  // No extras at all: nothing was read about the register, so it is never presented as complete.
-  if (!raw) return { attendance: [], lessonsFailed: false, registerMayBeShort: true };
-  return { attendance: raw.attendance, lessonsFailed: raw.lessonsFailed, registerMayBeShort: raw.registerMayBeShort === true };
+  // No extras at all: nothing was read about the register, so it is never presented as complete (and the page could
+  // not check, round 5).
+  if (!raw) return { attendance: [], lessonsFailed: false, registerMayBeShort: true, registerShortCause: "unread" };
+  return {
+    attendance: raw.attendance,
+    lessonsFailed: raw.lessonsFailed,
+    registerMayBeShort: raw.registerMayBeShort === true,
+    registerShortCause: raw.registerShortCause ?? null,
+  };
 }
 
 const RETRY_LABEL = `${familyCopy["home.retry"].en} · ${familyCopy["home.retry"].vi}`;
@@ -435,6 +453,13 @@ export default function FamilyDashboard() {
   const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
   const [switched, setSwitched] = useState(false);
   const motionLevel = useMotionLevel();
+  // Round 5 (R4 Minor 5): while loading, hold the tab row's place when the shell already knows this login has two or
+  // more children. A look at the shell's cached roster (the switcher's and picker's), never a request: unknown = no row.
+  const queryClient = useQueryClient();
+  const shellRoster = user?.id
+    ? (queryClient.getQueryData(shellStudentsKey(user.id)) as { students?: unknown[] | null } | undefined)
+    : undefined;
+  const expectTabs = (shellRoster?.students?.length ?? 0) > 1;
 
   // The selected child is the app's one selection (StudentProfileContext, the header switcher's), so the tabs,
   // the switcher and the student pages a parent opens from here all name the same child.
@@ -469,6 +494,7 @@ export default function FamilyDashboard() {
         attendanceFailed={extra.attendance === null}
         lessonsFailed={extra.lessonsFailed}
         registerMayBeShort={extra.registerMayBeShort}
+        registerShortCause={extra.registerShortCause ?? null}
         onOpenPoints={() => setHistoryFor({ id: kid.id, name: kid.full_name })}
         onRetry={() => refetch()}
         retrying={isFetching}
@@ -502,7 +528,12 @@ export default function FamilyDashboard() {
           <span className="sr-only"> · {familyCopy["home.srTitle"].en}</span>
         </h1>
 
-        {isLoading && <PortraitSkeleton label={`${familyCopy["home.loading"].en} · ${familyCopy["home.loading"].vi}`} />}
+        {isLoading && (
+          <PortraitSkeleton
+            label={`${familyCopy["home.loading"].en} · ${familyCopy["home.loading"].vi}`}
+            tabs={expectTabs}
+          />
+        )}
 
         {!isLoading && isError && (
           <ErrorState

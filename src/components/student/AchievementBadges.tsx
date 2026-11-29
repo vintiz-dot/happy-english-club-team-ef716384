@@ -7,8 +7,8 @@
  * chosen for the profile card (a toggle button, aria-pressed). This component never triggers a celebration: the
  * moment gate (LevelGate, momentGate) decides those.
  */
-import { createElement } from "react";
-import { Award, BookOpen, CalendarCheck, CalendarDays, Lock, Star, type LucideIcon } from "lucide-react";
+import { createElement, type ReactNode } from "react";
+import { Award, BookOpen, CalendarCheck, CalendarDays, HelpCircle, Lock, Star, type LucideIcon } from "lucide-react";
 import { Bi } from "@/components/student/band/Bi";
 import { CARD_TITLE, FOCUS } from "@/components/student/nova/ivory";
 import { cn } from "@/lib/utils";
@@ -43,6 +43,13 @@ interface AchievementBadgesProps {
   lockedLimit?: number;
   /** the heading element: h1 when the shelf is the page (the Achievements tab), h2 inside a home */
   headingAs?: "h1" | "h2";
+  /**
+   * The streak read failed (round 5, R4 finding 9): the three streak badges it decides are drawn as "could not
+   * check" (neutral, not choosable), the other fifteen as usual, and the count says only how many are earned.
+   */
+  streakUnknown?: boolean;
+  /** shown at the shelf's foot when `streakUnknown`: one way to read the streak again */
+  streakRetry?: ReactNode;
 }
 
 /**
@@ -84,6 +91,69 @@ const badgeDefinitions: (Omit<Badge, "earned" | "earnedAt"> & { viName: string; 
   { id: "level_10", name: "Level 10", viName: "Cấp 10", description: "Earn 4,500 XP", viDescription: "Đạt 4.500 XP", icon: "💎", category: "special", rarity: "legendary" },
 ];
 
+/** The figures the badge rules read. */
+export interface BadgeFigures {
+  totalXp: number;
+  homeworkCompleted: number;
+  perfectAttendanceWeeks: number;
+  longestStreak: number;
+  classesAttended: number;
+}
+
+/** The one rule that decides whether a badge is earned (unchanged rules; the shelf and the profile card both read it). */
+export function isBadgeEarned(id: string, f: BadgeFigures): boolean {
+  switch (id) {
+    // Homework
+    case "first_homework": return f.homeworkCompleted >= 1;
+    case "homework_5": return f.homeworkCompleted >= 5;
+    case "homework_25": return f.homeworkCompleted >= 25;
+    case "homework_100": return f.homeworkCompleted >= 100;
+
+    // XP
+    case "xp_100": return f.totalXp >= 100;
+    case "xp_500": return f.totalXp >= 500;
+    case "xp_1000": return f.totalXp >= 1000;
+    case "xp_5000": return f.totalXp >= 5000;
+
+    // Attendance
+    case "perfect_week": return f.perfectAttendanceWeeks >= 1;
+    case "perfect_month": return f.perfectAttendanceWeeks >= 4;
+    case "class_10": return f.classesAttended >= 10;
+    case "class_50": return f.classesAttended >= 50;
+
+    // Streak
+    case "streak_3": return f.longestStreak >= 3;
+    case "streak_7": return f.longestStreak >= 7;
+    case "streak_30": return f.longestStreak >= 30;
+
+    // Special
+    case "early_bird": return f.homeworkCompleted >= 1; // Simplified
+    case "level_5": return f.totalXp >= 1000; // Level 5 threshold
+    case "level_10": return f.totalXp >= 4500; // Level 10 threshold
+    default: return false;
+  }
+}
+
+/** What the profile card draws for the chosen badge: its name (with Vietnamese) and its kind's icon. */
+export interface CardBadge {
+  id: string;
+  name: string;
+  viName: string;
+  Icon: LucideIcon;
+}
+
+/**
+ * The chosen badge as the profile card draws it, or null. Round 5 (R4-STUDENT-HOME finding 3): the card shows the
+ * badge the page says is "On your card". Only an EARNED badge of THIS child is returned: the choice is remembered per
+ * device, not per child, so on a shared phone another child's choice is not drawn on this child's card.
+ */
+export function cardBadgeFor(id: string | null | undefined, f: BadgeFigures): CardBadge | null {
+  if (!id) return null;
+  const def = badgeDefinitions.find((d) => d.id === id);
+  if (!def || !isBadgeEarned(def.id, f)) return null;
+  return { id: def.id, name: def.name, viName: def.viName, Icon: KIND_ICON[def.category] };
+}
+
 /** One drawn icon per kind of badge, in ink (no emoji on the medallions). */
 const KIND_ICON: Record<Badge["category"], LucideIcon> = {
   homework: BookOpen,
@@ -93,20 +163,24 @@ const KIND_ICON: Record<Badge["category"], LucideIcon> = {
   special: Award,
 };
 
-function Medallion({ badge, featured }: { badge: Badge; featured: boolean }) {
+function Medallion({ badge, featured, unknown = false }: { badge: Badge; featured: boolean; unknown?: boolean }) {
   const Icon = KIND_ICON[badge.category];
   return (
     <span
       aria-hidden
       className={cn(
         "relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full",
-        badge.earned
+        unknown
+          ? "border-2 border-hec-line-strong bg-hec-sunken text-hec-ink-soft"
+          : badge.earned
           ? "border-[3px] border-hec-brass bg-hec-surface text-hec-ink shadow-hec-1"
           : "border-2 border-dashed border-hec-line-strong bg-transparent text-hec-ink-faint",
         featured && "outline outline-2 outline-offset-4 outline-hec-brass",
       )}
     >
-      {badge.earned ? (
+      {unknown ? (
+        <HelpCircle className="h-5 w-5" />
+      ) : badge.earned ? (
         <>
           {/* the inner ring of a struck medal */}
           <span className="absolute inset-1.5 rounded-full border border-hec-brass/40" />
@@ -130,45 +204,20 @@ export function AchievementBadges({
   onFeatureBadge,
   lockedLimit,
   headingAs = "h2",
+  streakUnknown = false,
+  streakRetry,
 }: AchievementBadgesProps) {
   // the names and rules carry their Vietnamese beneath for the bands that read it (round 3, R2 finding 7)
   const { viBeneath } = useAgeBand();
   // Calculate which badges are earned (unchanged rules)
-  const badges: Badge[] = badgeDefinitions.map((def) => {
-    let earned = false;
-
-    switch (def.id) {
-      // Homework
-      case "first_homework": earned = homeworkCompleted >= 1; break;
-      case "homework_5": earned = homeworkCompleted >= 5; break;
-      case "homework_25": earned = homeworkCompleted >= 25; break;
-      case "homework_100": earned = homeworkCompleted >= 100; break;
-
-      // XP
-      case "xp_100": earned = totalXp >= 100; break;
-      case "xp_500": earned = totalXp >= 500; break;
-      case "xp_1000": earned = totalXp >= 1000; break;
-      case "xp_5000": earned = totalXp >= 5000; break;
-
-      // Attendance
-      case "perfect_week": earned = perfectAttendanceWeeks >= 1; break;
-      case "perfect_month": earned = perfectAttendanceWeeks >= 4; break;
-      case "class_10": earned = classesAttended >= 10; break;
-      case "class_50": earned = classesAttended >= 50; break;
-
-      // Streak
-      case "streak_3": earned = longestStreak >= 3; break;
-      case "streak_7": earned = longestStreak >= 7; break;
-      case "streak_30": earned = longestStreak >= 30; break;
-
-      // Special
-      case "early_bird": earned = homeworkCompleted >= 1; break; // Simplified
-      case "level_5": earned = totalXp >= 1000; break; // Level 5 threshold
-      case "level_10": earned = totalXp >= 4500; break; // Level 10 threshold
-    }
-
-    return { ...def, earned };
-  });
+  const figures: BadgeFigures = { totalXp, homeworkCompleted, perfectAttendanceWeeks, longestStreak, classesAttended };
+  /** a streak badge while the streak read has failed: neither earned nor "not yet" */
+  const unknown = (b: { category: Badge["category"] }) => streakUnknown && b.category === "streak";
+  // an unknown badge is never treated as earned (not counted, not choosable for the card)
+  const badges: Badge[] = badgeDefinitions.map((def) => ({
+    ...def,
+    earned: !unknown(def) && isBadgeEarned(def.id, figures),
+  }));
 
   const earnedCount = badges.filter((b) => b.earned).length;
   // The shelf: earned ones, then the first unearned badges in each kind's order (the nearest ones), up to the limit.
@@ -192,7 +241,8 @@ export function AchievementBadges({
           <Bi k="nav.achievements" />,
         )}
         <span className="text-hec-small tabular-nums text-hec-ink-soft">
-          {lockedLimit === undefined ? (
+          {/* with the streak unknown, "N of 18" could understate: only how many are known to be earned */}
+          {lockedLimit === undefined && !streakUnknown ? (
             <Bi k="badges.earnedOf" vars={{ n: earnedCount, total: badges.length }} viClassName="text-hec-caption" />
           ) : (
             <Bi k="badges.earnedCount" vars={{ n: earnedCount }} viClassName="text-hec-caption" />
@@ -203,10 +253,11 @@ export function AchievementBadges({
       <ul className="grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-6">
         {shelf.map((badge) => {
           const featured = featuredBadgeId === badge.id;
+          const isUnknown = unknown(badge);
           const canFeature = badge.earned && !!onFeatureBadge;
           const words = (
             <>
-              <Medallion badge={badge} featured={featured} />
+              <Medallion badge={badge} featured={featured} unknown={isUnknown} />
               <span className="min-w-0 space-y-0.5">
                 <span className="block whitespace-normal break-words text-hec-small font-semibold text-hec-ink">
                   {badge.name}
@@ -214,7 +265,11 @@ export function AchievementBadges({
                     <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{badge.viName}</span>
                   ) : null}
                 </span>
-                {badge.earned ? (
+                {isUnknown ? (
+                  <span className="block whitespace-normal break-words text-hec-caption text-hec-ink-soft">
+                    <Bi k="badges.unknown" viClassName="text-hec-caption" />
+                  </span>
+                ) : badge.earned ? (
                   <span className="block text-hec-caption font-medium text-hec-brass">
                     {featured ? <Bi k="badges.featured" viClassName="text-hec-caption text-hec-brass" /> : <Bi k="badges.earned" viClassName="text-hec-caption text-hec-brass" />}
                   </span>
@@ -253,6 +308,7 @@ export function AchievementBadges({
           );
         })}
       </ul>
+      {streakUnknown && streakRetry ? <div>{streakRetry}</div> : null}
     </div>
   );
 }

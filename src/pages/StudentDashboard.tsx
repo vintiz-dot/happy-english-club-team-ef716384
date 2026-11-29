@@ -15,6 +15,7 @@ import { useLoginChallenge } from "@/hooks/useLoginChallenge";
 import HomeworkDetailDialog from "@/components/student/HomeworkDetailDialog";
 import { HowToEarnXP } from "@/components/student/HowToEarnXP";
 import { BadgeShelf } from "@/components/student/home/BadgeShelf";
+import { cardBadgeFor } from "@/components/student/AchievementBadges";
 import { StudentScheduleCalendar } from "@/components/student/StudentScheduleCalendar";
 import { ProfileShareCard } from "@/components/student/ProfileShareCard";
 import { InactiveStudentLanding } from "@/components/student/InactiveStudentLanding";
@@ -187,7 +188,10 @@ export default function StudentDashboard() {
     isFetching: homeworkFetching,
   } = useQuery({
     queryKey: [...studentHomeworkKey(studentId), "with-graded"],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
+      // Round 5 (R4 finding 5): when this read started, so its list is written into the homework page's entry only
+      // when nothing newer has landed there since (below).
+      const startedAt = Date.now();
       let raw: any = null;
       // the real client, called as a method (keeps `this`), with its answer kept for the graded count
       const capture = {
@@ -200,7 +204,13 @@ export default function StudentDashboard() {
       const list = await fetchStudentHomework(capture, studentId!);
       const submissions: any[] = raw?.submissions || [];
       const gradedCount = submissions.filter((s: any) => s.status === "graded").length;
-      queryClient.setQueryData(studentHomeworkKey(studentId), list);
+      // Written only when this answer is still the newest: the read was not cancelled or superseded, and the homework
+      // page's entry was last written BEFORE this read started. An older answer landing late (slow network, a hand-in
+      // during a refetch) can no longer stamp that entry fresh with the pre-hand-in list (R4 finding 5).
+      const pageEntryUpdatedAt = queryClient.getQueryState(studentHomeworkKey(studentId))?.dataUpdatedAt ?? 0;
+      if (!signal?.aborted && pageEntryUpdatedAt < startedAt) {
+        queryClient.setQueryData(studentHomeworkKey(studentId), list);
+      }
       return { list, gradedCount };
     },
     enabled: !!studentId,
@@ -330,16 +340,21 @@ export default function StudentDashboard() {
       });
     const lessonToday = (upcomingSessions ?? []).find((s: any) => dayjs(s.date).isSame(dayjs(), "day"));
 
-    const list: any[] = [
-      {
-        id: "1",
-        title: "Daily check-in",
-        description: "Open your homework page to keep your streak",
-        progress: streakData.hasCheckedHomeworkToday ? 1 : 0,
-        target: 1,
-        completed: !streakData.canClaimReward && streakData.hasCheckedHomeworkToday,
-      },
-    ];
+    // Round 5 (R4 finding 4): the check-in is drawn from the streak read, so it appears only once that read has
+    // answered. While it is out, or after it failed, it is left out (never "not done" from the hook's zeros; the week
+    // strip beside it already says when the streak could not be loaded), so "N of M done" counts only what is known.
+    const list: any[] = streakReady
+      ? [
+          {
+            id: "1",
+            title: "Daily check-in",
+            description: "Opening your homework page adds today's sticker",
+            progress: streakData.hasCheckedHomeworkToday ? 1 : 0,
+            target: 1,
+            completed: !streakData.canClaimReward && streakData.hasCheckedHomeworkToday,
+          },
+        ]
+      : [];
     // only while the homework read has answered AND there is something to finish or something handed in today
     if (homeworkReady && (homeworkTodo > 0 || handedInToday)) {
       list.push({
@@ -364,7 +379,7 @@ export default function StudentDashboard() {
       });
     }
     return list;
-  }, [homeworkReady, homeworkTodo, homeworkList, upcomingSessions, streakData]);
+  }, [homeworkReady, homeworkTodo, homeworkList, upcomingSessions, streakData, streakReady]);
 
   // localStorage can throw (blocked site data, some private windows): the choice then lives for this visit only.
   const onFeatureBadge = (id: string | null) => {
@@ -529,6 +544,22 @@ export default function StudentDashboard() {
     },
   };
 
+  // The shelf is drawn once the points and badge reads answered and the streak read is over (answered or failed: a
+  // failed streak read leaves only the three streak badges unchecked, round 5, R4 finding 9).
+  const shelfReady = pointsAnswered && achievementAnswered && !streakLoading;
+  // The badge the card draws (round 5, R4 finding 3): the chosen one, only once the shelf is drawn and only if this
+  // child earned it by the shelf's own rule (the choice is kept per device, not per child). With the streak unread, a
+  // streak badge is not drawn (-1 days earns none).
+  const cardBadge = shelfReady
+    ? cardBadgeFor(featuredBadgeId, {
+        totalXp: totalPoints || 0,
+        homeworkCompleted: achievementData?.homeworkCompleted || 0,
+        perfectAttendanceWeeks: achievementData?.perfectWeeks || 0,
+        longestStreak: streakReady ? streakData.longestStreak : -1,
+        classesAttended: achievementData?.classesAttended || 0,
+      })
+    : null;
+
   // The badge shelf's one retry: whichever of its three reads failed (all when all did).
   const retryBadges = () => {
     if (pointsError) void refetchPoints();
@@ -577,12 +608,19 @@ export default function StudentDashboard() {
                     loading = medallion placeholders; failed = the reason with Retry; the h1 stays in every state
                     (round 3, R2 findings 4 and 10). Round 4 (R3 finding 2): and the streak read, which decides three
                     badges ("Getting Started", "Week Warrior", "Consistency King"). */}
+                {/* Round 5 (R4 finding 9): a failed streak read no longer hides the whole shelf; the three streak
+                    badges read "could not check" with their own Retry (streakFailed below). */}
                 <BadgeShelf
                   headingAs="h1"
-                  ready={pointsAnswered && achievementAnswered && streakReady}
-                  failed={!!pointsError || !!achievementError || streakFailed}
-                  retrying={pointsFetching || achievementFetching || streakRetrying}
+                  ready={shelfReady}
+                  failed={!!pointsError || !!achievementError}
+                  retrying={pointsFetching || achievementFetching}
                   onRetry={retryBadges}
+                  streakFailed={streakFailed}
+                  streakRetrying={streakRetrying}
+                  onRetryStreak={() => {
+                    void refetchStreak();
+                  }}
                   totalXp={totalPoints || 0}
                   homeworkCompleted={achievementData?.homeworkCompleted || 0}
                   perfectAttendanceWeeks={achievementData?.perfectWeeks || 0}
@@ -593,7 +631,7 @@ export default function StudentDashboard() {
                   onFeatureBadge={onFeatureBadge}
                 />
                 {/* the tip is about earned badges: shown once the shelf is real */}
-                {pointsAnswered && achievementAnswered && streakReady && (
+                {shelfReady && (
                   <p className="text-hec-small text-hec-ink-soft">
                     <Bi k="badges.featureHelp" />
                   </p>
@@ -617,6 +655,7 @@ export default function StudentDashboard() {
                         currentStreak={streakReady ? streakData.currentStreak : null}
                         streakFailed={streakFailed}
                         statusMessage={(studentProfile as any).status_message}
+                        badge={cardBadge}
                       />
                     ) : pointsError ? (
                       pointsFailed
@@ -628,9 +667,13 @@ export default function StudentDashboard() {
                   </Section>
                 }
                 aside={
-                  <Surface padding="md" className="lg:mt-8">
-                    <HowToEarnXP />
-                  </Surface>
+                  // Round 5 (R4 finding 15): in the same Section frame as the card beside it, so both columns start
+                  // on one hairline and the guide's top meets the card's heading row (it sat 32 px off it).
+                  <Section aria-label="How to earn XP">
+                    <Surface padding="md">
+                      <HowToEarnXP />
+                    </Surface>
+                  </Section>
                 }
               />
             </TabPage>

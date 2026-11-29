@@ -75,8 +75,8 @@ function PulseSentence() {
       } else if (decisions.total === 0) {
         parts.push("Nothing is waiting for a decision.");
       } else {
-        // The balances are one family or child a row and carry no figure, so they are named apart:
-        // what is left is what the figures in the list add up to.
+        // The balances are one family or child a row (each shows "1" since round 5); they are named apart
+        // because they are the money rows, and the two parts add up to the total the figures show.
         const b = decisions.balances;
         const rest = decisions.total - b;
         const head = `${decisions.total} ${decisions.total === 1 ? "item is" : "items are"} waiting for a decision`;
@@ -94,16 +94,9 @@ function PulseSentence() {
   if (parts.length === 0) {
     return <span className="text-hec-ink-faint">Reading today's lessons and what needs a decision…</span>;
   }
-  return <>{keepLastWordsTogether(parts.join(" "))}</>;
-}
-
-/**
- * The sentence never ends a line on a lone word ("… and 16 / more."): its last
- * two words are joined by a non-breaking space, so they wrap together.
- */
-function keepLastWordsTogether(text: string): string {
-  const i = text.lastIndexOf(" ");
-  return i > 0 ? text.slice(0, i) + String.fromCharCode(160) + text.slice(i + 1) : text;
+  // Round 5 (R4 Minor): a reading measure and balanced lines, so the sentence no longer ends on a ragged two-word line
+  // ("16 more."); this replaces the non-breaking space that only kept the last two words together.
+  return <span className="block max-w-[46ch] text-balance">{parts.join(" ")}</span>;
 }
 
 const OverviewTab = () => {

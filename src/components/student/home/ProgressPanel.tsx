@@ -90,10 +90,12 @@ export function LevelJourney({ data, band = "junior" }: { data: HomeData; band?:
   // Round 4 (R3 finding 7, design item b): the node already says the level number of a next / later step, so a teen's
   // row says what the step MEANS ("Next level", "After that") instead of "5  Level 5". The younger bands' rows say the
   // title beside the number ("5  Scholar Knight"), which is not a repeat.
-  const plainNumbers = levelTitleFor(level + 1, band) === null;
+  // Round 5 (R4 finding 10): decided PER STEP. A junior at level 9 has a titled next step (10) and an untitled later
+  // one (11), which read "11  Level 11" when the choice was made from level+1 for both.
   const step = (n: number, state: JourneyStep["state"]): JourneyStep => {
     const name = levelNameFor(n, band, label);
     const titled = levelTitleFor(n, band) !== null;
+    const plainNumbers = !titled;
     if (state === "current") {
       return {
         id: `level-${n}`,

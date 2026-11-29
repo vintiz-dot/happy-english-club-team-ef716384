@@ -1,4 +1,4 @@
-Where I am / next step: round 3 (R2-STUDENT-HOME corrections) written and committed on `aurelia/stu-home-r3` from `fd9535d5` (written, not run). Next: the lead type-checks and renders every band at 375 and 1280, teen dark, the points read loading and failing (wallet), the badges read failing.
+Where I am / next step: round 5 (HOMES-R5, R4-STUDENT-HOME corrections) committed on `aurelia/homes-r5` from `d6a3f30e`, see "Round 5" at the end. Written, not run: the lead type-checks and renders the fixtures listed there.
 
 # STU-HOME (student home, onboarding and clean-up; A5 package S2 + the non-nav files of S1)
 
@@ -178,3 +178,43 @@ R3 minors: F1-F3, F5, F7, F8 (except the hook toast), F9, F11, F12, F13 (unused 
 - HowToEarnXP's "+50 Focus XP" (5-class streak) and "+5 XP bonus" are unverified figures, as the check-in was.
 - Shell (R3 F10): nav items as links; the "Class" group without My Classes.
 - `docs/VIETNAMESE_DRAFTS.md`: the keys above.
+
+## Round 5 (HOMES-R5, corrective, branch `aurelia/homes-r5` from `d6a3f30e`; R4-STUDENT-HOME) - written, not run
+
+| Finding | State | Where |
+|---|---|---|
+| S1 / Major 3: "On your card" put the badge on no card | **Done: the card draws it** (the first option: a small change). A 28 px brass-ringed medallion with the badge kind's icon and the badge's name (Vietnamese beneath for the bands that read it), under the "LV N" line, on screen and so in the captured image. The HEC Docs template has no badge field, so when a badge is chosen the image is the capture of the on-screen card (as for teens). Only an EARNED badge of THIS child is drawn: the choice is kept per device (`featured_badge_id`, unchanged key), so on a shared phone another child's choice is not drawn. | `AchievementBadges.tsx` (`isBadgeEarned`, the one rule now shared, `cardBadgeFor`), `ProfileShareCard.tsx` (`badge` prop), `StudentDashboard.tsx` (`cardBadge`) |
+| Minor 4: check-in challenge drawn from the streak read while unread / failed | **Done.** The check-in is in the list only once the streak read answered; while it is out or after it failed it is left out, so "N of M done" counts only what is known (the week strip already says when the streak failed). | `StudentDashboard.tsx` `dynamicChallenges` |
+| Minor 5: cache write inside the homework queryFn | **Done (made safe, not dropped).** The queryFn takes `signal`, records `startedAt`, and writes the list into the homework page's entry only when the read was not aborted AND that entry's `dataUpdatedAt` is older than `startedAt`. | `StudentDashboard.tsx` homework query |
+| Minor 6: "7 things are open" beside five things | **Done.** With more than four other pieces, a last quiet row "N more in All homework" (a Link to `/student/assignments`), so hero + rows + "N more" = the count. | `HomeSections.tsx` `OtherWork` |
+| Minor 7: ring, ticks, seal redraw on every visit | **Done.** New `DrawOncePerDay` (home folder): on a later visit the marks render inside `AnimatePresence initial={false}`, which starts framer-motion elements at their `animate` values. First arrival per Hanoi day, per signed-in person, per child (scope carries the student id), from the fx kit's own memory `useFirstArrival` (key `hec-arrived:<user>:draw:<scope>`, the fx kit's key pattern; no key of this package's own). Applied to the young ribbon's InkRing, WeekPath's done ticks, and the home's finish Seal / tick (the homework pages' FinishState is unchanged). Value changes after mount still move. | `DrawOncePerDay.tsx`, `YoungHome.tsx`, `WeekPath.tsx`, `FinishState.tsx` (`drawScope`, `userId`), `NextThing.tsx` |
+| Minor 8: "keep your streak" | **Done.** `challenge.checkin.body` "Opening your homework page adds today's sticker"; the guide's tip is `earn.stickerTip` (bilingual via `Bi`). | `student.ts`, `HowToEarnXP.tsx` |
+| Minor 9: a failed streak read hides all 18 badges | **Done.** The shelf is drawn once the points and badge reads answered and the streak read is over; with the streak failed, the three streak badges are a neutral "Could not check" medallion (not choosable, not counted), the count says "N earned" (not "N of 18"), and one line with Retry sits at the shelf's foot (Achievements tab; on the young home the week strip carries the Retry, so the shelf only names the reason). | `AchievementBadges.tsx` (`streakUnknown`, `streakRetry`), `BadgeShelf.tsx`, `StudentDashboard.tsx`, `YoungHome.tsx` |
+| Minor 10: junior at level 9 "11 Level 11" | **Done.** Titled or plain decided per step. | `ProgressPanel.tsx` |
+| Minor 11: wallet 0 offline | **Not done** (StudentWallet.tsx is another package's) | - |
+| Minor 12: Pip alone on a row on the young phone | **Done.** Below 420 px: the next thing first, then ONE row of Pip at 64 px with his line beside him (matchMedia, no new key). From 420 px unchanged. | `YoungHome.tsx` |
+| Minor 13: English toasts; uploaded photo in the capture | **Done.** Toasts from copy keys with Vietnamese as the description for the bands that read it; `useCORS: true` on html2canvas (if storage refuses CORS the photo is still left out and the initials show, as before). WeekPath's fallback titles and its sr-only "Done" / "Next" now bilingual. | `ProfileShareCard.tsx`, `WeekPath.tsx` |
+| Minor 14: class block draws nothing while loading | **Done.** A compact SkeletonCard while the board is read. | `Classmates.tsx` |
+| Minor 15: Achievements columns start at different heights | **Done.** The guide is in a `Section` frame like the card beside it (one hairline, card top on the heading row); the `lg:mt-8` offset is gone. | `StudentDashboard.tsx` |
+| Minor 16 / "home nav items are links" | **Done in this package's files** (every home item that goes to a page is a `Link`: MeLinks, WeekPath lesson stops, "All homework", the new "N more" row, the check-in). The student nav bar's buttons are `StudentNavBar.tsx` (shell): needs the lead. | - |
+
+### Reads changed (before -> after)
+- `get_student_homeworks` (home): same rpc and arguments; the side write into `studentHomeworkKey(id)` is now conditional (not aborted, entry older than this read's start). No new request.
+- None other. The badge on the card and the "could not check" badges use figures already read.
+
+### Writes and auth calls
+`git diff d6a3f30e -- src` read in full for this package's files: no insert, update, upsert, delete, rpc that writes, or edge-function call added or changed. localStorage: `featured_badge_id` read/written exactly as before; `DrawOncePerDay` uses the fx kit's `useFirstArrival` (its own `hec-arrived:*` keys, date only).
+
+### Strings added (English / Vietnamese draft)
+`earn.stickerTip`, `work.more`, `class.loading`, `badges.unknown`, `badges.streakUnknown`, `card.badge`, `card.shared`, `card.saved`, `card.failed`; changed `challenge.checkin.body`. All `draft: true`.
+
+### Owner decisions
+- Whether the profile card should carry a badge at all (built: it now does, small; the alternative is removing "tap to show it on your card").
+- The image a child shares carries their full name and photo (unchanged, R4 (e)).
+
+### Needs the lead
+- The week strip uses `dayjs().startOf("isoWeek")` (device day, `useLoginChallenge.ts`, read-only to me); WeekPath was kept on exactly the same rule so the two "this week" blocks agree. Move BOTH to `dayjs().tz()` / `todayKey()` in one change.
+- `StudentNavBar.tsx`: items as links with `aria-current`, bilingual `aria-label`, the Class group (R4 2.4).
+- `StudentWallet.tsx` 0 while paused offline (R4 Minor 11).
+- The fx kit has no "already drawn" prop; `DrawOncePerDay` relies on framer-motion's `AnimatePresence initial={false}` reaching nested motion elements. Confirm by eye (second visit of the day: the ribbon, ticks and seal appear drawn).
+- Preview fixtures: (a) a featured earned badge (`featured_badge_id` = "xp_100") on the Achievements tab and its card, teen and young; (b) the streak read failing (shelf with three "Could not check", Retry at the foot; young home without its Retry); (c) the streak read loading (no check-in challenge on the junior home); (d) a junior / teen with 7 open pieces ("2 more in All homework"); (e) a junior at level 9; (f) the young home at 375 (Pip beside his line); (g) the class board loading; (h) Achievements at 1280 (columns on one hairline).

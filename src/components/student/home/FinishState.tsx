@@ -18,6 +18,7 @@ import { dayjs } from "@/lib/date";
 import { fill, studentCopy } from "@/lib/copy/student";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import type { AgeBand } from "@/lib/ageBand";
+import { DrawOncePerDay } from "./DrawOncePerDay";
 
 const LINE = { early: "finish.early", young: "finish.young", junior: "finish.junior", teen: "finish.teen" } as const;
 
@@ -25,14 +26,30 @@ export function FinishState({
   band,
   nextSession,
   action,
+  drawScope,
+  userId,
 }: {
   band: AgeBand;
   nextSession?: any | null;
   /** one quiet next step under the line (round 4, R3 finding 12: the home's finish card offers the handed-in list) */
   action?: ReactNode;
+  /**
+   * Round 5 (R4 finding 7): with these, the Seal / tick draws on the day's first arrival only (per person and the
+   * scope, which carries the child's id); without them it draws on every mount, as before (the homework pages).
+   */
+  drawScope?: string;
+  userId?: string | null;
 }) {
   const { viBeneath } = useAgeBand();
   const when = nextSession ? `${dayjs(nextSession.date).format("ddd D MMM")} ${String(nextSession.start_time).slice(0, 5)}` : null;
+  const mark =
+    band === "teen" ? (
+      <Seal show label={studentCopy[LINE[band]].en} />
+    ) : band === "young" || band === "junior" ? (
+      <span aria-hidden className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-hec-leaf/40 bg-hec-leaf-tint text-hec-leaf">
+        <InkCheck size={28} />
+      </span>
+    ) : null;
   return (
     <section
       aria-labelledby="finish-line"
@@ -41,13 +58,13 @@ export function FinishState({
         band === "early" && "py-12",
       )}
     >
-      {band === "teen" ? (
-        <Seal show label={studentCopy[LINE[band]].en} />
-      ) : band === "young" || band === "junior" ? (
-        <span aria-hidden className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-hec-leaf/40 bg-hec-leaf-tint text-hec-leaf">
-          <InkCheck size={28} />
-        </span>
-      ) : null}
+      {mark && drawScope ? (
+        <DrawOncePerDay scope={drawScope} userId={userId}>
+          {mark}
+        </DrawOncePerDay>
+      ) : (
+        mark
+      )}
       <h2
         id="finish-line"
         className={cn(

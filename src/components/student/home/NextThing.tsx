@@ -195,5 +195,14 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
         {en("finish.seeDone")}
       </TextLink>
     ) : undefined;
-  return <FinishState band={band} nextSession={showsUpNext ? undefined : data.sessions[0]} action={action} />;
+  return (
+    <FinishState
+      band={band}
+      nextSession={showsUpNext ? undefined : data.sessions[0]}
+      action={action}
+      // the Seal / tick draws once a day per child (round 5, R4 finding 7)
+      drawScope={`finish:${data.studentId}`}
+      userId={data.userId}
+    />
+  );
 }

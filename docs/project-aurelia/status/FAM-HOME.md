@@ -1,4 +1,4 @@
-Where I am / next step: round 4 committed on `aurelia/fam-home-r4` (base 0167f576; see "Round 4" at the end); waiting for the lead's type-check, `bun test scripts/familyDashboardBatch.test.ts`, render (phone first, light and dark) and review. Written, not run. Earlier: round 3 committed (see "Round 3"); round 2 (corrections from R1-FAMILY-HOME) committed on `aurelia/fam-home-r2` (base 15bcf479); waiting for the lead's type-check, `bun test scripts/familyDashboardBatch.test.ts`, render and review. Written, not run. Round 2 is at the end of this file.
+Where I am / next step: round 5 (HOMES-R5, R4-FAMILY-HOME corrections) committed on `aurelia/homes-r5` from `d6a3f30e`, see "Round 5" at the end; waiting for the lead's type-check, `bun test scripts/familyDashboardBatch.test.ts` and render. Written, not run.
 
 # FAM-HOME status (package F1, "The Learning Portrait")
 
@@ -269,3 +269,39 @@ Also: the level and points reads run together after fetchChildren (same two requ
 ## Files deleted
 
 None. Added: `src/components/family/weekSentence.ts`, `src/components/family/portrait/PortraitSkeleton.tsx`.
+
+## Round 5 (HOMES-R5, corrective, branch `aurelia/homes-r5` from `d6a3f30e`; R4-FAMILY-HOME) - written, not run
+
+| Finding | State | Where |
+|---|---|---|
+| F1 / Minor 2: the caveat says "list" in the band, blames a left class on a failed read | **Done.** `registerFraming(mayBeShort, { cause, where, name })`: under the band's sentence `att.mayBeShortBand` ("... may not be counted here", no list); when the enrolments read FAILED `att.mayBeShortUnread` ("This page could not check whether any of {name}'s lessons are missing here: part of the record could not be read."), in the band and the register; the register keeps `att.mayBeShort` for an ended class. The cause rides on the portrait extras (`registerShortCause`, "ended" / "unread"); `registerMayBeShort` itself is unchanged, so `familyDashboardBatch.test.ts` reads the same value (the extras gain one key, equal in both paths). | `weekSentence.ts`, `ThisWeek.tsx`, `AttendanceStrip.tsx`, `ChildPortrait.tsx`, `FamilyDashboard.tsx` |
+| F1 / Minor 4: "shown" counts marks the strip does not draw | **Done.** When the count covers more marks than the strip draws (newest 16), one line under the summary: "The newest {k} are drawn below." | `AttendanceStrip.tsx` |
+| F2 / Minor 3: placeholder Present read as "attended" | **Not changed, as ruled.** The page reads `status, sessions!inner(date, status)`; a seeded placeholder (marked_by NULL, Present) on a Held lesson and a real Present have the SAME fields there, so the page cannot tell them apart. Telling them apart needs `marked_by` in `ATT_COLUMNS` (a read change, the lead's) or a live check that every register save writes every child's row. | - |
+| F3 / Minor 1: "checked by the teacher" on every note | **Done (say nothing about approval).** `sec.lessonFact` is "A class note from the lesson on {day}." The lead should still run the 20261117100100 check on live. | `family.ts` |
+| Minor 5: loading does not hold the tab row | **Done.** The skeleton draws a tab-row placeholder when the shell's cached roster (`shellStudentsKey(user.id)`, read with `getQueryData`, never a request) has two or more children. | `PortraitSkeleton.tsx` (`tabs`), `FamilyDashboard.tsx` |
+| Minor 6: no test for the sentence | **Not done** (scripts are read-only): lead. | - |
+| Minor 7: note line said twice; "so far"; "Elsewhere" framing | **Done.** The band no longer says "A class note ... is below" (ThisWeek passes `noteDay: null`; the lesson part right under it says it); `week.s.one` "This week so far, {name} attended the lesson on {day}."; "Elsewhere" is one heading and three rows (eyebrow and fact sentence removed). | `ThisWeek.tsx`, `family.ts`, `ChildPortrait.tsx` |
+| Minor 8: shell leftovers (Install, picker initials, switcher fallback, "Home", PeriodPicker) | **Not done** (PWAInstallButton, ProfilePicker, ProfileSwitcher, Layout, PointsHistoryDialog / PeriodPicker are other packages'). | - |
+| Minor 9: dead code, duplicate names | **Done.** `TuitionRow` and `lessonDay` removed (grep of src/, scripts/, preview/ found no caller); 13 dead copy keys removed (`week.attended`, `week.attendedOne`, `week.nothing`, `week.nothingMaybe`, `week.noMarks`, `att.period`, `att.periodRows`, `lesson.approved`, `home.failedBody`, `home.noChildrenBody`, `week.lessonNote`, `sec.pages`, `sec.pagesFact`; each grepped to zero readers); the band no longer repeats the article's `aria-label`. `Part` vs `Section` eyebrow: lead (primitive). | `NeedsYouCard.tsx`, `ChildPortrait.tsx`, `family.ts` |
+| Minor 10: next lesson; class-notes policy | **Not done** (a new read / a policy): lead. | - |
+| Vietnamese under remaining English-only strings in these files | **Done** where found: the family nav's landmark label (`Family · Gia đình`), the portrait aside's label, the "Elsewhere" row notes now stacked like every other pair. | `FamilyNav.tsx`, `ChildPortrait.tsx` |
+| F4 / Major 2 | **Not changed, as ruled** (see Owner decisions). | - |
+
+### Reads changed (before -> after)
+None. The skeleton looks at the shell's cached roster (`queryClient.getQueryData`), which makes no request.
+
+### Writes and auth calls
+`git diff d6a3f30e -- src` read in full for these files: no write, rpc, edge-function or auth call added, removed or changed. No storage key added.
+
+### Strings added / changed (English / Vietnamese draft)
+Added `att.mayBeShortBand`, `att.mayBeShortUnread`, `att.drawnNewest`; changed `week.s.one`, `sec.lessonFact`. All `draft: true`.
+
+### Owner decisions
+- **Homework visit from a family login (R4 Major 2).** Since round 4 the family home selects its first child when none is chosen. So a parent's first tap on Homework (the bar, or the portrait's row) opens `/student/assignments` for that child, and that page records a homework visit: the child gets a check-in and a streak day although the parent, not the child, opened it. Some families share one login with the child, so only the owner can say whether a family login's visit should count. If it should not, `StudentAssignments.tsx` records the visit only for a student login (not this package's file).
+- Whether to verify on live that no `lesson_overviews` row published before teacher approval existed is still shown (R4 Minor 1).
+
+### Needs the lead
+- `ATT_COLUMNS` + `marked_by` (or a live check) for the placeholder Present (F2).
+- `scripts/familyWeekSentence.test.ts`: one case per branch, `mayBeShort` x {0,1,2+}, `marks: null`, and the two causes in the band and the list.
+- `Section` with an eyebrow slot (then `Part` goes); PeriodPicker bilingual 44 px; Install control; picker initials; "Home" in Vietnamese.
+- Preview fixtures: (a) a child with an ended enrolment (band caveat "may not be counted here", register caveat "this list"); (b) the per-child path with the enrolments read failing ("could not check" in both places); (c) a child with more than 16 marks in 30 days ("The newest 16 are drawn below."); (d) loading with a 2-child shell roster cached (tab row held); (e) one held lesson this week ("This week so far, ...").

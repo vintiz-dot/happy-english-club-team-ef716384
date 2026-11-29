@@ -108,7 +108,7 @@ export function FamilyNav() {
       {/* Round 2: the row holds the five everyday places and More at every desktop width (it used to unfold all ten
           two-line items from xl, which read as a wall). It sits inside the shell's sticky header block (Layout). */}
       <nav
-        aria-label={navCopy["family.nav"].en}
+        aria-label={`${navCopy["family.nav"].en} · ${navCopy["family.nav"].vi}`}
         className="hidden border-b border-hec-line bg-hec-paper md:block"
       >
         <div className="container mx-auto flex flex-wrap items-center gap-x-6 px-4">
@@ -223,7 +223,7 @@ export function FamilyNav() {
       {/* Phone: the bottom bar (DESIGN_SYSTEM s.15). Its height is published as --hec-bottom-bar (useBottomBarHeight). */}
       <nav
         ref={barRef}
-        aria-label={navCopy["family.nav"].en}
+        aria-label={`${navCopy["family.nav"].en} · ${navCopy["family.nav"].vi}`}
         className="fixed inset-x-0 bottom-0 z-[45] border-t border-hec-line bg-hec-surface pb-[env(safe-area-inset-bottom)] shadow-hec-2 md:hidden"
       >
         <ul className="flex items-stretch">

@@ -21,7 +21,7 @@ import { TONE_PANEL, TONE_TEXT, type Tone } from "@/components/aurelia/shared";
 import { FamilyBi } from "@/components/family/FamilyBi";
 import { dayEn, dayVi, shortEn, shortVi, spokenEn } from "@/components/family/familyDates";
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
-import { registerFraming } from "@/components/family/weekSentence";
+import { registerFraming, type ShortCause } from "@/components/family/weekSentence";
 
 export interface AttendanceMark {
   /** "2026-11-20", the lesson's calendar date */
@@ -54,8 +54,14 @@ export function AttendanceStrip({
   present,
   total,
   mayBeShort = false,
+  shortCause = null,
+  name,
   className,
 }: {
+  /** why the register may be short (round 5): "unread" = the enrolments could not be read */
+  shortCause?: ShortCause | null;
+  /** the child's given name, for the caveat */
+  name?: string;
   marks: AttendanceMark[];
   /** Present + Late, as the page counts it */
   present: number;
@@ -71,7 +77,17 @@ export function AttendanceStrip({
   const asRows = shown.length > 0 && shown.length <= ROWS_UP_TO;
   // Round 4: the SAME rule as the band's week sentence (registerFraming), so the two can never disagree: when lessons
   // may be hidden, the count says "shown" and the caveat stands beside it.
-  const framing = registerFraming(mayBeShort);
+  // Round 5: the list's own caveat ("this list"), or, when the enrolments could not be read, that the page could not
+  // check (it no longer blames a class the child left).
+  const framing = registerFraming(mayBeShort, { cause: shortCause, where: "list", name });
+  // Round 5 (R4 Minor 4): the count covers every mark read; the strip draws the newest MAX_MARKS. When fewer are drawn
+  // than counted, one line says how many are drawn, so "shown" never counts lessons that are not on the screen.
+  const drawnNote =
+    total > shown.length && shown.length > 0 ? (
+      <p className="text-hec-caption tabular-nums text-hec-ink-soft">
+        <FamilyBi k="att.drawnNewest" vars={{ k: shown.length }} viClassName="text-hec-caption text-hec-ink-faint" />
+      </p>
+    ) : null;
   const shortNote = framing.caveat ? (
     <p className="text-pretty text-hec-caption text-hec-ink-soft">
       {framing.caveat.en}
@@ -103,6 +119,7 @@ export function AttendanceStrip({
   return (
     <div className={cn("min-w-0 space-y-4", className)}>
       {summary}
+      {drawnNote}
       {asRows && (
         <ul className="divide-y divide-hec-line" aria-label={`${familyCopy["att.title"].en} · ${familyCopy["att.title"].vi}`}>
           {/* oldest first, as the strip reads left to right (R3 Minor 4: one direction for the same list) */}

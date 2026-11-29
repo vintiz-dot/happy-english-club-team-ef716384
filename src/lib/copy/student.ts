@@ -204,8 +204,9 @@ export const studentCopy = {
   "challenges.done": { en: "Done", vi: "Xong", draft: true },
   "challenge.checkin": { en: "Daily check-in", vi: "Điểm danh hằng ngày", draft: true },
   "challenge.checkin.body": {
-    en: "Open your homework page to keep your streak",
-    vi: "Mở trang bài tập để giữ chuỗi ngày học",
+    // round 5 (R4 finding 8): a sticker added, never a streak to keep or lose
+    en: "Opening your homework page adds today's sticker",
+    vi: "Mở trang bài tập là thêm nhãn dán cho hôm nay",
     draft: true,
   },
   "challenge.homework": { en: "Homework hero", vi: "Siêu sao bài tập", draft: true },
@@ -450,6 +451,28 @@ export const studentCopy = {
   "class.monthNear": { en: "Near you this month", vi: "Những bạn gần con trong tháng này", draft: true },
   "class.monthPodium": { en: "Top three this month", vi: "Ba bạn dẫn đầu tháng này", draft: true },
   "class.error": { en: "We couldn't load the class board.", vi: "Không tải được bảng của lớp.", draft: true },
+  // ---- Aurelia STU-HOME round 5 (R4-STUDENT-HOME)
+  "earn.stickerTip": {
+    en: "Each day you open your homework page adds a sticker to your week.",
+    vi: "Mỗi ngày con mở trang bài tập là thêm một nhãn dán vào tuần của con.",
+    draft: true,
+  },
+  "class.loading": { en: "Reading the class board", vi: "Đang xem bảng của lớp", draft: true },
+  "work.more": {
+    en: "{n} more in All homework",
+    vi: "Còn {n} bài nữa trong Tất cả bài tập",
+    draft: true,
+  },
+  "badges.unknown": { en: "Could not check", vi: "Chưa kiểm tra được", draft: true },
+  "badges.streakUnknown": {
+    en: "Your days in a row could not be loaded, so three badges could not be checked.",
+    vi: "Chưa tải được số ngày liên tiếp của con, nên chưa kiểm tra được ba huy hiệu.",
+    draft: true,
+  },
+  "card.badge": { en: "Badge on the card", vi: "Huy hiệu trên thẻ", draft: true },
+  "card.shared": { en: "Shared.", vi: "Đã chia sẻ.", draft: true },
+  "card.saved": { en: "Profile card saved.", vi: "Đã lưu thẻ hồ sơ.", draft: true },
+  "card.failed": { en: "The profile card could not be made. Try again.", vi: "Chưa tạo được thẻ hồ sơ. Hãy thử lại.", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */

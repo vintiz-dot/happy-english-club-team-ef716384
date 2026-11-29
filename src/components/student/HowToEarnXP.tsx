@@ -1,6 +1,7 @@
 import { Sparkles, X, Star, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CARD_TITLE } from "@/components/student/nova/ivory";
+import { Bi } from "@/components/student/band/Bi";
 
 interface HowToEarnXPProps {
   onClose?: () => void;
@@ -109,7 +110,10 @@ export function HowToEarnXP({ onClose }: HowToEarnXPProps) {
           <ul className="space-y-2 text-hec-small text-hec-ink-soft">
             <li className="flex items-start gap-2">
               <Star className="mt-1 h-4 w-4 flex-shrink-0 text-hec-ink-faint" aria-hidden />
-              <span>Open your homework page every day to keep your streak going.</span>
+              {/* round 5 (R4 finding 8): read by every band, the early one too: a sticker added, never a streak to keep */}
+              <span>
+                <Bi k="earn.stickerTip" />
+              </span>
             </li>
             <li className="flex items-start gap-2">
               <Star className="mt-1 h-4 w-4 flex-shrink-0 text-hec-ink-faint" aria-hidden />
