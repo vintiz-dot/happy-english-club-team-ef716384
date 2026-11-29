@@ -256,7 +256,17 @@ def process_one(api, row: dict, model, step0: dict, keep_local: bool, prog=None)
         chunks = api.select("class_recording_chunks", {
             "recording_id": f"eq.{rid}", "select": "track,seq,storage_path,byte_size,sha256,t_start_ms,t_end_ms,confirmed_at",
             "order": "track.asc,seq.asc"})
+        # A recording that was stopped late or never finished can hold chunks that were registered but never
+        # confirmed, or a hole. Transcribe what is there (owner, 30 Nov 2026: never throw audio away): only
+        # confirmed chunks are used, a hole is silence on the timeline, and only "no room audio at all" refuses.
+        confirmed = [c for c in chunks if c.get("confirmed_at")]
+        if len(confirmed) != len(chunks):
+            pc.log(f"{rid} {len(chunks) - len(confirmed)} unconfirmed chunk(s) left out; transcribing the rest")
+        chunks = confirmed
         by, problems = plan.check_chunks(chunks)
+        problems = [p for p in problems if not p.startswith(("seq_gap_", "unconfirmed_"))]
+        for t in by:
+            by[t] = sorted(by[t], key=lambda c: int(c["seq"]))
         if any(p.endswith("_room") for p in problems):
             code = "room_track_incomplete"
             api.rpc("lesson_monitor_record_run", {"p_recording": rid, "p_outcome": "refused", "p_reason": code})

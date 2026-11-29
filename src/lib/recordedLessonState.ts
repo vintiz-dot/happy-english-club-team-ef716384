@@ -42,7 +42,11 @@ export function recordedLessonState(i: RecordedLessonInput): RecordedLessonState
 
   if (i.status === "recording") return mk("recording", "wait", "Recording now.");
   if (i.status === "uploading") return mk("uploading", "wait", "Uploading. Keep the recorder page open until it finishes; a recording that never finishes is marked failed.");
-  if (i.status === "abandoned") {
+  // A recording stopped late or never finished keeps its audio and is transcribed anyway (owner, 30 Nov 2026:
+  // never throw away what was recorded). Only a recording withdrawn on purpose, or with no audio, is a failure.
+  const withdrawn = ["switch_off", "session_canceled", "deletion requested"].includes(String(i.abandonReason ?? ""));
+  const rescued = i.status === "abandoned" && !withdrawn && !i.audioDeleted && i.recordedS != null && i.recordedS > 0;
+  if (i.status === "abandoned" && !rescued && !(i.hasReport && !withdrawn)) {
     return mk("failed", "bad", `The recording failed${i.abandonReason ? ` (${String(i.abandonReason).slice(0, 80)})` : ""}.${saved}`, true);
   }
   if (i.hasReport) {
@@ -60,5 +64,6 @@ export function recordedLessonState(i: RecordedLessonInput): RecordedLessonState
   if (i.run?.outcome === "failed") {
     return mk("retry", "wait", `The last try failed${i.run.reason ? ` (${i.run.reason})` : ""}; the school laptop tries again tonight.${amount}`, true);
   }
-  return mk("queued", thin ? "bad" : "wait", `In the queue: the school laptop transcribes it tonight.${amount}`, true);
+  const late = rescued ? " It was stopped after the lesson window, but the audio is kept and is transcribed." : "";
+  return mk("queued", thin ? "bad" : "wait", `In the queue: the school laptop transcribes it tonight.${late}${amount}`, true);
 }

@@ -106,6 +106,8 @@ await db.exec(readFileSync(LM_MIG, "utf8"));
 await db.exec(readFileSync(COVER_MIG, "utf8"));
 if (VOICE_MIG) await db.exec(readFileSync(VOICE_MIG, "utf8"));
 if (MICS_MIG) await db.exec(readFileSync(MICS_MIG, "utf8"));
+const LATE_MIG = MIGS.find((f) => f.includes("transcribe_stopped_late_recordings")); // 30 Nov 2026, optional
+if (LATE_MIG) await db.exec(readFileSync(LATE_MIG, "utf8"));
 ok("applies on top of the class recorder", true);
 {
   let again = null;
@@ -113,6 +115,7 @@ ok("applies on top of the class recorder", true);
     await db.exec(readFileSync(LM_MIG, "utf8")); await db.exec(readFileSync(COVER_MIG, "utf8"));
     if (VOICE_MIG) await db.exec(readFileSync(VOICE_MIG, "utf8"));
     if (MICS_MIG) await db.exec(readFileSync(MICS_MIG, "utf8"));
+    if (LATE_MIG) await db.exec(readFileSync(LATE_MIG, "utf8"));
   } catch (e) { again = e.message; }
   ok("and both apply a second time unchanged, in that order", again === null, again ?? "");
   const n = (await one(`SELECT count(*)::int n FROM pg_proc WHERE proname = 'lesson_monitor_set_class'`)).n;
@@ -318,6 +321,38 @@ console.log("=== what the overnight job sees ===");
   eq("begin: Mars is off", (await valAs(ADMIN, `SELECT public.lesson_monitor_begin($1) j`, [rM1])).j, { ok: false, reason: "class_off" });
   refused("begin: a parent is refused outright", await tryAs(PARENT, () => db.query(`SELECT public.lesson_monitor_begin($1)`, [rV1])), /Not a recording you may listen to/);
   refused("begin: so is another teacher", await tryAs(OTHER, () => db.query(`SELECT public.lesson_monitor_begin($1)`, [rV1])), /Not a recording you may listen to/);
+  if (LATE_MIG) {
+    // 30 Nov 2026: a recording stopped after its lesson window keeps its audio and is transcribed.
+    const mk = async (offset, reason, confirmed) => {
+      const s = await sess(VENUS, tVictor, offset);
+      const r = await recording(VENUS, s, "abandoned");
+      await raw(`UPDATE public.class_recordings SET abandon_reason = $2, abandoned_at = now() WHERE id = $1`, [r, reason]);
+      await raw(`INSERT INTO public.class_recording_tracks (recording_id, track, sample_rate, channel_count, codec, applied_settings) VALUES ($1,'room',16000,1,'flac','{}'::jsonb)`, [r]);
+      await raw(`INSERT INTO public.class_recording_chunks (recording_id, track, seq, storage_path, byte_size, sha256, t_start_ms, t_end_ms, stored_size, confirmed_at)
+                 VALUES ($1,'room',0,$2,5000,$3,0,60000,5000, ${confirmed ? "now()" : "NULL"})`, [r, `late/${r}/room/000000.flac`, "a".repeat(64)]);
+      return r;
+    };
+    const rLate = await mk(-4, "stopped after the lesson window", true);
+    const rNever = await mk(-5, "never finished", true);
+    const rOff = await mk(-6, "switch_off", true);
+    const rCancel = await mk(-7, "session_canceled", true);
+    const rDel = await mk(-8, "deletion requested", true);
+    const rNoAudio = await mk(-9, "stopped after the lesson window", false);
+    const seen = await pendingFor(ADMIN);
+    ok("stopped after the window, audio confirmed: waiting for the job", seen.includes(rLate));
+    ok("never finished, audio confirmed: waiting for the job", seen.includes(rNever));
+    eq("switched off, cancelled lesson, deletion requested: never offered", [seen.includes(rOff), seen.includes(rCancel), seen.includes(rDel)], [false, false, false]);
+    eq("abandoned with no confirmed audio: not offered", seen.includes(rNoAudio), false);
+    eq("begin: the stopped-late recording is ok", (await valAs(ADMIN, `SELECT public.lesson_monitor_begin($1) j`, [rLate])).j, { ok: true });
+    eq("begin: a switched-off recording is refused", (await valAs(ADMIN, `SELECT public.lesson_monitor_begin($1) j`, [rOff])).j, { ok: false, reason: "not_complete" });
+    eq("begin: no confirmed audio is refused", (await valAs(ADMIN, `SELECT public.lesson_monitor_begin($1) j`, [rNoAudio])).j, { ok: false, reason: "not_complete" });
+    eq("a report can be saved for it", await save(ADMIN, rLate), null);
+    eq("it stays abandoned (never evidence that the lesson ran)", (await one(`SELECT status FROM public.class_recordings WHERE id = $1`, [rLate])).status, "abandoned");
+    refused("a report for a switched-off recording is still refused", await save(ADMIN, rOff), /not a complete lesson recording/);
+    // Put the shared state back for the sections below.
+    for (const r of [rLate, rNever, rOff, rCancel, rDel, rNoAudio]) await raw(`DELETE FROM public.lesson_monitor_reports WHERE recording_id = $1`, [r]);
+    await raw(`DELETE FROM public.class_recordings WHERE id = ANY($1::uuid[])`, [[rLate, rNever, rOff, rCancel, rDel, rNoAudio]]);
+  }
   eq("the download is in the audit log, with who", (await one(
     `SELECT count(*)::int n FROM public.lesson_monitor_audit WHERE action = 'audio_download' AND recording_id = $1 AND actor = $2`, [rV1, ADMIN])).n, 1);
 }

@@ -19,8 +19,16 @@ const base = { status: "complete", audioDeleted: false, hasReport: false, run: n
 eq("complete, no report: queued for tonight", [S(base).key, S(base).tone, S(base).canPaste], ["queued", "wait", true]);
 eq("a report: ready, nothing to paste", [S({ ...base, hasReport: true }).key, S({ ...base, hasReport: true }).canPaste], ["ready", false]);
 ok("a report with the audio gone says so", /deleted from the server\./.test(S({ ...base, hasReport: true, audioDeleted: true }).text));
-eq("abandoned: failed, paste offered", [S({ ...base, status: "abandoned", abandonReason: "no chunks" }).key, S({ ...base, status: "abandoned" }).canPaste], ["failed", true]);
-ok("abandoned says how much was saved", /50 min were saved/.test(S({ ...base, status: "abandoned" }).text));
+// 30 Nov 2026: audio that was saved is transcribed even when the recording was stopped late or never finished.
+const late = { ...base, status: "abandoned", abandonReason: "stopped after the lesson window", recordedS: 94 * 60, lessonS: 5400 };
+eq("stopped after the window with audio saved: queued, not failed", [S(late).key, S(late).tone, S(late).canPaste], ["queued", "wait", true]);
+ok("it says the audio is kept and transcribed", /audio is kept and is transcribed/.test(S(late).text));
+eq("stopped late and the report is made: ready", S({ ...late, hasReport: true }).key, "ready");
+eq("withdrawn on purpose (switch off): still failed", S({ ...late, abandonReason: "switch_off" }).key, "failed");
+eq("cancelled lesson: still failed", S({ ...late, abandonReason: "session_canceled" }).key, "failed");
+eq("abandoned with no audio saved: failed, paste offered", [S({ ...base, status: "abandoned", abandonReason: "no chunks", recordedS: 0 }).key, S({ ...base, status: "abandoned", recordedS: 0 }).canPaste], ["failed", true]);
+eq("abandoned, audio length unknown: failed (never claim more than known)", S({ ...base, status: "abandoned", recordedS: null }).key, "failed");
+ok("abandoned with audio deleted is failed and says how much was saved", /50 min were saved/.test(S({ ...base, status: "abandoned", audioDeleted: true }).text));
 eq("uploading is not a failure", S({ ...base, status: "uploading" }).tone, "wait");
 eq("complete with no audio saved is a failure", S({ ...base, recordedS: 0 }).key, "failed");
 eq("a third of the lesson recorded: queued but flagged", [S({ ...base, recordedS: 1200 }).key, S({ ...base, recordedS: 1200 }).tone], ["queued", "bad"]);

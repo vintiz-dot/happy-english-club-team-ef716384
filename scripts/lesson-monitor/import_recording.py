@@ -79,17 +79,9 @@ def chunks(path: str):
 
 
 def upload(api, storage_path: str, data: bytes) -> str:
-    from supa import BUCKET, ApiError
-    quoted = urllib.parse.quote(storage_path, safe="/")
-    st, raw = api._retry(lambda: api.s._http(
-        "POST", f"{api.s.url}/storage/v1/object/{BUCKET}/{quoted}",
-        api._h({"Content-Type": "audio/flac", "x-upsert": "false", "cache-control": "no-store"}), data, timeout=300))
-    if st // 100 == 2:
-        return "stored"
-    text = raw.decode("utf-8", "replace").lower()
-    if st == 409 or "already exists" in text or "duplicate" in text:
-        return "already"
-    raise ApiError(st, text[:300])
+    """The recorder's bucket lives in R2 since 27 Nov 2026 (the hec-files Worker); the old direct write to
+    Supabase Storage is what made backup uploads fail."""
+    return api.upload(storage_path, data, "audio/flac")
 
 
 def main(argv=None) -> int:

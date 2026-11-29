@@ -43,7 +43,7 @@ const keysSeen = new Set();
 const cases = [
   ["recording", { status: "recording" }, { record: "current", upload: "later", transcribe: "later" }, "record"],
   ["uploading", { status: "uploading" }, { record: "done", upload: "current", transcribe: "later" }, "upload"],
-  ["failed", { status: "abandoned", abandonReason: "browser closed" }, { record: "failed", upload: "blocked", transcribe: "blocked" }, "record"],
+  ["failed", { status: "abandoned", abandonReason: "switch_off" }, { record: "failed", upload: "blocked", transcribe: "blocked" }, "record"],
   ["queued", {}, { record: "done", upload: "done", transcribe: "current" }, "transcribe"],
   ["retry", { run: { outcome: "failed", reason: "oom" } }, { transcribe: "current" }, "transcribe"],
   ["refused", { run: { outcome: "refused", reason: "consent_missing" } }, { transcribe: "blocked" }, "transcribe"],
@@ -63,7 +63,7 @@ for (const [key, over, want, cur] of cases) {
 }
 eq("every key recordedLessonState can return is covered", [...keysSeen].sort(), ["failed", "gone", "queued", "ready", "recording", "refused", "retry", "uploading"]);
 {
-  const f = life({ status: "abandoned", abandonReason: "browser closed" });
+  const f = life({ status: "abandoned", abandonReason: "switch_off" });
   eq("failed: danger tone", f.tone, "danger");
   ok("failed: says how much was saved and what happens next", /50 min of audio were saved/.test(f.current.detail) && /paste a transcript/i.test(f.current.next));
   const z = life({ recordedS: 0 });
@@ -105,7 +105,8 @@ console.log("=== recordingRowState: one line per list row, in the lifecycle's ow
   eq("unreadable recording: nothing claimed", W.recordingRowState(unread), null);
   eq("recording now: the record step", [row({ status: "recording" }).step, row({ status: "recording" }).tone], ["record", "neutral"]);
   eq("uploading: the upload step", row({ status: "uploading" }).step, "upload");
-  eq("failed: the record step, danger", [row({ status: "abandoned" }).step, row({ status: "abandoned" }).tone], ["record", "danger"]);
+  eq("failed: the record step, danger", [row({ status: "abandoned", abandonReason: "switch_off" }).step, row({ status: "abandoned", abandonReason: "switch_off" }).tone], ["record", "danger"]);
+  eq("stopped after the window with audio: queued for transcription, not failed (30 Nov 2026)", [row({ status: "abandoned", abandonReason: "stopped after the lesson window" }).step, row({ status: "abandoned", abandonReason: "stopped after the lesson window" }).detail], ["transcribe", "Waiting to be transcribed."]);
   eq("queued: the transcribe step, waiting", [row({}).step, row({}).detail], ["transcribe", "Waiting to be transcribed."]);
   eq("gone: transcribe will not happen, warn", [row({ audioDeleted: true }).step, row({ audioDeleted: true }).tone], ["transcribe", "warn"]);
   eq("transcribed: done, success, the lifecycle's sentence", [row({ hasReport: true }).step, row({ hasReport: true }).tone, row({ hasReport: true }).detail], ["transcribe", "success", "The transcript was saved."]);
