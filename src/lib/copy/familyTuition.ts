@@ -72,7 +72,7 @@ export const familyTuitionCopy = {
   },
 
   // ---- Aurelia C1 FAM: spoken (a polite live region) when the child or month on the page changes.
-  "tuition.showing": { en: "Showing {name}'s tuition for {month}", vi: "Đang xem học phí tháng {month} của {name}", draft: true },
+  "tuition.showing": { en: "Showing {name}'s tuition", vi: "Đang xem học phí của {name}", draft: true },
 
   // The bill's state, Vietnamese under the existing English word (lib/tuitionStatus getIvoryTuitionStatusBadge decides it).
   "tuition.state.settled": { en: "Settled", vi: "Đã thanh toán", draft: true },

@@ -23,6 +23,7 @@ import { fill } from "@/lib/copy/student";
 import { Page, EmptyState, ErrorState, StatusBadge, Section, NAME } from "@/components/aurelia";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { SiblingLinks, type SiblingLinkChild } from "@/components/family/SiblingLinks";
+import { useChildSwitched } from "@/components/family/useChildSwitched";
 import {
   CHILD_PARAM,
   answerIsFor,
@@ -195,6 +196,8 @@ function ChildTuition() {
   const viMonthLabel = dayjs(month).format("MM/YYYY");
   const viMonth = { month: viMonthLabel };
   const childName = studentId ? kids.find((k) => k.id === studentId)?.full_name || null : null;
+  // The live region below speaks only after a real switch of child (not on opening the page or changing the month).
+  const switched = useChildSwitched(childName ? studentId : null);
 
   // Month control, the account's children (two or more), then the child's full name: the page's anchor, on screen
   // before the statement and through a switch (DS s.14: what is owed is found in one second).
@@ -221,9 +224,9 @@ function ChildTuition() {
             {childName ?? <TuitionBi k="tuition.title" />}
           </h1>
         )}
-        {/* Said once when the child on the page changes (the heading changes with it). */}
+        {/* Said once when the child on the page changes (the heading changes with it); silent on the first load. */}
         <p className="sr-only" aria-live="polite">
-          {childName ? fill(familyTuitionCopy["tuition.showing"].en, { name: childName, month: monthLabel }) : ""}
+          {switched && childName ? fill(familyTuitionCopy["tuition.showing"].en, { name: childName }) : ""}
         </p>
       </header>
       {linkIgnored ? (
