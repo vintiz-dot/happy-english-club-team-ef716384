@@ -166,6 +166,25 @@ console.log("=== a closed month ===");
   eq("the held count is the live one too", r.heldSessions, 7);
   eq("still to come stays coherent against it", r.projectedEarnings, 5400000 - 3300000);
   eq("  and so does the session count", r.scheduledSessions, 12 - 7);
+  // What Finance > Summary shows as Teacher Salary for a closed month is the
+  // function's grandTotalActual, the sum of these frozen lines: the screen
+  // shows it beside today's figure as "Paid at the close".
+  eq("paid at the close is the frozen line the function reported", r.paidAtClose, 3600000);
+  ok("  and it is not today's figure", r.paidAtClose !== r.totalEarned);
+}
+{
+  eq("an open month has nothing paid at the close", one().paidAtClose, null);
+  eq("  even when its earned figure is zero", one({ totalAmountActual: 0 }).paidAtClose, null);
+  // A closed month whose line could not be matched: the function sends no
+  // `live` for that person and their actuals are today's. No paid figure is
+  // invented for them.
+  eq("a closed-month row without a line has none either",
+     one({ totalAmountActual: 900000, live: null, liveTotalAmountActual: null }).paidAtClose, null);
+  const zero = one({ totalAmountActual: 0, live: { totalAmountActual: 270000, sessionsCountActual: 1 } });
+  eq("a line frozen at 0 is paid at 0, not unknown", zero.paidAtClose, 0);
+  eq("  while today's figure is the recomputed one", zero.totalEarned, 270000);
+  const garbled = one({ totalAmountActual: "abc", live: { totalAmountActual: 100 } });
+  ok("a frozen figure that is not a number is no NaN", Number.isFinite(garbled.paidAtClose));
 }
 {
   // Correcting attendance DOWN is the common case; correcting it up must
@@ -213,6 +232,13 @@ console.log("=== against a function that has not been redeployed yet ===");
   eq("the published live amount is used", r.totalEarned, 3300000);
   eq("  the count is the frozen one, stale but not wrong-signed", r.heldSessions, 8);
   ok("  and nothing goes negative", r.scheduledSessions >= 0 && r.projectedEarnings >= 0);
+  eq("  and what was paid at the close is still the frozen amount", r.paidAtClose, 3600000);
+}
+{
+  // A deploy older than the closed-month override sends neither: nothing
+  // claims to be what was paid.
+  const old = m.payrollRows([{ teacherId: "t9", totalAmountActual: 800000 }])[0];
+  eq("a function that predates the override reports no paid-at-close figure", old.paidAtClose, null);
 }
 
 console.log("=== mismatched session lengths ===");
