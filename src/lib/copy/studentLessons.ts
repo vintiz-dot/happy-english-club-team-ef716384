@@ -35,11 +35,12 @@ export const studentLessonsCopy = {
   "lesson.openLink": { en: "Open the link", vi: "Mở đường link", draft: true },
   "lesson.machine.title": { en: "Notes from the lesson recording", vi: "Ghi chú từ bản ghi âm buổi học", draft: true },
   "lesson.machine.body": { en: "A computer listened to the recording of the lesson and wrote these notes. Your teacher has not checked them, so some of it may be wrong.", vi: "Máy tính đã nghe bản ghi âm buổi học và viết những ghi chú này. Cô/thầy chưa kiểm tra, nên có thể có chỗ chưa đúng.", draft: true },
+  "lesson.machine.titleChecked": { en: "Notes your teacher checked", vi: "Ghi chú cô/thầy đã kiểm tra", draft: true },
+  "lesson.machine.bodyChecked": { en: "A computer wrote these notes from the lesson recording, and your teacher read them and made them right. The counted numbers are still the computer's estimate.", vi: "Máy tính viết các ghi chú này từ bản ghi âm buổi học, cô/thầy đã đọc và chỉnh lại. Các con số đếm vẫn là máy tính ước tính.", draft: true },
   "lesson.machine.estimate": { en: "The computer's estimate", vi: "Máy tính ước tính", draft: true },
   "lesson.machine.spoke": { en: "times you spoke", vi: "lần con nói", draft: true },
   "lesson.machine.questions": { en: "questions asked", vi: "câu hỏi con hỏi", draft: true },
   "lesson.machine.share": { en: "of class talk", vi: "phần nói trong lớp", draft: true },
-  "lesson.machine.level": { en: "level this lesson", vi: "trình độ buổi này", draft: true },
   "lesson.machine.tryNext": { en: "Try next:", vi: "Lần sau thử:", draft: true },
 
   "reports.title": { en: "Daily class reports", vi: "Báo cáo buổi học hằng ngày", draft: true },
