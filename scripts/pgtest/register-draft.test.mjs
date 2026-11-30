@@ -127,6 +127,9 @@ const saved = note({ kind: "saved", at: NOW, heldRefused: false }, 0);
 ok("saved, with the time, only for a save the server answered", saved?.kind === "saved" && saved.word === "Saved at 10:00" && saved.tone === "success");
 ok("a refused Held flip is said", /not marked held/.test(note({ kind: "saved", at: NOW, heldRefused: true }, 0)?.sentence ?? ""));
 eq("marks changed after a save are the newer news", note({ kind: "saved", at: NOW, heldRefused: false }, 1)?.kind, "draft");
+eq("a register that has closed asks for no kept marks", W.registerNote(null, 2, NOW, hm, D.SLOW_SAVE_MS, false), null);
+eq("...nor to try a failed save again", W.registerNote({ kind: "failed", at: NOW, message: "x" }, 2, NOW, hm, D.SLOW_SAVE_MS, false), null);
+ok("a message's own full stop is not doubled", !/\.\./.test(note({ kind: "failed", at: NOW, message: "Failed to save attendance." }, 1)?.sentence ?? ".."));
 
 // ---------------------------------------------------------------- 7. one vocabulary, and the save is the one it was
 console.log("7. one set of words; the register's save call unchanged");
@@ -155,6 +158,7 @@ for (const f of consumers) {
 const drawer = src("src/components/admin/class/AttendanceDrawer.tsx");
 ok("the save still calls mark-attendance with { sessionId, batch } only",
   /supabase\.functions\.invoke\("mark-attendance", \{\s*body: \{ sessionId: session\.id, batch \},\s*\}\)/.test(drawer) && (drawer.match(/invoke\("mark-attendance"/g) || []).length === 1);
+ok("Save is disabled while any save of this register is on its way (never two at once)", /disabled=\{saving\}/.test(drawer));
 ok("one caller of the save mutation", (drawer.match(/saveAllMutation\.mutateAsync\(/g) || []).length === 1 && !/saveAllMutation\.mutate\(/.test(drawer));
 ok("Save is still shown only after the register's read succeeded", /\{canEdit && !studentsLoading && !studentsFailed && \(/.test(drawer));
 ok("kept marks are put back only with the read's rows, through the proof lock",
