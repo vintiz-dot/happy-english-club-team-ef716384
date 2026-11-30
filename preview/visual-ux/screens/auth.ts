@@ -14,7 +14,8 @@
 //   auth, claim  &next=/oauth/consent?client=preview  the return destination: the access-card link on /auth carries it
 //               to /claim, every "Sign in" on /claim carries it back, and a successful claim lands there. Anything not a
 //               same-origin path (&next=https://example.invalid, &next=//x) is reduced to "/" by oauthReturnPath.
-//   claim       &claim=ok shows "Password saved. Signing you in..." on the button while the sign-in runs (400 ms), then
+//   claim       &claim=ok: "Setting up..." while the code is checked (400 ms), then "Password saved. Signing you in..."
+//               for as long as the fake sign-in takes, then
 //               the toast "Your password is saved and you are signed in."; &claim=nonet / down say the server was not
 //               reached (Try again); &claim=bad says the code is not valid: three different sentences (A4).
 //   every screen of this file shows the one school mark (the gold HEC logo, no white disc) beside the name.
