@@ -216,7 +216,7 @@ export const familyCopy = {
   // roster lists only the children studying now, so the parent's own child who has LEFT reads the same as another
   // family's; the sentence is true for both (it says what the page lists and who is shown), never "not on this account".
   "link.notShown": { en: "The link you opened is for a child this page cannot show: it lists only the children on this account who study at the school now. Showing {name} instead. For a child who has left, the school office can help with their records.", vi: "Trang này không hiển thị được bé trong đường link bạn mở: trang chỉ liệt kê các con trong tài khoản này đang học tại trung tâm. Đang hiển thị {name}. Với bé đã nghỉ học, văn phòng trung tâm có thể hỗ trợ về hồ sơ của bé.", draft: true },
-  "link.notShownNone": { en: "The link you opened is for a child this page cannot show: it lists only the children on this account who study at the school now. Choose a child from the names above.", vi: "Trang này không hiển thị được bé trong đường link bạn mở: trang chỉ liệt kê các con trong tài khoản này đang học tại trung tâm. Hãy chọn tên con ở phía trên.", draft: true },
+  "link.notShownNone": { en: "The link you opened is for a child this page cannot show: it lists only the children on this account who study at the school now.", vi: "Trang này không hiển thị được bé trong đường link bạn mở: trang chỉ liệt kê các con trong tài khoản này đang học tại trung tâm.", draft: true },
   "link.unconfirmed": { en: "We could not check which child this link is for", vi: "Chưa kiểm tra được đường link này dành cho con nào", draft: true },
   // C2 FAM (R5 Major 1): no child is named, so no child's figures or reports are shown.
   "link.unconfirmedBody": { en: "The list of this account's children could not be loaded, so nothing about a child is shown until it is. Try again in a moment.", vi: "Chưa tải được danh sách các con của tài khoản này, nên trang chưa hiển thị thông tin của con nào. Vui lòng thử lại sau ít phút.", draft: true },
@@ -234,6 +234,9 @@ export const familyCopy = {
   // ---- Aurelia C2 FAM (30 Nov 2026)
   // R5 Major 1: the page names no child when the list of children could not be loaded and nobody can be named.
   "page.unconfirmed": { en: "We could not check which child this page is for", vi: "Chưa kiểm tra được trang này dành cho con nào", draft: true },
+  // The list of children answered, but the child it names has no name on record: nothing is shown, and it is not
+  // called a failed read (Retry cannot help).
+  "child.noNameBody": { en: "This child's name is missing from the school's records, so nothing about them is shown here. The school office can add it.", vi: "Hồ sơ của trung tâm chưa có tên của bé, nên trang chưa hiển thị thông tin của bé. Văn phòng trung tâm có thể bổ sung.", draft: true },
   // The list failed but the page still knows the child's name from the list it read earlier this visit.
   "roster.failedNamed": { en: "The list of your children could not be loaded just now, so you cannot switch to another child here. This page still shows {name}, from the list read earlier.", vi: "Hiện chưa tải được danh sách các con, nên chưa chuyển sang con khác ở đây được. Trang này vẫn hiển thị {name}, theo danh sách đã đọc trước đó.", draft: true },
   // R5 Minor 5: the unmarked held lessons are dated, so a parent can ask the teacher about the right one.
