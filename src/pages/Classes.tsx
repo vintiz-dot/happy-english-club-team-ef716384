@@ -2,7 +2,8 @@ import { Link, useLocation } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Page, PageHeader, EmptyState, SkeletonText, TextLink } from "@/components/aurelia";
+import { Page, PageHeader, EmptyState, SkeletonText } from "@/components/aurelia";
+import { BackLink } from "@/components/admin/profile/ProfileHeader";
 import { EnrollmentManager } from "@/components/admin/EnrollmentManager";
 import { classesDirectoryHref, readReturnTo } from "@/components/admin/class/returnPath";
 
@@ -45,10 +46,9 @@ const Classes = () => {
       <Page variant="wide">
         <div className="space-y-2">
           {cameFrom ? (
+            // The record pages' one way-back recipe (C2, R5 Minor).
             <div>
-              <TextLink to={cameFrom.href}>
-                <span aria-hidden="true">← </span>Back to {cameFrom.label}
-              </TextLink>
+              <BackLink to={cameFrom.href} label={`Back to ${cameFrom.label}`} />
             </div>
           ) : null}
           <PageHeader
