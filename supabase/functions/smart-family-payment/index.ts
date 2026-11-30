@@ -1,3 +1,34 @@
+// smart-family-payment: an admin records ONE family payment for ONE month,
+// split over the family's children highest debt first (the waterfall), in ONE
+// database transaction (public.record_family_payment, 20261121130000).
+//
+// A RESEND IS SAFE (KNOWN_ISSUES A35, 30 Nov 2026). The screen sends
+// `idempotencyKey`, a uuid made once per payment and kept across a retry. It
+// is the payments row id, as in record-payment, and record_family_payment
+// refuses an id that exists (FP409), so one key puts money on the bills once.
+// Around that, this function:
+//   - answers a key that is already recorded with what was recorded the first
+//     time (the same payment id, split and figures, kept as `answer` in the
+//     payment's family_payment_completed audit row) and `repeat: true`, before
+//     any balance is read again, writing nothing;
+//   - refuses (409) the same key with another family, amount, month or method;
+//   - refuses (409, `deleted`) a key whose payment was recorded and then
+//     deleted: it is not recorded a second time under that key;
+//   - looks the key up again when the database call fails, so a payment that
+//     did commit (its answer lost, or a resend that crossed the first) is
+//     answered as recorded;
+//   - answers 503 `unknown` when the database call got no answer at all (no
+//     SQLSTATE): it may have committed, and a retry with the same key is safe;
+//   - puts `keyed: true` and `retryKey` on every answer to a keyed request, so
+//     a screen knows the function it reached records a key once. A deploy from
+//     before this change never says so, and the screens keep their hold then;
+//   - answers `{ lookup: true, idempotencyKey }` with whether that key was
+//     recorded, writing nothing. A deploy from before this change refuses that
+//     request (no family, amount or month) and writes nothing either, so a
+//     screen can ask it safely before it sends a payment again.
+// A request without a key (a tab opened before this change) is recorded as
+// before, under an id made here.
+
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.75.0';
 import { z } from 'https://deno.land/x/zod@v3.22.4/mod.ts';
 import { checkRateLimit, getClientIP, rateLimitResponse } from '../_lib/rate-limit.ts';
@@ -12,10 +43,89 @@ const UNAPPLIED_REPLACED =
   'Money paid beyond what the bills owe now shows as credit on the next bill; it is no longer kept as unapplied cash. '
   + 'Nothing was recorded: reload the page, check where the extra goes, and post the payment again.';
 
+// The retry key's sentences (A35). None of them says "already recorded" except
+// the mismatch, which the screens read as "already" and hold
+// (src/lib/familyPaymentGuard.ts reads those words before the status).
+const REPEAT =
+  'Recorded once: this payment was sent again with the same key, and nothing more was recorded.';
+const KEY_MISMATCH = (month: string) =>
+  `A different payment was already recorded with this key (another family, amount, month or method). Nothing more was recorded: check Recorded payments for ${month}.`;
+const KEY_DELETED =
+  'The payment sent with this key was recorded and then deleted, so it is not recorded again under the same key. '
+  + 'Nothing was recorded now. To record it, press Record again: it goes in as a new payment.';
+const KEY_UNREADABLE =
+  'This payment\'s key could not be looked up, so the payment was not sent on. Nothing was recorded by this request: '
+  + 'retry it (the same payment with the same key is recorded once) or check Recorded payments.';
+const NO_ANSWER =
+  'The database did not answer, so this payment may or may not have been recorded. Do not enter it as a new payment: '
+  + 'retry it (the same payment with the same key is recorded once) or check Recorded payments.';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+/** The money fields a key is recorded with: a resend must carry the same ones. */
+interface KeyedRequest {
+  family_id: string;
+  amount: number;
+  month: string;
+  method: string;
+}
+
+/** What a retry key was used for, read with the service client. */
+type KeyRecord =
+  | { state: 'none' }
+  | { state: 'deleted' }
+  | { state: 'unreadable'; detail: string }
+  | {
+    state: 'recorded';
+    payment: { family_id: string | null; amount: number; method: string };
+    request: KeyedRequest | null;
+    answer: Record<string, unknown> | null;
+  };
+
+/**
+ * The payments row the key names; the first answer and the request it was
+ * recorded for, from that payment's family_payment_completed audit row
+ * (written in the same transaction); or, with no row, whether delete-payment
+ * removed one (payment_deletions keeps the id).
+ */
+// deno-lint-ignore no-explicit-any
+async function readKey(supabase: any, key: string): Promise<KeyRecord> {
+  const { data: payment, error } = await supabase
+    .from('payments').select('id, family_id, amount, method').eq('id', key).maybeSingle();
+  if (error) return { state: 'unreadable', detail: error.message ?? String(error) };
+  if (!payment) {
+    const { data: gone, error: goneError } = await supabase
+      .from('payment_deletions').select('id').eq('payment_id', key).limit(1);
+    if (goneError) return { state: 'unreadable', detail: goneError.message ?? String(goneError) };
+    return (gone ?? []).length > 0 ? { state: 'deleted' } : { state: 'none' };
+  }
+  const { data: rows, error: auditError } = await supabase
+    .from('audit_log').select('diff')
+    .eq('entity', 'family_payment').eq('entity_id', key).eq('action', 'family_payment_completed')
+    .limit(1);
+  if (auditError) return { state: 'unreadable', detail: auditError.message ?? String(auditError) };
+  const diff = rows?.[0]?.diff ?? null;
+  const request = diff?.request && typeof diff.request === 'object' ? diff.request as KeyedRequest : null;
+  const answer = diff?.answer && typeof diff.answer === 'object' ? diff.answer as Record<string, unknown> : null;
+  return {
+    state: 'recorded',
+    payment: { family_id: payment.family_id ?? null, amount: Number(payment.amount), method: String(payment.method ?? '') },
+    request,
+    answer,
+  };
+}
+
+/** Whether a recorded key was recorded for these money fields (the payments row and the request kept with it). */
+function sameRequest(k: Extract<KeyRecord, { state: 'recorded' }>, want: KeyedRequest): boolean {
+  return !!k.request
+    && k.request.family_id === want.family_id && Number(k.request.amount) === want.amount
+    && k.request.month === want.month && String(k.request.method ?? '').trim() === want.method
+    && k.payment.family_id === want.family_id && k.payment.amount === want.amount
+    && k.payment.method.trim() === want.method;
+}
 
 interface SiblingBalance {
   id: string;
@@ -40,6 +150,15 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
+
+  // The screen's retry key, once the request is read; and the answer, once the
+  // database has said yes (from then on nothing may answer an error).
+  let key: string | null = null;
+  let recorded: Record<string, unknown> | null = null;
+  const respond = (body: Record<string, unknown>, status = 200) => new Response(
+    JSON.stringify(key ? { ...body, keyed: true, retryKey: key } : body),
+    { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+  );
 
   try {
     // Rate limit by IP
@@ -96,9 +215,24 @@ Deno.serve(async (req) => {
       // what a screen opened before this change sends, and is refused when
       // there is money left over.
       leftoverHandling: z.enum(['credit_next_bill', 'unapplied_cash']).optional(),
+      // The screen's retry key (A35): made once per payment, kept across a
+      // retry, and the payments row id. Optional: a tab opened before it
+      // existed sends none, and its payment gets an id made here.
+      idempotencyKey: z.string().uuid().optional(),
     });
+    // Was this key recorded? Writes nothing. A deploy from before A35 refuses
+    // it as malformed (it has no family, amount or month).
+    const LookupSchema = z.object({ lookup: z.literal(true), idempotencyKey: z.string().uuid() });
 
     const body = await req.json();
+    if (body?.lookup === true) {
+      key = LookupSchema.parse(body).idempotencyKey.toLowerCase();
+      const k = await readKey(supabase, key);
+      if (k.state === 'unreadable') {
+        return respond({ error: `This payment's key could not be looked up (${k.detail}). Nothing was recorded by this check: try again.`, unknown: true }, 503);
+      }
+      return respond({ recorded: k.state === 'recorded', ...(k.state === 'deleted' ? { deleted: true } : {}) });
+    }
     // A tab opened before the removal may still send the old option. Refuse
     // it, before anything is written (the audit row included), rather than
     // quietly treat the family's money as something else.
@@ -115,10 +249,32 @@ Deno.serve(async (req) => {
       occurredAt,
       memo,
       month,
-      leftoverHandling
+      leftoverHandling,
+      idempotencyKey,
     } = SmartPaymentSchema.parse(body);
+    key = idempotencyKey ? idempotencyKey.toLowerCase() : null;
+    const want: KeyedRequest = { family_id: familyId, amount, month, method: method.trim() };
+    /** A recorded key: its first answer when it was recorded for these money fields, else a refusal. */
+    const answerRecorded = (k: Extract<KeyRecord, { state: 'recorded' }>) => sameRequest(k, want)
+      ? respond({ ...(k.answer ?? { parentPaymentId: key, totalPayment: k.payment.amount }), success: true, repeat: true, message: REPEAT })
+      : respond({ error: KEY_MISMATCH(k.request?.month ?? month), keyMismatch: true }, 409);
 
-    console.log('Processing smart family payment:', { familyId, amount, month });
+    console.log('Processing smart family payment:', { familyId, amount, month, keyed: !!key });
+
+    // A key already used: answered from what was recorded, before any balance
+    // is read again (they have moved by this payment) and with nothing written.
+    // A key that cannot be looked up is not sent on: the balances read next may
+    // already hold this payment, and the split worked out from them would not
+    // be the one recorded. (record_family_payment would refuse the id anyway.)
+    if (key) {
+      const k = await readKey(supabase, key);
+      if (k.state === 'recorded') return answerRecorded(k);
+      if (k.state === 'deleted') return respond({ error: KEY_DELETED, deleted: true }, 409);
+      if (k.state === 'unreadable') {
+        console.error('[smart-family-payment] key lookup before recording:', k.detail);
+        return respond({ error: KEY_UNREADABLE, unknown: true }, 503);
+      }
+    }
 
     // Get family info
     const { data: family, error: familyError } = await supabase
@@ -211,10 +367,7 @@ Deno.serve(async (req) => {
     const leftover = toPlace;
     if (leftover > 0) {
       if (leftoverHandling === 'unapplied_cash') {
-        return new Response(
-          JSON.stringify({ error: UNAPPLIED_REPLACED }),
-          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
+        return respond({ error: UNAPPLIED_REPLACED }, 400);
       }
       if (leftoverHandling !== 'credit_next_bill') {
         throw new Error(`${leftover} is more than the family owes for ${month}, and the screen did not say where it goes. Nothing was recorded: reload the page and post the payment again.`);
@@ -235,7 +388,7 @@ Deno.serve(async (req) => {
     // failure part-way left a payment row with no bill, or one sibling paid
     // and not the other (tuition audit phase 1b).
     const allocations: AllocationResult[] = [];
-    const parentPaymentId = crypto.randomUUID();
+    const parentPaymentId = key ?? crypto.randomUUID();
     const audit: any[] = [{
       action: 'family_payment_initiated', entity: 'family_payment', entity_id: familyId,
       diff: { family_id: familyId, family_name: family.name, total_payment: amount, method, month },
@@ -295,31 +448,67 @@ Deno.serve(async (req) => {
     const leftoverResult = leftover > 0
       ? { type: 'credit_next_bill', amount: leftover, studentId: plan[0].sibling.id, studentName: plan[0].sibling.name, month }
       : null;
+    // The answer, worked out before the write: it is kept in the completed
+    // audit row, in the same transaction, so a resend of this key gets it back
+    // exactly (A35), with the money fields it was recorded for.
+    const answer = {
+      success: true,
+      parentPaymentId,
+      familyName: family.name,
+      totalPayment: amount,
+      totalAllocated: amount - remaining,
+      allocations,
+      leftover: leftoverResult,
+    };
     audit.push({
       action: 'family_payment_completed', entity: 'family_payment', entity_id: parentPaymentId,
       diff: { family_id: familyId, family_name: family.name, total_payment: amount, total_allocated: amount - remaining,
         siblings_count: allocations.length,
         allocations: allocations.map((a) => ({ student_name: a.studentName, applied: a.applied })),
-        leftover: leftoverResult },
+        leftover: leftoverResult,
+        retry_key: key, request: want, answer },
     });
 
-    const { error: recordError } = await supabase.rpc('record_family_payment', {
-      p_payment_id: parentPaymentId,
-      p_actor: user.id,
-      p_family_id: familyId,
-      p_primary_student_id: siblingBalances[0]?.id || siblings[0].id,
-      p_amount: amount,
-      p_method: method,
-      p_occurred_at: occurredAt,
-      p_memo: memo || `Smart family payment - ${siblingBalances.length} siblings`,
-      p_month: month,
-      p_key_prefix: 'smart-family',
-      p_allocations: toRecord,
-      p_audit: audit,
-    });
-    if (recordError) {
-      throw new Error(`${recordError.message || 'The payment could not be recorded'}${/Nothing (more )?was recorded/.test(recordError.message ?? '') ? '' : ' Nothing was recorded.'}`);
+    let recordError: { code?: unknown; message?: string } | null = null;
+    try {
+      ({ error: recordError } = await supabase.rpc('record_family_payment', {
+        p_payment_id: parentPaymentId,
+        p_actor: user.id,
+        p_family_id: familyId,
+        p_primary_student_id: siblingBalances[0]?.id || siblings[0].id,
+        p_amount: amount,
+        p_method: method,
+        p_occurred_at: occurredAt,
+        p_memo: memo || `Smart family payment - ${siblingBalances.length} siblings`,
+        p_month: month,
+        p_key_prefix: 'smart-family',
+        p_allocations: toRecord,
+        p_audit: audit,
+      }));
+    } catch (e) {
+      // Thrown, not answered: the same as a lost reply (below).
+      recordError = { code: '', message: e instanceof Error ? e.message : String(e) };
     }
+    if (recordError) {
+      const code = typeof recordError.code === 'string' ? recordError.code : '';
+      const message = recordError.message || 'The payment could not be recorded.';
+      // Recorded after all: a resend of this key that crossed the first, or a
+      // commit whose answer was lost. Answered as recorded, never as an error.
+      if (key) {
+        const k = await readKey(supabase, key);
+        if (k.state === 'recorded') return answerRecorded(k);
+      }
+      if (code === 'FP409') return respond({ error: message, duplicate: true }, 409);
+      if (code === '') {
+        // No SQLSTATE: the database's answer never arrived. It may have committed.
+        console.error('[smart-family-payment] no answer from the database:', message);
+        return respond({ error: NO_ANSWER, unknown: true }, 503);
+      }
+      // The database answered with an error: its transaction was rolled back.
+      console.error('[smart-family-payment] record_family_payment:', code, message);
+      return respond({ error: `${message}${/Nothing (more )?was recorded/.test(message) ? '' : ' Nothing was recorded.'}` }, 400);
+    }
+    recorded = answer;
 
     // Recalculate each sibling's month, as every payment path does.
     for (const r of toRecord) {
@@ -330,23 +519,11 @@ Deno.serve(async (req) => {
       }
     }
 
-    return new Response(
-      JSON.stringify({
-        success: true,
-        parentPaymentId,
-        familyName: family.name,
-        totalPayment: amount,
-        totalAllocated: amount - remaining,
-        allocations,
-        leftover: leftoverResult
-      }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
+    return respond(answer);
   } catch (error: any) {
     console.error('Error processing smart family payment:', error);
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
+    // The payment is recorded: whatever failed after that is not the payment's answer.
+    if (recorded) return respond(recorded);
+    return respond({ error: error.message }, 400);
   }
 });
