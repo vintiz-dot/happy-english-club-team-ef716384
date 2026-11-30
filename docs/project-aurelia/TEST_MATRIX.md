@@ -22,6 +22,15 @@ Only results of commands that were actually run are recorded here. All runs are 
 | Voice admin page | `node scripts/pgtest/voice-admin.test.mjs` | 30 Nov, the same | 1661fb52 | 102 passed, 0 failed |
 | Sign-up form guard (F-01) | `node scripts/pgtest/signup-form.test.mjs` | 30 Nov | b881ee85 | 4 passed, 0 failed (two patterns updated to the new form structure; same guarantees) |
 | Money write paths | `node scripts/pgtest/money-write-paths.test.mjs` | 30 Nov | 50d67321 | 20 passed, 0 failed (one name removed from the pinned list: its only caller was a deleted dead component) |
+| **Continuation round C1 (Claude lead, 30 Nov)** | | | | |
+| App type-check | `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.app.json` | per checkpoint | `097b8e37`, `79bd778a`, `01960fb2`, `c7ddc520` | exit 0 each time (3-7 min) |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 30 Nov, started at `8af2d61e` (checkpoint 3's merges landed while it ran) | `8af2d61e`.. | **33,351 assertions across 145 suites, 0 failed** (69 min). New suites this round: `student homework journey` (29, real migrations), `family child switch`, `register draft` (63), `admin balances` (38), `teacher pages c1` (62) |
+| Pure suites per checkpoint | `node scripts/pgtest/<name>.test.mjs` | per checkpoint | as in the ledger entries | all passed (counts in `IMPLEMENTATION_LEDGER.md`, "Aurelia review ready" entries) |
+| Design tokens | `node scripts/design-tokens-check.mjs` | per checkpoint | `097b8e37` .. `01960fb2` | PASS, 80 pairs x 2 themes |
+| Rollout inventory vs base `0cce513d` | `node scripts/design-rollout-inventory.mjs --json` + per-file comparison | per checkpoint | `01960fb2` | no file rose; palette 726 -> 722, rgb 53 -> 51, `dark:` 207 -> 206, cuts 55 -> 53 |
+| eslint on each checkpoint's changed files | `node node_modules/eslint/bin/eslint.js <files>` | per checkpoint | `b3ea044a`, `79bd778a`, `01960fb2` | after two fixes in checkpoint 1, no error but `no-explicit-any`; every other error is in lines older than the round (`git blame`). No whole-repo lint baseline exists |
+| Production build | `node node_modules/vite/bin/vite.js build` | per checkpoint | `097b8e37`, `1b55f99c`, `01960fb2`, `c7ddc520` | built, no errors; one CSS warning traced to another session's regex in `src/lib/recorder/larkImport.ts` (fixed by that session in b37387f6) |
+| Deployed content checks | `wrangler pages deployment list` + a string the commit added, fetched from the live chunk | per checkpoint | `eb378077`, `1b55f99c`, `01960fb2`, `c7ddc520` | each proven (URLs and strings in the ledger entries) |
 
 Not run on the latest commits: the lead's fixes after 8036647b and the last corrective round (still being built when this was written) have had syntax checks only; a final type-check, regression run, unit run and build on the final commit are the last step before hand-over, and this table gets their rows. `eslint` has not been run at all. `design-rollout-inventory` has not been rerun since the baseline.
 
@@ -48,4 +57,13 @@ Each change keeps the test's guarantee; each is listed so it can be checked.
 
 ## Workflow tests against a running app
 
-None. The preview mounts real pages over a fake database, which proves rendering and states, not end-to-end behaviour. No workflow (marking a register, recording a payment, handing in homework) has been exercised against a real backend in this project.
+Against the real backend in a browser: still none (no fictional test login exists on production; creating one is the owner's call).
+
+Continuation round C1 (30 Nov), by the lead in the preview (fixture-only: real pages over the fake client, which since C1 can keep its writes across a reload with `&persist=1` and fail an upload or a save on purpose):
+- Student: Home -> "Open my homework" -> `/student/assignments?homework=hw-late` -> type, Send -> saved result -> reload -> the same saved result; upload fails once -> text and photo kept -> Try again -> one upload; a grade moment shows once and not after a reload.
+- Teacher: register save fails once -> "Not saved at HH:MM" with the reason, change kept -> Try again -> "Saved at HH:MM", "Lesson held".
+- Finance: Summary October -> "The recorded payments" -> Recorded October, the same 13.760.000 ₫.
+- Family: switch child while the first child's answer is pending -> only the second child's figures; Back -> the first child.
+- Lesson Intelligence: a transcript time pressed -> `?t=6`, that line current, audio playing.
+
+Against the real database rules (isolated authenticated, pglite with the real migrations): `student homework journey` (a fictional child hands in the form's exact row through RLS and reads it back with `get_student_homeworks`; another child can neither read it nor hand in homework not theirs).
