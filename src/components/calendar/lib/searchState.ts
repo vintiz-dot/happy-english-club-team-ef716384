@@ -56,18 +56,27 @@ export function useParamState<T extends string>(
   const navigate = useNavigate();
   const fromAddress = read(params.get(key));
   const [value, setValue] = useState<T>(fromAddress);
-  // What this hook believes the address holds: its own writes are not mistaken for outside changes.
+  // What this hook last wrote, and every value it wrote since the address last caught up: the router
+  // may show an older write of ours a render late while the person is still typing, and that echo must
+  // not be taken for an outside change (it would put back a letter already deleted, or drop one typed).
   const known = useRef<T>(fromAddress);
+  const echoes = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (fromAddress === known.current) return;
+    if (fromAddress === known.current) {
+      echoes.current.clear();
+      return;
+    }
+    if (echoes.current.has(fromAddress)) return;
     known.current = fromAddress;
+    echoes.current.clear();
     setValue(fromAddress);
   }, [fromAddress]);
 
   const set = useCallback(
     (next: T) => {
       known.current = next;
+      echoes.current.add(next);
       setValue(next);
       patchSearch(navigate, { [key]: next === fallback ? null : next });
     },
