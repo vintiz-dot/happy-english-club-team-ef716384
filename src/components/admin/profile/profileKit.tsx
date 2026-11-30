@@ -4,7 +4,7 @@
  * Nothing here fetches or writes.
  */
 import * as React from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   EmptyState,
@@ -19,10 +19,14 @@ import { cn } from "@/lib/utils";
 /**
  * The active tab, mirrored in the URL as `?tab=<id>`.
  * Read on load; written with `replace` on change; an unknown or missing value
- * falls back to `fallback`; every other query parameter is kept.
+ * falls back to `fallback`; every other query parameter is kept, and so is the
+ * history state (C2: the way back a link put there, `returnTo`, survives a tab
+ * change and a reload after it).
  */
 export function useTabParam(ids: readonly string[], fallback: string): [string, (next: string) => void] {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const state = location.state;
   const raw = params.get("tab");
   const tab = raw !== null && ids.includes(raw) ? raw : fallback;
   const unknown = raw !== null && !ids.includes(raw);
@@ -32,15 +36,15 @@ export function useTabParam(ids: readonly string[], fallback: string): [string, 
     if (!unknown) return;
     const copy = new URLSearchParams(params);
     copy.delete("tab");
-    setParams(copy, { replace: true });
-  }, [unknown, params, setParams]);
+    setParams(copy, { replace: true, state });
+  }, [unknown, params, setParams, state]);
   const setTab = React.useCallback(
     (next: string) => {
       const copy = new URLSearchParams(params);
       copy.set("tab", next);
-      setParams(copy, { replace: true });
+      setParams(copy, { replace: true, state });
     },
-    [params, setParams],
+    [params, setParams, state],
   );
   return [tab, setTab];
 }
