@@ -1184,9 +1184,13 @@ export const RECORD_PART_SOURCES: Record<RecordPart, RecordSource[]> = {
   transcript: ["monitor", "transcripts", "sessions"],
 };
 
+/**
+ * Each read in the words the record's alert uses. The approved report, the draft and their per-child parts are named
+ * by what the record shows from them, the report's notes on each child (Aurelia C3, R6 Minor 3).
+ */
 export const RECORD_SOURCE_WORD: Record<RecordSource, string> = {
-  approved: "the approved report",
-  draft: "the draft report",
+  approved: "the report's notes on each child",
+  draft: "the report's notes on each child",
   plan: "the lesson plan",
   monitor: "the lesson monitor's report",
   marks: "who's-speaking taps",
@@ -1198,6 +1202,12 @@ export const RECORD_SOURCE_WORD: Record<RecordSource, string> = {
   twins: "the check for one recording filed under two classes",
   notes: "the report's notes on each child",
 };
+
+/**
+ * Reads the record renders nothing from (Aurelia C3, R6 Minor 3): their failure is not named by its alert and does not
+ * withhold "nothing came from these sources". The lesson plan is shown, and read, by the Report region's own picker.
+ */
+export const RECORD_UNSHOWN_SOURCES: readonly RecordSource[] = ["plan"];
 
 /**
  * shown: the part has something. empty: every read behind it answered, and with nothing. failed: it is empty and a
@@ -1228,7 +1238,7 @@ const isRecordSource = (f: string): f is RecordSource => Object.prototype.hasOwn
 export function recordPartStates(input: { failed: readonly string[] | null; has: Record<RecordPart, boolean> }): RecordStates {
   const known = input.failed !== null;
   const failed = new Set(input.failed ?? []);
-  const order = Object.keys(RECORD_SOURCE_WORD) as RecordSource[];
+  const order = (Object.keys(RECORD_SOURCE_WORD) as RecordSource[]).filter((s) => !RECORD_UNSHOWN_SOURCES.includes(s));
   const failedWords = order.filter((s) => failed.has(s)).map((s) => RECORD_SOURCE_WORD[s]);
   // A name the hook reports that this file does not know still counts as a failed read, and may have emptied any part.
   const unknownFailure = (input.failed ?? []).some((f) => !isRecordSource(f));
@@ -1249,6 +1259,97 @@ export function recordPartStates(input: { failed: readonly string[] | null; has:
 /** Who may see per-child speaking seconds: staff (the app's role check, useAuth().role). */
 export function isStaffRole(role: string | null | undefined): boolean {
   return role === "admin" || role === "teacher";
+}
+
+// ---------------------------------------------------------------- the Report region and the player (Aurelia C3)
+
+/**
+ * A stored moment (a timestamptz) as people read it in Hanoi: "29 Nov 2026, 17:42" (Aurelia C3, R6 Minor 11: the
+ * approval badge used the browser's own locale beside "29 Nov 2026"). Hanoi keeps UTC+7 all year. Unreadable: "".
+ */
+export function hanoiDateTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  const d = new Date(ms + 7 * 3_600_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/** The part of the report editor where a problem before approval is fixed; `question` is 1-based. */
+export interface ReportFixTarget {
+  part: "lesson" | "objectives" | "children" | "quiz";
+  question: number | null;
+}
+
+/**
+ * Where each sentence of approvalProblems (src/lib/lessonReportApproval.ts) is fixed, so the approval bar can take the
+ * teacher there (Aurelia C3, R6 Major 1). A sentence this does not know points nowhere (null); it is still listed.
+ */
+export function problemTarget(problem: string): ReportFixTarget | null {
+  const q = /^Question (\d+)\b/.exec(problem);
+  if (q) return { part: "quiz", question: Number(q[1]) };
+  if (/\bobjectives\b/i.test(problem)) return { part: "objectives", question: null };
+  if (/\bsummary\b/i.test(problem)) return { part: "lesson", question: null };
+  if (/\bname suggestions?\b/i.test(problem)) return { part: "children", question: null };
+  if (/\breview quiz\b/i.test(problem)) return { part: "quiz", question: null };
+  return null;
+}
+
+/** What an approval sends, counted from buildApproval's own arguments by the page (nothing is decided here). */
+export interface ApprovalCounts {
+  /** Children whose part goes out (p_students). */
+  children: number;
+  /** Children in the draft whose part does not go out (left out, or not in the class on the day). */
+  leftOut: number;
+  /** Photos shared (p_photo_ids). */
+  photos: number;
+  /** The review quiz set as homework (p_quiz), or null. `due` is the stored date. */
+  quiz: { questions: number; due: string | null } | null;
+  /** A report of this lesson was approved before. */
+  again: boolean;
+}
+
+/**
+ * The approval dialog's sentences (Aurelia C3, R6 Major 1): what reaches families when the teacher confirms, in the
+ * counts the approval itself carries.
+ */
+export function approvalSummary(c: ApprovalCounts): string[] {
+  const kids = (n: number) => `${n} ${n === 1 ? "child" : "children"}`;
+  const out: string[] = [];
+  if (c.again) out.push("This replaces the report families see now.");
+  out.push("Each family sees the class part and their own child's part.");
+  out.push(c.children > 0
+    ? `Parts go out for ${kids(c.children)}${c.leftOut > 0 ? `; ${kids(c.leftOut)} ${c.leftOut === 1 ? "is" : "are"} left out` : ""}.`
+    : "No child's part goes out.");
+  out.push(c.photos > 0 ? `${c.photos} ${c.photos === 1 ? "photo is" : "photos are"} shared.` : "No photo is shared.");
+  out.push(c.quiz
+    ? `The review quiz (${c.quiz.questions} ${c.quiz.questions === 1 ? "question" : "questions"}) is set as homework${c.quiz.due ? `, due ${lessonDay(c.quiz.due)}` : ""}.`
+    : "No review quiz is set.");
+  return out;
+}
+
+/**
+ * What a failed call answered, for a "Details" disclosure only (Aurelia C3): its message, else its code, cut to 300
+ * characters. Never the sentence a person reads first; that is the house's own wording.
+ */
+export function serverDetail(e: unknown): string | null {
+  const o = obj(e);
+  const text = str(o.message).trim() || str(o.code).trim() || (typeof e === "string" ? e.trim() : "");
+  if (!text) return null;
+  return text.length > 300 ? `${text.slice(0, 299)}…` : text;
+}
+
+/**
+ * Why `audio.play()` was refused (Aurelia C3, R6 Minor 5). "held": the browser would not start sound without a fresh
+ * tap (NotAllowedError; the part stays loaded and the next Play starts it). "aborted": the player's own pause or a new
+ * part interrupted it (nothing to say). "failed": anything else, said as a recording that could not be played.
+ */
+export function playRejection(e: unknown): "held" | "aborted" | "failed" {
+  const name = str(obj(e).name);
+  if (name === "NotAllowedError") return "held";
+  if (name === "AbortError") return "aborted";
+  return "failed";
 }
 
 // ---------------------------------------------------------------- 4. per-child speaking time, unranked
