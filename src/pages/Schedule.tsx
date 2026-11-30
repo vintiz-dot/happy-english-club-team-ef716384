@@ -43,10 +43,6 @@ const Schedule = () => {
           }
         />
 
-        {role === "admin" && (
-          <SessionGenerator onSuccess={() => queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] })} />
-        )}
-
         <GlobalCalendar
           role={role as "admin" | "teacher" | "student"}
           onAddSession={role === "admin" ? handleAddSession : undefined}
@@ -54,6 +50,12 @@ const Schedule = () => {
           initialSessionId={role === "student" ? undefined : sessionParam}
           keepInAddress
         />
+
+        {/* C2 (R5 Major S1): the monthly sync is a tool used once a month, so it sits under the calendar; above it,
+            it pushed today's lessons below the first screen on a phone and at 1280 x 900. */}
+        {role === "admin" && (
+          <SessionGenerator onSuccess={() => queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] })} />
+        )}
       </Page>
 
       {addSessionDate && role === "admin" && (
