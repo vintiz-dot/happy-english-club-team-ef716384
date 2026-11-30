@@ -377,6 +377,11 @@ check("two lessons on one line (same day and class): Present only when both are 
   assert.deepEqual(word(line("2026-11-02"), both, two), { key: "present", unchecked: false });
   assert.deepEqual(word(line("2026-11-02"), one, two), { key: "held", unchecked: false });
   assert.deepEqual(word(line("2026-11-02"), none, two), { key: "noMark", unchecked: false });
+  // one of them still to come (not read): only the held one decides, and nothing is called unchecked
+  const later = [lesson(1, "2026-11-02"), lesson(9, "2026-11-02", { held: false })];
+  const firstMarked = { status: "ready", rows: [{ session_id: "ses-1", marked_by: "t" }], seeds: [] };
+  assert.deepEqual(lessonsToCheck(later), ["ses-1"]);
+  assert.deepEqual(word(line("2026-11-02"), firstMarked, later), { key: "present", unchecked: false });
   // a line without a class (an older answer's line) matches the day's lessons of any class
   assert.deepEqual(word({ date: "2026-11-04", status: "Present" }), { key: "noMark", unchecked: false });
 });

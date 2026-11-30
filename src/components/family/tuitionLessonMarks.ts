@@ -138,6 +138,8 @@ export function lineWord(
   let seeded = 0;
   let marked = 0;
   for (const l of behind) {
+    // a lesson on the same line still to come is not read (lessonsToCheck) and says nothing about this one's mark
+    if (l.held === false) continue;
     const id = typeof l.session_id === "string" ? l.session_id : "";
     const row = id ? ctx.marks.rows.find((r) => !!r && r.session_id === id) : undefined;
     // a row the family cannot see (or a lesson without an id): nobody can tell
