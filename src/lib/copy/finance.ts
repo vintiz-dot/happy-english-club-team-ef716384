@@ -123,9 +123,6 @@ export const SINCE_CLOSE = {
   otherNow: (now: string) => `${now} now, after changes since the close`,
   /** Beside a live figure when a closed month is shown live (Show live). */
   asClosed: (closed: string) => `${closed} as closed`,
-  /** The live figures leave out children who could not be priced: the "now" figures are short by them. */
-  unpriced: (n: number) =>
-    `Today's figures leave out the ${n} billed ${n === 1 ? "child" : "children"} who could not be priced, so part of a difference may be ${n === 1 ? "that child" : "them"}.`,
 } as const;
 
 /**
@@ -149,7 +146,7 @@ export const CLOSING_NOT_KNOWN = {
 export const RECORDED_TILE = {
   recorded: "Recorded as paid on this month's saved bills, added up.",
   /** The month has a closing copy (C3, R6 Major 1): these are today's figures, not the copy's. */
-  recordedClosed: "Recorded as paid on this month's saved bills today, added up: anything recorded after the close is in it. Finance > Summary's Total Collected is the closing copy's.",
+  recordedClosed: "Recorded as paid on this month's saved bills today, added up: anything recorded after the close is in it. Finance > Summary shows the closing copy's Total Collected once that copy covers every billed child.",
   rate: (rate: number) =>
     `${rate}% of Payable, bill by bill: an overpaid bill counts as paid in full, never more. Finance > Summary's rate counts all bills together, so it can differ.`,
   nothingPayable: "Nothing is payable on this month's bills, so there is no rate.",
@@ -157,14 +154,14 @@ export const RECORDED_TILE = {
   // Source named on both (C3, R6 Major 1 (c)): Payable is the saved bills', Summary's Expected is worked out now.
   payable: "This month's charges, plus debt carried in, less credit carried in, from the saved bills (refreshed hourly). Finance > Summary's Expected works the same out now, so the two can differ until the bills are saved again.",
   stillOwed: "Each bill's balance still owed, added up. Credit on other bills is not taken off: Finance > Summary's \"Outstanding, net of credit\" takes it off, so that figure is usually lower.",
-  stillOwedClosed: "Each bill's balance still owed today, added up, without taking credit on other bills off. Finance > Summary shows this month's closing copy, so its \"Outstanding, net of credit\" can be higher (payments since the close) or lower (credit netted).",
+  stillOwedClosed: "Each bill's balance still owed today, added up, without taking credit on other bills off. Where Finance > Summary shows this month's closing copy, its \"Outstanding, net of credit\" can be higher (payments since the close) or lower (credit netted).",
   bills: "This month's saved bills by their label.",
   /** The period on every tile once the month has a closing copy. */
   todayPeriod: (month: string) => `${month}, today`,
   /** One line above the tiles of a month with a closing copy. `on` is "D MMM YYYY" or null. */
   closedLine: (month: string, on: string | null) =>
-    `${month} has a closing copy${on ? `, saved ${on}` : ""}. These are today's figures from the saved bills, not that copy: anything recorded after the close is in them.`,
-  closedLink: (month: string) => `The closing copy of ${month} in Summary`,
+    `${month} has a closing copy${on ? `, saved ${on}` : ""}. These are today's figures from the saved bills, not that copy: anything recorded after the close is in them. The Summary shows that copy once it covers every billed child; until then it shows live figures.`,
+  closedLink: (month: string) => `Summary for ${month}`,
   closedUnknown: (month: string) =>
     `Whether ${month} has a closing copy could not be checked. These are today's figures from the saved bills.`,
   /** A Re-check failed after an earlier read worked (C3, R6 Minor 4). */
