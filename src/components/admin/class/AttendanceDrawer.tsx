@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useCallback, useState, useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Save, Award, Settings, ArrowLeftRight, FileText, Mic, Camera, ChevronDown, Lock, CircleAlert, CircleCheck, CircleDashed, Hourglass } from "lucide-react";
+import { Users, Save, Award, Settings, ArrowLeftRight, FileText, Mic, Camera, ChevronDown, Lock, CircleAlert, CircleCheck, CircleDashed, Hourglass, Search, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import { toast } from "sonner";
@@ -48,9 +48,132 @@ import {
   REGISTER_TAP_HINT,
 } from "@/components/teacher/day/MarkChip";
 import { DAY_LESSONS_KEY } from "@/hooks/useTodayLessons";
+import { foldForSearch } from "@/lib/teacherPageContext";
 
 // Ivory attendance marks (DESIGN_SYSTEM s.14) are drawn by MarkChip
 // (src/components/teacher/day/MarkChip.tsx): icon + word, never colour alone.
+
+/**
+ * The tap hint ("Tap Present, Absent or Excused beside each child.") is said on a phone until this device has
+ * marked a child once; from the next opening it is left out, so the children start higher (C2 TCH, R5 Major 2).
+ * A per-viewer convenience in localStorage: "1" only, never a name. Blocked storage shows the hint every time.
+ */
+const TAP_HINT_SEEN_KEY = "hec-register-tap-hint:v1";
+function readTapHintSeen(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(TAP_HINT_SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function writeTapHintSeen(): void {
+  try {
+    window.localStorage.setItem(TAP_HINT_SEEN_KEY, "1");
+  } catch {
+    /* storage blocked: the hint is shown again next time, nothing else changes */
+  }
+}
+
+/** Every word of the search in the child's name, accents and đ not needed ("nguyen" finds "Nguyễn"; R5 Minor 4). */
+function nameMatchesSearch(name: string, query: string): boolean {
+  const words = foldForSearch(query).split(" ").filter(Boolean);
+  if (words.length === 0) return true;
+  const hay = foldForSearch(name);
+  return words.every((w) => hay.includes(w));
+}
+
+interface RegisterRowProps {
+  student: { id: string; full_name: string; status: string };
+  /** The mark on screen now (undefined for a moment, before the register's read has seeded the marks). */
+  mark: string | undefined;
+  canEdit: boolean;
+  /** The row the teacher is on (keyboard focus inside it, or the last one tapped). */
+  current: boolean;
+  /** A tap on a proof-locked mark was just refused: its reason is shown under the child. */
+  refused: boolean;
+  /** Why Absent and Excused are not offered (proof the child was in the lesson), or null. */
+  proofReason: string | null;
+  proofLocked: boolean;
+  /** A mark chosen by a tap or a key (the register decides, through setMark and the proof lock). */
+  onPick: (student: { id: string; full_name: string }, mark: string) => void;
+  onStep: (from: HTMLElement, step: 1 | -1) => void;
+  onVisit: (studentId: string) => void;
+}
+
+/**
+ * One child's row in the register (Ivory). Memoised with stable callbacks (C2 TCH, R5 Minor 6): a tap re-renders
+ * the child it changed and the row that stops or starts being current, not all sixteen. Presentational only: it
+ * sets no mark itself; `onPick` is the register's, which keeps the proof lock (setMark), unchanged.
+ */
+const RegisterRow = memo(function RegisterRow({
+  student,
+  mark,
+  canEdit,
+  current,
+  refused,
+  proofReason,
+  proofLocked,
+  onPick,
+  onStep,
+  onVisit,
+}: RegisterRowProps) {
+  const changed = canEdit && mark !== undefined && mark !== student.status;
+  return (
+    <div
+      data-student-id={student.id}
+      data-current={current ? "" : undefined}
+      className={cn(
+        // A phone (below sm): ONE compact line per child, the name on the left (wrapping onto a second line only
+        // when it is long, never cut) and the three marks on the right, 44 px tall; rows divided by a hairline,
+        // no card padding. From sm: the card row it was (name left, marks right), which already fits one line.
+        "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-hec-md px-1 py-1",
+        "sm:gap-x-4 sm:border sm:border-hec-line sm:bg-hec-surface sm:px-4 sm:py-2.5",
+        // The row the teacher is on is unmistakable without colour: a ring all round and a raised surface.
+        "transition-colors duration-hec-hover ease-hec",
+        "focus-within:bg-hec-raised focus-within:ring-2 focus-within:ring-inset focus-within:ring-hec-ring",
+        "data-[current]:bg-hec-raised data-[current]:ring-2 data-[current]:ring-inset data-[current]:ring-hec-ring",
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="flex min-w-0 flex-col">
+          <span className="min-w-0 whitespace-normal break-words hyphens-none text-hec-body font-medium leading-snug text-hec-ink">
+            {student.full_name}
+          </span>
+          {/* This child's mark on screen is not the stored one yet (changed here, or kept on this device from
+              earlier): said in words under the name. "Changed", not "Not saved": that word is kept for a save
+              that failed (R5 Minor 5). */}
+          {changed && (
+            <span className="inline-flex items-center gap-1 text-hec-caption font-medium text-hec-warn">
+              <CircleDashed className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              {REGISTER_WORDS.changed}
+            </span>
+          )}
+        </span>
+        {proofReason && <ProofLock reason={proofReason} />}
+      </span>
+      {/* Present / Absent / Excused side by side, icon and word each; the chosen one raised and outlined. A tap or
+          1 / 2 / 3 sets the mark (the register's setMark: same local state, same proof lock); left / right change
+          it, up / down move between children. Nothing saves until Save. */}
+      <div className="justify-self-end">
+        <MarkPicker
+          status={mark ?? ""}
+          name={student.full_name}
+          readOnly={!canEdit}
+          isLockedOut={(m) => proofLocked && statusIsLockedOut(m)}
+          onPick={(m) => onPick(student, m)}
+          onStep={onStep}
+          onVisit={() => onVisit(student.id)}
+        />
+      </div>
+      {refused && proofReason && (
+        <p className="col-span-2 flex items-start gap-2 pb-1 text-hec-small text-hec-ink">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
+          <span className="min-w-0">{`Stays ${mark || "Present"}. ${proofReason}`}</span>
+        </p>
+      )}
+    </div>
+  );
+});
 
 interface AttendanceDrawerProps {
   session: any;
@@ -220,8 +343,10 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       // the lesson is no longer "Register not marked" there. Cache only, no write.
       queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
       queryClient.invalidateQueries({ queryKey: ["attendance-tool-counts"] });
-      // One message: when some children were kept it says what was saved and who was not changed.
-      if (kept) toast.warning(kept); else toast.success("Attendance saved");
+      // When some children were kept it says what was saved and who was not changed. A save that took every mark
+      // has no toast of its own (R5 Minor 14: three confirmations of one daily act): the Seal on the page and the
+      // row's "Saved at" say it, both only after this answer.
+      if (kept) toast.warning(kept);
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to save attendance");
@@ -272,13 +397,15 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     },
   });
 
-  // Save, then close. Returns false when the sheet was closed by hand while the save was on its way (the row on
-  // the page says "Saved at" then): no second close, and no Seal over whatever page is open by then.
+  // Save, then close. Returns whether the Seal may say "Register complete": false when the sheet was closed by
+  // hand while the save was on its way (the row on the page says "Saved at" then: no second close, and no Seal
+  // over whatever page is open by then), and false when the server kept some marks because of proof or did not
+  // mark the lesson held (R5 Minor 14: the register is not complete then; the warning toasts say what happened).
   const saveAllAttendance = async () => {
-    await saveAllMutation.mutateAsync(attendance);
+    const kept = await saveAllMutation.mutateAsync(attendance);
     if (!mountedRef.current) return false;
     onClose();
-    return true;
+    return !kept && !heldRefusedRef.current;
   };
 
   // What a screen reader hears after a mark changes: "<child's name>: <state>" and nothing else, in a
@@ -322,12 +449,13 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
 
   // Up / down arrows move between the children's marks.
   const listRef = useRef<HTMLDivElement>(null);
-  const moveFocus = (from: HTMLElement, step: 1 | -1) => {
+  // Stable (it reads only the list's DOM), so a memoised row is not re-rendered for a new function.
+  const moveFocus = useCallback((from: HTMLElement, step: 1 | -1) => {
     const chips = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-register-chip]") ?? []);
     const i = chips.indexOf(from);
     const next = chips[i + step];
     if (next) next.focus();
-  };
+  }, []);
 
   // ---- Presentation only (round 4): none of this sets a mark, saves, or decides what can be chosen. ----
   // The row the teacher is on (the last child whose marks were tapped or focused), drawn unmistakably.
@@ -366,9 +494,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   const registerSaved = session.status === 'Held';
   const notSavedYet = !!students && students.length > 0 && !registerSaved;
 
-  const filteredStudents = students?.filter((s: any) =>
-    s.full_name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Accents and đ not needed, every word must match (the grading search's rule, foldForSearch; R5 Minor 4).
+  const filteredStudents = students?.filter((s: any) => nameMatchesSearch(s.full_name ?? "", searchQuery));
 
   // The register in words, always beside Save: "14 present, 1 absent, 1 excused" (every child, not only
   // those matching a search). It is counted from the marks Save will send.
@@ -412,6 +539,79 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   const isFutureSession = window_.notYet;
   
   const canEdit = session.status !== 'Canceled' && (role === "admin" || (role === "teacher" && canMarkAttendance));
+
+  // ---- The rows' handlers, stable for the memoised rows (C2 TCH, R5 Minor 6). Presentation only. ----
+  // A mark chosen on a child's row: the same steps the row ran inline before (the proof lock's refusal shown and
+  // said with its reason; setMark, unchanged, decides). The latest render's handler runs through a ref, so the
+  // function the rows hold never changes and a tap re-renders only the rows whose props changed.
+  const tapHintNoted = useRef(false);
+  const pickHandler = (student: { id: string; full_name: string }, mark: string) => {
+    if (!canEdit) return;
+    // A locked mark: setMark refuses it below, as before; the reason is shown in words under the child.
+    const refused = proof.locked(student.id) && statusIsLockedOut(mark);
+    if (refused) showRefusal(student.id);
+    setMark(student.id, mark, student.full_name);
+    // Spoken with its reason (R4 Minor 6): the name, that the mark stays, and why. This later announcement
+    // replaces setMark's own through announceTimer; setMark is unchanged.
+    if (refused) {
+      announce(`${student.full_name} stays ${attendance[student.id] || "Present"}. ${proof.reason(student.id) ?? ""}`.trim());
+    }
+    // This device has marked a child: from the next opening the phone leaves the tap hint out (no jump now).
+    if (!tapHintNoted.current) {
+      tapHintNoted.current = true;
+      writeTapHintSeen();
+    }
+  };
+  const pickRef = useRef(pickHandler);
+  pickRef.current = pickHandler;
+  const onRowPick = useCallback((student: { id: string; full_name: string }, mark: string) => pickRef.current(student, mark), []);
+  const onRowVisit = useCallback((studentId: string) => setCurrentId(studentId), []);
+
+  // ---- Opening the sheet (C2 TCH, R5 Major 1 and Minor 12) ----
+  // The list is ready to mark: the read succeeded and there are children. The search exists only then (it is
+  // pointless over "The register could not be loaded").
+  const listReady = !studentsLoading && !studentsFailed && !!students && students.length > 0;
+  // On a phone the search is a button that opens the field (R5 Major 2); from sm the field is always there.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const toggleSearch = () => {
+    if (searchOpen || searchQuery) {
+      // Closing clears it, so a hidden search never filters the list.
+      setSearchQuery("");
+      setSearchOpen(false);
+      return;
+    }
+    setSearchOpen(true);
+    // The teacher asked for the field: focus it (here, and only here, may the phone's keyboard come up).
+    window.requestAnimationFrame(() => searchInputRef.current?.focus());
+  };
+  // Read once per opening; a mark made now hides it from the next opening.
+  const [tapHintSeen] = useState(readTapHintSeen);
+  // The first focus: never the search (Radix would focus the first tabbable that is not a link, the search box, so
+  // the advertised 1 / 2 / 3 typed into it and emptied the list, and a phone raised its keyboard). It goes to the
+  // first child's chosen mark when the list is there and can be marked, else to the sheet's title.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const focusOnListPending = useRef(false);
+  const firstMark = () => listRef.current?.querySelector<HTMLElement>('[data-register-chip][tabindex="0"]') ?? null;
+  const onOpenAutoFocus = (e: Event) => {
+    e.preventDefault();
+    const chip = canEdit ? firstMark() : null;
+    if (chip) {
+      chip.focus();
+      return;
+    }
+    titleRef.current?.focus();
+    // The list may still be on its way: when it arrives, the first mark takes the focus from the title.
+    focusOnListPending.current = canEdit;
+  };
+  useEffect(() => {
+    if (!focusOnListPending.current || !listReady) return;
+    focusOnListPending.current = false;
+    // Only when nothing else took the focus meanwhile (the teacher may already be elsewhere in the sheet).
+    if (document.activeElement !== titleRef.current) return;
+    firstMark()?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listReady]);
 
   // ---- Marks kept on this device (C1 TCH-DAY, R4 Minor 12: Back lost changed marks) ----
   // Seeded from the register's read, and ONLY from a read that succeeded (this runs only with its rows; a
@@ -506,14 +706,14 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   // Save, then the Seal. It throws when the save fails or is refused, so the Seal is reached only after a
   // save that succeeded (the sheet has closed by then, hence showSeal), and only if the sheet was still open.
   const saveAndSeal = async () => {
-    let closedHere = false;
+    let complete = false;
     try {
-      closedHere = await saveAllAttendance();
+      complete = await saveAllAttendance();
     } catch {
       // Said by the mutation's onError (toast) and by the status line; the sheet stays open.
       return;
     }
-    if (closedHere) showSeal("Register complete");
+    if (complete) showSeal("Register complete");
   };
 
   // THE CLOSE RULE (lead, round 3). Saving happens ONLY from the sheet's own Save button, pressed on
@@ -627,43 +827,87 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     <Sheet open={!!session} onOpenChange={(open) => { if (!open) requestClose(); }}>
       {/* 200 ms in and out (the shared sheet opens in 500 ms; the teacher's budget is 200 ms). tailwind-merge
           lets these replace the sheet's own duration classes for this sheet only. */}
-      <SheetContent className="w-full sm:max-w-2xl overflow-y-auto data-[state=closed]:duration-200 data-[state=open]:duration-200">
+      {/* A phone keeps 16 px at the sides and the top (the sheet's own 24 px from sm), so the register's rows get
+          the width (R5 Major 2). The bottom keeps 24 px: the sticky Save bar's -bottom-6 takes it up. */}
+      <SheetContent
+        className="w-full overflow-y-auto px-4 pt-4 sm:max-w-2xl sm:px-6 sm:pt-6 data-[state=closed]:duration-200 data-[state=open]:duration-200"
+        onOpenAutoFocus={onOpenAutoFocus}
+      >
         {/* Left-aligned at every width, like the body under it (R4 Minor 10: centred on a phone). */}
-        <SheetHeader className="text-left">
-          {/* A register that cannot be changed here is a register to look at, not to mark. */}
-          <SheetTitle>{canEdit ? "Mark attendance" : "Register"}</SheetTitle>
-          <SheetDescription>
-            {session.class_name || session.classes?.name || "Session"} • {dayjs(session.date).format("dddd D MMMM")} • {session.start_time?.slice(0, 5)}
+        <SheetHeader className="space-y-1 pr-10 text-left sm:space-y-2">
+          {/* A register that cannot be changed here is a register to look at, not to mark. The title takes the
+              first focus when there is no mark to focus (R5 Major 1); it is not in the tab order. */}
+          <SheetTitle
+            ref={titleRef}
+            tabIndex={-1}
+            className="rounded-hec-sm focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+          >
+            {canEdit ? "Mark attendance" : "Register"}
+          </SheetTitle>
+          {/* One line on a phone: class · Mon 30 Nov · 10:53 (the class name still wraps when long, never cut). */}
+          <SheetDescription className="text-hec-small text-hec-ink-soft">
+            <span className="sm:hidden">
+              {`${session.class_name || session.classes?.name || "Session"} · ${dayjs(session.date).format("ddd D MMM")} · ${session.start_time?.slice(0, 5) ?? ""}`}
+            </span>
+            <span className="hidden sm:inline">
+              {session.class_name || session.classes?.name || "Session"} • {dayjs(session.date).format("dddd D MMMM")} • {session.start_time?.slice(0, 5)}
+            </span>
           </SheetDescription>
         </SheetHeader>
 
-        {/* The lesson's two other places, quiet (Save is the sheet's one primary). Short labels with the
-            detail as a caption from sm, so nothing is cut at 375 px: side by side at every width, captions hidden on a phone. */}
-        {(role === "admin" || role === "teacher") && (
-          <div className="mt-4 grid grid-cols-2 gap-2">
+        {/* The lesson's two other places, quiet (Save is the sheet's one primary). On a phone: ONE row of compact
+            44 px buttons with one-word labels ("Report", "Speaking", nothing wraps) and the search button beside
+            them (R5 Major 2). From sm: the two cards with their captions, as before; the search field sits below. */}
+        {((role === "admin" || role === "teacher") || listReady) && (
+          <div className="mt-3 flex items-stretch gap-2 sm:mt-4 sm:grid sm:grid-cols-2">
             {/* The lesson report (one page since 25 Nov 2026: /class-report/:id only redirects here): plan, talk
                 time, each child, transcript. The ONE link to it in this sheet (the photo part below no longer repeats it). */}
-            <Button asChild variant="outline" className="h-auto min-h-hec-target w-full justify-start whitespace-normal py-3 text-left">
-              <Link to={`/teacher/lesson-report/${session.id}`} onClick={leaveTo(`/teacher/lesson-report/${session.id}`)}>
-                <FileText className="h-5 w-5 shrink-0" aria-hidden />
-                <span className="flex min-w-0 flex-col">
-                  <span className="font-medium">Lesson report</span>
-                  <span className="hidden text-hec-caption font-normal text-hec-ink-soft sm:block">Plan, talk time, each child, transcript</span>
-                </span>
-              </Link>
-            </Button>
+            {(role === "admin" || role === "teacher") && (
+              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-1 justify-center gap-2 px-3 py-2 sm:w-full sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
+                <Link to={`/teacher/lesson-report/${session.id}`} onClick={leaveTo(`/teacher/lesson-report/${session.id}`)}>
+                  <FileText className="h-5 w-5 shrink-0" aria-hidden />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-medium">
+                      <span className="sm:hidden"><span className="sr-only">Lesson </span>Report</span>
+                      <span className="hidden sm:inline">Lesson report</span>
+                    </span>
+                    <span className="hidden text-hec-caption font-normal text-hec-ink-soft sm:block">Plan, talk time, each child, transcript</span>
+                  </span>
+                </Link>
+              </Button>
+            )}
 
             {/* Who's speaking (21 Nov 2026): tap who talks while the lesson is recorded. Today's lessons only. */}
-            {session.status !== 'Canceled'
+            {(role === "admin" || role === "teacher")
+              && session.status !== 'Canceled'
               && session.date === dayjs().tz('Asia/Bangkok').format('YYYY-MM-DD') && (
-              <Button asChild variant="outline" className="h-auto min-h-hec-target w-full justify-start whitespace-normal py-3 text-left">
+              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-1 justify-center gap-2 px-3 py-2 sm:w-full sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
                 <Link to={`/teacher/speakers/${session.id}`} onClick={leaveTo(`/teacher/speakers/${session.id}`)}>
                   <Mic className="h-5 w-5 shrink-0" aria-hidden />
                   <span className="flex min-w-0 flex-col">
-                    <span className="font-medium">Who's speaking</span>
+                    <span className="font-medium">
+                      <span className="sm:hidden"><span className="sr-only">Who's </span>Speaking</span>
+                      <span className="hidden sm:inline">Who's speaking</span>
+                    </span>
                     <span className="hidden text-hec-caption font-normal text-hec-ink-soft sm:block">Tap who talks during the recording</span>
                   </span>
                 </Link>
+              </Button>
+            )}
+
+            {/* Phone only: the search is a button that opens the field (and closes and clears it). */}
+            {listReady && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="ml-auto shrink-0 sm:hidden"
+                aria-expanded={searchOpen || !!searchQuery}
+                aria-controls="register-search"
+                aria-label={searchOpen || searchQuery ? "Close the search" : "Search the children"}
+                onClick={toggleSearch}
+              >
+                {searchOpen || searchQuery ? <X className="h-5 w-5" aria-hidden /> : <Search className="h-5 w-5" aria-hidden />}
               </Button>
             )}
           </div>
@@ -788,17 +1032,24 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           </div>
         )}
 
-        <div className="mt-4 space-y-3 sm:mt-6 sm:space-y-4">
-          <div className="flex items-center gap-2">
-            <Users className={ivory ? "h-5 w-5 shrink-0 text-hec-ink-soft" : "h-4 w-4 text-muted-foreground"} aria-hidden={ivory || undefined} />
-            <Input
-              placeholder="Search students..."
-              aria-label={ivory ? "Search students" : undefined}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="flex-1"
-            />
-          </div>
+        <div className="mt-3 space-y-2 sm:mt-6 sm:space-y-4">
+          {/* The search: only over a list that loaded and has children (R5 Major 1 / Minor 12). Never the first
+              focus (onOpenAutoFocus). On a phone it is opened by the search button above (or stays open while it
+              holds a search); from sm it is always there. Accents are not needed (R5 Minor 4). */}
+          {listReady && (
+            <div id="register-search" className={cn("flex items-center gap-2", !searchOpen && !searchQuery && "hidden sm:flex")}>
+              <Users className={ivory ? "h-5 w-5 shrink-0 text-hec-ink-soft" : "h-4 w-4 text-muted-foreground"} aria-hidden={ivory || undefined} />
+              <Input
+                ref={searchInputRef}
+                type="search"
+                placeholder="Search students..."
+                aria-label={ivory ? "Search students" : undefined}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="flex-1"
+              />
+            </div>
+          )}
 
           {studentsLoading && <SkeletonRows rows={6} label="Loading the register" />}
           {studentsFailed && (
@@ -821,93 +1072,56 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           )}
 
           {canEdit && !studentsLoading && !studentsFailed && students && students.length > 0 && (
-            // One quiet line: tapping for everyone; the keys only where a fine pointer suggests a keyboard.
-            <p className="text-hec-caption text-hec-ink-soft">
+            // One quiet line: tapping for everyone; the keys only where a fine pointer suggests a keyboard. On a
+            // phone it is left out once this device has marked a child (from the next opening, R5 Major 2).
+            <p className={cn("text-hec-caption text-hec-ink-soft", tapHintSeen && "hidden sm:block")}>
               {REGISTER_TAP_HINT}
               <span className="hidden [@media(pointer:fine)]:inline"> {REGISTER_KEYS_HINT}</span>
             </p>
           )}
 
-          <div ref={listRef} className="space-y-2">
-            {!studentsFailed && filteredStudents?.map((student: any) => (
+          {/* The rows (R5 Major 2: about 2.5 children per phone screen; the target is 7 or more at 375-390 px).
+              Two phone layouts were weighed, both keeping every name whole and every mark 44 px tall:
+                A. ONE line per child: the name on the left (wrapping onto a second line only when long) and the
+                   three marks on the right as a compact 44 px segmented control (icon over word, about 64 px a
+                   mark); rows divided by a hairline, no card padding. About 54 px a child: 10 or more children
+                   between the header and the Save bar on a 390 x 844 phone, 9 or more at 375 x 812.
+                B. The name on its own line and the marks directly beneath, without the card: about 88 px a child,
+                   6 or 7 per screen.
+              A is kept: denser, names still whole (they wrap, never cut), targets still 44 px. A stored Late (four
+              marks) is a 2 x 2 block on the right of its row. From sm the card rows are as they were. */}
+          <div
+            ref={listRef}
+            className={ivory ? "divide-y divide-hec-line border-y border-hec-line sm:space-y-2 sm:divide-y-0 sm:border-y-0" : "space-y-2"}
+          >
+            {!studentsFailed && filteredStudents?.map((student: any) => ivory ? (
+              <RegisterRow
+                key={student.id}
+                student={student}
+                mark={attendance[student.id]}
+                canEdit={canEdit}
+                current={currentId === student.id}
+                refused={refusedId === student.id}
+                proofReason={proof.reason(student.id) ?? null}
+                proofLocked={proof.locked(student.id)}
+                onPick={onRowPick}
+                onStep={moveFocus}
+                onVisit={onRowVisit}
+              />
+            ) : (
               <div
                 key={student.id}
                 data-student-id={student.id}
-                data-current={ivory && currentId === student.id ? "" : undefined}
-                className={ivory
-                  // Large enough for a tablet at arm's length: the name in body size, the three marks 44 px
-                  // tall. A phone stacks the name over the marks so neither is squeezed.
-                  // (The name keeps a minimum width and the marks wrap beneath it when both do not fit: a stored
-                  // Late adds a fourth mark, and the name must never be squeezed into a column of letters.)
-                  // The row the teacher is on (keyboard focus inside it, or the last one tapped) is unmistakable
-                  // without colour: a thicker ring-coloured edge and a raised surface.
-                  // (Round 5: a phone row is 8 px tighter top, bottom and between name and marks, so more children fit.)
-                  ? "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-hec-md border border-hec-line bg-hec-surface px-3 py-2 sm:gap-y-3 sm:py-3 transition-colors duration-hec-hover ease-hec focus-within:border-hec-ring focus-within:bg-hec-raised focus-within:ring-1 focus-within:ring-hec-ring data-[current]:border-hec-ring data-[current]:bg-hec-raised data-[current]:ring-1 data-[current]:ring-hec-ring sm:px-4"
-                  : "flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50"}
+                className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50"
               >
-                {ivory ? (
-                  <>
-                    <span className="flex min-w-[9rem] flex-1 items-center gap-2">
-                      <span className="flex min-w-0 flex-col">
-                        <span className="min-w-0 whitespace-normal break-words hyphens-none text-hec-body font-medium text-hec-ink">{student.full_name}</span>
-                        {/* This child's mark on screen is not the stored one yet (changed here, or kept on this device
-                            from earlier): said in words, not only by the Save bar's count. */}
-                        {canEdit && attendance[student.id] !== undefined && attendance[student.id] !== student.status && (
-                          <span className="inline-flex items-center gap-1 text-hec-caption font-medium text-hec-warn">
-                            <CircleDashed className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                            {REGISTER_WORDS.failed}
-                          </span>
-                        )}
-                      </span>
-                      {proof.reason(student.id) && <ProofLock reason={proof.reason(student.id)!} />}
-                    </span>
-                    {/* Present / Absent / Excused side by side, icon and word each; the chosen one raised and
-                        outlined. A tap or 1 / 2 / 3 sets the mark (setMark: same local state, same proof lock);
-                        left / right change it, up / down move between children. Nothing saves until Save.
-                        On the right edge of the row; when it wraps under the name it spans the row. */}
-                    <div className="w-full sm:ml-auto sm:w-auto">
-                      <MarkPicker
-                        status={attendance[student.id]}
-                        name={student.full_name}
-                        readOnly={!canEdit}
-                        isLockedOut={(mark) => proof.locked(student.id) && statusIsLockedOut(mark)}
-                        onPick={(mark) => {
-                          if (!canEdit) return;
-                          // A locked mark: setMark refuses it below, as before; the reason is shown in words here.
-                          const refused = proof.locked(student.id) && statusIsLockedOut(mark);
-                          if (refused) showRefusal(student.id);
-                          setMark(student.id, mark, student.full_name);
-                          // Spoken with its reason (R4 Minor 6): the name, that the mark stays, and why. This later
-                          // announcement replaces setMark's own through announceTimer; setMark is unchanged.
-                          if (refused) {
-                            announce(`${student.full_name} stays ${attendance[student.id] || "Present"}. ${proof.reason(student.id) ?? ""}`.trim());
-                          }
-                        }}
-                        onStep={moveFocus}
-                        onVisit={() => setCurrentId(student.id)}
-                      />
-                    </div>
-                    {refusedId === student.id && proof.reason(student.id) && (
-                      <p className="flex basis-full items-start gap-2 text-hec-small text-hec-ink">
-                        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-                        <span className="min-w-0">
-                          {`Stays ${attendance[student.id] || "Present"}. ${proof.reason(student.id)}`}
-                        </span>
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <span className="font-medium">{student.full_name}</span>
-                )}
-                {!ivory && proof.reason(student.id) && <span className="self-center"><ProofLock reason={proof.reason(student.id)!} /></span>}
-                {ivory ? null : (
-                  <Badge
-                    className={`cursor-pointer ${attendanceColor(attendance[student.id])} ${!canEdit && "cursor-not-allowed opacity-70"}`}
-                    onClick={() => canEdit && toggleAttendance(student.id)}
-                  >
-                    {attendance[student.id]}
-                  </Badge>
-                )}
+                <span className="font-medium">{student.full_name}</span>
+                {proof.reason(student.id) && <span className="self-center"><ProofLock reason={proof.reason(student.id)!} /></span>}
+                <Badge
+                  className={`cursor-pointer ${attendanceColor(attendance[student.id])} ${!canEdit && "cursor-not-allowed opacity-70"}`}
+                  onClick={() => canEdit && toggleAttendance(student.id)}
+                >
+                  {attendance[student.id]}
+                </Badge>
               </div>
             ))}
           </div>
@@ -916,10 +1130,13 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           {canEdit && !studentsLoading && !studentsFailed && (
             <>
             {/* Kept in view at the bottom of the sheet while the list scrolls, so Save is always one thumb away.
-                Flush with the sheet's edge (R4 Minor 1): -bottom-6 takes up the sheet's own 24 px padding, pb-8 keeps
-                8 px under Save, so no row shows through beneath the bar. On a phone the bar is compact (R4 Major 3,
-                round 5): badge and tally on one line, the sentence in caption size, Save beneath at 44 px. */}
-            <div className="sticky -bottom-6 z-10 -mx-6 space-y-2 border-t border-hec-line bg-hec-raised px-6 pb-8 pt-3 sm:space-y-3 sm:pt-4">
+                Flush with the sheet's edge (R4 Minor 1): -bottom-6 takes up the sheet's own 24 px padding (kept at
+                every width), so no row shows through beneath the bar. It follows the list in the page's flow, so
+                scrolled to the end the last child sits above it, never under it. On a phone the bar is compact
+                (R4 Major 3, R5 Major 2): badge and tally on one line, the sentence only when there is something to
+                say (changes, a failure, a slow save, a lesson not started), Save beneath at 44 px, 16 px under it
+                (or the phone's home-bar inset); the sides follow the sheet's 16 px. */}
+            <div className="sticky -bottom-6 z-10 -mx-4 space-y-2 border-t border-hec-line bg-hec-raised px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:-mx-6 sm:space-y-3 sm:px-6 sm:pb-8 sm:pt-4">
               {/* Marks changed by a tap or a key: "<name>: <state>", said and nothing else. */}
               <span aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</span>
               {/* Beside Save, always: the register's state as an icon and a word (saved and failed differ in
@@ -946,7 +1163,13 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                 ) : null}
                 {tally && <span className="text-hec-small font-medium tabular-nums text-hec-ink">{tally}</span>}
               </div>
-              <p className="text-pretty text-hec-caption tabular-nums text-hec-ink-soft sm:text-hec-small">
+              <p
+                className={cn(
+                  "text-pretty text-hec-caption tabular-nums text-hec-ink-soft sm:text-hec-small",
+                  // A phone says the sentence only when the badge alone is not enough (R5 Major 2).
+                  !(failure || unsavedCount > 0 || (saving && slow) || isFutureSession) && "hidden sm:block",
+                )}
+              >
                 {saving ? (
                   // Said in the sentence too, so a slow save is never a silent spinner; Save is the only thing waiting.
                   slow ? SLOW_SENTENCE : "Saving the register…"

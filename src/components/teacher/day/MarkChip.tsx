@@ -150,8 +150,11 @@ export function MarkPicker({ status, name, readOnly = false, isLockedOut, onPick
       onPointerDown={onVisit}
       // Three marks side by side everywhere. Four (a stored Late) in a 2 x 2 grid below sm, so no word runs
       // into the next icon at 375 px (R3 review, Finding 8); one row of four from sm.
+      // C2 TCH (R5 Major 2): below sm the picker is a compact segmented control on the child's own line (about
+      // 200 px for three marks: each mark 44 px tall, its icon over its word), so the register shows one line per
+      // child; equal columns, as wide as the widest word, so nothing is cut. From sm it is as it was.
       className={cn(
-        "grid w-full gap-1 rounded-hec-md border border-hec-line bg-hec-sunken p-1 sm:w-auto",
+        "grid w-auto shrink-0 gap-0.5 rounded-hec-md border border-hec-line bg-hec-sunken p-0.5 sm:gap-1 sm:p-1",
         marks.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3",
       )}
     >
@@ -207,7 +210,10 @@ export function MarkPicker({ status, name, readOnly = false, isLockedOut, onPick
               }
             }}
             className={cn(
-              "inline-flex min-h-hec-target min-w-0 items-center justify-center gap-1.5 rounded-hec-sm border px-1.5 text-hec-small transition-colors duration-hec-1 ease-hec sm:px-3",
+              // Below sm: icon over word in caption size, at least 4rem wide (grows for a longer word, never cuts
+              // it). From sm: icon beside word, as before. 44 px tall at every width.
+              "inline-flex min-h-hec-target min-w-16 flex-col items-center justify-center gap-0.5 rounded-hec-sm border px-1 text-hec-caption leading-tight transition-colors duration-hec-1 ease-hec",
+              "sm:min-w-0 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-hec-small",
               FOCUS,
               checked
                 ? cn("font-semibold shadow-hec-1 ring-1 ring-inset ring-current", spec?.tone ?? "border-hec-line-strong bg-hec-raised text-hec-ink")
