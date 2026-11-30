@@ -84,6 +84,15 @@ export const DIAGNOSTIC_STATE: Record<SectionDiagnostic["state"], { word: string
 };
 
 /**
+ * The state a region's link and facts show: DIAGNOSTIC_STATE, except a live region whose published part is out of
+ * date (Enrolment: the consent list is live, the seconds of voice on file are not), which says so in the warn tone.
+ */
+export function diagnosticState(d: SectionDiagnostic): { word: string; tone: Tone; icon: LucideIcon } {
+  if (d.state === "live" && d.published?.stale) return { word: "Counted live; seconds out of date", tone: "warn", icon: Clock };
+  return DIAGNOSTIC_STATE[d.state];
+}
+
+/**
  * What the page's figures rest on, said ONCE under the page header (C2, R5 Minor 10: it was repeated under every
  * region). Each region's facts keep to its state, its sample and its age.
  */
@@ -130,7 +139,7 @@ export function SectionFacts({ d, showState = true }: {
   showState?: boolean;
 }) {
   if (!d) return null;
-  const s = DIAGNOSTIC_STATE[d.state];
+  const s = diagnosticState(d);
   return (
     <dl className={cn("mb-6 grid min-w-0 gap-x-8 gap-y-3 border-y border-hec-line py-3 sm:grid-cols-2", showState ? "xl:grid-cols-3" : "xl:grid-cols-2")}>
       {showState ? (
