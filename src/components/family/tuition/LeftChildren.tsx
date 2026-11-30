@@ -1,0 +1,92 @@
+/**
+ * Tuition's quiet part for this family's children who have LEFT with a bill that still holds a charge or a payment
+ * (Aurelia C3 FAM, R6 Major 2; AGENTS.md: a bill with money on it is never hidden). Each child is a link to their own
+ * statement for the newest such month (`?student=<id>&month=<YYYY-MM>`), so a parent asked to settle a left child's
+ * last month can open it. Presentational: the page hands in the list (useLeftChildren + leftChildrenWithBills) and
+ * renders nothing when there is none, or when the read was refused or failed. No amount is shown here: the amount is
+ * the statement's, from calculate-tuition, once the link is opened.
+ */
+import { Link, useLocation } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
+import { Section } from "@/components/aurelia";
+import { FOCUS, NAME } from "@/components/aurelia/shared";
+import { FamilyBi } from "@/components/family/FamilyBi";
+import { CHILD_PARAM, type LeftChild } from "@/components/family/childSelection";
+import { familyCopy } from "@/lib/copy/family";
+import { fill } from "@/lib/copy/student";
+import { dayjs } from "@/lib/date";
+import { cn } from "@/lib/utils";
+
+/** The address of a left child's statement for `month`, every other parameter kept. */
+function leftChildSearch(search: string, id: string, month: string, currentMonth: string): string {
+  const next = new URLSearchParams(search.replace(/^\?/, ""));
+  next.set(CHILD_PARAM, id);
+  if (month === currentMonth) next.delete("month");
+  else next.set("month", month);
+  return `?${next.toString()}`;
+}
+
+export function LeftChildren({
+  kids,
+  currentId,
+  currentMonth,
+}: {
+  kids: LeftChild[];
+  /** the child on screen (marked `aria-current` when it is one of these) */
+  currentId?: string;
+  currentMonth: string;
+}) {
+  const location = useLocation();
+  if (!kids.length) return null;
+  return (
+    <Section
+      size="md"
+      as="h2"
+      title={<FamilyBi k="left.title" viClassName="font-sans text-hec-small" />}
+      description={<FamilyBi k="left.body" viClassName="text-hec-caption text-hec-ink-faint" />}
+    >
+      <ul className="divide-y divide-hec-line border-y border-hec-line">
+        {kids.map((kid) => {
+          const newest = kid.months[0];
+          const more = kid.months.length - 1;
+          const current = kid.id === currentId;
+          const en = fill(familyCopy["left.latest"].en, { month: dayjs(newest).format("MMMM YYYY") });
+          const vi = fill(familyCopy["left.latest"].vi, { month: dayjs(newest).format("MM/YYYY") });
+          return (
+            <li key={kid.id}>
+              <Link
+                to={{ pathname: location.pathname, search: leftChildSearch(location.search, kid.id, newest, currentMonth) }}
+                aria-current={current ? "page" : undefined}
+                className={cn(
+                  "flex min-h-hec-target min-w-0 items-center justify-between gap-3 rounded-hec-sm py-3 text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
+                  FOCUS,
+                  "focus-visible:outline-offset-[-2px]",
+                )}
+              >
+                <span className="min-w-0">
+                  <span className={cn(NAME, "block text-hec-body font-medium")}>{kid.full_name}</span>
+                  <span className="block text-hec-small tabular-nums text-hec-ink-soft">
+                    {en}
+                    {more > 0 ? ` ${fill(familyCopy["left.more"].en, { n: more })}` : ""}
+                    <span lang="vi" className="text-hec-ink-faint">
+                      {" · "}
+                      {vi}
+                      {more > 0 ? ` ${fill(familyCopy["left.more"].vi, { n: more })}` : ""}
+                    </span>
+                  </span>
+                  {current ? (
+                    <span className="sr-only">
+                      {" "}
+                      ({familyCopy["switcher.viewing"].en} · <span lang="vi">{familyCopy["switcher.viewing"].vi}</span>)
+                    </span>
+                  ) : null}
+                </span>
+                <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-hec-ink-faint" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}
