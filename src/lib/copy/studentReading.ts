@@ -10,7 +10,7 @@ import { useAgeBand } from "@/hooks/useAgeBand";
 
 export const studentReadingCopy = {
   // ---- Resources
-  "res.title": { en: "My Resources", vi: "Tài liệu của con", draft: true },
+  "res.title": { en: "My resources", vi: "Tài liệu của con", draft: true },
   "res.countOne": { en: "{n} thing to explore", vi: "{n} mục để khám phá", draft: true },
   "res.countMany": { en: "{n} things to explore", vi: "{n} mục để khám phá", draft: true },
   "res.search": { en: "Search resources", vi: "Tìm tài liệu", draft: true },
@@ -21,7 +21,7 @@ export const studentReadingCopy = {
   "res.next": { en: "Next", vi: "Tiếp", draft: true },
 
   // ---- Picture Reader
-  "pr.title": { en: "Picture Reader", vi: "Đọc qua hình", draft: true },
+  "pr.title": { en: "Picture reader", vi: "Đọc qua hình", draft: true },
   "pr.sub": { en: "Read with pictures", vi: "Đọc cùng hình ảnh", draft: true },
   "pr.loading": { en: "Loading", vi: "Đang tải", draft: true },
   "pr.empty": { en: "Your teacher has not shared a picture story yet.", vi: "Cô giáo chưa chia sẻ truyện tranh nào.", draft: true },
