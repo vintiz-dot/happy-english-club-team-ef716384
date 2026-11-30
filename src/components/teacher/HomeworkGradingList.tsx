@@ -244,11 +244,16 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
 
   // The existing video review for one homework (the same dialog as the
   // assignment's "Review videos"); the child's own video is marked in it.
-  const [videoReview, setVideoReview] = useState<{ homeworkId: string; studentName: string } | null>(null);
+  // The child is found there by `student_id` (the submission row carries it), never by name (R2 N13).
+  const [videoReview, setVideoReview] = useState<{ homeworkId: string; studentId: string | null; studentName: string } | null>(null);
   const openVideoReview = (submission: any) => {
     const homeworkId = submission?.homework_id ?? null;
     if (!homeworkId) return;
-    setVideoReview({ homeworkId, studentName: submission?.students?.full_name ?? "" });
+    setVideoReview({
+      homeworkId,
+      studentId: typeof submission?.student_id === "string" ? submission.student_id : null,
+      studentName: submission?.students?.full_name ?? "",
+    });
   };
 
   const resetForm = () => {
@@ -1125,6 +1130,7 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
 
       <HomeworkVideosDialog
         homeworkId={videoReview?.homeworkId ?? null}
+        focusStudentId={videoReview?.studentId ?? null}
         focusStudentName={videoReview?.studentName}
         onClose={() => {
           setVideoReview(null);
