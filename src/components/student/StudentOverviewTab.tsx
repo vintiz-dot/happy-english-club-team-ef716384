@@ -232,7 +232,12 @@ export function StudentOverviewTab({
     );
   };
   // Shown under the classes when the details read failed: the classes stay, only their extra facts are missing.
-  const detailsFailed = classesQuery.isError ? (
+  // Only when it would have given details for a class shown here (it reads enrolments with no end date).
+  const detailsCoverShown = [
+    ...nowClasses.map((cls) => nowRowsFor(cls.id)),
+    ...laterClasses.map((cls) => laterRowsFor(cls.id)),
+  ].some((rows) => rows.some((e: any) => !e.end_date));
+  const detailsFailed = classesQuery.isError && detailsCoverShown ? (
     <ErrorState
       title="Each class's curriculum, ages and pattern could not be loaded"
       body="The classes above are from the child's enrolments. Nothing was changed."
@@ -240,6 +245,12 @@ export function StudentOverviewTab({
       retrying={classesQuery.isFetching}
     />
   ) : null;
+  // The details read covers only enrolments with no end date: its skeleton shows only while it is reading details
+  // for a class shown here (a class reached only through a dated enrolment gets none, so nothing waits for it).
+  const awaitingDetails = (rowsOf: (classId: string) => any[], list: Array<{ id: string }>) =>
+    classesQuery.isLoading && list.some((cls) => rowsOf(cls.id).some((e: any) => !e.end_date));
+  const detailsLoading = (rowsOf: (classId: string) => any[], list: Array<{ id: string }>) =>
+    awaitingDetails(rowsOf, list) ? <SkeletonRows rows={1} label="Loading each class's details" /> : null;
   const laterList = (
     <div className="space-y-8">{laterClasses.map((cls) => classBlock(cls, laterRowsFor(cls.id), "later"))}</div>
   );
@@ -248,7 +259,7 @@ export function StudentOverviewTab({
       <Section title="In class now" divided={false}>
         <div className="space-y-8">
           {nowClasses.map((cls) => classBlock(cls, nowRowsFor(cls.id), "now"))}
-          {classesQuery.isLoading ? <SkeletonRows rows={1} label="Loading each class's details" /> : null}
+          {detailsLoading(nowRowsFor, nowClasses)}
           {detailsFailed}
         </div>
       </Section>
@@ -257,6 +268,7 @@ export function StudentOverviewTab({
       <Section title="Starting later" divided={false}>
         <div className="space-y-8">
           {laterList}
+          {detailsLoading(laterRowsFor, laterClasses)}
           {detailsFailed}
         </div>
       </Section>
