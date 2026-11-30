@@ -13,6 +13,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { shellStudentsQuery } from "@/hooks/useShellQueries";
 import { SiblingLinks, type SiblingLinkChild } from "@/components/family/SiblingLinks";
 import { CHILD_PARAM } from "@/components/family/childSelection";
+import { useChildSwitched } from "@/components/family/useChildSwitched";
 import { familyCopy } from "@/lib/copy/family";
 import { studentLessonsCopy } from "@/lib/copy/studentLessons";
 import { fill } from "@/lib/copy/student";
@@ -96,6 +97,8 @@ export default function StudentLessonReports() {
         }))
       : [];
   const shownChild = studentId ? kids.find((k) => k.id === studentId) ?? null : null;
+  // The live region speaks only after a real switch of child, never on opening the page.
+  const switched = useChildSwitched(shownChild?.id ?? null);
   const rosterPending = isFamily && !roster.data && !roster.isError;
   const reportsTitle = studentLessonsCopy["reports.title"];
   let title: ReactNode = <BiText k="reports.title" always />;
@@ -136,7 +139,7 @@ export default function StudentLessonReports() {
         {/* Said once when the child on the page changes (the heading changes with it). */}
         {isFamily ? (
           <p className="sr-only" aria-live="polite">
-            {shownChild?.full_name ? fill(familyCopy["reports.showing"].en, { name: shownChild.full_name }) : ""}
+            {switched && shownChild?.full_name ? fill(familyCopy["reports.showing"].en, { name: shownChild.full_name }) : ""}
           </p>
         ) : null}
         {content}
