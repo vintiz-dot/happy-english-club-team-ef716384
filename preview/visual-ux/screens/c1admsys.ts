@@ -39,7 +39,8 @@ function sysWorld(edit: (w: World) => void = () => {}, extra: Partial<DbPart> = 
 }
 
 // ---- approvals ------------------------------------------------------------------------------------------------
-const QUEUE = [
+// A function, not a constant: ME is read from ../fixtures, which imports this file (module order).
+const QUEUE = () => [
   {
     request_id: "apr-1", created_at: iso(-1, 9), requested_by: OTHER_ADMIN, kind: "money", rpc: "money_change_checked", target_keys: ["enrollment:enr-a-7"], batch: false,
     impact: null, reasons: ["paid"], preview: { items: [{ target_key: "enrollment:enr-a-7", tier: 3, plan: { refresh_pairs: [1, 2] } }], approval: { totals: { families: 1, paid_vnd: 6400000 } } },
@@ -89,11 +90,11 @@ function caseWaiting(w: World) {
 export const C1_ADMSYS_SCREENS: Record<string, ScreenDef> = {
   "c1-admsys-approvals": {
     role: "admin", path: "/admin", query: { tab: "automation", sub: "approvals" }, name: ADMIN, pressTab: "sub",
-    build: () => sysWorld(() => {}, { tables: { change_approval_queue: QUEUE }, rpcs: approvalRpcs(false) }),
+    build: () => sysWorld(() => {}, { tables: { change_approval_queue: QUEUE() }, rpcs: approvalRpcs(false) }),
   },
   "c1-admsys-approvals-refused": {
     role: "admin", path: "/admin", query: { tab: "automation", sub: "approvals" }, name: ADMIN, pressTab: "sub",
-    build: () => sysWorld(() => {}, { tables: { change_approval_queue: QUEUE }, rpcs: approvalRpcs(true) }),
+    build: () => sysWorld(() => {}, { tables: { change_approval_queue: QUEUE() }, rpcs: approvalRpcs(true) }),
   },
   "c1-admsys-data-import": {
     role: "admin", path: "/admin", query: { tab: "data" }, name: ADMIN,
