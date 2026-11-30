@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { loadMyStudents, clearShellCache } from "@/hooks/useShellQueries";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,7 +16,7 @@ import {
 import { User, ChevronDown, Check } from "lucide-react";
 import { useIvory } from "@/hooks/useIvory";
 import { familyCopy } from "@/lib/copy/family";
-import { CHILD_PARAM, searchWithChild } from "@/components/family/childSelection";
+import { CHILD_PARAM, addressesChild, searchWithChild } from "@/components/family/childSelection";
 import { ageLine } from "@/components/family/SiblingLinks";
 
 export default function ProfileSwitcher() {
@@ -26,6 +26,7 @@ export default function ProfileSwitcher() {
   const hasAutoSelectedRef = useRef(false);
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
+  const { pathname } = useLocation();
   const { user } = useAuth();
   // In the shell of every area (Layout): the system only where the route is listed.
   const ivory = useIvory();
@@ -73,9 +74,10 @@ export default function ProfileSwitcher() {
 
   // Aurelia C1 FAM: a page that names its child in the address (?student=, the class reports and tuition) keeps the
   // page and swaps only that parameter, as a NEW history step, so Back returns to the child before. The address is
-  // changed first, then the selection, so the page never sees the new selection beside the old address.
+  // changed first, then the selection, so the page never sees the new selection beside the old address. Only the
+  // pages listed in childSelection.ts are rewritten.
   const switchTo = (id: string) => {
-    if (params.has(CHILD_PARAM)) {
+    if (addressesChild(pathname) && params.has(CHILD_PARAM)) {
       const search = searchWithChild(params, id);
       if (search !== null) setParams(new URLSearchParams(search));
     }
