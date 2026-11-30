@@ -293,19 +293,35 @@ export function deriveTimeWindow(events: CalendarEvent[]): { startMin: number; e
 /**
  * Where a time grid opens (Aurelia R1/R2: it opened at the top of the axis, hours
  * before the lessons people come for): the first lesson of `preferDate` (today,
- * when it is on screen) if that day has one, else the first lesson of everything
- * shown. Minutes past midnight, or null when nothing is shown.
+ * when it is on screen) if that day has one, else the first lesson of the next
+ * day after it that has one (C3, R6: a class page opened on a day without its
+ * lesson shows its next lesson, not the week's first, which is already over),
+ * else the first lesson of everything shown. Minutes past midnight, or null when
+ * nothing is shown.
  */
 export function openingMinutes(events: CalendarEvent[], preferDate?: string): number | null {
   let preferred = Infinity;
   let first = Infinity;
+  let nextDate: string | null = null;
+  let nextFirst = Infinity;
   for (const e of events) {
     const m = toMinutes(e.start_time);
     if (!Number.isFinite(m)) continue;
     if (m < first) first = m;
-    if (preferDate && e.date === preferDate && m < preferred) preferred = m;
+    if (!preferDate) continue;
+    if (e.date === preferDate) {
+      if (m < preferred) preferred = m;
+    } else if (e.date > preferDate) {
+      if (nextDate === null || e.date < nextDate) {
+        nextDate = e.date;
+        nextFirst = m;
+      } else if (e.date === nextDate && m < nextFirst) {
+        nextFirst = m;
+      }
+    }
   }
   if (Number.isFinite(preferred)) return preferred;
+  if (Number.isFinite(nextFirst)) return nextFirst;
   return Number.isFinite(first) ? first : null;
 }
 
