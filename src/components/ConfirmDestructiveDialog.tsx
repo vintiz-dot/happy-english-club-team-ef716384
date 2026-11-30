@@ -36,6 +36,10 @@ interface ConfirmDestructiveDialogProps {
   actionLabel: string;
   busyLabel: string;
   onConfirm: () => unknown | Promise<unknown>;
+  /** "danger" (default): a deletion or a reversal, drawn red. "confirm": a deliberate step that is not destructive
+   *  (approving a lesson report for families), drawn as the page's primary. The safe button and the
+   *  stay-open-on-failure behaviour are the same (Aurelia C3). */
+  tone?: "danger" | "confirm";
 }
 
 export function ConfirmDestructiveDialog({
@@ -47,6 +51,7 @@ export function ConfirmDestructiveDialog({
   actionLabel,
   busyLabel,
   onConfirm,
+  tone = "danger",
 }: ConfirmDestructiveDialogProps) {
   const ivory = useIvory();
   const [busy, setBusy] = useState(false);
@@ -99,7 +104,7 @@ export function ConfirmDestructiveDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{keepLabel}</AlertDialogCancel>
           <Button
-            variant="destructive"
+            variant={tone === "confirm" ? "default" : "destructive"}
             className="w-full sm:w-auto"
             disabled={busy}
             onClick={confirm}

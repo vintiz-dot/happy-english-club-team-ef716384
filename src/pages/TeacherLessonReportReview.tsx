@@ -765,6 +765,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           onConfirm={runBuild}
         />
         <ConfirmDestructiveDialog
+          tone="confirm"
           open={approveOpen}
           onOpenChange={setApproveOpen}
           title={approved.data ? "Approve this report again?" : "Approve and share this report with families?"}
