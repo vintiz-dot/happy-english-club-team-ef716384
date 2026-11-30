@@ -76,9 +76,18 @@ export function PWAInstallButton({ className, variant = "outline", sidebarOpen =
 
   // If the browser supports <install> element
   if (supportsInstallElement) {
+    // In a bar (sidebarOpen false: the phone header) the browser's own install control keeps its natural size and is
+    // centred on the bar's line; stretched to 100% of a box with no height it drew above the header (R5 reviews, shell).
+    if (!sidebarOpen) {
+      return (
+        <div className={cn("inline-flex items-center justify-center", className)}>
+          <install style={{ display: "inline-block" }} />
+        </div>
+      );
+    }
     return (
       <div className={cn("inline-block", className)}>
-        <install 
+        <install
           style={{
             display: "block",
             width: "100%",
