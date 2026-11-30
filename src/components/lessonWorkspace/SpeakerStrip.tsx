@@ -1,8 +1,10 @@
+import { memo } from "react";
 import { cn } from "@/lib/utils";
 import { EmptyState, Section, type HeadingLevel } from "@/components/aurelia";
 import { WORDING, mmss } from "@/lib/lessonMonitor";
 import {
-  CLASS_WORD, KIND_WORD, SPEAKER_CLASSES, SPEAKER_KINDS, speakerClassOf, type MonitorView, type SpeakerClass, type SpeakerKind,
+  CLASS_WORD, KIND_WORD, SPEAKER_CLASSES, SPEAKER_KINDS, speakerClassOf,
+  type MonitorView, type SpeakerClass, type SpeakerKind, type StripSegment,
 } from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
 import { ClassMark, KIND_FILL, KindSwatch, MonitorNotice, seconds } from "./speakerKinds";
@@ -36,6 +38,27 @@ const pct = (n: number, total: number) => `${Math.max(0, Math.min(100, (n / tota
 const OTHERS_STYLE = {
   backgroundImage: "repeating-linear-gradient(135deg, hsl(var(--hec-line-strong)) 0 2px, transparent 2px 5px)",
 };
+
+/**
+ * The bands, drawn once per report: the playhead re-renders the strip many times a second and only the head moves
+ * (R5 Minor 8), so the hundreds of spans are kept out of that render.
+ */
+const StripBands = memo(function StripBands({ strip, total }: { strip: StripSegment[]; total: number }) {
+  return (
+    <>
+      {strip.map((s, k) => {
+        const f = KIND_FILL[s.kind as SpeakerKind];
+        return (
+          <span
+            key={k}
+            className={cn("absolute inset-y-0", f.className)}
+            style={{ left: pct(s.t, total), width: `max(1px, ${pct(s.e - s.t, total)})`, ...(f.style ?? {}) }}
+          />
+        );
+      })}
+    </>
+  );
+});
 
 export function SpeakerStrip({ view, access, position, title = "Who spoke when", headingAs = "h3", divided = true, className }: SpeakerStripProps) {
   if (access !== "visible") {
@@ -73,17 +96,13 @@ export function SpeakerStrip({ view, access, position, title = "Who spoke when",
           aria-label={`Transcript line time by speaker kind: ${summary}. Lesson length ${mmss(total)}.`}
           className="relative h-6 w-full overflow-hidden rounded-hec-sm bg-hec-chart-track"
         >
-          {view.strip.map((s, k) => {
-            const f = KIND_FILL[s.kind as SpeakerKind];
-            return (
-              <span
-                key={k}
-                className={cn("absolute inset-y-0", f.className)}
-                style={{ left: pct(s.t, total), width: `max(1px, ${pct(s.e - s.t, total)})`, ...(f.style ?? {}) }}
-              />
-            );
-          })}
-          {head ? <span aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-hec-ink" style={{ left: head }} /> : null}
+          <StripBands strip={view.strip} total={total} />
+          {/* The head is a full-width layer moved by transform (MOTION_SYSTEM s.6), its 2 px mark at the layer's left edge. */}
+          {head ? (
+            <span aria-hidden="true" className="pointer-events-none absolute inset-0 will-change-transform" style={{ transform: `translateX(${head})` }}>
+              <span className="absolute inset-y-0 left-0 w-0.5 bg-hec-ink" />
+            </span>
+          ) : null}
         </div>
         <div className="flex justify-between text-hec-caption tabular-nums text-hec-ink-soft" aria-hidden="true">
           <span>0:00</span>
@@ -103,7 +122,11 @@ export function SpeakerStrip({ view, access, position, title = "Who spoke when",
             <span>No line</span>
           </li>
         </ul>
-        <p className="text-hec-small text-hec-ink-soft">Line time by kind: {summary}. Striped kinds are the computer's, not a person's answer.</p>
+        {/* The lapel alone is the computer's too (speakerClassOf), though the teacher's band is solid (R5 Minor 6). */}
+        <p className="text-hec-small text-hec-ink-soft">
+          Line time by kind: {summary}. Striped kinds are the computer's, not a person's answer; so is a Teacher line
+          that only the teacher's lapel microphone carried (its chip says "lapel, not confirmed").
+        </p>
         {classes.length ? (
           <ul className="flex flex-wrap gap-x-4 gap-y-2" aria-label="Line time by kind of speaker">
             {classes.map((c) => (
