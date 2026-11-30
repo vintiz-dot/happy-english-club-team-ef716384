@@ -12,6 +12,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Seal } from "@/components/fx/Seal";
+import { PipImage, type PipPose } from "@/components/fx/PipImage";
 import { Bi } from "@/components/student/band/Bi";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { dur, ease, reward, useMotionLevel } from "@/components/fx/motion";
@@ -84,7 +85,7 @@ export function RewardMoment({
         ? { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0, scale: 1 }, transition: { duration: dur.reveal, ease } }
         : { initial: { opacity: 0, y: 16, scale: 0.94 }, animate: { opacity: 1, y: 0, scale: 1 }, transition: reward };
 
-  const pip = band === "early" ? "/mascot/pip-celebrating.svg" : band === "young" ? "/mascot/pip-excited.svg" : null;
+  const pip: PipPose | null = band === "early" ? "celebrating" : band === "young" ? "excited" : null;
   const pipSize = band === "early" ? 168 : 112;
 
   return (
@@ -119,17 +120,7 @@ export function RewardMoment({
         )}
 
         {pip && (
-          <motion.img
-            src={pip}
-            width={pipSize}
-            height={pipSize}
-            alt=""
-            draggable={false}
-            className="mx-auto mb-3 block select-none"
-            initial={full ? { y: 14 } : false}
-            animate={{ y: 0 }}
-            transition={full ? reward : { duration: 0 }}
-          />
+          <PipImage pose={pip} size={pipSize} cheer className="mx-auto mb-3 block" />
         )}
         {band === "teen" && <Seal show label={label} className="mx-auto mb-3" size={44} />}
 

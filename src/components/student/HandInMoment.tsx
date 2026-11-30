@@ -13,6 +13,7 @@ import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { InkCheck } from "@/components/fx/InkCheck";
+import { PipImage } from "@/components/fx/PipImage";
 import { showSeal } from "@/components/fx/showSeal";
 import { Bi } from "@/components/student/band/Bi";
 import { useAgeBand } from "@/hooks/useAgeBand";
@@ -71,7 +72,7 @@ export function HandInMoment({ show, onComplete }: { show: boolean; onComplete?:
               {band === "junior" ? (
                 <InkCheck size={44} className="text-hec-leaf" />
               ) : (
-                <img src="/mascot/pip-happy.svg" width={band === "early" ? 128 : 96} height={band === "early" ? 128 : 96} alt="" draggable={false} className="block select-none" />
+                <PipImage pose="happy" size={band === "early" ? 128 : 96} cheer />
               )}
               <p className="font-display text-hec-h2 font-medium text-hec-ink">
                 <Bi k={key} />
