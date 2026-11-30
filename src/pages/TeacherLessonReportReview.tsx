@@ -275,7 +275,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       leftOut: Math.max(0, new Set(draft.students.map((s) => s.student_id)).size - args.p_students.length),
       photos: args.p_photo_ids.length,
       // The due date goes out exactly when the review holds one (buildApproval adds it only then).
-      quiz: args.p_quiz ? { questions: args.p_quiz.questions.length, due: review.quiz.due_date || null } : null,
+      quiz: args.p_quiz
+        ? { questions: Array.isArray(args.p_quiz.questions) ? args.p_quiz.questions.length : 0, due: review.quiz.due_date || null }
+        : null,
       again: !!approved.data,
     });
   }, [approveOpen, draft, review, records.data, photos.data, row?.model, sessionId, approved.data]);
