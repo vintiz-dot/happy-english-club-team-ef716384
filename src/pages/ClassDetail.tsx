@@ -175,7 +175,8 @@ const ClassDetail = () => {
 
   return (
     <Layout title={classData.name}>
-      <Page variant="workspace">
+      {/* Room at the end for the floating tools button on a phone, as on the profiles (C3, R6 Minor). */}
+      <Page variant="workspace" className="pb-24 sm:pb-16">
         {/* One breadcrumb: the shell's top bar draws it for this route (src/lib/breadcrumbs.ts). The
             visible way back sits above the title: to the list as it was left (search kept), not to a
             fresh one (Aurelia C1). */}
