@@ -1276,6 +1276,20 @@ export function hanoiDateTime(iso: string | null | undefined): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
+/** The workspace's regions, in their tab order (LessonWorkspace's WORKSPACE_VIEWS are the same five). */
+export const WORKSPACE_REGIONS = ["report", "recording", "noticed", "speakers", "processing"] as const;
+export type WorkspaceRegion = (typeof WORKSPACE_REGIONS)[number];
+
+/**
+ * The region an address opens on: `?view=` when it names one; a link that carries a moment (`?t=`) and no view
+ * opens on the recording; anything else on the report. One rule for the workspace's tabs and the page's header
+ * (C3: Build and Download are the Report region's actions, so they stand only there).
+ */
+export function workspaceRegionOf(view: string | null, t: string | null): WorkspaceRegion {
+  if (view === null && parseSeekParam(t) !== null) return "recording";
+  return (WORKSPACE_REGIONS as readonly string[]).includes(view ?? "") ? (view as WorkspaceRegion) : "report";
+}
+
 /** The part of the report editor where a problem before approval is fixed; `question` is 1-based. */
 export interface ReportFixTarget {
   part: "lesson" | "objectives" | "children" | "quiz";
