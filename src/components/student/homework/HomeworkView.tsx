@@ -106,6 +106,8 @@ export interface HomeworkViewProps {
   onSelectHomework: (hw: any | null) => void;
   /** C1 STU-HW: the student's own sign-in gets "Back to Home" in the dialog (a parent does not) */
   homeHref?: string;
+  /** C2 STU (R5 m1): where the dialog's quiet way back goes: Home (the child came from Home) or this list */
+  backTo?: "home" | "list";
   /** what to do after the open one (same rule as the home's hero), and how to open it in place */
   nextHomework?: HomeworkItem | null;
   onOpenNext?: (hw: HomeworkItem) => void;
@@ -121,6 +123,13 @@ export function HomeworkView(p: HomeworkViewProps) {
   const open = (a: any) => p.onSelectHomework(a);
   // the grade moment is up: the page's own Pip steps out (one Pip per screen)
   const [momentUp, setMomentUp] = useState(false);
+  // C2 STU (R5 M2): the grade moment waits while a homework is open (the sheet would cover it), and its "See it"
+  // opens the marked homework in the same sheet
+  const sheetOpen = !!p.selectedHomework;
+  const openById = (homeworkId: string) => {
+    const hw = assignments.find((a: any) => a.id === homeworkId);
+    if (hw) p.onSelectHomework(hw);
+  };
 
   // ONE sentence from what the page holds: how many things are open, and when the next is due. STU-PAGES-R3 (m7): the
   // date words come from the first homework that is not yet past its date (the "Coming up" list), so "7 things are
@@ -262,6 +271,7 @@ export function HomeworkView(p: HomeworkViewProps) {
       onClose={() => p.onSelectHomework(null)}
       live
       homeHref={p.homeHref}
+      backTo={p.backTo}
       nextHomework={p.nextHomework ?? null}
       onOpenNext={p.onOpenNext}
       // an earlier failed read keeps react-query's error while the hand-in's own refetch runs: only a settled failure
@@ -276,7 +286,15 @@ export function HomeworkView(p: HomeworkViewProps) {
     const card = nextAction(groups);
     return (
       <>
-        {assignments.length > 0 && <GradeCelebration studentId={p.studentId} assignments={assignments} onActiveChange={setMomentUp} />}
+        {assignments.length > 0 && (
+          <GradeCelebration
+            studentId={p.studentId}
+            assignments={assignments}
+            onActiveChange={setMomentUp}
+            paused={sheetOpen}
+            onOpenHomework={openById}
+          />
+        )}
         <EarlyHomework
           ready={!isLoading && !isError}
           todoCount={todoCount}
@@ -340,7 +358,9 @@ export function HomeworkView(p: HomeworkViewProps) {
 
   return (
     <>
-      {assignments.length > 0 && <GradeCelebration studentId={p.studentId} assignments={assignments} />}
+      {assignments.length > 0 && (
+        <GradeCelebration studentId={p.studentId} assignments={assignments} paused={sheetOpen} onOpenHomework={openById} />
+      )}
       <Page variant="workspace" className={FIT}>
         {header}
         {tabs}
