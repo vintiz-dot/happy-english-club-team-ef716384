@@ -99,13 +99,16 @@ export const FRESH_ON_RETURN = {
  * so it is read again at Hanoi midnight (the function counts "before this month" on the same clock). The family
  * page reads the same key (C2 H2), so a family's balance there is the home's answer, read again on arrival.
  */
-export function useBalancesToCheck(day: string) {
+export function useBalancesToCheck(day: string, { everyMount = true }: { everyMount?: boolean } = {}) {
   return useQuery<BalancesToCheck>({
     queryKey: ["admin-balances-to-check", day],
     // The one rpc, through the narrow wrapper (types.ts does not list the function yet: "Needs the lead").
     // `(supabase.rpc as any)(fn)` is still a method call on the client, so `this` is kept.
     queryFn: () => readBalancesToCheck((fn) => (supabase.rpc as any)(fn)),
     ...FRESH_ON_RETURN,
+    // A page that only looks one family up (FamilyDetail) asks again only once the answer is half a minute old,
+    // so working through many families does not read the whole school's balances on every page.
+    ...(everyMount ? {} : { refetchOnMount: true as const }),
   });
 }
 
