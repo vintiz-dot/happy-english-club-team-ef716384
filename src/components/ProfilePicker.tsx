@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { loadMyStudents, clearShellCache } from "@/hooks/useShellQueries";
 import { givenName } from "@/components/family/weekSentence";
-import { CHILD_PARAM, addressesChild, normalizeChildId, searchWithChild } from "@/components/family/childSelection";
+import { CHILD_PARAM, addressesChild, drawsOwnChildControl, normalizeChildId, searchWithChild } from "@/components/family/childSelection";
 import { ageLine } from "@/components/family/SiblingLinks";
 
 function PickerWords({ entry, viClassName }: { entry: { en: string; vi: string }; viClassName: string }) {
@@ -119,9 +119,10 @@ export default function ProfilePicker() {
   if (pathname === "/family/dashboard" || pathname.startsWith("/family/dashboard/")) return null;
 
   // C2 FAM (R5 Minor 8): a link that names one of this login's children on a page that reads its child from the
-  // address (Tuition, the class reports) already says who it is for; the page selects that child itself, so the
-  // question would only flash. A link naming nobody on this list still asks.
-  if (addressesChild(pathname)) {
+  // address AND selects it itself (Tuition for any login, the class reports for a family: drawsOwnChildControl)
+  // already says who it is for, so the question would only flash. A link naming nobody on this list, or a page that
+  // does not select the child (a child's own shared login on the reports), still asks.
+  if (addressesChild(pathname) && drawsOwnChildControl(pathname, role)) {
     const linked = normalizeChildId(params.get(CHILD_PARAM));
     if (linked && students.some((s) => normalizeChildId(String(s.id)) === linked)) return null;
   }
