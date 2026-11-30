@@ -102,10 +102,10 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   // The records behind a figure, in this Finance area for the same month.
   const linkTo = (view: FinanceView, label: string): ActionSpec | undefined =>
     viewHref ? { label, to: viewHref(view) } : undefined;
-  // Payroll is its own admin tab with its own month control (it does not read the address).
+  // Payroll is its own admin tab; since C1 FIN-PAY-REP it reads `?month=` too, so the link carries this month.
   const payrollLink: ActionSpec = {
-    label: selectedMonth === monthKey() ? "Payroll" : `Payroll (choose ${monthLabel} there)`,
-    to: "/admin?tab=payroll",
+    label: `Payroll for ${monthLabel}`,
+    to: `/admin?tab=payroll&month=${encodeURIComponent(selectedMonth)}`,
   };
 
   return (
