@@ -24,13 +24,19 @@
  *  - A failed part says what could not be read, and only what the page knows (round 5 wording), with Retry.
  *
  * Not shown because the page does not hold it (status/FAM-HOME.md "Needs backend"): the child's class name, the
- * teacher's name on a note, homework due / handed in, dated points on the home, the next lesson.
+ * teacher's name on a note, homework due / handed in, dated points on the home, the next lesson (the home reads no
+ * future lesson, so it says nothing about one: C1 FAM, R4 Minor 10).
+ *
+ * C1 FAM: the parts are the Aurelia `Section` (the local copy is gone); each says its period (attendance: the last 30
+ * days; points: every point earned; the tuition row: this month, opening THIS child's statement with ?student=); a
+ * held lesson whose only row is the seeded "Present" nobody made is not counted as attended, and the register says how
+ * many there are (R4 Minor 3).
  */
 import { flushSync } from "react-dom";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, ClipboardList, GraduationCap, NotebookPen, Receipt } from "lucide-react";
-import { ErrorState, EmptyState, Split, Stat, StatusBadge, surfaceClass } from "@/components/aurelia";
+import { ErrorState, EmptyState, Section, Split, Stat, StatusBadge, surfaceClass } from "@/components/aurelia";
 import { FOCUS, NAME } from "@/components/aurelia/shared";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
@@ -43,6 +49,7 @@ import { dayEn, dayVi, longEn, longVi } from "@/components/family/familyDates";
 import { AttendanceStrip, type AttendanceMark } from "@/components/family/portrait/AttendanceStrip";
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
 import { fill } from "@/lib/copy/student";
+import { dayjs } from "@/lib/date";
 import { cn } from "@/lib/utils";
 
 export interface PortraitLesson {
@@ -140,10 +147,25 @@ function Eyebrow({ k, className }: { k: FamilyCopyKey; className?: string }) {
 }
 
 /**
- * One part of the portrait: [eyebrow], one serif heading (its Vietnamese beneath in the sans, smaller and quieter), one
- * fact in a sentence, then the content. `weight` sets the heading's step on the kit's ladder: "lead" for the letter
- * from the classroom, "main" for the main column, "aside" for the short rows. `divided` draws the hairline above.
+ * One part of the portrait, as the Aurelia `Section` (C1 FAM: the portal-local `Part` copy is gone, R4 design
+ * consistency). `lead` is the letter from the classroom (the `lg` heading, with its eyebrow above the section);
+ * the attendance and the aside parts are `md`. A heading in the school's own words carries its Vietnamese beneath, in
+ * the sans, smaller and quieter (a teacher's lesson title has none). `divided="phone"` draws the hairline only below
+ * lg, where the aside follows the main column.
  */
+function PartTitle({ title, titleVi }: { title: ReactNode; titleVi?: string }) {
+  return (
+    <>
+      {title}
+      {titleVi ? (
+        <span lang="vi" className="mt-1 block font-sans text-hec-small font-normal text-hec-ink-soft">
+          {titleVi}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 function Part({
   eyebrow,
   title,
@@ -151,62 +173,59 @@ function Part({
   fact,
   weight = "main",
   divided = true,
-  className,
   children,
 }: {
   eyebrow?: FamilyCopyKey;
   title: ReactNode;
   /** the heading's Vietnamese, when the heading is the school's own words (a teacher's title has none) */
   titleVi?: string;
+  /** one fact in a sentence (the period, the lesson's date), under the heading */
   fact?: ReactNode;
   weight?: "lead" | "main" | "aside";
   divided?: boolean | "phone";
-  className?: string;
   children?: ReactNode;
 }) {
-  const H = "h3";
-  return (
-    <section
-      className={cn(
-        "min-w-0",
-        divided === true && "border-t border-hec-line pt-8",
-        divided === "phone" && "border-t border-hec-line pt-8 lg:border-t-0 lg:pt-0",
-        className,
-      )}
+  const section = (
+    <Section
+      as="h3"
+      size={weight === "lead" ? "lg" : "md"}
+      divided={divided === true && !eyebrow}
+      className={cn(divided === "phone" && "border-t border-hec-line pt-6 lg:border-t-0 lg:pt-0")}
+      title={<PartTitle title={title} titleVi={titleVi} />}
+      description={fact}
     >
-      {eyebrow ? <Eyebrow k={eyebrow} className="mb-2" /> : null}
-      <H
-        className={cn(
-          NAME,
-          "font-display font-medium text-hec-ink",
-          weight === "lead" ? "text-hec-h1" : weight === "main" ? "text-hec-h2" : "text-hec-h3",
-        )}
-      >
-        {title}
-        {titleVi ? (
-          <span lang="vi" className="mt-1 block font-sans text-hec-small font-normal text-hec-ink-soft">
-            {titleVi}
-          </span>
-        ) : null}
-      </H>
-      {fact ? <div className="mt-3 max-w-prose text-pretty text-hec-body text-hec-ink">{fact}</div> : null}
-      {children ? <div className={cn(fact || weight !== "aside" ? "mt-6" : "mt-4")}>{children}</div> : null}
-    </section>
+      {children}
+    </Section>
+  );
+  if (!eyebrow) return section;
+  // The eyebrow sits above the Section's heading (the primitive has no eyebrow slot; asking the lead for one).
+  return (
+    <div className={cn("min-w-0", divided === true && "border-t border-hec-line pt-6 lg:pt-8")}>
+      <Eyebrow k={eyebrow} className="mb-2" />
+      {section}
+    </div>
   );
 }
+
+type BiVars = { en: Record<string, string | number>; vi: Record<string, string | number> };
 
 /** One quiet link row: icon, label (English over Vietnamese), arrow. A hairline list, not cards. */
 function PageRow({
   to,
   icon: Icon,
   label,
+  labelVars,
   note,
+  noteVars,
   onClick,
 }: {
   to: string;
   icon: typeof NotebookPen;
   label: FamilyCopyKey;
+  /** values for the label's {placeholders}, English and Vietnamese (a month is "December 2026" / "12/2026") */
+  labelVars?: BiVars;
   note?: FamilyCopyKey;
+  noteVars?: BiVars;
   onClick?: (e: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   return (
@@ -221,11 +240,17 @@ function PageRow({
       >
         <Icon className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
         <span className="min-w-0 flex-1">
-          <FamilyBi k={label} className="block text-hec-body font-medium" viClassName="text-hec-caption text-hec-ink-faint" />
+          <FamilyBi
+            k={label}
+            vars={labelVars?.en}
+            viVars={labelVars?.vi}
+            className="block text-hec-body font-medium"
+            viClassName="text-hec-caption text-hec-ink-faint"
+          />
           {note ? (
             <span className="mt-1 block text-hec-small text-hec-ink-soft">
               {/* stacked, like every other pair on the page (round 5, R4 design consistency) */}
-              <FamilyBi k={note} viClassName="text-hec-caption text-hec-ink-faint" />
+              <FamilyBi k={note} vars={noteVars?.en} viVars={noteVars?.vi} viClassName="text-hec-caption text-hec-ink-faint" />
             </span>
           ) : null}
         </span>
@@ -243,6 +268,7 @@ export function ChildPortrait({
   lessonsFailed,
   registerMayBeShort = false,
   registerShortCause = null,
+  registerUnmarked = 0,
   onOpenPoints,
   onRetry,
   retrying,
@@ -260,6 +286,8 @@ export function ChildPortrait({
   registerMayBeShort?: boolean;
   /** why (round 5): "unread" = the enrolments could not be read; "ended" = a class with an end date */
   registerShortCause?: ShortCause | null;
+  /** C1 FAM (R4 Minor 3): held lessons in the window whose only row is the seeded "Present" nobody made (not counted) */
+  registerUnmarked?: number;
   /** the lesson-note read failed for this child (not "no note") */
   lessonsFailed?: boolean;
   onOpenPoints: () => void;
@@ -276,6 +304,11 @@ export function ChildPortrait({
   const latest = lessons[0] ?? null;
   const earlier = lessons.slice(1);
   const reportsTo = `/student/lesson-reports?student=${child.id}`;
+  // C1 FAM: the tuition statement for this child; its month is the one the Tuition page opens on (this month).
+  const tuitionTo = `/tuition?student=${child.id}`;
+  const now = dayjs();
+  const monthEn = now.format("MMMM YYYY");
+  const monthVi = now.format("MM/YYYY");
   const given = givenName(child.full_name);
   const retryLabel = biText("home.retry");
   const retryingLabel = biText("home.retrying");
@@ -403,9 +436,13 @@ export function ChildPortrait({
     </Part>
   );
 
-  // ---- attendance: its sentence first, then the compact strip and its key
+  // ---- attendance: its period under the heading, its sentence first, then the compact strip and its key
   const attendancePart = (
-    <Part eyebrow="sec.attendance" title={familyCopy["att.title"].en} titleVi={familyCopy["att.title"].vi}>
+    <Part
+      title={familyCopy["att.title"].en}
+      titleVi={familyCopy["att.title"].vi}
+      fact={<FamilyBi k="sec.attendance" inline viClassName="text-hec-ink-faint" />}
+    >
       {attendanceFailed ? (
         failed("err.register")
       ) : (
@@ -415,6 +452,7 @@ export function ChildPortrait({
           total={child.attendance.total}
           mayBeShort={registerMayBeShort}
           shortCause={registerShortCause}
+          unmarked={registerUnmarked}
           name={given}
         />
       )}
@@ -460,7 +498,16 @@ export function ChildPortrait({
             carryNavigate(reportsTo);
           }}
         />
-        <PageRow to="/tuition" icon={Receipt} label="needs.tuition" note="needs.tuitionNote" />
+        {/* C1 FAM: the tuition row names its period and opens THIS child's statement (?student=, the same name the
+            reports use); still no amount is read here. */}
+        <PageRow
+          to={tuitionTo}
+          icon={Receipt}
+          label="needs.tuitionMonth"
+          labelVars={{ en: { month: monthEn }, vi: { month: monthVi } }}
+          note="needs.tuitionMonthNote"
+          noteVars={{ en: { name: given, month: monthEn }, vi: { name: given, month: monthVi } }}
+        />
       </ul>
     </Part>
   );

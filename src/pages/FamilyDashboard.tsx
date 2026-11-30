@@ -34,6 +34,11 @@
  * Round 4: the home also SELECTS the child it shows when none is chosen (once; see the effect), the tuition row is one
  * of the portrait's "Elsewhere" rows, the loading state is shaped like the band, and the only arrival motion is the
  * band's once-a-day Welcome (the Page entrance is off; the cross-fade plays only after a tab switch).
+ *
+ * C1 FAM (R4 Minor 3): the register's select also names `marked_by` and `notes` (columns of attendance.Row), so a held
+ * lesson's untouched seed ("Present", nobody's mark, no note) no longer reads as attended: it is left out of every count
+ * and the register says how many there are. Same tables, filters and limits; the two added columns are the only read
+ * change, and neither leaves fetchChildren (the note is never kept or shown).
  */
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -59,6 +64,7 @@ import { PortraitSkeleton } from "@/components/family/portrait/PortraitSkeleton"
 import { FamilyAssistant } from "@/components/family/portrait/FamilyAssistant";
 import type { AttendanceMark } from "@/components/family/portrait/AttendanceStrip";
 import { familyCopy } from "@/lib/copy/family";
+import { fill } from "@/lib/copy/student";
 import type { ShortCause } from "@/components/family/weekSentence";
 import { useQueryClient } from "@tanstack/react-query";
 import { shellStudentsKey } from "@/hooks/useShellQueries";
@@ -101,6 +107,7 @@ function withPortraitExtra(
   lessonsFailed: boolean,
   registerMayBeShort: boolean,
   registerShortCause: ShortCause | null = null,
+  registerUnmarked = 0,
 ): ChildSummary {
   (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] = {
     attendance: attendance ? attendance.map((r) => ({ date: r.date, status: r.status })) : null,
@@ -109,6 +116,8 @@ function withPortraitExtra(
     // Round 5 (R4 Minor 2): WHY it may be short, so the caveat names a failed read as one ("unread"), not as a class
     // the child left ("ended"). Presentation only: registerMayBeShort itself is unchanged.
     registerShortCause: registerMayBeShort ? registerShortCause ?? "ended" : null,
+    // C1 FAM (R4 Minor 3): held lessons whose only row is the seeded "Present" nobody made; 0 when the register failed.
+    registerUnmarked: attendance ? registerUnmarked : 0,
   };
   return c;
 }
@@ -140,16 +149,45 @@ function hanoiDay(now: number, daysBack: number): string {
  * held, are the session's. The read already filters on both; this repeats the rule so a row can never count for a
  * lesson that was not held (scheduled, cancelled) or one outside the window, whatever comes back.
  */
-type AttJoined = { status: string; sessions: { date: string; status: string } | null };
+type AttJoined = {
+  status: string;
+  marked_by?: string | null;
+  notes?: string | null;
+  sessions: { date: string; status: string } | null;
+};
+/** A mark of a lesson really held, inside the window (the read's own filters, repeated on what comes back). */
+function heldInWindow(r: AttJoined, since: string, today: string): boolean {
+  const s = r.sessions;
+  if (!s || !s.date || s.status !== HELD) return false;
+  return s.date >= since && s.date <= today;
+}
+/**
+ * Aurelia C1 FAM (R4 Minor 3): every lesson is seeded with a "Present" row that NOBODY made (`marked_by` NULL, no note).
+ * When one child's mark is saved the lesson becomes Held, so another child's untouched seed would read as "attended".
+ * Such a row is therefore not a mark: it is left out of the counts and counted on its own ("no mark from the teacher
+ * yet"). A Present row the SYSTEM wrote for a reason carries a note and stays a mark: attendance_apply_evidence and the
+ * attendance-proof guard write "Auto-marked from evidence: ..." when a staff award proves the child was in the room,
+ * repair-attendance writes its own note, the Stars sync writes "Pixel Pal" with the teacher's id. The note is read only
+ * to tell these apart: it is never kept or shown. Only an explicit null `marked_by` counts: a row read without the
+ * column (an older select) keeps its old meaning.
+ */
+function isUnmarkedSeed(r: AttJoined): boolean {
+  if (r.status !== "Present" || r.marked_by !== null) return false;
+  return !(typeof r.notes === "string" && r.notes.trim() !== "");
+}
 function registerRows(rows: AttJoined[], since: string, today: string): AttRow[] {
   const out: AttRow[] = [];
   for (const r of rows) {
-    const s = r.sessions;
-    if (!s || !s.date || s.status !== HELD) continue;
-    if (s.date < since || s.date > today) continue;
-    out.push({ date: s.date, status: r.status });
+    if (!heldInWindow(r, since, today) || isUnmarkedSeed(r)) continue;
+    out.push({ date: r.sessions!.date, status: r.status });
   }
   return out;
+}
+/** How many held lessons in the window carry only the untouched seed (see isUnmarkedSeed). */
+function unmarkedHeld(rows: AttJoined[], since: string, today: string): number {
+  let n = 0;
+  for (const r of rows) if (heldInWindow(r, since, today) && isUnmarkedSeed(r)) n += 1;
+  return n;
 }
 
 /** An enrolment with its dates (start_date is required in the schema; end_date null = still enrolled). */
@@ -188,7 +226,9 @@ function notesInEnrolment(rows: NoteRow[], enr: Enr[]): ChildSummary["lessons"] 
     .map((n) => ({ lesson_date: n.lesson_date, title: n.title, summary: n.summary, homework: n.homework }));
 }
 
-const ATT_COLUMNS = "status, sessions!inner(date, status)";
+// C1 FAM: `marked_by` and `notes` (attendance.Row) are read too, only to tell a mark from the untouched seed
+// (isUnmarkedSeed); registerRows keeps date and status alone, so neither leaves fetchChildren.
+const ATT_COLUMNS = "status, marked_by, notes, sessions!inner(date, status)";
 const NOTE_COLUMNS = "class_id, lesson_date, title, summary, homework";
 
 /** One child at a time: up to four requests per child. The fallback when a batched read fails or is cut at the row cap. */
@@ -226,6 +266,7 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string,
       }
 
       const attRows: AttRow[] = att.error ? [] : registerRows(att.data || [], since, today);
+      const attUnmarked = att.error ? 0 : unmarkedHeld(att.data || [], since, today);
       return withPortraitExtra({
         id: kid.id,
         full_name: kid.full_name,
@@ -239,7 +280,7 @@ async function fetchChildrenPerChild(client: Db, children: Kid[], since: string,
           total: attRows.length,
         },
         lessons,
-      }, att.error ? null : attRows, lessonsFailed, registerMayBeShort(enr.error ? null : enrolments, since, today), enr.error ? "unread" : "ended");
+      }, att.error ? null : attRows, lessonsFailed, registerMayBeShort(enr.error ? null : enrolments, since, today), enr.error ? "unread" : "ended", attUnmarked);
     }),
   );
 }
@@ -316,6 +357,7 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string, 
       }
       const pts = single(ptsBy, kid.id);
       const attRows = registerRows(attBy.get(kid.id) || [], since, today);
+      const attUnmarked = unmarkedHeld(attBy.get(kid.id) || [], since, today);
       return withPortraitExtra({
         id: kid.id,
         full_name: kid.full_name,
@@ -328,7 +370,7 @@ async function fetchChildrenBatched(client: Db, children: Kid[], since: string, 
           total: attRows.length,
         },
         lessons,
-      }, attRows, lessonsFailed, registerMayBeShort(enrolments, since, today), "ended");
+      }, attRows, lessonsFailed, registerMayBeShort(enrolments, since, today), "ended", attUnmarked);
     }),
   );
 }
@@ -428,17 +470,19 @@ type PortraitExtra = {
   lessonsFailed: boolean;
   registerMayBeShort: boolean;
   registerShortCause?: ShortCause | null;
+  registerUnmarked?: number;
 };
 function portraitExtraOf(c: ChildSummary): PortraitExtra {
   const raw = (c as unknown as Record<symbol, unknown>)[PORTRAIT_EXTRA] as PortraitExtra | undefined;
   // No extras at all: nothing was read about the register, so it is never presented as complete (and the page could
   // not check, round 5).
-  if (!raw) return { attendance: [], lessonsFailed: false, registerMayBeShort: true, registerShortCause: "unread" };
+  if (!raw) return { attendance: [], lessonsFailed: false, registerMayBeShort: true, registerShortCause: "unread", registerUnmarked: 0 };
   return {
     attendance: raw.attendance,
     lessonsFailed: raw.lessonsFailed,
     registerMayBeShort: raw.registerMayBeShort === true,
     registerShortCause: raw.registerShortCause ?? null,
+    registerUnmarked: typeof raw.registerUnmarked === "number" && raw.registerUnmarked > 0 ? raw.registerUnmarked : 0,
   };
 }
 
@@ -495,6 +539,7 @@ export default function FamilyDashboard() {
         lessonsFailed={extra.lessonsFailed}
         registerMayBeShort={extra.registerMayBeShort}
         registerShortCause={extra.registerShortCause ?? null}
+        registerUnmarked={extra.registerUnmarked ?? 0}
         onOpenPoints={() => setHistoryFor({ id: kid.id, name: kid.full_name })}
         onRetry={() => refetch()}
         retrying={isFetching}
@@ -570,6 +615,13 @@ export default function FamilyDashboard() {
         )}
 
         {ready && children.length === 1 && selected && portraitOf(selected)}
+
+        {/* C1 FAM (R4 accessibility): the panel changes wholesale on a tab switch, so the new child is said once. */}
+        {ready && children.length > 1 && selected ? (
+          <p className="sr-only" aria-live="polite">
+            {switched ? fill(familyCopy["home.showing"].en, { name: selected.full_name }) : ""}
+          </p>
+        ) : null}
 
         {ready && children.length > 1 && selected && (
           <UnderlineTabs
