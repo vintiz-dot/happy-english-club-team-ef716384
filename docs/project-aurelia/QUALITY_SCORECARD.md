@@ -4,6 +4,46 @@ Scores are structured judgments by independent reviewer agents (never the builde
 
 **No interface has reached its bar.** That is the honest headline. What the numbers do show is in the last section.
 
+## Round C2: R6 independent re-reviews (30 Nov 2026, of checkpoint 6 at `800907af`)
+
+Fresh reviewer agents (never a builder) from 113 screenshots of `800907af` (`scratchpad/aurelia-cont-shots/r6`) and the code; files `reviews/R6-*.md` and the engineering review `QA-ENGINEERING-3.md` (C2: **0 Blockers, 0 Majors**, 7 Minors, all routed or recorded). After R6 a third corrective round (C3, one builder per portal) fixed every R6 Major and most Minors; **C3 was checked by the suites, the type-check and the lead's reading, not re-reviewed**, so the R6 scores below are the latest independent judgment and C3's effect on them is not scored.
+
+| Interface | Bar | R5 | R6 | R6 Majors (all addressed in C3 unless said) |
+|---|---|---|---|---|
+| Student home, teen and junior | 95 | 81 | 84 | - |
+| Student home, young and early | 95 | 84 | 87 | - |
+| Homework journey | 90 | 76 | 83.4 | sheet buttons wrapped at 375 px (C3: two rows below `sm`) |
+| Lessons, a lesson, class reports (student) | 90 | 78 | 79 | - |
+| Student other pages | 90 | 73.4 | 76 | class catalogue had no states (C3: skeleton, failed, empty) |
+| Family home | 95 | 80 | 80 | - |
+| Child's learning portrait | 95 | 81 | 84 | - |
+| Family tuition statement | 90 | 82 | 85 | an unmarked lesson read "Present" (C3: "No mark yet"); a child who left could not be opened (C3: "Children who have left") |
+| Family class reports and switch | 90 | 79 | 81 | - |
+| Family navigation | 90 | 81 | 81 | - |
+| Teacher home | 95 | 86 | 89 | - |
+| Attendance page | 95 | 86 | 89.4 | - |
+| Register sheet | 95 | 80 | 85 | a 700 ms Seal after every save (lead removed it, `4fdaded2`) |
+| Assignments and grading | 90 | 80 | 82 | the bell opened the wrong tab (lead, `4fdaded2`) |
+| Class page, tools, materials | 90 | 74 | 80 | first lesson at the fold (C3-ADM: single-class calendar) |
+| Teacher navigation | 90 | 83 | 80 | (a defect R5 missed; not a regression) |
+| Administrator home | 95 | 79 | 85 | - |
+| Directories and profiles | 90 | 75 | 79 | "In class now" empty for a child in a class (C3) |
+| Class workspace, Schedule, session dialogs | 90 | 70 | 77 | Schedule's first screen without a lesson (C3) |
+| Reception, requests, approvals, Level Defence, data | 90 | 70 | 77 | Feedback tab off screen (C3); Voices hidden until scrolled (C3) |
+| Admin navigation | 90 | 83 | 83 | - |
+| Finance overview and tuition lists | 90 | 72 | 76 | closed month: Summary vs Recorded explained only in a tooltip (C3: in words) |
+| Payment dialogs and recorded payments | 90 | 71 | 76 | Single Family ignored the no-answer guard (C3: one guard for both) |
+| Admin payroll and month lock | 90 | 74 | 79 | - |
+| Teacher's own payroll page | 90 | 80 | 78 | the floating tools button over amounts (lead, `4fdaded2`) |
+| Reports and Checks | 90 | 74 | 77 | - |
+| Lesson workspace | 95 | 77 | 79 | the Report editor was the old one (C3: rebuilt) |
+| Lesson reports list and pilot reader | 90 | 77 | 82 | - |
+| Voice recognition administration | 95 | 82 | 85 | - |
+| Sign-in, reset, claim | 92 | 86.6 | 85 | reset page's submit below the fold at 390 (C3) |
+| System screens and public feedback form | 92 | 79 | 83 | - |
+
+**Honest headline:** across three rounds every portal rose (lowest R5 70 -> R6 77; highest 87), with no Blocker and no engineering Major left; **no interface has reached its bar** in an independent review. What separates the R6 scores from the bars, in the reviewers' words: visual craft and motion judged "excellent but not exceptional" and never watched in motion on a real device; states built by C2/C3 not yet captured in screenshots (the reviewers judged several from code); Vietnamese drafts without a native reader; and owner decisions (`HANDOFF.md`, `KNOWN_ISSUES.md` A34-A38).
+
 ## Continuation round C1: R5 independent reviews (30 Nov 2026, of the candidate on main after checkpoints 1-4)
 
 Fresh reviewer agents (Opus), none of them a builder, from 123 rendered screenshots (`scratchpad/aurelia-cont-shots/r5`, made-up data, reduced motion forced) and the code at `9650495d`+. Files: `reviews/R5-STUDENT.md`, `R5-FAMILY.md`, `R5-TEACHER.md`, `R5-ADMIN.md`, `R5-FINANCE.md`, `R5-LI-AUTH.md`, and the engineering review `QA-ENGINEERING-2.md` (0 Blockers, 1 Major fixed by the lead in `acb94164`, 8 Minors routed). **No interface reached its bar; no Blocker anywhere.** Corrective round C2 (one builder per portal) is working from these files.
