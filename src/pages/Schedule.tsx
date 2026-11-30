@@ -15,6 +15,9 @@ const Schedule = () => {
   const [editSession, setEditSession] = useState<any>(null);
   // ?session=<id> opens that lesson's register once (the admin home's "register not taken" rows);
   // the calendar reads it as the signed-in person and removes the parameter when the sheet closes.
+  // Aurelia C1: the calendar here also keeps its view and date in the address (?view=, ?date=) and
+  // opens a clicked lesson as its own history entry (?session=, pushed), so Back from a lesson, from
+  // the lesson report or from a class keeps the period, and a reload shows the same week.
   const [searchParams] = useSearchParams();
   const sessionParam = searchParams.get("session") || undefined;
 
@@ -49,6 +52,7 @@ const Schedule = () => {
           onAddSession={role === "admin" ? handleAddSession : undefined}
           onEditSession={role === "admin" ? handleEditSession : undefined}
           initialSessionId={role === "student" ? undefined : sessionParam}
+          keepInAddress
         />
       </Page>
 
