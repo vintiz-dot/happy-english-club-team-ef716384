@@ -54,22 +54,21 @@ const FinanceTab = () => {
     const badSub = rawSub !== null && !knownSub;
     const badMonth = rawMonth !== null && urlMonth === null;
     if (!badSub && !badMonth) return;
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      if (badSub) next.delete("sub");
-      if (badMonth) next.delete("month");
-      return next;
-    }, { replace: true });
+    const next = new URLSearchParams(window.location.search);
+    if (badSub) next.delete("sub");
+    if (badMonth) next.delete("month");
+    setSearchParams(next, { replace: true });
   }, [rawSub, knownSub, rawMonth, urlMonth, setSearchParams]);
 
-  // One writer for both: a view or a month changes only its own parameter.
+  // One writer for both: a view or a month changes only its own parameter. It
+  // starts from the address as it is NOW (BrowserRouter writes it at once),
+  // not as last rendered: the router re-renders in a transition, so a month
+  // picked and a view opened right after would otherwise put the old month back.
   const setParam = useCallback(
     (key: "sub" | "month", value: string) => {
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.set(key, value);
-        return next;
-      }, { replace: true });
+      const next = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+      next.set(key, value);
+      setSearchParams(next, { replace: true });
     },
     [setSearchParams],
   );
