@@ -449,23 +449,6 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="rpm-search">Student</Label>
-              <Input id="rpm-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name" className="w-[200px]" />
-            </div>
-            <div className="space-y-2">
-              <Label>Show</Label>
-              <Select value={filter} onValueChange={(v) => setFilter(v as RowFilter)}>
-                <SelectTrigger className="w-[190px]"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All bills ({monthInvoices.length})</SelectItem>
-                  <SelectItem value="flagged">Flagged ({flaggedCount})</SelectItem>
-                  <SelectItem value="owing">Still owing</SelectItem>
-                  <SelectItem value="partial">Partly paid</SelectItem>
-                  <SelectItem value="paid">Paid</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
             <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
               {/* How fresh the list is: read once per month and on Re-check (C1). */}
               {!loadFailed && loadedAt && monthInvoices.length > 0 && (
@@ -481,7 +464,7 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
 
           {checks.data?.month === selectedMonth ? (
             <>
-              <MonthMoneyTiles totals={checks.data.totals} />
+              <MonthMoneyTiles totals={checks.data.totals} month={selectedMonth} />
               <PaymentChecksPanel
                 checks={checks.data.checks}
                 names={checks.data.names}
@@ -508,6 +491,28 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
               retrying={loading}
             />
           ) : null}
+
+          {/* The table's own filters, just above it (C2, R5 Major 9): the month's figures
+              come first, on a phone within the first screen. Same controls, same state. */}
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="rpm-search">Student</Label>
+              <Input id="rpm-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name" className="w-[200px]" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="rpm-filter">Show</Label>
+              <Select value={filter} onValueChange={(v) => setFilter(v as RowFilter)}>
+                <SelectTrigger id="rpm-filter" className="w-[190px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All bills ({monthInvoices.length})</SelectItem>
+                  <SelectItem value="flagged">Flagged ({flaggedCount})</SelectItem>
+                  <SelectItem value="owing">Still owing</SelectItem>
+                  <SelectItem value="partial">Partly paid</SelectItem>
+                  <SelectItem value="paid">Paid</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
 
           {/* Below xl (1280 px): the same rows as a list, each label above its value,
               with the same buttons and the same edit form. Only one of the two forms is
