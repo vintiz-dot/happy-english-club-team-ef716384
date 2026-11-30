@@ -29,7 +29,7 @@ export default function StudentPictureReader() {
   const [open, setOpen] = useState<ChildSet | null>(null);
 
   return (
-    <Layout title="Picture Reader">
+    <Layout title="Picture reader">
       <Page variant="reading" className={LOOK_FIT}>
         <PageHeader
           title={readingLine(t.en("pr.title"), t.vi("pr.title"), t.beneath)}
