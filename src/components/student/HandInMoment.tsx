@@ -13,9 +13,10 @@
  * overlay, and the Seal's host is at the same height (fx/showSeal.tsx). It never blocks input (Aurelia contract
  * s.3): the layer takes no pointer events and no focus (the Send button is already gone, so a second tap cannot
  * send twice), and it is hidden from a screen reader, which hears the same words from a status line drawn INSIDE
- * the sheet (a modal sheet may keep a reader out of anything outside it). The teen's words are the Seal's own
- * status. Full = the reward spring; calm = a fade only; off (or the device asking for less motion) = the finished
- * card at once, for the same time, with the same words.
+ * the sheet (a modal sheet may keep a reader out of anything outside it). Full = the reward spring; calm = a fade
+ * only; off (or the device asking for less motion) = the finished card at once, for the same time, with the same words.
+ * C3 STU (R6 N7): the teen's "Handed in" is said by that same inner line, and the Seal's own live region is hidden
+ * from a screen reader for this call, so it is said once and from inside the sheet.
  */
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -40,7 +41,15 @@ export function HandInMoment({ show, onComplete }: { show: boolean; onComplete?:
   useEffect(() => {
     if (!show) return;
     // the hand-in already plays its own sound (questComplete): the Seal stays quiet here
-    if (band === "teen") showSeal(en("handin.teen"), { sound: false });
+    if (band === "teen") {
+      showSeal(en("handin.teen"), { sound: false });
+      // C3 STU (R6 N7): the teen's words are said by the status line inside the sheet (below), like every band's, so
+      // the Seal's own live region (appended to <body>, outside the modal sheet) is hidden from a screen reader here:
+      // it is never said twice, and never only from where a modal may keep a reader out. showSeal appends its host
+      // synchronously as the last [data-hec-seal]; an option on showSeal would be cleaner (lead's file).
+      const hosts = document.querySelectorAll<HTMLElement>("[data-hec-seal]");
+      hosts[hosts.length - 1]?.setAttribute("aria-hidden", "true");
+    }
     // one tiny haptic tick where the device has one, at full motion (a student moment)
     try {
       if (level === "full" && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(10);
@@ -58,10 +67,10 @@ export function HandInMoment({ show, onComplete }: { show: boolean; onComplete?:
   const card = band !== "teen";
 
   // The words for a screen reader, inside the sheet (this element is rendered where the form is). Always present, so
-  // the region exists before its words arrive; empty when nothing is up. The teen's Seal announces itself.
+  // the region exists before its words arrive; empty when nothing is up. The teen's too (C3 STU, R6 N7): "Handed in".
   const spoken = (
     <span role="status" className="sr-only">
-      {show && card ? en(key) : ""}
+      {show ? en(card ? key : "handin.teen") : ""}
     </span>
   );
 
