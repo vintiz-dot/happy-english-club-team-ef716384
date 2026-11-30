@@ -659,6 +659,16 @@ export class Recorder {
   }
 
   /**
+   * 30 Nov 2026 (Mars): the lessons this user armed on this laptop that never
+   * started. recover() keeps such a recording while its window is open, and
+   * arm() takes it up again; the arming rule asks here so that a reload does
+   * not leave it armed with nobody to start it.
+   */
+  async armedSessions(): Promise<string[]> {
+    return (await this.mine()).filter((r) => r.phase === "armed" && !!r.sessionId).map((r) => r.sessionId);
+  }
+
+  /**
    * 20 Nov 2026: own recordings on this laptop that are not finished, with
    * their piece counts - from the pieces' records only, never their audio
    * (heldAudio() reads every unsent piece; this is cheap enough to ask every
