@@ -1,5 +1,52 @@
 In progress
 
+## Continuation round C1 (Claude, from 30 Nov 2026): review entries for Codex
+
+Lead: Claude (Opus 5.5) in worktree `.claude/worktrees/aurelia-cont`, branch `aurelia/cont`, pushed to `main` per checkpoint. Builders: background agents in their own worktrees (Opus for C1 STU-HW, FIN, ADM-PROFILES, ADM-CLASSES, LI, FAM, TCH-DAY, TCH-PAGES, AUTH-HOME, FIN-PAY-REP; Sonnet for STU-PAGES, OPS, ADM-SYS). No Fable supervisor was used: the lead session supervises and integrates. Builders edit and commit only; the lead merges, reads every changed line near a write, a money figure, an auth call or a route, and runs the checks. Each builder's status file is `status/C1-<UNIT>.md`.
+
+Evidence labels used below: **deployed** (read from the immutable Cloudflare URL), **isolated authenticated (database)** (real migrations in pglite, fictional users, RLS on), **fixture-only** (the preview harness: real pages over a fake client with made-up data), **source-only** (read in the code).
+
+### Aurelia review ready: C1 checkpoint 1, the student homework journey (plus student pages, admin profiles, lead navigation fixes)
+
+- **Base SHA** `0cce513d` (live before this round). **Implementation SHA** `eb378077` (merge of `origin/main` 19659c4d into `aurelia/cont`; the units are the merges `e9c01400` STU-PAGES, `6f24dcc2` ADM-PROFILES, `28b08000` STU-HW, and lead commits `dff36325`, `7fe50e90`, `1addef3b`, `7f656df3`, `097b8e37`, `b3ea044a`; `git log --first-parent 0cce513d..eb378077`). **Immutable deployment** https://19a57cd4.happy-class-mate.pages.dev (Cloudflare Production, source `eb37807`). Baseline for comparison: https://c368b5c7.happy-class-mate.pages.dev (`0cce513`).
+- **Portals:** student (home in four bands, homework, lesson page, analytics, record, videos, vocabulary deck, inactive landing), administrator (student / teacher / family profiles and their directories), shell (breadcrumbs, menu lighting, command palette).
+- **Changed paths:** `src/components/student/{HomeworkSubmission,HomeworkDetailDialog,GradeCelebration,InactiveStudentLanding,SrsReviewDeck,StudentAnalyticsModal,StudentClassLeaderboard,StudentOverviewTab}.tsx`, `src/components/student/home/{NextThing,HomeSections,LevelGate}.tsx`, `src/components/student/homework/HomeworkView.tsx`, `src/components/student/analytics/*`, `src/components/video-homework/VideoProgressCard.tsx`, `src/pages/{StudentAssignments,StudentDashboard,StudentLessonDetail,StudentRecord,StudentDetail,TeacherProfile,FamilyDetail,Students}.tsx`, `src/components/admin/{profile/*,people/useDirectoryParams.ts,FamiliesList,FamilyMembersManager,StudentsList,StudentsPageFilters,TeachersList}.tsx`, `src/lib/{homeworkDraft,momentGate,studentHomework,breadcrumbs,navSections}.ts`, `src/hooks/useLoginChallenge.ts`, `src/lib/copy/{student,studentPages,studentWalls,studentLessons}.ts`, `src/components/AdminTopBar.tsx`, `preview/visual-ux/{fakeSupabase,fakeFiles,fixtures}.ts`, `preview/visual-ux/screens/{c1stupages,c1profiles,index}.ts`, `scripts/pgtest/{student-homework-journey (new),student-homework,family-learning-navigation,breadcrumbs,run}.mjs`.
+- **What a person meets (student, from Home):**
+  1. Sign in as a student (fixture: `?screen=student-home&born=2009&persist=1`, child "Nguyễn Hoàng Phương Quỳnh Trâm Anh", teen band). Home shows "The next thing": the earliest late homework ("Unit 5 reading log", class "Starters Stars (Mon/Wed)", "Due Sat 28 Nov") and one verb, "Open my homework".
+  2. Press it. Expected and observed (fixture-only): the address becomes `/student/assignments?homework=hw-late`, the sheet opens on that homework; the PDF is a quiet secondary; the one filled button is pinned at the foot ("Write my answer", then "Send to my teacher"), beside "Back to Home".
+  3. Type an answer, press Send. Observed: the hand-in moment, then the sheet stays on "Handed in Mon 30 Nov, 12:09" and "What you handed in: I read pages 42 and 43 aloud to my mum.", with "Change my answer", "Next homework", "Back to Home".
+  4. Reload. Observed: the same homework reopens on the same saved result (the preview keeps its writes with `&persist=1`; on the real site the read-back is `get_student_homeworks`, proven against the real rules below).
+  5. Failed upload: `?screen=student-homework&born=2009&homework=hw-soon&upload=fail-once`, type, choose a photo, Send. Observed: "The photo did not upload. / Ảnh chưa tải lên được." with both the text and the photo still there; Try again: handed in, one upload recorded (`window.__previewUploads` length 1). A failed SAVE after a good upload reuses the uploaded file (`&save=fail-once`, documented in `status/C1-STU-HW.md` B3).
+  6. Earned moment: `?screen=student-homework&hw=grade-new` in a fresh tab: "Your teacher marked your homework. Grade: A" appears once; reload: no moment (it is marked seen as it is shown, `celebration_seen_<id>`); nothing is awarded from the browser.
+  7. Return path: "Back to Home" in the sheet; closing the sheet removes `?homework=` (Back when this page added it).
+- **What a person meets (admin, from Home > Students):** `?screen=c1-students-filtered` (search "Thảo", sort Z-A) -> "Nguyễn Hoàng Phương Thảo Nguyên" -> one header (full name, "Active · In 1 class now", one filled "Edit details") and "Needs a decision (2)" built only from rows the page read -> "Back to students (filtered)" returns to the same search. Teacher and family the same (`?screen=c1-teacher-new`, `c1-family-three`); full list of steps in `status/C1-ADM-PROFILES.md`.
+- **Screenshots** (same fixture, same width, reduced motion forced; made-up data): before `screenshots/c1/before/` (base `0cce513d`), after `screenshots/c1/after/`: `stu-home-teen-390`, `stu-home-early-390`, `stu-homework-dialog-390` (before: "Download PDF" was the dark primary and Send below the fold; after: one pinned primary), `stu-homework-saved-390`, `stu-home-teen-1280`, `adm-student-profile-390/1280`. Normal-motion clips: not captured (open gap, B2).
+- **Commands and results** (lead, on `aurelia/cont`):
+
+| Command | Commit | Result |
+|---|---|---|
+| `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.app.json` | `097b8e37` | exit 0 (6 min 47 s) |
+| `ONLY="student homework journey,homework for present" node scripts/pgtest/run.mjs` | `097b8e37` | 29 + 28 passed, 0 failed (isolated authenticated, database: a fictional child hands in the form's exact row and reads it back through `get_student_homeworks`; another child can neither read it nor hand in homework not theirs) |
+| `node scripts/pgtest/{student-homework,family-learning-navigation,breadcrumbs,nav-sections,navigation-reachability}.test.mjs` | `097b8e37` | 31, PASS, 27, 25, 113 passed; 0 failed |
+| `node scripts/design-tokens-check.mjs` | `097b8e37` | PASS, 80 pairs x 2 themes |
+| `node scripts/design-rollout-inventory.mjs` vs the base | `097b8e37` vs `0cce513d` | no file rose; totals palette 726 -> 726, hex 139 -> 139, `cut` 55 -> 54, files in scope 143 -> 142 |
+| `node node_modules/eslint/bin/eslint.js` on the 44 changed `src` files | `b3ea044a` | 0 new non-`any` errors after two fixes (`b3ea044a`); 145 `no-explicit-any` errors and 4 `react-refresh` warnings remain, not compared line by line with the base (the repo has no lint baseline) |
+| `node node_modules/vite/bin/vite.js build` | `097b8e37` | built in 6 min 33 s, no errors |
+| Deployed bundle check | `eb378077` | `assets/StudentAssignments-DxNK1V9i.js` contains `hecHomeworkOpened`; `HomeworkSubmission-C9gZLP97.js` contains `hec-hw-draft:v1` |
+
+- **Rules changed on purpose (brief §4):** the home's first task is now the OLDEST late homework within the existing 30-day window (was the most recently missed); `student-homework.test.mjs` locks the new rule. `?homework=<id>` now stays in the address while the sheet is open (was removed on open); `family-learning-navigation.test.mjs` locks it.
+- **Writes:** the `homework_submissions` upsert and the `early_submission_rewards` insert have the same columns and arguments as before (lead read both; the new suite reads the upsert's columns out of the form and fails if they change). Reads per hand-in: 3-4 -> 2.
+
+| Defect | Severity | Impact | Steps | Expected | Evidence | Owner | Retest |
+|---|---|---|---|---|---|---|---|
+| Signed-in run on the deploy not done | gate | the link, read and save together on the real backend are unproven in a browser | needs a fictional student login | journey 1-7 on `19a57cd4` | no test account exists | owner (create a test student, or say the lead may) | open |
+| "Install" sits over the phone header | Minor | covers part of the header at 390 px | `stu-home-teen-390` after | no overlap | screenshot | lead (shell, `Layout`/`PWAInstallButton`) | open |
+| The PDF button takes the first focus ring when the sheet opens | Minor | looks selected | `stu-homework-dialog-390` after | focus on the sheet's title or the answer | screenshot | C1 STU-HW follow-up | open |
+| A photo uploaded before a failed save stays in storage if the child gives up | Minor | an unused file | `&save=fail` then close | nothing left behind | source-only | backend (a cleanup job) | open |
+| The young band's WeekPath week still starts by the device's day | Minor | on a Sunday the path and the strip disagree | source | Hanoi ISO week | `status/C1-STU-HW.md` | lead | open |
+
+- **Rollback:** Cloudflare Pages "Rollback" to deployment `c368b5c7` (production before this round), or `git revert -m 1 28b08000 6f24dcc2 e9c01400` plus the lead commits; no migration and no edge function changed in this checkpoint.
+
 The inventories proposed packages portal by portal; several files appeared in two proposals. This table is the resolved ownership: one writer per file. States: Merged; awaiting independent review, Merged; awaiting independent review, Merged; awaiting independent review, Awaiting integration, Awaiting independent review, Needs refinement, Passed, Externally blocked.
 
 ## Foundations
