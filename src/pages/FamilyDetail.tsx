@@ -1,10 +1,11 @@
-import { useParams, Link, useSearchParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Link as LinkIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import { FamilyLinkDialog } from "@/components/admin/FamilyLinkDialog";
 import { FamilyMembersManager } from "@/components/admin/FamilyMembersManager";
 import { toast } from "sonner";
@@ -15,10 +16,15 @@ import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 import {
   EmptyState,
+  ErrorState,
+  FOCUS,
+  Money,
+  NAME,
   Page,
   RowItem,
   RowList,
   Section,
+  SkeletonText,
   StatusBadge,
   Table,
   Tbody,
@@ -28,6 +34,11 @@ import {
   Tr,
   type Tone,
 } from "@/components/aurelia";
+import { BalancesDefinition, ReadAt, useBalancesToCheck } from "@/components/admin/AdminAlerts";
+import { useHanoiDayKey } from "@/components/admin/home/useHanoiDay";
+import { OWED_BEFORE, familyBalanceOf, monthName, owingMembers } from "@/lib/adminBalances";
+import { returnState } from "@/components/admin/class/returnPath";
+import { hanoiToday } from "@/components/admin/profile/profileDecisions";
 import {
   ProfileLoadFailed,
   ProfileNotFound,
@@ -43,20 +54,123 @@ import {
   type ProfileFact,
 } from "@/components/admin/profile/ProfileHeader";
 import { familyDecisions, type DecisionAction } from "@/components/admin/profile/profileDecisions";
-import { FROM_PARAM, returnLink } from "@/components/admin/profile/returnPath";
+import { useProfileReturn } from "@/components/admin/profile/useProfileReturn";
 
 /** The "Add a child" section, which the decision line's "Add a child" takes the admin to. */
 const ADD_CHILD_ID = "family-add-child";
 
+/** TextLink's look for a link that carries history state (TextLink takes none): brass, 44 px, the focus ring. */
+const STATE_LINK = cn(
+  "inline-flex min-h-hec-target items-center gap-1 rounded-hec-sm text-hec-small font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline",
+  FOCUS,
+);
+
+/** The one child of the family a link names (the balance's bill links, the children rows). */
+interface Member {
+  id: string;
+  full_name: string;
+  is_active?: boolean;
+}
+
+/**
+ * The family's balance (C2, R5 Major H2): the home's "Open the family" lands here, so the figure the home showed is
+ * on this page, read from the SAME server answer (`admin_balances_to_check()`, the home's query key, read again on
+ * arrival), with its month, who owes it, a link to each owing child's bills, and when it was read. Nothing is priced
+ * or added here; a failed read says so and is never "nothing owed".
+ */
+function FamilyBalance({ familyId, members, backTo }: { familyId: string; members: Member[]; backTo: { href: string; label: string } }) {
+  const day = useHanoiDayKey();
+  const thisMonth = day.slice(0, 7);
+  const month = monthName(thisMonth);
+  const q = useBalancesToCheck(day);
+  const billsState = returnState(backTo.href, backTo.label);
+
+  let body: ReactNode;
+  if (q.isLoading) {
+    body = <SkeletonText lines={2} label="Reading the family's balance" />;
+  } else if (q.isError || !q.data) {
+    body = (
+      <ErrorState
+        title="The family's balance could not be read"
+        body="This is not 'nothing owed': the balance was not read. Each child's Tuition tab shows their bills. Nothing was changed."
+        onRetry={() => void q.refetch()}
+        retrying={q.isFetching}
+      />
+    );
+  } else {
+    const found = familyBalanceOf(q.data, familyId);
+    if (found.state === "found") {
+      const b = found.balance;
+      // The children the answer names, by exact full name; when none can be matched (a name changed since), every
+      // child's bills, so the way to the figure is never missing.
+      const named = owingMembers(b.owingChildren, members);
+      const owing = named.length > 0 ? named : members;
+      body = (
+        <div className="space-y-3">
+          <p className="text-pretty text-hec-body text-hec-ink">
+            <span className="font-semibold">
+              <Money amount={b.amount} />
+            </span>{" "}
+            {month ? (
+              <>
+                {OWED_BEFORE} <span className="whitespace-nowrap">{month}</span>
+              </>
+            ) : (
+              "owed from past months' bills"
+            )}
+            <span className="whitespace-nowrap">, for the family</span>
+          </p>
+          {b.owingChildren ? (
+            <p className={cn(NAME, "text-hec-small text-hec-ink-soft")}>Owing: {b.owingChildren}</p>
+          ) : null}
+          {owing.length > 0 ? (
+            <ul className="flex flex-col gap-x-6 sm:flex-row sm:flex-wrap" aria-label="Each owing child's bills">
+              {owing.map((m) => (
+                <li key={m.id}>
+                  {/* the child's bills (the Tuition tab), with the way back to this family in the history state */}
+                  <Link to={`/students/${m.id}?tab=tuition`} state={billsState} className={STATE_LINK}>
+                    <span className={NAME}>Open {m.full_name}'s bills</span>
+                    <span aria-hidden="true" className="shrink-0">→</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <BalancesDefinition thisMonth={thisMonth} />
+          <ReadAt at={q.dataUpdatedAt} refreshing={q.isFetching} />
+        </div>
+      );
+    } else {
+      body = (
+        <div className="space-y-2">
+          <p className="text-pretty text-hec-body text-hec-ink">
+            {found.mayBeCut
+              ? "This family is not in the list of balances to check, but that list may be incomplete (it reached the most rows the server sends at once). Each child's Tuition tab shows their bills."
+              : `No balance to check: after every payment recorded on bills before ${month ?? "this month"}, this family owes nothing from them.`}
+          </p>
+          <BalancesDefinition thisMonth={thisMonth} />
+          <ReadAt at={q.dataUpdatedAt} refreshing={q.isFetching} />
+        </div>
+      );
+    }
+  }
+
+  return (
+    <Section title="Balance" description={month ? `From bills before ${month}, as the home's Start here counts it.` : undefined}>
+      {body}
+    </Section>
+  );
+}
+
 const FamilyDetail = () => {
   const { id } = useParams<{ id: string }>();
-  const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const [showLinkDialog, setShowLinkDialog] = useState(false);
   // The child whose "Remove" was pressed: taken out of the family only on confirm.
   const [confirmRemove, setConfirmRemove] = useState<{ id: string; full_name: string } | null>(null);
-  // The way back: the filtered family list this page was opened from, else the plain list.
-  const back = returnLink("families", params.get(FROM_PARAM));
+  // The way back (C2, one rule): the page that opened this one (Home's Start here), else the family list as it was
+  // last left in this tab (its search kept out of the address), else the plain list.
+  const back = useProfileReturn("families");
 
   // D4 step 3B (G-19): removing a child from the family is a checked change
   // made as the signed-in admin; it asks for a reason when a billed month of
@@ -81,26 +195,39 @@ const FamilyDetail = () => {
   // Children whose sibling discount is on hold, and until when. Its own
   // query, not part of the family one: before the column exists (the
   // migration is pasted by hand) this fails quietly instead of taking the
-  // whole page down.
-  const { data: siblingHolds } = useQuery({
+  // whole page down. C2 (R5 Minor): "this month" is the Hanoi month (the UTC
+  // one is the previous month until 07:00 on the 1st), and any OTHER failure is
+  // said under the children ("could not be loaded"), never read as "no hold".
+  const { data: holdsRead } = useQuery({
     queryKey: ["family-sibling-holds", id],
     enabled: !!id,
     retry: false,
-    queryFn: async (): Promise<Record<string, string>> => {
+    queryFn: async (): Promise<{ holds: Record<string, string>; failed: boolean }> => {
       const { data, error } = await (supabase as any)
         .from("students")
         .select("id, sibling_discount_from")
         .eq("family_id", id)
         .not("sibling_discount_from", "is", null);
-      if (error) return {};
-      const thisMonth = new Date().toISOString().slice(0, 7);
-      return Object.fromEntries(
-        (data ?? [])
-          .filter((s: any) => String(s.sibling_discount_from).slice(0, 7) > thisMonth)
-          .map((s: any) => [s.id, s.sibling_discount_from]),
-      );
+      if (error) {
+        const code = String((error as { code?: unknown })?.code ?? "");
+        const message = String((error as { message?: unknown })?.message ?? "");
+        // the column not installed yet: no holds exist, nothing failed
+        const missingColumn = code === "42703" || (/sibling_discount_from/.test(message) && /does not exist|schema cache/i.test(message));
+        return { holds: {}, failed: !missingColumn };
+      }
+      const thisMonth = hanoiToday().slice(0, 7);
+      return {
+        holds: Object.fromEntries(
+          (data ?? [])
+            .filter((s: any) => String(s.sibling_discount_from).slice(0, 7) > thisMonth)
+            .map((s: any) => [s.id, s.sibling_discount_from]),
+        ),
+        failed: false,
+      };
     },
   });
+  const siblingHolds = holdsRead?.holds;
+  const holdsFailed = holdsRead?.failed === true;
 
 
   const {
@@ -305,6 +432,13 @@ const FamilyDetail = () => {
           />
 
           <ArrivalBeat index={4} className="space-y-8 lg:space-y-12">
+            {/* First under the header: the balance the home's "Open the family" was about (C2 H2). */}
+            <FamilyBalance
+              familyId={family.id}
+              members={members}
+              backTo={{ href: `/families/${family.id}`, label: family.name }}
+            />
+
             <Section
               title={`Children (${members.length})`}
               description="The children in this family. Open a name for their profile."
@@ -381,6 +515,11 @@ const FamilyDetail = () => {
               ) : (
                 <EmptyState kind="none" compact title="No children in this family yet" body="Add a child below." />
               )}
+              {holdsFailed && members.length > 0 ? (
+                <p role="status" className="mt-3 text-hec-small text-hec-ink-soft">
+                  Sibling-discount holds could not be loaded, so a child's hold may not be shown here.
+                </p>
+              ) : null}
             </Section>
 
             <FamilyMembersManager
