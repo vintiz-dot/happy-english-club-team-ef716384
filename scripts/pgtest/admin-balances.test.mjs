@@ -147,5 +147,17 @@ ok("the home no longer downloads every past bill to net balances itself", !/\.fr
 ok("no 'may be overdue' estimate is left on the home", !/May be overdue|may be overdue/.test(alerts));
 ok("amounts reach the screen through Money", /<Money amount=\{/.test(alerts));
 
+// ---- C2: what the screens may say, and how fresh it is -----------------------------------------------------------------
+const lead = readFileSync(resolve(repo, "src/components/admin/home/LeadException.tsx"), "utf8");
+const family = readFileSync(resolve(repo, "src/pages/FamilyDetail.tsx"), "utf8");
+ok("H1: no screen prints how long a balance has been unpaid", ![alerts, lead, family].some((s) => /unpaidWords|monthsUnpaid|oldestUnpaidMonth|Unpaid in /.test(s)));
+ok("H1: no balance row is badged 'Unpaid'", !/>Unpaid</.test(alerts));
+ok("H3: the balances and the queues are read again on every return to the home and on focus", /refetchOnMount:\s*"always"/.test(alerts) && /refetchOnWindowFocus:\s*true/.test(alerts) && (alerts.match(/\.\.\.FRESH_ON_RETURN/g) ?? []).length >= 2);
+ok("H3: the home says when the balances were read", /As read at/.test(alerts) && /<ReadAt/.test(alerts) && /<ReadAt/.test(lead));
+ok("H2: the family page reads the same balances answer (the home's hook and key) and shows it through Money", /useBalancesToCheck\(/.test(family) && /familyBalanceOf\(/.test(family) && /<Money amount=\{b\.amount\}/.test(family));
+ok("H2: the family page links each owing child's bills", /\?tab=tuition/.test(family));
+ok("H2: a failed read on the family page is never 'nothing owed'", /could not be read/.test(family));
+ok("a row about one record shows no figure", /!row\.single \? row\.figure/.test(alerts));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
