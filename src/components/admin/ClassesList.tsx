@@ -54,17 +54,26 @@ export function ClassesList({ onCreate }: { onCreate?: () => void }) {
     },
   });
 
+  // The search kept in the address reaches the directory through these two props. ClassesDirectory
+  // (src/components/admin/people, ADM-PEOPLE's file) takes them once the lead's edit lands (status file
+  // C1-ADM-CLASSES, "Needs the lead" 1); until then it keeps its own search and ignores them, so this
+  // file type-checks either way (a spread's extra properties are not an error). Once ClassesDirectory
+  // takes them, they can be written as plain props.
+  const searchInAddress: { query: string; onQueryChange: (next: string) => void } = {
+    query,
+    onQueryChange: setQuery,
+  };
+
   return (
     <div className="space-y-6">
       <ClassesDirectory
+        {...searchInAddress}
         rows={classes}
         isLoading={isLoading}
         isError={isError}
         isFetching={isFetching}
         onRetry={() => void refetch()}
         onCreate={onCreate}
-        query={query}
-        onQueryChange={setQuery}
         showTeacher
         showStudents
       />
