@@ -1,10 +1,26 @@
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { ArchivedClassesSection } from "@/components/admin/class/ClassAdminActions";
 import { ClassesDirectory } from "@/components/admin/people/ClassesDirectory";
 import { readAllPages } from "@/components/admin/home/readAllPages";
+import { rememberClassesDirectory } from "@/components/admin/class/returnPath";
+import { useParamState } from "@/components/calendar/lib/searchState";
+
+const readQuery = (raw: string | null) => raw ?? "";
 
 export function ClassesList({ onCreate }: { onCreate?: () => void }) {
+  // Aurelia C1: the search is in the address (?q=, replace), so a class opened from a filtered list and
+  // left again (Back, or the class page's "Back to Classes") finds the list as it was, and a reload too.
+  // It searches the rows already held (class or teacher name); nothing is fetched for it.
+  const [query, setQuery] = useParamState<string>("q", readQuery, "");
+  // The list as it is now is where "Back to Classes" goes, for this browser tab.
+  const location = useLocation();
+  useEffect(() => {
+    rememberClassesDirectory(`${location.pathname}${location.search}`);
+  }, [location.pathname, location.search]);
+
   const { data: classes, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["classes", "directory"],
     queryFn: async () => {
@@ -47,6 +63,8 @@ export function ClassesList({ onCreate }: { onCreate?: () => void }) {
         isFetching={isFetching}
         onRetry={() => void refetch()}
         onCreate={onCreate}
+        query={query}
+        onQueryChange={setQuery}
         showTeacher
         showStudents
       />
