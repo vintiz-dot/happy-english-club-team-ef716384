@@ -88,11 +88,16 @@ export function ArrivalBeat({
 
 // ---------------------------------------------------------------- pieces
 
-/** "Back to students (filtered)": a quiet link above the header, 44 px tall, with the focus ring. */
-export function BackLink({ to, label }: { to: string; label: string }) {
+/**
+ * "Back to students (filtered)": a quiet link above the header, 44 px tall, with the focus ring. The one way-back
+ * recipe of the record pages (the profiles and the class page, C2). `state` hands the directory its search
+ * (never in the address).
+ */
+export function BackLink({ to, label, state }: { to: string; label: string; state?: unknown }) {
   return (
     <Link
       to={to}
+      state={state}
       className={cn(
         "inline-flex min-h-hec-target items-center gap-2 rounded-hec-sm text-hec-small font-medium text-hec-ink-soft underline-offset-4 transition-colors duration-hec-hover ease-hec hover:text-hec-ink hover:underline",
         FOCUS,
@@ -169,6 +174,12 @@ export interface ProfileFact {
   hint?: React.ReactNode;
 }
 
+/** TextLink's own look, for a decision's route that carries history state (TextLink takes no state). */
+const DECISION_LINK = cn(
+  "inline-flex min-h-hec-target items-center gap-1 rounded-hec-sm text-hec-small font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline",
+  FOCUS,
+);
+
 /**
  * "Needs a decision": one line per item, each with its sentence and one action.
  * Renders nothing when there is nothing to decide. Status is never colour
@@ -197,9 +208,17 @@ export function DecisionLine({
             <span className="min-w-0 whitespace-normal break-words py-2 text-hec-body text-hec-ink">{item.text}</span>
             {item.action ? (
               item.action.kind === "route" ? (
-                <TextLink to={item.action.to} arrow>
-                  {item.action.label}
-                </TextLink>
+                item.action.state !== undefined ? (
+                  // A route that hands its page something in the history state (a search, never in the address).
+                  <Link to={item.action.to} state={item.action.state} className={DECISION_LINK}>
+                    <span className="min-w-0 whitespace-normal break-words">{item.action.label}</span>
+                    <span aria-hidden="true" className="shrink-0">→</span>
+                  </Link>
+                ) : (
+                  <TextLink to={item.action.to} arrow>
+                    {item.action.label}
+                  </TextLink>
+                )
               ) : (
                 <TextLink onClick={() => onAction(item.action as DecisionAction)} arrow>
                   {item.action.label}
@@ -216,8 +235,8 @@ export function DecisionLine({
 // ---------------------------------------------------------------- the header
 
 export interface ProfileHeaderProps {
-  /** The way back to the directory (`returnLink` in ./returnPath). */
-  back: { to: string; label: string };
+  /** The way back (`useProfileReturn` / `returnLink` in ./returnPath): where, its words, and its history state. */
+  back: { to: string; label: string; state?: unknown };
   /** The role in words: "Student", "Teacher", "Family". */
   eyebrow: string;
   /** The full name. Wraps, never truncates. */
@@ -265,11 +284,13 @@ export function ProfileHeader({
 }: ProfileHeaderProps) {
   const factList = facts ?? [];
   const decisionList = decisions ?? [];
+  // C2 (R5 Minor): on a phone "Needs a decision" comes before the facts (it sat at the fold); from sm, after them.
+  // Flex order with a gap, not space-y, so the spacing follows the order shown.
   return (
-    <div className="min-w-0 space-y-6">
-      <div className="min-w-0 space-y-2">
+    <div className="flex min-w-0 flex-col gap-6">
+      <div className="order-1 min-w-0 space-y-2">
         <ArrivalBeat index={0}>
-          <BackLink to={back.to} label={back.label} />
+          <BackLink to={back.to} label={back.label} state={back.state} />
         </ArrivalBeat>
         <ArrivalBeat index={1} className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start">
           {avatar ? <div className="shrink-0 sm:mt-2">{avatar}</div> : null}
@@ -292,11 +313,14 @@ export function ProfileHeader({
             }
             meta={meta}
             actions={actions}
+            // C2 (R5 Major P1): the actions on their own row under the status line, so the full name has the
+            // header's whole measure at 1280 px instead of three serif lines beside the buttons.
+            actionsPlacement="below"
           />
         </ArrivalBeat>
       </div>
       {factList.length > 0 ? (
-        <ArrivalBeat index={2}>
+        <ArrivalBeat index={2} className="order-3 sm:order-2">
           <StatRow columns={factColumns(factList.length)} phoneColumns={2} className="gap-y-6" aria-label="Key facts">
             {factList.map((fact) => (
               <Stat key={fact.id} label={fact.label} value={fact.value} hint={fact.hint} />
@@ -305,7 +329,7 @@ export function ProfileHeader({
         </ArrivalBeat>
       ) : null}
       {decisionList.length > 0 && onDecision ? (
-        <ArrivalBeat index={3}>
+        <ArrivalBeat index={3} className="order-2 sm:order-3">
           <DecisionLine items={decisionList} onAction={onDecision} />
         </ArrivalBeat>
       ) : null}
