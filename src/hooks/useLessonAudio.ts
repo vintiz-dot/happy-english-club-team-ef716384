@@ -342,7 +342,7 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
         setStatus("error");
       });
     } else {
-      seek(from.resume ? position ?? 0 : from.at, true);
+      seek("at" in from ? from.at : position ?? 0, true);
     }
   }, [position, seek, setStatus, startAudioLoop]);
 
