@@ -76,4 +76,9 @@ Phone (390 px): the grading filter bar stacks Search, Show class, Order (each fu
 
 - Exam reports and Language support take no class context: Exam reports has no class filter of its own (adding one would change which reports a teacher sees, a list query), and Language support's per-class switch is per set, not a page filter.
 - The class page (`/teacher/classes/:id`) is already one class; its `?session=` belongs to `GlobalCalendar` (not mine).
-- The remaining dead non-Ivory ternaries in the points dialogs and tool bodies (only the lines that carried raw palette were simplified).
+- The remaining dead non-Ivory ternaries in the points dialogs and tool bodies (only the lines that carried raw palette were simplified; the reading-theory header kept its switch so it lines up with its rows).
+- Known limits, from the code review (all minor): Resources checks a link's class against every active class the teacher can read (`useClasses`, the page's existing read), so another teacher's class is accepted and filters to an empty list instead of "not one of yours". On Assignments, when the class list itself fails, a link's class falls back to every class with the failure shown (the picker's line, or the grading list's error) but no sentence about the link.
+
+## Code review (medium) and what was fixed
+
+Fixed: Back then Forward reopened the panel with the unsaved grade (now fresh, and only while the work waits); a link to work beyond the oldest 500 said "may have been graded" (now says it is not among the oldest 500); "1 of 10 match" plural; a non-uuid lesson id read as a failed read (22P02 is now "not found"); "Clear the link" on Journal and Vocabulary audit left the link's class selected; the reading-theory header no longer mixes grids outside Ivory. Left as limits: the two lines above.
