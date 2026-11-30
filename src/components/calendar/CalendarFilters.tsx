@@ -130,6 +130,12 @@ interface CalendarFiltersProps {
   /** Sessions whose length disagrees with their class setting. */
   varianceCount: number;
   colorFor: (key: string) => ClassColor;
+  /**
+   * The "N registers not marked" control. Default true. A page that already counts the registers
+   * waiting (the teacher's attendance page and its queue) passes false, so the count is said once
+   * (Aurelia R4-TEACHER-DAILY Minor 5).
+   */
+  showRegisterChip?: boolean;
 }
 
 export default function CalendarFilters({
@@ -141,6 +147,7 @@ export default function CalendarFilters({
   actionableCount,
   varianceCount,
   colorFor,
+  showRegisterChip = true,
 }: CalendarFiltersProps) {
   const classNames = classes.map((c) => c.name);
   const classSwatches = Object.fromEntries(classes.map((c) => [c.name, c.colorKey]));
@@ -162,15 +169,19 @@ export default function CalendarFilters({
           used over a 10% tint it rendered white-on-white and the button looked
           empty. Only the pill pairs warning with warning-foreground, which is
           the combination those two tokens are actually defined for. */}
+      {/* The teacher day's words for the same state ("Register not marked"; "No register is waiting"). */}
+      {showRegisterChip ? (
       <Button
         variant={value.actionableOnly ? "default" : "outline"}
         size="sm"
         onClick={() => onChange({ ...value, actionableOnly: !value.actionableOnly })}
         disabled={actionableCount === 0 && !value.actionableOnly}
+        aria-pressed={value.actionableOnly}
         className={
           cn("gap-2", actionableCount > 0 && !value.actionableOnly && "border-hec-warn/30 bg-hec-warn-tint text-hec-ink hover:bg-hec-warn-tint/80")}
       >
         <AlertTriangle
+          aria-hidden
           className={
             cn("h-4 w-4", actionableCount > 0 && !value.actionableOnly && "text-hec-warn")}
         />
@@ -182,12 +193,13 @@ export default function CalendarFilters({
             >
               {actionableCount}
             </span>
-            need attendance
+            {actionableCount === 1 ? "register not marked" : "registers not marked"}
           </>
         ) : (
-          "Attendance up to date"
+          "No register waiting"
         )}
       </Button>
+      ) : null}
 
       {/* Duration mismatches are a money problem, not a cosmetic one: pay is
           hourly, so a session running longer than its class is configured for
@@ -197,6 +209,7 @@ export default function CalendarFilters({
           variant={value.varianceOnly ? "default" : "outline"}
           size="sm"
           onClick={() => onChange({ ...value, varianceOnly: !value.varianceOnly })}
+          aria-pressed={value.varianceOnly}
           className={
             cn("gap-2", !value.varianceOnly && "border-hec-warn/30 bg-hec-warn-tint text-hec-ink hover:bg-hec-warn-tint/80")
           }
