@@ -480,11 +480,22 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Label>Family Debts & Payment Amounts</Label>
-                    <Button type="button" variant="outline" size="sm" onClick={settleAllFamilies}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={settleAllFamilies}
+                      aria-describedby="batch-family-fill-note"
+                    >
                       <Wallet className="h-3.5 w-3.5 mr-1.5" />
-                      Settle All Debts
+                      Fill in each family's debt
                     </Button>
                   </div>
+                  {/* What the button fills, truthfully: a sum made on this page, not a bill (C1). */}
+                  <p id="batch-family-fill-note" className="text-hec-caption text-hec-ink-soft">
+                    Each family's debt is its children's debts for this month, added up here on this page. Check every
+                    amount before recording: nothing is saved until you press Record.
+                  </p>
 
                   <div className="border border-hec-line rounded-hec-md divide-y divide-hec-line">
                     {selectedFamiliesWithDebt.map(family => {

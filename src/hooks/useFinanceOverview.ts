@@ -83,6 +83,13 @@ export interface FinanceOverviewData {
    * nets, so a caller that shows costs or a net must read this first.
    */
   expendituresFailed?: boolean;
+  /**
+   * The month's snapshot rows could not be read. `isClosed`, `closedAt`,
+   * `snapshot` and `drift` then fall back exactly as before (to "not closed",
+   * no snapshot), which is NOT a finding that the month is open: a caller that
+   * says "open", "live" or offers a close must read this first.
+   */
+  snapshotFailed?: boolean;
   /** calculate-tuition-bulk's excusedLessons summed; null = figure unavailable. */
   excusedLoss: number | null;
 
@@ -197,7 +204,7 @@ export function useFinanceOverview(month: string) {
       }
 
       // 2) Snapshot rows for this month — drives the "closed" indicator.
-      const { data: snapRows } = await supabase
+      const { data: snapRows, error: snapError } = await supabase
         .from("monthly_finance_snapshots" as any)
         .select(
           "student_id, final_payable, base_amount, total_discount, total_amount, recorded_payment, carry_out_debt, closed_at",
@@ -302,6 +309,7 @@ export function useFinanceOverview(month: string) {
         payrollExpenditures: spend.payroll,
         operatingExpenditures: spend.operating,
         expendituresFailed: !!expendituresError,
+        snapshotFailed: !!snapError,
         excusedLoss,
         netActual,
         netProjected,

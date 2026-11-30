@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { AdminTuitionListEnhanced } from "@/components/admin/AdminTuitionListEnhanced";
 import { TuitionBulkDownload } from "@/components/admin/TuitionBulkDownload";
 import { DiscountManager } from "@/components/admin/DiscountManager";
@@ -13,51 +14,139 @@ import { MonthPicker } from "@/components/MonthPicker";
 import { dayjs, monthKey } from "@/lib/date";
 import { useEarliestFinanceMonth } from "@/hooks/useEarliestFinanceMonth";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Wallet, Users, Lock } from "lucide-react";
 import { SmartFamilyPaymentModal } from "@/components/admin/SmartFamilyPaymentModal";
 import { BatchFamilyPaymentModal } from "@/components/admin/BatchFamilyPaymentModal";
 import { QuickPayPanel } from "@/components/admin/QuickPayPanel";
 import { CloseMonthDialog } from "@/components/admin/CloseMonthDialog";
-import { PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
+import { EYEBROW, PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
+import { FINANCE_GROUPS, isFinanceView, type FinanceView } from "@/lib/copy/finance";
 
-// The nine views, ordered by use (R2 "what it would take"): money in (Summary,
-// Tuition, Recorded, Quick Pay), money out (Expenditures), then the tools
-// (Audit, Discounts, Siblings, Bulk Download). Only the order changed: the
-// `sub` values are deep-link contracts (AdminAlerts: ?sub=audit).
-const FINANCE_VIEWS = [
-  { value: "summary", label: "Summary" },
-  { value: "overview", label: "Tuition" },
-  { value: "recorded", label: "Recorded" },
-  { value: "quickpay", label: "Quick Pay" },
-  { value: "expenditures", label: "Expenditures" },
-  { value: "audit", label: "Audit" },
-  { value: "discounts", label: "Discounts" },
-  { value: "sibling", label: "Siblings" },
-  { value: "bulk", label: "Bulk Download" },
-];
+/**
+ * The address holds the period (`month=YYYY-MM`) beside the view (`sub=`), so a
+ * refresh, Back or a shared link opens the same month (C1). No `month` = this
+ * month (Hanoi); a value that is not a month, or is past the pickers' last
+ * month, falls back to it and the address drops it. Every other parameter is
+ * kept. Display state only: every view receives the month exactly as before.
+ */
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const lastPickableMonth = () => dayjs().tz().add(2, "month").format("YYYY-MM");
+function readMonth(raw: string | null, earliest?: string | null): string | null {
+  if (raw === null || !MONTH_RE.test(raw)) return null;
+  if (raw < "2000-01" || raw > lastPickableMonth()) return null;
+  // Before the first month with money the pickers offer nothing, so it is not a period to show.
+  if (earliest && MONTH_RE.test(earliest) && raw < earliest) return null;
+  return raw;
+}
 
 const FinanceTab = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { pathname } = useLocation();
   // An unknown or empty `?sub=` shows the default view instead of a blank page
   // with no tab selected (R1 m1), and the address is corrected in place.
   const rawSub = searchParams.get("sub");
-  const knownSub = rawSub !== null && FINANCE_VIEWS.some((v) => v.value === rawSub);
-  const sub = knownSub ? (rawSub as string) : "summary";
+  const knownSub = isFinanceView(rawSub);
+  const sub: FinanceView = knownSub ? (rawSub as FinanceView) : "summary";
+  const { data: earliestMonth } = useEarliestFinanceMonth();
+  const rawMonth = searchParams.get("month");
+  const urlMonth = readMonth(rawMonth, earliestMonth);
+  const currentMonth = urlMonth ?? monthKey();
   useEffect(() => {
-    if (rawSub === null || knownSub) return;
-    const next = new URLSearchParams(searchParams);
-    next.delete("sub");
+    const badSub = rawSub !== null && !knownSub;
+    const badMonth = rawMonth !== null && urlMonth === null;
+    if (!badSub && !badMonth) return;
+    const next = new URLSearchParams(window.location.search);
+    if (badSub) next.delete("sub");
+    if (badMonth) next.delete("month");
     setSearchParams(next, { replace: true });
-  }, [rawSub, knownSub, searchParams, setSearchParams]);
+  }, [rawSub, knownSub, rawMonth, urlMonth, setSearchParams]);
+
+  // One writer for both: a view or a month changes only its own parameter. It
+  // starts from the address as it is NOW (BrowserRouter writes it at once),
+  // not as last rendered: the router re-renders in a transition, so a month
+  // picked and a view opened right after would otherwise put the old month back.
+  const setParam = useCallback(
+    (key: "sub" | "month", value: string) => {
+      const next = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+      next.set(key, value);
+      setSearchParams(next, { replace: true });
+    },
+    [setSearchParams],
+  );
+  const openView = useCallback((v: string) => { if (isFinanceView(v)) setParam("sub", v); }, [setParam]);
+  const setCurrentMonth = useCallback((m: string) => setParam("month", m), [setParam]);
+  // The link to another view for the same month, keeping every other parameter
+  // (the Summary's "records behind this figure" links). A link, so Back returns.
+  const viewHref = useCallback(
+    (view: FinanceView) => {
+      const next = new URLSearchParams(searchParams);
+      next.set("sub", view);
+      next.set("month", currentMonth);
+      return `${pathname}?${next.toString()}`;
+    },
+    [pathname, searchParams, currentMonth],
+  );
+
   const [smartPaymentOpen, setSmartPaymentOpen] = useState(false);
   const [batchPaymentOpen, setBatchPaymentOpen] = useState(false);
   const [closeMonthOpen, setCloseMonthOpen] = useState(false);
-  const [currentMonth, setCurrentMonth] = useState(monthKey);
-  const { data: earliestMonth } = useEarliestFinanceMonth();
-  const period = { value: currentMonth, onChange: setCurrentMonth };
+  const period ={ value: currentMonth, onChange: setCurrentMonth };
   const monthPicker = (
-    <MonthPicker {...period} minMonth={earliestMonth} maxMonth={dayjs().tz().add(2, "month").format("YYYY-MM")} />
+    <MonthPicker {...period} minMonth={earliestMonth} maxMonth={lastPickableMonth()} />
   );
+
+  // The panels are drawn once, below every group of views (see the nav below).
+  const [panelHost, setPanelHost] = useState<HTMLDivElement | null>(null);
+  const activeGroup = FINANCE_GROUPS.find((g) => g.views.some((v) => v.value === sub))?.key ?? FINANCE_GROUPS[0].key;
+  const viewLabel = FINANCE_GROUPS.flatMap((g) => g.views).find((v) => v.value === sub)?.label ?? "Summary";
+
+  const renderView = (view: FinanceView): ReactNode => {
+    switch (view) {
+      case "summary":
+        return <FinanceSummary period={period} viewHref={viewHref} />;
+      case "overview":
+        return (
+          <>
+            {monthPicker}
+            <AdminTuitionListEnhanced month={currentMonth} />
+          </>
+        );
+      case "quickpay":
+        return (
+          <>
+            {monthPicker}
+            <QuickPayPanel month={currentMonth} />
+          </>
+        );
+      case "bulk":
+        return (
+          <>
+            {monthPicker}
+            <TuitionBulkDownload key={currentMonth} month={currentMonth} />
+          </>
+        );
+      case "recorded":
+        return <RecordedPaymentManager period={period} />;
+      case "audit":
+        return <ReconciliationRegister />;
+      case "discounts":
+        return <DiscountManager />;
+      case "expenditures":
+        return (
+          <>
+            {monthPicker}
+            <RecurringExpendituresManager selectedMonth={currentMonth} />
+            <ExpendituresManager selectedMonth={currentMonth} />
+          </>
+        );
+      case "sibling":
+        return <SiblingDiscountCompute />;
+      default:
+        return null;
+    }
+  };
 
   return (
     <>
@@ -88,56 +177,64 @@ const FinanceTab = () => {
         }
       />
 
-      <UnderlineTabs
-        label="Finance views"
-        items={FINANCE_VIEWS}
-        // Below sm the nine views wrap onto rows instead of scrolling off the
-        // edge cut mid-word ("Bulk Downlo", R1 m9); every label stays whole.
-        listClassName="max-sm:flex-wrap max-sm:gap-x-4"
-        value={sub}
-        onValueChange={(v) => { const next = new URLSearchParams(searchParams); next.set("sub", v); setSearchParams(next, { replace: true }); }}
-      >
-      <UnderlineTabsContent value="summary" className="space-y-4">
-        <FinanceSummary period={period} />
-      </UnderlineTabsContent>
-
-      <UnderlineTabsContent value="overview" className="space-y-4">
-        {monthPicker}
-        <AdminTuitionListEnhanced month={currentMonth} />
-      </UnderlineTabsContent>
-
-      <UnderlineTabsContent value="quickpay" className="space-y-4">
-        {monthPicker}
-        <QuickPayPanel month={currentMonth} />
-      </UnderlineTabsContent>
-
-      <UnderlineTabsContent value="bulk" className="space-y-4">
-        {monthPicker}
-        <TuitionBulkDownload key={currentMonth} month={currentMonth} />
-      </UnderlineTabsContent>
-
-      <UnderlineTabsContent value="recorded">
-        <RecordedPaymentManager period={period} />
-      </UnderlineTabsContent>
-
-      <UnderlineTabsContent value="audit">
-        <ReconciliationRegister />
-      </UnderlineTabsContent>
-
-      <UnderlineTabsContent value="discounts">
-        <DiscountManager />
-      </UnderlineTabsContent>
-
-      <UnderlineTabsContent value="expenditures" className="space-y-4">
-        {monthPicker}
-        <RecurringExpendituresManager selectedMonth={currentMonth} />
-        <ExpendituresManager selectedMonth={currentMonth} />
-      </UnderlineTabsContent>
-
-      <UnderlineTabsContent value="sibling">
-        <SiblingDiscountCompute />
-      </UnderlineTabsContent>
-      </UnderlineTabs>
+      {/* The nine views grouped by job (C1, R2 "what it would take"): Overview, Bills,
+          Money in, Money out, Checks. Same views, same `sub` keys (AdminAlerts deep-links
+          ?sub=audit). From sm each group is its own labelled underline strip; a strip
+          activates on Enter, Space or a click (manual activation), so tabbing from one
+          group to the next never switches the view on its way. On a phone the same
+          groups are one labelled select (nine wrapped tabs took a third of the screen).
+          Every group's panels are portalled into one place under the nav, so the open
+          view always sits below all the groups; Radix keeps the tab/panel wiring. */}
+      <nav aria-label="Finance views">
+        <div className="space-y-1 sm:hidden">
+          <Label htmlFor="finance-view-select" className="text-hec-small font-medium text-hec-ink-soft">
+            Finance view
+          </Label>
+          <Select value={sub} onValueChange={openView}>
+            <SelectTrigger id="finance-view-select" className="min-h-hec-target w-full">
+              <SelectValue>{viewLabel}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {FINANCE_GROUPS.map((group) => (
+                <SelectGroup key={group.key}>
+                  <SelectLabel className="text-hec-caption uppercase tracking-wider text-hec-ink-soft">{group.label}</SelectLabel>
+                  {group.views.map((v) => (
+                    <SelectItem key={v.value} value={v.value}>{v.label}</SelectItem>
+                  ))}
+                </SelectGroup>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="hidden flex-wrap items-end gap-x-8 gap-y-4 sm:flex">
+          {FINANCE_GROUPS.map((group) => (
+            <div key={group.key} className="min-w-0 max-w-full">
+              <p aria-hidden="true" className={EYEBROW}>{group.label}</p>
+              <UnderlineTabs
+                label={`${group.label} views`}
+                items={group.views}
+                activationMode="manual"
+                value={group.key === activeGroup ? sub : ""}
+                onValueChange={openView}
+              >
+                {panelHost
+                  ? createPortal(
+                      <>
+                        {group.views.map((v) => (
+                          <UnderlineTabsContent key={v.value} value={v.value} className="space-y-4">
+                            {renderView(v.value)}
+                          </UnderlineTabsContent>
+                        ))}
+                      </>,
+                      panelHost,
+                    )
+                  : null}
+              </UnderlineTabs>
+            </div>
+          ))}
+        </div>
+      </nav>
+      <div ref={setPanelHost} />
     </>
   );
 };

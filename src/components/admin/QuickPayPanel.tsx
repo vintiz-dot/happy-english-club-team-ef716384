@@ -31,10 +31,29 @@ import { DIFFERENT_PAYMENT_LABEL, paymentKeys, receiptDateToday, recordPayment, 
 import { formatVND } from "@/lib/money";
 import { ErrorState, SkeletonRows } from "@/components/aurelia";
 import { showSeal } from "@/components/fx/showSeal";
+import { dayjs } from "@/lib/date";
 
 interface QuickPayPanelProps {
   month: string;
 }
+
+/**
+ * One child the last Record press did not confirm (display only):
+ * "refused" record-payment answered no, nothing was recorded; "already" it was
+ * refused as a duplicate, so an earlier try WAS recorded; "unknown" no answer,
+ * so it may have been recorded (typing the same amount again reuses its key).
+ */
+interface RunOutcome {
+  name: string;
+  amount: number;
+  kind: "refused" | "already" | "unknown";
+  reason: string;
+}
+const OUTCOME_LEAD: Record<RunOutcome["kind"], string> = {
+  refused: "Not recorded",
+  already: "Already recorded by an earlier try, not again",
+  unknown: "No answer, may have been recorded",
+};
 
 /**
  * QuickPay — one screen for the month's cash.
@@ -59,6 +78,15 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
+  // What the last press of Record did, child by child, kept on screen until the
+  // next one (C1): the toasts fade, this does not. Display only; collected beside
+  // the handler's own lists, and nothing in the save reads it.
+  const [lastRun, setLastRun] = useState<{
+    month: string;
+    at: Date;
+    recorded: Array<{ name: string; amount: number }>;
+    notRecorded: Array<RunOutcome>;
+  } | null>(null);
   // One key per student per attempt, kept outside this panel (paymentKeys in
   // src/lib/recordPayment.ts, review R-N2): a second click, or a retry after
   // no reply - even after the panel was closed and opened again - records
@@ -117,6 +145,9 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
     const refusals: string[] = [];
     const waitingDuplicates: Array<{ attempt: PaymentAttempt; name: string }> = [];
     const recordedAfter = new Map<string, number>();
+    // Display only (lastRun): who was recorded and who was not, with the reason.
+    const runRecorded: Array<{ name: string; amount: number }> = [];
+    const runNotRecorded: Array<RunOutcome> = [];
 
     try {
       for (const item of selectedRows) {
@@ -150,16 +181,31 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
             if (saved.conflict) conflicts.push(name);
             else if (saved.duplicate && waiting) waitingDuplicates.push({ attempt, name });
             else refusals.push(`${name}: ${saved.message}`);
+            // Three different outcomes, never one "not recorded": a refusal (nothing
+            // recorded), a duplicate (an earlier try WAS recorded), no answer (unknown).
+            runNotRecorded.push({
+              name,
+              amount: enteredAmount,
+              kind: saved.duplicate ? "already" : saved.answered ? "refused" : "unknown",
+              reason: saved.conflict
+                ? CHANGED_SINCE_LOADED
+                : saved.duplicate && waiting
+                  ? waitingDuplicateMessage(attempt, name)
+                  : saved.message,
+            });
             failCount++;
             continue;
           }
           recordedAfter.set(item.student_id, saved.data!.recordedAfter);
+          runRecorded.push({ name, amount: enteredAmount });
 
           successCount++;
           savedIds.add(item.student_id);
           setCompletedIds((prev) => new Set(prev).add(item.student_id));
         } catch (err) {
           console.error(`QuickPay failed for ${(item.students as any)?.full_name}:`, err);
+          // An error with no answer to read: whether it was recorded is not known.
+          runNotRecorded.push({ name, amount: enteredAmount, kind: "unknown", reason: (err as Error)?.message || "It did not work." });
           failCount++;
         }
       }
@@ -210,6 +256,7 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
         });
       }
 
+      setLastRun({ month, at: new Date(), recorded: runRecorded, notRecorded: runNotRecorded });
       setAmounts({});
       tuitionMonth.reset();
       // Soft reset: leave checkmarks visible briefly so admin sees what landed
@@ -232,6 +279,54 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
     );
   }
 
+  // The last press of Record, child by child: recorded only once record-payment said
+  // yes; otherwise refused, already recorded by an earlier try, or no answer (unknown),
+  // each with its reason. Typing the same amount again for a "no answer" child reuses
+  // that entry's key, so it can be recorded at most once.
+  const lastRunPanel = lastRun && lastRun.month === month && (lastRun.recorded.length > 0 || lastRun.notRecorded.length > 0) ? (
+    <div
+      role={lastRun.notRecorded.length > 0 ? "alert" : "status"}
+      className={cn(
+        "space-y-2 rounded-hec-md border p-3 text-left text-hec-small",
+        lastRun.notRecorded.some((r) => r.kind === "refused")
+          ? "border-hec-danger/30 bg-hec-danger-tint"
+          : lastRun.notRecorded.length > 0
+            ? "border-hec-warn/30 bg-hec-warn-tint"
+            : "border-hec-line bg-hec-sunken",
+      )}
+    >
+      <p className="font-medium text-hec-ink">
+        Last save at <span className="tabular-nums">{dayjs(lastRun.at).tz().format("HH:mm")}</span>:{" "}
+        {lastRun.recorded.length} recorded
+        {lastRun.notRecorded.length > 0 ? `, ${lastRun.notRecorded.length} not confirmed` : ""}
+      </p>
+      {lastRun.recorded.length > 0 && (
+        <ul className="space-y-0.5 text-hec-ink-soft">
+          {lastRun.recorded.map((r, i) => (
+            <li key={`ok-${i}`} className="flex flex-wrap items-baseline gap-x-2">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 self-center text-hec-leaf" aria-hidden="true" />
+              <span className="min-w-0 break-words">Recorded: {r.name}</span>
+              <span className="whitespace-nowrap tabular-nums text-hec-ink">{formatVND(r.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {lastRun.notRecorded.length > 0 && (
+        <ul className="space-y-1">
+          {lastRun.notRecorded.map((r, i) => (
+            <li key={`no-${i}`} className="break-words">
+              <span className={cn("font-medium", r.kind === "refused" ? "text-hec-danger" : "text-hec-warn")}>
+                {OUTCOME_LEAD[r.kind]}: {r.name}
+              </span>{" "}
+              <span className="whitespace-nowrap tabular-nums text-hec-ink">{formatVND(r.amount)}</span>
+              <span className="block text-hec-ink-soft">{r.reason}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  ) : null;
+
   // A failed read is not "all caught up": without it nobody's debt is known.
   if (tuitionFailed && !tuitionData) {
     return (
@@ -253,6 +348,7 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
           <p className="text-hec-small text-hec-ink-soft mt-1">
             No outstanding tuition for this month.
           </p>
+          {lastRunPanel && <div className="mx-auto mt-6 max-w-prose">{lastRunPanel}</div>}
         </CardContent>
       </Card>
     );
@@ -282,6 +378,19 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
       </CardHeader>
 
       <CardContent className="space-y-4 pt-4 sm:pt-6">
+        {/* A re-read failed after an earlier one worked: the rows are the earlier answer (C1). */}
+        {tuitionFailed && tuitionData && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
+            <span className="min-w-0 text-hec-ink">
+              The latest read of this month's bills failed: the rows below are from the read before, so a payment
+              recorded since may be missing from them.
+            </span>
+            <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => { void refetch(); }} disabled={tuitionFetching}>
+              {tuitionFetching ? "Reading again…" : "Retry"}
+            </Button>
+          </div>
+        )}
+        {lastRunPanel}
         {tuitionMonth.field}
         {/* Top controls */}
         <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-4 gap-4">

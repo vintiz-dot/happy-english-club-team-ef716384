@@ -17,6 +17,7 @@ import { labelForPayment, monthCharged } from "@/lib/invoiceStatus";
 import { DIFFERENT_PAYMENT_LABEL, paymentKeys, receiptDateToday, recordPayment, waitingDuplicateMessage, waitingNotice } from "@/lib/recordPayment";
 import { formatVND } from "@/lib/money";
 import { showSeal } from "@/components/fx/showSeal";
+import { dayjs } from "@/lib/date";
 
 interface RecordPaymentDialogProps {
   open: boolean;
@@ -37,7 +38,11 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
   const [method, setMethod] = useState("Cash");
   const [memo, setMemo] = useState("");
   const [saving, setSaving] = useState(false);
+  // Why the last save did not record, shown inside the dialog as well as in the
+  // toast (DS s.14, C1). Display only: set beside each existing toast.error.
+  const [saveError, setSaveError] = useState<{ lead: string; detail?: string; tone?: "warn" } | null>(null);
   const queryClient = useQueryClient();
+  const monthWords = dayjs(`${month}-01`).format("MMMM YYYY");
 
   const studentName = item?.students?.full_name || "Student";
   const payable = item?.finalPayable ?? 0;
@@ -73,19 +78,23 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
   };
 
   const handleSave = async () => {
-    if (!tuitionMonth.confirmed) { toast.error("Confirm the tuition month before recording a payment"); return; }
+    setSaveError(null);
+    if (!tuitionMonth.confirmed) { toast.error("Confirm the tuition month before recording a payment"); setSaveError({ lead: "Confirm the tuition month before recording a payment." }); return; }
     if (enteredAmount <= 0 || isNaN(enteredAmount)) {
       toast.error("Please enter a valid positive amount");
+      setSaveError({ lead: "Enter an amount above 0." });
       return;
     }
 
     if (mode === "correction" && enteredAmount > alreadyPaid) {
       toast.error("Cannot refund or correct more than what was already paid");
+      setSaveError({ lead: "A correction cannot take off more than is already recorded." });
       return;
     }
 
     if (mode === "correction" && !memo.trim()) {
       toast.error("A note is required for corrections to maintain a valid audit trail");
+      setSaveError({ lead: "Write a note saying why: a correction needs one." });
       return;
     }
 
@@ -128,6 +137,16 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
         } else {
           toast.error(saved.message);
         }
+        // A duplicate: an earlier try WAS recorded, only this repeat was refused. Answered:
+        // refused, with the function's reason. Not answered: the key is kept, so saving the
+        // same entry again records it at most once (NO_ANSWER_MESSAGE says so).
+        setSaveError({
+          tone: saved.duplicate || !saved.answered ? "warn" : undefined,
+          lead: saved.duplicate
+            ? "Already recorded by an earlier try, so not recorded again."
+            : saved.answered ? "Not recorded." : "No answer from the server.",
+          detail: saved.duplicate && waiting ? waitingDuplicateMessage(attempt, studentName) : saved.message,
+        });
         queryClient.invalidateQueries({ queryKey: ["admin-tuition-live", month] });
         queryClient.invalidateQueries({ queryKey: ["student-tuition", item.student_id, month] });
         return;
@@ -169,6 +188,9 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
     } catch (error: any) {
       console.error(`Error processing ${mode}:`, error);
       toast.error(error.message || `Failed to process ${mode}`);
+      // recordPayment answers every request failure itself, so an error here came from the
+      // page: whether the payment was saved is not known from it. Check before trying again.
+      setSaveError({ tone: "warn", lead: "Something went wrong on this page. Check the bill before trying again.", detail: error?.message || `Failed to process ${mode}` });
     } finally {
       setSaving(false);
     }
@@ -180,6 +202,7 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
     setMethod("Cash");
     setMemo("");
     setMode("payment");
+    setSaveError(null);
     onClose();
   };
 
@@ -196,7 +219,7 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
             <DialogDescription className="break-words">
               {mode === "correction" ? "Deduct" : "Record"}{" "}
               <span className="whitespace-nowrap tabular-nums">{enteredAmount > 0 && !isNaN(enteredAmount) ? formatVND(enteredAmount) : "an amount"}</span>{" "}
-              {mode === "correction" ? "from" : "for"} {studentName}, {month} tuition. It is saved as soon as you confirm.
+              {mode === "correction" ? "from" : "for"} {studentName}, {monthWords} tuition. It is saved as soon as you confirm.
             </DialogDescription>
           )}
         </DialogHeader>
@@ -328,6 +351,18 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
                 </span>
               </div>
             )}
+          </div>
+        )}
+
+        {/* The last save, in words, inside the dialog: pending is the button's "Recording...",
+            recorded closes the dialog only after record-payment answered yes. */}
+        {saveError && !saving && (
+          <div
+            role="alert"
+            className={`break-words rounded-hec-md border p-3 text-hec-small ${saveError.tone === "warn" ? "border-hec-warn/30 bg-hec-warn-tint" : "border-hec-danger/30 bg-hec-danger-tint"}`}
+          >
+            <p className={`font-medium ${saveError.tone === "warn" ? "text-hec-warn" : "text-hec-danger"}`}>{saveError.lead}</p>
+            {saveError.detail ? <p className="mt-1 text-hec-ink-soft">{saveError.detail}</p> : null}
           </div>
         )}
 

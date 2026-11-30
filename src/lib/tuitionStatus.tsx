@@ -44,7 +44,15 @@ export function getTuitionStatusBadge(status: PaymentStatus, settledInMonth?: st
     case 'underpaid':
       return <Badge variant="outline" className="border-amber-500 text-amber-700">Underpaid</Badge>;
     case 'unpaid':
-      return <Badge variant="destructive">Unpaid</Badge>;
+      // One tone for unpaid in every finance view (R2 Minor 1): the warning, with its
+      // word and icon, as getIvoryTuitionStatusBadge draws it. Red is for overdue,
+      // and nothing in the data says a bill is overdue.
+      return (
+        <Badge variant="warning" className="gap-1 whitespace-nowrap">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          Unpaid
+        </Badge>
+      );
     default:
       return <Badge variant="secondary">Open</Badge>;
   }

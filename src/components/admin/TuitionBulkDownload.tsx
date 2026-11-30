@@ -14,6 +14,8 @@ import type { InvoiceData, BankInfo } from "@/lib/invoice/types";
 import { fetchInvoiceData } from "@/lib/invoice/fetchInvoiceData";
 import { makeDocument, invoiceDocData, HecDocsUnavailable, type HecDocument } from "@/lib/hecDocs";
 import { InvoicePrintView } from "@/components/invoice/InvoicePrintView";
+import { ErrorState } from "@/components/aurelia";
+import { dayjs } from "@/lib/date";
 
 type Pair = { invoice: InvoiceData; bankInfo: BankInfo | null };
 type Scope = "all" | "class" | "family";
@@ -38,6 +40,8 @@ export function TuitionBulkDownload({ month }: { month: string }) {
   const [selectedFamilyId, setSelectedFamilyId] = useState<string>("");
   const [pairs, setPairs] = useState<Pair[]>([]);
   const [includeInactive, setIncludeInactive] = useState(false);
+  // Why the last "Load & Preview" stopped, said in the card as well as the toast (C1). Display only.
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // PDF build state
   const [building, setBuilding] = useState(false);
@@ -69,7 +73,14 @@ export function TuitionBulkDownload({ month }: { month: string }) {
   });
 
   // Resolve student IDs for the chosen scope
-  const { data: scopedIds = [], isLoading: idsLoading } = useQuery({
+  const {
+    data: scopedIds = [],
+    isLoading: idsLoading,
+    isError: idsFailed,
+    error: idsError,
+    isFetching: idsFetching,
+    refetch: refetchIds,
+  } = useQuery({
     queryKey: ["bulk-scope-ids", scope, selectedClassId, selectedFamilyId, includeInactive],
     enabled: scope !== undefined,
     queryFn: async () => {
@@ -221,6 +232,7 @@ export function TuitionBulkDownload({ month }: { month: string }) {
     }
 
     setLoadingInvoices(true);
+    setLoadError(null);
     setPairs([]);
     pdfMapRef.current = new Map();
     setReady(false);
@@ -240,6 +252,7 @@ export function TuitionBulkDownload({ month }: { month: string }) {
       setShowPreview(true);
     } catch (e: any) {
       toast({ title: "Load failed", description: e?.message ?? "Unknown error", variant: "destructive" });
+      setLoadError(e?.message ?? "Unknown error");
     } finally {
       setLoadingInvoices(false);
     }
@@ -452,24 +465,43 @@ export function TuitionBulkDownload({ month }: { month: string }) {
             )}
           </div>
 
+          {/* Which students to load could not be read: not "no students" (C1). */}
+          {idsFailed && (
+            <ErrorState
+              title="The students for this scope could not be loaded"
+              body={`No invoice can be loaded until they are, so this does not mean there are none. Nothing was changed. ${(idsError as Error | null)?.message ?? ""}`}
+              onRetry={() => { void refetchIds(); }}
+              retrying={idsFetching}
+            />
+          )}
+
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={loadInvoices} disabled={loadingInvoices || loadingIds || idsLoading}>
+            <Button onClick={loadInvoices} disabled={loadingInvoices || loadingIds || idsLoading || idsFailed}>
               {loadingInvoices ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />
                   Loading…
                 </>
               ) : (
                 <>
-                  <Download className="h-4 w-4 mr-2" />
+                  <Download className="h-4 w-4 mr-2" aria-hidden="true" />
                   Load & Preview ({scopedIds.length})
                 </>
               )}
             </Button>
+            {/* The period in words; the YYYY-MM is what the PDF and ZIP file names carry. */}
             <div className="text-hec-small text-hec-ink-soft">
-              Month: <span className="tabular-nums">{month}</span>
+              Invoices for <span className="font-medium text-hec-ink">{dayjs(`${month}-01`).format("MMMM YYYY")}</span>
+              {" · "}files named <span className="tabular-nums">{month}</span>
             </div>
           </div>
+
+          {loadError && !loadingInvoices && (
+            <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
+              <p className="font-medium text-hec-danger">The invoices could not be loaded.</p>
+              <p className="mt-1 text-hec-ink-soft">Nothing was downloaded. {loadError}</p>
+            </div>
+          )}
         </CardContent>
       </Card>
 
