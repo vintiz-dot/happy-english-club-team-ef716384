@@ -54,8 +54,13 @@ async function loadAll() {
  */
 export function ApprovalInbox({ kinds, title = "Waiting for a second administrator" }: { kinds?: ApprovalKind[]; title?: string }) {
   const { data, isLoading, error, refetch, isFetching } = useQuery({ queryKey: ["change-approvals"], queryFn: loadAll, staleTime: 10_000 });
+  const decidedId = useId();
   const rows = useMemo(() => sortQueue((data?.rows ?? []).filter((r) => !kinds || kinds.includes(r.kind))), [data, kinds]);
-  const waiting = rows.filter((r) => r.status === "pending").length;
+  // C2 (R5 Minor): the list titled "Waiting" opened on a decided request. Waiting requests come first, on their own;
+  // decided ones follow under "Decided", in the queue's own order (a change done alone and not read yet first).
+  const pendingRows = rows.filter((r) => r.status === "pending");
+  const decidedRows = rows.filter((r) => r.status !== "pending");
+  const waiting = pendingRows.length;
 
   return (
     <Section
@@ -81,11 +86,27 @@ export function ApprovalInbox({ kinds, title = "Waiting for a second administrat
       ) : data && rows.length === 0 ? (
         <EmptyState kind="none" compact title="Nothing is waiting for approval" body="Nothing has been sent for approval." />
       ) : data ? (
-        <ul className="space-y-3" aria-label="Approval requests">
-          {rows.map((r) => (
-            <RequestItem key={r.request_id} row={r} names={data.names} me={data.me} onChanged={() => void refetch()} />
-          ))}
-        </ul>
+        <div className="space-y-6">
+          {pendingRows.length > 0 ? (
+            <ul className="space-y-3" aria-label="Waiting for approval">
+              {pendingRows.map((r) => (
+                <RequestItem key={r.request_id} row={r} names={data.names} me={data.me} onChanged={() => void refetch()} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-hec-small text-hec-ink-soft">Nothing is waiting for approval now.</p>
+          )}
+          {decidedRows.length > 0 ? (
+            <section aria-labelledby={decidedId} className="space-y-3 border-t border-hec-line pt-4">
+              <h3 id={decidedId} className="text-hec-body font-medium text-hec-ink">Decided</h3>
+              <ul className="space-y-3" aria-label="Decided requests">
+                {decidedRows.map((r) => (
+                  <RequestItem key={r.request_id} row={r} names={data.names} me={data.me} onChanged={() => void refetch()} />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
       ) : null}
     </Section>
   );
@@ -97,6 +118,13 @@ function RequestItem({ row, names, me, onChanged }: { row: ApprovalQueueRow; nam
   const when = `${formatDay(row.created_at) ?? ""} ${formatClock(row.created_at) ?? ""}`.trim();
   const asker = row.requested_by === me ? "you" : names[row.requested_by] ?? "an administrator";
   const unread = row.released_alone && !row.acknowledged && row.requested_by !== me;
+  // Who decided and when, as plain words (C2, R5 Minor: a person's name drawn as a badge).
+  const decidedWhen = row.decided_at ? `${formatDay(row.decided_at) ?? ""} ${formatClock(row.decided_at) ?? ""}`.trim() : "";
+  const decider = row.decided_by ? (row.decided_by === me ? "you" : names[row.decided_by] ?? "an administrator") : null;
+  const decidedLine =
+    row.status !== "pending" && (decidedWhen || decider)
+      ? `Decided${decidedWhen ? ` ${decidedWhen}` : ""}${decider ? ` by ${decider}` : ""}.`
+      : null;
   return (
     <li className="rounded-hec-lg border border-hec-line">
       <button
@@ -110,11 +138,11 @@ function RequestItem({ row, names, me, onChanged }: { row: ApprovalQueueRow; nam
         <span className="min-w-0 flex-1 space-y-1">
           <span className="block break-words text-hec-small font-medium text-hec-ink">{RPC_WORDS[row.rpc] ?? row.rpc}{row.batch ? ` (${row.preview?.items?.length ?? "several"} items)` : ""}</span>
           <span className="block break-words text-hec-caption text-hec-ink-soft">Asked {when} by {asker}. {reasonSentence(row.reasons, row.preview?.approval?.thresholds)}</span>
+          {decidedLine ? <span className="block break-words text-hec-caption text-hec-ink-soft">{decidedLine}</span> : null}
           <span className="flex flex-wrap gap-1.5">
             <StatusBadge tone={row.status === "pending" ? "warn" : "neutral"}>{STATUS_WORDS[row.status] ?? row.status}</StatusBadge>
             {row.status === "pending" && <StatusBadge tone="neutral">{expiryWords(row.expires_at)}</StatusBadge>}
-            {row.released_alone && <StatusBadge tone={unread ? "danger" : "neutral"}>{unread ? "Done alone - please read" : "Done alone"}</StatusBadge>}
-            {row.decided_by && row.status !== "pending" && <StatusBadge tone="neutral" icon={null}>by {row.decided_by === me ? "you" : names[row.decided_by] ?? "an administrator"}</StatusBadge>}
+            {row.released_alone && <StatusBadge tone={unread ? "danger" : "neutral"}>{unread ? "Done alone, please read" : "Done alone"}</StatusBadge>}
           </span>
         </span>
       </button>

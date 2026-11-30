@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { flushSync } from "react-dom";
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { profileHref } from "@/components/admin/profile/returnPath";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
@@ -89,11 +89,10 @@ export function StudentsList({
   onSummary,
 }: StudentsListProps) {
   const queryClient = useQueryClient();
-  // Aurelia C1: a row opened from a filtered list carries the list's address, so the
-  // profile's "Back to students (filtered)" returns to this exact search. The rows are
-  // inert while typed text is not yet in the address, so the address is what is shown.
-  const location = useLocation();
-  const hrefOf = (studentId: string) => profileHref("students", studentId, location.search);
+  // A row opens the plain profile address. The way back to this exact list (search and filters) is the list's own
+  // memory in this tab (written by the Students page), so no child's name goes into the address (C2,
+  // QA-ENGINEERING-2 Minor 7; it used to be `?from=/students?q=<name>`).
+  const hrefOf = (studentId: string) => profileHref("students", studentId);
   // Carry: the pressed row's name travels to the profile heading. Only that row holds the name.
   const carryNavigate = useCarryNavigate();
   const [carrying, setCarrying] = useState<string | null>(null);

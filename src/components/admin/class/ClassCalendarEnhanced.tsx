@@ -30,7 +30,6 @@ import {
 } from "@/components/calendar/lib/calendarStatus";
 import { patchSearch, readMonthParam, useParamState } from "@/components/calendar/lib/searchState";
 import { EmptyState, ErrorState, Money, SkeletonRows, StatusBadge } from "@/components/aurelia";
-import { DataReveal } from "@/components/fx/DataReveal";
 import { TabIndicator } from "@/components/fx/TabIndicator";
 
 interface EnhancedClassCalendarProps {
@@ -183,9 +182,12 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
 
   // Round 3 (ruling M1): the calendar no longer prints its own "Children enrolled now" (open-ended rows,
   // a different rule from the header's dated "enrolled today"); the header answers that question once.
+  // C2 (R5 Minor): "Lessons this month" counted cancelled and holiday rows. It now counts the lessons that are on
+  // (not Canceled, not Holiday), and says how many rows it left out, so the two add up to the calendar.
   const monthStats = useMemo(() => {
-    if (!sessions) return { total: 0 };
-    return { total: sessions.length };
+    if (!sessions) return { total: 0, off: 0 };
+    const off = sessions.filter((s: any) => s.status === "Canceled" || s.status === "Holiday").length;
+    return { total: sessions.length - off, off };
   }, [sessions]);
 
   // Round 3 (ruling M2, review finding 15): the lesson's state is decided by the Schedule's own display
@@ -297,12 +299,14 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
 
       {/* One header row: the month, the view, the one action (Aurelia ADM r2 craft pass: no boxed card around it). */}
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
+        {/* On a phone the month has its own line under the arrows, whole ("November / 2026" split between
+            them before, C2 R5 Minor); from sm it sits between them. */}
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="icon" aria-label="Previous month" onClick={() => setMonth(subMonths(month, 1))}>
             <ChevronLeft className="h-5 w-5" />
           </Button>
           <Button variant="outline" onClick={() => setMonth(new Date())}>Today</Button>
-          <h2 className="min-w-0 text-center font-display text-hec-h2 font-medium text-hec-ink sm:min-w-52">
+          <h2 className="order-last basis-full whitespace-nowrap font-display text-hec-h2 font-medium text-hec-ink sm:order-none sm:basis-auto sm:min-w-52 sm:text-center">
             {format(month, "MMMM yyyy")}
           </h2>
           <Button variant="outline" size="icon" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}>
@@ -345,12 +349,19 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
       </div>
 
       {/* The month in three figures, as facts, not tiles. */}
-      <dl className="flex flex-wrap gap-x-8 gap-y-3 text-hec-small">
-        <div className="flex items-baseline gap-2">
+      {/* Rows centred, not on a baseline: the "Show" button's 44 px target sat its word lower than the figure
+          beside it (C2, R5 Minor). */}
+      <dl className="flex flex-wrap items-center gap-x-8 gap-y-3 text-hec-small">
+        <div className="flex min-h-hec-target items-center gap-2">
           <dt className="text-hec-ink-soft">Lessons this month</dt>
-          <dd className="font-medium tabular-nums text-hec-ink">{isLoading || isError ? "-" : monthStats.total}</dd>
+          <dd className="font-medium tabular-nums text-hec-ink">
+            {isLoading || isError ? "-" : monthStats.total}
+            {!isLoading && !isError && monthStats.off > 0 ? (
+              <span className="font-normal text-hec-ink-soft"> (not counting {monthStats.off} cancelled or holiday)</span>
+            ) : null}
+          </dd>
         </div>
-        <div className="flex items-baseline gap-2">
+        <div className="flex min-h-hec-target items-center gap-2">
           <dt className="text-hec-ink-soft">Staff pay this month</dt>
           <dd className="whitespace-nowrap font-medium tabular-nums text-hec-ink">
             {/* Worked out by payroll for the whole school, so only when asked (see payShown). A failed
@@ -435,11 +446,9 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
               }
             />
           ) : (
-            // A quiet entrance once per month shown on this page load (the kit's DataReveal, remembered by
-            // id, so switching tabs and back shows it at once); by motion level, nothing under "off".
-            // Its clip ends at its own box, so the box is 8 px larger than the list (margin taken back),
-            // and the list's shadow is not cut.
-            <DataReveal id={`class-lessons:${classId}:${monthKey}`} className="-m-2 p-2">
+            // C2 (R5 Major C1): no scroll reveal. The month's lessons are the page's answer, so they are on
+            // screen the moment they are read; they used to wait, invisible, until 30 % of the list had
+            // scrolled into view (the failure the owner reported on the home on 30 Nov 2026).
             <ul className="min-w-0 divide-y divide-hec-line rounded-hec-lg border border-hec-line bg-hec-surface shadow-hec-1">
               {filteredSessions.map((session) => {
                 const status = getSessionStatus(session);
@@ -477,7 +486,6 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
                 );
               })}
             </ul>
-            </DataReveal>
           )
         ) : (
           /* ── Month Grid View ── At 375 the grid borrows the page gutter so each day is a 44 px target. */

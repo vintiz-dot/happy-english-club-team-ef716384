@@ -53,8 +53,9 @@ const GREETING = { morning: "Good morning", afternoon: "Good afternoon", evening
 function useGreeting() {
   const dayKey = useHanoiDayKey();
   const part = useHanoiPartOfDay();
-  // The key is already Hanoi's date, so formatting it as a plain date names that day.
-  const date = useMemo(() => dayjs(dayKey).format("dddd, MMMM D"), [dayKey]);
+  // The key is already Hanoi's date, so formatting it as a plain date names that day. Day before month, as every
+  // other admin page writes a date ("Monday 30 November"; R5 Minor: it read "MONDAY, NOVEMBER 30").
+  const date = useMemo(() => dayjs(dayKey).format("dddd D MMMM"), [dayKey]);
   return { word: GREETING[part], date };
 }
 

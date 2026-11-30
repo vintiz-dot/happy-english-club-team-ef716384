@@ -53,7 +53,7 @@ const ClassesTab = () => {
               New class
             </Button>
             <Button asChild variant="outline">
-              <Link to="/classes" state={returnState(here, "Classes")}>Enrolment changes</Link>
+              <Link to="/classes" state={returnState(here, "classes")}>Enrolment changes</Link>
             </Button>
           </>
         }

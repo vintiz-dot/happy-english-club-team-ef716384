@@ -1,4 +1,4 @@
-import { useParams, Link, useSearchParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
@@ -38,7 +38,7 @@ import {
   type ProfileFact,
 } from "@/components/admin/profile/ProfileHeader";
 import { teacherDecisions, type DecisionAction } from "@/components/admin/profile/profileDecisions";
-import { FROM_PARAM, returnLink } from "@/components/admin/profile/returnPath";
+import { useProfileReturn } from "@/components/admin/profile/useProfileReturn";
 
 /** Tab ids. `/teachers/:id?tab=<id>` opens a profile on a tab; no parameter opens "overview". */
 const TEACHER_TABS = ["overview", "schedule", "classes", "payroll", "profile", "files", "audit", "diagnostics"] as const;
@@ -79,13 +79,13 @@ function classLinks(classes: Array<{ id: string; name?: string | null }>, none: 
 
 const TeacherProfile = () => {
   const { id } = useParams<{ id: string }>();
-  const [params] = useSearchParams();
   const [showEditDrawer, setShowEditDrawer] = useState(false);
   const [showLinkDialog, setShowLinkDialog] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
   const [tab, setTab] = useTabParam(TEACHER_TABS, "overview");
-  // The way back: the filtered teacher list this profile was opened from, else the plain list.
-  const back = returnLink("teachers", params.get(FROM_PARAM));
+  // The way back (C2, one rule): the page that opened this one, else the teacher list as it was last left in this
+  // tab (its search kept out of the address), else the plain list.
+  const back = useProfileReturn("teachers");
 
   const {
     data: teacher,

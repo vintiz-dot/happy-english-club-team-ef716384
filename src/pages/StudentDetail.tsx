@@ -1,4 +1,4 @@
-import { useParams, Link, useSearchParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
@@ -53,7 +53,7 @@ import {
   upcomingClassesOf,
   type DecisionAction,
 } from "@/components/admin/profile/profileDecisions";
-import { FROM_PARAM, returnLink } from "@/components/admin/profile/returnPath";
+import { useProfileReturn } from "@/components/admin/profile/useProfileReturn";
 
 /** Tab ids. `/students/:id?tab=<id>` opens a profile on a tab; no parameter opens "overview". */
 const STUDENT_TABS = ["overview", "enrollments", "tuition", "attendance", "reports", "discounts", "account"] as const;
@@ -84,14 +84,14 @@ function one(value: any): any {
 const StudentDetail = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
-  const [params] = useSearchParams();
   const [showLinkDialog, setShowLinkDialog] = useState(false);
   // The one edit drawer of the page: the header's "Edit details", the Overview's
   // "Change family" and the decision line's "Add it" all open it.
   const [editOpen, setEditOpen] = useState(false);
   const [tab, setTab] = useTabParam(STUDENT_TABS, "overview");
-  // The way back: the filtered student list this profile was opened from, else the plain list.
-  const back = returnLink("students", params.get(FROM_PARAM));
+  // The way back (C2, one rule): the page that opened this one (Home, a family), else the student list as it was
+  // last left in this tab (its search kept out of the address), else the plain list.
+  const back = useProfileReturn("students");
 
   const {
     data: student,
@@ -305,11 +305,15 @@ const StudentDetail = () => {
                   <Pencil className="h-4 w-4" aria-hidden="true" />
                   Edit details
                 </Button>
-                <AIReportDialog
-                  studentId={student.id}
-                  studentName={student.full_name}
-                  classId={firstClassId}
-                />
+                {/* Its trigger sits in the dialog's own inline wrapper, so the header's "full width on a phone"
+                    did not reach the button (R5: three button widths on a phone). This box passes it on. */}
+                <div className="[&>span]:block sm:[&>span]:inline [&>span>button]:w-full sm:[&>span>button]:w-auto">
+                  <AIReportDialog
+                    studentId={student.id}
+                    studentName={student.full_name}
+                    classId={firstClassId}
+                  />
+                </div>
                 <Button variant="quiet" onClick={() => setShowLinkDialog(true)}>
                   <LinkIcon className="h-4 w-4" aria-hidden="true" />
                   {student.linked_user_id ? "Manage link" : "Connect to user"}

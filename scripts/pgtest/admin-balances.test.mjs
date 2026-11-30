@@ -76,16 +76,48 @@ eq("no id, no link", B.balanceLink({ family_id: null, student_id: null }), null)
 // ---- the words ----------------------------------------------------------------------------------------------------
 eq("month names", [B.monthName("2026-02"), B.monthName("2026-13"), B.monthName(null)], ["February 2026", null, null]);
 eq("the period", B.owedPeriod("2026-11"), "owed from bills before November 2026");
-eq("unpaid: several months", B.unpaidWords({ monthsUnpaid: 3, oldestUnpaidMonth: "2026-02" }), "Unpaid in 3 past months, the oldest February 2026");
-eq("unpaid: one month", B.unpaidWords({ monthsUnpaid: 1, oldestUnpaidMonth: "2026-10" }), "Unpaid in 1 past month, October 2026");
-eq("unpaid: nothing given, nothing said", B.unpaidWords({ monthsUnpaid: null, oldestUnpaidMonth: null }), null);
 ok("the definition names the month, the payments and the siblings", /bills before November 2026/.test(B.balancesDefinition("2026-11")) && /payment recorded/.test(B.balancesDefinition("2026-11")) && /brother's or sister's credit/.test(B.balancesDefinition("2026-11")));
+ok("the definition says this month's bills and payments are not counted", /November 2026's bills, and payments recorded on them, are not counted/.test(B.balancesDefinition("2026-11")));
+ok("the definition claims no 'since' and no count of months (H1)", !/since|oldest|months? unpaid/i.test(B.balancesDefinition("2026-11")));
+eq("the one-line definition", B.balancesDefinitionShort("2026-11"), "Bills before November 2026, after every payment and a sibling's credit.");
 eq("actions", [B.balanceAction("family"), B.balanceAction("child")], ["Open the family", "Open the bills"]);
+eq("who owes it, labelled, for a family", B.owingWords(m.rows[0]), "Owing: Hoàng An, Hoàng Bình");
+eq("a child's own row names no 'owing' children", B.owingWords(m.rows[1]), null);
 eq(
-  "one spoken sentence per row, the visible verb last",
+  "one spoken sentence per row, the visible verb last, no month count",
   B.balanceSentence(m.rows[0], "4.200.000 ₫", "2026-11"),
-  "Gia đình Hoàng, unpaid, 4.200.000 ₫ owed from bills before November 2026, for the family, Unpaid in 3 past months, the oldest February 2026, Hoàng An, Hoàng Bình, Open the family",
+  "Gia đình Hoàng, balance to check, 4.200.000 ₫ owed from bills before November 2026, for the family, Owing: Hoàng An, Hoàng Bình, Open the family",
 );
+ok("the module has no 'Unpaid in N past months' wording left (H1)", typeof B.unpaidWords === "undefined");
+
+// ---- H1: the three patterns the reviewer named, as the server would answer them today --------------------------------
+// late every month: 12 months closed unpaid, one month owed now; paid then late again; two children (count from one,
+// oldest from another). Whatever months_unpaid / oldest_unpaid_month say, the words carry only the amount and who.
+const h1 = B.mapBalanceRows([
+  { family_id: "fam-late", student_id: null, display_name: "Late every month", child_names: "Con A", payable_vnd: 900000, months_unpaid: 12, oldest_unpaid_month: "2025-11" },
+  { family_id: "fam-again", student_id: null, display_name: "Paid then late again", child_names: "Con B", payable_vnd: 800000, months_unpaid: 2, oldest_unpaid_month: "2025-10" },
+  { family_id: "fam-two", student_id: null, display_name: "Two children", child_names: "Con C, Con D", payable_vnd: 700000, months_unpaid: 3, oldest_unpaid_month: "2025-01" },
+]);
+for (const r of h1.rows) {
+  const s = B.balanceSentence(r, "x ₫", "2026-11");
+  ok(`H1 ${r.name}: the sentence names no month count and no oldest month`, !/past month|oldest|2025|Unpaid in/.test(s), s);
+}
+
+// ---- H2: the family page finds its own row and the owing children ----------------------------------------------------
+eq("the family page finds the family's row", B.familyBalanceOf(m, FAM).state, "found");
+eq("a family with no row has nothing owed from those bills", B.familyBalanceOf(m, "fam-none"), { state: "none", mayBeCut: false, unreadable: 0 });
+eq("a child's id never matches a family", B.familyBalanceOf(m, KID).state, "none");
+eq("a missing family in a cut answer says the list may stop short", B.familyBalanceOf(many, "fam-none"), { state: "none", mayBeCut: true, unreadable: 0 });
+eq("a missing family beside unreadable rows says so, apart from the cap", B.familyBalanceOf(odd, "fam-none"), { state: "none", mayBeCut: false, unreadable: 5 });
+const members = [
+  { id: "a", full_name: "Hoàng An" },
+  { id: "b", full_name: "Hoàng Bình" },
+  { id: "c", full_name: "Hoàng" },
+  { id: "d", full_name: "Hoàng An Nhiên" },
+];
+eq("owing children by exact full name, in the family's order", B.owingMembers("Hoàng An, Hoàng Bình", members).map((x) => x.id), ["a", "b"]);
+eq("a name that is part of another name is not matched", B.owingMembers("Hoàng An Nhiên", members).map((x) => x.id), ["d"]);
+eq("no names, nobody", B.owingMembers(null, members), []);
 
 // ---- the read -----------------------------------------------------------------------------------------------------
 let asked = null;
@@ -115,6 +147,18 @@ ok("the home reads admin_balances_to_check through the wrapper", /readBalancesTo
 ok("the home no longer downloads every past bill to net balances itself", !/\.from\("invoices"\)\s*\.select\("student_id, month, total_amount, recorded_payment/.test(alerts) && !/netBalance|studentTotals/.test(alerts));
 ok("no 'may be overdue' estimate is left on the home", !/May be overdue|may be overdue/.test(alerts));
 ok("amounts reach the screen through Money", /<Money amount=\{/.test(alerts));
+
+// ---- C2: what the screens may say, and how fresh it is -----------------------------------------------------------------
+const lead = readFileSync(resolve(repo, "src/components/admin/home/LeadException.tsx"), "utf8");
+const family = readFileSync(resolve(repo, "src/pages/FamilyDetail.tsx"), "utf8");
+ok("H1: no screen prints how long a balance has been unpaid", ![alerts, lead, family].some((s) => /unpaidWords|monthsUnpaid|oldestUnpaidMonth|Unpaid in /.test(s)));
+ok("H1: no balance row is badged 'Unpaid'", !/>Unpaid</.test(alerts));
+ok("H3: the balances and the queues are read again on every return to the home and on focus", /refetchOnMount:\s*"always"/.test(alerts) && /refetchOnWindowFocus:\s*true/.test(alerts) && (alerts.match(/\.\.\.FRESH_ON_RETURN/g) ?? []).length >= 2);
+ok("H3: the home says when the balances were read", /As read at/.test(alerts) && /<ReadAt/.test(alerts) && /<ReadAt/.test(lead));
+ok("H2: the family page reads the same balances answer (the home's hook and key) and shows it through Money", /useBalancesToCheck\(/.test(family) && /familyBalanceOf\(/.test(family) && /<Money amount=\{b\.amount\}/.test(family));
+ok("H2: the family page links each owing child's bills", /\?tab=tuition/.test(family));
+ok("H2: a failed read on the family page is never 'nothing owed'", /could not be read/.test(family));
+ok("a row about one record shows no figure", /!row\.single \? row\.figure/.test(alerts));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

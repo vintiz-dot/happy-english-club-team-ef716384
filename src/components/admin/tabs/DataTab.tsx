@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -42,6 +43,38 @@ const VIEWS = [
   { value: "logs", label: "Raw log" },
   { value: "demo", label: "Demo access" },
 ];
+const VIEW_IDS = VIEWS.map((v) => v.value);
+/** The first tab, which the address leaves out. */
+const DEFAULT_VIEW = "backup";
+
+/**
+ * The tab shown, mirrored in the address as `?sub=<id>` beside `?tab=data` (C2, R5 Major R1): Reception's "Open
+ * access cards" links straight to `?sub=users`, where Student access and recovery is. Written with replace; the
+ * first tab leaves it out; an unknown value shows the first tab and is taken out of the address; every other
+ * parameter is kept. A page that links `/admin?tab=data` opens exactly as before.
+ */
+function useDataView(): [string, (next: string) => void] {
+  const [params, setParams] = useSearchParams();
+  const raw = params.get("sub");
+  const view = raw !== null && VIEW_IDS.includes(raw) ? raw : DEFAULT_VIEW;
+  const unknown = raw !== null && !VIEW_IDS.includes(raw);
+  useEffect(() => {
+    if (!unknown) return;
+    const next = new URLSearchParams(params);
+    next.delete("sub");
+    setParams(next, { replace: true });
+  }, [unknown, params, setParams]);
+  const setView = useCallback(
+    (next: string) => {
+      const copy = new URLSearchParams(params);
+      if (next === DEFAULT_VIEW) copy.delete("sub");
+      else copy.set("sub", next);
+      setParams(copy, { replace: true });
+    },
+    [params, setParams],
+  );
+  return [view, setView];
+}
 
 /**
  * The tables admin-data-import writes, copied from that function
@@ -169,6 +202,7 @@ function readRealRun(result: any): RealRunReading {
 }
 
 const DataTab = () => {
+  const [view, setView] = useDataView();
   // One busy flag per tool, so a scan does not relabel the export button or lock the import.
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -358,7 +392,7 @@ const DataTab = () => {
         description="Download a copy of the school's data, restore from one, check it for broken links, and manage who can sign in."
       />
 
-      <UnderlineTabs label="Data tools" items={VIEWS} defaultValue="backup">
+      <UnderlineTabs label="Data tools" items={VIEWS} value={view} onValueChange={setView}>
         <UnderlineTabsContent value="backup" className="space-y-8">
           <Section
             divided={false}

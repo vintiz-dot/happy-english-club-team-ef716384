@@ -19,14 +19,14 @@ const SORTS = ["name-asc", "name-desc", "updated", "enrollment"];
 const Students = () => {
   const queryClient = useQueryClient();
 
-  // Aurelia C1: the search and every filter live in the address
-  // (`?q=&sort=&class=&inactive=1&nodob=1`), so the way back from a child's
-  // profile, a refresh or a shared link shows this same list. No parameter is
-  // the plain list, as before.
+  // Aurelia C1: every filter lives in the address (`?sort=&class=&inactive=1&nodob=1`), so the way back from a
+  // child's profile, a refresh or a shared link shows this same list. No parameter is the plain list, as before.
+  // C2 (QA-ENGINEERING-2 Minor 7): the typed search is a child's name, so it is kept out of the address, in this
+  // tab's memory of the list (it comes back with Back, a reload and the profile's "Back to students (filtered)").
   const [params, update] = useDirectoryParams();
   // What is typed shows at once; the list sees it after a pause, so a name of
   // eight letters is one read of the table, not eight.
-  const search = useSearchText("q", SEARCH_PAUSE_MS);
+  const search = useSearchText("q", SEARCH_PAUSE_MS, "students");
   const searchInput = search.text;
   const searchQuery = search.asked;
   const sortParam = params.get("sort");

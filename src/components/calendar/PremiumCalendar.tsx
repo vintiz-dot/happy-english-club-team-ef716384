@@ -15,6 +15,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { buildClassColorMap, getClassColor, type ClassColor } from "@/lib/classColors";
 import { EmptyState, SkeletonRows } from "@/components/aurelia";
 import { TabIndicator } from "@/components/fx/TabIndicator";
+import { Disclosure } from "@/components/fx/Disclosure";
 import { motionDur, useMotionLevel } from "@/components/fx/motion";
 import { patchSearch, readDayParam } from "./lib/searchState";
 import {
@@ -94,6 +95,44 @@ interface PremiumCalendarProps {
   keepInAddress?: boolean;
   /** Passed to CalendarFilters: false where the page already counts the registers waiting. */
   showRegisterChip?: boolean;
+  /**
+   * What the lesson states look like (GlobalCalendar's key). Shown behind a "Key" button on the count line, closed
+   * by default and remembered per viewer, so it never pushes the lessons off the first screen (C2, R5 Major S1).
+   */
+  legend?: React.ReactNode;
+}
+
+/** The viewer's own choice to keep the key open (a per-viewer convenience; storage may be blocked). */
+const KEY_OPEN_STORAGE = "hec.calendar.key-open";
+
+function readKeyOpen(): boolean {
+  try {
+    return window.localStorage.getItem(KEY_OPEN_STORAGE) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeKeyOpen(open: boolean): void {
+  try {
+    window.localStorage.setItem(KEY_OPEN_STORAGE, open ? "1" : "0");
+  } catch {
+    /* storage blocked: the key simply starts closed next time */
+  }
+}
+
+/**
+ * The period's name, with each half of a range kept whole ("30 Nov –" / "6 Dec" may wrap between them, never
+ * "6 / Dec"; C2 R5 Minor).
+ */
+function PeriodLabel({ text }: { text: string }) {
+  const parts = text.split(" – ");
+  if (parts.length !== 2) return <span className="whitespace-nowrap">{text}</span>;
+  return (
+    <span className="min-w-0">
+      <span className="whitespace-nowrap">{parts[0]} –</span> <span className="whitespace-nowrap">{parts[1]}</span>
+    </span>
+  );
 }
 
 /** What the period is called in an empty state. */
@@ -168,9 +207,17 @@ export default function PremiumCalendar({
   initialDate,
   keepInAddress = false,
   showRegisterChip = true,
+  legend,
 }: PremiumCalendarProps) {
   const isMobile = useIsMobile();
   const level = useMotionLevel();
+  const keyId = useId();
+  const [keyOpen, setKeyOpen] = useState<boolean>(readKeyOpen);
+  const toggleKey = () =>
+    setKeyOpen((open) => {
+      writeKeyOpen(!open);
+      return !open;
+    });
   const navigate = useNavigate();
   const [addressParams] = useSearchParams();
   const viewRowId = useId();
@@ -409,7 +456,7 @@ export default function PremiumCalendar({
                 aria-expanded={showMiniCalendar}
                 className="flex min-h-hec-target items-center gap-1.5 rounded-hec-md px-2 font-display text-hec-h2 font-medium text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
               >
-                {cursorLabel(view, cursor, isMobile)}
+                <PeriodLabel text={cursorLabel(view, cursor, isMobile)} />
                 <CalendarDays
                   className="h-4 w-4 shrink-0 text-hec-ink-soft"
                 />
@@ -477,10 +524,26 @@ export default function PremiumCalendar({
           {visible.length !== inRange.length && (
             <span className="tabular-nums">· {inRange.length} before filtering</span>
           )}
+          {legend ? (
+            <button
+              type="button"
+              aria-expanded={keyOpen}
+              aria-controls={keyId}
+              onClick={toggleKey}
+              className="inline-flex min-h-hec-target items-center rounded-hec-sm px-1 font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+            >
+              {keyOpen ? "Hide the key" : "Key: what the colours and icons mean"}
+            </button>
+          ) : null}
           {isAdmin && !isMobile && view !== "agenda" && (
             <span className="ml-auto">Drag a lesson to move it; the move is checked before it is saved</span>
           )}
         </div>
+        {legend ? (
+          <Disclosure id={keyId} open={keyOpen}>
+            <div className="pb-1">{legend}</div>
+          </Disclosure>
+        ) : null}
 
         {/* Body */}
         <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-2 shadow-hec-1 md:p-3">
@@ -517,12 +580,13 @@ export default function PremiumCalendar({
               />
             )
           ) : (
-            <AnimatePresence mode="wait" initial={false}>
+            // C2 (R5 Minor): the new view appears at once and fades in; it no longer waits for the old one to
+            // fade out (no exit, no mode="wait"), as the Admin tabs since C1.
+            <AnimatePresence initial={false}>
               <motion.div
                 key={view}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
                 transition={transition}
               >
                 {view === "month" && (

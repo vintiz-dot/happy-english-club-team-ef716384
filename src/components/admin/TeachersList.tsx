@@ -2,17 +2,12 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { describeRate } from "@/lib/payRate";
 import { flushSync } from "react-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { profileHref } from "@/components/admin/profile/returnPath";
-import {
-  applyParams,
-  searchString,
-  useDirectoryParams,
-  useSearchText,
-} from "@/components/admin/people/useDirectoryParams";
+import { useDirectoryParams, useSearchText } from "@/components/admin/people/useDirectoryParams";
 import {
   DIRECTORY_CHECKBOX,
   DIRECTORY_CHECK_LABEL,
@@ -53,17 +48,14 @@ export function TeachersList({ onCreate }: TeachersListProps) {
   const [params, update] = useDirectoryParams();
   const showArchived = params.get("archived") === "1";
   const setShowArchived = (next: boolean) => update({ archived: next ? "1" : null });
-  // A search over the rows already held: nothing is fetched for it. It filters at once;
-  // the address follows after a short pause.
-  const search = useSearchText("q", 250);
+  // A search over the rows already held: nothing is fetched for it. It filters at once. C2 (QA-ENGINEERING-2
+  // Minor 7): a name, so it stays out of the address, in this tab's memory of the list (Back, a reload and the
+  // profile's "Back to teachers (filtered)" bring it back).
+  const search = useSearchText("q", 250, "teachers");
   const query = search.text;
   const setQuery = search.setText;
-  // A row's link carries the list as it is on screen now (search and filter), when it is filtered.
-  const location = useLocation();
-  const listSearch = searchString(
-    applyParams(location.search, { q: query.trim() !== "" ? query : null, archived: showArchived ? "1" : null }),
-  );
-  const hrefOf = (id: string) => profileHref("teachers", id, listSearch);
+  // A row opens the plain profile address; the way back is the list's memory.
+  const hrefOf = (id: string) => profileHref("teachers", id);
 
   const { data: teachers, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["teachers", showArchived],

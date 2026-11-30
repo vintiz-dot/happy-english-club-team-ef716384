@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { flushSync } from "react-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { profileHref } from "@/components/admin/profile/returnPath";
-import { applyParams, searchString, useSearchText } from "@/components/admin/people/useDirectoryParams";
+import { useSearchText } from "@/components/admin/people/useDirectoryParams";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
@@ -40,16 +40,14 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
   // Carry: the pressed row's name travels to the family heading. Only that row holds the name.
   const carryNavigate = useCarryNavigate();
   const [carrying, setCarrying] = useState<string | null>(null);
-  // A search over the rows already held: nothing is fetched for it. Aurelia C1: it filters at
-  // once and the address follows after a short pause (`?q=`), so the way back from a family's
-  // page shows this same list.
-  const search = useSearchText("q", 250);
+  // A search over the rows already held: nothing is fetched for it. It filters at once. C2 (QA-ENGINEERING-2
+  // Minor 7): a name, so it stays out of the address, in this tab's memory of the list (Back, a reload, the
+  // family page's "Back to families (filtered)" and "Find it in Families" bring it back).
+  const search = useSearchText("q", 250, "families");
   const query = search.text;
   const setQuery = search.setText;
-  // A row's link carries the list as it is on screen now, when it is filtered.
-  const location = useLocation();
-  const listSearch = searchString(applyParams(location.search, { q: query.trim() !== "" ? query : null }));
-  const hrefOf = (id: string) => profileHref("families", id, listSearch);
+  // A row opens the plain family address; the way back is the list's memory.
+  const hrefOf = (id: string) => profileHref("families", id);
   // The family a confirm dialog is about, captured when it opened.
   const [confirmInactive, setConfirmInactive] = useState<{ id: string; name: string } | null>(null);
 

@@ -179,28 +179,43 @@ export const StudentsPageFilters = ({
       placeholder="Name, email or family"
       resultCount={searching ? 0 : resultCount}
       formatResultCount={searching ? searchingCount : undefined}
-      onReset={onReset}
+      // On a phone "Reset filters" sits beside "Filters" (C2, R5 Minor: it floated alone, centred, under them).
+      onReset={wide ? onReset : undefined}
     >
       {wide ? (
         controls
       ) : (
         <>
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => setOpen((v) => !v)}
-            className={cn(
-              "inline-flex min-h-hec-target flex-wrap items-center gap-x-2 self-start rounded-hec-md border border-hec-line-strong px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
-              FOCUS,
-            )}
-          >
-            <SlidersHorizontal aria-hidden="true" className="h-4 w-4 shrink-0" />
-            <span>{open ? "Hide filters" : "Filters"}</span>
-            {onCount > 0 ? <span className="tabular-nums text-hec-ink-soft">({onCount} on)</span> : null}
-            {/* A failed class list is said on the button too, so it is not hidden while the panel is shut. */}
-            {classesError && !open ? <span className="text-hec-danger">- classes could not be loaded</span> : null}
-          </button>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={panelId}
+              onClick={() => setOpen((v) => !v)}
+              className={cn(
+                "inline-flex min-h-hec-target flex-wrap items-center gap-x-2 rounded-hec-md border border-hec-line-strong px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
+                FOCUS,
+              )}
+            >
+              <SlidersHorizontal aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span>{open ? "Hide filters" : "Filters"}</span>
+              {onCount > 0 ? <span className="tabular-nums text-hec-ink-soft">({onCount} on)</span> : null}
+              {/* A failed class list is said on the button too, so it is not hidden while the panel is shut. */}
+              {classesError && !open ? <span className="text-hec-danger">- classes could not be loaded</span> : null}
+            </button>
+            {onReset ? (
+              <button
+                type="button"
+                onClick={onReset}
+                className={cn(
+                  "inline-flex min-h-hec-target items-center rounded-hec-md px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
+                  FOCUS,
+                )}
+              >
+                Reset filters
+              </button>
+            ) : null}
+          </div>
           {/* The ring of a focused control needs room inside the panel's clip: a 4 px pad, cancelled outside. */}
           <Disclosure id={panelId} open={open} className="-m-1" contentClassName="p-1">
             <div className="flex min-w-0 flex-col gap-3">{controls}</div>

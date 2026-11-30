@@ -11,10 +11,10 @@ import {
   PageHeader,
   SkeletonCard,
   SkeletonText,
-  TextLink,
   UnderlineTabs,
   UnderlineTabsContent,
 } from "@/components/aurelia";
+import { BackLink } from "@/components/admin/profile/ProfileHeader";
 import ClassCalendar from "@/components/admin/class/ClassCalendarEnhanced";
 import ClassEnrollments from "@/components/admin/class/ClassEnrollments";
 import ClassHomework from "@/components/admin/class/ClassHomework";
@@ -111,15 +111,13 @@ const ClassDetail = () => {
   const location = useLocation();
   const cameFrom = readReturnTo(location.state);
   const directory = classesDirectoryHref();
-  const back = cameFrom ?? { href: directory, label: "Classes" };
+  // Sentence case, as the profiles' "Back to students" (C2: one recipe, one case).
+  const back = cameFrom ?? { href: directory, label: "classes" };
 
   if (!id) return null;
 
-  const backToClasses = (
-    <TextLink to={back.href}>
-      <span aria-hidden="true">← </span>Back to {back.label}
-    </TextLink>
-  );
+  // The profiles' way-back recipe (one for the record pages, C2 R5 Minor): a quiet 44 px link with an arrow icon.
+  const backToClasses = <BackLink to={back.href} label={`Back to ${back.label}`} />;
 
   // PostgREST answers PGRST116 when .single() finds no row.
   const notFound = isError && (error as { code?: string } | null)?.code === "PGRST116";
@@ -184,6 +182,8 @@ const ClassDetail = () => {
           <div>{backToClasses}</div>
           <PageHeader
             title={classData.name}
+            // C2 (R5 Major P1): the actions under the facts, so a long class name has the full measure.
+            actionsPlacement="below"
             meta={
               <>
                 {slotsText ? <span>{slotsText}</span> : null}

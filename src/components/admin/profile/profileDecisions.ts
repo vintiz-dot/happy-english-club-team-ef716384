@@ -16,7 +16,8 @@ export type DecisionAction =
   | { kind: "edit"; label: string }
   | { kind: "link"; label: string }
   | { kind: "add-child"; label: string }
-  | { kind: "route"; to: string; label: string };
+  /** `state`: history state for the page it opens (a directory's search: never put in the address, C2). */
+  | { kind: "route"; to: string; label: string; state?: { directorySearch: string } };
 
 export interface Decision {
   /** Stable key. */
@@ -276,8 +277,10 @@ export function familyDecisions(family: FamilyRowForDecisions): Decision[] {
         members.length === 1
           ? "Its only child is inactive, but the family is still active."
           : `All ${members.length} children are inactive, but the family is still active.`,
+      // The family's name searched in the Families list, handed over in the history state, not as `?q=` (C2,
+      // QA-ENGINEERING-2 Minor 7: no names in an address). Same shape as returnPath's `directorySearchState`.
       action: family.name
-        ? { kind: "route", to: `/families?q=${encodeURIComponent(family.name)}`, label: "Find it in Families" }
+        ? { kind: "route", to: "/families", label: "Find it in Families", state: { directorySearch: family.name } }
         : undefined,
     });
   }
