@@ -35,9 +35,10 @@ import {
   sweepChart,
   type ModelComparisonRow,
   type Overview,
+  type SectionDiagnostic,
   type Verdict,
 } from "@/lib/voiceAdmin";
-import { Definition, Note, count, gateSample, gateText, when } from "./voiceKit";
+import { ANCHOR_CLASS, Definition, Note, SectionFacts, anchorOf, count, gateSample, gateText, when } from "./voiceKit";
 
 const VERDICT: Record<Verdict, { label: string; tone: "neutral" | "success" | "danger" }> = {
   usable: { label: "Usable", tone: "success" },
@@ -257,7 +258,7 @@ function Settings({ o }: { o: Overview }) {
   );
 }
 
-export function ModelsSection({ o }: { o: Overview }) {
+export function ModelsSection({ o, diag }: { o: Overview; diag?: SectionDiagnostic }) {
   const rows = modelComparison(o);
   const choose = readyToChoose(o);
   const rel = reliabilityView(o);
@@ -265,11 +266,16 @@ export function ModelsSection({ o }: { o: Overview }) {
 
   return (
     <Section
+      id={anchorOf("models")}
+      tabIndex={-1}
+      className={ANCHOR_CLASS}
       title="Models"
       description="Each model the lesson monitor scores, against the teachers' answers to voice groups answered as one child, at that model's own threshold. All answers, shown and blind together."
     >
+      <SectionFacts d={diag} />
       {!o.snapshot ? (
-        <EmptyState kind="none" compact title="Not reported" body="The lesson monitor has not published any figures yet, so no model has been scored here." />
+        // The facts above already say "Not reported"; this says why, once.
+        <EmptyState kind="none" compact title="No figures published yet" body="The lesson monitor has not published any figures yet, so no model has been scored here." />
       ) : rows.length === 0 ? (
         <EmptyState
           kind="none"
