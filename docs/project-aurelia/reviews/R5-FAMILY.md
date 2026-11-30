@@ -145,7 +145,7 @@ The round's core claim holds in code: the child is in the address on Tuition and
 
 **[Minor] 7. The portrait's name carries to a page that no longer has a target for it**
 - Evidence: `ChildPortrait.tsx:369` sets `viewTransitionName: carry("child-<id>")` before `carryNavigate(reportsTo)`; the reports heading is now that same full name (`StudentLessonReports.tsx:106-113`) but carries no `viewTransitionName`, so the name fades out and a new one appears instead of moving (`fx/Carry.tsx` header: the name must exist on BOTH pages). Motion judged from code.
-- Fix: on the reports page give the name span `style={{ viewTransitionName: carry(\`child-${shownChild.id}\`) }}` when it is the heading; Back then carries in reverse. This is the Family Learning Portrait signature (keep the child's identity visible across the change). File: `src/pages/StudentLessonReports.tsx`.
+{% raw %}- Fix: on the reports page give the name span `style={{ viewTransitionName: carry(\`child-${shownChild.id}\`) }}` when it is the heading; Back then carries in reverse. This is the Family Learning Portrait signature (keep the child's identity visible across the change). File: `src/pages/StudentLessonReports.tsx`.{% endraw %}
 
 **[Minor] 8. Smaller truth and wording points**
 - Tuition with a roster of zero children says "Choose a child first, with the name at the top of the page." (`familyTuition.ts:15`, `Tuition.tsx:268-270`) where there is no name at the top; use the home's `home.noChildren` pair when `kids.length === 0`.
