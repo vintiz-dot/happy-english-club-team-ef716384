@@ -27,7 +27,7 @@ export default function Vocabulary() {
   const wordsForReview = store.getWordsForReview();
 
   return (
-    <Layout title="Smart Vocabulary">
+    <Layout title="Smart vocabulary">
       <ClassSelectorModal userId={user?.id} />
       <Page variant="reading" className={FIT}>
         <PageHeader
