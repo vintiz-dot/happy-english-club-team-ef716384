@@ -241,6 +241,12 @@ console.log('\n2. every RPC called is pinned');
     lesson_report_finish: 'queue', lesson_report_teacher_can: 'read', lesson_speaker_recording: 'read',
     lesson_speaker_roster: 'read', video_analysis_claim: 'queue', vocab_claim_daily_save: 'quota',
     vocab_release_daily_save: 'quota', vocab_saves_today: 'read',
+    // Pinned 30 Nov 2026 (read before pinning; none touches money). The lesson hold (20261130190000):
+    lesson_monitor_recording_states: 'read', lesson_monitor_hold: 'no (a hold on a recording)',
+    lesson_monitor_start_now: 'no (releases the hold; may replace a lesson monitor report and set its run to failed)',
+    // A Lark file the engine left out (20261130200000):
+    recorder_lark_left_out_files: 'read', recorder_lark_file_decide: 'no (a teacher decides on a mic file)',
+    recorder_lark_file_mark_deleted: 'no (service role: records that a mic file\'s audio was deleted)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

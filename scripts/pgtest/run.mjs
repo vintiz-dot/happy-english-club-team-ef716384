@@ -365,6 +365,8 @@ const SUITES = [
   // The class recorder (C1-C5).
   { name: "analysis claude fallback", file: "analysis-claude-fallback.test.mjs", migrations: [] },
   { name: "recorder retention", file: "recorder-retention.test.mjs", migrations: [] },
+  // "Delete it" for a Lark file the voice engine left out: only the chunks wholly inside the file go (30 Nov 2026).
+  { name: "recorder lark file delete", file: "recorder-lark-file-delete.test.mjs", migrations: [] },
   // The recorder engine (src/lib/recorder) against the contract-enforcing fake
   // server: synthetic audio, no browser. Slow (minutes): it encodes real FLAC.
   { name: "recorder engine", file: "../recorder/unit.test.mjs", migrations: [] },
@@ -401,6 +403,9 @@ const SUITES = [
   // The teacher holds a lesson for its Lark mics and says "Done, transcribe now" (owner, 30 Nov 2026): the hold, its 6 h
   // lapse, start now / transcribe again (report replaced, run failed rerun_requested), refused while running or without audio.
   { name: "lesson monitor hold", file: "lesson-monitor-hold.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127110000_lesson_monitor_report_voice_part.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261128180000_lesson_monitor_report_mics_part.sql", "20261130140000_transcribe_stopped_late_recordings.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261130190000_lesson_monitor_hold_and_start_now.sql"] },
+  // A Lark file the voice engine left out waits for the teacher (owner, 30 Nov 2026): the chunk rule, who decides,
+  // the deletion done, the page's list, and the audio kept while a file waits.
+  { name: "recorder lark file decisions", file: "recorder-lark-file-decisions.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127110000_lesson_monitor_report_voice_part.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261128180000_lesson_monitor_report_mics_part.sql", "20261130140000_transcribe_stopped_late_recordings.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261130170000_cover_from_counts_late_stopped.sql", "20261130190000_lesson_monitor_hold_and_start_now.sql", "20261130200000_lark_file_decisions.sql"] },
   { name: "recorder device takeover", file: "recorder-device-takeover.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261130140000_recorder_device_takeover.sql"] },
   { name: "lesson report ready notice", file: "lesson-report-ready-notice.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261121130000_lesson_reports.sql", "20261127100000_lesson_report_ready_notice.sql"] },
   // Mic map (28 Nov 2026): who sits at which Lark mic; a hint for the voice engine.
@@ -447,6 +452,8 @@ const SUITES = [
   { name: "student progress report", file: "student-report.test.mjs", migrations: [] },
   { name: "voice admin page", file: "voice-admin.test.mjs", migrations: ["20261126090000_voice_admin_overview.sql", "20261128190000_voice_stats_health.sql"] },
   { name: "recorded lesson state", file: "recorded-lesson-state.test.mjs", migrations: [] },
+  // The left-out Lark files on the lesson report page, in words, and which buttons each gets (30 Nov 2026).
+  { name: "lark left out files", file: "lark-left-out-files.test.mjs", migrations: [] },
   {
     name: "assistant absence",
     file: "assistant-absence.test.mjs",

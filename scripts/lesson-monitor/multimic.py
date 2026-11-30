@@ -9,6 +9,11 @@ A lesson with no complete mic track (or every mic rejected by align.py) goes the
 context whose `ok` is False, which only adds `settings.lark` saying why. Nothing here saves anything; the report is
 still saved by nightly.py only after the guard's last "ok".
 
+A transmitter file the engine left out waits for the teacher (owner, 30 Nov 2026; recorder_lark_file_decisions): after
+"Delete it" its chunks lying wholly inside it are never located nor downloaded (silence there) and the file is left
+out as deleted_by_teacher; after "Use it anyway" it is never excluded as a copy, and placed after its neighbours when
+it does not line up (align.align_files `forced`). See file_decisions / mark_deleted.
+
 Audio: every file is written in the lesson's audio folder (the VM's tmpfs), one mic at a time (the raw download is
 deleted as soon as its aligned copy is written), so nightly.delete_audio_copy and wipe_audio cover all of it. Logs
 carry codes and numbers only.
@@ -57,8 +62,12 @@ class Lark:
     timing: dict = field(default_factory=dict)
 
     def settings(self) -> dict:
+        # files: every transmitter's per-file lines, here too, so a lesson whose every mic was rejected (no mics part
+        # in the report) still names its files for the teacher's decision (recorder_lark_left_out_files reads it)
         return {"engine": ENGINE, "tracks": self.tracks, "rejected": self.alignment.get("rejected", {}),
-                "vad": (self.act or {}).get("vad_engine"), "timing_s": self.timing}
+                "vad": (self.act or {}).get("vad_engine"), "timing_s": self.timing,
+                "files": {m: [dict(ln) for ln in t["files"]] for m, t in (self.alignment.get("tracks") or {}).items()
+                          if isinstance(t, dict) and t.get("files")}}
 
 
 SOURCES = ("room", "teacher") + MICS
@@ -122,18 +131,30 @@ def complete_mics(api, rid: str) -> list[str]:
     return sorted(r["track"] for r in rows if r.get("track") in MICS and (r.get("import_state") in (None, "complete")))
 
 
-def mic_chunk_lists(by: dict, ready: list[str]) -> tuple[dict, list[str]]:
-    """{mic: chunks in seq order} for the complete mics whose chunks are all there and confirmed; and problem codes."""
+def mic_chunk_lists(by: dict, ready: list[str], deleted: dict | None = None) -> tuple[dict, list[str]]:
+    """{mic: chunks in seq order} for the complete mics whose chunks are all there and confirmed; and problem codes.
+    A chunk of a file the teacher deleted (c["deleted"], or its seq in deleted[mic]) is silence on the timeline: never
+    a gap, never "unconfirmed"; it stays in the list, marked, and is not downloaded. A track with nothing else left is
+    all_deleted_<mic>."""
     out, problems = {}, []
     for m in ready:
         cs = sorted(by.get(m) or [], key=lambda c: int(c["seq"]))
+        seqs = [int(c["seq"]) for c in cs]
+        gone = {int(x) for x in (deleted or {}).get(m) or ()} | {int(c["seq"]) for c in cs if c.get("deleted")}
+        rest = [c for c in cs if int(c["seq"]) not in gone]
         if not cs:
             problems.append(f"missing_track_{m}")
-        elif [int(c["seq"]) for c in cs] != list(range(len(cs))):
+        elif not rest:
+            problems.append(f"all_deleted_{m}")
+        elif len(set(seqs)) != len(seqs) or \
+                sorted(set(seqs) | {x for x in gone if 0 <= x < max(seqs)}) != list(range(max(seqs) + 1)):
             problems.append(f"seq_gap_{m}")
-        elif any(not c.get("confirmed_at") for c in cs):
+        elif any(not c.get("confirmed_at") for c in rest):
             problems.append(f"unconfirmed_{m}")
         else:
+            for c in cs:
+                if int(c["seq"]) in gone:
+                    c["deleted"] = True
             out[m] = cs
     return out, problems
 
@@ -225,16 +246,159 @@ def copies_of_other_lessons(api, rid: str, files: dict) -> dict:
     return out
 
 
+# ------------------------------------------------------------------ the teacher's decision on a left-out file
+# Owner, 30 Nov 2026: a file left out is KEPT until the teacher decides on the lesson report page. "Delete it" removes
+# the audio of the chunks lying wholly inside the file (recorder-lark-file-delete); "Use it anyway" makes the engine
+# include it. Table recorder_lark_file_decisions (20261130200000); the SQL function recorder_lark_file_chunks holds
+# THE CHUNK RULE, mirrored here with the same arithmetic.
+def file_decisions(api, rid: str) -> dict:
+    """{track: {file name: {"decision", "deleted_at", "deleted_seqs"}}}. {} when the table cannot be read (the
+    migration is not pasted): everything then goes exactly as before."""
+    from supa import ApiError
+    try:
+        rows = api.select("recorder_lark_file_decisions", {
+            "recording_id": f"eq.{rid}", "select": "track,file_name,decision,deleted_at,deleted_seqs"}) or []
+    except ApiError:
+        return {}
+    out: dict = {}
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict) or r.get("track") not in MICS or r.get("decision") not in ("delete", "use") \
+                or not r.get("file_name"):
+            continue
+        seqs = []
+        for x in r.get("deleted_seqs") or []:
+            try:
+                seqs.append(int(x))
+            except (TypeError, ValueError):
+                continue
+        out.setdefault(r["track"], {})[str(r["file_name"])] = {
+            "decision": r["decision"], "deleted_at": r.get("deleted_at"), "deleted_seqs": seqs}
+    return out
+
+
+def _num(v):
+    """A stored number as it is (never rounded); None when it is not one (SQL's NULL: nothing matches)."""
+    if v is None or isinstance(v, bool):
+        return None
+    if not isinstance(v, (int, float)):
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return None
+    return None if v != v else v
+
+
+def file_span_ms(files: list | None, name: str) -> tuple | None:
+    """(offset_ms, offset_ms + duration_ms) of the FIRST entry of the track's source.files with this name, or None."""
+    for f in files or []:
+        if isinstance(f, dict) and f.get("name") is not None and str(f["name"]) == name:
+            off, dur = _num(f.get("offset_ms")), _num(f.get("duration_ms"))
+            return None if off is None or dur is None else (off, off + dur)
+    return None
+
+
+def wholly_inside(c: dict, span: tuple) -> bool:
+    """THE CHUNK RULE: a chunk lies wholly inside a file when t_start_ms >= offset and t_end_ms <= offset + duration.
+    Only such a chunk is ever deleted; a chunk the file only partly covers holds another file's audio too."""
+    a, e = _num(c.get("t_start_ms")), _num(c.get("t_end_ms"))
+    return a is not None and e is not None and a >= span[0] and e <= span[1]
+
+
+def deleted_seqs(by: dict, files: dict, decisions: dict) -> dict:
+    """{mic: {seq}} of the chunks the teacher's "Delete it" covers: of each file decided 'delete', the chunks lying
+    wholly inside it, and every seq its deletion recorded (deleted_seqs)."""
+    out: dict = {}
+    for m, dec in (decisions or {}).items():
+        for name, d in (dec or {}).items():
+            if d.get("decision") != "delete":
+                continue
+            gone = out.setdefault(m, set())
+            gone.update(int(x) for x in d.get("deleted_seqs") or [])
+            span = file_span_ms((files or {}).get(m), name)
+            if span is not None:
+                gone.update(int(c["seq"]) for c in (by or {}).get(m) or [] if wholly_inside(c, span))
+    return out
+
+
+def mark_deleted_chunks(by: dict, files: dict, decisions: dict) -> dict:
+    """Marks those chunks c["deleted"] = True (never located, never downloaded: silence on the timeline, as the
+    TrackJoiner places chunks by t_start_ms). Idempotent. Returns deleted_seqs()."""
+    gone = deleted_seqs(by, files, decisions)
+    for m, seqs in gone.items():
+        for c in (by or {}).get(m) or []:
+            if int(c["seq"]) in seqs:
+                c["deleted"] = True
+    return gone
+
+
+def mark_deleted(api, rid: str, by: dict) -> dict:
+    """nightly.process_one asks this BEFORE locating or downloading anything: a deleted file's chunks are gone from
+    the server, and asking for one would refuse the whole lesson as audio_gone."""
+    decisions = file_decisions(api, rid)
+    if not any(d.get("decision") == "delete" for dec in decisions.values() for d in dec.values()):
+        return {}
+    return mark_deleted_chunks(by, mic_files(api, rid), decisions)
+
+
+def apply_decisions(files: list | None, decisions: dict | None, copies: dict | None = None) -> tuple[list, set]:
+    """One track's file list as align.align_files reads it, and the names the teacher said to use anyway. 'delete':
+    excluded "deleted_by_teacher". 'use': never excluded as a copy of another lesson's file, and forced. Otherwise a
+    copy of another lesson's file is excluded "copy_of_another_lesson", as before. A decision is about the FIRST
+    entry with its name (the chunk rule's)."""
+    out, forced, seen = [], set(), set()
+    for f in files or []:
+        name = str(f.get("name")) if isinstance(f, dict) and f.get("name") is not None else None
+        d = ((decisions or {}).get(name) or {}).get("decision") if name is not None and name not in seen else None
+        if name is not None:
+            seen.add(name)
+        if d == "delete":
+            f = dict(f, excluded="deleted_by_teacher")
+        elif d == "use":
+            forced.add(name)
+        elif name is not None and name in (copies or {}):
+            f = dict(f, excluded="copy_of_another_lesson")
+        out.append(f)
+    return out, forced
+
+
+def all_deleted_fit(m: str, files: list | None, decisions: dict | None) -> align.Fit:
+    """A track whose every chunk the teacher deleted: left out, its files still named (deleted_by_teacher; another
+    file of it has no audio left: not_in_track) so the report keeps saying what happened."""
+    lines, seen = [], set()
+    for i, f in enumerate(files or []):
+        if not isinstance(f, dict):
+            continue
+        name = str(f.get("name")) if f.get("name") is not None else None
+        d = ((decisions or {}).get(name) or {}).get("decision") if name is not None and name not in seen else None
+        if name is not None:
+            seen.add(name)
+        lines.append({"file": str(name or f"file {i + 1}")[:80], "ok": False,
+                      "reason": "deleted_by_teacher" if d == "delete" else "not_in_track",
+                      "room_from_s": None, "room_to_s": None})
+    return align.Fit(m, False, reason="all_deleted", method="per-file", files=lines or None)
+
+
 # ------------------------------------------------------------------ download + align
-def _download_track(api, chunks: list[dict], path: Path, guard) -> int:
+def _download_track(api, chunks: list[dict], path: Path, guard, deleted_now=None) -> int:
+    """The track's chunks joined on its own clock. A chunk marked deleted is skipped: silence there (the joiner writes
+    zeros up to a later chunk's t_start_ms; after the last one kept the file simply ends). deleted_now(c): asked when
+    a chunk is gone from the server, True when the teacher deleted it meanwhile (then it is skipped too)."""
     import audio
+    from supa import AudioGone
     j = audio.TrackJoiner((0.0, 1e9), pc.out(path))  # the whole transmitter file, on its own clock
     n = 0
     try:
         for c in chunks:
+            if c.get("deleted"):
+                continue
             if guard is not None and guard.should_stop():
                 raise Stopped()
-            data = api.download(c["storage_path"])
+            try:
+                data = api.download(c["storage_path"])
+            except AudioGone:
+                if deleted_now is None or not deleted_now(c):
+                    raise
+                continue
             if len(data) != int(c["byte_size"]) or hashlib.sha256(data).hexdigest() != c["sha256"]:
                 raise ValueError("chunk_hash_mismatch")
             n += len(data)
@@ -242,6 +406,13 @@ def _download_track(api, chunks: list[dict], path: Path, guard) -> int:
     finally:
         j.close()
     return n
+
+
+def _alignment(fits: dict, problems: list[str]) -> dict:
+    """The report's alignment part: each track's fit (with its per-file lines) and why a track was left out."""
+    return {"reference": "room", "tracks": {k: f.summary() for k, f in fits.items()},
+            "rejected": dict({k: f.reason for k, f in fits.items() if not f.ok},
+                             **{p.rsplit('_', 1)[-1]: p for p in problems})}
 
 
 def _read(path: Path) -> np.ndarray:
@@ -263,31 +434,57 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
     ready = complete_mics(api, rid)
     if not ready:
         return None
-    lists, problems = mic_chunk_lists(by, ready)
+    files = mic_files(api, rid)
+    decisions = file_decisions(api, rid)
+    # the teacher's "Delete it": the same marking nightly.process_one did before locating anything (idempotent), so
+    # this is right on its own too; those chunks are never downloaded
+    deleted = mark_deleted_chunks(by, files, decisions)
+    lists, problems = mic_chunk_lists(by, ready, deleted)
+    fits: dict = {m: all_deleted_fit(m, files.get(m), decisions.get(m)) for m in ready
+                  if f"all_deleted_{m}" in problems}
     if problems:
         log(f"{rid} lark: mic tracks left out: {','.join(problems)}")
+    skipped = {m: sum(1 for c in cs if c.get("deleted")) for m, cs in lists.items()}
+    if any(skipped.values()):
+        log(f"{rid} lark: chunks of files the teacher deleted, not downloaded (silence there): "
+            + ", ".join(f"{m} {k}" for m, k in skipped.items() if k))
     if not lists:
-        return Lark(False, alignment={"rejected": {p.rsplit('_', 1)[-1]: p for p in problems}})
+        return Lark(False, alignment=_alignment(fits, problems))
     stop = (lambda: guard.should_stop()) if guard is not None else None
     t_all = time.time()
     room = _read(room_wav)
     n = len(room)
     meta = meta_offsets(api, rid, row, window)
-    files = mic_files(api, rid)
+    # a file already uploaded for another lesson is not this lesson's: never used, whatever the alignment says,
+    # unless the teacher said to use it anyway
     copies = copies_of_other_lessons(api, rid, files)
-    # a file already uploaded for another lesson is not this lesson's: never used, whatever the alignment says
-    for m, names in copies.items():
-        files[m] = [dict(f, excluded="copy_of_another_lesson") if f.get("name") in names else f for f in files.get(m, [])]
-    fits, aligned, parts = {}, {}, {}
+
+    def deleted_now(m):
+        def ask(c) -> bool:  # a chunk gone from the server: did the teacher delete its file while this job ran?
+            fresh = file_decisions(api, rid)
+            mark_deleted_chunks({m: lists[m]}, {m: files.get(m)}, {m: fresh.get(m) or {}})
+            if c.get("deleted"):
+                decisions[m] = fresh.get(m) or {}
+                log(f"{rid} lark: {m} chunk {int(c['seq'])} deleted by the teacher during this run; silence there")
+            return bool(c.get("deleted"))
+        return ask
+
+    aligned, parts = {}, {}
     nbytes = 0
     for m, cs in lists.items():
         raw = folder / f"{m}_raw16k.wav"
-        nbytes += _download_track(api, cs, raw, guard)
+        nbytes += _download_track(api, cs, raw, guard, deleted_now(m))
+        if all(c.get("deleted") for c in cs):  # every chunk went while this job ran
+            problems.append(f"all_deleted_{m}")
+            fits[m] = all_deleted_fit(m, files.get(m), decisions.get(m))
+            raw.unlink(missing_ok=True)
+            continue
         x = _read(raw)
         if stop and stop():
             raise Stopped()
+        fl, forced = apply_decisions(files.get(m), decisions.get(m), copies.get(m))
         try:
-            f = align.align_files(m, room, x, SR, files.get(m), meta.get(m), should_stop=stop)
+            f = align.align_files(m, room, x, SR, fl or None, meta.get(m), should_stop=stop, forced=forced)
         except InterruptedError:
             raise Stopped()
         fits[m] = f
@@ -299,15 +496,17 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
         if f.files and left_out:  # file names only (the transmitter's own names): no child, no content
             log(f"{rid} lark: {m} left out {len(left_out)} of {len(f.files)} file(s): "
                 + ", ".join(f"{ln['file']} ({ln['reason']})" for ln in left_out)[:300])
+        used = [ln for ln in (f.files or []) if ln.get("forced_by_teacher")]
+        if used:
+            log(f"{rid} lark: {m} used anyway, as the teacher said: "
+                + ", ".join(f"{ln['file']} (did not line up: {ln.get('forced_reason')})" for ln in used)[:300])
         if f.ok:
             y, _ = align.apply(x, SR, f, n)
             _write(folder / f"{m}_aligned16k.wav", y)
             aligned[m] = folder / f"{m}_aligned16k.wav"
         del x
         raw.unlink(missing_ok=True)  # the raw copy goes as soon as it is aligned (tmpfs is 3 GB)
-    alignment = {"reference": "room", "tracks": {k: f.summary() for k, f in fits.items()},
-                 "rejected": dict({k: f.reason for k, f in fits.items() if not f.ok},
-                                  **{p.rsplit('_', 1)[-1]: p for p in problems})}
+    alignment = _alignment(fits, problems)
     t_align = time.time() - t_all
     log(f"{rid} lark: {len(lists)} mic track(s), {nbytes // 1_000_000} MB, {len(aligned)} aligned "
         f"({', '.join(f'{k} {v.residual_ms:.1f} ms' for k, v in fits.items() if v.ok)}), rejected "
