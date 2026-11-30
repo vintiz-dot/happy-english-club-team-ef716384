@@ -99,7 +99,7 @@ function ListenButton({ text }: { text: string }) {
 export function SrsReviewDeck() {
   const { user, role } = useAuth();
   const queryClient = useQueryClient();
-  const { en } = useCopy();
+  const { en, vi } = useCopy();
   const [flipped, setFlipped] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
@@ -175,7 +175,11 @@ export function SrsReviewDeck() {
       setShowHint(false);
       queryClient.invalidateQueries({ queryKey: ["srs-due-cards", studentId] });
     },
-    onError: (e: any) => toast.error("Couldn't save review", { description: e.message }),
+    // C3 STU (R6 N4): what failed and what to do, never the server's words (they go to the console)
+    onError: (e: unknown) => {
+      console.error("Review not saved:", e);
+      toast.error(en("fail.review"), viBeneath ? { description: vi("fail.review") } : undefined);
+    },
   });
 
   const progress = useMemo(
