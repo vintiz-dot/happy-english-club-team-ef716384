@@ -254,6 +254,81 @@ const base = () => ({
   ok("region 1: the verdict sits under the title on a phone, beside it from sm", /hidden sm:inline-flex"><Verdict/.test(rel) && /sm:hidden"><Verdict/.test(rel));
 }
 
+// ---------------------------------------------------------------- Aurelia C1 LI: the route to each region, what it rests on
+{
+  const NOW = new Date("2026-11-30T03:00:00Z");
+  eq("six regions, in page order, each with its own anchor", M.VOICE_SECTIONS.map((s) => s.anchor),
+    ["voice-reliability", "voice-verification", "voice-enrolment", "voice-models", "voice-health", "voice-privacy"]);
+  eq("freshness: no date is missing", M.freshnessOf(null, NOW), { state: "missing", hours: null });
+  eq("freshness: a bad date is missing", M.freshnessOf("not a date", NOW).state, "missing");
+  eq("freshness: within the rule", M.freshnessOf("2026-11-29T03:00:00Z", NOW, 36), { state: "populated", hours: 24 });
+  eq("freshness: older than the rule", M.freshnessOf("2026-11-28T03:00:00Z", NOW, 36).state, "stale");
+  eq("freshness: with no rule of its own, 7 days", [M.DEFAULT_STALE_HOURS, M.freshnessOf("2026-11-24T03:00:00Z", NOW).state, M.freshnessOf("2026-11-22T03:00:00Z", NOW).state], [168, "populated", "stale"]);
+
+  const states = (o) => M.sectionDiagnostics(o, NOW).map((d) => [d.id, d.state]);
+  // missing: nothing published
+  const none = base();
+  eq("missing: every published region is 'missing', the database's counts are live, privacy is the code's", states(none),
+    [["reliability", "missing"], ["verification", "live"], ["enrolment", "missing"], ["models", "missing"], ["health", "missing"], ["privacy", "static"]]);
+  ok("missing: no sample is invented for a region with nothing published",
+    M.sectionDiagnostics(none, NOW).filter((d) => d.state === "missing" && d.id !== "enrolment").every((d) => d.sample === null));
+  eq("missing: enrolment still counts the consent records the database holds", M.sectionDiagnostics(none, NOW)[2].sample, "3 consent records (2 granted); seconds on file not published");
+  // populated: published 10 hours ago, with every part
+  const T = (s, n, r, w) => ({ seconds: s, named_s: n, right_s: r, wrong_s: w, precision: n ? r / n : null, coverage: s ? n / s : null, wrong_share: s ? w / s : null });
+  const full = base();
+  full.groups = { ...full.groups, total: 40, answered: 31 };
+  full.snapshot = { published_at: "2026-11-29T17:00:00Z", stats: {
+    enrolment: [{ student_id: A, seconds: 74, samples: 9 }, { student_id: B, seconds: 0, samples: 0 }],
+    accuracy: { ecapa: acc(48, 45, 1), campp: acc(12, 10, 1) },
+    health: { engine: "lark/1", last_run: "2026-11-29T16:00:00Z", lessons: [{ date: "2026-11-29", at: null, tracks: ["mic1"], residual_ms: { mic1: 4 }, rejected: {}, processing_s: 600 }],
+      precision: { basis: "blind", model: "ecapa", chosen: { ...T(1000, 600, 590, 10), threshold: 0.7 }, buckets: {}, best: "ecapa", min_precision: 0.98 } },
+  } };
+  eq("populated: within 36 hours every published region is up to date", states(full),
+    [["reliability", "populated"], ["verification", "live"], ["enrolment", "populated"], ["models", "populated"], ["health", "populated"], ["privacy", "static"]]);
+  const d = Object.fromEntries(M.sectionDiagnostics(full, NOW).map((x) => [x.id, x]));
+  eq("populated: each sample says what it rests on", [d.reliability.sample, d.verification.sample, d.enrolment.sample, d.models.sample, d.health.sample], [
+    "600 s named of 1,000 s of answered child speech, blind groups only",
+    "31 of 40 voice groups answered by teachers",
+    "3 consent records (2 granted); seconds on file for 1",
+    "2 models; up to 48 answered groups each, shown and blind together",
+    "1 recent lesson reported",
+  ]);
+  eq("classroom validation where the figures are teachers' answers; never a synthetic benchmark",
+    [M.sectionDiagnostics(full, NOW).map((x) => x.basis), M.sectionDiagnostics(full, NOW).every((x) => x.synthetic === false)],
+    [["classroom", "classroom", "counts", "classroom", "counts", "code"], true]);
+  eq("populated: last update is the publish time, judged by the data's own 36 hours", [d.models.updatedAt, Math.round(d.models.ageHours), d.models.staleAfterHours], ["2026-11-29T17:00:00Z", 10, 36]);
+  // stale: published 3 days ago
+  const old = { ...full, snapshot: { ...full.snapshot, published_at: "2026-11-27T03:00:00Z" } };
+  eq("stale: older than 36 hours, every published region is out of date", states(old).filter(([, s]) => s !== "live" && s !== "static").map(([, s]) => s),
+    ["stale", "stale", "stale", "stale"]);
+  // the engine's last run older than 7 days, while the snapshot is fresh
+  const quietEngine = { ...full, snapshot: { ...full.snapshot, stats: { ...full.snapshot.stats, health: { ...full.snapshot.stats.health, last_run: "2026-11-20T03:00:00Z" } } } };
+  const hq = M.sectionDiagnostics(quietEngine, NOW).find((x) => x.id === "health");
+  eq("health: a fresh snapshot whose engine last ran over 7 days ago is out of date, by the 7-day rule",
+    [hq.state, hq.updatedAt, hq.staleAfterHours], ["stale", "2026-11-20T03:00:00Z", 168]);
+  // a part missing from a fresh snapshot
+  const noHealth = { ...full, snapshot: { ...full.snapshot, stats: { ...full.snapshot.stats, health: undefined } } };
+  eq("a fresh snapshot without the health part: reliability and health are missing, the rest up to date", states(noHealth),
+    [["reliability", "missing"], ["verification", "live"], ["enrolment", "populated"], ["models", "populated"], ["health", "missing"], ["privacy", "static"]]);
+  const allBasis = { ...full, snapshot: { ...full.snapshot, stats: { ...full.snapshot.stats, health: { ...full.snapshot.stats.health, precision: { basis: "all", model: "ecapa", chosen: null } } } } };
+  ok("fewer than 30 blind groups: the sample says so, never a figure", /Fewer than 30 blind groups/.test(M.sectionDiagnostics(allBasis, NOW)[0].sample));
+
+  // chart periods
+  eq("the weeks chart's periods", [...M.WEEK_PERIODS], [4, 8, 12]);
+  const o = base();
+  o.by_week = [{ week: "2026-10-05", groups: 2, answered: 1 }, { week: "2026-11-23", groups: 4, answered: 1 }];
+  const at = new Date("2026-11-29T12:00:00Z");
+  eq("4 weeks: the four up to this one, the older week left out", [M.verificationView(o, at, 4).weeks.map((w) => w.week), M.verificationView(o, at, 4).weeksWithGroups],
+    [["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"], 1]);
+  eq("8 weeks", M.verificationView(o, at, 8).weeks.length, 8);
+  eq("12 weeks: as before, every reported week kept", [M.verificationView(o, at).weeks.length, M.verificationView(o, at, 12).weeksWithGroups], [12, 2]);
+  const kit = readFileSync(resolve(repo, "src/components/admin/voice/voiceKit.tsx"), "utf8");
+  const links = readFileSync(resolve(repo, "src/components/admin/voice/VoiceSectionLinks.tsx"), "utf8");
+  ok("each state has its own icon and word", /missing: \{ word: "Not reported"/.test(kit) && /stale: \{ word: "Out of date"/.test(kit) && /populated: \{ word: "Up to date"/.test(kit));
+  ok("the section links read nothing and write nothing", !/supabase|\.rpc\(|useQuery/.test(links));
+  ok("the facts say no synthetic benchmark is published", /No synthetic benchmark is published to this page/.test(kit));
+}
+
 // ---------------------------------------------------------------- the migration
 const db = new PGlite();
 const q = async (s, p) => (await db.query(s, p)).rows;
