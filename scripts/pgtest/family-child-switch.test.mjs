@@ -14,6 +14,7 @@ import {
   addressesChild,
   ageInYears,
   answerIsFor,
+  drawsOwnChildControl,
   monthFromAddress,
   normalizeChildId,
   resolveChild,
@@ -212,6 +213,22 @@ check("a switch rewrites ?student= only on the pages where it names the child on
   assert.equal(addressesChild("/family/dashboard"), false);
   assert.equal(addressesChild("/students/abc"), false);
   assert.equal(addressesChild("/"), false);
+});
+
+check("one child control per page: the header switcher steps aside where the page draws its own", () => {
+  // the home's tabs
+  assert.equal(drawsOwnChildControl("/family/dashboard", "family"), true);
+  assert.equal(drawsOwnChildControl("/family/dashboard/", "family"), true);
+  // Tuition's sibling links (a family, or a shared login with the student role)
+  assert.equal(drawsOwnChildControl("/tuition", "family"), true);
+  assert.equal(drawsOwnChildControl("/tuition", "student"), true);
+  assert.equal(drawsOwnChildControl("/tuition", "admin"), false);
+  // the class reports draw links for a family login only; a child's own login keeps the header switcher
+  assert.equal(drawsOwnChildControl("/student/lesson-reports", "family"), true);
+  assert.equal(drawsOwnChildControl("/student/lesson-reports", "student"), false);
+  // every other page keeps it (Homework, Schedule, ...)
+  assert.equal(drawsOwnChildControl("/student/assignments", "family"), false);
+  assert.equal(drawsOwnChildControl("/", "family"), false);
 });
 
 check("ids are compared trimmed and lower case", () => {
