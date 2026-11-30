@@ -12,8 +12,7 @@ export const familyTuitionCopy = {
 
   // ---- Aurelia FIN-TUITION: the statement (src/pages/Tuition.tsx, family and student view)
   "tuition.title": { en: "Tuition", vi: "Học phí", draft: true },
-  // C2 FAM: the child's names are the links above the heading (the header switcher steps aside on this page).
-  "tuition.chooseChild": { en: "Choose a child from the names above.", vi: "Vui lòng chọn tên con ở phía trên.", draft: true },
+  // C3 FAM (R6 Minor 7): "choose a child" is familyCopy child.chooseAbove, the same line as the class reports.
   "tuition.loading": { en: "Loading the bill for {month}", vi: "Đang tải hóa đơn tháng {month}", draft: true },
   "tuition.failed.title": { en: "The bill for {month} could not be loaded", vi: "Chưa tải được hóa đơn tháng {month}", draft: true },
   "tuition.failed.body": {
@@ -79,9 +78,20 @@ export const familyTuitionCopy = {
   // billed lesson by its register mark (Present, Late, Absent, Excused; those words are familyCopy att.*) or as
   // Scheduled when it has not happened yet; "Held" is an older answer's word.
   "tuition.session.Scheduled": { en: "Scheduled", vi: "Đã lên lịch", draft: true },
+  // C3 FAM (R6 Major 1): also a held lesson whose mark the page could not check (neutral: it says nothing about
+  // attendance).
   "tuition.session.Held": { en: "Held", vi: "Đã học", draft: true },
-  // A held lesson the register has no mark for (calculate-tuition's `unmarked`): billed, and never called "Present".
+  // A held lesson nobody marked: the function's `unmarked` (no row) or, C3 FAM (R6 Major 1), a row that is only the
+  // untouched seed (src/components/family/tuitionLessonMarks.ts). Billed, as the function says; never "Present".
   "tuition.session.noMark": { en: "No mark yet", vi: "Chưa điểm danh", draft: true },
+  // C3 FAM (R6 Major 1): the page reads the teacher's marks for the month's held lessons; while that read is out the
+  // lesson list waits, and when it fails the lessons read "Held" and this says why, with Retry.
+  "tuition.marksChecking": { en: "Checking the teacher's marks for {month}", vi: "Đang kiểm tra điểm danh tháng {month}", draft: true },
+  "tuition.marksUnchecked": {
+    en: "The teacher's marks for some lessons could not be checked just now, so they read \"Held\", not \"Present\". The prices are the bill's.",
+    vi: "Hiện chưa kiểm tra được điểm danh của giáo viên cho một số buổi, nên các buổi đó ghi \"Đã học\", không ghi \"Có mặt\". Học phí vẫn theo hóa đơn.",
+    draft: true,
+  },
   // R5 Minor 9 (R2 check g): a background re-read failed while the figures read earlier stay on screen.
   "tuition.refreshFailed": {
     en: "These figures were read earlier on this visit. Reading them again just failed, so a change made since may not show yet.",

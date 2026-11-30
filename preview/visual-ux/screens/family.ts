@@ -9,8 +9,21 @@
 //                                      late answer must never paint over the second child
 //                    &link=other       the address names ANOTHER family's child: never shown, the selected child is
 //                    &link=left        the address names this family's OWN child who has left (is_active false, so
-//                                      the roster does not list it): the same note, which never says "not on this
-//                                      account" (C2 FAM, R5 Minor 1)
+//                                      the roster does not list it). C3 FAM (R6 Major 2): that child has a bill holding
+//                                      money (see &left=), so the page shows Lê Gia Huy under his name with "has left
+//                                      the school" (this month: no bill, "No tuition charged"); with &left=none|fail the
+//                                      C2 note instead ("cannot show", reason behind "Why?")
+//                    &left=none        the left child's bills hold nothing: no "Children who have left" part
+//                    &left=fail        the invoices read fails: no part, nothing said (a refused read adds nobody)
+//                                      default: a bill two months back (charged 2.100.000 đ, 1.000.000 đ paid) and an
+//                                      empty one last month: the part lists "Lê Gia Huy / Bill for <two months back>"
+//                    &marks=fail       the child's attendance read fails: held lessons read "Held · Đã học" (neutral),
+//                                      a note says the marks could not be checked, with Try again (C3 FAM, R6 Major 1)
+//                    &marks=pending    that read never answers: the lesson list is a skeleton ("Checking the teacher's
+//                                      marks"), the figures above are already shown
+//                                      default: Khôi's third held lesson this month carries only the untouched seed
+//                                      (Present, nobody's mark, no note): "No mark yet · Chưa điểm danh", never
+//                                      "Present"; Châu's second carries nobody's mark WITH an evidence note: "Present"
 //                    &roster=pending   this login's children are never read: the name's place is held, no statement
 //                    &roster=fail      this login's children cannot be read: NO statement at all, under the heading
 //                                      "Tuition" with "We could not check which child this page is for" + Try again
@@ -27,7 +40,7 @@
 // main.tsx selects the first child (selected_student_id) only for family-tuition; the other two start with none, as a
 // parent's first visit does (the home selects its first child; the reports take the child from the address).
 import { ME, buildDb } from "../fixtures";
-import { hanoiDay, param } from "../helpers";
+import { hanoiDay, hanoiMonth, param } from "../helpers";
 import { BILL_KINDS, tuitionAnswer, type BillKind } from "./money";
 import type { ScreenDef } from "./types";
 
@@ -103,6 +116,57 @@ const billKind = (name: string, fallback: BillKind): BillKind => {
   return asked && BILL_KINDS.includes(asked) ? asked : fallback;
 };
 
+/** This month (Hanoi) n months back, YYYY-MM. */
+const monthBack = (n: number): string => {
+  const [y, m] = hanoiMonth().split("-").map(Number);
+  const i = y * 12 + (m - 1) - n;
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+};
+/** The month of the left child's bill that holds money (C3 FAM). */
+const LEFT_BILL_MONTH = () => monthBack(2);
+
+/**
+ * C3 FAM (R6 Major 1): the children's own register rows behind tuitionAnswer's held lessons (`ses-bill-<month>-<i>`,
+ * i = 0..3 held), for the twelve months the page offers. A teacher's mark everywhere, except: Khôi's third held lesson
+ * this month is the untouched seed (Present, marked_by null, notes null), and Châu's second carries nobody's mark with
+ * an evidence note (a mark). The left child's held lessons in his bill month are marked.
+ */
+const tuitionRegister = () => {
+  const rows: Array<{ id: string; session_id: string; student_id: string; status: string; marked_by: string | null; notes: string | null }> = [];
+  const now = hanoiMonth();
+  for (let back = 0; back < 12; back += 1) {
+    const month = monthBack(back);
+    for (const kid of ONE ? [FAMILY_CHILD_ID] : [FAMILY_CHILD_ID, SECOND_CHILD_ID]) {
+      for (let i = 0; i < 4; i += 1) {
+        const seed = month === now && kid === FAMILY_CHILD_ID && i === 2;
+        const noted = month === now && kid === SECOND_CHILD_ID && i === 1;
+        rows.push({
+          id: `att-t-${kid}-${month}-${i}`,
+          session_id: `ses-bill-${month}-${i}`,
+          student_id: kid,
+          status: "Present",
+          marked_by: seed || noted ? null : "teacher-preview",
+          notes: noted ? "Auto-marked from evidence: a made-up award in class" : null,
+        });
+      }
+    }
+  }
+  for (let i = 0; i < 4; i += 1) {
+    rows.push({ id: `att-t-left-${i}`, session_id: `ses-bill-${LEFT_BILL_MONTH()}-${i}`, student_id: LEFT_CHILD_ID, status: "Present", marked_by: "teacher-preview", notes: null });
+  }
+  return rows;
+};
+
+/** C3 FAM (R6 Major 2): the left child's bills (&left=none: only empty ones). The family's current children's bills are not read by the page. */
+const leftBills = () => {
+  const none = param("left") === "none";
+  return [
+    { id: "inv-left-1", student_id: LEFT_CHILD_ID, month: LEFT_BILL_MONTH(), base_amount: none ? 0 : 2_100_000, discount_amount: 0, total_amount: none ? 0 : 2_100_000, recorded_payment: none ? 0 : 1_000_000, paid_amount: none ? 0 : 1_000_000 },
+    // an empty bill last month: never a reason to list the child
+    { id: "inv-left-2", student_id: LEFT_CHILD_ID, month: monthBack(1), base_amount: 0, discount_amount: 0, total_amount: 0, recorded_payment: 0, paid_amount: 0 },
+  ];
+};
+
 /** One approved class report in the shape get_lesson_reports_for_student returns (made-up words). */
 const report = (n: number, child: string, back: number, title: string, titleVi: string, quiz: string | null, attendance: string, highlight: string) => ({
   report_id: `rep-${child}-${n}`,
@@ -133,21 +197,35 @@ export const FAMILY_SCREENS: Record<string, ScreenDef> = {
     role: "family",
     path: "/tuition",
     name: "Phụ huynh Lê",
-    // &link=other|left: the address names another family's child, or this family's own child who has left (made up);
-    // the page must show the selected child instead, with a note that is true for both.
+    // &link=other: the address names another family's child (made up): the page shows the selected child instead, with
+    // the note. &link=left: this family's own child who has left: shown when a bill of his holds money (C3 FAM), else
+    // the same note as for another family's child.
     fixQuery: (q) => fixLink(q),
     build: () => {
       const first = billKind("bill", "due");
       const second = billKind("bill2", "paid");
       const slowFirst = param("slow") === "first";
+      const trouble = rosterTrouble();
+      // C3 FAM: &marks=fail|pending (the child's register read), &left=fail (the left child's bills read)
+      const fail = [...(trouble.fail ?? []), ...(param("marks") === "fail" ? ["attendance"] : []), ...(param("left") === "fail" ? ["invoices"] : [])];
+      const pause = [...(trouble.pause ?? []), ...(param("marks") === "pending" ? ["attendance"] : [])];
       return {
-        tables: { ...familyShell({ otherFamily: param("link") === "other" }) },
+        tables: { ...familyShell({ otherFamily: param("link") === "other" }), attendance: tuitionRegister(), invoices: leftBills() },
         keep: ["families", "students"],
-        ...rosterTrouble(),
+        ...(fail.length ? { fail } : {}),
+        ...(pause.length ? { pause } : {}),
         functions: {
           "calculate-tuition": (body: any) => {
             const id = body?.studentId ?? FAMILY_CHILD_ID;
             const isFirst = id === FAMILY_CHILD_ID;
+            // C3 FAM: the child who has left: his bill month as a part-paid bill, any other month nothing charged
+            if (id === LEFT_CHILD_ID) {
+              const month = body?.month ?? hanoiMonth();
+              return {
+                data: tuitionAnswer({ studentId: id, month, kind: month === LEFT_BILL_MONTH() ? "part" : "none", className: "Flyers Falcons (Sat)", classId: "cls-f3" }),
+                error: null,
+              };
+            }
             const answer = {
               data: tuitionAnswer({
                 studentId: id,

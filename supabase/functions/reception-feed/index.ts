@@ -11,6 +11,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import QRCode from "npm:qrcode@1.5.4";
 import { fileStoreEnvFromDeno, signedReadUrls } from "../_lib/file-store.ts";
+import { highlightLinksForToday } from "../_lib/reception-highlight-links.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -104,7 +105,7 @@ Deno.serve(async (req) => {
 
     const [classesRes, enrollRes, pointsRes, leadersRes, itemsRes, feedbackRes, hwRes, attTotalRes, attPresentRes, engineRes, todayRes, highlightsRes] = await Promise.all([
       db.from("classes").select("id, name, curriculum, age_range, description, max_students").eq("is_active", true).order("name"),
-      db.from("enrollments").select("student_id, class_id, start_date, end_date, students!inner(id, full_name, avatar_url, is_active)")
+      db.from("enrollments").select("student_id, class_id, start_date, end_date, allowed_days, students!inner(id, full_name, avatar_url, is_active, family_id)")
         .lte("start_date", t.today).or(`end_date.is.null,end_date.gte.${t.today}`).limit(5000),
       db.from("student_points").select("student_id, class_id, total_points, homework_points, participation_points").eq("month", t.month).limit(5000),
       db.from("monthly_leaders").select("student_id, class_id, total_points").eq("month", t.prevMonth).limit(500),
@@ -279,9 +280,7 @@ Deno.serve(async (req) => {
       review_count: 47,
     };
 
-    const todaySessions = (todayRes && !todayRes.error ? todayRes.data ?? [] : [])
-      .filter((s: any) => classById.has(s.class_id))
-      .map((s: any) => ({ class_name: classById.get(s.class_id).name, start: String(s.start_time).slice(0, 5), end: String(s.end_time).slice(0, 5) }));
+    const todayRows: any[] = (todayRes && !todayRes.error ? todayRes.data ?? [] : []).filter((s: any) => classById.has(s.class_id));
 
     // A clip is shown only while every child in it is on today's register and
     // no family of theirs said no to reception videos; links last 12 hours
@@ -312,12 +311,32 @@ Deno.serve(async (req) => {
       }
       const urlOf = new Map<string, string>(Object.entries(linked));
       highlights = ok.filter((h) => urlOf.has(h.storage_path)).map((h) => ({
+        class_id: h.class_id, student_ids: h.student_ids ?? [],
         id: h.id, class_name: classById.get(h.class_id).name, title: h.title ?? null,
         caption_vi: h.caption_vi ?? null, caption_en: h.caption_en ?? null,
         duration_seconds: h.duration_seconds ?? null, lesson_date: h.session_id ? sessionDates.get(h.session_id) ?? null : null,
         video_url: urlOf.get(h.storage_path),
       }));
     }
+
+    // Each of today's lessons carries the clips that go with it: its own, the
+    // other classes of the children coming, their brothers' and sisters'
+    // (_lib/reception-highlight-links.ts). Only clip ids reach the TV.
+    const links = highlightLinksForToday({
+      classIds: todayRows.map((r) => r.class_id),
+      enrollments: (enrollRes.data ?? []).filter((e: any) => kids.has(e.student_id) && classById.has(e.class_id))
+        .map((e: any) => ({ student_id: e.student_id, class_id: e.class_id, allowed_days: e.allowed_days ?? null })),
+      familyOf: new Map((enrollRes.data ?? []).filter((e: any) => kids.has(e.student_id))
+        .map((e: any) => [e.student_id, (e.students as any)?.family_id ?? null] as [string, string | null])),
+      highlights,
+      weekday: new Date(`${t.today}T00:00:00Z`).getUTCDay(),
+    });
+    const todaySessions = todayRows.map((r: any) => ({
+      class_name: classById.get(r.class_id).name, start: String(r.start_time).slice(0, 5), end: String(r.end_time).slice(0, 5),
+      highlight_ids: links.get(r.class_id) ?? [],
+    }));
+    // class and children stay on the server
+    highlights = highlights.map(({ class_id: _c, student_ids: _s, ...h }) => h);
 
     const [feedbackQr, zaloQr, googleQr] = await Promise.all([qr(settings.feedback_url), qr(settings.zalo_url), qr(settings.google_review_url)]);
 

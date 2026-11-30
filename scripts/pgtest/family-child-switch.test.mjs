@@ -8,6 +8,8 @@
 //     this login's last complete answer, never unnamed figures (C2 FAM, R5 Major 1); reports and Tuition share the rule;
 //   - an answer for another child or month never paints; a month from the address is a real month, not later than
 //     the picker allows; the age that tells siblings apart.
+// Aurelia C3 FAM: a child who has LEFT with a bill holding money is reachable on Tuition (R6 Major 2), and a held
+// lesson nobody marked is never called "Present" on the statement (R6 Major 1, tuitionLessonMarks.ts, also pure).
 import assert from "node:assert/strict";
 import {
   CHILD_PARAM,
@@ -15,13 +17,17 @@ import {
   ageInYears,
   answerIsFor,
   drawsOwnChildControl,
+  leftChildrenWithBills,
   monthFromAddress,
+  monthsOffered,
   normalizeChildId,
   resolveChild,
   rosterChildren,
   rosterView,
   searchWithChild,
 } from "../../src/components/family/childSelection.ts";
+import { lessonsToCheck, lineWord } from "../../src/components/family/tuitionLessonMarks.ts";
+import { billShownInMonth } from "../../src/lib/finance/monthRoster.ts";
 
 let pass = 0;
 const check = (name, fn) => {
@@ -226,6 +232,9 @@ check("one child control per page: the header switcher steps aside where the pag
   // the class reports draw links for a family login only; a child's own login keeps the header switcher
   assert.equal(drawsOwnChildControl("/student/lesson-reports", "family"), true);
   assert.equal(drawsOwnChildControl("/student/lesson-reports", "student"), false);
+  // C3 FAM (R6 Minor 6): a login whose role could not be read gets the family rule there, links included
+  assert.equal(drawsOwnChildControl("/student/lesson-reports", null), true);
+  assert.equal(drawsOwnChildControl("/student/lesson-reports", "teacher"), false);
   // every other page keeps it (Homework, Schedule, ...)
   assert.equal(drawsOwnChildControl("/student/assignments", "family"), false);
   assert.equal(drawsOwnChildControl("/", "family"), false);
@@ -235,6 +244,146 @@ check("ids are compared trimmed and lower case", () => {
   assert.equal(normalizeChildId("  ABC-1 "), "abc-1");
   assert.equal(normalizeChildId(""), null);
   assert.equal(normalizeChildId(undefined), null);
+});
+
+// ---- Aurelia C3 FAM (R6 Major 2): a child who has left, with a bill holding money, can be opened on Tuition
+const LEFT = "00000000-0000-4000-8000-000000000003";
+const leftReady = (...ids) => ({ status: "ready", ids });
+
+check("a left child with a bill: a link naming it shows that child, flagged left (the roster itself is unchanged)", () => {
+  assert.deepEqual(resolveChild({ linked: LEFT, selected: KHOI, roster: ready(KHOI, KHANG), left: leftReady(LEFT) }), { kind: "child", id: LEFT, linkIgnored: false, left: true });
+  // the address's spelling does not matter; the read's id is returned
+  assert.deepEqual(resolveChild({ linked: ` ${LEFT.toUpperCase()} `, selected: null, roster: ready(KHOI, KHANG), left: leftReady(LEFT) }), { kind: "child", id: LEFT, linkIgnored: false, left: true });
+  // a one-child family too: the link wins over "the only child"
+  assert.deepEqual(resolveChild({ linked: LEFT, selected: null, roster: ready(KHOI), left: leftReady(LEFT) }), { kind: "child", id: LEFT, linkIgnored: false, left: true });
+  // no link: the left child is never chosen for the parent (the stored choice or the only child, as before)
+  assert.deepEqual(resolveChild({ linked: null, selected: LEFT, roster: ready(KHOI, KHANG), left: leftReady(LEFT) }), { kind: "none", linkIgnored: false });
+  assert.deepEqual(resolveChild({ linked: null, selected: KHOI, roster: ready(KHOI, KHANG), left: leftReady(LEFT) }), { kind: "child", id: KHOI, linkIgnored: false });
+});
+
+check("a left child: another family's child is still never shown, and an unlisted link waits for the left read", () => {
+  // another family's child is not in the left read either: ignored exactly as before
+  assert.deepEqual(resolveChild({ linked: OTHER_FAMILY, selected: KHOI, roster: ready(KHOI, KHANG), left: leftReady(LEFT) }), { kind: "child", id: KHOI, linkIgnored: true });
+  // the left read is still out: the page waits instead of showing one child and then another
+  assert.deepEqual(resolveChild({ linked: LEFT, selected: KHOI, roster: ready(KHOI, KHANG), left: { status: "pending" } }), { kind: "waiting" });
+  // ...but only for a link the roster does not list
+  assert.deepEqual(resolveChild({ linked: KHANG, selected: KHOI, roster: ready(KHOI, KHANG), left: { status: "pending" } }), { kind: "child", id: KHANG, linkIgnored: false });
+  assert.deepEqual(resolveChild({ linked: null, selected: KHOI, roster: ready(KHOI, KHANG), left: { status: "pending" } }), { kind: "child", id: KHOI, linkIgnored: false });
+  // refused or failed: nothing added, the link ignored as before
+  assert.deepEqual(resolveChild({ linked: LEFT, selected: KHOI, roster: ready(KHOI, KHANG), left: { status: "failed" } }), { kind: "child", id: KHOI, linkIgnored: true });
+  // a failed roster names nobody new, whatever the left read says
+  assert.deepEqual(resolveChild({ linked: LEFT, selected: KHOI, roster: { status: "failed", known: [KHOI, KHANG] }, left: leftReady(LEFT) }), { kind: "unconfirmed" });
+  assert.deepEqual(resolveChild({ linked: LEFT, selected: KHOI, roster: { status: "pending" }, left: leftReady(LEFT) }), { kind: "waiting" });
+  // the class reports pass no left read: the left child's link stays ignored there
+  assert.deepEqual(resolveChild({ linked: LEFT, selected: KHOI, roster: ready(KHOI, KHANG) }), { kind: "child", id: KHOI, linkIgnored: true });
+});
+
+check("the months Tuition offers: the picker's twelve, and an older month the address named", () => {
+  assert.deepEqual(monthsOffered("2026-11"), { first: "2025-12", last: "2026-11" });
+  assert.deepEqual(monthsOffered("2026-11", "2026-10"), { first: "2025-12", last: "2026-11" });
+  assert.deepEqual(monthsOffered("2026-11", "2025-03"), { first: "2025-03", last: "2026-11" });
+  assert.deepEqual(monthsOffered("2027-01"), { first: "2026-02", last: "2027-01" });
+  assert.equal(monthsOffered("2026-13"), null);
+});
+
+check("the left children listed: a bill holding a charge or a payment in an offered month (the one rule), named, not on the roster", () => {
+  const months = { first: "2025-12", last: "2026-11" };
+  const holdsMoney = (b) => billShownInMonth(b, new Set());
+  const students = [
+    { id: LEFT, full_name: "Lê Gia Huy" },
+    { id: "00000000-0000-4000-8000-000000000004", full_name: "Lê Thu Hà" }, // only an empty bill
+    { id: "00000000-0000-4000-8000-000000000005", full_name: "   " }, // no name on record: never listed
+    { id: "00000000-0000-4000-8000-000000000006", full_name: "Lê Old" }, // money only before the offered months
+    { id: KHOI, full_name: "Lê Minh Khôi" }, // on the roster already (should not happen; never listed twice)
+  ];
+  const bills = [
+    { student_id: LEFT, month: "2026-09", total_amount: 2_100_000, base_amount: 2_100_000, recorded_payment: 0 },
+    { student_id: LEFT, month: "2026-10", total_amount: 0, base_amount: 0, recorded_payment: 500_000 }, // a payment only
+    { student_id: LEFT, month: "2026-11", total_amount: 0, base_amount: 0, recorded_payment: 0 }, // empty: not a reason
+    { student_id: "00000000-0000-4000-8000-000000000004", month: "2026-10", total_amount: 0, base_amount: 0, recorded_payment: null },
+    { student_id: "00000000-0000-4000-8000-000000000005", month: "2026-10", total_amount: 900_000, base_amount: 900_000, recorded_payment: 0 },
+    { student_id: "00000000-0000-4000-8000-000000000006", month: "2025-06", total_amount: 900_000, base_amount: 900_000, recorded_payment: 0 },
+    { student_id: KHOI, month: "2026-10", total_amount: 900_000, base_amount: 900_000, recorded_payment: 0 },
+  ];
+  assert.deepEqual(leftChildrenWithBills({ students, bills, rosterIds: [KHOI, KHANG], months, holdsMoney }), [
+    { id: LEFT, full_name: "Lê Gia Huy", months: ["2026-10", "2026-09"] },
+  ]);
+  // nothing read (refused, or no left child): nothing listed
+  assert.deepEqual(leftChildrenWithBills({ students: null, bills: null, rosterIds: [KHOI], months, holdsMoney }), []);
+  assert.deepEqual(leftChildrenWithBills({ students, bills: [], rosterIds: [KHOI], months, holdsMoney }), []);
+});
+
+// ---- Aurelia C3 FAM (R6 Major 1): the statement's lesson words. The fixture is calculate-tuition's shape: `lessons`
+// (session_id, date, class_id, held, state, mark, unmarked) and `sessionDetails` (date, status, class_id, unmarked).
+const TODAY = "2026-11-20";
+const lesson = (n, date, o = {}) => ({ session_id: `ses-${n}`, date, class_id: "cls-1", state: "billed", mark: "Present", held: true, ...o });
+const line = (date, status = "Present", o = {}) => ({ date, status, class_id: "cls-1", ...o });
+const LESSONS = [
+  lesson(1, "2026-11-02"), // a teacher's Present
+  lesson(2, "2026-11-04"), // the untouched seed (held: another child's mark made the lesson Held)
+  lesson(3, "2026-11-09", { mark: "Late" }),
+  lesson(4, "2026-11-11", { mark: null, unmarked: true }), // no row at all: the function's hole
+  lesson(5, "2026-11-16"), // nobody's mark WITH a note (evidence): a mark, as the home counts it
+  lesson(6, "2026-11-23", { held: false }), // still to come (the seed is there already)
+  lesson(7, "2026-11-12", { state: "excused", mark: "Excused", price_vnd: 0 }),
+];
+const READY = { status: "ready", rows: [{ session_id: "ses-1", marked_by: "teacher" }, { session_id: "ses-2", marked_by: null }, { session_id: "ses-5", marked_by: null }], seeds: ["ses-2"] };
+const word = (l, marks = READY, lessons = LESSONS) => lineWord(l, { lessons, today: TODAY, marks });
+
+check("the lessons whose mark the page reads: billed, sent as Present, not a hole, not still to come", () => {
+  assert.deepEqual(lessonsToCheck(LESSONS), ["ses-1", "ses-2", "ses-5"]);
+  assert.deepEqual(lessonsToCheck(undefined), []);
+  assert.deepEqual(lessonsToCheck([lesson(1, "2026-11-02"), lesson(1, "2026-11-02")]), ["ses-1"]);
+});
+
+check("a held lesson whose only row is the untouched seed reads No mark yet, never Present; a person's mark reads Present", () => {
+  assert.deepEqual(word(line("2026-11-02")), { key: "present", unchecked: false });
+  assert.deepEqual(word(line("2026-11-04")), { key: "noMark", unchecked: false });
+  // the function's own hole
+  assert.deepEqual(word(line("2026-11-11", "Present", { unmarked: true })), { key: "noMark", unchecked: false });
+  // nobody's mark but not a seed (the database's filter did not find it: it carries a note): counted, as on the home
+  assert.deepEqual(word(line("2026-11-16")), { key: "present", unchecked: false });
+  // a person's other marks, as they are
+  assert.deepEqual(word(line("2026-11-09", "Late")), { key: "late", unchecked: false });
+  assert.deepEqual(word(line("2026-11-12", "Excused")), { key: "excused", unchecked: false });
+  assert.deepEqual(word(line("2026-11-12", "Absent")), { key: "absent", unchecked: false });
+  // still to come: Scheduled, whatever the seed says
+  assert.deepEqual(word(line("2026-11-23")), { key: "scheduled", unchecked: false });
+});
+
+check("the marks could not be checked: Held (neutral) and flagged, never Present, never a guess", () => {
+  for (const marks of [{ status: "failed" }, { status: "pending" }, { status: "none" }]) {
+    assert.deepEqual(word(line("2026-11-02"), marks), { key: "held", unchecked: true });
+    assert.deepEqual(word(line("2026-11-04"), marks), { key: "held", unchecked: true });
+    // what does not need the read is unchanged
+    assert.deepEqual(word(line("2026-11-23"), marks), { key: "scheduled", unchecked: false });
+    assert.deepEqual(word(line("2026-11-11", "Present", { unmarked: true }), marks), { key: "noMark", unchecked: false });
+  }
+  // a row the family cannot see (RLS): that lesson cannot be checked
+  const hidden = { status: "ready", rows: [{ session_id: "ses-2", marked_by: null }], seeds: ["ses-2"] };
+  assert.deepEqual(word(line("2026-11-02"), hidden), { key: "held", unchecked: true });
+  // an older answer without the lesson list: a past lesson cannot be checked, a later one is Scheduled
+  assert.deepEqual(lineWord(line("2026-11-02"), { lessons: undefined, today: TODAY, marks: READY }), { key: "held", unchecked: true });
+  assert.deepEqual(lineWord(line("2026-11-25"), { lessons: undefined, today: TODAY, marks: READY }), { key: "scheduled", unchecked: false });
+  // a line the list does not hold
+  assert.deepEqual(word(line("2026-11-03")), { key: "held", unchecked: true });
+});
+
+check("two lessons on one line (same day and class): Present only when both are marked", () => {
+  const two = [lesson(1, "2026-11-02"), lesson(9, "2026-11-02")];
+  const both = { status: "ready", rows: [{ session_id: "ses-1", marked_by: "t" }, { session_id: "ses-9", marked_by: "t" }], seeds: [] };
+  const one = { status: "ready", rows: [{ session_id: "ses-1", marked_by: "t" }, { session_id: "ses-9", marked_by: null }], seeds: ["ses-9"] };
+  const none = { status: "ready", rows: [{ session_id: "ses-1", marked_by: null }, { session_id: "ses-9", marked_by: null }], seeds: ["ses-1", "ses-9"] };
+  assert.deepEqual(word(line("2026-11-02"), both, two), { key: "present", unchecked: false });
+  assert.deepEqual(word(line("2026-11-02"), one, two), { key: "held", unchecked: false });
+  assert.deepEqual(word(line("2026-11-02"), none, two), { key: "noMark", unchecked: false });
+  // one of them still to come (not read): only the held one decides, and nothing is called unchecked
+  const later = [lesson(1, "2026-11-02"), lesson(9, "2026-11-02", { held: false })];
+  const firstMarked = { status: "ready", rows: [{ session_id: "ses-1", marked_by: "t" }], seeds: [] };
+  assert.deepEqual(lessonsToCheck(later), ["ses-1"]);
+  assert.deepEqual(word(line("2026-11-02"), firstMarked, later), { key: "present", unchecked: false });
+  // a line without a class (an older answer's line) matches the day's lessons of any class
+  assert.deepEqual(word({ date: "2026-11-04", status: "Present" }), { key: "noMark", unchecked: false });
 });
 
 console.log(`PASS ${pass} cases: the address names the child, only this family's children, late answers never paint`);

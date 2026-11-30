@@ -125,6 +125,10 @@ export default function ProfilePicker() {
   if (addressesChild(pathname) && drawsOwnChildControl(pathname, role)) {
     const linked = normalizeChildId(params.get(CHILD_PARAM));
     if (linked && students.some((s) => normalizeChildId(String(s.id)) === linked)) return null;
+    // C3 FAM (R6 Major 2): on Tuition a link may name this family's child who has LEFT, whose bill the page opens from
+    // its own read (this list holds the children studying now only). Whatever the link names, Tuition says who it shows
+    // or offers its own names to choose from, so the question would only cover a left child's bill.
+    if (linked && pathname.replace(/\/+$/, "") === "/tuition") return null;
   }
 
   // A family login is never trapped here (R3-FAMILY-HOME Major 2): "Back to the family home" and Escape both go to

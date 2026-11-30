@@ -869,7 +869,7 @@ window.HEC_DEMO_FEED = {
  },
  "youtube": [],
  "today_sessions": [
-  { "class_name": "Jupiter", "start": "17:10", "end": "18:40" },
+  { "class_name": "Jupiter", "start": "17:10", "end": "18:40", "highlight_ids": ["demo-h1", "demo-h2"] },
   { "class_name": "SKY 1", "start": "18:45", "end": "20:15" }
  ],
  "highlights": [

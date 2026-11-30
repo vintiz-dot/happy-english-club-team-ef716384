@@ -248,6 +248,22 @@
     return out;
   }
 
+  // The clips the feed linked to this lesson: the class's own, the other
+  // classes of the children coming today, their brothers' and sisters'
+  // (reception-feed, _lib/reception-highlight-links.ts). An older feed sends
+  // no links: then the class's own clips. Rotates a few per pass.
+  function linkedHighlights(f, c, n) {
+    if (!c.highlight_ids) return takeHighlights(f, c.class_name, n);
+    var byId = {}, all = highlightsOf(f, null), list = [], out = [], i;
+    for (i = 0; i < all.length; i++) byId[all[i].id] = all[i];
+    for (i = 0; i < c.highlight_ids.length; i++) if (byId[c.highlight_ids[i]]) list.push(byId[c.highlight_ids[i]]);
+    if (!list.length) return out;
+    var key = "focus:" + c.class_name, start = highlightOffset[key] || 0;
+    for (i = 0; i < Math.min(n, list.length); i++) out.push(list[(start + i) % list.length]);
+    highlightOffset[key] = (start + out.length) % list.length;
+    return out;
+  }
+
   function buildFocus(f, fc) {
     var list = [], i, c, b, hs, j;
     for (i = 0; i < fc.length; i++) {
@@ -255,7 +271,7 @@
       b = boardOf(f, c.class_name);
       list.push({ t: c.mode === "arrive" ? ["Welcome, " + c.class_name, "Chào mừng lớp " + c.class_name] : ["Great work, " + c.class_name, "Lớp " + c.class_name + " giỏi lắm"],
         html: classCard(f, c, b), secs: 1.3 });
-      hs = takeHighlights(f, c.class_name, 3);
+      hs = linkedHighlights(f, c, 4);
       for (j = 0; j < hs.length; j++) list.push(highlightScene(hs[j]));
       if (b && (b.everyone || b.top || []).length) {
         var pieces = chunk(b.everyone || b.top, BOARD_LINES);
@@ -266,7 +282,7 @@
     if (on("feedback") && f.qr && f.qr.google && f.qr.google.svg && fc[0].mode === "leave") list.push({ t: ["Proud of today?", "Ba mẹ tự hào về con?"], html: reviewAsk(f), secs: 1.2 });
     if (on("parents") && f.qr && f.qr.zalo && f.qr.zalo.svg) list.push({ t: ["Bring a friend", "Rủ bạn cùng học"], html: friendAsk(f, fc), secs: 1.2 });
     // Other classes' highlights when this class has none yet.
-    if (!highlightsOf(f, fc[0].class_name).length) {
+    if (!(fc[0].highlight_ids ? fc[0].highlight_ids.length : highlightsOf(f, fc[0].class_name).length)) {
       var other = takeHighlights(f, null, 2);
       for (j = 0; j < other.length; j++) list.push(highlightScene(other[j]));
     }

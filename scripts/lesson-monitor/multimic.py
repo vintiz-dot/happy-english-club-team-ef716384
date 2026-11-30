@@ -716,7 +716,7 @@ TAP_SEAT_HOLD_S = 600.0  # a seat guessed from a tap counts this long before and
 def seats_from_taps(turns: list[tuple[str, float, float]], act: dict) -> attribute.Seats | None:
     """Where the children sat, GUESSED from the teacher's one-child taps, for a lesson with no mic board (owner,
     30 Nov 2026: "the students moved around a lot so I can't say"). During a tapped turn the mic that carries it
-    (enrol.turn_mic, the same rule and 6 dB lead the voice card uses) is taken as the child's mic around then:
+    (enrol.turn_mic, the same frame-by-frame rule the voice card uses) is taken as the child's mic around then:
     from TAP_SEAT_HOLD_S before the turn to as long after it; between two of the child's turns close together the
     seat changes at the midpoint. Returns None when no tap says anything.
     A guess only: attribute uses it to choose which children a voice group OFFERS first (hint_top), never to name a

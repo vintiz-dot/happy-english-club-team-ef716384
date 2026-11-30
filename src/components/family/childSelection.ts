@@ -19,6 +19,12 @@
  *    shown. With no such answer (a first visit whose read failed) no child is shown at all: never an unnamed statement,
  *    never yesterday's stored choice on a shared phone.
  *  - A family with one child: that child, whatever was stored.
+ *  - A child who has LEFT (Aurelia C3 FAM, R6 Major 2; Tuition only): the roster lists the children studying now, so
+ *    a left child is never in it. Tuition also reads this family's children who have left and whose bill, in a month
+ *    the page offers, holds a charge or a payment (`left`: those ids, named by that read). A link naming one of them
+ *    shows that child (`left: true`; the page says the child has left). While that read is out and the link names a
+ *    child the roster does not list, the page waits; when it was refused or failed, the link is ignored as before.
+ *    Only when the roster itself answered: a failed roster names nobody new.
  * Which child is SELECTED (StudentProfileContext, its storage key) is not decided here: the page keeps the selection in
  * step with what this returns, through the context's own setter.
  */
@@ -42,12 +48,14 @@ export function addressesChild(pathname: string): boolean {
  * Does this page draw its own child control (C2 FAM, R5 Minor 3: one child control per page)? The family home has its
  * children's tabs; Tuition (any login it shows a statement to) and, for a family login, the class reports have their
  * sibling links. There the header switcher steps aside; everywhere else it stays the way to change child.
+ * C3 FAM (R6 Minor 6): a login whose role could not be read (null) gets the family rule on the class reports, links
+ * included, so its reports are never shown under no name.
  */
 export function drawsOwnChildControl(pathname: string, role: string | null | undefined): boolean {
   const p = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (p === "/family/dashboard") return true;
   if (p === "/tuition") return role !== "admin" && role !== "teacher";
-  if (p === "/student/lesson-reports") return role === "family";
+  if (p === "/student/lesson-reports") return role === "family" || role === null || role === undefined;
   return false;
 }
 
@@ -64,9 +72,10 @@ export type Roster =
 export type ChildChoice =
   /**
    * Show this child. `linkIgnored`: the address named a child this account does not list. `rosterFailed`: the roster
-   * read failed and the child is named from this login's last complete answer (the page says so, with Retry).
+   * read failed and the child is named from this login's last complete answer (the page says so, with Retry). `left`:
+   * the address named this family's child who has left, with a bill holding money (C3 FAM; the page says so).
    */
-  | { kind: "child"; id: string; linkIgnored: boolean; rosterFailed?: true }
+  | { kind: "child"; id: string; linkIgnored: boolean; rosterFailed?: true; left?: true }
   /** Several children and none chosen yet (or none at all). */
   | { kind: "none"; linkIgnored: boolean }
   /** The roster has not answered yet: show the shape of the page, no child. */
@@ -81,11 +90,22 @@ export function normalizeChildId(raw: string | null | undefined): string | null 
   return v ? v : null;
 }
 
+/**
+ * This family's children who have left, with a bill holding money in a month the page offers (C3 FAM, Tuition only).
+ * Absent from resolveChild's input: the page offers none (the class reports, the home).
+ */
+export type LeftRead =
+  | { status: "pending" }
+  /** refused or failed: nothing is said and nobody is added */
+  | { status: "failed" }
+  | { status: "ready"; ids: readonly string[] };
+
 /** The child the page shows, from the address, the stored choice and this login's roster (see the rules above). */
 export function resolveChild(input: {
   linked: string | null | undefined;
   selected: string | null | undefined;
   roster: Roster;
+  left?: LeftRead;
 }): ChildChoice {
   const linked = normalizeChildId(input.linked);
   const selected = normalizeChildId(input.selected);
@@ -108,6 +128,14 @@ export function resolveChild(input: {
   const listed = (id: string | null): string | null => (id ? roster.ids.find((r) => normalizeChildId(r) === id) ?? null : null);
   const fromLink = listed(linked);
   if (fromLink) return { kind: "child", id: fromLink, linkIgnored: false };
+  // C3 FAM (R6 Major 2): a link the roster does not list may name this family's child who has left with a bill.
+  if (linked && input.left) {
+    if (input.left.status === "pending") return { kind: "waiting" };
+    if (input.left.status === "ready") {
+      const gone = input.left.ids.find((id) => normalizeChildId(id) === linked);
+      if (gone) return { kind: "child", id: gone, linkIgnored: false, left: true };
+    }
+  }
   const fallback = listed(selected) ?? (roster.ids.length === 1 ? roster.ids[0] : null);
   const linkIgnored = linked !== null;
   return fallback ? { kind: "child", id: fallback, linkIgnored } : { kind: "none", linkIgnored };
@@ -192,6 +220,62 @@ export function answerIsFor<T extends { studentId?: string | null; month?: strin
 export function monthFromAddress(raw: string | null | undefined, latest: string): string | null {
   if (typeof raw !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) return null;
   return raw <= latest ? raw : null;
+}
+
+/**
+ * The months Tuition offers (C3 FAM): its month picker's twelve, this month back eleven, and the month on screen when
+ * the address named an older one. Null for a malformed `current`.
+ */
+export function monthsOffered(current: string, shown?: string | null): { first: string; last: string } | null {
+  const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+  if (!MONTH.test(current)) return null;
+  const index = Number(current.slice(0, 4)) * 12 + Number(current.slice(5, 7)) - 1 - 11;
+  const first = `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+  return { first: typeof shown === "string" && MONTH.test(shown) && shown < first ? shown : first, last: current };
+}
+
+/** A child of this family who has left, with the months (newest first) whose bill holds a charge or a payment. */
+export interface LeftChild {
+  id: string;
+  full_name: string;
+  months: string[];
+}
+
+/**
+ * This family's children who have LEFT and still have a bill holding money in a month the page offers (C3 FAM, R6
+ * Major 2; AGENTS.md "Who is in a month's lists": `is_active` decides nothing, a bill with money is never hidden).
+ * `students`: the family's children read with `is_active = false`; `bills`: their bills in those months; `holdsMoney`:
+ * the one rule (lib/finance/monthRoster billShownInMonth for a child not enrolled). A child the roster already lists,
+ * one with no name on record (a page names a child only by full name) and one with no such bill are left out; the
+ * order is the read's (by name).
+ */
+export function leftChildrenWithBills<B extends { student_id?: unknown; month?: unknown }>(input: {
+  students: ReadonlyArray<{ id?: unknown; full_name?: unknown } | null> | null | undefined;
+  bills: ReadonlyArray<B | null> | null | undefined;
+  rosterIds: readonly string[];
+  months: { first: string; last: string };
+  holdsMoney: (bill: B) => boolean;
+}): LeftChild[] {
+  const listed = new Set(input.rosterIds.map((id) => normalizeChildId(id)).filter((id): id is string => id !== null));
+  const out: LeftChild[] = [];
+  for (const s of input.students ?? []) {
+    if (!s || s.id === null || s.id === undefined) continue;
+    const id = String(s.id);
+    const key = normalizeChildId(id);
+    const name = typeof s.full_name === "string" ? s.full_name.trim() : "";
+    if (!key || !name || listed.has(key) || out.some((c) => normalizeChildId(c.id) === key)) continue;
+    const months: string[] = [];
+    for (const b of input.bills ?? []) {
+      if (!b || normalizeChildId(typeof b.student_id === "string" ? b.student_id : null) !== key) continue;
+      const m = typeof b.month === "string" ? b.month.slice(0, 7) : "";
+      if (!m || m < input.months.first || m > input.months.last || !input.holdsMoney(b)) continue;
+      if (!months.includes(m)) months.push(m);
+    }
+    if (!months.length) continue;
+    months.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+    out.push({ id, full_name: name, months });
+  }
+  return out;
 }
 
 /**

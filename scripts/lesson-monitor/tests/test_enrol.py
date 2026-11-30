@@ -40,10 +40,65 @@ def test_too_short_is_refused():
     assert not groups and refused[0]["reason"] == "too_little_speech" and refused[0]["child"] == KA
 
 
-def test_no_clear_mic_is_refused():
+def test_no_mic_heard_is_refused_with_its_numbers():
     tracks, act = lesson({})
     groups, refused = enrol.enrol_groups(act, tracks, [(KA, 20.0, 80.0)], {"ecapa": BandEmbedder()})
-    assert not groups and refused[0]["reason"] == "mic_unclear"
+    assert not groups and refused[0]["reason"] == "no_mic_heard" and refused[0]["heard_s"] < 3.0
+
+
+def test_a_child_next_to_the_teacher_is_no_mic_heard():
+    """Sun Class 29 Nov: the voice cards were read next to the teacher; to the mics that is the teacher's voice."""
+    from lark_room import DB, gated
+    from lark_synth import voice as synth
+    tracks, _ = classroom(120, [(2, 18), (90, 110)], {}, bands=BANDS)        # the teacher's own speech sets the bleed
+    v = gated(synth(120, S.SR, 31, f0=300), [(25, 85)])
+    tracks["teacher"] += DB(-6) * v                                          # the child half a metre from the lapel
+    tracks["room"] += DB(-12) * v
+    for m in ("mic1", "mic2", "mic3", "mic4"):
+        tracks[m] += DB(-22) * v                                             # and as far from every mic as the teacher
+    act = S.activity(tracks, use_silero=False)
+    groups, refused = enrol.enrol_groups(act, tracks, [(KA, 24.0, 86.0)], {"ecapa": BandEmbedder()})
+    assert not groups and refused[0]["reason"] == "no_mic_heard" and refused[0]["teacher_s"] > 20
+
+
+def child_between_two_mics(near_db: float):
+    """KA sits between mic 2 and mic 3: heard at 0 dB on mic 2 and near_db on mic 3 (a real table, not the synthetic
+    room's 12 dB per seat), 20-80 s; the teacher talks 2-18 s so the lapel's bleed is measured."""
+    from lark_room import DB, gated
+    from lark_synth import voice as synth
+    tracks, _ = classroom(120, [(2, 18)], {}, bands=BANDS)
+    v = gated(synth(120, S.SR, 21, f0=301, band=BANDS[KA]), [(20, 80)])
+    for m, g in (("mic1", -14.0), ("mic2", 0.0), ("mic3", near_db), ("mic4", -18.0)):
+        tracks[m] += DB(g) * v
+    tracks["teacher"] += DB(-26) * v
+    tracks["room"] += DB(-14) * v
+    return tracks, S.activity(tracks, use_silero=False)
+
+
+def test_a_child_between_two_mics_is_taken_on_the_nearer_one():
+    """The old rule chose the mic by excess over its own floor and measured the lead in raw level: mic 3, whose floor is
+    quieter, won on excess and then trailed mic 2 by 4 dB, a NEGATIVE lead, so the turn was refused as mic_unclear
+    (checked on the VM, 30 Nov 2026). Frame by frame, mic 2 wins every led frame."""
+    tracks, act = child_between_two_mics(-4.0)
+    groups, refused = enrol.enrol_groups(act, tracks, [(KA, 19.0, 82.0)], {"ecapa": BandEmbedder()})
+    assert not refused and groups[0]["enrol"]["mics"] == ["mic2"]
+    d = enrol.turn_mic_detail(act, 19.0, 82.0)
+    assert d["share"] == 1.0 and d["lead_db"] >= 3.0
+
+
+def test_a_classmate_at_another_mic_is_left_out_of_the_windows():
+    tracks, act = lesson({KA: ("mic2", [(20, 80)], 21), KB: ("mic4", [(84, 98)], 27)})
+    groups, refused = enrol.enrol_groups(act, tracks, [(KA, 19.0, 100.0)], {"ecapa": BandEmbedder()})
+    assert not refused and len(groups) == 1 and groups[0]["enrol"]["mics"] == ["mic2"]
+    assert all(19.0 <= t < e <= 81.0 for t, e in groups[0]["spans"])         # none of KB's speech
+    d = enrol.turn_mic_detail(act, 19.0, 100.0)
+    assert d["mic"] == "mic2" and 0.6 <= d["share"] < 1.0 and d["lead_db"] >= 3.0
+
+
+def test_two_children_at_two_mics_is_mic_unclear():
+    tracks, act = lesson({KA: ("mic1", [(20, 50)], 21), KB: ("mic3", [(50, 80)], 27)})
+    groups, refused = enrol.enrol_groups(act, tracks, [(KA, 19.0, 82.0)], {"ecapa": BandEmbedder()})
+    assert not groups and refused[0]["reason"] == "mic_unclear" and 0.4 <= refused[0]["share"] < 0.6
 
 
 def test_two_voices_in_one_turn_is_refused():
