@@ -60,10 +60,17 @@ import { Loader2, ShieldCheck, PenLine, ArrowRight } from "lucide-react";
 /** The shell's <main> already carries the gutters and the top padding (as the home's Pages do). */
 const FIT = "px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2";
 
+/**
+ * What kind of failure an error is, so the child's toast can say what to do (C2 STU, R5 m11): "stuck" (reload and
+ * press again) and "signedOut" (sign in again); anything else is the server's own words, which only the console gets.
+ */
+type DefendFailure = "stuck" | "signedOut";
+const failure = (message: string, kind: DefendFailure) => Object.assign(new Error(message), { kind });
+
 /** Reject when a promise has not settled in `ms`: a send must end, never spin. */
 function within<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(message)), ms);
+    const timer = setTimeout(() => reject(failure(message, "stuck")), ms);
     p.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
   });
 }
@@ -78,7 +85,7 @@ const invokeDefense = async (body: Record<string, unknown>) => {
   const exp = sess.session?.expires_at ?? 0;
   if (!sess.session || exp * 1000 < Date.now() + 60_000) {
     const { error: rErr } = await within(supabase.auth.refreshSession(), 15_000, STUCK);
-    if (rErr) throw new Error("You were signed out. Your answers are saved on this device - sign in again and come back to this page.");
+    if (rErr) throw failure("You were signed out. Your answers are saved on this device - sign in again and come back to this page.", "signedOut");
   }
   const { data, error } = await within(
     supabase.functions.invoke("cefr-defense", { body }),
@@ -259,7 +266,10 @@ export default function StudentDefendLevel() {
       toast.error(dEn("defend.toast.missing", { n: missing }), { description: toastBody("defend.toast.missing", undefined, { n: missing }) });
       return;
     }
-    toast.error(dEn(k), { description: toastBody(k, "defend.toast.tryAgain") });
+    const kind = e && typeof e === "object" && "kind" in e ? (e as { kind: unknown }).kind : null;
+    const next: StudentDefendKey =
+      kind === "stuck" ? "defend.toast.stuck" : kind === "signedOut" ? "defend.toast.signedOut" : "defend.toast.tryAgain";
+    toast.error(dEn(k), { description: toastBody(k, next) });
   };
 
   const startMutation = useMutation({
