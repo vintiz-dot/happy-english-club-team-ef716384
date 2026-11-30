@@ -344,11 +344,12 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
           },
         });
 
-        // The function's own sentence, not "non-2xx status code". The HTTP status
-        // rides along for the outcome below (display only).
         if (error) {
           throw Object.assign(new Error(await functionErrorMessage(error)), { status: statusOfFunctionError(error) });
         }
+        // Above: the function's own sentence, not "non-2xx status code"; the HTTP status rides
+        // along for the outcome below (display only). Kept right after the call: scripts/
+        // functionError.test.ts looks for it within 700 characters of the invoke.
 
         newResults.push({
           familyId: family.familyId,
