@@ -158,14 +158,23 @@ function TeacherDashboardInner() {
   const today = useTodayLessons();
   const lessons = today.data ?? [];
   // This device's word on each register's save, beside its roster action (memory and the kept draft; no read).
-  const notes = useRegisterNotes(lessons.map((l) => l.id));
+  // A register that has closed (24 hours after its lesson) is not asked to save kept marks.
+  const notes = useRegisterNotes(
+    lessons.map((l) => l.id),
+    (id) => {
+      const l = lessons.find((x) => x.id === id);
+      return !!l && lessonState(l, now).registerOpen;
+    },
+  );
   // The hero lesson's other places, carrying its class (query parameters those pages read: the class page's
-  // ?tab=materials; the assignments page's ?tab=grade, with &class= for its filter, see C1-TCH-DAY "Needs the
-  // lead"). Teachers only, and only once the profile says so: a teaching assistant sees no new action.
+  // ?tab=roster; the assignments page's ?tab=grade, with &class= for its filter once that page reads it, see
+  // C1-TCH-DAY "Needs the lead"). Teachers only, and only once the profile says so: a teaching assistant sees
+  // no new action. (No materials link: the class page's Materials tab only points to Resources, which has no
+  // class filter.)
   const lessonLinks =
     teacherProfile?.staffType === "teacher"
       ? (l: DayLesson): LessonLink[] => [
-          { label: "Class materials", to: `/teacher/classes/${l.class_id}?tab=materials` },
+          { label: "Class roster", to: `/teacher/classes/${l.class_id}?tab=roster` },
           { label: "Homework to grade", to: `/teacher/assignments?tab=grade&class=${l.class_id}` },
         ]
       : undefined;
