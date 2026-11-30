@@ -521,16 +521,17 @@ export function sectionDiagnostics(o: Overview, now: Date): SectionDiagnostic[] 
       : { state: snapAge.state === "stale" ? "stale" : "populated", updatedAt: pub, ageHours: snapAge.hours, staleAfterHours: VOICE_RULES.staleHours }
   );
 
-  // 1. reliability: the engine's precision part, on blind answers when there are enough
+  // 1. reliability: the engine's precision part, worded by the region's own states (reliabilityView), so the
+  // sample never says more than the verdict beside it
   const h = snap?.stats.health;
   const p = h?.precision;
-  const chosen = p?.chosen ?? null;
+  const rv = reliabilityView(o);
   const reliability: SectionDiagnostic = {
     id: "reliability", source: "published", basis: "classroom", synthetic: false, ...fromSnapshot(!!p),
-    sample: !p ? null
-      : p.basis !== "blind" ? `Fewer than ${VOICE_RULES.fewAnswers} blind groups answered, so no reliability figure yet`
-        : chosen ? `${n0(Math.round(chosen.named_s))} s named of ${n0(Math.round(chosen.seconds))} s of answered child speech, blind groups only`
-          : "Blind groups answered; no threshold kept within the bar",
+    sample: rv.state === "not-reported" ? null
+      : rv.state === "too-few-blind" ? `Fewer than ${VOICE_RULES.fewAnswers} blind groups answered, so no reliability figure yet`
+        : rv.state === "no-threshold" ? "Blind groups answered; no threshold named any speech within the bar"
+          : `${n0(Math.round(rv.namedS ?? 0))} s named of ${n0(Math.round(rv.seconds ?? 0))} s of answered child speech, blind groups only`,
   };
 
   // 2. verification: counted by the database on this read
