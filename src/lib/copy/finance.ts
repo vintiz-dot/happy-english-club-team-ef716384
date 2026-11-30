@@ -109,6 +109,9 @@ export const UNPRICED = {
   /** The live figures are on screen. */
   live: (n: number) =>
     `The tuition function answered with an error for ${n === 1 ? "this child" : "these children"}, so every tuition figure below leaves them out: each is smaller by whatever ${n === 1 ? "this child is" : "these children are"} charged and paid. Net profit is not worked out until every child is priced. Nothing was changed.`,
+  /** A closed month shown live (Show live), whose closing copy holds every one of them: the net is the copy's. */
+  liveOnClosed: (n: number) =>
+    `The tuition function answered with an error for ${n === 1 ? "this child" : "these children"}, so the live figures below leave them out. Net profit is the month's closing copy, which includes them. Nothing was changed.`,
   /** The closing copy is on screen and holds every one of them. */
   snapshotHas: (n: number) =>
     `The figures shown are the month's closing copy, which includes ${n === 1 ? "this child" : "them"}. The live figures (Show live) and the drift leave them out. Nothing was changed.`,

@@ -295,8 +295,12 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
               <span className="min-w-0">{UNPRICED.title(unpriced, data.billedCount ?? unpriced, monthLabel)}</span>
             </p>
             <p className="mt-1 text-hec-ink-soft">
+              {/* Chosen by what is on screen AND where the net comes from, so the
+                  sentence about Net always matches the Net section below. */}
               {showingMode === "live"
-                ? UNPRICED.live(unpriced)
+                ? unpricedHitsNet
+                  ? UNPRICED.live(unpriced)
+                  : UNPRICED.liveOnClosed(unpriced)
                 : unpricedOutsideCopy.length > 0
                   ? UNPRICED.snapshotLacks(unpricedOutsideCopy.length)
                   : UNPRICED.snapshotHas(unpriced)}
