@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import {
   CHILD_PARAM,
+  addressesChild,
   ageInYears,
   answerIsFor,
   monthFromAddress,
@@ -114,6 +115,16 @@ check("the age that tells two siblings apart (the date of birth itself is never 
   assert.equal(ageInYears(null, "2026-11-30"), null);
   assert.equal(ageInYears("not a date", "2026-11-30"), null);
   assert.equal(ageInYears("2030-01-01", "2026-11-30"), null);
+});
+
+check("a switch rewrites ?student= only on the pages where it names the child on screen", () => {
+  assert.equal(addressesChild("/tuition"), true);
+  assert.equal(addressesChild("/tuition/"), true);
+  assert.equal(addressesChild("/student/lesson-reports"), true);
+  assert.equal(addressesChild("/student/assignments"), false);
+  assert.equal(addressesChild("/family/dashboard"), false);
+  assert.equal(addressesChild("/students/abc"), false);
+  assert.equal(addressesChild("/"), false);
 });
 
 check("ids are compared trimmed and lower case", () => {

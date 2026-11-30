@@ -21,6 +21,18 @@
 /** The address parameter that names the child (the same name the class reports already use). */
 export const CHILD_PARAM = "student";
 
+/**
+ * The pages whose `?student=` names the child on screen. The header switcher and the picker change the parameter only
+ * here, so a page that one day uses `student` for something else is never rewritten by a child switch.
+ */
+export const CHILD_ADDRESSED_PATHS: readonly string[] = ["/student/lesson-reports", "/tuition"];
+
+/** Does this page's `?student=` name the child on screen? (a trailing slash is the same page) */
+export function addressesChild(pathname: string): boolean {
+  const p = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return CHILD_ADDRESSED_PATHS.includes(p);
+}
+
 /** What the page knows about this login's own children. */
 export type Roster =
   | { status: "pending" }
