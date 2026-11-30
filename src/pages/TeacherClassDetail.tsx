@@ -398,7 +398,10 @@ export default function TeacherClassDetail() {
             {/* The shared calendar carries its own prev/next/Today and view
                 switcher. It also fetches the dates on screen rather than a fixed
                 month, and adds per-class colours and the duration-mismatch flag. */}
-            <GlobalCalendar role="teacher" classId={id!} />
+            {/* C3 (teacher R6 Major 3): one class, so no Class or Teacher filter and no length chip; the register
+                chip is the header's "Open attendance" already; the rest folds behind "Filters". The grid opens at
+                today's lesson, else the class's next one this week, on the first screen. */}
+            <GlobalCalendar role="teacher" classId={id!} singleClass showRegisterChip={false} />
           </UnderlineTabsContent>
 
           <UnderlineTabsContent value="roster" className="space-y-8">
