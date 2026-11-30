@@ -7,6 +7,7 @@ import * as React from "react";
 import { CircleCheck, CircleDashed, Clock, Database, FileCode, type LucideIcon } from "lucide-react";
 import { StatusBadge, type Tone } from "@/components/aurelia";
 import { dayjs } from "@/lib/date";
+import { cn } from "@/lib/utils";
 import { VOICE_SECTIONS, type Gate, type SectionDiagnostic, type VoiceSectionId } from "@/lib/voiceAdmin";
 
 /** The figure for a Stat or a cell: "4.2%", or why there is none. */
@@ -108,22 +109,28 @@ function updatedWords(d: SectionDiagnostic): string {
  * Under a region's heading: its state (missing / out of date / up to date / live / from the code), where its
  * figures come from and whether they are classroom validation, the sample they rest on, and when they were made.
  */
-export function SectionFacts({ d }: { d: SectionDiagnostic | undefined }) {
+export function SectionFacts({ d, showState = true }: {
+  d: SectionDiagnostic | undefined;
+  /** Off where the region's own verdict already says the state (Region 1's badge): said once, not twice. */
+  showState?: boolean;
+}) {
   if (!d) return null;
   const s = DIAGNOSTIC_STATE[d.state];
   return (
-    <dl className="mb-6 grid min-w-0 gap-x-8 gap-y-3 border-y border-hec-line py-3 sm:grid-cols-2 xl:grid-cols-4">
-      <div className="min-w-0">
-        <dt className="text-hec-caption text-hec-ink-soft">State of these figures</dt>
-        <dd className="mt-1"><StatusBadge tone={s.tone} icon={s.icon}>{s.word}</StatusBadge></dd>
-      </div>
+    <dl className={cn("mb-6 grid min-w-0 gap-x-8 gap-y-3 border-y border-hec-line py-3 sm:grid-cols-2", showState ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
+      {showState ? (
+        <div className="min-w-0">
+          <dt className="text-hec-caption text-hec-ink-soft">State of these figures</dt>
+          <dd className="mt-1"><StatusBadge tone={s.tone} icon={s.icon}>{s.word}</StatusBadge></dd>
+        </div>
+      ) : null}
       <div className="min-w-0">
         <dt className="text-hec-caption text-hec-ink-soft">What they rest on</dt>
         <dd className="text-hec-small text-hec-ink">{SOURCE_WORDS[d.source]}. {BASIS_WORDS[d.basis]}</dd>
       </div>
       <div className="min-w-0">
         <dt className="text-hec-caption text-hec-ink-soft">Sample</dt>
-        <dd className="text-hec-small text-hec-ink">{d.sample ?? (d.state === "static" ? "None: this region holds no figures." : "Not reported")}</dd>
+        <dd className="text-hec-small text-hec-ink">{d.sample ?? (d.state === "static" ? "None: this region holds no figures." : "None published")}</dd>
       </div>
       <div className="min-w-0">
         <dt className="text-hec-caption text-hec-ink-soft">Last update</dt>

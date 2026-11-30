@@ -25,8 +25,8 @@ import {
   chartTheme,
 } from "@/components/aurelia";
 import { DataReveal } from "@/components/fx";
-import { BUCKET_MIN_NAMED_S, VOICE_RULES, modelComparison, reliabilityView, type Overview, type ReliabilityView } from "@/lib/voiceAdmin";
-import { Note, secs, when } from "./voiceKit";
+import { BUCKET_MIN_NAMED_S, VOICE_RULES, modelComparison, reliabilityView, type Overview, type ReliabilityView, type SectionDiagnostic } from "@/lib/voiceAdmin";
+import { ANCHOR_CLASS, Note, SectionFacts, anchorOf, secs, when } from "./voiceKit";
 
 const pctText = (x: number | null): string => (x === null ? "–" : `${x.toFixed(1)}%`);
 
@@ -143,7 +143,7 @@ function BucketTable({ r }: { r: ReliabilityView }) {
   );
 }
 
-export function ReliabilitySection({ o }: { o: Overview }) {
+export function ReliabilitySection({ o, diag }: { o: Overview; diag?: SectionDiagnostic }) {
   const r = reliabilityView(o);
   const published = when(r.publishedAt);
   const engineLine = [r.engine ? `Engine ${r.engine}` : null, r.model ? `model ${r.model}` : null].filter(Boolean).join(", ");
@@ -156,6 +156,9 @@ export function ReliabilitySection({ o }: { o: Overview }) {
 
   return (
     <Section
+      id={anchorOf("reliability")}
+      tabIndex={-1}
+      className={ANCHOR_CLASS}
       divided={false}
       title="Is it meeting its bar?"
       description={`The bar: of everything the engine names, at most ${VOICE_RULES.wrongPctLimit}% may be the wrong child (at least ${100 - VOICE_RULES.wrongPctLimit}% right). It is judged on blind answers only, where the teacher saw no guess, so a guess cannot lead the answer.`}
@@ -164,6 +167,8 @@ export function ReliabilitySection({ o }: { o: Overview }) {
       action={<span className="hidden sm:inline-flex"><Verdict r={r} /></span>}
     >
       <div className="mb-4 sm:hidden"><Verdict r={r} /></div>
+      {/* The verdict above is this region's state; the facts add what it rests on, without saying it again. */}
+      <SectionFacts d={diag} showState={false} />
       {r.state === "not-reported" ? (
         // The badge already says "Not reported"; this says why, once (R2 finding 13c). No migration id.
         <EmptyState
