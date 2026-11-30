@@ -73,9 +73,8 @@ import type { AttendanceMark } from "@/components/family/portrait/AttendanceStri
 import { familyCopy } from "@/lib/copy/family";
 import { fill } from "@/lib/copy/student";
 import type { ShortCause } from "@/components/family/weekSentence";
-import { useQueryClient } from "@tanstack/react-query";
-import { shellStudentsKey } from "@/hooks/useShellQueries";
 import { useChildSwitched } from "@/components/family/useChildSwitched";
+import { useFamilyRoster } from "@/components/family/useFamilyRoster";
 import { ageLine } from "@/components/family/SiblingLinks";
 
 // The points history (and its chart library) loads only when a parent opens it.
@@ -557,20 +556,16 @@ export default function FamilyDashboard() {
   const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
   const motionLevel = useMotionLevel();
   // Round 5 (R4 Minor 5): while loading, hold the tab row's place when the shell already knows this login has two or
-  // more children. A look at the shell's cached roster (the switcher's and picker's), never a request: unknown = no row.
-  const queryClient = useQueryClient();
-  const shellRoster = user?.id
-    ? (queryClient.getQueryData(shellStudentsKey(user.id)) as
-        | { students?: Array<{ id?: unknown; date_of_birth?: unknown }> | null }
-        | undefined)
-    : undefined;
-  const expectTabs = (shellRoster?.students?.length ?? 0) > 1;
-  // C2 FAM (R5 Minor 3): each tab carries the age the Tuition and reports links carry, from the date of birth the
-  // shell's cached roster already holds (no request; no age when it is not held). The date itself is never shown.
-  const dobOf = (id: string): string | null => {
-    const row = shellRoster?.students?.find((s) => !!s && String(s.id) === id);
-    return row && typeof row.date_of_birth === "string" ? row.date_of_birth : null;
-  };
+  // more children. C2 FAM (R5 Minor 3): each tab carries the age the Tuition and reports links carry, from the date of
+  // birth the shell's roster holds (the date itself is never shown). C3 FAM (R6 Minor 1): the roster is now SUBSCRIBED
+  // to (useFamilyRoster: the shell's own cached question, the one the switcher and the picker ask, so no new request
+  // when it is cached), so the ages arrive with it instead of on whatever render happens next; and the age line's
+  // place is held while the roster is out or when it holds a date for any child, so the row does not grow under the
+  // parent's thumb.
+  const shellRoster = useFamilyRoster();
+  const expectTabs = shellRoster.expected > 1;
+  const dobOf = (id: string): string | null => shellRoster.kids.find((k) => k.id === id)?.date_of_birth ?? null;
+  const reserveAge = shellRoster.roster.status === "pending" || shellRoster.kids.some((k) => ageLine(k.date_of_birth) !== null);
 
   // The selected child is the app's one selection (StudentProfileContext, the header switcher's), so the tabs,
   // the switcher and the student pages a parent opens from here all name the same child.
@@ -710,6 +705,9 @@ export default function FamilyDashboard() {
                         {age.en}
                         <span lang="vi"> · {age.vi}</span>
                       </span>
+                    ) : reserveAge ? (
+                      // R6 Minor 1: the age line's place, held (empty), so the tabs keep one height
+                      <span aria-hidden="true" className="block text-hec-caption">&nbsp;</span>
                     ) : null}
                   </span>
                 ),
