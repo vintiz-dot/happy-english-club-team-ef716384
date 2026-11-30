@@ -1,22 +1,28 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Loader2, Lock, Plus, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft, Check, CheckCircle2, CircleAlert, Download, Hourglass, Lock, Plus, RefreshCw, Sparkles, Trash2, TriangleAlert, X,
+} from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import LessonPlanPicker from "@/components/lessonReports/LessonPlanPicker";
-import { ErrorState, Page, PageHeader, StatusBadge, TextLink } from "@/components/aurelia";
+import { ErrorState, FOCUS, NAME, Page, PageHeader, Section, SkeletonText, StatusBadge, TextLink } from "@/components/aurelia";
+import { useMotionLevel } from "@/components/fx";
 import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspace/LessonWorkspace";
+import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
 import { ReportStage, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
-import { Download } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { mmss } from "@/lib/lessonMonitor";
-import { backTargetOf, lessonDay } from "@/lib/lessonWorkspace";
+import {
+  approvalSummary, backTargetOf, hanoiDateTime, lessonDay, problemTarget, serverDetail, type ReportFixTarget,
+} from "@/lib/lessonWorkspace";
 import {
   approvalProblems, buildApproval, readDraft, type Draft, type Met, type QuizKind, type QuizQuestion, type Review,
 } from "@/lib/lessonReportApproval";
@@ -34,12 +40,18 @@ import {
  * src/lib/lessonReportApproval.ts, which keeps staff-only parts out of what
  * families read. A TA sees the draft and adds photos but cannot build or approve.
  *
- * Project Aurelia (LI-INTEGRATION): the page is the lesson workspace. The editor below is unchanged and is
- * its first region ("Report"); the recording, what the monitor noticed, who spoke and processing are the
- * other regions (src/components/lessonWorkspace/LessonWorkspace.tsx, `?view=`), and "What was recorded"
- * (LessonRecord) moved into the Recording region.
+ * Project Aurelia (LI-INTEGRATION): the page is the lesson workspace. The editor below is its first region
+ * ("Report"); the recording, what the monitor noticed, who spoke and processing are the other regions
+ * (src/components/lessonWorkspace/LessonWorkspace.tsx, `?view=`), and "What was recorded" (LessonRecord) is in the
+ * Recording region.
+ *
+ * Aurelia C3 (R6 Major 1): the Report region on the system. Hairline sections (no card, no card inside a card),
+ * hairline rows for the items, StatusBadge for every state (Absent in red with its word), hec type, times in
+ * tabular figures. Build again and Approve ask through named dialogs that stay open until the server has answered and
+ * say a refusal in words; the server's own message sits behind "Details". Loading is shaped, building is said in
+ * words, the AI's text is labelled a draft until a teacher approves it, and on a phone the approval stays in reach
+ * with what is left to fix. The state, the edits, buildApproval and both calls (and their arguments) are unchanged.
  */
-const card = "rounded-hec-md border border-hec-line bg-hec-surface p-4 space-y-3";
 const MET: Met[] = ["yes", "partly", "no", "unknown"];
 
 const SPEAKING_WHY: Record<string, string> = {
@@ -48,48 +60,107 @@ const SPEAKING_WHY: Record<string, string> = {
   not_enough_evidence: "not enough quoted evidence",
 };
 
+/** The house's words for the two calls' refusals; the server's own message is behind "Details". */
+const WORDS = {
+  buildRefused: "The draft was not started. Nothing was changed, and families see what they saw before. Close this to see the details, then try again.",
+  buildFailedTitle: "The draft could not be started",
+  buildFailedBody: "Nothing was changed, and families see what they saw before. Try again; if it keeps failing, tell the office.",
+  approveRefused: "The report was not approved, and nothing was sent to families. Your edits are kept. Close this to see the details, then try again.",
+  approveFailedTitle: "The report was not approved",
+  approveFailedBody: "Nothing was sent to families, and your edits are kept. Try again; if it keeps failing, tell the office.",
+  notReady: "The class list for this lesson is still loading. Close this and try again in a moment.",
+} as const;
+
+/** The element each fix target is, and the field the teacher lands on there. */
+const FIX_ID: Record<ReportFixTarget["part"], string> = {
+  lesson: "lr-lesson", objectives: "lr-objectives", children: "lr-children", quiz: "lr-quiz",
+};
+
 function StaffOnly() {
-  return <Badge variant="outline" className="gap-1 text-xs"><Lock className="h-3 w-3" /> Staff only</Badge>;
+  return <StatusBadge tone="neutral" icon={Lock}>Staff only</StatusBadge>;
 }
 
-function Section({ title, staff, children, action }: { title: string; staff?: boolean; children: ReactNode; action?: ReactNode }) {
+/** One part of the editor: an Aurelia Section (a hairline above, no card), staff-only parts marked so in words. */
+function EditorSection({ id, title, staff, note, action, divided = true, children }: {
+  id?: string; title: string; staff?: boolean; note?: ReactNode; action?: ReactNode; divided?: boolean; children: ReactNode;
+}) {
+  const description = staff || note ? (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {staff ? <StaffOnly /> : null}
+      {note ? <span>{note}</span> : null}
+    </span>
+  ) : undefined;
   return (
-    <section className={card}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-semibold">{title}</h2>
-        {staff && <StaffOnly />}
-        <div className="ml-auto">{action}</div>
-      </div>
+    <Section id={id} title={title} as="h2" size="md" divided={divided} description={description} action={action}
+      className="scroll-mt-24">
       {children}
-    </section>
+    </Section>
   );
 }
 
-type Field<T> = { key: keyof T & string; label: string; area?: boolean };
-function ListEditor<T extends Record<string, any>>({ items, fields, blank, onChange, max = 30 }: {
-  items: T[]; fields: Field<T>[]; blank: T; onChange: (items: T[]) => void; max?: number;
+/** A field with its name above it (a placeholder is not a label: it goes on the first keystroke). */
+function Labelled({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    <label className={cn("block min-w-0 space-y-1", className)}>
+      <span className="block text-hec-caption font-medium text-hec-ink-soft">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/** A tick with a 44 px target and its words beside it. */
+function TickLabel({ checked, onChange, label, srLabel, children }: {
+  checked: boolean; onChange: (v: boolean) => void; label: string; srLabel?: string; children?: ReactNode;
 }) {
   return (
-    <div className="space-y-2">
-      {items.map((it, i) => (
-        <div key={i} className="flex gap-2 rounded-hec-md border p-2">
-          <div className="grid flex-1 gap-2 sm:grid-cols-2">
-            {fields.map((f) => {
-              const props = {
-                value: String(it[f.key] ?? ""), placeholder: f.label, "aria-label": f.label,
-                onChange: (e: { target: { value: string } }) => onChange(items.map((x, j) => (j === i ? { ...x, [f.key]: e.target.value } : x))),
-              };
-              return f.area ? <Textarea key={f.key} rows={2} {...props} /> : <Input key={f.key} {...props} />;
-            })}
-          </div>
-          <Button type="button" variant="ghost" size="icon" aria-label="Remove" onClick={() => onChange(items.filter((_, j) => j !== i))}>
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
-      ))}
+    <label className="inline-flex min-h-hec-target min-w-0 cursor-pointer items-center gap-3">
+      <Checkbox checked={checked} aria-label={srLabel ?? label} onCheckedChange={(v) => onChange(v === true)} />
+      {children ?? <span className="text-hec-small text-hec-ink">{label}</span>}
+    </label>
+  );
+}
+
+/** A lesson time (seconds), in tabular figures; "work" for evidence from handed-in work. */
+function Moment({ t }: { t: number }) {
+  return <span className="shrink-0 pt-0.5 text-hec-caption tabular-nums text-hec-ink-soft">{t >= 0 ? mmss(t) : "work"}</span>;
+}
+
+type Field<T> = { key: keyof T & string; label: string; area?: boolean };
+function ListEditor<T extends Record<string, any>>({ items, fields, blank, onChange, max = 30, itemName }: {
+  items: T[]; fields: Field<T>[]; blank: T; onChange: (items: T[]) => void; max?: number; itemName: string;
+}) {
+  return (
+    <div className="space-y-3">
+      {items.length > 0 ? (
+        <ul className="divide-y divide-hec-line border-y border-hec-line">
+          {items.map((it, i) => (
+            <li key={i} className="flex items-start gap-2 py-3">
+              <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
+                {fields.map((f) => {
+                  const props = {
+                    value: String(it[f.key] ?? ""), "aria-label": f.label,
+                    onChange: (e: { target: { value: string } }) => onChange(items.map((x, j) => (j === i ? { ...x, [f.key]: e.target.value } : x))),
+                  };
+                  return (
+                    <Labelled key={f.key} label={f.label}>
+                      {f.area ? <Textarea rows={2} {...props} /> : <Input {...props} />}
+                    </Labelled>
+                  );
+                })}
+              </div>
+              <Button type="button" variant="ghost" size="icon" className="mt-5 shrink-0" aria-label={`Remove this ${itemName}`}
+                onClick={() => onChange(items.filter((_, j) => j !== i))}>
+                <Trash2 aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-hec-small text-hec-ink-soft">None in this draft.</p>
+      )}
       {items.length < max && (
         <Button type="button" variant="outline" size="sm" onClick={() => onChange([...items, { ...blank }])}>
-          <Plus className="h-4 w-4 mr-1" /> Add
+          <Plus aria-hidden="true" className="h-4 w-4" /> Add {itemName}
         </Button>
       )}
     </div>
@@ -114,6 +185,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const buildDraft = useBuildDraft(sessionId);
   const approve = useApproveReport(sessionId);
   const download = useClassReportDownload();
+  const level = useMotionLevel();
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [review, setReview] = useState<Review>({ comments: {}, excluded: [], quiz: { include: true, due_date: null, points: 10, body: null } });
@@ -137,280 +209,491 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const canEdit = teacherCan.data === true;
   const problems = draft ? approvalProblems(draft, review) : [];
 
-  const onBuild = async () => {
+  // C3: the two questions are named dialogs that stay open until the server has answered. A refusal is said there in
+  // the house's words; the server's own message is kept here, for "Details" on the page.
+  const [buildOpen, setBuildOpen] = useState(false);
+  const [approveOpen, setApproveOpen] = useState(false);
+  const [buildFailure, setBuildFailure] = useState<{ detail: string | null } | null>(null);
+  const [approveFailure, setApproveFailure] = useState<{ detail: string | null } | null>(null);
+
+  const runBuild = async () => {
     const redo = !!approved.data;
-    if (draft && !window.confirm(redo
-      ? "This lesson's report is already approved. Build a new draft? Families keep seeing the approved report until you approve again."
-      : "Build a new draft? Your edits to this one will be lost.")) return;
+    setBuildFailure(null);
     try {
       await buildDraft.mutateAsync(redo);
-      toast.success("Building the draft. This takes a minute or two.");
-    } catch (e: any) {
-      toast.error(e?.message ?? "The draft could not be started");
+    } catch (e: unknown) {
+      setBuildFailure({ detail: serverDetail(e) });
+      throw new Error(WORDS.buildRefused);
     }
+    // Said only once the server has answered that it started.
+    toast.success("Building the draft. This takes a minute or two.");
   };
 
-  const onApprove = async () => {
+  // With a draft on the page, building again loses its edits: asked first. With none, there is nothing to lose.
+  const onBuild = () => {
+    if (draft) { setBuildOpen(true); return; }
+    runBuild().catch(() => { /* said on the page (buildFailure) */ });
+  };
+
+  const onApprove = () => {
     if (!draft || !sessionId || !records.data) return;
-    if (problems.length) { toast.error(problems[0]); return; }
-    if (!window.confirm("Approve this report? Each family will see the class part and their own child's part, and the review quiz is set as homework.")) return;
+    if (problems.length) { jumpTo(problems[0]); return; }
+    setApproveFailure(null);
+    setApproveOpen(true);
+  };
+
+  const confirmApprove = async () => {
+    if (!draft || !sessionId || !records.data) throw new Error(WORDS.notReady);
     const args = buildApproval(draft, review, {
       sessionId, enrolled: records.data.enrolled, workOwner: records.data.workOwner,
       lessonPhotoIds: (photos.data ?? []).map((p) => p.id), model: row?.model ?? null,
     });
     try {
       await approve.mutateAsync(args);
-      toast.success("Report approved and shared with families. Downloading every child's report…");
-    } catch (e: any) {
-      toast.error(e?.message ?? "The report could not be approved");
-      return;
+    } catch (e: unknown) {
+      setApproveFailure({ detail: serverDetail(e) });
+      throw new Error(WORDS.approveRefused);
     }
+    toast.success("Report approved and shared with families. Downloading every child's report…");
     // As soon as it is approved, fetch every child's PDF in one zip.
     void download.run(sessionId);
   };
 
+  // What the approval would send, counted from buildApproval's own arguments while the dialog is open.
+  const approvalLines = useMemo(() => {
+    if (!approveOpen || !draft || !records.data) return null;
+    const args = buildApproval(draft, review, {
+      sessionId, enrolled: records.data.enrolled, workOwner: records.data.workOwner,
+      lessonPhotoIds: (photos.data ?? []).map((p) => p.id), model: row?.model ?? null,
+    });
+    return approvalSummary({
+      children: args.p_students.length,
+      leftOut: Math.max(0, new Set(draft.students.map((s) => s.student_id)).size - args.p_students.length),
+      photos: args.p_photo_ids.length,
+      // The due date goes out exactly when the review holds one (buildApproval adds it only then).
+      quiz: args.p_quiz ? { questions: args.p_quiz.questions.length, due: review.quiz.due_date || null } : null,
+      again: !!approved.data,
+    });
+  }, [approveOpen, draft, review, records.data, photos.data, row?.model, sessionId, approved.data]);
+
+  /** Take the teacher to where a problem is fixed, and put focus on the first field there. */
+  function jumpTo(problem: string) {
+    const target = problemTarget(problem);
+    const section = target ? document.getElementById(FIX_ID[target.part]) : document.getElementById("lr-approve");
+    if (!section) return;
+    const scope = target?.question ? document.getElementById(`lr-quiz-q${target.question}`) ?? section : section;
+    const field = target?.part === "lesson"
+      ? scope.querySelector<HTMLElement>('textarea[aria-label="Summary"]')
+      : target?.part === "children"
+        ? scope.querySelector<HTMLElement>("[data-undecided] button:not([disabled])")
+        : scope.querySelector<HTMLElement>("input:not([disabled]), textarea:not([disabled]), button:not([disabled])");
+    scope.scrollIntoView({ block: "start", behavior: level === "full" ? "smooth" : "auto" });
+    field?.focus({ preventScroll: true });
+  }
+
   const L = lesson.data;
+  const building = buildDraft.isPending || row?.status === "building";
 
-  // The lesson report editor, exactly as it was: the first region of the lesson workspace.
+  // The region the workspace opens on.
   const editor = (
-      <div className="space-y-4">
-        {L && (
-          <Section title="What this lesson covered" staff>
-            <LessonPlanPicker sessionId={sessionId} classId={L.class_id} date={L.date} canEdit={canEdit} />
-          </Section>
-        )}
+    <div className="space-y-8">
+      {L && (
+        <EditorSection title="What this lesson covered" staff divided={false}>
+          <LessonPlanPicker sessionId={sessionId} classId={L.class_id} date={L.date} canEdit={canEdit} />
+        </EditorSection>
+      )}
 
-        {L && (
-          <Section title="Lesson photos" staff>
-            <LessonPhotoCapture sessionId={sessionId} classId={L.class_id} />
-          </Section>
-        )}
+      {L && (
+        <EditorSection title="Lesson photos" staff>
+          <LessonPhotoCapture sessionId={sessionId} classId={L.class_id} />
+        </EditorSection>
+      )}
 
-        {draftRow.isLoading ? (
-          <p role="status" className="text-sm text-hec-ink-soft">Loading this lesson’s draft…</p>
-        ) : draftRow.error ? (
-          <ErrorState title="The lesson draft could not be loaded" onRetry={() => void draftRow.refetch()} retrying={draftRow.isFetching} />
-        ) : row?.status === "building" ? (
-          <p className={card + " text-sm flex items-center gap-2"}><Loader2 className="h-4 w-4 animate-spin" /> The draft is being written from the lesson's transcript, photos, work and records…</p>
-        ) : row?.status === "failed" && !draft ? (
-          <p className="rounded-hec-md border border-hec-danger/30 p-3 text-sm text-hec-danger flex gap-2"><AlertTriangle className="h-4 w-4 shrink-0" /> The draft could not be built{row.error ? `: ${row.error}` : "."}</p>
-        ) : !row ? (
-          <p className={card + " text-sm text-hec-ink-soft"}>
-            {canEdit ? "No draft yet. Add photos of the board and materials, then press Build report." : "No draft yet. The class's teacher builds and approves the report."}
-          </p>
-        ) : null}
+      {buildFailure && (
+        <ErrorState title={WORDS.buildFailedTitle}
+          body={<><p>{WORDS.buildFailedBody}</p><ServerDetails detail={buildFailure.detail} /></>}
+          onRetry={canEdit ? onBuild : undefined} retrying={building} retryingLabel="Starting the draft…" />
+      )}
 
-        {draft && row?.status === "failed" && (
-          <p className="rounded-hec-md border border-hec-danger/30 p-3 text-sm text-hec-danger flex gap-2"><AlertTriangle className="h-4 w-4 shrink-0" /> The last rebuild failed{row.error ? `: ${row.error}` : ""}. This is the earlier draft.</p>
-        )}
-        {draft && (
-          <fieldset disabled={!canEdit || approve.isPending} className="space-y-4">
-            <Sources draft={draft} model={row?.model ?? null} />
+      {draftRow.isLoading ? (
+        <div className="space-y-6 border-t border-hec-line pt-6">
+          <SkeletonText heading lines={3} label="Loading this lesson's draft" />
+          <SkeletonText heading lines={4} />
+        </div>
+      ) : draftRow.error ? (
+        <ErrorState title="The lesson draft could not be loaded" body="Nothing was changed. The report families see is not affected."
+          onRetry={() => void draftRow.refetch()} retrying={draftRow.isFetching} />
+      ) : row?.status === "building" ? (
+        <div role="status" aria-live="polite" aria-busy="true"
+          className="flex items-start gap-3 rounded-hec-md border border-hec-line bg-hec-sunken p-4 text-hec-small text-hec-ink">
+          <Hourglass aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
+          <span>Building the draft from the lesson's transcript, photos, work and records. This takes a minute or two; this page updates by itself.</span>
+        </div>
+      ) : row?.status === "failed" && !draft ? (
+        <ErrorState title="The draft could not be built"
+          body={<><p>Nothing reached families. {canEdit ? "Build it again; if it keeps failing, tell the office." : "The class's teacher can build it again."}</p><ServerDetails detail={row.error} /></>}
+          onRetry={canEdit ? onBuild : undefined} retrying={building} retryLabel="Build again" retryingLabel="Starting the draft…" />
+      ) : !row ? (
+        <p className="border-t border-hec-line pt-6 text-hec-small text-hec-ink-soft">
+          {canEdit ? "No draft yet. Add photos of the board and materials, then press Build report." : "No draft yet. The class's teacher builds and approves the report."}
+        </p>
+      ) : null}
 
-            <Section title="The lesson">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Input value={draft.lesson.title} placeholder="Title" aria-label="Title" onChange={(e) => edit((d) => { d.lesson.title = e.target.value; })} />
-                <Input value={draft.lesson.title_vi} placeholder="Tiêu đề" aria-label="Title in Vietnamese" onChange={(e) => edit((d) => { d.lesson.title_vi = e.target.value; })} />
-                <Textarea rows={4} value={draft.lesson.summary} placeholder="Summary" aria-label="Summary" onChange={(e) => edit((d) => { d.lesson.summary = e.target.value; })} />
-                <Textarea rows={4} value={draft.lesson.summary_vi} placeholder="Tóm tắt" aria-label="Summary in Vietnamese" onChange={(e) => edit((d) => { d.lesson.summary_vi = e.target.value; })} />
-              </div>
-            </Section>
+      {draft && row?.status === "failed" && (
+        <div role="alert" className="flex items-start gap-3 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small text-hec-ink">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" />
+          <div className="min-w-0 space-y-1">
+            <p>The last rebuild failed. This is the earlier draft, with your edits.</p>
+            <ServerDetails detail={row.error} />
+          </div>
+        </div>
+      )}
 
-            <Section title="Objectives (2-4)">
-              {draft.objectives.map((o, i) => (
-                <div key={i} className="rounded-hec-md border p-2 space-y-2">
-                  <div className="flex gap-2">
-                    <div className="grid flex-1 gap-2 sm:grid-cols-2">
-                      <Input value={o.text} placeholder="Objective" aria-label="Objective" onChange={(e) => edit((d) => { d.objectives[i].text = e.target.value; })} />
-                      <Input value={o.text_vi} placeholder="Mục tiêu" aria-label="Objective in Vietnamese" onChange={(e) => edit((d) => { d.objectives[i].text_vi = e.target.value; })} />
+      {draft && (
+        <fieldset disabled={!canEdit || approve.isPending} aria-label="The lesson report draft" className="min-w-0 space-y-8">
+          <DraftStatus approvedAt={approved.data?.approved_at ?? null} />
+          <Sources draft={draft} model={row?.model ?? null} />
+
+          <EditorSection id={FIX_ID.lesson} title="The lesson">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Labelled label="Title"><Input value={draft.lesson.title} aria-label="Title" onChange={(e) => edit((d) => { d.lesson.title = e.target.value; })} /></Labelled>
+              <Labelled label="Title in Vietnamese"><Input value={draft.lesson.title_vi} aria-label="Title in Vietnamese" onChange={(e) => edit((d) => { d.lesson.title_vi = e.target.value; })} /></Labelled>
+              <Labelled label="Summary"><Textarea rows={4} value={draft.lesson.summary} aria-label="Summary" onChange={(e) => edit((d) => { d.lesson.summary = e.target.value; })} /></Labelled>
+              <Labelled label="Summary in Vietnamese"><Textarea rows={4} value={draft.lesson.summary_vi} aria-label="Summary in Vietnamese" onChange={(e) => edit((d) => { d.lesson.summary_vi = e.target.value; })} /></Labelled>
+            </div>
+          </EditorSection>
+
+          <EditorSection id={FIX_ID.objectives} title="Objectives (2-4)">
+            {draft.objectives.length > 0 ? (
+              <ul className="divide-y divide-hec-line border-y border-hec-line">
+                {draft.objectives.map((o, i) => (
+                  <li key={i} className="space-y-2 py-3">
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="grid min-w-0 flex-1 basis-64 gap-3 sm:grid-cols-2">
+                        <Labelled label="Objective"><Input value={o.text} aria-label="Objective" onChange={(e) => edit((d) => { d.objectives[i].text = e.target.value; })} /></Labelled>
+                        <Labelled label="Objective in Vietnamese"><Input value={o.text_vi} aria-label="Objective in Vietnamese" onChange={(e) => edit((d) => { d.objectives[i].text_vi = e.target.value; })} /></Labelled>
+                      </div>
+                      <div className="min-w-0 space-y-1">
+                        <span aria-hidden="true" className="block text-hec-caption font-medium text-hec-ink-soft">Met</span>
+                        <Select value={o.met} onValueChange={(v) => edit((d) => { d.objectives[i].met = v as Met; })}>
+                          <SelectTrigger className="w-32" aria-label="Met"><SelectValue /></SelectTrigger>
+                          <SelectContent>{MET.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+                        </Select>
+                      </div>
+                      <Button type="button" variant="ghost" size="icon" aria-label="Remove objective" onClick={() => edit((d) => { d.objectives.splice(i, 1); })}>
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
+                      </Button>
                     </div>
-                    <Select value={o.met} onValueChange={(v) => edit((d) => { d.objectives[i].met = v as Met; })}>
-                      <SelectTrigger className="w-28" aria-label="Met"><SelectValue /></SelectTrigger>
-                      <SelectContent>{MET.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
-                    </Select>
-                    <Button type="button" variant="ghost" size="icon" aria-label="Remove objective" onClick={() => edit((d) => { d.objectives.splice(i, 1); })}><Trash2 className="h-4 w-4" /></Button>
-                  </div>
-                  {o.evidence && <p className="text-xs text-hec-ink-soft"><Lock className="inline h-3 w-3 mr-1" />Evidence (staff only): {o.evidence}</p>}
-                </div>
-              ))}
-              {draft.objectives.length < 4 && (
-                <Button type="button" variant="outline" size="sm" onClick={() => edit((d) => { d.objectives.push({ text: "", text_vi: "", met: "unknown", evidence: "" }); })}>
-                  <Plus className="h-4 w-4 mr-1" /> Add objective
-                </Button>
-              )}
-            </Section>
+                    {o.evidence && (
+                      <p className="flex items-start gap-2 text-hec-caption text-hec-ink-soft">
+                        <Lock aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span><span className="font-medium">Evidence (staff only):</span> {o.evidence}</span>
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-hec-small text-hec-ink-soft">No objectives in this draft.</p>
+            )}
+            {draft.objectives.length < 4 && (
+              <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => edit((d) => { d.objectives.push({ text: "", text_vi: "", met: "unknown", evidence: "" }); })}>
+                <Plus aria-hidden="true" className="h-4 w-4" /> Add objective
+              </Button>
+            )}
+          </EditorSection>
 
-            <Section title="What was taught">
-              <ListEditor items={draft.taught} blank={{ topic: "", detail: "", detail_vi: "" }}
-                fields={[{ key: "topic", label: "Topic" }, { key: "detail", label: "Detail", area: true }, { key: "detail_vi", label: "Chi tiết", area: true }]}
-                onChange={(v) => edit((d) => { d.taught = v; })} />
-            </Section>
-            <Section title="Words">
-              <ListEditor items={draft.words} blank={{ en: "", vi: "", example: "" }}
-                fields={[{ key: "en", label: "Word" }, { key: "vi", label: "Tiếng Việt" }, { key: "example", label: "Example" }]}
-                onChange={(v) => edit((d) => { d.words = v; })} />
-            </Section>
-            <Section title="Structures">
-              <ListEditor items={draft.structures} blank={{ pattern: "", example: "" }}
-                fields={[{ key: "pattern", label: "Pattern" }, { key: "example", label: "Example" }]}
-                onChange={(v) => edit((d) => { d.structures = v; })} />
-            </Section>
-            <Section title="Activities">
-              <ListEditor items={draft.activities} blank={{ name: "", description: "", description_vi: "" }}
-                fields={[{ key: "name", label: "Activity" }, { key: "description", label: "Description", area: true }, { key: "description_vi", label: "Mô tả", area: true }]}
-                onChange={(v) => edit((d) => { d.activities = v; })} />
-            </Section>
+          <EditorSection title="What was taught">
+            <ListEditor items={draft.taught} blank={{ topic: "", detail: "", detail_vi: "" }} itemName="topic"
+              fields={[{ key: "topic", label: "Topic" }, { key: "detail", label: "Detail", area: true }, { key: "detail_vi", label: "Chi tiết", area: true }]}
+              onChange={(v) => edit((d) => { d.taught = v; })} />
+          </EditorSection>
+          <EditorSection title="Words">
+            <ListEditor items={draft.words} blank={{ en: "", vi: "", example: "" }} itemName="word"
+              fields={[{ key: "en", label: "Word" }, { key: "vi", label: "Tiếng Việt" }, { key: "example", label: "Example" }]}
+              onChange={(v) => edit((d) => { d.words = v; })} />
+          </EditorSection>
+          <EditorSection title="Structures">
+            <ListEditor items={draft.structures} blank={{ pattern: "", example: "" }} itemName="structure"
+              fields={[{ key: "pattern", label: "Pattern" }, { key: "example", label: "Example" }]}
+              onChange={(v) => edit((d) => { d.structures = v; })} />
+          </EditorSection>
+          <EditorSection title="Activities">
+            <ListEditor items={draft.activities} blank={{ name: "", description: "", description_vi: "" }} itemName="activity"
+              fields={[{ key: "name", label: "Activity" }, { key: "description", label: "Description", area: true }, { key: "description_vi", label: "Mô tả", area: true }]}
+              onChange={(v) => edit((d) => { d.activities = v; })} />
+          </EditorSection>
 
-            <Section title="Gaps and misconceptions" staff>
-              {draft.gaps.length === 0 && <p className="text-sm text-hec-ink-soft">None found in the evidence.</p>}
-              {draft.gaps.map((g, i) => (
-                <div key={i} className="rounded-hec-md border p-2 space-y-2">
-                  <div className="flex gap-2">
-                    <Badge variant="secondary">{g.kind}</Badge>
-                    <Badge variant="outline">{g.who === "class" ? "most of the class" : "some children"}</Badge>
-                    <Button type="button" className="ml-auto" variant="ghost" size="icon" aria-label="Remove gap" onClick={() => edit((d) => { d.gaps.splice(i, 1); })}><Trash2 className="h-4 w-4" /></Button>
-                  </div>
-                  <Input value={g.issue} aria-label="Issue" onChange={(e) => edit((d) => { d.gaps[i].issue = e.target.value; })} />
-                  <ul className="space-y-1 text-sm">
-                    {g.evidence.map((e, j) => (
-                      <li key={j} className="rounded bg-hec-sunken px-2 py-1"><span className="font-mono text-xs mr-2">{e.t >= 0 ? mmss(e.t) : "work"}</span>“{e.quote}”</li>
-                    ))}
-                  </ul>
-                  <Textarea rows={2} value={g.suggestion} placeholder="Suggestion for next time" aria-label="Suggestion" onChange={(e) => edit((d) => { d.gaps[i].suggestion = e.target.value; })} />
-                </div>
-              ))}
-            </Section>
+          <EditorSection title="Gaps and misconceptions" staff>
+            {draft.gaps.length === 0 ? (
+              <p className="text-hec-small text-hec-ink-soft">None found in the evidence.</p>
+            ) : (
+              <ul className="divide-y divide-hec-line border-y border-hec-line">
+                {draft.gaps.map((g, i) => (
+                  <li key={i} className="space-y-3 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge tone="neutral" icon={null}>{g.kind}</StatusBadge>
+                      <StatusBadge tone="neutral" icon={null}>{g.who === "class" ? "most of the class" : "some children"}</StatusBadge>
+                      <Button type="button" className="ml-auto" variant="ghost" size="icon" aria-label="Remove gap" onClick={() => edit((d) => { d.gaps.splice(i, 1); })}>
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <Labelled label="Issue"><Input value={g.issue} aria-label="Issue" onChange={(e) => edit((d) => { d.gaps[i].issue = e.target.value; })} /></Labelled>
+                    {g.evidence.length > 0 && (
+                      <ul className="space-y-1 border-l-2 border-hec-line pl-3 text-hec-small text-hec-ink">
+                        {g.evidence.map((e, j) => (
+                          <li key={j} className="flex gap-3"><Moment t={e.t} /><span className="min-w-0 break-words">“{e.quote}”</span></li>
+                        ))}
+                      </ul>
+                    )}
+                    <Labelled label="Suggestion for next time">
+                      <Textarea rows={2} value={g.suggestion} aria-label="Suggestion" onChange={(e) => edit((d) => { d.gaps[i].suggestion = e.target.value; })} />
+                    </Labelled>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </EditorSection>
 
-            <Section title="Class focus, for families">
-              <ListEditor items={draft.class_focus} blank={{ en: "", vi: "" }} fields={EN_VI} onChange={(v) => edit((d) => { d.class_focus = v; })} max={6} />
-            </Section>
+          <EditorSection title="Class focus, for families">
+            <ListEditor items={draft.class_focus} blank={{ en: "", vi: "" }} fields={EN_VI} itemName="focus"
+              onChange={(v) => edit((d) => { d.class_focus = v; })} max={6} />
+          </EditorSection>
 
-            <Section title="Each child">
-              <p className="text-xs text-hec-ink-soft">A family sees only their own child's card. Untick a child to leave them out.</p>
+          <EditorSection id={FIX_ID.children} title="Each child" note="A family sees only their own child's part. Untick a child to leave them out.">
+            <ul className="divide-y divide-hec-line border-y border-hec-line">
               {draft.students.map((s, i) => {
                 const included = !review.excluded.includes(s.student_id);
+                const name = names[s.student_id] || "Child";
+                const absent = /^absent$/i.test(s.attendance ?? "");
+                const undecided = s.name_moments.filter((m) => !m.decision).length;
                 return (
-                  <div key={s.student_id} className="rounded-hec-md border p-3 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Checkbox checked={included} aria-label="Include this child"
-                        onCheckedChange={(v) => setReview((r) => ({ ...r, excluded: v ? r.excluded.filter((x) => x !== s.student_id) : [...r.excluded, s.student_id] }))} />
-                      <span className="font-medium">{names[s.student_id] || "Child"}</span>
-                      <Badge variant="outline">{s.attendance}</Badge>
-                      <Badge variant="outline">{s.points} pts</Badge>
-                      {s.work_ids.length > 0 && <Badge variant="outline">{s.work_ids.length} work</Badge>}
+                  <li key={s.student_id} className="space-y-3 py-4">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <TickLabel checked={included} label={`Include ${name}`}
+                        onChange={(v) => setReview((r) => ({ ...r, excluded: v ? r.excluded.filter((x) => x !== s.student_id) : [...r.excluded, s.student_id] }))}>
+                        <span className={cn(NAME, "text-hec-body font-medium text-hec-ink")}>{name}</span>
+                      </TickLabel>
+                      {s.attendance ? (
+                        // Absent in red with its word (as in What was recorded); every other mark neutral.
+                        <StatusBadge tone={absent ? "danger" : "neutral"} icon={absent ? undefined : null}>{s.attendance}</StatusBadge>
+                      ) : null}
+                      <StatusBadge tone="brass" icon={null}>{s.points} pts</StatusBadge>
+                      {s.work_ids.length > 0 && <StatusBadge tone="neutral" icon={null}>{s.work_ids.length} {s.work_ids.length === 1 ? "piece" : "pieces"} of work</StatusBadge>}
+                      {!included && <span className="text-hec-caption text-hec-ink-soft">Left out: this family gets no part.</span>}
                     </div>
                     {included && (
                       <>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <Textarea rows={2} value={s.highlight} placeholder="Highlight" aria-label="Highlight" onChange={(e) => edit((d) => { d.students[i].highlight = e.target.value; })} />
-                          <Textarea rows={2} value={s.highlight_vi} placeholder="Điểm nổi bật" aria-label="Highlight in Vietnamese" onChange={(e) => edit((d) => { d.students[i].highlight_vi = e.target.value; })} />
-                          <Textarea rows={2} value={s.focus_next} placeholder="Focus next" aria-label="Focus next" onChange={(e) => edit((d) => { d.students[i].focus_next = e.target.value; })} />
-                          <Textarea rows={2} value={s.focus_next_vi} placeholder="Cần tập trung" aria-label="Focus next in Vietnamese" onChange={(e) => edit((d) => { d.students[i].focus_next_vi = e.target.value; })} />
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <Labelled label="Highlight"><Textarea rows={2} value={s.highlight} aria-label="Highlight" onChange={(e) => edit((d) => { d.students[i].highlight = e.target.value; })} /></Labelled>
+                          <Labelled label="Highlight in Vietnamese"><Textarea rows={2} value={s.highlight_vi} aria-label="Highlight in Vietnamese" onChange={(e) => edit((d) => { d.students[i].highlight_vi = e.target.value; })} /></Labelled>
+                          <Labelled label="Focus next"><Textarea rows={2} value={s.focus_next} aria-label="Focus next" onChange={(e) => edit((d) => { d.students[i].focus_next = e.target.value; })} /></Labelled>
+                          <Labelled label="Focus next in Vietnamese"><Textarea rows={2} value={s.focus_next_vi} aria-label="Focus next in Vietnamese" onChange={(e) => edit((d) => { d.students[i].focus_next_vi = e.target.value; })} /></Labelled>
                         </div>
-                        <Textarea rows={2} value={review.comments[s.student_id] ?? ""} placeholder="Your comment for this family" aria-label="Teacher comment"
-                          onChange={(e) => setReview((r) => ({ ...r, comments: { ...r.comments, [s.student_id]: e.target.value } }))} />
+                        <Labelled label="Your comment for this family">
+                          <Textarea rows={2} value={review.comments[s.student_id] ?? ""} aria-label="Teacher comment"
+                            onChange={(e) => setReview((r) => ({ ...r, comments: { ...r.comments, [s.student_id]: e.target.value } }))} />
+                        </Labelled>
                         {s.name_moments.length > 0 && (
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2 text-xs text-hec-ink-soft">Name suggestions <StaffOnly /></div>
-                            {s.name_moments.map((m, j) => (
-                              <div key={j} className={"flex flex-wrap items-center gap-2 rounded bg-hec-sunken px-2 py-1 text-sm" + (m.decision === "deleted" ? " opacity-50 line-through" : "")}>
-                                <span className="font-mono text-xs">{mmss(m.t)}</span>
-                                <span className="flex-1">“{m.quote}”{m.why ? <span className="text-hec-ink-soft"> - {m.why}</span> : null}</span>
-                                <Button type="button" size="sm" variant={m.decision === "accepted" ? "default" : "outline"}
-                                  onClick={() => edit((d) => { d.students[i].name_moments[j].decision = "accepted"; })}><Check className="h-3.5 w-3.5 mr-1" />Accept</Button>
-                                <Button type="button" size="sm" variant={m.decision === "deleted" ? "destructive" : "outline"}
-                                  onClick={() => edit((d) => { d.students[i].name_moments[j].decision = "deleted"; })}><X className="h-3.5 w-3.5 mr-1" />Delete</Button>
-                              </div>
-                            ))}
+                          <div className="space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-hec-small font-semibold text-hec-ink">Name suggestions</h3>
+                              <StaffOnly />
+                              {undecided > 0 && <StatusBadge tone="warn">{undecided} to decide</StatusBadge>}
+                            </div>
+                            <ul className="divide-y divide-hec-line">
+                              {s.name_moments.map((m, j) => (
+                                <li key={j} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 text-hec-small"
+                                  data-undecided={m.decision ? undefined : ""}>
+                                  <Moment t={m.t} />
+                                  <span className={cn("min-w-0 flex-1 basis-48 break-words", m.decision === "deleted" ? "text-hec-ink-soft line-through" : "text-hec-ink")}>
+                                    “{m.quote}”{m.why ? <span className="text-hec-ink-soft"> - {m.why}</span> : null}
+                                  </span>
+                                  {m.decision ? (
+                                    <span className="sr-only">{m.decision === "accepted" ? "Accepted." : "Deleted."}</span>
+                                  ) : null}
+                                  <span className="flex gap-2">
+                                    <Button type="button" size="sm" variant={m.decision === "accepted" ? "default" : "outline"} aria-pressed={m.decision === "accepted"}
+                                      onClick={() => edit((d) => { d.students[i].name_moments[j].decision = "accepted"; })}>
+                                      <Check aria-hidden="true" className="h-4 w-4" />Accept
+                                    </Button>
+                                    <Button type="button" size="sm" variant={m.decision === "deleted" ? "destructive-quiet" : "outline"} aria-pressed={m.decision === "deleted"}
+                                      onClick={() => edit((d) => { d.students[i].name_moments[j].decision = "deleted"; })}>
+                                      <X aria-hidden="true" className="h-4 w-4" />Delete
+                                    </Button>
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
                           </div>
                         )}
                       </>
                     )}
-                  </div>
+                  </li>
                 );
               })}
-            </Section>
+            </ul>
+          </EditorSection>
 
-            {draft.speaking && (
-              <Section title="Speaking at the end of the lesson" staff>
-                <p className="text-xs text-hec-ink-soft">
-                  {Math.floor(draft.speaking.from_s / 60)}:{String(draft.speaking.from_s % 60).padStart(2, "0")} to {Math.floor(draft.speaking.to_s / 60)}:{String(draft.speaking.to_s % 60).padStart(2, "0")}.
-                  Graded from the words the recorder wrote for lines you tapped as that child, scored 1 to 4. It cannot judge pronunciation. Never shown to families.
+          {draft.speaking && (
+            <EditorSection title="Speaking at the end of the lesson" staff
+              note={<>From <span className="tabular-nums">{mmss(draft.speaking.from_s)}</span> to <span className="tabular-nums">{mmss(draft.speaking.to_s)}</span>. Never shown to families.</>}>
+              <div className="space-y-3">
+                <p className="text-hec-small text-hec-ink-soft">
+                  Graded from the words the recorder wrote for lines you tapped as that child, scored 1 to 4. It cannot judge pronunciation.
                 </p>
-                {!draft.speaking.complete && <p className="text-sm text-amber-700">Not graded: {draft.speaking.incomplete_reason}</p>}
-                {draft.speaking.graded.filter((g) => !review.excluded.includes(g.student_id)).map((g) => (
-                  <div key={g.student_id} className="rounded-hec-md border p-3 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{names[g.student_id] || "Child"}</span>
-                      <Badge variant="outline">{g.average} / 4</Badge>
-                      <Badge variant="outline">{g.score}%</Badge>
-                      <span className="text-xs text-hec-ink-soft">{g.words} words</span>
-                    </div>
-                    {g.comment && <p className="text-sm">{g.comment}</p>}
-                    <ul className="text-sm space-y-0.5">
-                      {g.criteria.map((c) => <li key={c.criterion}><b className="capitalize">{c.criterion}</b> {c.score}/4 - "{c.quote}"</li>)}
-                    </ul>
-                  </div>
-                ))}
+                {!draft.speaking.complete && (
+                  <p className="flex items-start gap-2 text-hec-small text-hec-warn">
+                    <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>Not graded: {draft.speaking.incomplete_reason}</span>
+                  </p>
+                )}
+                {draft.speaking.graded.filter((g) => !review.excluded.includes(g.student_id)).length > 0 && (
+                  <ul className="divide-y divide-hec-line border-y border-hec-line">
+                    {draft.speaking.graded.filter((g) => !review.excluded.includes(g.student_id)).map((g) => (
+                      <li key={g.student_id} className="space-y-1 py-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={cn(NAME, "text-hec-body font-medium text-hec-ink")}>{names[g.student_id] || "Child"}</span>
+                          <StatusBadge tone="neutral" icon={null}><span className="tabular-nums">{g.average} / 4</span></StatusBadge>
+                          <StatusBadge tone="neutral" icon={null}><span className="tabular-nums">{g.score}%</span></StatusBadge>
+                          <span className="text-hec-caption tabular-nums text-hec-ink-soft">{g.words} words</span>
+                        </div>
+                        {g.comment && <p className="text-hec-small text-hec-ink">{g.comment}</p>}
+                        <ul className="space-y-0.5 text-hec-small text-hec-ink">
+                          {g.criteria.map((c) => <li key={c.criterion}><span className="font-semibold capitalize">{c.criterion}</span> <span className="tabular-nums">{c.score}/4</span> - "{c.quote}"</li>)}
+                        </ul>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {draft.speaking.not_graded.length > 0 && (
-                  <p className="text-xs text-hec-ink-soft">
+                  <p className="text-hec-caption text-hec-ink-soft">
                     Not graded: {draft.speaking.not_graded.map((n) => `${names[n.student_id] || "Child"} (${SPEAKING_WHY[n.reason] ?? n.reason})`).join("; ")}
                   </p>
                 )}
-              </Section>
-            )}
+              </div>
+            </EditorSection>
+          )}
 
-            <Section title="For parents">
-              <h3 className="text-sm font-medium">Tips for home</h3>
-              <ListEditor items={draft.parents.tips} blank={{ en: "", vi: "" }} fields={EN_VI} onChange={(v) => edit((d) => { d.parents.tips = v; })} max={4} />
-              <h3 className="text-sm font-medium">Ask your child</h3>
-              <ListEditor items={draft.parents.ask_your_child} blank={{ en: "", vi: "" }} fields={EN_VI} onChange={(v) => edit((d) => { d.parents.ask_your_child = v; })} max={4} />
-              <h3 className="text-sm font-medium">Next lesson</h3>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Textarea rows={2} value={draft.parents.next_lesson.en} aria-label="Next lesson" onChange={(e) => edit((d) => { d.parents.next_lesson.en = e.target.value; })} />
-                <Textarea rows={2} value={draft.parents.next_lesson.vi} aria-label="Next lesson in Vietnamese" onChange={(e) => edit((d) => { d.parents.next_lesson.vi = e.target.value; })} />
+          <EditorSection title="For parents">
+            <div className="space-y-6">
+              <div className="space-y-2">
+                <h3 className="text-hec-body font-semibold text-hec-ink">Tips for home</h3>
+                <ListEditor items={draft.parents.tips} blank={{ en: "", vi: "" }} fields={EN_VI} itemName="tip" onChange={(v) => edit((d) => { d.parents.tips = v; })} max={4} />
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-hec-body font-semibold text-hec-ink">Ask your child</h3>
+                <ListEditor items={draft.parents.ask_your_child} blank={{ en: "", vi: "" }} fields={EN_VI} itemName="question" onChange={(v) => edit((d) => { d.parents.ask_your_child = v; })} max={4} />
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-hec-body font-semibold text-hec-ink">Next lesson</h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Labelled label="English"><Textarea rows={2} value={draft.parents.next_lesson.en} aria-label="Next lesson" onChange={(e) => edit((d) => { d.parents.next_lesson.en = e.target.value; })} /></Labelled>
+                  <Labelled label="Tiếng Việt"><Textarea rows={2} value={draft.parents.next_lesson.vi} aria-label="Next lesson in Vietnamese" onChange={(e) => edit((d) => { d.parents.next_lesson.vi = e.target.value; })} /></Labelled>
+                </div>
               </div>
               {draft.homework.length > 0 && (
-                <>
-                  <h3 className="text-sm font-medium">Homework set today</h3>
-                  <ul className="text-sm list-disc pl-5">{draft.homework.map((h, i) => <li key={i}>{h.title}{h.due_date ? ` (due ${h.due_date})` : ""}</li>)}</ul>
-                </>
+                <div className="space-y-2">
+                  <h3 className="text-hec-body font-semibold text-hec-ink">Homework set today</h3>
+                  <ul className="list-disc space-y-1 pl-5 text-hec-small text-hec-ink">
+                    {draft.homework.map((h, i) => <li key={i}>{h.title}{h.due_date ? ` (due ${lessonDay(h.due_date)})` : ""}</li>)}
+                  </ul>
+                </div>
               )}
-            </Section>
+            </div>
+          </EditorSection>
 
-            <Section title="Photos to share">
-              {draft.photos.length === 0 && <p className="text-sm text-hec-ink-soft">No photos were in this draft. Rebuild after adding photos to include them.</p>}
-              <ul className="grid gap-2 sm:grid-cols-2">
+          <EditorSection title="Photos to share">
+            {draft.photos.length === 0 ? (
+              <p className="text-hec-small text-hec-ink-soft">No photos were in this draft. Build it again after adding photos to include them.</p>
+            ) : (
+              <ul className="divide-y divide-hec-line border-y border-hec-line">
                 {draft.photos.map((p, i) => (
-                  <li key={p.photo_id} className="flex gap-2 rounded-hec-md border p-2">
-                    <Checkbox checked={p.share} aria-label="Share this photo" onCheckedChange={(v) => edit((d) => { d.photos[i].share = !!v; })} />
-                    {photoUrl.get(p.photo_id) ? <img src={photoUrl.get(p.photo_id)!} alt="" className="h-16 w-16 rounded object-cover" />
-                      : <div className="h-16 w-16 rounded bg-hec-sunken text-xs flex items-center justify-center text-center">deleted</div>}
-                    <div className="flex-1 space-y-1">
-                      <Input value={p.caption} placeholder="Caption" aria-label="Caption" onChange={(e) => edit((d) => { d.photos[i].caption = e.target.value; })} />
-                      <Input value={p.caption_vi} placeholder="Chú thích" aria-label="Caption in Vietnamese" onChange={(e) => edit((d) => { d.photos[i].caption_vi = e.target.value; })} />
+                  <li key={p.photo_id} className="flex flex-wrap items-start gap-3 py-3">
+                    <TickLabel checked={p.share} label="Share this photo" onChange={(v) => edit((d) => { d.photos[i].share = v; })}>
+                      {photoUrl.get(p.photo_id)
+                        ? <img src={photoUrl.get(p.photo_id)!} alt="" className="h-16 w-16 rounded-hec-sm object-cover" />
+                        : <span className="flex h-16 w-16 items-center justify-center rounded-hec-sm bg-hec-sunken p-1 text-center text-hec-caption text-hec-ink-soft">Photo deleted</span>}
+                    </TickLabel>
+                    <div className="grid min-w-0 flex-1 basis-56 gap-3 sm:grid-cols-2">
+                      <Labelled label="Caption"><Input value={p.caption} aria-label="Caption" onChange={(e) => edit((d) => { d.photos[i].caption = e.target.value; })} /></Labelled>
+                      <Labelled label="Caption in Vietnamese"><Input value={p.caption_vi} aria-label="Caption in Vietnamese" onChange={(e) => edit((d) => { d.photos[i].caption_vi = e.target.value; })} /></Labelled>
                     </div>
                   </li>
                 ))}
               </ul>
-            </Section>
-
-            <QuizEditor draft={draft} review={review} setReview={setReview} edit={edit} objectives={draft.objectives.length} />
-
-            {canEdit && (
-              <section className={card}>
-                {problems.length > 0 && (
-                  <ul className="text-sm text-hec-danger list-disc pl-5">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
-                )}
-                <Button className="w-full" onClick={() => onApprove()} disabled={approve.isPending || problems.length > 0 || !records.data}>
-                  {approve.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
-                  {approved.data ? "Approve again" : "Approve and share with families"}
-                </Button>
-              </section>
             )}
-          </fieldset>
-        )}
-      </div>
+          </EditorSection>
+
+          <QuizEditor draft={draft} review={review} setReview={setReview} edit={edit} objectives={draft.objectives.length} />
+
+          {canEdit && (
+            <>
+              <EditorSection id="lr-approve" title="Approve and share"
+                note={approved.data
+                  ? "Approving again replaces what families see now with this version."
+                  : "Nothing reaches a family until you approve."}>
+                <div className="space-y-4">
+                  {approveFailure && (
+                    <ErrorState title={WORDS.approveFailedTitle}
+                      body={<><p>{WORDS.approveFailedBody}</p><ServerDetails detail={approveFailure.detail} /></>}
+                      onRetry={onApprove} retrying={approve.isPending} retryingLabel="Approving…" />
+                  )}
+                  {problems.length > 0 ? (
+                    <div className="space-y-2">
+                      <p className="flex items-start gap-2 text-hec-small font-medium text-hec-danger">
+                        <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{problems.length === 1 ? "One thing to fix before approving:" : `${problems.length} things to fix before approving:`}</span>
+                      </p>
+                      <ul className="space-y-1 pl-6">
+                        {problems.map((p) => (
+                          <li key={p}>
+                            <button type="button" onClick={() => jumpTo(p)}
+                              className={cn("inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-left text-hec-small text-hec-ink underline underline-offset-4 hover:text-hec-brass", FOCUS)}>
+                              {p}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <p className="flex items-start gap-2 text-hec-small text-hec-leaf">
+                      <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>Ready to approve. You will see what goes to families before anything is sent.</span>
+                    </p>
+                  )}
+                  <div className="hidden lg:block">
+                    <ApproveButton again={!!approved.data} busy={!!approve.isPending} disabled={problems.length > 0 || !records.data} onClick={onApprove} />
+                  </div>
+                </div>
+              </EditorSection>
+
+              {/* On a phone the approval stays in reach while the teacher works down the draft: what is left to fix,
+                  a way to it, and Approve. It settles under the section above at the end of the draft. */}
+              <div className="sticky bottom-0 z-10 -mx-4 border-t border-hec-line bg-hec-paper px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:-mx-6 sm:px-6 lg:hidden">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <p className="min-w-0 flex-1 basis-40 text-hec-small" aria-live="polite">
+                    {problems.length > 0 ? (
+                      <span className="text-hec-danger">
+                        <span className="font-medium">{problems.length === 1 ? "1 to fix" : `${problems.length} to fix`}</span>
+                        <span className="text-hec-ink-soft">: {problems[0]}</span>
+                      </span>
+                    ) : (
+                      <span className="text-hec-leaf">Ready to approve</span>
+                    )}
+                  </p>
+                  {problems.length > 0 ? (
+                    <Button type="button" variant="outline" onClick={() => jumpTo(problems[0])}>Show me</Button>
+                  ) : (
+                    <ApproveButton again={!!approved.data} busy={!!approve.isPending} disabled={!records.data} onClick={onApprove} />
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </fieldset>
+      )}
+    </div>
   );
 
   return (
@@ -429,7 +712,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               <>
                 <LessonLifecycleChip sessionId={sessionId} />
                 {approved.data && (
-                  <StatusBadge tone="success" icon={CheckCircle2}>Approved {new Date(approved.data.approved_at).toLocaleString()}</StatusBadge>
+                  <StatusBadge tone="success" icon={CheckCircle2}>Approved {hanoiDateTime(approved.data.approved_at)}</StatusBadge>
                 )}
               </>
             )}
@@ -437,19 +720,20 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               <>
                 {canEdit && (
                   // "Build report" is the page's first task when there is no draft; "Rebuild" is a secondary action
-                  // (outline), so on a phone Play stays the one filled control on Recording (C2, R5 Minor 9).
-                  <Button variant={row ? "outline" : "default"} onClick={() => onBuild()} disabled={buildDraft.isPending || row?.status === "building"}>
-                    {buildDraft.isPending || row?.status === "building" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      : row ? <RefreshCw className="h-4 w-4 mr-2" /> : <Sparkles className="h-4 w-4 mr-2" />}
-                    {row ? "Rebuild" : "Build report"}
+                  // (outline), so on a phone Play stays the one filled control on Recording (C2, R5 Minor 9). Busy is
+                  // said in words (C3), never a spinner.
+                  <Button variant={row ? "outline" : "default"} onClick={() => onBuild()} disabled={building} aria-busy={building || undefined}>
+                    {building ? <Hourglass aria-hidden="true" className="h-4 w-4" />
+                      : row ? <RefreshCw aria-hidden="true" className="h-4 w-4" /> : <Sparkles aria-hidden="true" className="h-4 w-4" />}
+                    {buildDraft.isPending ? "Starting the draft…" : row?.status === "building" ? "Building the draft…" : row ? "Rebuild" : "Build report"}
                   </Button>
                 )}
                 {approved.data && (
-                  <Button variant="outline" onClick={() => download.run(sessionId)} disabled={download.busy}>
-                    {download.busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
+                  <Button variant="outline" onClick={() => { void download.run(sessionId); }} disabled={download.busy} aria-busy={download.busy || undefined}>
+                    <Download aria-hidden="true" className="h-4 w-4" />
                     {download.busy && download.progress?.total
                       ? `Building ${download.progress.done + (download.progress.done < download.progress.total ? 1 : 0)} of ${download.progress.total}…`
-                      : "Download all children's reports"}
+                      : download.busy ? "Preparing the reports…" : "Download all children's reports"}
                   </Button>
                 )}
               </>
@@ -459,24 +743,74 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
         </div>
 
         <LessonWorkspace sessionId={sessionId} report={editor} />
+
+        <ConfirmDestructiveDialog
+          open={buildOpen}
+          onOpenChange={setBuildOpen}
+          title={approved.data ? "Build a new draft of an approved report?" : "Build a new draft?"}
+          description={approved.data
+            ? "Families keep seeing the approved report until you approve again. The draft on this page, with your edits, is replaced by the new one."
+            : "The draft on this page, with your edits, is replaced by the new one."}
+          keepLabel="Keep this draft"
+          actionLabel="Build a new draft"
+          busyLabel="Starting the draft…"
+          onConfirm={runBuild}
+        />
+        <ConfirmDestructiveDialog
+          open={approveOpen}
+          onOpenChange={setApproveOpen}
+          title={approved.data ? "Approve this report again?" : "Approve and share this report with families?"}
+          description={approvalLines ? (
+            <span className="block space-y-1">
+              {approvalLines.map((line) => <span key={line} className="block">{line}</span>)}
+            </span>
+          ) : "Each family sees the class part and their own child's part."}
+          keepLabel="Not yet"
+          actionLabel={approved.data ? "Approve again" : "Approve and share"}
+          busyLabel="Approving…"
+          onConfirm={confirmApprove}
+        />
       </Page>
     </Layout>
+  );
+}
+
+function ApproveButton({ again, busy, disabled, onClick }: { again: boolean; busy: boolean; disabled: boolean; onClick: () => void }) {
+  return (
+    <Button type="button" className="w-full lg:w-auto" onClick={onClick} disabled={busy || disabled} aria-busy={busy || undefined}>
+      <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
+      {busy ? "Approving…" : again ? "Approve again" : "Approve and share with families"}
+    </Button>
+  );
+}
+
+/** The AI's text is a draft until a teacher approves it; said in words above it, as the data says. */
+function DraftStatus({ approvedAt }: { approvedAt: string | null }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <StatusBadge tone="warn" icon={Sparkles}>Draft written by the AI</StatusBadge>
+      <span className="text-hec-small text-hec-ink-soft">
+        {approvedAt
+          ? `Families see the report approved on ${hanoiDateTime(approvedAt)}. Changes here reach them only when you approve again.`
+          : "Not approved: no family sees any of it until you approve."}
+      </span>
+    </div>
   );
 }
 
 function Sources({ draft, model }: { draft: Draft; model: string | null }) {
   const s = draft.sources as Record<string, unknown>;
   return (
-    <section className="rounded-hec-md border bg-hec-sunken p-3 text-xs text-hec-ink-soft space-y-1">
-      <div className="flex items-center gap-2"><StaffOnly /> Built from</div>
-      <p>
+    <div className="space-y-1 border-l-2 border-hec-line pl-3 text-hec-caption text-hec-ink-soft">
+      <div className="flex flex-wrap items-center gap-2"><StaffOnly /> <span className="font-medium text-hec-ink">Built from</span></div>
+      <p className="tabular-nums">
         Transcript: {s.transcript ? `${s.transcript_lines ?? 0} lines` : "none"}
         {" · "}Photos: {String(s.photos ?? 0)} · Work: {String(s.works ?? 0)} · Attendance marks: {String(s.attendance ?? 0)} · Children with points: {String(s.points ?? 0)}
         {model ? ` · ${model}` : ""}
       </p>
       {typeof s.transcript_note === "string" && <p>{s.transcript_note}</p>}
       <p>The AI wrote this from the records. Check every line before approving.</p>
-    </section>
+    </div>
   );
 }
 
@@ -487,62 +821,88 @@ function QuizEditor({ draft, review, setReview, edit, objectives }: {
   const setQ = (patch: Partial<Review["quiz"]>) => setReview((r) => ({ ...r, quiz: { ...r.quiz, ...patch } }));
   const blank: QuizQuestion = { id: "", kind: "choice", prompt: "", prompt_vi: "", options: ["", ""], answer: "", explain: "", explain_vi: "", objective: 0 };
   return (
-    <Section title="Review quiz (set as homework)" action={
-      <label className="flex items-center gap-2 text-sm"><Checkbox checked={q.include} onCheckedChange={(v) => setQ({ include: !!v })} /> Set it</label>
-    }>
-      {q.include && (
-        <>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <Input value={draft.quiz.title} aria-label="Quiz title" placeholder="Title" onChange={(e) => edit((d) => { d.quiz.title = e.target.value; })} />
-            <Input type="date" value={q.due_date ?? ""} aria-label="Due date" onChange={(e) => setQ({ due_date: e.target.value || null })} />
-            <Input type="number" min={0} max={50} value={q.points ?? ""} aria-label="Points" placeholder="Points"
-              onChange={(e) => setQ({ points: e.target.value === "" ? null : Math.max(0, Math.min(50, Number(e.target.value))) })} />
+    <EditorSection id={FIX_ID.quiz} title="Review quiz (set as homework)"
+      action={<TickLabel checked={q.include} label="Set it" onChange={(v) => setQ({ include: v })} />}>
+      {q.include ? (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Labelled label="Quiz title"><Input value={draft.quiz.title} aria-label="Quiz title" onChange={(e) => edit((d) => { d.quiz.title = e.target.value; })} /></Labelled>
+            <Labelled label="Due date"><Input type="date" value={q.due_date ?? ""} aria-label="Due date" onChange={(e) => setQ({ due_date: e.target.value || null })} /></Labelled>
+            <Labelled label="Points">
+              <Input type="number" min={0} max={50} value={q.points ?? ""} aria-label="Points"
+                onChange={(e) => setQ({ points: e.target.value === "" ? null : Math.max(0, Math.min(50, Number(e.target.value))) })} />
+            </Labelled>
           </div>
-          {draft.quiz.questions.map((x, i) => (
-            <div key={i} className="rounded-hec-md border p-2 space-y-2">
-              <div className="flex gap-2">
-                <span className="text-sm font-medium self-center">Q{i + 1}</span>
-                <Select value={x.kind} onValueChange={(v) => edit((d) => { d.quiz.questions[i].kind = v as QuizKind; })}>
-                  <SelectTrigger className="w-32" aria-label="Kind"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="choice">Choice</SelectItem><SelectItem value="gap">Fill the gap</SelectItem><SelectItem value="order">Put in order</SelectItem>
-                  </SelectContent>
-                </Select>
-                {objectives > 0 && (
-                  <Select value={String(x.objective)} onValueChange={(v) => edit((d) => { d.quiz.questions[i].objective = Number(v); })}>
-                    <SelectTrigger className="w-32" aria-label="Objective"><SelectValue /></SelectTrigger>
-                    <SelectContent>{Array.from({ length: objectives }, (_, k) => <SelectItem key={k} value={String(k)}>Objective {k + 1}</SelectItem>)}</SelectContent>
-                  </Select>
-                )}
-                <Button type="button" className="ml-auto" variant="ghost" size="icon" aria-label="Delete question" onClick={() => edit((d) => { d.quiz.questions.splice(i, 1); })}><Trash2 className="h-4 w-4" /></Button>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Input value={x.prompt} placeholder={x.kind === "gap" ? "Question with ___ for the gap" : "Question"} aria-label="Question" onChange={(e) => edit((d) => { d.quiz.questions[i].prompt = e.target.value; })} />
-                <Input value={x.prompt_vi} placeholder="Gợi ý tiếng Việt" aria-label="Question in Vietnamese" onChange={(e) => edit((d) => { d.quiz.questions[i].prompt_vi = e.target.value; })} />
-              </div>
-              {x.kind !== "gap" && (
-                <Textarea rows={3} value={x.options.join("\n")} aria-label={x.kind === "order" ? "Pieces, one per line (shuffled)" : "Choices, one per line"}
-                  placeholder={x.kind === "order" ? "Pieces, one per line (shuffled)" : "Choices, one per line"}
-                  onChange={(e) => edit((d) => { d.quiz.questions[i].options = e.target.value.split("\n"); })} />
-              )}
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Input value={x.answer} placeholder={x.kind === "order" ? "The sentence in order" : "Answer"} aria-label="Answer" onChange={(e) => edit((d) => { d.quiz.questions[i].answer = e.target.value; })} />
-                {x.kind === "gap" && (
-                  <Input value={(x.accept ?? []).join(", ")} placeholder="Also accept (comma separated)" aria-label="Also accept"
-                    onChange={(e) => edit((d) => { d.quiz.questions[i].accept = e.target.value.split(",").map((a) => a.trim()).filter(Boolean); })} />
-                )}
-                <Input value={x.explain} placeholder="Explanation" aria-label="Explanation" onChange={(e) => edit((d) => { d.quiz.questions[i].explain = e.target.value; })} />
-                <Input value={x.explain_vi} placeholder="Giải thích" aria-label="Explanation in Vietnamese" onChange={(e) => edit((d) => { d.quiz.questions[i].explain_vi = e.target.value; })} />
-              </div>
-            </div>
-          ))}
+          {draft.quiz.questions.length > 0 ? (
+            <ol className="divide-y divide-hec-line border-y border-hec-line">
+              {draft.quiz.questions.map((x, i) => (
+                <li key={i} id={`lr-quiz-q${i + 1}`} className="scroll-mt-24 space-y-3 py-4">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <h3 className="self-center text-hec-body font-semibold text-hec-ink">Question {i + 1}</h3>
+                    <div className="space-y-1">
+                      <span aria-hidden="true" className="block text-hec-caption font-medium text-hec-ink-soft">Kind</span>
+                      <Select value={x.kind} onValueChange={(v) => edit((d) => { d.quiz.questions[i].kind = v as QuizKind; })}>
+                        <SelectTrigger className="w-36" aria-label="Kind"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="choice">Choice</SelectItem><SelectItem value="gap">Fill the gap</SelectItem><SelectItem value="order">Put in order</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {objectives > 0 && (
+                      <div className="space-y-1">
+                        <span aria-hidden="true" className="block text-hec-caption font-medium text-hec-ink-soft">Objective</span>
+                        <Select value={String(x.objective)} onValueChange={(v) => edit((d) => { d.quiz.questions[i].objective = Number(v); })}>
+                          <SelectTrigger className="w-36" aria-label="Objective"><SelectValue /></SelectTrigger>
+                          <SelectContent>{Array.from({ length: objectives }, (_, k) => <SelectItem key={k} value={String(k)}>Objective {k + 1}</SelectItem>)}</SelectContent>
+                        </Select>
+                      </div>
+                    )}
+                    <Button type="button" className="ml-auto" variant="ghost" size="icon" aria-label={`Delete question ${i + 1}`} onClick={() => edit((d) => { d.quiz.questions.splice(i, 1); })}>
+                      <Trash2 aria-hidden="true" className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Labelled label={x.kind === "gap" ? "Question (___ for the gap)" : "Question"}>
+                      <Input value={x.prompt} aria-label="Question" onChange={(e) => edit((d) => { d.quiz.questions[i].prompt = e.target.value; })} />
+                    </Labelled>
+                    <Labelled label="Hint in Vietnamese">
+                      <Input value={x.prompt_vi} aria-label="Question in Vietnamese" onChange={(e) => edit((d) => { d.quiz.questions[i].prompt_vi = e.target.value; })} />
+                    </Labelled>
+                  </div>
+                  {x.kind !== "gap" && (
+                    <Labelled label={x.kind === "order" ? "Pieces, one per line (shuffled)" : "Choices, one per line"}>
+                      <Textarea rows={3} value={x.options.join("\n")} aria-label={x.kind === "order" ? "Pieces, one per line (shuffled)" : "Choices, one per line"}
+                        onChange={(e) => edit((d) => { d.quiz.questions[i].options = e.target.value.split("\n"); })} />
+                    </Labelled>
+                  )}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Labelled label={x.kind === "order" ? "The sentence in order" : "Answer"}>
+                      <Input value={x.answer} aria-label="Answer" onChange={(e) => edit((d) => { d.quiz.questions[i].answer = e.target.value; })} />
+                    </Labelled>
+                    {x.kind === "gap" && (
+                      <Labelled label="Also accept (comma separated)">
+                        <Input value={(x.accept ?? []).join(", ")} aria-label="Also accept"
+                          onChange={(e) => edit((d) => { d.quiz.questions[i].accept = e.target.value.split(",").map((a) => a.trim()).filter(Boolean); })} />
+                      </Labelled>
+                    )}
+                    <Labelled label="Explanation"><Input value={x.explain} aria-label="Explanation" onChange={(e) => edit((d) => { d.quiz.questions[i].explain = e.target.value; })} /></Labelled>
+                    <Labelled label="Explanation in Vietnamese"><Input value={x.explain_vi} aria-label="Explanation in Vietnamese" onChange={(e) => edit((d) => { d.quiz.questions[i].explain_vi = e.target.value; })} /></Labelled>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-hec-small text-hec-ink-soft">No questions yet. A review quiz needs 1 to 15.</p>
+          )}
           {draft.quiz.questions.length < 15 && (
             <Button type="button" variant="outline" size="sm" onClick={() => edit((d) => { d.quiz.questions.push({ ...blank, id: `q${d.quiz.questions.length + 1}` }); })}>
-              <Plus className="h-4 w-4 mr-1" /> Add question
+              <Plus aria-hidden="true" className="h-4 w-4" /> Add question
             </Button>
           )}
-        </>
+        </div>
+      ) : (
+        <p className="text-hec-small text-hec-ink-soft">Not set: no review quiz goes out with this report.</p>
       )}
-    </Section>
+    </EditorSection>
   );
 }
