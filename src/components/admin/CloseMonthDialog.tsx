@@ -142,8 +142,9 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
       // Some students could not be saved (C2, R5 Major 6): no success toast, and
       // the dialog stays open and says who, with Try again. A student missing
       // from the close is permanent until closed again. Display only: the close,
-      // its body and its answer are unchanged. The re-close choice is cleared, so
-      // Try again saves only the students with no closing copy yet.
+      // its body and its answer are unchanged. The re-close choice is kept as it
+      // was: a plain close tried again saves only the students with no closing
+      // copy yet; a re-close tried again re-closes, as the admin chose.
       // insertedCount is every copy written, re-closed ones included (supersededCount
       // counts the older copies they replaced), so it alone is how many were saved.
       if ((Number(res?.failedCount) || 0) > 0) {
@@ -156,8 +157,6 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
           failedCount: Number(res.failedCount) || 0,
           failedIds: Array.isArray(res.failed) ? res.failed.map((f) => String(f.studentId)) : [],
         });
-        setAllowSupersede(false);
-        setSupersedeReason("");
         return;
       }
       toast.success(
@@ -338,8 +337,8 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               </p>
               <p className="text-hec-ink-soft">
                 Nothing was saved for {partialClose.failedCount === 1 ? "this student" : "these students"} in this close (the
-                tuition function answered with an error for them), so {formatMonthLabel(month)} is not frozen for them
-                yet.
+                tuition function answered with an error for them). One who already had a closing copy of{" "}
+                {formatMonthLabel(month)} keeps it, unchanged; one who had none is not frozen yet.
                 {partialClose.skipped > 0
                   ? ` ${partialClose.skipped} already closed student${partialClose.skipped === 1 ? " was" : "s were"} left as ${partialClose.skipped === 1 ? "it was" : "they were"}.`
                   : ""}
@@ -358,8 +357,17 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
                 <p className="text-hec-ink-soft">The close did not say which students they are.</p>
               )}
               <p className="text-hec-ink-soft">
-                Try again saves only the students with no closing copy yet; the ones closed just now are skipped.
+                {allowSupersede
+                  ? "Re-close again writes a new copy for every student, as before, with the same reason."
+                  : "Try again saves only the students with no closing copy yet; the ones closed just now are skipped."}
               </p>
+              {/* Why Try again is off, when it is: never a dead button without a reason. */}
+              {!allowSupersede && !counting && !countsUnknown && willActuallyWrite === 0 && (
+                <p className="text-hec-ink-soft">
+                  Every billed student now has a closing copy of {formatMonthLabel(month)}, so there is nothing more to
+                  save. To write a new copy for those not saved, tick "Re-close anyway" and give a reason.
+                </p>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -367,7 +375,7 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
                 onClick={runClose}
                 disabled={closeDisabled}
               >
-                {counting ? "Counting…" : "Try again for the students not saved"}
+                {counting ? "Counting…" : allowSupersede ? "Re-close again" : "Try again for the students not saved"}
               </Button>
             </div>
           )}
