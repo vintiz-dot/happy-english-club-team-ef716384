@@ -11,8 +11,12 @@ import { byMic, MICS, setSeat, type Mic as MicN, type Seating } from "@/lib/micM
  * teacher taps a mic under each child and confirms (about 10 seconds). Skipping
  * is fine: a child with no seat is searched for in the whole class. Never
  * blocks recording.
+ *
+ * `afterClass` (owner, 30 Nov 2026): the same board on "Add Lark mics", after the lesson, named the seating
+ * chart. Shown as set in class, or set there when it was not: the lesson monitor counts a seat saved after the
+ * lesson for the whole lesson (multimic.seats_in_lesson).
  */
-export function MicMapBoard({ sessionId, classId }: { sessionId: string; classId?: string }) {
+export function MicMapBoard({ sessionId, classId, afterClass = false }: { sessionId: string; classId?: string; afterClass?: boolean }) {
   const map = useMicMap(sessionId, classId);
   const [draft, setDraft] = useState<Seating>({});
   const [editing, setEditing] = useState(false);
@@ -33,9 +37,10 @@ export function MicMapBoard({ sessionId, classId }: { sessionId: string; classId
     return (
       <section aria-labelledby="mm-h" className="space-y-2 rounded-hec-lg border border-hec-line p-3">
         <div className="flex items-center justify-between gap-2">
-          <h3 id="mm-h" className="text-lg font-semibold flex items-center gap-2"><Mic className="h-5 w-5" aria-hidden /> Mic map</h3>
+          <h3 id="mm-h" className="text-lg font-semibold flex items-center gap-2"><Mic className="h-5 w-5" aria-hidden /> {afterClass ? "Seating chart" : "Mic map"}</h3>
           <Button variant="outline" className="min-h-11" onClick={() => setEditing(true)}>Change</Button>
         </div>
+        {afterClass ? <p className="text-sm text-hec-ink-soft">Who sat at which Lark mic in this lesson. Change it if it is wrong: what you save now counts for the whole lesson.</p> : null}
         <ul className="text-sm text-hec-ink-soft space-y-0.5">
           {MICS.map((m) => <li key={m} className="break-words">Mic {m}: {g.mics[m].map(name).join(", ") || "nobody"}</li>)}
           {g.unseated.length ? <li className="break-words">No mic: {g.unseated.map(name).join(", ")}</li> : null}
@@ -44,7 +49,7 @@ export function MicMapBoard({ sessionId, classId }: { sessionId: string; classId
     );
   }
   if (skipped && !editing) {
-    return <p className="text-sm text-hec-ink-soft">Mic map skipped. <button type="button" className="underline min-h-11" onClick={() => setSkipped(false)}>Set it now</button></p>;
+    return <p className="text-sm text-hec-ink-soft">{afterClass ? "Seating chart skipped." : "Mic map skipped."} <button type="button" className="underline min-h-11" onClick={() => setSkipped(false)}>Set it now</button></p>;
   }
 
   // On a re-confirm only the children whose mic changed get a new row.
@@ -59,8 +64,10 @@ export function MicMapBoard({ sessionId, classId }: { sessionId: string; classId
 
   return (
     <section aria-labelledby="mm-h" className="space-y-3 rounded-hec-lg border border-hec-line p-3">
-      <h3 id="mm-h" className="text-lg font-semibold flex items-center gap-2"><Mic className="h-5 w-5" aria-hidden /> Mic map</h3>
-      <p className="text-sm text-hec-ink-soft">Tap the mic each child is sitting at, then confirm. Children you leave without a mic are still found.</p>
+      <h3 id="mm-h" className="text-lg font-semibold flex items-center gap-2"><Mic className="h-5 w-5" aria-hidden /> {afterClass ? (editing ? "Seating chart" : "Seating chart: not set in class") : "Mic map"}</h3>
+      <p className="text-sm text-hec-ink-soft">{afterClass
+        ? "Tap the Lark mic each child sat at during the lesson, then confirm. It counts for the whole lesson and helps the lesson monitor tell the children apart. Children you leave without a mic are still found."
+        : "Tap the mic each child is sitting at, then confirm. Children you leave without a mic are still found."}</p>
       <ul className="space-y-2">
         {map.kids.map((k) => (
           <li key={k.student_id} className="flex flex-wrap items-center gap-2">

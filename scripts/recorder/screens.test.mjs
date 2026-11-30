@@ -237,6 +237,48 @@ await S.endSession();
   await S.endSession();
 }
 {
+  // 30 Nov 2026 (owner): "Start recording now" - the teacher's click starts the lesson that is on now.
+  const m2 = S.floatingBarModel;
+  const od = m2("armed", "Mars", false, { startOverdue: true, armedAt: "19:25" });
+  ok("bar: armed and overdue offers Start recording now", od.show && od.startNow && /Start recording now/.test(od.text), od.text);
+  ok("bar: armed on time does not", !m2("armed", "Mars", false, { armedAt: "19:25" }).startNow);
+  ok("bar: not armed while a lesson is on offers it", m2("ready", "", false, { next: { className: "Mars", at: "19:25" }, notArmed: "no connection", lessonNow: true }).startNow);
+  ok("bar: not armed before the lesson does not", !m2("ready", "", false, { next: { className: "Mars", at: "19:25" }, notArmed: "no connection", lessonNow: false }).startNow);
+  ok("bar: recording never offers it", !m2("recording", "Mars", false, { lessonNow: true }).startNow);
+  ok("bar: sound held back while the lesson is on: Start recording now instead of Allow sound", (() => { const x = m2("armed", "Mars", false, { needsClick: true, lessonNow: true }); return x.startNow && /Start recording now/.test(x.text); })());
+
+  // The engine dropped the lesson as "armed today" (an older build after a reload): the click arms and starts it.
+  store.m.clear(); T = H("09:00");
+  const r1 = armRec(); S.adopt("t-a", r1);
+  S.pressReady("t-a", DATE); S.setPrepared({ contextRunning: true, devicesOk: true });
+  const lessons = [L("s1", "10:00", "11:00")];
+  S.startDay(day(lessons)); await flush(); T = H("09:45"); await S.armTick(); await flush();
+  await S.endSession();
+  T = H("10:20");
+  const r2 = armRec("idle");
+  await S.boot({ userId: "t-a", createRecorder: async () => r2, day: day(lessons) }); await flush();
+  ok("start now (setup): after the reload nothing armed it", r2.arms.length === 0);
+  // The teacher opens the recorder screen (it holds the engine) and presses Start recording now there.
+  S.adopt("t-a", r2); S.attachScreen(); S.setPrepared({ contextRunning: true, devicesOk: true }); S.startDay(day(lessons)); await flush();
+  let kicked = 0; r2.startNow = () => { kicked++; return true; };
+  const why = await S.startRecordingNow(); await flush();
+  ok("start now: the lesson on now is armed again and started", why === null && r2.arms.length === 1 && r2.arms[0].entry.sessionId === "s1" && r2.state === "armed" && kicked === 1, `${why} ${r2.arms.length} ${kicked}`);
+  ok("start now: the sound was let run inside the click", r2.prepares >= 2);
+  const why2 = await S.startRecordingNow();
+  ok("start now: already armed: the capture is begun at once", why2 === null && kicked === 2);
+  r2.emit("starting"); r2.emit("recording");
+  ok("start now: while recording it does nothing", (await S.startRecordingNow()) === null && kicked === 2);
+  await S.endSession();
+  T = H("12:00");
+  const r3 = armRec("idle");
+  await S.boot({ userId: "t-a", createRecorder: async () => r3, day: day(lessons) }); await flush();
+  S.adopt("t-a", r3); S.attachScreen(); S.startDay(day(lessons)); await flush();
+  const why3 = await S.startRecordingNow();
+  ok("start now: no lesson on: says so, arms nothing", /No lesson is on now/.test(why3 ?? "") && r3.arms.length === 0, why3);
+  await S.endSession();
+  ok("start now: no recorder in this tab: says so", /not running in this tab/.test((await S.startRecordingNow()) ?? ""));
+}
+{
   // A second teacher on the same browser profile.
   store.m.clear(); T = H("09:00");
   S.followUser("t-a");
@@ -475,7 +517,8 @@ console.log("=== 19 Nov 2026: a start held back is said loudly ===");
   ok("only while armed (recording, saving, idle are not)", ["recording", "starting", "uploading", "ready", "idle"].every((st) => !S.isStartOverdue(st, "2026-11-19", "19:25", null, at("20:00"))));
   ok("nothing known about the lesson: never overdue", !S.isStartOverdue("armed", null, null, null, at("20:00")));
   const b = S.floatingBarModel("armed", "Jupiter", false, { armedAt: "19:25", startOverdue: true });
-  ok("the bar: an alert that it is NOT recording, and what to do", b.show && b.alert && /NOT RECORDING YET/.test(b.text) && /click anywhere on this page/.test(b.text), b.text);
+  // 30 Nov 2026: what to do is now a button on the bar (the click is what lets the browser open the microphones).
+  ok("the bar: an alert that it is NOT recording, and what to do", b.show && b.alert && /NOT RECORDING YET/.test(b.text) && /press Start recording now/.test(b.text) && b.startNow, b.text);
   ok("an ordinary armed bar stays calm", !S.floatingBarModel("armed", "Jupiter", false, { armedAt: "19:25" }).alert);
   ok("'Allow sound' still comes first", /Allow sound/.test(S.floatingBarModel("armed", "", false, { needsClick: true, startOverdue: true }).text));
   const pre = S.floatingBarModel("armed", "Jupiter", false, { armedAt: "19:25", micsOpen: false });

@@ -537,3 +537,38 @@ export function pickPastedTranscript(rows: PastedRow[], sessionId: string, sessi
   usable.sort((a, b) => (Number(b.status === "analyzed") - Number(a.status === "analyzed")) || (String(b.raw_text).length - String(a.raw_text).length));
   return usable[0] ?? null;
 }
+
+/* ------------------------------------------------------------------ the class recorder started late
+ * Owner, 30 Nov 2026 (Mars): the class recorder started 35 minutes into the lesson, and the teacher had
+ * recorded the start on a phone, uploaded it under Record & transcripts and filed it under the lesson. The
+ * draft reads both: the uploaded part first, then the recorder's. Only when the recorder started at least
+ * LATE_START_S after the lesson began, and only a transcript a person FILED under this lesson
+ * (pickPastedTranscript with no same-day guess): a phone backup of a lesson the recorder caught whole would
+ * only say everything twice. Each part keeps its own clock (seconds from the start of that recording), so the
+ * recorder's lines keep the times the speaking grade and the lesson page use. */
+
+export const LATE_START_S = 5 * 60;
+
+/** Seconds after the lesson's scheduled start that the recording's first sample was taken (0 when on time or unknown). */
+export function lateStartSeconds(rec: unknown): number {
+  const r = obj(rec);
+  const started = Date.parse(String(r.started_at ?? "")), sched = Date.parse(String(r.scheduled_start ?? ""));
+  if (!Number.isFinite(started) || !Number.isFinite(sched)) return 0;
+  const pre = Number(r.pre_start_ms);
+  return Math.max(0, Math.round((started - (Number.isFinite(pre) ? pre : 0) - sched) / 1000));
+}
+
+/** The uploaded part, then the recorder's lines (in that order: the two clocks overlap). The recorder's lines are kept whole. */
+export function joinLateStart(before: TranscriptLine[], recorder: TranscriptLine[], maxLines = 3500): { lines: TranscriptLine[]; before: number } {
+  const head = before.slice(0, Math.max(0, maxLines - recorder.length));
+  return { lines: [...head, ...recorder], before: head.length };
+}
+
+/** The prompt's transcript when the two parts are joined: each part named, with what its clock means. */
+export function joinedTranscriptText(lines: TranscriptLine[], before: number, lateBySeconds: number): string {
+  const min = Math.round(lateBySeconds / 60);
+  return `PART 1 - recorded separately (the teacher's phone) before the class recorder started; times from the start of that recording, which began at about the lesson's start; its end may overlap part 2:\n`
+    + `${transcriptText(lines.slice(0, before))}\n\n`
+    + `PART 2 - the class recorder, which started about ${min} minute${min === 1 ? "" : "s"} into the lesson; times from the start of the class recorder:\n`
+    + transcriptText(lines.slice(before));
+}

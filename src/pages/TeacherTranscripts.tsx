@@ -423,6 +423,7 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
           uploaded_by: user.id,
           title: title.trim() || `Lesson ${new Date().toLocaleDateString()}`,
           lesson_context: lessonContext.trim() || null,
+          ...(lessonId ? { transcript_date: classLessons.find((l) => l.id === lessonId)?.date } : {}),
           source_format: "audio",
           raw_text: "[Audio uploaded — transcribing…]",
           audio_storage_path: path,
@@ -451,12 +452,24 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
           setAudioProgress({ stage, fileName: file.name });
         }
       });
+      // 30 Nov 2026: an uploaded recording is filed under its lesson as a pasted transcript is (the analysis rewrites
+      // `analysis`, so the choice is saved after it). The lesson report reads it in front of the class recorder's
+      // part when the recorder started late (a phone recording of the start).
+      if (lessonId) {
+        const { data: done } = await (supabase as any).from("class_transcripts").select("analysis").eq("id", row.id).maybeSingle();
+        const { error: mErr } = await (supabase as any).from("class_transcripts")
+          .update({ analysis: matchPatch(done?.analysis, lessonId, user.id, new Date().toISOString()) }).eq("id", row.id);
+        if (mErr) toast.error("The recording is saved, but its lesson could not be set", { description: "Pick it again on Match transcripts." });
+        queryClient.invalidateQueries({ queryKey: ["session-class-report"] });
+        queryClient.invalidateQueries({ queryKey: ["transcript-matching"] });
+      }
       const counts = await fetchAnalyzedCounts(row.id);
       return { id: row.id, counts };
     },
     onSuccess: ({ id, counts }) => {
       toast.success("Recording transcribed - draft ready", { description: draftReadyText(counts) });
       setTitle("");
+      setLessonId("");
       setSelectedId(id);
       queryClient.invalidateQueries({ queryKey: ["class-transcripts", classId] });
     },

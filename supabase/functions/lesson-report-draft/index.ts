@@ -34,6 +34,10 @@ import {
   cleanDraft,
   DRAFT_JSON_SCHEMA,
   DRAFT_SYSTEM,
+  joinedTranscriptText,
+  joinLateStart,
+  LATE_START_S,
+  lateStartSeconds,
   lessonWindow,
   pickPastedTranscript,
   plannedLessons,
@@ -114,7 +118,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     asCaller.from("homeworks").select("id, title, body, due_date, created_at, submission_type")
       .eq("class_id", cls).gte("created_at", since).order("created_at", { ascending: false }).limit(20),
     asCaller.from("lesson_monitor_targets").select("words, structures").eq("session_id", sid).maybeSingle(),
-    asCaller.from("lesson_monitor_reports").select("body").eq("session_id", sid).order("made_at", { ascending: false }).limit(1),
+    asCaller.from("lesson_monitor_reports").select("body, recording_id").eq("session_id", sid).order("made_at", { ascending: false }).limit(1),
     // What the course book planned for this lesson (20261121150000). Optional: a
     // database without that migration, or a lesson nobody planned, builds as before.
     asCaller.from("session_lesson_plans").select("position, curriculum_lessons(*)").eq("session_id", sid).order("position"),
@@ -165,17 +169,48 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   // The transcript: only the lesson's own teacher can read it (RLS). Anyone
   // else builds without it, and the draft says why.
   let monitorBody = monitor.error ? null : monitor.data?.[0]?.body ?? null;
+  let monitorRecording: string | null = monitor.error ? null : monitor.data?.[0]?.recording_id ?? null;
+  let monitorReader: SupabaseClient = asCaller;
   // Owner's ruling, 22 Nov 2026: the class report is drafted the moment the school laptop hands a transcript over,
   // with no teacher present. The laptop signs in as an admin, who cannot read the transcript through RLS, so for
   // this one call (an admin, asking for a lesson that HAS a monitor report) the transcript is read with the
   // service key, for this lesson only. Nothing else about the caller's reach changes.
   if (!monitorBody && isAdminOnly && fromMonitor) {
     const svc = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-    const { data: viaService } = await svc.from("lesson_monitor_reports").select("body").eq("session_id", sid)
+    const { data: viaService } = await svc.from("lesson_monitor_reports").select("body, recording_id").eq("session_id", sid)
       .order("made_at", { ascending: false }).limit(1);
     monitorBody = viaService?.[0]?.body ?? null;
+    monitorRecording = viaService?.[0]?.recording_id ?? null;
+    monitorReader = svc;
   }
-  let lines = monitorBody ? readTranscript(monitorBody) : null;
+  const monitorLines = monitorBody ? readTranscript(monitorBody) : null;
+  let lines = monitorLines;
+  // Owner, 30 Nov 2026 (Mars): the class recorder started late and the start of the lesson was recorded on a phone
+  // and uploaded under Record & transcripts, filed under this lesson: that part goes in front of the recorder's.
+  let joined: { before: number; lateBy: number } | null = null;
+  if (monitorLines?.length && monitorRecording) {
+    try {
+      const { data: rec } = await monitorReader.from("class_recordings").select("started_at, pre_start_ms, scheduled_start")
+        .eq("id", monitorRecording).maybeSingle();
+      const lateBy = lateStartSeconds(rec);
+      if (lateBy >= LATE_START_S) {
+        const cols = "id, session_id, transcript_date, status, raw_text, analysis";
+        const [{ data: byId }, { data: byChoice }, { data: tch }] = await Promise.all([
+          asCaller.from("class_transcripts").select(cols).eq("class_id", cls).eq("session_id", sid),
+          asCaller.from("class_transcripts").select(cols).eq("class_id", cls).eq("analysis->session_match->>session_id", sid),
+          session.teacher_id ? asCaller.from("teachers").select("full_name").eq("id", session.teacher_id).maybeSingle() : Promise.resolve({ data: null }),
+        ]);
+        // 0 lessons that day: only a transcript a PERSON filed under this lesson, never the same-day guess.
+        const hit = pickPastedTranscript([...(byId ?? []), ...(byChoice ?? [])], sid, date, 0);
+        const own = hit ? readPastedTranscript(hit.raw_text, [(tch as any)?.full_name ?? ""].filter(Boolean)) : [];
+        if (own.length) {
+          const j = joinLateStart(own, monitorLines);
+          lines = j.lines;
+          joined = { before: j.before, lateBy };
+        }
+      }
+    } catch { /* a recording or transcript that cannot be read leaves the recorder's part alone */ }
+  }
   // Owner, 25 Nov 2026: no monitor transcript, but the teacher pasted one for this lesson (Record & transcripts):
   // it is read as the caller (RLS) into the same lines, so the draft consumes it exactly as it does the monitor's.
   let pasted = false;
@@ -195,14 +230,16 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     } catch { /* a transcript table that cannot be read leaves the draft as it was */ }
   }
   const transcript = lines && lines.length ? lines : null;
-  const transcriptNote = transcript ? (pasted ? "Pasted transcript (the teacher's own text; may have errors)." : null)
+  const transcriptNote = transcript ? (pasted ? "Pasted transcript (the teacher's own text; may have errors)."
+      : joined ? `The class recorder started about ${Math.round(joined.lateBy / 60)} minutes late: the start of the lesson is from a recording uploaded under Record & transcripts.` : null)
     : monitor.error || (!monitorBody && isAdminOnly)
       ? "Not read: only the lesson's own teacher can read the lesson monitor transcript."
       : "No lesson monitor transcript for this lesson.";
 
   // Grading the end of the lesson needs the monitor's own lines (who was tapped, how sure the machine was) and its
-  // coverage: a pasted transcript has neither, so it never gets a speaking grade.
-  const speaking = monitorBody && !pasted && transcript ? speakingEvidence(monitorBody, transcript, enrolled, attendance) : null;
+  // coverage: a pasted transcript has neither, so it never gets a speaking grade. Only the recorder's own lines are
+  // graded, on its own clock, when an uploaded part was put in front of them.
+  const speaking = monitorBody && !pasted && monitorLines?.length ? speakingEvidence(monitorBody, monitorLines, enrolled, attendance) : null;
 
   const photoMap = new Map<string, { kind: string; caption: string | null }>();
   const content: unknown[] = [];
@@ -241,7 +278,9 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     photos: [...photoMap].map(([id, p]) => ({ photo_id: id, kind: p.kind, caption: p.caption })),
     speaking_end: speaking && speaking.children.length ? { from_s: speaking.from_s, to_s: speaking.to_s, children: speaking.children } : null,
   };
-  const intro = `EVIDENCE (JSON):\n${JSON.stringify(evidence)}\n\nTRANSCRIPT:\n${transcript ? transcriptText(transcript) : `(none - ${transcriptNote})`}`;
+  const transcriptForPrompt = !transcript ? `(none - ${transcriptNote})`
+    : joined ? joinedTranscriptText(transcript, joined.before, joined.lateBy) : transcriptText(transcript);
+  const intro = `EVIDENCE (JSON):\n${JSON.stringify(evidence)}\n\nTRANSCRIPT:\n${transcriptForPrompt}`;
 
   const reply = await askClaudeJson<unknown>({
     system: DRAFT_SYSTEM,

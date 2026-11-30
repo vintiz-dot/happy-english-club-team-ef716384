@@ -669,6 +669,22 @@ export class Recorder {
   }
 
   /**
+   * 30 Nov 2026 (owner): "Start recording now", the teacher's own click. The armed lesson's capture is begun at
+   * once instead of on the next tick, while its window is open (the server refuses a start outside it). The
+   * click gives the page focus, which is what the browser was holding the microphones for (Mars). False when
+   * nothing is armed here or the window is not open.
+   */
+  startNow(): boolean {
+    const a = this.active;
+    if (!a || a.capturing || a.rec.phase !== "armed") return false;
+    const now = this.serverNow();
+    if (now < ms(a.rec.captureOpensAt) || now >= ms(a.rec.captureClosesAt)) return false;
+    this.lastBeginTry = this.o.perfNow();
+    this.serial(() => this.beginCapture());
+    return true;
+  }
+
+  /**
    * 20 Nov 2026: own recordings on this laptop that are not finished, with
    * their piece counts - from the pieces' records only, never their audio
    * (heldAudio() reads every unsent piece; this is cheap enough to ask every

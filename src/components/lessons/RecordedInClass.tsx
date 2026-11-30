@@ -9,6 +9,8 @@ import {
   type RecordedLessonAction, type RecordedLessonInput, type RecordedLessonMonitor, type RecordedLessonState,
 } from "@/lib/recordedLessonState";
 import { LarkImport } from "@/components/recorder/LarkImport";
+import { MicMapBoard } from "@/components/recorder/MicMapBoard";
+import { NotRecordingNow } from "@/components/lessons/NotRecordingNow";
 
 /**
  * "Recorded in class": every lesson the Class recorder has touched in the last three weeks, with
@@ -122,7 +124,9 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
     },
   });
   const rows = q.data ?? [];
-  if (q.isError || !rows.length) return null; // no recordings (or none readable): nothing to say
+  // 30 Nov 2026 (Mars): a lesson armed and NOT recording is said first, with "Start recording now".
+  const notRecording = <NotRecordingNow userId={userId} />;
+  if (q.isError || !rows.length) return notRecording; // no recordings (or none readable): nothing else to say
 
   const waiting = rows.filter((r) => ["queued", "held", "retry"].includes(r.state.key)).length;
   const note = (id: string, text: string | null) => setNotes((n) => {
@@ -161,6 +165,8 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
   };
 
   return (
+    <>
+    {notRecording}
     <Card data-recorded-in-class="">
       <CardHeader className="pb-2">
         <CardTitle className="text-base flex items-center gap-2"><Mic className="h-4 w-4" aria-hidden /> Recorded in class</CardTitle>
@@ -201,7 +207,9 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
                   )}
                 </span>
                 {larkFor === r.id && r.scheduled_start && r.scheduled_end && (
-                  <div className="basis-full">
+                  <div className="basis-full space-y-3">
+                    {/* Owner, 30 Nov 2026: the seating chart beside the mics - as set in class, or set here if it was not. */}
+                    {r.session_id && <MicMapBoard sessionId={r.session_id} classId={r.class_id} afterClass />}
                     <LarkImport recordingId={r.id} scheduledStart={r.scheduled_start} scheduledEnd={r.scheduled_end} onClose={() => { setLarkFor(null); void q.refetch(); }} />
                   </div>
                 )}
@@ -211,5 +219,6 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
         </ul>
       </CardContent>
     </Card>
+    </>
   );
 }

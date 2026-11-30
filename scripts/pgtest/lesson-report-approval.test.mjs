@@ -161,6 +161,21 @@ ok("the body lists the questions and never an answer", /1. /.test(args.p_quiz.bo
   eq("the same day with one lesson matches", D.pickPastedTranscript([rows[0]], "S1", "2026-11-20", 1)?.id, "a");
   eq("two lessons that day and no choice: nothing is guessed", D.pickPastedTranscript([rows[0]], "S1", "2026-11-20", 2), null);
   eq("a stub is not a transcript", D.pickPastedTranscript([rows[3]], "S1", "2026-11-20", 1), null);
+  // 30 Nov 2026 (Mars): the recorder started late; the start was recorded on a phone and filed under the lesson.
+  eq("with no same-day guess (0 lessons), only a person's filing counts", D.pickPastedTranscript([rows[0], rows[2]], "S1", "2026-11-20", 0)?.id, "c");
+  eq("late start: the first sample's time less the pre-start, after the lesson's start",
+    D.lateStartSeconds({ started_at: "2026-11-30T13:04:45Z", pre_start_ms: 0, scheduled_start: "2026-11-30T12:30:00Z" }), 2085);
+  eq("on time (a pre-roll before the start) is 0", D.lateStartSeconds({ started_at: "2026-11-30T12:26:00Z", pre_start_ms: 1000, scheduled_start: "2026-11-30T12:30:00Z" }), 0);
+  eq("unknown times are 0", D.lateStartSeconds({ started_at: null, scheduled_start: "2026-11-30T12:30:00Z" }), 0);
+  ok("the threshold is 5 minutes", D.LATE_START_S === 300);
+  const phone = [{ t: 3, text: "Good evening Mars", teacher: true }, { t: 40, text: "Open your books", teacher: true }];
+  const rec = [{ t: 2, text: "Page twelve please", teacher: true }, { t: 9, text: "I have a cat", teacher: false }];
+  const j = D.joinLateStart(phone, rec);
+  eq("joined: the uploaded part first, then the recorder's, each on its own clock", j.lines.map((l) => [l.t, l.text]), [[3, "Good evening Mars"], [40, "Open your books"], [2, "Page twelve please"], [9, "I have a cat"]]);
+  eq("joined: how many lines are the uploaded part", j.before, 2);
+  eq("joined: the recorder's lines are kept whole when lines must be cut", D.joinLateStart(phone, rec, 3).lines.map((l) => l.text), ["Good evening Mars", "Page twelve please", "I have a cat"]);
+  const txt = D.joinedTranscriptText(j.lines, j.before, 2085);
+  ok("the prompt names both parts and the late start", /^PART 1 - recorded separately/.test(txt) && /PART 2 - the class recorder, which started about 35 minutes into the lesson/.test(txt) && txt.indexOf("Open your books") < txt.indexOf("PART 2"), txt);
 }
 
 console.log(`${pass} passed, ${fail} failed`);
