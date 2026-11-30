@@ -21,6 +21,7 @@
 import { useEffect, useState } from "react";
 import { shellCopy } from "@/lib/copy/shell";
 import { useMotionLevel } from "@/components/fx/motion";
+import { SchoolMark } from "@/components/auth/SchoolMark";
 
 /**
  * The three callers' words, and only those: StartupGuard ("Initializing"), ProtectedRoute ("Verifying
@@ -65,13 +66,8 @@ export function AppLoader({ message = "Loading", delayMs = 0 }: AppLoaderProps) 
           transition: still ? "none" : "opacity var(--hec-motion-hover, 140ms) var(--hec-ease, ease-out)",
         }}
       >
-        <img
-          src="/favicon.jpg"
-          alt=""
-          width={48}
-          height={48}
-          className="h-12 w-12 rounded-full border border-hec-line bg-hec-raised object-cover"
-        />
+        {/* C1 (R2-AUTH Minor 6): the same school mark as the sign-in page and the other system screens. */}
+        <SchoolMark />
         <p className="mt-4 font-display text-hec-h3 font-medium text-hec-ink">Happy English Club</p>
         <p className="mt-1 text-hec-small text-hec-ink-soft">
           <span className="block">{words.en}</span>
