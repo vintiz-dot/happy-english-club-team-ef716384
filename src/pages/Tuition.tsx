@@ -377,9 +377,23 @@ function ChildTuition() {
     </Section>
   );
 
+  // R5 Minor 9 (R2 check g): a background re-read failed while this answer stays on screen. The figures are still the
+  // function's earlier answer, unchanged; the page says they could not be checked again, with Retry.
+  const refreshFailed = isError ? (
+    <div role="status" className="flex min-w-0 flex-col gap-3 rounded-hec-md border border-hec-warn/40 bg-hec-surface p-4 sm:flex-row sm:items-start">
+      <p className="min-w-0 flex-1 text-pretty text-hec-small text-hec-ink">
+        <TuitionBi k="tuition.refreshFailed" />
+      </p>
+      <Button type="button" variant="outline" className="min-h-hec-target shrink-0 self-start" onClick={() => { void refetch(); }} disabled={isFetching}>
+        {isFetching ? biText("home.retrying") : biText("home.retry")}
+      </Button>
+    </div>
+  ) : null;
+
   if (tuitionData.totalAmount === 0) {
     return frame(
       <>
+        {refreshFailed}
         <EmptyState
           kind="none"
           as="h2"
@@ -414,6 +428,7 @@ function ChildTuition() {
 
   return frame(
     <>
+      {refreshFailed}
       {unresolved ? (
         // The family discount is still being worked out (the hook asks again by itself, lib/siblingRetry):
         // words, never a total that may change silently (DS s.14).
