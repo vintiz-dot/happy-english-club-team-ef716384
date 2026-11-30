@@ -1,4 +1,4 @@
-Where I am / next step: all items written and committed on `aurelia/c1-adm-profiles` (base origin/main 0cce513d); written, not type-checked or rendered (shared machine). Next: the lead registers the preview screens (one line below), type-checks, renders the URLs below at 390 and 1280 px with reduced motion, and sends corrections.
+Where I am / next step: all items written and committed on `aurelia/c1-adm-profiles` (base origin/main 0cce513d), code-review findings fixed (see "Review fixes"); written, not type-checked or rendered (shared machine). Next: the lead registers the preview screens (one line below), type-checks, renders the URLs below at 390 and 1280 px with reduced motion, and sends corrections.
 
 # C1 ADM-PROFILES: student, teacher and family profiles and the people directories
 
@@ -23,6 +23,16 @@ Where I am / next step: all items written and committed on `aurelia/c1-adm-profi
 | 6 | R2 directories: "More" stranded under the fields on a phone | On a phone, an active row's More menu sits in the trailing slot beside the name (wrapped `relative z-10` above the row link); an inactive student keeps its worded "Reactivate" under the fields | `StudentsList.tsx`, `FamiliesList.tsx`, `FamilyDetail.tsx` (children) |
 | 6 | R2 directories: four stacked filters push the first child to y~740 at 375 | Below 640 px the student filters fold behind one "Filters" button (`aria-expanded`, says "(2 on)", and says when the class list failed); from 640 px they show as before. `Disclosure` from the kit | `StudentsPageFilters.tsx` |
 | 6 | `listUsers` for one e-mail (R2 performance) | Not changed (backend) | - |
+
+## Review fixes (code-review, medium)
+
+- Boards: the Overview's points and class boards follow the header's "in class now" rule (started; no end, or an end today or later) from the profile's own enrolment rows, so a child whose enrolment ends later keeps their board (the open-ended-only class read is still what "In class now" lists).
+- Dates: "today" is the Hanoi day (`hanoiToday`) for the header, the decisions, the age and the Overview (the UTC date is yesterday until 07:00 Hanoi). This also moves the header's old "current classes" rule from the UTC day to the Hanoi day.
+- A class that starts later is not "in class now": the header says "Starts <class> on <date>" (and a hint under Classes now), and "Active, but in no class now" is not offered for a child who is enrolled from a later date.
+- Two enrolments without a class row never "continue" each other (an ending one is still reported).
+- A list that is only re-sorted is carried back (`from`) but the link says "Back to students", not "(filtered)".
+- Family candidates: while a new search waits, an empty earlier answer shows the skeleton, not "No child matches".
+- Pay rate 0: kept. The teacher row's rate columns are the rate in force now, mirrored from the pay history (migration 20261021090000); the sentence says "on their record".
 
 ## Reads and writes
 
