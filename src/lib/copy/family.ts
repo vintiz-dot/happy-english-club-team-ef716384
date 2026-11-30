@@ -212,10 +212,14 @@ export const familyCopy = {
   // The age tells two siblings whose names start alike apart (with the full name); the date of birth is never shown.
   "child.age": { en: "Age {n}", vi: "{n} tuổi", draft: true },
   "child.switch": { en: "Your children", vi: "Các con", draft: true },
-  // A link (?student=) naming a child this account does not have: never shown, and said so.
-  "link.notThisAccount": { en: "The link you opened names a child who is not on this account, so that child is not shown.", vi: "Đường link bạn mở có tên một bé không thuộc tài khoản này, nên không hiển thị bé đó.", draft: true },
+  // A link (?student=) naming a child the roster does not list: never shown, and said so. C2 FAM (R5 Minor 1): the
+  // roster lists only the children studying now, so the parent's own child who has LEFT reads the same as another
+  // family's; the sentence is true for both (it says what the page lists and who is shown), never "not on this account".
+  "link.notShown": { en: "The link you opened is for a child this page cannot show: it lists only the children on this account who study at the school now. Showing {name} instead. For a child who has left, the school office can help with their records.", vi: "Trang này không hiển thị được bé trong đường link bạn mở: trang chỉ liệt kê các con trong tài khoản này đang học tại trung tâm. Đang hiển thị {name}. Với bé đã nghỉ học, văn phòng trung tâm có thể hỗ trợ về hồ sơ của bé.", draft: true },
+  "link.notShownNone": { en: "The link you opened is for a child this page cannot show: it lists only the children on this account who study at the school now. Choose a child from the names above.", vi: "Trang này không hiển thị được bé trong đường link bạn mở: trang chỉ liệt kê các con trong tài khoản này đang học tại trung tâm. Hãy chọn tên con ở phía trên.", draft: true },
   "link.unconfirmed": { en: "We could not check which child this link is for", vi: "Chưa kiểm tra được đường link này dành cho con nào", draft: true },
-  "link.unconfirmedBody": { en: "Nothing is shown until this account's children have been read. Try again in a moment.", vi: "Trang chưa hiển thị gì cho đến khi đọc được danh sách các con của tài khoản. Vui lòng thử lại sau ít phút.", draft: true },
+  // C2 FAM (R5 Major 1): no child is named, so no child's figures or reports are shown.
+  "link.unconfirmedBody": { en: "The list of this account's children could not be loaded, so nothing about a child is shown until it is. Try again in a moment.", vi: "Chưa tải được danh sách các con của tài khoản này, nên trang chưa hiển thị thông tin của con nào. Vui lòng thử lại sau ít phút.", draft: true },
   "link.loadingChild": { en: "Finding which child this page is for", vi: "Đang xác định trang này dành cho con nào", draft: true },
   // Spoken when the child on the page changes (a polite live region; the page's heading changes with it).
   "reports.showing": { en: "Showing {name}'s class reports", vi: "Đang xem báo cáo buổi học của {name}", draft: true },
@@ -226,6 +230,19 @@ export const familyCopy = {
   // The tuition row on the portrait says its period.
   "needs.tuitionMonth": { en: "Tuition for {month}", vi: "Học phí tháng {month}", draft: true },
   "needs.tuitionMonthNote": { en: "Open to see {name}'s amount for {month}.", vi: "Mở để xem số tiền tháng {month} của {name}.", draft: true },
+
+  // ---- Aurelia C2 FAM (30 Nov 2026)
+  // R5 Major 1: the page names no child when the list of children could not be loaded and nobody can be named.
+  "page.unconfirmed": { en: "We could not check which child this page is for", vi: "Chưa kiểm tra được trang này dành cho con nào", draft: true },
+  // The list failed but the page still knows the child's name from the list it read earlier this visit.
+  "roster.failedNamed": { en: "The list of your children could not be loaded just now, so you cannot switch to another child here. This page still shows {name}, from the list read earlier.", vi: "Hiện chưa tải được danh sách các con, nên chưa chuyển sang con khác ở đây được. Trang này vẫn hiển thị {name}, theo danh sách đã đọc trước đó.", draft: true },
+  // R5 Minor 5: the unmarked held lessons are dated, so a parent can ask the teacher about the right one.
+  // {day} is "Thu 26 Nov" in English, "T5 26/11" in Vietnamese; {days} joins up to three of them.
+  "att.unmarkedOnDay": { en: "The lesson on {day} has no mark from the teacher yet, so it is not counted here.", vi: "Buổi {day} giáo viên chưa điểm danh, nên chưa được tính ở đây.", draft: true },
+  "att.unmarkedOnDays": { en: "The lessons on {days} have no mark from the teacher yet, so they are not counted here.", vi: "Các buổi {days} giáo viên chưa điểm danh, nên chưa được tính ở đây.", draft: true },
+  "att.unmarkedMany": { en: "{n} held lessons have no mark from the teacher yet, so they are not counted here. The latest: {days}.", vi: "Có {n} buổi học đã diễn ra nhưng giáo viên chưa điểm danh, nên chưa được tính ở đây. Gần nhất: {days}.", draft: true },
+  // the last join of a short list of days ("Tue 24 Nov and Thu 26 Nov"); spaces are added by the code
+  "list.and": { en: "and", vi: "và", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;
