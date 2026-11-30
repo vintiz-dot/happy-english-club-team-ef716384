@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -77,13 +77,29 @@ export function LedgerBalanceInspector() {
     loadContributions();
   }, []);
 
+  // Whose answer is on screen (C2, QA Minor 6). Picking A then B quickly used
+  // to let A's slower answer fill B's account list, and then list A's ledger,
+  // with Reverse live on A's payments, under B's name. Every answer is now
+  // kept only if it is still for the student and account selected, and the
+  // accounts, entries and Reverse are drawn only once they were read for them.
+  // Display state only: the reads are the same selects.
+  const currentStudent = useRef(selectedStudent);
+  currentStudent.current = selectedStudent;
+  const currentAccount = useRef(selectedAccount);
+  currentAccount.current = selectedAccount;
+  const [accountsFor, setAccountsFor] = useState("");
+  const [entriesFor, setEntriesFor] = useState("");
+
   useEffect(() => {
     // A new student starts with no account chosen (C1): the last student's
     // accounts, entries and balance never sit under the new name, nor can one
     // of their payments be reversed from it. Display state only.
     setAccounts([]);
+    setAccountsFor("");
     setSelectedAccount("");
     setEntries([]);
+    setEntriesFor("");
+    setLoading(false);
     setEntriesError(null);
     setAccountsError(null);
     if (selectedStudent) {
@@ -109,24 +125,33 @@ export function LedgerBalanceInspector() {
   };
 
   const loadAccounts = async () => {
+    const forStudent = selectedStudent;
     const { data, error } = await supabase
       .from("ledger_accounts")
       .select("*")
-      .eq("student_id", selectedStudent);
+      .eq("student_id", forStudent);
+    // A late answer for a student no longer selected is dropped (C2).
+    if (currentStudent.current !== forStudent) return;
     setAccountsError(error ? error.message || "The ledger accounts could not be read" : null);
 
-    if (data) setAccounts(data);
+    if (data) {
+      setAccounts(data);
+      setAccountsFor(forStudent);
+    }
   };
 
   const loadEntries = async () => {
+    const forAccount = selectedAccount;
     setLoading(true);
     try {
       const { data: ledgerData, error: ledgerError } = await supabase
         .from("ledger_entries")
         .select("*")
-        .eq("account_id", selectedAccount)
+        .eq("account_id", forAccount)
         .order("occurred_at", { ascending: false })
         .limit(50);
+      // A late answer for an account no longer selected is dropped (C2).
+      if (currentAccount.current !== forAccount) return;
       setEntriesError(ledgerError ? ledgerError.message || "The ledger entries could not be read" : null);
 
       if (ledgerData) {
@@ -146,12 +171,15 @@ export function LedgerBalanceInspector() {
         setEntries(enrichedEntries);
         const bal = enrichedEntries.reduce((sum, e) => sum + e.debit - e.credit, 0);
         setBalance(bal);
+        setEntriesFor(forAccount);
       }
     } catch (error: any) {
+      if (currentAccount.current !== forAccount) return;
       toast.error(error.message);
       setEntriesError(error?.message || "The ledger entries could not be read");
     } finally {
-      setLoading(false);
+      // Only the read for the account on screen ends its loading state.
+      if (currentAccount.current === forAccount) setLoading(false);
     }
   };
 
@@ -328,16 +356,23 @@ export function LedgerBalanceInspector() {
 
           <div className="space-y-2">
             <Label htmlFor="ledger-account">Account</Label>
+            {/* Offered only once this student's own accounts are read (C2). */}
             <Select
               value={selectedAccount}
               onValueChange={setSelectedAccount}
-              disabled={!selectedStudent}
+              disabled={!selectedStudent || accountsFor !== selectedStudent}
             >
               <SelectTrigger id="ledger-account">
-                <SelectValue placeholder="Select account" />
+                <SelectValue
+                  placeholder={
+                    selectedStudent && accountsFor !== selectedStudent && !accountsError
+                      ? "Reading this student's accounts…"
+                      : "Select account"
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
-                {accounts.map((account) => (
+                {(accountsFor === selectedStudent ? accounts : []).map((account) => (
                   <SelectItem key={account.id} value={account.id}>
                     {account.code}
                   </SelectItem>
@@ -367,7 +402,8 @@ export function LedgerBalanceInspector() {
           <SkeletonRows rows={4} figure label="Loading the ledger entries" />
         )}
 
-        {selectedAccount && !accountsError && !entriesError && !loading && (
+        {/* Drawn only for the entries read for this account of this student (C2): Reverse is never live on another's. */}
+        {selectedAccount && accountsFor === selectedStudent && entriesFor === selectedAccount && !accountsError && !entriesError && !loading && (
           <>
             {/* Ink, not a coloured badge: a sign on a ledger balance is not "overdue" or "paid". */}
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-hec-md border border-hec-line bg-hec-sunken p-4">

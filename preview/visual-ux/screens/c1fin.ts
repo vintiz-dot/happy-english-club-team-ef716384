@@ -11,6 +11,16 @@
 //   &pay=refuse    every record-payment is refused: the bill changed since the screen read it (nothing recorded)
 //   &payroll=fail  calculate-payroll fails (Teacher Salary "—", no net)
 //   &costs=fail    the expenditures read fails (Expenditures "—", no net)
+// Added in C2 (docs/project-aurelia/status/C2-FIN.md lists the clicks and figures):
+//   &payroll=closed  month A's PAYROLL is closed: payroll_periods locked, its lines frozen at Hà 3.900.000 /
+//                    Sơn 2.600.000 (6.500.000, the Summary's Teacher Salary); worked out today Hà 4.170.000
+//                    (one lesson corrected after the close), so Payroll shows Paid at the close 6.500.000 beside
+//                    Total Earned, worked out today 6.770.000
+//   &priced=fail     calculate-tuition-bulk answers { error: true } for Nguyễn Hoàng Phương Thảo Nguyên in every
+//                    read: the Summary names her and withholds Net; Close saves the other six and names her
+//   &batch=noanswer  Batch Payment: the Nguyễn family's two children each owe 500.000 (made up for this case) and
+//                    smart-family-payment never answers (it may have been recorded)
+//   &batch=refuse    the same, but smart-family-payment refuses ("... Nothing was recorded.")
 // &state=ok|error|empty|loading behave as on every added screen.
 //
 // Known totals (docs/project-aurelia/status/C1-FIN.md has the same table):
@@ -165,7 +175,8 @@ export function c1finWorld(): DbPart {
   };
   const bulkCalls: Record<string, number> = {};
 
-  const snapshots = closedA
+  // `any[]`: a close in the preview adds rows (C2), and `[]` alone would type as never[].
+  const snapshots: any[] = closedA
     ? KIDS.map((k, i) => {
         const b = bills.A.get(k.id)!;
         const paid = SNAPSHOT_PAID_OVERRIDE[k.id] ?? b.paid;
@@ -194,6 +205,20 @@ export function c1finWorld(): DbPart {
     totalAmountActual: actual, totalAmountProjected: projected, totalAmountExpectedProjected: projected,
     varianceAmountProjected: 0, varianceMinutesProjected: 0, discrepancies: [],
   });
+  // &payroll=closed (C2): month A's payroll closed at these frozen lines; one of Hà's lessons was
+  // corrected after the close, so today she works out 270.000 more. The function's shape for a closed
+  // month (calculate-payroll 1107-1128): the frozen figures in place, today's in `live`.
+  const payrollClosedA = param("payroll") === "closed";
+  const FROZEN_A = { ha: 3_900_000, son: 2_600_000 };
+  const closedPayrollRow = (teacherId: string, name: string, frozen: number, today: number, projected: number) => ({
+    ...payrollRow(teacherId, name, frozen, projected),
+    live: { totalAmountActual: today, sessionsCountActual: Math.round(today / 270_000), payRateType: "hourly", hourlyRate: 180_000, perSessionRate: 0 },
+    liveTotalAmountActual: today,
+  });
+  // &priced=fail (C2): the tuition function cannot price this one child, in every read.
+  const unpricedId = param("priced") === "fail" ? LONG.id : null;
+  // &batch=noanswer|refuse (C2): what smart-family-payment does with a Batch Payment press.
+  const batch = param("batch");
 
   // record-payment: the real refusal order (a seen key first, then the compare-and-set), as
   // record_admin_payment does (20261121090000): RP409 duplicate, then RP412 the bill changed.
@@ -241,6 +266,17 @@ export function c1finWorld(): DbPart {
       ],
       recurring_expenditures: [],
       recurring_applications: [],
+      // Payroll's month state (C2): month A closed only with &payroll=closed.
+      payroll_periods: payrollClosedA
+        ? [{ month: monthA, status: "locked", locked_at: `${monthB}-01T03:00:00Z`, locked_by: ME.userId, reopened_at: null, reopen_reason: null }]
+        : [],
+      payroll_lines: payrollClosedA
+        ? [
+            { month: monthA, teacher_id: "tch-ha", assistant_id: null, staff_name: "Cô Trần Thu Hà", total_amount_vnd: FROZEN_A.ha },
+            { month: monthA, teacher_id: "tch-son", assistant_id: null, staff_name: "Thầy Phạm Văn Sơn", total_amount_vnd: FROZEN_A.son },
+          ]
+        : [],
+      payroll_adjustments: [],
     },
     rpcs: { ...w.rpcs, tuition_bill_gaps: () => [] },
     functions: {
@@ -251,11 +287,72 @@ export function c1finWorld(): DbPart {
         if (refetchFails && bulkCalls[m] > 1) return { data: null, error: { message: "Edge Function returned a non-2xx status code" } };
         const key = which(m);
         const ids: string[] = body?.studentIds ?? [];
-        const results = key ? KIDS.filter((k) => ids.includes(k.id)).map((k) => bulkResult(key, m, k)) : [];
+        // &priced=fail: the real function's answer for a child it could not price.
+        const results = key
+          ? KIDS.filter((k) => ids.includes(k.id)).map((k) => (k.id === unpricedId ? { studentId: k.id, error: true } : bulkResult(key, m, k)))
+          : [];
         return { data: { results }, error: null };
       },
+      // The close (C2): the real function's rules (snapshot-monthly-finance): an error row is
+      // `failed`, an already-closed student is `skipped` unless re-closed with a reason, every
+      // copy written is counted in insertedCount, re-closed ones included.
+      "snapshot-monthly-finance": (body: any) => {
+        const m = String(body?.month ?? "");
+        const failed: { studentId: string; reason: string }[] = [];
+        const skipped: string[] = [];
+        let inserted = 0;
+        let superseded = 0;
+        for (const r of body?.results ?? []) {
+          if (r?.error) { failed.push({ studentId: r.studentId, reason: "Upstream calculate-tuition-bulk reported error" }); continue; }
+          const prior = snapshots.find((s) => s.month === m && s.student_id === r.studentId && !s.superseded_at);
+          if (prior && !body?.supersedeReason) { skipped.push(r.studentId); continue; }
+          if (prior) { prior.superseded_at = new Date().toISOString(); superseded += 1; }
+          inserted += 1;
+          snapshots.push({
+            id: uuid(snapshots.length + 1, 77), student_id: r.studentId, month: m, version: (prior?.version ?? 0) + 1,
+            final_payable: Number(r.carry?.payable ?? 0), base_amount: r.baseAmount, total_discount: r.totalDiscount, total_amount: r.totalAmount,
+            recorded_payment: r.payments?.monthPayments ?? 0, carry_in_credit: r.carry?.carryInCredit ?? 0, carry_in_debt: r.carry?.carryInDebt ?? 0,
+            carry_out_credit: r.carry?.carryOutCredit ?? 0, carry_out_debt: r.carry?.carryOutDebt ?? 0, session_count: 8,
+            closed_at: new Date().toISOString(), closed_by: ME.userId, close_reason: body?.closeReason ?? null,
+            superseded_at: null, superseded_by: null, supersede_reason: null, source_payload: null,
+          });
+        }
+        return { data: { month: m, insertedCount: inserted, supersededCount: superseded, skippedCount: skipped.length, failedCount: failed.length, skipped, failed }, error: null };
+      },
+      // Batch Payment (C2): a made-up debt of 500.000 for each child of the Nguyễn family, so the dialog has
+      // something to record, and the press either gets no answer or is refused (nothing is recorded here).
+      ...(batch === "noanswer" || batch === "refuse"
+        ? {
+            "calculate-tuition": (body: any) => {
+              const base: any = w.functions["calculate-tuition"](body);
+              return { ...base, data: { ...(base?.data ?? {}), carry: { ...(base?.data?.carry ?? {}), carryOutDebt: 500_000 } } };
+            },
+            "smart-family-payment": () =>
+              batch === "refuse"
+                ? { httpError: [409, { error: "Made-up refusal: this family's bills changed since the dialog read them. Nothing was recorded." }] }
+                : { rawError: { name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function", context: {} } },
+          }
+        : {}),
       "calculate-payroll": (body: any) => {
         if (param("payroll") === "fail") return { data: null, error: { message: "The payroll service did not answer" } };
+        if (payrollClosedA && String(body?.month) === monthA) {
+          // Closed: the frozen lines in place (6.500.000), today's figures in `live` (6.770.000).
+          const ha = FROZEN_A.ha + 270_000;
+          return {
+            data: {
+              locked: true,
+              payrollData: [
+                closedPayrollRow("tch-ha", "Cô Trần Thu Hà", FROZEN_A.ha, ha, ha),
+                closedPayrollRow("tch-son", "Thầy Phạm Văn Sơn", FROZEN_A.son, FROZEN_A.son, FROZEN_A.son),
+              ],
+              grandTotalActual: FROZEN_A.ha + FROZEN_A.son,
+              grandTotalProjected: ha + FROZEN_A.son,
+              totalDiscrepancies: 0,
+              grandTotalVariance: 0,
+            },
+            error: null,
+          };
+        }
         const key = which(String(body?.month ?? monthB));
         const p = key ? PAYROLL[key] : { actual: 0, projected: 0 };
         const rows = key

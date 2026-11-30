@@ -4,8 +4,13 @@
  *   1. Red flags - the discrepancy checks (src/lib/finance/paymentChecks.ts),
  *      counted, with the same list Finance > Recorded shows.
  *   2. Cash in against billed - monthTotals over the month's bills and receipts.
- *   3. Profit and margin - useFinanceSummary, the same figures as Finance >
- *      Summary (payroll from calculate-payroll, never priced here).
+ *   3. Profit and margin - useFinanceSummary: tuition charged is the sum of
+ *      the month's SAVED bills (invoices.total_amount, refreshed hourly), less
+ *      teacher salary (calculate-payroll, never priced here) and operating
+ *      costs. NOT the same figures as Finance > Summary, which takes tuition
+ *      from calculate-tuition-bulk over the month's billed roster (or the
+ *      closing copy): the two agree once every bill is saved and none exists
+ *      outside the roster. The screen says so (C2, R5 Major 8).
  *   4. Trend - the last six months' bills, payable and recorded money.
  *
  * Read only. Every figure comes from a function or helper another screen
@@ -161,7 +166,7 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
       >
         {checks.data?.month === month ? (
           <div className="space-y-4">
-            <MonthMoneyTiles totals={checks.data.totals} />
+            <MonthMoneyTiles totals={checks.data.totals} month={month} />
             {prevTotals && (
               <p className="text-hec-small tabular-nums text-hec-ink-soft">
                 Recorded: {deltaOf(checks.data.totals.recorded, prevTotals.recorded)?.text} · Still owed:{" "}
@@ -184,7 +189,7 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
       {/* 3. Profit and margin */}
       <Section
         title="Profit and margin"
-        description={`${monthLabel}, in VND. Charged tuition less payroll (calculate-payroll) and operating costs. Charged tuition is the sum of the month's saved bills.`}
+        description={`${monthLabel}, in VND. Tuition charged is the month's saved bills added up (they are refreshed every hour), less teacher salary (from Payroll) and operating costs. Finance > Summary works its net from the tuition function's live figures (or the month's closing copy), so the two can differ for a while after a change, or when a bill exists for a child outside the month's roster.`}
       >
         {f ? (
           <div className="space-y-6">
@@ -195,15 +200,15 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
                 value={billsOut ? "Unavailable" : formatVND(f.totalTuition)}
                 comparison={billsOut ? undefined : dTuition?.text}
                 direction={billsOut ? undefined : dTuition?.direction}
-                hint={billsOut ? "The month's bills could not be read. This is not zero." : undefined}
+                hint={billsOut ? "The month's bills could not be read. This is not zero." : "The month's saved bills added up, after discounts. Finance > Summary's \"Billed\" is the tuition function's live figure."}
               />
               <Stat
-                label="Payroll"
+                label="Teacher salary"
                 period={monthLabel}
                 value={payrollOut ? "Unavailable" : formatVND(f.totalSalaryActual)}
                 comparison={payrollOut ? undefined : dPayroll?.text}
                 direction={payrollOut ? undefined : dPayroll?.direction}
-                hint={payrollOut ? "Payroll could not be read. This is not zero." : undefined}
+                hint={payrollOut ? "Payroll could not be read. This is not zero." : "What Payroll reports for every teacher and assistant: worked out now, or the figures paid once payroll is closed."}
               />
               <Stat
                 label="Operating costs"
@@ -232,7 +237,7 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
               <div className="max-w-md border-t-2 border-hec-ink pt-3">
                 <Stat
                   label="Net profit"
-                  period={`${monthLabel} · tuition charged less payroll and operating costs`}
+                  period={`${monthLabel} · the saved bills less teacher salary and operating costs`}
                   value={formatVND(f.netActual)}
                   comparison={dNet?.text}
                   direction={dNet?.direction}

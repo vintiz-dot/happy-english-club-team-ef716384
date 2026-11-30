@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { DurationVarianceNotice } from "@/components/shared/DurationVarianceNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +12,7 @@ import { MonthPicker } from "@/components/MonthPicker";
 import { dayjs, monthKey } from "@/lib/date";
 import { formatVND } from "@/lib/money";
 import { Section, Stat, StatRow, SkeletonRows, ErrorState, Money, type ActionSpec } from "@/components/aurelia";
-import { FIGURE, SOURCE, type FinanceView } from "@/lib/copy/finance";
+import { FIGURE, SOURCE, UNPRICED, type FinanceView } from "@/lib/copy/finance";
 
 
 /** The supporting figures, one step under Owed / Collected and the Net figure (Stat draws text-hec-figure). Size only. */
@@ -70,11 +72,40 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   // shown as figures and never turned into a net (the Executive report's rule).
   const payrollOut = !!data?.payrollUnavailable;
   const opsOut = !!data?.expendituresFailed;
-  const netOut = payrollOut || opsOut;
-  const missing = [payrollOut ? "payroll" : null, opsOut ? "the operating costs" : null]
-    .filter(Boolean)
-    .join(" and ");
   const monthLabel = dayjs(selectedMonth).format("MMMM YYYY");
+
+  // Billed children the tuition function could not price (C2, R5 Major 7): the
+  // hook leaves them out of every live sum, so the page says who, and how that
+  // touches what is on screen. The net is worked from the closing copy when the
+  // month is closed, else from the live figures (useFinanceOverview), so it is
+  // withheld when the figures it is worked from leave a child out.
+  const unpricedIds = data?.unpricedIds ?? [];
+  const unpriced = unpricedIds.length;
+  const unpricedOutsideCopy = data?.unpricedOutsideSnapshot ?? unpricedIds;
+  const netFromCopy = !!data?.isClosed && !!data?.snapshot;
+  const unpricedHitsNet = unpriced > 0 && (!netFromCopy || unpricedOutsideCopy.length > 0);
+  const netOut = payrollOut || opsOut || unpricedHitsNet;
+  const missingParts = [
+    payrollOut ? "payroll" : null,
+    opsOut ? "the operating costs" : null,
+    unpricedHitsNet ? `the tuition of the ${unpriced} billed ${unpriced === 1 ? "child" : "children"} who could not be priced` : null,
+  ].filter(Boolean) as string[];
+  const missing =
+    missingParts.length > 1
+      ? `${missingParts.slice(0, -1).join(", ")} and ${missingParts[missingParts.length - 1]}`
+      : missingParts.join("");
+  // Their names, for the panel: a read of names only, made only when someone is missing.
+  const unpricedNames = useQuery({
+    queryKey: ["finance-unpriced-names", unpricedIds.join(",")],
+    enabled: unpriced > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data: rows, error } = await supabase.from("students").select("id, full_name").in("id", unpricedIds);
+      if (error) throw error;
+      const byId = new Map((rows ?? []).map((r: { id: string; full_name: string }): [string, string] => [r.id, r.full_name]));
+      return unpricedIds.map((id) => byId.get(id) ?? null);
+    },
+  });
 
   // The snapshot read failed (C1): the hook then reports "not closed", which is
   // not known. No Closed badge, no "open / live" claim: the figures are said to
@@ -102,11 +133,43 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   // The records behind a figure, in this Finance area for the same month.
   const linkTo = (view: FinanceView, label: string): ActionSpec | undefined =>
     viewHref ? { label, to: viewHref(view) } : undefined;
-  // Payroll is its own admin tab; since C1 FIN-PAY-REP it reads `?month=` too, so the link carries this month.
+  // Payroll reads the same `?month=` and opens any month this picker offers (C2,
+  // R5 Major 2: it used to open this month for anything outside its six).
   const payrollLink: ActionSpec = {
     label: `Payroll for ${monthLabel}`,
     to: `/admin?tab=payroll&month=${encodeURIComponent(selectedMonth)}`,
   };
+
+  // How the figures are shown and when they were read; a failed re-read is said
+  // in its own panel, never hidden behind the old answer.
+  const headerNotes: ReactNode = (
+    <>
+      {!snapUnknown && data && (
+        <p className="text-hec-small text-hec-ink-soft">
+          {showingMode === "snapshot"
+            ? `Showing the closing copy (snapshot) saved ${data.closedAt ? formatClosedDate(data.closedAt) : "at the close"}. Toggle to live to inspect drift.`
+            : data.isClosed
+              ? "Showing live values for a closed month: worked out now, not what was frozen at the close."
+              : "Showing live values — every session add/cancel is reflected immediately."}
+        </p>
+      )}
+      {data && !staleAfterFailure && (
+        <p className="flex flex-wrap items-center gap-x-2 text-hec-caption tabular-nums text-hec-ink-soft">
+          <span>{isFetching ? "Reading the figures again…" : readAt ? `Read at ${readAt}` : null}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="min-h-hec-target gap-1 px-2"
+            onClick={readAgain}
+            disabled={isFetching}
+          >
+            <RotateCw className="h-3.5 w-3.5" aria-hidden />
+            Read again
+          </Button>
+        </p>
+      )}
+    </>
+  );
 
   return (
     <TooltipProvider>
@@ -163,33 +226,10 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                 </Tooltip>
               )}
             </h2>
-            {!snapUnknown && (
-              <p className="text-hec-small text-hec-ink-soft">
-                {!data
-                  ? null
-                  : showingMode === "snapshot"
-                    ? `Showing the closing copy (snapshot) saved ${data.closedAt ? formatClosedDate(data.closedAt) : "at the close"}. Toggle to live to inspect drift.`
-                    : data.isClosed
-                      ? "Showing live values for a closed month: worked out now, not what was frozen at the close."
-                      : "Showing live values — every session add/cancel is reflected immediately."}
-              </p>
-            )}
-            {/* When the figures were read; a failed re-read is said, never hidden behind the old answer. */}
-            {data && !staleAfterFailure && (
-              <p className="flex flex-wrap items-center gap-x-2 text-hec-caption tabular-nums text-hec-ink-soft">
-                <span>{isFetching ? "Reading the figures again…" : readAt ? `Read at ${readAt}` : null}</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="min-h-hec-target gap-1 px-2"
-                  onClick={readAgain}
-                  disabled={isFetching}
-                >
-                  <RotateCw className="h-3.5 w-3.5" aria-hidden />
-                  Read again
-                </Button>
-              </p>
-            )}
+            {/* From sm the notes sit under the heading; on a phone they follow the
+                first figures, so what is owed and collected is in the first screen
+                (R5 Major 9). The same notes, drawn in one place at a time. */}
+            <div className="hidden space-y-2 sm:block">{headerNotes}</div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -247,6 +287,39 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
           </div>
         )}
 
+        {/* Children the tuition function could not price: named, never a smaller real figure (R5 Major 7). */}
+        {data && unpriced > 0 && (
+          <div role="status" className="max-w-prose rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small">
+            <p className="flex items-start gap-2 font-medium text-hec-warn">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span className="min-w-0">{UNPRICED.title(unpriced, data.billedCount ?? unpriced, monthLabel)}</span>
+            </p>
+            <p className="mt-1 text-hec-ink-soft">
+              {/* Chosen by what is on screen AND where the net comes from, so the
+                  sentence about Net always matches the Net section below. */}
+              {showingMode === "live"
+                ? unpricedHitsNet
+                  ? UNPRICED.live(unpriced)
+                  : UNPRICED.liveOnClosed(unpriced)
+                : unpricedOutsideCopy.length > 0
+                  ? UNPRICED.snapshotLacks(unpricedOutsideCopy.length)
+                  : UNPRICED.snapshotHas(unpriced)}
+            </p>
+            {unpricedNames.data ? (
+              <ul className="mt-2 list-disc space-y-0.5 pl-5 text-hec-ink">
+                {unpricedNames.data.map((name, i) => (
+                  <li key={unpricedIds[i]} className="break-words">{name ?? "A child whose name could not be read"}</li>
+                ))}
+              </ul>
+            ) : unpricedNames.isError ? (
+              <p className="mt-1 text-hec-ink-soft">{UNPRICED.namesFailed}</p>
+            ) : null}
+            <Button variant="outline" size="sm" className="mt-3 min-h-hec-target" onClick={readAgain} disabled={isFetching}>
+              {isFetching ? "Reading again…" : "Read again"}
+            </Button>
+          </div>
+        )}
+
         {/* A failed read is never a row of zeros; loading is shaped like the figures. */}
         {isLoading ? (
           <SkeletonRows rows={4} label="Loading the finance summary" />
@@ -282,6 +355,8 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                     action={linkTo("recorded", "The recorded payments")}
                   />
                 </StatRow>
+                {/* On a phone, how these figures are shown and when they were read follows them. */}
+                <div className="space-y-2 sm:hidden">{headerNotes}</div>
                 <StatRow columns={2} phoneColumns={1} className={SUPPORTING_FIGURES}>
                   <Stat
                     label="Total Expected Revenue"
@@ -290,16 +365,17 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                     hint={FIGURE.expected(displayed.studentCount)}
                     action={linkTo("overview", "The bills")}
                   />
+                  {/* Unpaid debt over the threshold: named for what it is, not "lost" (R5 m2). Same figures. */}
                   <Stat
-                    label="Lost Revenues"
+                    label={FIGURE.lostLabel(formatVND(LOST_REVENUE_THRESHOLD_VND))}
                     value={`${displayed.lostRevenueCount} student${displayed.lostRevenueCount === 1 ? "" : "s"}`}
                     period={figurePeriod}
                     hint={
                       <>
-                        <span className="block">
-                          <Money amount={displayed.lostRevenueVnd} /> • debt &gt; <Money amount={LOST_REVENUE_THRESHOLD_VND} />
+                        <span className="block tabular-nums">
+                          <Money amount={displayed.lostRevenueVnd} /> still owed
                         </span>
-                        <span className="block">{FIGURE.lost}</span>
+                        <span className="block">{FIGURE.lost(formatVND(LOST_REVENUE_THRESHOLD_VND))}</span>
                       </>
                     }
                     action={linkTo("overview", "Who still owes")}
@@ -312,7 +388,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
             <Section title="Billed and costs" size="md" as="h3">
               <StatRow columns={4} phoneColumns={1} className={SUPPORTING_FIGURES}>
                 <Stat
-                  label="Billed (this month)"
+                  label="Billed"
                   value={formatVND(displayed.totalTuitionThisMonth)}
                   period={figurePeriod}
                   hint={
@@ -322,7 +398,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                       <span className="block">{FIGURE.billed}</span>
                     </span>
                   }
-                  action={linkTo("bulk", "This month's invoices")}
+                  action={linkTo("bulk", `The invoices for ${monthLabel}`)}
                 />
                 <Stat
                   label="Teacher Salary"
@@ -407,10 +483,11 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
             {/* The page's conclusion: the largest figure on it (display size, sans,
                 tabular), while the eight figures above sit one step down at h1 size
                 (R1 m6). Red only together with the word "Loss". */}
-            {/* When payroll or the expenditures could not be read, no net is
-                drawn at all (the Executive report's rule): a sentence says it
-                cannot be worked out yet and why, with Retry. The figure is the
-                page's largest only when every part of it was read. */}
+            {/* When payroll or the expenditures could not be read, or a billed
+                child could not be priced in the figures the net is worked from
+                (C2), no net is drawn at all (the Executive report's rule): a
+                sentence says it cannot be worked out yet and why, with Retry.
+                The figure is the page's largest only when every part of it was read. */}
             <section aria-labelledby="finance-net" className="border-t-2 border-hec-ink pt-4">
               <h3 id="finance-net" className="text-hec-body font-semibold text-hec-ink">
                 Net Profit, {monthLabel}
@@ -422,7 +499,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                 <div role="status" className="mt-2 space-y-3">
                   <p className="text-hec-h3 font-semibold text-hec-ink">Cannot be worked out yet</p>
                   <p className="max-w-prose text-hec-small text-hec-ink-soft">
-                    Net profit needs {missing}, which could not be read. Retry when it loads.
+                    Net profit needs {missing}, and that is not available yet. Retry when it is.
                   </p>
                   <Button
                     variant="outline"

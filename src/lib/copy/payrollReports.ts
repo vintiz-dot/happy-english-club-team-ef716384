@@ -30,10 +30,59 @@ export const PAYROLL_COLUMNS =
 /** The admin's month state, in words. `on` is the close date ("2 November 2026") when known. */
 export const PAYROLL_PERIOD = {
   checking: "Checking whether this month is closed…",
-  unknown: "Could not check whether this month is closed",
+  // Short: the month-close panel under the header says it in full, with Check again (C2).
+  unknown: "Not known whether this month is closed",
   open: "Open - figures can still change",
   closed: (on: string | null) =>
-    `Closed${on ? ` on ${on}` : ""}. The figures below are worked out today; what was paid at the close, and any difference, is in the month-close panel`,
+    `Closed${on ? ` on ${on}` : ""}. Paid at the close is the first total below; the other figures are worked out today, and what moved per person is in the month-close panel`,
+} as const;
+
+/**
+ * The admin Payroll totals in each month state (C2). "unknown" = the
+ * payroll_periods read failed, "checking" = it has not answered yet: neither
+ * is "open", so neither says the figures are an open month's.
+ */
+export type PayrollMonthState = "checking" | "unknown" | "open" | "closed";
+
+export const PAYROLL_TOTALS = {
+  description: (state: PayrollMonthState, month: string): string =>
+    state === "open"
+      ? "The month is open: these figures move as lessons are held, cancelled or corrected."
+      : state === "closed"
+        ? "Paid at the close is what each person's line was frozen at when the month closed. The other figures are worked out today; what moved for each person is in the month-close panel above."
+        : state === "unknown"
+          ? `Whether ${month} is closed could not be checked. If it was, the figures below are worked out today, not what was paid.`
+          : `Checking whether ${month} is closed. Until it is known, the figures below may be worked out today rather than what was paid.`,
+  /** The period beside a figure worked out by payroll now (every figure but Paid at the close). */
+  period: (state: PayrollMonthState, month: string): string =>
+    state === "open"
+      ? month
+      : state === "closed"
+        ? `${month}, worked out today`
+        : state === "unknown"
+          ? `${month}, closing not checked`
+          : `${month}, checking whether closed`,
+  /** The Earned column heading. */
+  earnedColumn: (state: PayrollMonthState): string =>
+    state === "open" ? "Earned" : state === "closed" ? "Earned today" : "Earned (closing not checked)",
+} as const;
+
+/** The "Paid at the close" total (payrollRows' paidAtClose, summed over the lines the function sent). */
+export const PAYROLL_PAID_AT_CLOSE = {
+  label: "Paid at the close",
+  /** `noLine` = people earning today who had no line when the month closed (calculate-payroll counts them at today's figure). */
+  hint: (people: number, month: string, noLine: number) =>
+    `The ${people} line${people === 1 ? "" : "s"} saved when ${month} closed, added up. ` +
+    (noLine === 0
+      ? `Finance > Summary shows this as Teacher Salary for ${month}.`
+      : `${noLine} ${noLine === 1 ? "person has" : "people have"} no line from the close: Finance > Summary's Teacher Salary for ${month} also counts them, at the figure worked out today (on ${noLine === 1 ? "their row" : "their rows"} below), so it is higher by that much.`),
+  // Closed, people listed, none of them with a frozen line: either nobody had a line when the
+  // month closed, or the payroll function deployed predates sending them. The screen cannot tell.
+  unavailable:
+    "Payroll's answer carries no line from the close for anyone: either nobody had one when the month closed, or the payroll function predates sending them. Not shown as a figure; the month-close panel above lists what was paid.",
+  /** Under a person's Earned figure, in a closed month. */
+  perRow: "paid at the close",
+  noLineRow: "no line at the close",
 } as const;
 
 /** Why Add to Expenditures / Export CSV are not offered right now (null = they are). */
@@ -61,8 +110,9 @@ export const PAYROLL_LOCK = {
   driftExplained: (month: string) =>
     `This list compares what each person was paid when ${month} closed with what payroll works out for them today. A difference comes from lessons or attendance corrected after the close; nothing here changes until you carry it.`,
   periodChecking: (month: string) => `Checking whether ${month} is closed…`,
+  // The panel's title already says it could not check; the body says what that stops (R5 m6).
   periodUnknown: (month: string) =>
-    `Could not check whether ${month} is closed, so closing, reopening and carrying a correction are unavailable until it is known.`,
+    `Closing, reopening and carrying a correction for ${month} are unavailable until it is known.`,
   linesChecking: (month: string) => `Reading what was paid when ${month} closed…`,
   linesFailed: (month: string) =>
     `What was paid when ${month} closed could not be read, so no difference is shown and nothing can be carried. This does not mean nothing has moved.`,

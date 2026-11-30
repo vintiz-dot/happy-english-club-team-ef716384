@@ -32,7 +32,10 @@ const TEACHER = "Cô Trần Thu Hà";
 /** A made-up assistant with a long Vietnamese name (names are never cut). */
 const LONG_TA = { id: "ta-c1-long", full_name: "Nguyễn Hoàng Phương Thảo Nguyên Anh" };
 
-/** The browser's month `back` months ago, YYYY-MM (the payroll screens' own clock: dayjs() without .tz()). */
+/**
+ * The browser's month `back` months ago, YYYY-MM. Since C2 the payroll screens count months in Hanoi's
+ * calendar (monthKey); on a machine in Hanoi's time zone, as the lead's is, the two are the same month.
+ */
 const localMonth = (back: number) => {
   const d = new Date();
   d.setDate(1);

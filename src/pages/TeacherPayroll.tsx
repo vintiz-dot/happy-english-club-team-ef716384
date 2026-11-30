@@ -3,7 +3,8 @@ import { DurationVarianceNotice } from "@/components/shared/DurationVarianceNoti
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { dayjs } from "@/lib/date";
+import { dayjs, monthKey } from "@/lib/date";
+import { useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -39,11 +40,34 @@ import { TEACHER_PAY_FIGURE, WITHHELD } from "@/lib/copy/payrollReports";
 const vnd = (amount: number | null) =>
   amount === null ? "—" : `${formatVND(amount)}`;
 
+/** A real month no later than this one: the arrows never go past it, so neither does the address. */
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 export default function TeacherPayroll() {
   const queryClient = useQueryClient();
-  const [monthStr, setMonthStr] = useState(dayjs().format("YYYY-MM"));
-  const [monthDate, setMonthDate] = useState(new Date());
-  const currentMonth = dayjs().format("YYYY-MM");
+  // The month is in the address (`?month=YYYY-MM`, R5 m10), so a refresh or a
+  // shared link opens the same statement; no month = this month in Hanoi
+  // (it was the browser's own clock). A value that is not a month, or is after
+  // this month, falls back to this month and the address drops it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const currentMonth = monthKey();
+  const rawMonth = searchParams.get("month");
+  const urlMonth =
+    rawMonth !== null && MONTH_RE.test(rawMonth) && rawMonth >= "2000-01" && rawMonth <= currentMonth ? rawMonth : null;
+  const monthStr = urlMonth ?? currentMonth;
+  const monthDate = dayjs(`${monthStr}-01`).toDate();
+  useEffect(() => {
+    if (rawMonth === null || urlMonth !== null) return;
+    const next = new URLSearchParams(window.location.search);
+    next.delete("month");
+    setSearchParams(next, { replace: true });
+  }, [rawMonth, urlMonth, setSearchParams]);
+  // Written from the address as it is now, so nothing else in it is lost.
+  const setMonthStr = (m: string) => {
+    const next = new URLSearchParams(window.location.search);
+    next.set("month", m);
+    setSearchParams(next, { replace: true });
+  };
   // Which way the month last moved; read only by the calendar block's entrance.
   const [travel, setTravel] = useState<0 | 1 | -1>(0);
   const { user } = useAuth();
@@ -124,25 +148,23 @@ export default function TeacherPayroll() {
   }, [payrollData?.teacherId, payrollData?.assistantId, month]);
 
   const prevMonth = () => {
-    const newMonth = dayjs(month).subtract(1, "month").format("YYYY-MM");
+    const newMonth = dayjs(`${month}-01`).subtract(1, "month").format("YYYY-MM");
     setTravel(-1);
     setMonthStr(newMonth);
-    setMonthDate(dayjs(newMonth).toDate());
   };
 
   const nextMonth = () => {
-    const next = dayjs(month).add(1, "month").format("YYYY-MM");
+    const next = dayjs(`${month}-01`).add(1, "month").format("YYYY-MM");
     if (next <= currentMonth) {
       setTravel(1);
       setMonthStr(next);
-      setMonthDate(dayjs(next).toDate());
     }
   };
 
   const handleMonthChange = (date: Date) => {
     const newMonth = dayjs(date).format("YYYY-MM");
-    setMonthStr(newMonth);
-    setMonthDate(date);
+    // The arrows stop at this month; so does a date chosen in the calendar.
+    if (newMonth <= currentMonth) setMonthStr(newMonth);
   };
 
   const exportPayroll = () => {

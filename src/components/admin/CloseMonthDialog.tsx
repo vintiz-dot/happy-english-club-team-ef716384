@@ -38,6 +38,26 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
   const [closeReason, setCloseReason] = useState("");
   const [allowSupersede, setAllowSupersede] = useState(false);
   const [supersedeReason, setSupersedeReason] = useState("");
+  // The last close saved some students and not others (C2): who did not, kept on
+  // screen until the dialog is closed or the close is tried again. Display only.
+  const [partialClose, setPartialClose] = useState<{
+    saved: number;
+    skipped: number;
+    failedCount: number;
+    failedIds: string[];
+  } | null>(null);
+  const failedIds = partialClose?.failedIds ?? [];
+  // Their names: a read of names only, made only when a close left someone out.
+  const failedNames = useQuery({
+    queryKey: ["close-month-failed-names", month, failedIds.join(",")],
+    enabled: open && failedIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("students").select("id, full_name").in("id", failedIds);
+      if (error) throw error;
+      const byId = new Map((data ?? []).map((r: { id: string; full_name: string }): [string, string] => [r.id, r.full_name]));
+      return failedIds.map((id) => byId.get(id) ?? null);
+    },
+  });
 
   // What is already closed. A failed read is "not known", never "nothing closed":
   // the counts below would call every closed student new, so Close stays off
@@ -111,15 +131,37 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
         supersededCount: number;
         skippedCount: number;
         failedCount: number;
+        /** Who could not be saved and why (snapshot-monthly-finance sends it; an older deploy may not). */
+        failed?: { studentId: string; reason: string }[];
       };
     },
     onSuccess: (res) => {
-      toast.success(
-        `Closed ${month}: ${res.insertedCount} new, ${res.supersededCount} superseded, ${res.skippedCount} skipped, ${res.failedCount} failed.`,
-      );
       queryClient.invalidateQueries({ queryKey: ["monthly-snapshots"] });
       queryClient.invalidateQueries({ queryKey: ["monthly-snapshot"] });
       queryClient.invalidateQueries({ queryKey: ["monthly-snapshot-timeline"] });
+      // Some students could not be saved (C2, R5 Major 6): no success toast, and
+      // the dialog stays open and says who, with Try again. A student missing
+      // from the close is permanent until closed again. Display only: the close,
+      // its body and its answer are unchanged. The re-close choice is kept as it
+      // was: a plain close tried again saves only the students with no closing
+      // copy yet; a re-close tried again re-closes, as the admin chose.
+      // insertedCount is every copy written, re-closed ones included (supersededCount
+      // counts the older copies they replaced), so it alone is how many were saved.
+      if ((Number(res?.failedCount) || 0) > 0) {
+        toast.warning(
+          `${formatMonthLabel(month)} was closed for ${Number(res.insertedCount) || 0} students; ${res.failedCount} could not be saved. See the dialog.`,
+        );
+        setPartialClose({
+          saved: Number(res.insertedCount) || 0,
+          skipped: Number(res.skippedCount) || 0,
+          failedCount: Number(res.failedCount) || 0,
+          failedIds: Array.isArray(res.failed) ? res.failed.map((f) => String(f.studentId)) : [],
+        });
+        return;
+      }
+      toast.success(
+        `Closed ${formatMonthLabel(month)}: ${res.insertedCount} new, ${res.supersededCount} superseded, ${res.skippedCount} skipped.`,
+      );
       onClose();
       setCloseReason("");
       setAllowSupersede(false);
@@ -138,8 +180,22 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
   // A failure from the last try is shown inside the dialog until it is opened again. Display only.
   const { reset: resetClose } = closeMutation;
   useEffect(() => {
-    if (!open) resetClose();
+    if (!open) {
+      resetClose();
+      setPartialClose(null);
+    }
   }, [open, resetClose]);
+  // The one way to run the close, from the footer and from Try again: the same call as before.
+  const runClose = () => {
+    setPartialClose(null);
+    closeMutation.mutateAsync().catch(() => {});
+  };
+  const closeDisabled =
+    closeMutation.isPending ||
+    counting ||
+    countsUnknown ||
+    willActuallyWrite === 0 ||
+    (allowSupersede && !supersedeReason.trim());
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && !closeMutation.isPending && onClose()}>
@@ -267,6 +323,62 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               </p>
             </div>
           )}
+
+          {/* The close answered, but some students could not be saved (C2, R5 Major 6): said
+              here, never as a success, with the way to save the missing ones. */}
+          {partialClose && !closeMutation.isPending && (
+            <div role="alert" className="space-y-2 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small">
+              <p className="flex items-start gap-2 font-medium text-hec-warn">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0">
+                  {formatMonthLabel(month)} was closed for {partialClose.saved} student{partialClose.saved === 1 ? "" : "s"};{" "}
+                  {partialClose.failedCount} could not be saved.
+                </span>
+              </p>
+              <p className="text-hec-ink-soft">
+                Nothing was saved for {partialClose.failedCount === 1 ? "this student" : "these students"} in this close (the
+                tuition function answered with an error for them). One who already had a closing copy of{" "}
+                {formatMonthLabel(month)} keeps it, unchanged; one who had none is not frozen yet.
+                {partialClose.skipped > 0
+                  ? ` ${partialClose.skipped} already closed student${partialClose.skipped === 1 ? " was" : "s were"} left as ${partialClose.skipped === 1 ? "it was" : "they were"}.`
+                  : ""}
+              </p>
+              {failedIds.length > 0 ? (
+                failedNames.data ? (
+                  <ul className="list-disc space-y-0.5 pl-5 text-hec-ink">
+                    {failedNames.data.map((name, i) => (
+                      <li key={failedIds[i]}>{name ?? "A student whose name could not be read"}</li>
+                    ))}
+                  </ul>
+                ) : failedNames.isError ? (
+                  <p className="text-hec-ink-soft">Their names could not be read.</p>
+                ) : null
+              ) : (
+                <p className="text-hec-ink-soft">The close did not say which students they are.</p>
+              )}
+              <p className="text-hec-ink-soft">
+                {allowSupersede
+                  ? "Re-close again writes a new copy for every student, as before, with the same reason."
+                  : "Try again saves only the students with no closing copy yet; the ones closed just now are skipped."}
+              </p>
+              {/* Why Try again is off, when it is: never a dead button without a reason. */}
+              {!allowSupersede && !counting && !countsUnknown && willActuallyWrite === 0 && (
+                <p className="text-hec-ink-soft">
+                  Every billed student now has a closing copy of {formatMonthLabel(month)}, so there is nothing more to
+                  save. To write a new copy for those not saved, tick "Re-close anyway" and give a reason.
+                </p>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-hec-target"
+                onClick={runClose}
+                disabled={closeDisabled}
+              >
+                {counting ? "Counting…" : allowSupersede ? "Re-close again" : "Try again for the students not saved"}
+              </Button>
+            </div>
+          )}
         </div>
 
         <DialogFooter className="sm:flex-wrap">
@@ -284,14 +396,8 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
           </Button>
           <Button
             variant="destructive"
-            onClick={() => closeMutation.mutateAsync().catch(() => {})}
-            disabled={
-              closeMutation.isPending ||
-              counting ||
-              countsUnknown ||
-              willActuallyWrite === 0 ||
-              (allowSupersede && !supersedeReason.trim())
-            }
+            onClick={runClose}
+            disabled={closeDisabled}
             className="w-full gap-2 whitespace-normal text-center sm:w-auto"
           >
             {closeMutation.isPending ? (

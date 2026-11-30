@@ -90,6 +90,18 @@ export interface FinanceOverviewData {
    * says "open", "live" or offers a close must read this first.
    */
   snapshotFailed?: boolean;
+  /**
+   * How many students the month's billed roster holds (fetchBilledStudentIds),
+   * and which of them calculate-tuition-bulk answered with an error or not at
+   * all (C2, R5 Major 7). `live` leaves those out of every sum, exactly as
+   * before: a caller that shows the live figures or a net must read this.
+   * `unpricedOutsideSnapshot` are the ones the closing copy has no row for
+   * either (all of them when there is no copy). States only: nothing here is
+   * summed, priced or read again.
+   */
+  billedCount?: number;
+  unpricedIds?: string[];
+  unpricedOutsideSnapshot?: string[];
   /** calculate-tuition-bulk's excusedLessons summed; null = figure unavailable. */
   excusedLoss: number | null;
 
@@ -277,6 +289,16 @@ export function useFinanceOverview(month: string) {
       // answered).
       const excusedLoss = forgoneTuition(liveRows, "excusedLessons", enrolledIds).total;
 
+      // Who the live sums above left out (aggregateLive skips an error row, and
+      // a student with no row at all adds nothing): said on the screen, never
+      // shown as a smaller real figure. Reads nothing new.
+      const pricedIds = new Set(
+        liveRows.filter((r: any) => r && !r.error && r.studentId).map((r: any) => String(r.studentId)),
+      );
+      const unpricedIds = enrolledIds.filter((id) => !pricedIds.has(id));
+      const snapshotIds = new Set((snapRows ?? []).map((r: any) => String(r.student_id)));
+      const unpricedOutsideSnapshot = unpricedIds.filter((id) => !snapshotIds.has(id));
+
       // Net = displayed (canonical) revenue − salary − everything else.
       //
       // "Everything else" and not the whole ledger: once the payroll is
@@ -310,6 +332,9 @@ export function useFinanceOverview(month: string) {
         operatingExpenditures: spend.operating,
         expendituresFailed: !!expendituresError,
         snapshotFailed: !!snapError,
+        billedCount: enrolledIds.length,
+        unpricedIds,
+        unpricedOutsideSnapshot,
         excusedLoss,
         netActual,
         netProjected,

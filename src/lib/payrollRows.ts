@@ -107,6 +107,14 @@ export interface StaffPayroll {
   scheduledSessions: number;
   /** Lessons already held. What is owed now. */
   totalEarned: number;
+  /**
+   * Closed month: what this person's line was frozen at when payroll closed
+   * (the function's own `totalAmountActual`, which it replaces with the
+   * stored line and keeps the recomputed figure beside it). Null when the
+   * month is open, or when the closed month has no line for this person.
+   * Display only: nothing on the screen compares or carries it.
+   */
+  paidAtClose: number | null;
   /** Lessons still to come. What is not owed yet. */
   projectedEarnings: number;
   totalProjected: number;
@@ -193,6 +201,13 @@ function toStaffPayroll(row: PayrollFunctionRow): StaffPayroll {
     heldSessions: actual.sessions,
     scheduledSessions,
     totalEarned: actual.amount,
+    // The function sends `live` (and liveTotalAmountActual) only for a closed
+    // month with a stored line, and then totalAmountActual IS that line. An
+    // older deploy sent only liveTotalAmountActual; both mean "closed".
+    paidAtClose:
+      row.live != null || row.liveTotalAmountActual != null
+        ? num(row.totalAmountActual)
+        : null,
     projectedEarnings,
     totalProjected,
     expectedProjected: num(row.totalAmountExpectedProjected),

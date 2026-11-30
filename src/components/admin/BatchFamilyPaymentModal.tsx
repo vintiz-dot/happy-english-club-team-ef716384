@@ -16,12 +16,13 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Users, Check, Loader2, Wallet, ChevronRight, ChevronLeft,
-  CheckCircle2, XCircle, ArrowRight,
+  CheckCircle2, XCircle, ArrowRight, CircleHelp,
 } from "lucide-react";
+import { TextLink } from "@/components/aurelia";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatVND } from "@/lib/money";
-import { monthKey } from "@/lib/date";
+import { dayjs, monthKey } from "@/lib/date";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
@@ -62,10 +63,48 @@ interface ProcessingResult {
   familyId: string;
   familyName: string;
   success: boolean;
+  /**
+   * What the press came to, in words (C2, R5 Major 5): recorded (the function
+   * answered yes), refused (it said "Nothing was recorded"), or unknown (no
+   * answer, or an answer that does not say: it may have been recorded, and
+   * smart-family-payment gets no retry key from this dialog). Display only.
+   */
+  outcome: "recorded" | "refused" | "unknown";
   amount: number;
   allocationsCount: number;
   error?: string;
 }
+
+/** The family and month a press got no clear answer for: the key of the "look first" guard. */
+const unconfirmedKey = (familyId: string, month: string) => `${familyId}:${month}`;
+/**
+ * The guard outlives the dialog and the Finance tab for this browser tab (sessionStorage,
+ * ids and family names only, as paymentKeys keeps its keys): leaving Finance and coming
+ * back does not make a no-answer family sendable again. Storage refused = this visit only.
+ */
+const UNCONFIRMED_STORE = "hec.batch-family-payment.unconfirmed";
+function readUnconfirmed(): Map<string, string> {
+  try {
+    const raw = window.sessionStorage.getItem(UNCONFIRMED_STORE);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return new Map(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === "string"));
+    }
+  } catch {
+    // storage refused or unreadable: this visit only
+  }
+  return new Map();
+}
+function writeUnconfirmed(m: Map<string, string>): void {
+  try {
+    if (m.size === 0) window.sessionStorage.removeItem(UNCONFIRMED_STORE);
+    else window.sessionStorage.setItem(UNCONFIRMED_STORE, JSON.stringify(Object.fromEntries(m)));
+  } catch {
+    // storage refused: this visit only
+  }
+}
+/** Finance > Recorded for that month, where the admin checks before sending again. */
+const recordedHref = (month: string) => `/admin?tab=finance&sub=recorded&month=${month}`;
 
 export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentModalProps) {
   const [step, setStep] = useState<Step>("select");
@@ -77,6 +116,28 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   const [processing, setProcessing] = useState(false);
   const [processingProgress, setProcessingProgress] = useState(0);
   const [results, setResults] = useState<ProcessingResult[]>([]);
+  // The month the last run was sent for (the results' links open it).
+  const [resultsMonth, setResultsMonth] = useState(() => monthKey());
+  // Families whose last press got no clear answer, by family and month. Kept when
+  // the dialog is closed and opened again, and for the browser tab (sessionStorage):
+  // such a family cannot be sent again from here until the admin has opened
+  // Finance > Recorded for that month from the dialog. A `disabled`, never a change
+  // to what is sent. Display state only.
+  const [unconfirmed, setUnconfirmedState] = useState<Map<string, string>>(() => readUnconfirmed());
+  const setUnconfirmed = (update: (prev: Map<string, string>) => Map<string, string>) =>
+    setUnconfirmedState((prev) => {
+      const next = update(prev);
+      writeUnconfirmed(next);
+      return next;
+    });
+  // Recorded lists every bill of the month, so opening it counts as having looked
+  // for every no-answer family of that month at once.
+  const lookedAt = (month: string) =>
+    setUnconfirmed((prev) => {
+      const next = new Map(prev);
+      for (const key of prev.keys()) if (key.endsWith(`:${month}`)) next.delete(key);
+      return next;
+    });
 
   const [sharedSettings, setSharedSettings] = useState({
     method: "Bank Transfer",
@@ -299,24 +360,40 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
           },
         });
 
-        // The function's own sentence, not "non-2xx status code".
-        if (error) throw new Error(await functionErrorMessage(error));
+        // The function's own sentence, not "non-2xx status code". The HTTP status
+        // rides along for the outcome below (display only).
+        if (error) {
+          const status = Number((error as { context?: { status?: unknown } })?.context?.status) || null;
+          throw Object.assign(new Error(await functionErrorMessage(error)), { status });
+        }
 
         newResults.push({
           familyId: family.familyId,
           familyName: family.familyName,
           success: true,
+          outcome: "recorded",
           amount,
           allocationsCount: data?.allocations?.length || 0,
         });
       } catch (e: any) {
+        const message: string = e?.message || "No answer from the server";
+        const status: number | null = typeof e?.status === "number" ? e.status : null;
         newResults.push({
           familyId: family.familyId,
           familyName: family.familyName,
           success: false,
+          // Refused = the function answered that nothing was recorded: its 4xx
+          // answers (every refusal, the rate limit, a bad request; the one write
+          // is a single database call, so an error answer wrote nothing) or a
+          // message ending "Nothing was recorded." Anything else (no answer, a
+          // 5xx, a gateway timeout) may have been recorded.
+          outcome:
+            (status !== null && status >= 400 && status < 500) || /Nothing (more )?was recorded/.test(message)
+              ? "refused"
+              : "unknown",
           amount,
           allocationsCount: 0,
-          error: e.message || "Failed",
+          error: message,
         });
       }
 
@@ -325,6 +402,16 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     }
 
     setResults(newResults);
+    setResultsMonth(sharedSettings.month);
+    // Every press with no clear answer waits for the admin to look before it can be sent again.
+    const noAnswer = newResults.filter((r) => r.outcome === "unknown");
+    if (noAnswer.length > 0) {
+      setUnconfirmed((prev) => {
+        const next = new Map(prev);
+        for (const r of noAnswer) next.set(unconfirmedKey(r.familyId, sharedSettings.month), r.familyName);
+        return next;
+      });
+    }
     setProcessing(false);
     setStep("results");
     // every family's payment was recorded (the function answered yes for each)
@@ -343,8 +430,24 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   };
 
   const successCount = results.filter(r => r.success).length;
-  const failCount = results.filter(r => !r.success).length;
+  const refusedCount = results.filter(r => r.outcome === "refused").length;
+  const noAnswerCount = results.filter(r => r.outcome === "unknown").length;
   const totalProcessed = results.reduce((s, r) => s + (r.success ? r.amount : 0), 0);
+  const resultsMonthLabel = dayjs(`${resultsMonth}-01`).format("MMMM YYYY");
+
+  // Selected families that cannot be sent again until the admin has looked at Recorded
+  // (an earlier press for this month got no answer). Record stays off while any is to be sent.
+  const waitingToBeChecked = selectedFamiliesWithDebt.filter(
+    (f) => unconfirmed.has(unconfirmedKey(f.familyId, sharedSettings.month))
+      && (parseInt(familyAmounts.get(f.familyId) || "0") || 0) > 0,
+  );
+  const monthLabel = dayjs(`${sharedSettings.month}-01`).format("MMMM YYYY");
+  // Opens Finance > Recorded for the month and counts as having looked (for every
+  // no-answer family of that month); the dialog closes so the list is visible.
+  const checkRecorded = (month: string) => {
+    lookedAt(month);
+    onClose();
+  };
 
   return (
     <Dialog open={open} onOpenChange={() => { if (!processing) handleClose(); }}>
@@ -531,6 +634,26 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                             <p className="text-hec-caption text-hec-warn" role="status" data-owing-month={earlier.month}>{owingRowNote(earlier)}</p>
                           )}
 
+                          {/* An earlier press for this family and month got no answer (C2, R5 Major 5). */}
+                          {unconfirmed.has(unconfirmedKey(family.familyId, sharedSettings.month)) && (
+                            <div role="status" className="space-y-1 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-2 text-hec-caption">
+                              <p className="font-medium text-hec-warn">
+                                An earlier payment for this family for {monthLabel} got no answer: it may have been recorded.
+                              </p>
+                              <p className="text-hec-ink-soft">
+                                It cannot be sent again from here until you have checked Recorded payments for {monthLabel}.
+                              </p>
+                              <TextLink
+                                to={recordedHref(sharedSettings.month)}
+                                onClick={() => checkRecorded(sharedSettings.month)}
+                                arrow
+                              >
+                                Check Recorded payments for {monthLabel}
+                                <span className="sr-only"> ({family.familyName})</span>
+                              </TextLink>
+                            </div>
+                          )}
+
                           {/* Amount input */}
                           {family.totalDebt > 0 && (
                             <div className="flex items-center gap-2">
@@ -593,6 +716,16 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                       </div>
                     </CardContent>
                   </Card>
+
+                  {/* Why Record is off, in words (a `disabled` only; what is sent is unchanged). */}
+                  {waitingToBeChecked.length > 0 && (
+                    <p className="text-hec-small text-hec-warn" role="status">
+                      Record is off: {waitingToBeChecked.map((f) => f.familyName).join(", ")}{" "}
+                      {waitingToBeChecked.length === 1 ? "has" : "have"} a payment for {monthLabel} that got no answer.
+                      Check Recorded payments from {waitingToBeChecked.length === 1 ? "its row" : "their rows"}, or set{" "}
+                      {waitingToBeChecked.length === 1 ? "its amount" : "their amounts"} to 0.
+                    </p>
+                  )}
                 </>
               )}
             </div>
@@ -616,45 +749,77 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
           {/* STEP 4: RESULTS */}
           {step === "results" && (
             <div className="space-y-4 py-2">
-              {/* Summary */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {/* Summary: three outcomes, each with its word (C2, R5 Major 5). A press with
+                  no answer is never counted as failed: it may have been recorded. */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <Card>
                   <CardContent className="pt-4 sm:pt-6 text-center">
                     <p className="font-sans text-hec-h1 font-semibold text-hec-leaf tabular-nums">{successCount}</p>
-                    <p className="text-hec-caption text-hec-ink-soft">Successful</p>
+                    <p className="text-hec-caption text-hec-ink-soft">Recorded</p>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="pt-4 sm:pt-6 text-center">
-                    <p className="font-sans text-hec-h1 font-semibold text-hec-danger tabular-nums">{failCount}</p>
-                    <p className="text-hec-caption text-hec-ink-soft">Failed</p>
+                    <p className="font-sans text-hec-h1 font-semibold text-hec-danger tabular-nums">{refusedCount}</p>
+                    <p className="text-hec-caption text-hec-ink-soft">Not recorded</p>
                   </CardContent>
                 </Card>
-                <Card className="col-span-2 sm:col-span-1">
+                <Card>
+                  <CardContent className="pt-4 sm:pt-6 text-center">
+                    <p className="font-sans text-hec-h1 font-semibold text-hec-warn tabular-nums">{noAnswerCount}</p>
+                    <p className="text-hec-caption text-hec-ink-soft">No answer</p>
+                  </CardContent>
+                </Card>
+                <Card>
                   <CardContent className="pt-4 sm:pt-6 text-center">
                     <p className="whitespace-nowrap font-sans text-hec-h1 font-semibold text-hec-ink tabular-nums">{formatVND(totalProcessed)}</p>
-                    <p className="text-hec-caption text-hec-ink-soft">Total Processed</p>
+                    <p className="text-hec-caption text-hec-ink-soft">Recorded in all</p>
                   </CardContent>
                 </Card>
               </div>
+              {noAnswerCount > 0 && (
+                <p role="alert" className="rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small text-hec-ink">
+                  {noAnswerCount === 1 ? "One payment" : `${noAnswerCount} payments`} got no answer and may have been
+                  recorded. Check each family's payments for {resultsMonthLabel} in Finance &gt; Recorded before
+                  sending {noAnswerCount === 1 ? "it" : "them"} again: if a payment is there, do not enter it again.
+                  This dialog will not send {noAnswerCount === 1 ? "that family" : "those families"} for{" "}
+                  {resultsMonthLabel} again until you have opened Recorded from {noAnswerCount === 1 ? "its row" : "their rows"}.
+                </p>
+              )}
 
               {/* Per-family results */}
               <div className="border border-hec-line rounded-hec-md divide-y divide-hec-line">
                 {results.map(r => (
                   <div key={r.familyId} className="flex items-start gap-3 p-3">
-                    {r.success ? (
-                      <CheckCircle2 className="h-5 w-5 text-hec-leaf shrink-0" aria-label="Recorded" />
+                    {r.outcome === "recorded" ? (
+                      <CheckCircle2 className="h-5 w-5 text-hec-leaf shrink-0" aria-hidden="true" />
+                    ) : r.outcome === "refused" ? (
+                      <XCircle className="h-5 w-5 text-hec-danger shrink-0" aria-hidden="true" />
                     ) : (
-                      <XCircle className="h-5 w-5 text-hec-danger shrink-0" aria-label="Failed" />
+                      <CircleHelp className="h-5 w-5 text-hec-warn shrink-0" aria-hidden="true" />
                     )}
                     <div className="flex-1 min-w-0">
                       <span className="whitespace-normal break-words hyphens-none text-hec-body font-medium text-hec-ink">{r.familyName}</span>
-                      {r.success ? (
+                      {r.outcome === "recorded" ? (
                         <p className="text-hec-caption text-hec-ink-soft tabular-nums">
-                          <span className="whitespace-nowrap">{formatVND(r.amount)}</span> applied to {r.allocationsCount} students
+                          Recorded: <span className="whitespace-nowrap">{formatVND(r.amount)}</span> applied to {r.allocationsCount} students
                         </p>
+                      ) : r.outcome === "refused" ? (
+                        <>
+                          <p className="text-hec-caption font-medium text-hec-danger">Not recorded.</p>
+                          <p className="text-hec-caption text-hec-ink-soft">{r.error}</p>
+                        </>
                       ) : (
-                        <p className="text-hec-caption text-hec-danger">{r.error}</p>
+                        <>
+                          <p className="text-hec-caption font-medium text-hec-warn">
+                            No answer: it may have been recorded. Check Recorded payments before sending again.
+                          </p>
+                          {r.error ? <p className="text-hec-caption text-hec-ink-soft">{r.error}</p> : null}
+                          <TextLink to={recordedHref(resultsMonth)} onClick={() => checkRecorded(resultsMonth)} arrow>
+                            Check Recorded payments for {resultsMonthLabel}
+                            <span className="sr-only"> ({r.familyName})</span>
+                          </TextLink>
+                        </>
                       )}
                     </div>
                     <span className="shrink-0 whitespace-nowrap text-hec-small font-medium text-hec-ink tabular-nums">{formatVND(r.amount)}</span>
@@ -688,7 +853,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
               </Button>
               <Button
                 onClick={processAllPayments}
-                disabled={loadingDebts || grandTotalPayment <= 0}
+                disabled={loadingDebts || grandTotalPayment <= 0 || waitingToBeChecked.length > 0}
               >
                 <Wallet className="h-4 w-4 mr-1.5" />
                 <span className="tabular-nums">Record <span className="whitespace-nowrap">{formatVND(grandTotalPayment)}</span></span>

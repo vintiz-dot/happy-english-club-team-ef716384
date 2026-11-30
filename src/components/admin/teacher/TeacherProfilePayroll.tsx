@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   EmptyState,
   ErrorState,
+  FOCUS,
   RowItem,
   RowList,
   SkeletonCard,
@@ -20,7 +21,7 @@ import {
   Tr,
 } from "@/components/aurelia";
 import { TeacherBankingInfo } from "@/components/teacher/TeacherBankingInfo";
-import { Lock, LockOpen, School, TrendingUp } from "lucide-react";
+import { ChevronDown, Lock, LockOpen, School, TrendingUp } from "lucide-react";
 import { dayjs } from "@/lib/date";
 import { MonthPicker } from "@/components/MonthPicker";
 import { teacherPayrollView } from "@/lib/teacherPayrollView";
@@ -79,9 +80,12 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
   const missing = (
     <span title={missingWord}><span aria-hidden="true">—</span><span className="sr-only">{missingWord}</span></span>
   );
-  // The admin Payroll screen offers this month and the five before it (its own
-  // picker, read from ?month=); a month outside them would open on this month.
-  const onPayrollScreen = Array.from({ length: 6 }, (_, i) => dayjs().subtract(i, "month").format("YYYY-MM")).includes(selectedMonth);
+  // The admin Payroll screen opens any month from 2000-01 to two months ahead
+  // from its ?month= (C2); a month outside that would open on this month.
+  const onPayrollScreen =
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(selectedMonth) &&
+    selectedMonth >= "2000-01" &&
+    selectedMonth <= dayjs().tz().add(2, "month").format("YYYY-MM");
   const payrollLink = onPayrollScreen ? (
     <TextLink to={`/admin?tab=payroll&month=${selectedMonth}`} arrow>Payroll for {monthLabel}</TextLink>
   ) : null;
@@ -96,8 +100,6 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
           <MonthPicker value={selectedMonth} onChange={onMonthChange} />
         )}
       </div>
-
-      <TeacherBankingInfo teacherId={teacherId} />
 
       {figuresState === "loading" && (
         <div className="space-y-4">
@@ -162,25 +164,8 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
             {payrollLink}
           </div>
 
+          {/* What was paid (or earned so far) first, then the projection (R5 m9). Same figures. */}
           <div className="grid gap-4 md:grid-cols-2">
-            <Surface>
-              <p className="text-hec-small font-medium text-hec-ink-soft">Projected Total</p>
-              <p className="mt-1 whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums text-hec-ink">
-                {formatVND(payrollData?.projectedTotal || 0)}
-              </p>
-              <div className="mt-2 space-y-2">
-                <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                  {monthLabel} · Based on {(payrollData?.heldSessions || 0) + (payrollData?.scheduledSessions || 0)} scheduled sessions
-                </p>
-                <p className="text-hec-caption text-hec-ink-soft">{PROFILE_PAY_FIGURE.projected}</p>
-                <DurationVarianceNotice
-                  variant="block"
-                  count={payrollData?.discrepancyCount || 0}
-                  varianceAmount={payrollData?.varianceAmount}
-                />
-              </div>
-            </Surface>
-
             <Surface>
               <p className="text-hec-small font-medium text-hec-ink-soft">{payrollData?.closed ? "Paid at the close" : "Current (Actual)"}</p>
               <p className="mt-1 whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums text-hec-ink">
@@ -188,11 +173,31 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
               </p>
               <div className="mt-2 space-y-1">
                 <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                  {monthLabel} · From {payrollData?.heldSessions || 0} held sessions
+                  {monthLabel} · From {payrollData?.heldSessions || 0} held lesson{(payrollData?.heldSessions || 0) === 1 ? "" : "s"}
                 </p>
                 <p className="text-hec-caption text-hec-ink-soft">
                   {payrollData?.closed ? PROFILE_PAY_FIGURE.earnedClosed : PROFILE_PAY_FIGURE.earnedOpen}
                 </p>
+              </div>
+            </Surface>
+
+            <Surface>
+              <p className="text-hec-small font-medium text-hec-ink-soft">Projected Total</p>
+              <p className="mt-1 whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums text-hec-ink">
+                {formatVND(payrollData?.projectedTotal || 0)}
+              </p>
+              <div className="mt-2 space-y-2">
+                {/* Held and scheduled together, said as both (it read "N scheduled sessions"). */}
+                <p className="text-hec-small tabular-nums text-hec-ink-soft">
+                  {monthLabel} · Based on {(payrollData?.heldSessions || 0) + (payrollData?.scheduledSessions || 0)} lessons
+                  ({payrollData?.heldSessions || 0} held, {payrollData?.scheduledSessions || 0} scheduled)
+                </p>
+                <p className="text-hec-caption text-hec-ink-soft">{PROFILE_PAY_FIGURE.projected}</p>
+                <DurationVarianceNotice
+                  variant="block"
+                  count={payrollData?.discrepancyCount || 0}
+                  varianceAmount={payrollData?.varianceAmount}
+                />
               </div>
             </Surface>
           </div>
@@ -355,6 +360,23 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
           </section>
         </>
       )}
+
+      {/* The teacher's bank details: after the figures and closed until asked for (R5
+          Major 10), so the admin lands on what the teacher is owed, not on an empty form.
+          The form inside is the teacher's own component, worded to the teacher. */}
+      <details className="group rounded-hec-lg border border-hec-line bg-hec-surface">
+        <summary className={`flex min-h-hec-target cursor-pointer list-none items-center justify-between gap-3 rounded-hec-lg px-4 py-3 text-hec-body font-medium text-hec-ink [&::-webkit-details-marker]:hidden ${FOCUS}`}>
+          <span className="min-w-0">This teacher's bank details</span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-hec-ink-soft group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="space-y-3 border-t border-hec-line p-4">
+          <p className="text-hec-small text-hec-ink-soft">
+            Where this teacher's pay is sent. The form below is the one the teacher sees on their own payroll page, so
+            it speaks to them; change it only when the teacher has given you the details.
+          </p>
+          <TeacherBankingInfo teacherId={teacherId} />
+        </div>
+      </details>
     </div>
   );
 }
