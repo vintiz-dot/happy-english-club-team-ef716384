@@ -11,19 +11,30 @@ import {
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { SkeletonText } from "@/components/aurelia";
+import { cn } from "@/lib/utils";
 
 interface ClassSelectorProps {
   value: string;
   onChange: (value: string) => void;
+  /** Width and placement from the page (the filter bar on the Grade tab). */
+  className?: string;
+  /**
+   * The list below already says the same failure with its own Try again (both start from the same `teachers`
+   * read): this selector then says nothing of its own, so one failure has one message and one button (R2 N4).
+   */
+  hideError?: boolean;
 }
 
+/** The query key of the class list below; the grading list's Retry refreshes it too. */
+export const ASSIGNMENT_CLASSES_KEY = ["teacher-classes"] as const;
+
 /**
- * The class filter on the Assignments tabs. The same reads as before; a failed
- * read is now said in words (with Retry) instead of offering only "All classes".
+ * The classes on the Assignments page's class filter: the same query (key and reads) the selector has always
+ * made, exported so the page can check a class from a link against it without a second request.
  */
-export function ClassSelector({ value, onChange }: ClassSelectorProps) {
-  const { data: classes = [], isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ["teacher-classes"],
+export function useAssignmentClasses() {
+  return useQuery({
+    queryKey: ASSIGNMENT_CLASSES_KEY,
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return [];
@@ -81,16 +92,33 @@ export function ClassSelector({ value, onChange }: ClassSelectorProps) {
       return classes || [];
     },
   });
+}
+
+/**
+ * The class filter on the Assignments tabs. The same reads as before; a failed
+ * read is now said in words (with Retry) instead of offering only "All classes".
+ */
+export function ClassSelector({ value, onChange, className, hideError = false }: ClassSelectorProps) {
+  const { data: classes = [], isLoading, isError: readFailed, refetch, isFetching } = useAssignmentClasses();
+  const isError = readFailed && !hideError;
 
   if (isLoading) {
-    return <SkeletonText lines={2} label="Loading your classes" />;
+    return (
+      <div className={className}>
+        <SkeletonText lines={2} label="Loading your classes" />
+      </div>
+    );
   }
 
+  // A class from a link that is not in the list (not this teacher's, or the list failed): the picker shows
+  // "Every class" rather than an empty box; the page's note says why.
+  const shownValue = value === "all" || classes.some((c) => c.id === value) ? value : "all";
+
   return (
-    <div className="space-y-2">
+    <div className={cn("space-y-2", className)}>
       {/* "Show", so it is not taken for the set-homework form's own Class field below it (R1). */}
       <Label htmlFor="class-select" className="text-hec-small font-medium text-hec-ink">Show class</Label>
-      <Select value={value} onValueChange={onChange}>
+      <Select value={shownValue} onValueChange={onChange}>
         <SelectTrigger
           id="class-select"
           className="w-full"
