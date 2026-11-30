@@ -303,7 +303,12 @@ function ChildTuition() {
   // child's figures at all, the reason, and Retry.
   if (unnamed) {
     return frame(
-      <ChildUnconfirmed linked={normalizeChildId(linkedRaw) !== null} onRetry={family.retry} retrying={family.retrying} />,
+      <ChildUnconfirmed
+        linked={normalizeChildId(linkedRaw) !== null}
+        reason={choice.kind === "child" && !rosterFailed ? "name" : "list"}
+        onRetry={family.retry}
+        retrying={family.retrying}
+      />,
     );
   }
 
