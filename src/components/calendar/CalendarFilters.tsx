@@ -136,6 +136,42 @@ interface CalendarFiltersProps {
    * (Aurelia R4-TEACHER-DAILY Minor 5).
    */
   showRegisterChip?: boolean;
+  /**
+   * Which controls to draw (C3, R6 Major S1). "all" (default): as before. A folded calendar (a phone, or a page
+   * about one class) draws "alerts" in the open, the register and wrong-length chips, and only when they have
+   * something to say, and "choices" (Class, Teacher, the states, Clear) behind its "Filters" button.
+   */
+  part?: "all" | "alerts" | "choices";
+  /** A page about one class: no Class or Teacher filter (they could only offer that one class and its teacher). */
+  fixedClass?: boolean;
+  /** The "N wrong length" chip. Default true; a teacher's class page leaves it out (the lesson's own timer says it). */
+  showVarianceChip?: boolean;
+}
+
+/** True when `part` of the filters would draw anything (so a folded calendar does not leave an empty row). */
+export function filtersHaveContent({
+  part = "all",
+  classes,
+  teachers,
+  statuses,
+  value,
+  actionableCount,
+  varianceCount,
+  showRegisterChip = true,
+  fixedClass = false,
+  showVarianceChip = true,
+}: Pick<
+  CalendarFiltersProps,
+  "part" | "classes" | "teachers" | "statuses" | "value" | "actionableCount" | "varianceCount" | "showRegisterChip" | "fixedClass" | "showVarianceChip"
+>): boolean {
+  const alerts =
+    part !== "choices" &&
+    ((showRegisterChip && (part === "all" || actionableCount > 0 || value.actionableOnly)) ||
+      (showVarianceChip && varianceCount > 0));
+  const choices =
+    part !== "alerts" &&
+    ((!fixedClass && (classes.length > 0 || teachers.length > 0)) || statuses.length > 1 || hasActiveFilters(value));
+  return alerts || choices;
 }
 
 export default function CalendarFilters({
@@ -148,6 +184,9 @@ export default function CalendarFilters({
   varianceCount,
   colorFor,
   showRegisterChip = true,
+  part = "all",
+  fixedClass = false,
+  showVarianceChip = true,
 }: CalendarFiltersProps) {
   const classNames = classes.map((c) => c.name);
   const classSwatches = Object.fromEntries(classes.map((c) => [c.name, c.colorKey]));
@@ -158,6 +197,27 @@ export default function CalendarFilters({
         ? value.statuses.filter((s) => s !== key)
         : [...value.statuses, key],
     });
+  const alertsPart = part !== "choices";
+  const choicesPart = part !== "alerts";
+  // Drawn in the open (folded mode), the register chip speaks only when a register waits or its filter is on:
+  // "No register waiting", a disabled button, is a quiet fact the full row keeps and the folded row leaves out.
+  const registerShown = alertsPart && showRegisterChip && (part === "all" || actionableCount > 0 || value.actionableOnly);
+  if (
+    !filtersHaveContent({
+      part,
+      classes,
+      teachers,
+      statuses,
+      value,
+      actionableCount,
+      varianceCount,
+      showRegisterChip,
+      fixedClass,
+      showVarianceChip,
+    })
+  ) {
+    return null;
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -170,7 +230,7 @@ export default function CalendarFilters({
           empty. Only the pill pairs warning with warning-foreground, which is
           the combination those two tokens are actually defined for. */}
       {/* The teacher day's words for the same state ("Register not marked"; "No register is waiting"). */}
-      {showRegisterChip ? (
+      {registerShown ? (
       <Button
         variant={value.actionableOnly ? "default" : "outline"}
         size="sm"
@@ -204,7 +264,7 @@ export default function CalendarFilters({
       {/* Duration mismatches are a money problem, not a cosmetic one: pay is
           hourly, so a session running longer than its class is configured for
           is an overpayment. Surfaced next to attendance for the same reason. */}
-      {varianceCount > 0 && (
+      {alertsPart && showVarianceChip && varianceCount > 0 && (
         <Button
           variant={value.varianceOnly ? "default" : "outline"}
           size="sm"
@@ -225,24 +285,28 @@ export default function CalendarFilters({
         </Button>
       )}
 
-      <MultiSelect
-        label="Class"
-        options={classNames}
-        selected={value.classes}
-        onChange={(classes) => onChange({ ...value, classes })}
-        swatches={classSwatches}
-        colorFor={colorFor}
-      />
-      <MultiSelect
-        label="Teacher"
-        options={teachers}
-        selected={value.teachers}
-        onChange={(teachers) => onChange({ ...value, teachers })}
-      />
+      {choicesPart && !fixedClass ? (
+        <>
+          <MultiSelect
+            label="Class"
+            options={classNames}
+            selected={value.classes}
+            onChange={(classes) => onChange({ ...value, classes })}
+            swatches={classSwatches}
+            colorFor={colorFor}
+          />
+          <MultiSelect
+            label="Teacher"
+            options={teachers}
+            selected={value.teachers}
+            onChange={(teachers) => onChange({ ...value, teachers })}
+          />
+        </>
+      ) : null}
 
       {/* Only statuses actually present in the visible range, so this is a
           working filter rather than a six-item legend that never changes. */}
-      {statuses.length > 1 && (
+      {choicesPart && statuses.length > 1 && (
         <div className="flex flex-wrap items-center gap-2">
           {statuses.map((key) => {
             const meta = STATUS_META_IVORY[key];
@@ -270,7 +334,7 @@ export default function CalendarFilters({
         </div>
       )}
 
-      {hasActiveFilters(value) && (
+      {choicesPart && hasActiveFilters(value) && (
         <Button
           variant="ghost"
           size="sm"
