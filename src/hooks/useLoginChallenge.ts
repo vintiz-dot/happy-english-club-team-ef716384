@@ -5,6 +5,7 @@ import { nowBangkok, todayKey } from "@/lib/date";
 import { toast } from "sonner";
 import { soundManager } from "@/lib/soundManager";
 import { studentCopy } from "@/lib/copy/student";
+import { useAgeBand } from "@/hooks/useAgeBand";
 
 interface LoginStreakData {
   currentStreak: number;
@@ -19,6 +20,18 @@ interface LoginStreakData {
 
 export function useLoginChallenge(studentId: string | undefined) {
   const queryClient = useQueryClient();
+  // C3 STU (R6 N3): the check-in's line is no longer said the moment the writes answer. On the day's first visit the
+  // homework sheet is usually open by then (Home links straight to it), and a toast at the foot of a phone covered the
+  // sheet's one primary for about 4 s. The writes keep their order and their rule; the success is HELD here and the
+  // page says it (`sayCheckIn`) when nothing covers it. The Vietnamese line only for the bands that read it.
+  const { viBeneath } = useAgeBand();
+  const [checkInUnsaid, setCheckInUnsaid] = useState(false);
+  const sayCheckIn = useCallback(() => {
+    setCheckInUnsaid(false);
+    soundManager.play("checkin", { classroom: true });
+    // one toast system for the homework journey (sonner), the student copy, no emoji, nothing about points
+    toast.success(studentCopy["checkin.done"].en, viBeneath ? { description: studentCopy["checkin.done"].vi } : undefined);
+  }, [viBeneath]);
   // The school's day (Hanoi, src/lib/date.ts), not the device's: a phone set to another time zone, or the hours
   // around midnight, no longer file the check-in under the wrong day (R4-STUDENT-HOME finding 1). The same columns
   // and the same YYYY-MM-DD shape are written.
@@ -166,12 +179,8 @@ export function useLoginChallenge(studentId: string | undefined) {
       return { xpAwarded: 1, newStreak, alreadyClaimed: false };
     },
     onSuccess: (data) => {
-      if (data && !data.alreadyClaimed) {
-        soundManager.play("checkin", { classroom: true });
-        // C2 STU (R5 m6): one toast system for the homework journey (sonner, as the hand-in's), the student copy
-        // with its Vietnamese, no emoji, nothing about points (the sticker on the week is what the child sees).
-        toast.success(studentCopy["checkin.done"].en, { description: studentCopy["checkin.done"].vi });
-      }
+      // Celebrated only when both writes were kept (C2 STU, R5 m6); said by the page when nothing covers it (R6 N3).
+      if (data && !data.alreadyClaimed) setCheckInUnsaid(true);
       queryClient.invalidateQueries({ queryKey: ["login-streak", studentId] });
       queryClient.invalidateQueries({ queryKey: ["student-total-points", studentId] });
     },
@@ -201,6 +210,10 @@ export function useLoginChallenge(studentId: string | undefined) {
     streakRetrying: streakFetching,
     refetchStreak,
     recordHomeworkVisit: recordHomeworkVisit.mutate,
-    isRecordingVisit: recordHomeworkVisit.isPending
+    isRecordingVisit: recordHomeworkVisit.isPending,
+    /** C3 STU (R6 N3): today's check-in was kept by the server on this visit and has not been said yet */
+    checkInUnsaid,
+    /** says it (the sound and the toast) and marks it said; the page calls it when no sheet covers the page */
+    sayCheckIn,
   };
 }
