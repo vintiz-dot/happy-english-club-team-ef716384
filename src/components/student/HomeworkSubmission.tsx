@@ -1,10 +1,34 @@
-import { useState, useId } from "react";
+/**
+ * The answer box of one homework (Aurelia STU-DOING, C1 STU-HW). A lesson quiz and a video homework have their own
+ * flows; this file's own part is the written answer: text and one photo or file.
+ *
+ * The written hand-in, as a journey (C1 STU-HW, 30 Nov 2026):
+ *   form     the answer and a photo. What is typed is kept on this device as a draft (src/lib/homeworkDraft.ts) and
+ *            comes back after closing the dialog or reloading; a chosen photo's NAME is kept too, so the form can ask
+ *            for it again (a file is never stored). In the homework dialog the one primary button sits pinned at the
+ *            dialog's foot (`sendSlot`): "Write my answer" while there is nothing to send, else "Send to my teacher".
+ *   sending  then the hand-in moment, only after the server answered.
+ *   waiting  the server confirmed; the saved answer is being read back from the live homework list.
+ *   result   "Handed in" with its date and time (Hanoi), the saved text and photo as the database holds them. A reload
+ *            shows the same. "Change my answer" opens the form again.
+ * A failed upload or save keeps the text AND the chosen file and says which step failed (English, Vietnamese
+ * beneath). Try again re-runs it; when the photo was already uploaded and only the save failed, it is not uploaded a
+ * second time (the same stored path is handed in, so nothing is left behind).
+ *
+ * The writes are the ones this form always made, with the same columns and values: the upload under
+ * submissions/<homework>/<student>/<time>-<name>, the homework_submissions upsert, and the early-bonus row (its +5 is
+ * written by a database trigger). The one get_student_homeworks read inside the send stays because its `body` is the
+ * upsert's assignment_instructions; the separate "homework-details" read that duplicated it is gone (its due date
+ * and class now come from that same send-time read, or the list's copy of the homework when that read gave nothing).
+ */
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { files } from "@/lib/files";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Upload, FileText, Heart, CheckCircle2, RotateCw } from "lucide-react";
+import { Upload, FileText, Heart, CheckCircle2, RotateCw, ImageOff, PencilLine, AlertCircle } from "lucide-react";
 import { format } from "date-fns";
 import { RichTextEditor } from "@/components/rich-text";
 import { RichText } from "@/components/homework/RichText";
@@ -14,24 +38,81 @@ import { StatusBadge, SkeletonText } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { HandInMoment } from "./HandInMoment";
 import { pressClass } from "@/components/fx/Pressable";
+import { useMotionLevel } from "@/components/fx/motion";
 import { FOCUS } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
+import type { StudentCopyKey } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
-import { shrinkPhoto } from "@/lib/shrinkPhoto";
+import { isShrinkablePhoto, shrinkPhoto } from "@/lib/shrinkPhoto";
+import { hasAnswerText, useHomeworkDraft, useInitialDraft } from "@/lib/homeworkDraft";
+import { viShortDate } from "@/components/student/home/dueWords";
 import { studentPagesCopy } from "@/lib/copy/studentPages";
 import VideoHomeworkSubmission, { useVideoHomework } from "@/components/video-homework/VideoHomeworkSubmission";
 import LessonQuizPlayer, { useLessonQuiz } from "@/components/homework/LessonQuizPlayer";
+
+/** Which state the written answer box is in, so the dialog can put the right actions at its foot. */
+export type SubmissionPhase = "form" | "waiting" | "result" | "graded" | "other";
 
 interface HomeworkSubmissionProps {
   homeworkId: string;
   studentId: string;
   existingSubmission?: any;
+  /** the video flow's "done", and the written flow's when it does not stay on the result (as before) */
   onSuccess?: () => void;
+  /** the written flow stays on the saved result after the hand-in moment instead of calling onSuccess */
+  stayOnResult?: boolean;
+  /** the homework as the live list holds it: its due date and class when the send-time read gives nothing */
+  homework?: any;
+  /** where the one primary button goes (the dialog's pinned foot); not given = drawn in the form, as before */
+  sendSlot?: HTMLElement | null;
+  /** told whenever the state changes (form, waiting, result, graded; "other" for a quiz or a video) */
+  onPhaseChange?: (phase: SubmissionPhase) => void;
+  /** the live homework list's last read failed, and its retry (the saved result is read back from that list) */
+  listFailed?: boolean;
+  listRetrying?: boolean;
+  onRetryList?: () => void;
 }
 
 /** The secondary button of the system, used for the small actions of the form. */
 const SECONDARY =
   "inline-flex min-h-hec-target max-w-full items-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-50";
+
+/** The one primary button of the dialog. */
+const PRIMARY =
+  "inline-flex min-h-hec-target w-full items-center justify-center gap-2 rounded-hec-md bg-hec-action px-6 py-2 text-hec-body font-medium text-hec-on-action transition-colors duration-hec-hover ease-hec hover:bg-hec-action/90 disabled:cursor-not-allowed disabled:opacity-50";
+
+const MAX_BYTES = 5 * 1024 * 1024;
+
+type SendStage = "upload" | "save" | "tooBig" | "other";
+type StagedError = Error & { stage: SendStage };
+
+function stagedError(stage: SendStage, cause?: unknown): StagedError {
+  const message = cause && typeof cause === "object" && "message" in cause ? String((cause as { message: unknown }).message) : stage;
+  const e = new Error(message) as StagedError;
+  e.stage = stage;
+  return e;
+}
+const stageOf = (error: unknown): SendStage =>
+  error && typeof error === "object" && "stage" in error ? ((error as StagedError).stage ?? "other") : "other";
+
+const FAIL_WORDS: Record<SendStage, { title: StudentCopyKey; body: StudentCopyKey | null }> = {
+  upload: { title: "hwd.failUploadTitle", body: "hwd.failUploadBody" },
+  save: { title: "hwd.failSaveTitle", body: "hwd.failSaveBody" },
+  tooBig: { title: "hwd.tooBig", body: null },
+  other: { title: "hwd.failTitle", body: "hwd.failBody" },
+};
+
+const IMAGE_FILE = /\.(jpe?g|png|webp|gif)$/i;
+
+/** "Mon 30 Nov, 17:42" on the school's clock (Hanoi), with its Vietnamese. */
+function handedWhen(iso: string | null | undefined): { en: string; vi: string } | null {
+  if (!iso) return null;
+  const d = dayjs(iso).tz();
+  if (!d.isValid()) return null;
+  const time = d.format("HH:mm");
+  const enDay = d.format(d.year() === dayjs().tz().year() ? "ddd D MMM" : "ddd D MMM YYYY");
+  return { en: `${enDay}, ${time}`, vi: `${viShortDate(d)}, ${time}` };
+}
 
 export default function HomeworkSubmission(props: HomeworkSubmissionProps) {
   const { en } = useCopy();
@@ -41,15 +122,64 @@ export default function HomeworkSubmission(props: HomeworkSubmissionProps) {
   const { data: video, isLoading } = useVideoHomework(props.homeworkId, props.studentId);
   // A lesson review quiz (set by an approved lesson report) is answered in the app and marked by the database.
   const { data: quiz, isLoading: quizLoading } = useLessonQuiz(props.homeworkId, props.studentId);
+  const kind = isLoading || quizLoading ? "loading" : quiz ? "quiz" : video?.submission_type === "video" ? "video" : "written";
+  const { onPhaseChange } = props;
+  useEffect(() => {
+    if (kind === "quiz" || kind === "video") onPhaseChange?.("other");
+  }, [kind, onPhaseChange]);
   // a skeleton the size of the answer box (not nothing), so the dialog does not jump when the lookups end
-  if (isLoading || quizLoading) return <SkeletonText lines={4} label={en("hwd.preparing")} />;
-  if (quiz) {
+  if (kind === "loading") return <SkeletonText lines={4} label={en("hwd.preparing")} />;
+  if (kind === "quiz" && quiz) {
     return <LessonQuizPlayer homeworkId={props.homeworkId} studentId={props.studentId} quiz={quiz} />;
   }
-  if (video?.submission_type === "video") {
+  if (kind === "video") {
     return <VideoHomeworkSubmission homeworkId={props.homeworkId} studentId={props.studentId} onSuccess={props.onSuccess} kid />;
   }
   return <WrittenHomeworkSubmission {...props} />;
+}
+
+/** The handed-in photo, read back from storage, with the file's own button beside it. */
+function SavedFile({ storageKey, fileName, onOpen }: { storageKey: string | null; fileName: string; onOpen: () => void }) {
+  const { en, vi, beneath } = useCopy();
+  const isImage = IMAGE_FILE.test(fileName) || IMAGE_FILE.test(storageKey ?? "");
+  const [broken, setBroken] = useState(false);
+  const { data: url, isLoading, isError } = useQuery({
+    queryKey: ["homework-submission-photo", storageKey],
+    queryFn: () => files.signedUrl("homework", storageKey as string, 3600),
+    enabled: isImage && !!storageKey,
+    staleTime: 50 * 60 * 1000,
+    retry: false,
+  });
+  return (
+    <div className="space-y-2">
+      {isImage && storageKey ? (
+        isLoading ? (
+          <div role="status" className="hec-skeleton h-40 w-full max-w-sm rounded-hec-md bg-hec-sunken">
+            <span className="sr-only">{en("hwd.photoLoading")}</span>
+          </div>
+        ) : url && !isError && !broken ? (
+          <img
+            src={url}
+            alt={en("hwd.photoAlt")}
+            onError={() => setBroken(true)}
+            className="block max-h-80 w-auto max-w-full rounded-hec-md border border-hec-line bg-hec-sunken object-contain"
+          />
+        ) : (
+          <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
+            <ImageOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <span>
+              {en("hwd.photoNotShown")}
+              {beneath && <span lang="vi" className="block text-hec-caption">{vi("hwd.photoNotShown")}</span>}
+            </span>
+          </p>
+        )
+      ) : null}
+      <button type="button" onClick={onOpen} className={cn(SECONDARY, pressClass, FOCUS)}>
+        <FileText className="h-4 w-4 shrink-0" aria-hidden />
+        <span className="min-w-0 whitespace-normal break-words text-left">{fileName}</span>
+      </button>
+    </div>
+  );
 }
 
 function WrittenHomeworkSubmission({
@@ -57,21 +187,63 @@ function WrittenHomeworkSubmission({
   studentId,
   existingSubmission,
   onSuccess,
+  stayOnResult = false,
+  homework,
+  sendSlot,
+  onPhaseChange,
+  listFailed = false,
+  listRetrying = false,
+  onRetryList,
 }: HomeworkSubmissionProps) {
-  const [submissionText, setSubmissionText] = useState(
-    existingSubmission?.submission_text || ""
-  );
+  const isGraded = existingSubmission?.status === "graded";
+  const isSent = existingSubmission?.status === "submitted";
+  const baseline: string = existingSubmission?.submission_text || "";
+  const restored = useInitialDraft(studentId, homeworkId, existingSubmission?.submitted_at);
+
+  const [submissionText, setSubmissionText] = useState<string>(restored ? restored.text : baseline);
   const [file, setFile] = useState<File | null>(null);
+  /** the name of a photo chosen before a close or reload: the file itself is gone, so the form asks for it again */
+  const [photoAgain, setPhotoAgain] = useState<string | null>(restored?.photoName ?? null);
+  const [tooBig, setTooBig] = useState(false);
   const [thanked, setThanked] = useState(false);
-  const [showCheckmark, setShowCheckmark] = useState(false);
-  // STU-PAGES-R2 (ruling 9, minor 15): after a hand-in the server accepted, the form is locked ("Handed in") until
-  // the refetched submission arrives (its submitted_at changes), so a second tap cannot send again and meet the
-  // unique key as a false "We couldn't send". The write itself is unchanged.
-  const [lockedAt, setLockedAt] = useState<string | null>(null);
+  const [showMoment, setShowMoment] = useState(false);
+  // A handed-in answer opens on its saved result; an unsent draft (or nothing handed in yet) opens the form.
+  const [editing, setEditing] = useState<boolean>(!isSent || !!restored);
+  /** set by a hand-in this visit: the submitted_at the list held BEFORE it ("none" when there was none) */
+  const [sentFrom, setSentFrom] = useState<string | null>(null);
+  /** the photo already stored by an attempt whose save then failed: Try again hands this in, without uploading again */
+  const uploaded = useRef<{ file: File; storageKey: string; fileName: string; fileSize: number } | null>(null);
   const queryClient = useQueryClient();
   const answerId = useId();
-  const { en } = useCopy();
-  const handedLock = lockedAt !== null && (existingSubmission?.submitted_at ?? "none") === lockedAt;
+  const answerBox = useRef<HTMLDivElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const focusTarget = useRef<HTMLParagraphElement>(null);
+  const motion = useMotionLevel();
+  const { en, vi, beneath } = useCopy();
+
+  const landed = sentFrom !== null && (existingSubmission?.submitted_at ?? "none") !== sentFrom;
+  const phase: SubmissionPhase = isGraded
+    ? "graded"
+    : editing
+      ? "form"
+      : sentFrom !== null && !landed
+        ? "waiting"
+        : isSent
+          ? "result"
+          : "form";
+
+  useEffect(() => {
+    onPhaseChange?.(phase);
+  }, [phase, onPhaseChange]);
+
+  const draft = useHomeworkDraft({
+    studentId,
+    homeworkId,
+    text: submissionText,
+    photoName: file ? file.name : photoAgain,
+    baseline,
+    enabled: phase === "form",
+  });
 
   // Check if student already thanked
   const { data: existingReaction } = useQuery({
@@ -100,60 +272,63 @@ function WrittenHomeworkSubmission({
     onSuccess: () => {
       setThanked(true);
       soundManager.play("success");
-      toast.success("Thank you sent to your teacher.");
+      toast.success(en("hwd.thankSent"), { description: vi("hwd.thankSent") });
     },
     onError: () => {
-      toast.error("Could not send reaction");
+      toast.error(en("hwd.thankFail"), { description: vi("hwd.thankFail") });
     },
-  });
-
-  // Fetch homework details to check due date
-  const { data: homework } = useQuery({
-    queryKey: ["homework-details", homeworkId],
-    queryFn: async () => {
-      // Use RPC to avoid RLS 500 error
-      const { data } = await supabase.rpc("get_student_homeworks", {
-        p_student_id: studentId,
-      });
-      const hwList = (data as any)?.homeworks || [];
-      return hwList.find((h: any) => h.id === homeworkId);
-    }
   });
 
   const uploadMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<{ before: string }> => {
+      // what the list held before this hand-in: the saved result shows once the list has moved on from it
+      const before: string = existingSubmission?.submitted_at ?? "none";
       let storageKey = existingSubmission?.storage_key;
       let fileName = existingSubmission?.file_name;
       let fileSize = existingSubmission?.file_size;
 
       if (file) {
-        // Shrink a phone photo first, so the 5 MB limit applies to what is stored.
-        const upload = await shrinkPhoto(file);
-        if (upload.size > 5 * 1024 * 1024) {
-          throw new Error("File size must be less than 5MB");
+        const done = uploaded.current;
+        if (done && done.file === file) {
+          // the photo went up on an earlier try and only the save failed: hand in that stored copy
+          storageKey = done.storageKey;
+          fileName = done.fileName;
+          fileSize = done.fileSize;
+        } else {
+          // Shrink a phone photo first, so the 5 MB limit applies to what is stored.
+          const upload = await shrinkPhoto(file);
+          if (upload.size > MAX_BYTES) throw stagedError("tooBig");
+
+          const timestamp = Date.now();
+          const sanitizedFileName = upload.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+          const filePath = `submissions/${homeworkId}/${studentId}/${timestamp}-${sanitizedFileName}`;
+
+          try {
+            await files.upload("homework", filePath, upload);
+          } catch (uploadError: unknown) {
+            console.error("Storage upload error:", uploadError);
+            throw stagedError("upload", uploadError);
+          }
+
+          uploaded.current = { file, storageKey: filePath, fileName: upload.name, fileSize: upload.size };
+          storageKey = filePath;
+          fileName = upload.name;
+          fileSize = upload.size;
         }
-
-        const timestamp = Date.now();
-        const sanitizedFileName = upload.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-        const filePath = `submissions/${homeworkId}/${studentId}/${timestamp}-${sanitizedFileName}`;
-
-        try {
-          await files.upload("homework", filePath, upload);
-        } catch (uploadError: any) {
-          console.error("Storage upload error:", uploadError);
-          throw new Error(`Upload failed: ${uploadError.message}`);
-        }
-
-        storageKey = filePath;
-        fileName = upload.name;
-        fileSize = upload.size;
       }
 
-      const { data: rpcData } = await supabase.rpc("get_student_homeworks", {
-        p_student_id: studentId,
-      });
-      const hwList = (rpcData as any)?.homeworks || [];
-      const homeworkData = hwList.find((h: any) => h.id === homeworkId);
+      // Kept on purpose: this read's `body` is the upsert's assignment_instructions (the instructions as they are at
+      // the moment of the hand-in), so it cannot be dropped without changing what is written.
+      let homeworkData: any;
+      try {
+        const { data: rpcData } = await supabase.rpc("get_student_homeworks", {
+          p_student_id: studentId,
+        });
+        const hwList = (rpcData as any)?.homeworks || [];
+        homeworkData = hwList.find((h: any) => h.id === homeworkId);
+      } catch (readError: unknown) {
+        throw stagedError(file ? "save" : "other", readError);
+      }
 
       const { error } = await supabase.from("homework_submissions").upsert({
         id: existingSubmission?.id,
@@ -168,73 +343,125 @@ function WrittenHomeworkSubmission({
         assignment_instructions: homeworkData?.body || null,
       });
 
-      if (error) throw error;
+      if (error) throw stagedError(file ? "save" : "other", error);
 
-      // Early submission bonus
-      const isFirstSubmission = !existingSubmission?.submitted_at;
-      const isEarly = homework?.due_date && new Date() < new Date(homework.due_date + 'T23:59:59');
+      // The server holds the hand-in now: the draft and the stored-photo memory are done with.
+      draft.clear();
+      uploaded.current = null;
 
-      if (isFirstSubmission && isEarly && homework?.class_id) {
-        const { data: existingBonus } = await supabase
-          .from("early_submission_rewards")
-          .select("id")
-          .eq("homework_id", homeworkId)
-          .eq("student_id", studentId)
-          .maybeSingle();
+      // Early submission bonus. A hiccup here never turns a saved hand-in into "it was not sent".
+      try {
+        const dueSource = homeworkData ?? homework;
+        const isFirstSubmission = !existingSubmission?.submitted_at;
+        const isEarly = dueSource?.due_date && new Date() < new Date(dueSource.due_date + "T23:59:59");
 
-        if (!existingBonus) {
-          await supabase
+        if (isFirstSubmission && isEarly && dueSource?.class_id) {
+          const { data: existingBonus } = await supabase
             .from("early_submission_rewards")
-            .insert({
-              homework_id: homeworkId,
-              student_id: studentId,
-              points_awarded: 5
-              // The +5 points row is written by a database trigger on this insert (migration 20261130090000):
-              // a student's login may not write points itself.
-            });
+            .select("id")
+            .eq("homework_id", homeworkId)
+            .eq("student_id", studentId)
+            .maybeSingle();
 
-          // STU-PAGES-R2 (ruling 7, minor 16): no emoji and no exclamation in any band.
-          toast.success(studentPagesCopy["streak.earlyBird"].en);
+          if (!existingBonus) {
+            await supabase
+              .from("early_submission_rewards")
+              .insert({
+                homework_id: homeworkId,
+                student_id: studentId,
+                points_awarded: 5
+                // The +5 points row is written by a database trigger on this insert (migration 20261130090000):
+                // a student's login may not write points itself.
+              });
+
+            // STU-PAGES-R2 (ruling 7, minor 16): no emoji and no exclamation in any band.
+            toast.success(studentPagesCopy["streak.earlyBird"].en, { description: studentPagesCopy["streak.earlyBird"].vi });
+          }
         }
+      } catch (bonusError: unknown) {
+        console.error("Early bonus check failed:", bonusError);
       }
+      return { before };
     },
-    onSuccess: () => {
-      setLockedAt(existingSubmission?.submitted_at ?? "none");
-      // Show checkmark animation
-      setShowCheckmark(true);
+    onSuccess: ({ before }) => {
+      setSentFrom(before);
+      setEditing(false);
+      setFile(null);
+      setPhotoAgain(null);
+      setTooBig(false);
+      // the hand-in moment: shown only because the server answered
+      setShowMoment(true);
       soundManager.play("questComplete");
-      // the hand-in moment (below) carries these words now: it is shown only because this succeeded
+      // the one refresh of the list: the saved result is read back from it
       queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
       queryClient.invalidateQueries({ queryKey: ["homework-submission", homeworkId, studentId] });
       queryClient.invalidateQueries({ queryKey: ["homework-submissions"] });
       queryClient.invalidateQueries({ queryKey: ["student-total-points", studentId] });
-      setFile(null);
     },
-    onError: (error: any) => {
+    onError: (error: unknown) => {
       // STU-PAGES-R3 (m17): the child is never shown the server's own words (in English, "Permission denied ...").
-      // The in-form alert below says what happened and offers Try again; the toast says the same short line. The
-      // server's text stays in the console for whoever looks into it.
+      // The in-form alert below says which step failed and offers Try again; the toast says the same short line.
+      // The server's text stays in the console for whoever looks into it.
       console.error("Homework submission error:", error);
-      toast.error(en("hwd.failTitle"), { description: en("hwd.failBody") });
+      const stage = stageOf(error);
+      if (stage === "tooBig") {
+        // the file must change: it is taken off, the form says why (the text stays)
+        setFile(null);
+        setPhotoAgain(null);
+        uploaded.current = null;
+        setTooBig(true);
+      }
+      const words = FAIL_WORDS[stage];
+      toast.error(en(words.title), { description: vi(words.title) });
     },
   });
 
+  const sending = uploadMutation.isPending;
+  const failedStage: SendStage | null = uploadMutation.isError && !sending ? stageOf(uploadMutation.error) : null;
+
+  // a failure is said where the child's eyes are: the alert scrolls into view (it is also announced)
+  useEffect(() => {
+    if (!failedStage || failedStage === "tooBig") return;
+    alertRef.current?.scrollIntoView({ block: "nearest", behavior: motion === "full" ? "smooth" : "auto" });
+  }, [failedStage, motion]);
+
+  // after a hand-in, focus goes to the "Handed in" line that replaced the form (the Send button is gone)
+  useEffect(() => {
+    if (sentFrom === null || showMoment) return;
+    if (phase !== "waiting" && phase !== "result") return;
+    focusTarget.current?.focus({ preventScroll: false });
+  }, [phase, sentFrom, showMoment]);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
-    if (selectedFile) {
-      if (selectedFile.size > 5 * 1024 * 1024) {
-        toast.error("File size must be less than 5MB");
-        return;
-      }
-      setFile(selectedFile);
+    // so the same photo can be chosen again after Remove
+    e.target.value = "";
+    if (!selectedFile) return;
+    // A phone photo is shrunk before it is uploaded and checked again then, so only a file that cannot be shrunk is
+    // refused here for its size.
+    if (selectedFile.size > MAX_BYTES && !isShrinkablePhoto(selectedFile.type, selectedFile.size)) {
+      setTooBig(true);
+      toast.error(en("hwd.tooBig"), { description: vi("hwd.tooBig") });
+      return;
     }
+    setTooBig(false);
+    uploaded.current = null;
+    if (uploadMutation.isError) uploadMutation.reset();
+    setFile(selectedFile);
+    setPhotoAgain(null);
+  };
+
+  const removeFile = () => {
+    setFile(null);
+    setPhotoAgain(null);
+    uploaded.current = null;
   };
 
   const downloadFile = async () => {
     if (!existingSubmission?.storage_key) return;
     let data: Blob;
     try { data = await files.download("homework", existingSubmission.storage_key); }
-    catch { toast.error("Failed to download file"); return; }
+    catch { toast.error(en("hwd.downloadFail"), { description: vi("hwd.downloadFail") }); return; }
     const url = URL.createObjectURL(data);
     const a = document.createElement("a");
     a.href = url;
@@ -243,207 +470,351 @@ function WrittenHomeworkSubmission({
     URL.revokeObjectURL(url);
   };
 
-  const isGraded = existingSubmission?.status === "graded";
-  const isSent = existingSubmission?.status === "submitted";
-  const sending = uploadMutation.isPending;
+  const canSend = hasAnswerText(submissionText) || !!file;
+  const send = () => uploadMutation.mutate();
 
-  return (
+  /** "Write my answer": bring the answer box into view and put the cursor in it */
+  const goToAnswer = () => {
+    answerBox.current?.scrollIntoView({ block: "center", behavior: motion === "full" ? "smooth" : "auto" });
+    const box = document.getElementById(`${answerId}-text`) ?? answerBox.current?.querySelector<HTMLElement>("[contenteditable='true'], textarea");
+    box?.focus({ preventScroll: true });
+  };
+
+  const pinned = sendSlot !== undefined;
+  const sendLabel = sending ? (
+    en("hwd.sending")
+  ) : (
+    <Bi k={isSent ? "hwd.sendAgain" : "hwd.send"} viClassName="text-hec-on-action/80" />
+  );
+  const sendButton =
+    pinned && !canSend && !sending ? (
+      <button type="button" onClick={goToAnswer} className={cn(PRIMARY, pressClass, FOCUS, "sm:w-auto")}>
+        <PencilLine className="h-5 w-5 shrink-0" aria-hidden />
+        <Bi k="hwd.write" viClassName="text-hec-on-action/80" />
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={send}
+        disabled={sending || !canSend}
+        aria-describedby={!canSend ? `${answerId}-hint` : undefined}
+        className={cn(PRIMARY, pressClass, FOCUS, pinned && "sm:w-auto")}
+      >
+        {sendLabel}
+      </button>
+    );
+  const sendBar = (
     <>
-      <HandInMoment
-        show={showCheckmark}
-        onComplete={() => {
-          setShowCheckmark(false);
-          onSuccess?.();
-        }}
-      />
-      <div className="min-w-0 space-y-4">
-        {isGraded ? (
-          <div className="space-y-4">
-            {/* Result: the grade as a medallion, then when it was marked. The teacher's name is not on this page. */}
-            <div className="flex items-center gap-4 rounded-hec-lg border border-hec-brass/40 bg-hec-surface p-4">
-              <span className="relative flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-full border-[3px] border-hec-brass bg-hec-surface px-1 text-center shadow-hec-1">
-                <span aria-hidden className="absolute inset-1.5 rounded-full border border-hec-brass/40" />
-                {existingSubmission.grade ? (
-                  <span className="relative min-w-0 break-words font-sans text-hec-h2 font-semibold leading-tight text-hec-ink">
-                    <span className="sr-only">{en("hwd.grade")}: </span>
-                    {existingSubmission.grade}
-                  </span>
-                ) : (
-                  <CheckCircle2 aria-hidden className="relative h-7 w-7 text-hec-ink" strokeWidth={1.75} />
-                )}
-              </span>
-              <div className="min-w-0 space-y-1">
-                <StatusBadge tone="brass">{en("hwl.badge.graded")}</StatusBadge>
-                <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                  {existingSubmission.graded_at
-                    ? en("hwl.gradedOn", { date: format(new Date(existingSubmission.graded_at), "d MMM") })
-                    : en("hwd.markedNoDate")}
+      {sendButton}
+      <span role="status" aria-live="polite" className="sr-only">{sending ? en("hwd.sending") : ""}</span>
+    </>
+  );
+
+  const momentLayer = (
+    <HandInMoment
+      show={showMoment}
+      onComplete={() => {
+        setShowMoment(false);
+        if (!stayOnResult) onSuccess?.();
+      }}
+    />
+  );
+
+  const when = handedWhen(existingSubmission?.submitted_at);
+
+  if (isGraded) {
+    return (
+      <>
+        {momentLayer}
+        <div className="min-w-0 space-y-4">
+          {/* Result: the grade as a medallion, then when it was marked. The teacher's name is not on this page. */}
+          <div className="flex items-center gap-4 rounded-hec-lg border border-hec-brass/40 bg-hec-surface p-4">
+            <span className="relative flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-full border-[3px] border-hec-brass bg-hec-surface px-1 text-center shadow-hec-1">
+              <span aria-hidden className="absolute inset-1.5 rounded-full border border-hec-brass/40" />
+              {existingSubmission.grade ? (
+                <span className="relative min-w-0 break-words font-sans text-hec-h2 font-semibold leading-tight text-hec-ink">
+                  <span className="sr-only">{en("hwd.grade")}: </span>
+                  {existingSubmission.grade}
+                </span>
+              ) : (
+                <CheckCircle2 aria-hidden className="relative h-7 w-7 text-hec-ink" strokeWidth={1.75} />
+              )}
+            </span>
+            <div className="min-w-0 space-y-1">
+              <StatusBadge tone="brass">{en("hwl.badge.graded")}</StatusBadge>
+              <p className="text-hec-small tabular-nums text-hec-ink-soft">
+                {existingSubmission.graded_at
+                  ? en("hwl.gradedOn", { date: format(new Date(existingSubmission.graded_at), "d MMM") })
+                  : en("hwd.markedNoDate")}
+              </p>
+            </div>
+          </div>
+
+          {/* Teacher's words, as written */}
+          {existingSubmission.teacher_feedback && (
+            <div className="min-w-0 space-y-2">
+              <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{en("hwd.teacherSays")}</p>
+              <div className="rounded-hec-lg border border-hec-line bg-hec-sunken px-4 py-3">
+                <p className="whitespace-pre-wrap break-words text-hec-body text-hec-ink">{existingSubmission.teacher_feedback}</p>
+              </div>
+              {!existingReaction && !thanked ? (
+                <button
+                  type="button"
+                  className={cn(SECONDARY, pressClass, FOCUS)}
+                  onClick={() => thankMutation.mutate()}
+                  disabled={thankMutation.isPending}
+                >
+                  <Heart className="h-4 w-4 shrink-0" aria-hidden />
+                  <Bi k="hwd.thanks" />
+                </button>
+              ) : (
+                <p className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
+                  <Heart className="h-4 w-4 shrink-0" aria-hidden /> {en("hwd.thanked")}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* What the student sent */}
+          {(existingSubmission.submission_text || existingSubmission.file_name) && (
+            <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4">
+              <p className="mb-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{en("hwd.youSent")}</p>
+              {existingSubmission.submission_text && (
+                <RichText html={existingSubmission.submission_text} size="sm" />
+              )}
+              {existingSubmission.file_name && (
+                <button type="button" onClick={downloadFile} className={cn(SECONDARY, pressClass, FOCUS, "mt-3")}>
+                  <FileText className="h-4 w-4 shrink-0" aria-hidden />
+                  <span className="min-w-0 whitespace-normal break-words text-left">{existingSubmission.file_name}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  /** The "Handed in" line, focused after a hand-in so a screen reader hears it. */
+  const handedLine = (
+    <p ref={focusTarget} tabIndex={-1} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-hec-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+      <StatusBadge tone="success">{en("hwl.badge.handed")}</StatusBadge>
+      {phase === "result" && when ? (
+        <span className="text-hec-small tabular-nums text-hec-ink-soft">
+          <span>{en("hwl.handedOn", { date: when.en })}</span>
+          {beneath && <span lang="vi" className="block text-hec-caption">{vi("hwl.handedOn", { date: when.vi })}</span>}
+        </span>
+      ) : null}
+    </p>
+  );
+
+  if (phase === "waiting") {
+    return (
+      <>
+        {momentLayer}
+        <div className="min-w-0 space-y-3 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint px-4 py-3">
+          {handedLine}
+          {listFailed ? (
+            <div role="alert" className="space-y-3">
+              <div className="space-y-1">
+                <p className="text-hec-body font-semibold text-hec-ink">
+                  {en("hwd.readbackFailTitle")}
+                  <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">{vi("hwd.readbackFailTitle")}</span>
+                </p>
+                <p className="text-hec-small text-hec-ink-soft">
+                  {en("hwd.readbackFailBody")}
+                  <span lang="vi" className="block">{vi("hwd.readbackFailBody")}</span>
                 </p>
               </div>
+              {onRetryList && (
+                <button type="button" onClick={onRetryList} disabled={listRetrying} className={cn(SECONDARY, pressClass, FOCUS)}>
+                  <RotateCw className="h-4 w-4 shrink-0" aria-hidden />
+                  {listRetrying ? en("next.retrying") : en("hwd.retry")}
+                </button>
+              )}
             </div>
+          ) : (
+            <SkeletonText lines={2} label={en("hwd.waiting")} />
+          )}
+        </div>
+      </>
+    );
+  }
 
-            {/* Teacher's words, as written */}
-            {existingSubmission.teacher_feedback && (
-              <div className="min-w-0 space-y-2">
-                <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{en("hwd.teacherSays")}</p>
-                <div className="rounded-hec-lg border border-hec-line bg-hec-sunken px-4 py-3">
-                  <p className="whitespace-pre-wrap break-words text-hec-body text-hec-ink">{existingSubmission.teacher_feedback}</p>
-                </div>
-                {!existingReaction && !thanked ? (
-                  <button
-                    type="button"
-                    className={cn(SECONDARY, pressClass, FOCUS)}
-                    onClick={() => thankMutation.mutate()}
-                    disabled={thankMutation.isPending}
-                  >
-                    <Heart className="h-4 w-4 shrink-0" aria-hidden />
-                    <Bi k="hwd.thanks" />
-                  </button>
-                ) : (
-                  <p className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
-                    <Heart className="h-4 w-4 shrink-0" aria-hidden /> {en("hwd.thanked")}
+  if (phase === "result") {
+    const savedText: string = existingSubmission?.submission_text || "";
+    return (
+      <>
+        {momentLayer}
+        <div className="min-w-0 space-y-4">
+          <div className="space-y-1 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint px-4 py-3">
+            {handedLine}
+            <p className="text-hec-body text-hec-ink">
+              <Bi k="hwd.handedLine" />
+            </p>
+          </div>
+          {(hasAnswerText(savedText) || existingSubmission?.file_name) && (
+            <div className="min-w-0 space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4">
+              <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{en("hwd.youSent")}</p>
+              {hasAnswerText(savedText) && <RichText html={savedText} size="sm" />}
+              {existingSubmission?.file_name && (
+                <SavedFile storageKey={existingSubmission.storage_key ?? null} fileName={existingSubmission.file_name} onOpen={downloadFile} />
+              )}
+            </div>
+          )}
+          <button type="button" onClick={() => setEditing(true)} className={cn(SECONDARY, pressClass, FOCUS)}>
+            <PencilLine className="h-4 w-4 shrink-0" aria-hidden />
+            <Bi k="hwd.change" />
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  // phase === "form"
+  const fail = failedStage && failedStage !== "tooBig" ? FAIL_WORDS[failedStage] : null;
+  return (
+    <>
+      {momentLayer}
+      <div className="min-w-0 space-y-4">
+        {/* What has been handed in already, and its state (changing it and sending again) */}
+        {isSent && (
+          <div className="space-y-1 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint px-4 py-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <StatusBadge tone="success">{en("hwl.badge.handed")}</StatusBadge>
+              {when && (
+                <span className="text-hec-small tabular-nums text-hec-ink-soft">
+                  <span>{when.en}</span>
+                  {beneath && <span lang="vi" className="block text-hec-caption">{when.vi}</span>}
+                </span>
+              )}
+            </div>
+            <p className="text-hec-body text-hec-ink">
+              <Bi k="hwd.handedLine" />
+            </p>
+          </div>
+        )}
+
+        {restored && hasAnswerText(restored.text) && submissionText === restored.text && (
+          <p className="text-hec-small text-hec-ink-soft">
+            <Bi k="hwd.draftRestored" viClassName="text-hec-caption" />
+          </p>
+        )}
+
+        <div ref={answerBox} className="hw-answer-editor min-w-0 scroll-mt-4 scroll-mb-24">
+          <Label id={`${answerId}-label`} htmlFor={`${answerId}-text`} className="sr-only">{en("hwd.answer")}</Label>
+          <RichTextEditor
+            id={`${answerId}-text`}
+            ariaLabelledBy={`${answerId}-label`}
+            toolbar="minimal"
+            value={submissionText}
+            onChange={setSubmissionText}
+            placeholder={en("hwd.placeholder")}
+            fallback={<div className="flex h-40 items-center justify-center rounded-hec-lg border border-hec-line text-hec-ink-soft">{en("hwd.preparing")}</div>}
+          />
+        </div>
+
+        {/* Photo or file */}
+        <div className="space-y-2">
+          <input
+            id={`submission-file-${homeworkId}`}
+            type="file"
+            className="sr-only"
+            onChange={handleFileChange}
+            disabled={sending}
+          />
+          {photoAgain && !file && (
+            <p role="status" className="flex items-start gap-2 rounded-hec-md border border-hec-line-strong bg-hec-sunken px-4 py-3 text-hec-small text-hec-ink">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span className="min-w-0 whitespace-normal break-words">
+                {en("hwd.photoAgain", { name: photoAgain })}
+                <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{vi("hwd.photoAgain", { name: photoAgain })}</span>
+              </span>
+            </p>
+          )}
+          {file ? (
+            <div className="flex items-center gap-3 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint p-3">
+              <FileText className="h-6 w-6 shrink-0 text-hec-leaf" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block whitespace-normal break-words text-hec-body font-medium text-hec-ink">{file.name}</span>
+                <span className="block text-hec-caption text-hec-ink-soft">{(file.size / 1024).toFixed(0)} KB · {en("hwd.ready")}</span>
+              </span>
+              <button
+                type="button"
+                onClick={removeFile}
+                disabled={sending}
+                className={cn("min-h-hec-target shrink-0 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink hover:bg-hec-sunken disabled:opacity-50", FOCUS)}
+              >
+                {en("hwd.remove")}
+              </button>
+            </div>
+          ) : (
+            <label
+              htmlFor={`submission-file-${homeworkId}`}
+              className={cn(
+                "flex min-h-hec-target cursor-pointer items-center justify-center gap-2 rounded-hec-md border border-dashed border-hec-line-strong bg-hec-surface px-4 py-3 text-center text-hec-body font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-hec-ring",
+                pressClass,
+              )}
+            >
+              <Upload className="h-5 w-5 shrink-0" aria-hidden />
+              <Bi k="hwd.addFile" />
+              <span className="font-normal text-hec-ink-soft">({en("hwd.upTo")})</span>
+            </label>
+          )}
+          {tooBig && (
+            <p role="alert" className="flex items-start gap-2 text-hec-small text-hec-ink">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-hec-danger" aria-hidden />
+              <span className="min-w-0">
+                {en("hwd.tooBig")}
+                <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{vi("hwd.tooBig")}</span>
+              </span>
+            </p>
+          )}
+          {existingSubmission?.file_name && !file && (
+            <button type="button" onClick={downloadFile} className={cn(SECONDARY, pressClass, FOCUS)}>
+              <FileText className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="min-w-0 whitespace-normal break-words text-left">{en("hwd.sentBefore")}: {existingSubmission.file_name}</span>
+            </button>
+          )}
+        </div>
+
+        {/* A send that failed says which step failed and offers the same send again; the answer and the photo stay. */}
+        {fail && (
+          <div ref={alertRef} role="alert" className="flex scroll-mb-24 flex-col gap-3 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-2">
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-hec-danger" aria-hidden />
+              <div className="min-w-0 space-y-1">
+                <p className="text-hec-body font-semibold text-hec-ink">
+                  {en(fail.title)}
+                  <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">{vi(fail.title)}</span>
+                </p>
+                {fail.body && (
+                  <p className="text-hec-small text-hec-ink-soft">
+                    {en(fail.body)}
+                    <span lang="vi" className="block">{vi(fail.body)}</span>
                   </p>
                 )}
               </div>
-            )}
-
-            {/* What the student sent */}
-            {(existingSubmission.submission_text || existingSubmission.file_name) && (
-              <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4">
-                <p className="mb-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{en("hwd.youSent")}</p>
-                {existingSubmission.submission_text && (
-                  <RichText html={existingSubmission.submission_text} size="sm" />
-                )}
-                {existingSubmission.file_name && (
-                  <button type="button" onClick={downloadFile} className={cn(SECONDARY, pressClass, FOCUS, "mt-3")}>
-                    <FileText className="h-4 w-4 shrink-0" aria-hidden />
-                    <span className="min-w-0 whitespace-normal break-words text-left">{existingSubmission.file_name}</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* What has been handed in already, and its state */}
-            {isSent && (
-              <div className="space-y-1 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint px-4 py-3">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <StatusBadge tone="success">{en("hwl.badge.handed")}</StatusBadge>
-                  {existingSubmission?.submitted_at && (
-                    <span className="text-hec-small tabular-nums text-hec-ink-soft">
-                      {format(new Date(existingSubmission.submitted_at), "d MMM 'at' h:mm a")}
-                    </span>
-                  )}
-                </div>
-                <p className="text-hec-body text-hec-ink">
-                  <Bi k="hwd.handedLine" />
-                </p>
-              </div>
-            )}
-
-            <div className="hw-answer-editor min-w-0">
-              <Label id={`${answerId}-label`} htmlFor={`${answerId}-text`} className="sr-only">{en("hwd.answer")}</Label>
-              <RichTextEditor
-                id={`${answerId}-text`}
-                ariaLabelledBy={`${answerId}-label`}
-                toolbar="minimal"
-                value={submissionText}
-                onChange={setSubmissionText}
-                placeholder={en("hwd.placeholder")}
-                fallback={<div className="flex h-40 items-center justify-center rounded-hec-lg border border-hec-line text-hec-ink-soft">{en("hwd.preparing")}</div>}
-              />
             </div>
-
-            {/* Photo or file */}
-            <div className="space-y-2">
-              <input
-                id={`submission-file-${homeworkId}`}
-                type="file"
-                className="sr-only"
-                onChange={handleFileChange}
-              />
-              {file ? (
-                <div className="flex items-center gap-3 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint p-3">
-                  <FileText className="h-6 w-6 shrink-0 text-hec-leaf" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block whitespace-normal break-words text-hec-body font-medium text-hec-ink">{file.name}</span>
-                    <span className="block text-hec-caption text-hec-ink-soft">{(file.size / 1024).toFixed(0)} KB · {en("hwd.ready")}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setFile(null)}
-                    disabled={sending || handedLock}
-                    className={cn("min-h-hec-target shrink-0 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink hover:bg-hec-sunken disabled:opacity-50", FOCUS)}
-                  >
-                    {en("hwd.remove")}
-                  </button>
-                </div>
-              ) : (
-                <label
-                  htmlFor={`submission-file-${homeworkId}`}
-                  className={cn(
-                    "flex min-h-hec-target cursor-pointer items-center justify-center gap-2 rounded-hec-md border border-dashed border-hec-line-strong bg-hec-surface px-4 py-3 text-center text-hec-body font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-hec-ring",
-                    pressClass,
-                  )}
-                >
-                  <Upload className="h-5 w-5 shrink-0" aria-hidden />
-                  <Bi k="hwd.addFile" />
-                  <span className="font-normal text-hec-ink-soft">({en("hwd.upTo")})</span>
-                </label>
-              )}
-              {existingSubmission?.file_name && !file && (
-                <button type="button" onClick={downloadFile} className={cn(SECONDARY, pressClass, FOCUS)}>
-                  <FileText className="h-4 w-4 shrink-0" aria-hidden />
-                  <span className="min-w-0 whitespace-normal break-words text-left">{en("hwd.sentBefore")}: {existingSubmission.file_name}</span>
-                </button>
-              )}
-            </div>
-
-            {/* A send that failed says so in words and offers the same send again; the answer is still here. */}
-            {uploadMutation.isError && !sending && (
-              <div role="alert" className="flex flex-col gap-3 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 space-y-1">
-                  <p className="text-hec-body font-semibold text-hec-ink">{en("hwd.failTitle")}</p>
-                  <p className="text-hec-small text-hec-ink-soft">{en("hwd.failBody")}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => uploadMutation.mutate()}
-                  className={cn(SECONDARY, pressClass, FOCUS, "shrink-0 justify-center")}
-                >
-                  <RotateCw className="h-4 w-4 shrink-0" aria-hidden />
-                  {en("hwd.retry")}
-                </button>
-              </div>
-            )}
-
             <button
               type="button"
-              onClick={() => uploadMutation.mutate()}
-              disabled={sending || handedLock || (!submissionText && !file)}
-              className={cn(
-                "inline-flex min-h-hec-target w-full items-center justify-center gap-2 rounded-hec-md bg-hec-action px-6 text-hec-body font-medium text-hec-on-action transition-colors duration-hec-hover ease-hec hover:bg-hec-action/90 disabled:cursor-not-allowed disabled:opacity-50",
-                pressClass,
-                FOCUS,
-              )}
+              onClick={send}
+              className={cn(SECONDARY, pressClass, FOCUS, "shrink-0 justify-center")}
             >
-              {sending ? (
-                en("hwd.sending")
-              ) : handedLock ? (
-                <span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />{en("hwl.badge.handed")}</span>
-              ) : (
-                <Bi k={isSent ? "hwd.sendAgain" : "hwd.send"} viClassName="text-hec-on-action/80" />
-              )}
+              <RotateCw className="h-4 w-4 shrink-0" aria-hidden />
+              {en("hwd.retry")}
             </button>
-            <span role="status" aria-live="polite" className="sr-only">{sending ? en("hwd.sending") : handedLock ? en("hwl.badge.handed") : ""}</span>
-            {!submissionText && !file && !handedLock && (
-              <p className="-mt-1 text-center text-hec-small text-hec-ink-soft">
-                <Bi k="hwd.sendHint" />
-              </p>
-            )}
-          </>
+          </div>
         )}
+
+        {!canSend && (
+          <p id={`${answerId}-hint`} className="text-center text-hec-small text-hec-ink-soft">
+            <Bi k="hwd.sendHint" />
+          </p>
+        )}
+
+        {/* The one primary button: pinned at the dialog's foot when the dialog gives a place for it, else here. */}
+        {pinned ? (sendSlot ? createPortal(sendBar, sendSlot) : null) : sendBar}
       </div>
     </>
   );

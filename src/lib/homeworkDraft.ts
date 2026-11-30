@@ -107,8 +107,21 @@ export function draftToRestore(draft: HomeworkDraft | null, submittedAt: string 
 }
 
 /**
- * Keeps the form's text (debounced) and the chosen photo's name as the draft while the form is open.
- *   restored   the draft found when the form mounted (null: none), read once
+ * The draft found when the form mounted (null: none), read once. A stale one (older than the saved hand-in) is
+ * removed here.
+ */
+export function useInitialDraft(studentId: string, homeworkId: string, submittedAt: string | null | undefined): HomeworkDraft | null {
+  const [restored] = useState<HomeworkDraft | null>(() => {
+    const stored = readDraft(studentId, homeworkId);
+    const found = draftToRestore(stored, submittedAt);
+    if (stored && !found) clearDraft(studentId, homeworkId);
+    return found;
+  });
+  return restored;
+}
+
+/**
+ * Keeps the form's text (debounced) and the chosen photo's name as the draft while the form is open (`enabled`).
  *   clear()    after the server confirmed the hand-in: removes the draft and stops writing the sent text back
  * `baseline` is what the server already holds (the saved answer): text equal to it with no photo is not a draft.
  */
@@ -118,7 +131,6 @@ export function useHomeworkDraft({
   text,
   photoName,
   baseline,
-  submittedAt,
   enabled,
 }: {
   studentId: string;
@@ -126,14 +138,8 @@ export function useHomeworkDraft({
   text: string;
   photoName: string | null;
   baseline: string;
-  submittedAt: string | null | undefined;
   enabled: boolean;
 }) {
-  const [restored] = useState<HomeworkDraft | null>(() => {
-    const found = draftToRestore(readDraft(studentId, homeworkId), submittedAt);
-    if (!found) clearDraft(studentId, homeworkId);
-    return found;
-  });
   const timer = useRef<number | null>(null);
   /** the text that was just handed in: not written back as a draft until the child changes it */
   const sentText = useRef<string | null>(null);
@@ -180,5 +186,5 @@ export function useHomeworkDraft({
     clearDraft(studentId, homeworkId);
   }, [studentId, homeworkId]);
 
-  return { restored, clear };
+  return { clear };
 }
