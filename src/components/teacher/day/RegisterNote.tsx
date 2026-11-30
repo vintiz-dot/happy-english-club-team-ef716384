@@ -50,9 +50,10 @@ export function useRegisterOutcome(sessionId: string | null | undefined): SaveOu
 
 /**
  * The note for each register that has one, by lesson id. While a save is on its way it re-reads once a second,
- * so "Saving" becomes "Still saving" after SLOW_SAVE_MS without another event.
+ * so "Saving" becomes "Still saving" after SLOW_SAVE_MS without another event. `canSave(id)` false (the register
+ * has closed) drops a "not saved" note: marks kept for a register that can no longer be saved ask for nothing.
  */
-export function useRegisterNotes(ids: readonly string[]): Record<string, RegisterNote> {
+export function useRegisterNotes(ids: readonly string[], canSave?: (id: string) => boolean): Record<string, RegisterNote> {
   useRegisterVersion();
   const saving = ids.some((id) => getOutcome(id)?.kind === "saving");
   const [, setTick] = useState(0);
@@ -65,7 +66,7 @@ export function useRegisterNotes(ids: readonly string[]): Record<string, Registe
   const store = sessionStore();
   const out: Record<string, RegisterNote> = {};
   for (const id of ids) {
-    const note = registerNote(getOutcome(id), draftCount(readDraft(store, id, now)), now, schoolHm, SLOW_SAVE_MS);
+    const note = registerNote(getOutcome(id), draftCount(readDraft(store, id, now)), now, schoolHm, SLOW_SAVE_MS, canSave ? canSave(id) : true);
     if (note) out[id] = note;
   }
   return out;
