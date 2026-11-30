@@ -71,6 +71,7 @@ function fakeClient(db: Db, opts: { errorOn?: string } = {}) {
     eq(c: string, v: any) { this.f.push((r: any) => pick(r, c) === v); return this; }
     neq(c: string, v: any) { this.f.push((r: any) => pick(r, c) !== v); return this; }
     in(c: string, v: any[]) { this.f.push((r: any) => v.includes(pick(r, c))); return this; }
+    is(c: string, v: any) { this.f.push((r: any) => (pick(r, c) ?? null) === v); return this; }
     gte(c: string, v: any) { this.f.push((r: any) => pick(r, c) >= v); return this; }
     lte(c: string, v: any) { this.f.push((r: any) => pick(r, c) <= v); return this; }
     order(c: string, o?: any) { this.ord.push([c, o?.ascending !== false]); return this; }
@@ -304,10 +305,12 @@ test("a held lesson's untouched seed (Present, marked_by null) is not counted as
   // a failed register read says nothing about seeds either (the register part shows the failure)
   const failed = await loadAfter()(fakeClient(db, { errorOn: "attendance" }));
   expect((failed[0][EXTRA] as any).registerUnmarked).toBe(0);
-  // and the select now names marked_by and notes, real attendance columns (checked against types.ts below)
+  // C2 FAM (QA-ENGINEERING-2): the register names marked_by, and no attendance read brings a teacher's note text to
+  // the family's browser (the untouched seeds are found by a filter on notes, never by reading it)
   requests = [];
   await loadAfter()(fakeClient(db));
-  expect(requests.filter((q) => q.table === "attendance").every((q) => /\bmarked_by\b/.test(q.select) && /\bnotes\b/.test(q.select))).toBe(true);
+  expect(requests.filter((q) => q.table === "attendance").some((q) => /\bnotes\b/.test(q.select))).toBe(false);
+  expect(requests.some((q) => q.table === "attendance" && /\bmarked_by\b/.test(q.select))).toBe(true);
 });
 
 test("the latest lesson is never a note from a class the child has left, or from before they joined", async () => {

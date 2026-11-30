@@ -120,8 +120,13 @@ try {
   await until(() => find("a", "Review quiz"), "The named sibling’s approved report should open");
   assert.equal(selected(), anna.id);
   assert.deepEqual(reportReads, [anna.id]);
-  await click(find('[role="menuitem"]', "Minh"));
+  // C2 FAM: on a family's reports page the switch is the page's own sibling links (the header menu steps aside there),
+  // and the pressed link keeps keyboard focus through the switch.
+  const minhLink = find("a", "Minh");
+  minhLink?.focus();
+  await click(minhLink);
   await until(() => find("a", "Review quiz")?.getAttribute("href")?.includes(quiz.get(minh.id)), "The sibling’s report and quiz should switch together");
+  assert.equal(document.activeElement, minhLink, "the pressed sibling link keeps focus");
   assert.equal(selected(), minh.id);
   assert.equal(new URLSearchParams(router.state.location.search).get("student"), minh.id);
   assert.equal(new URLSearchParams(router.state.location.search).get("from"), "portrait");
@@ -161,7 +166,7 @@ try {
   assert.equal(document.querySelector("output"), null);
 
   await React.act(async () => router.navigate("/student/lesson-reports?student=" + id(99)));
-  await until(() => document.body.textContent.includes("unavailable on this account"), "An unknown child link should be explained");
+  await until(() => document.body.textContent.includes("cannot show"), "An unknown child link should be explained");
   assert.equal(selected(), anna.id);
   assert.ok(!reportReads.includes(id(99)));
   console.log("PASS named report, sibling switch, review quiz, retry, the open homework kept in the URL (close, Back, reopen), child-scoped dialog and unavailable child link");
