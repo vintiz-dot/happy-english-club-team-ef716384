@@ -76,7 +76,7 @@ export const TEACHER_GROUPS: NavGroup[] = [{
       members: [
         // The page keeps its own Create / Calendar / Grade tabs in ?tab= (TCH-GRADING); any of them is this tab.
         { label: "Assignments", path: "/teacher/assignments", icon: "BookOpenCheck", keywords: "homework grade grading create calendar", alsoOn: ["/teacher/assignments?*"] },
-        { label: "Video homework", path: "/teacher/videos", icon: "Video", keywords: VIDEOS },
+        { label: "Video homework", path: "/teacher/videos", icon: "Video", keywords: VIDEOS, alsoOn: ["/teacher/videos?*"] },
       ],
     },
     {
@@ -84,35 +84,35 @@ export const TEACHER_GROUPS: NavGroup[] = [{
       // Lesson reports are what this section is opened for (inventory A4 P3).
       entry: "/teacher/class-reports",
       members: [
-        { label: "Journal", path: "/teacher/journal", icon: "NotebookPen" },
+        { label: "Journal", path: "/teacher/journal", icon: "NotebookPen", alsoOn: ["/teacher/journal?*"] },
         // A lesson's own report page (/teacher/lesson-report/:id, any ?view=) is inside this tab.
-        { label: "Lesson reports", path: "/teacher/class-reports", icon: "ClipboardList", alsoOn: ["/teacher/lesson-report/*"] },
+        { label: "Lesson reports", path: "/teacher/class-reports", icon: "ClipboardList", alsoOn: ["/teacher/lesson-report/*", "/teacher/class-reports?*"] },
         // The lesson monitor's own reports: voice groups to name, transcript, talk time (owner, 27 Nov 2026: put it on a tab).
-        { label: "Lesson monitor", path: "/teacher/lesson-reports", icon: "FileAudio", keywords: "voices voice groups monitor transcript", pilotOnly: true },
-        { label: "Exam reports", path: "/teacher/exam-reports", icon: "FileBarChart2" },
+        { label: "Lesson monitor", path: "/teacher/lesson-reports", icon: "FileAudio", keywords: "voices voice groups monitor transcript", pilotOnly: true, alsoOn: ["/teacher/lesson-reports?*"] },
+        { label: "Exam reports", path: "/teacher/exam-reports", icon: "FileBarChart2", alsoOn: ["/teacher/exam-reports?*"] },
         { label: "Level defence", path: "/teacher/level-defense", icon: "Scale", keywords: "cefr level defend standardized cambridge ielts" },
       ],
     },
     {
       id: "student-work", label: "Student work", icon: "Images",
       members: [
-        { label: "My student works", path: "/teacher/my-student-works", icon: "Images" },
+        { label: "My student works", path: "/teacher/my-student-works", icon: "Images", alsoOn: ["/teacher/my-student-works?*"] },
         { label: "Class highlights", path: "/teacher/highlights", icon: "Film", keywords: "video clip reception tv upload" },
-        { label: "Smart upload", path: "/teacher/smart-upload", icon: "ScanText", keywords: OCR },
-        { label: "Vocabulary audit", path: "/teacher/vocabulary-audit", icon: "Sparkles" },
+        { label: "Smart upload", path: "/teacher/smart-upload", icon: "ScanText", keywords: OCR, alsoOn: ["/teacher/smart-upload?*"] },
+        { label: "Vocabulary audit", path: "/teacher/vocabulary-audit", icon: "Sparkles", alsoOn: ["/teacher/vocabulary-audit?*"] },
       ],
     },
     {
       id: "materials", label: "Teaching materials", icon: "FolderOpen",
       members: [
-        { label: "Resources", path: "/teacher/resources", icon: "FolderOpen" },
+        { label: "Resources", path: "/teacher/resources", icon: "FolderOpen", alsoOn: ["/teacher/resources?*"] },
         { label: "Flipbooks", path: "/teacher/books", icon: "BookOpen" },
         { label: "Language support", path: "/teacher/language-support", icon: "Languages", keywords: LANG },
       ],
     },
     // Kept a single page: the recorder runs during lessons, so no tab strip is drawn above it.
     one("Record & transcripts", "/teacher/recorder", "Mic", REC, ["/teacher/recorder?*", "/teacher/recorder/*"]),
-    one("Leaderboard", "/teacher/leaderboards", "Trophy", "points award"),
+    one("Leaderboard", "/teacher/leaderboards", "Trophy", "points award", ["/teacher/leaderboards?*"]),
     one("Payroll", "/teacher/payroll", "PiggyBank"),
   ],
 }];
@@ -137,7 +137,7 @@ export const ADMIN_GROUPS: NavGroup[] = [
     // The enrolment manager: move a child between classes, end an enrolment.
     one("Enrolment changes", "/classes", "UserCheck", "enrolments enrollment enrol enroll manager move or end enrolments class transfer end changes", ["/classes?*"]),
     one("Schedule", "/schedule", "CalendarDays", "calendar lessons timetable", ["/schedule?*"]),
-    one("Lesson reports", "/teacher/class-reports", "ClipboardList", "class report lesson report", ["/teacher/lesson-report/*"]),
+    one("Lesson reports", "/teacher/class-reports", "ClipboardList", "class report lesson report", ["/teacher/lesson-report/*", "/teacher/class-reports?*"]),
     one("Record & transcripts", "/teacher/recorder", "Mic", REC, ["/teacher/recorder?*", "/teacher/recorder/*"]),
     one("Who's speaking", "/teacher/speakers", "MessagesSquare", SPEAKERS, ["/teacher/speakers/*"]),
     one("Voices", "/admin?tab=voices", "AudioLines", "voiceprints voice groups lesson monitor"),
