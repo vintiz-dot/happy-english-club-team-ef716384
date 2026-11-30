@@ -418,6 +418,8 @@ const SUITES = [
   { name: "class access request", file: "class-access-request.test.mjs", migrations: ["20261122140000_class_access_request.sql"] },
   { name: "class deck state", file: "class-deck-state.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20260521230000_add_teacher_flipbooks.sql", "20261122092000_class_deck_state.sql"] },
   { name: "homework for present", file: "homework-for-present.test.mjs", migrations: ["20261122150000_homework_for_present.sql"] },
+  // Aurelia C1 (30 Nov 2026): a child hands in the form's exact row and reads it back after a reload; others cannot.
+  { name: "student homework journey", file: "student-homework-journey.test.mjs", migrations: ["20261116095000_homework_grade_staff_only.sql", "20261122150000_homework_for_present.sql"] },
   // A lesson with no mark never lowers a saved bill; marks deleted by old transfers go back (23 Nov 2026).
   { name: "attendance proof", file: "attendance-proof.test.mjs", migrations: ["20261123100000_attendance_proof.sql"] },
   // An unmarked lesson is billed and flagged; a closed month's bill is held until an admin approves.
