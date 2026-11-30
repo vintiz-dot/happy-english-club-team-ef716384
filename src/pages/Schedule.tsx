@@ -1,18 +1,42 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
+import { ArrowDown } from "lucide-react";
 import Layout from "@/components/Layout";
 import { useAuth } from "@/hooks/useAuth";
 import { Page, PageHeader } from "@/components/aurelia";
+import { Button } from "@/components/ui/button";
 import { SessionGenerator } from "@/components/admin/SessionGenerator";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
 import AddSessionModal from "@/components/admin/AddSessionModal";
+import { useMotionLevel } from "@/components/fx/motion";
+
+/** The monthly sync tool under the calendar, which the header's "Sync lessons for a month" brings into view. */
+const SYNC_ID = "schedule-sync";
+
+/** True from 1024 px, where the page header's actions sit beside the title (no row of their own). */
+function useBesideTitle(): boolean {
+  const query = "(min-width: 1024px)";
+  const read = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches;
+  const [wide, setWide] = useState(read);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const list = window.matchMedia(query);
+    const onChange = () => setWide(list.matches);
+    onChange();
+    list.addEventListener?.("change", onChange);
+    return () => list.removeEventListener?.("change", onChange);
+  }, []);
+  return wide;
+}
 
 const Schedule = () => {
   const queryClient = useQueryClient();
   const { role } = useAuth();
   const [addSessionDate, setAddSessionDate] = useState<Date | null>(null);
   const [editSession, setEditSession] = useState<any>(null);
+  const besideTitle = useBesideTitle();
+  const motionLevel = useMotionLevel();
   // ?session=<id> opens that lesson's register once (the admin home's "register not taken" rows);
   // the calendar reads it as the signed-in person and removes the parameter when the sheet closes.
   // Aurelia C1: the calendar here also keeps its view and date in the address (?view=, ?date=) and
@@ -29,6 +53,21 @@ const Schedule = () => {
     setEditSession(session);
   };
 
+  // C3 (R6 Minor): the page's one admin tool is named in its header again, beside the title (from 1024 px, where it
+  // takes no row of its own), and takes the admin to the tool under the calendar, opened, with focus on it. On a
+  // narrower screen the header stays as it was, so the lessons keep the first screen.
+  const goToSync = () => {
+    const section = document.getElementById(SYNC_ID);
+    if (!section) return;
+    const reduce =
+      motionLevel !== "full" ||
+      (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    section.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    const toggle = section.querySelector<HTMLButtonElement>("button[aria-expanded]");
+    if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+    toggle?.focus({ preventScroll: true });
+  };
+
   return (
     <Layout>
       <Page variant="wide" className="space-y-6 lg:space-y-6">
@@ -40,6 +79,14 @@ const Schedule = () => {
               : role === "teacher"
               ? "View your teaching schedule and mark attendance"
               : "Every class's lessons, week by week. Open a lesson to see who came, change its status, edit it or cancel it."
+          }
+          actions={
+            role === "admin" && besideTitle ? (
+              <Button variant="outline" className="min-h-hec-target" onClick={goToSync}>
+                Sync lessons for a month
+                <ArrowDown aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            ) : undefined
           }
         />
 
@@ -54,7 +101,9 @@ const Schedule = () => {
         {/* C2 (R5 Major S1): the monthly sync is a tool used once a month, so it sits under the calendar; above it,
             it pushed today's lessons below the first screen on a phone and at 1280 x 900. */}
         {role === "admin" && (
-          <SessionGenerator onSuccess={() => queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] })} />
+          <div id={SYNC_ID} className="scroll-mt-20">
+            <SessionGenerator onSuccess={() => queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] })} />
+          </div>
         )}
       </Page>
 
