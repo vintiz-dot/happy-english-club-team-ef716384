@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useLocation, useParams } from "react-router-dom";
+import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, Check, CheckCircle2, CircleAlert, Download, Hourglass, Lock, Plus, RefreshCw, Sparkles, Trash2, TriangleAlert, X,
 } from "lucide-react";
@@ -21,7 +21,7 @@ import { ReportStage, useClassReportDownload } from "@/components/lessonReports/
 import { cn } from "@/lib/utils";
 import { mmss } from "@/lib/lessonMonitor";
 import {
-  approvalSummary, backTargetOf, hanoiDateTime, lessonDay, problemTarget, serverDetail, type ReportFixTarget,
+  approvalSummary, backTargetOf, hanoiDateTime, lessonDay, problemTarget, serverDetail, workspaceRegionOf, type ReportFixTarget,
 } from "@/lib/lessonWorkspace";
 import {
   approvalProblems, buildApproval, readDraft, type Draft, type Met, type QuizKind, type QuizQuestion, type Review,
@@ -186,6 +186,10 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const approve = useApproveReport(sessionId);
   const download = useClassReportDownload();
   const level = useMotionLevel();
+  // Build and Download are the Report region's actions (C3, R5/R6 Minor 9): on the other regions the header carries
+  // none, so on a phone Play is the first control under it.
+  const [params] = useSearchParams();
+  const onReport = workspaceRegionOf(params.get("view"), params.get("t")) === "report";
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [review, setReview] = useState<Review>({ comments: {}, excluded: [], quiz: { include: true, due_date: null, points: 10, body: null } });
@@ -716,7 +720,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                 )}
               </>
             )}
-            actions={(approved.data || canEdit) ? (
+            actions={onReport && (approved.data || canEdit) ? (
               <>
                 {canEdit && (
                   // "Build report" is the page's first task when there is no draft; "Rebuild" is a secondary action
