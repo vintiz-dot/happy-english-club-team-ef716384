@@ -247,6 +247,8 @@ console.log('\n2. every RPC called is pinned');
     // A Lark file the engine left out (20261130200000):
     recorder_lark_left_out_files: 'read', recorder_lark_file_decide: 'no (a teacher decides on a mic file)',
     recorder_lark_file_mark_deleted: 'no (service role: records that a mic file\'s audio was deleted)',
+    // Voice roll call (20261130210000): reads of children, consent and voice figures, no money (voice-roll-call.test.mjs)
+    lesson_voice_roll_call_roster: 'read', lesson_monitor_voice_print_status: 'read',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

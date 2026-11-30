@@ -157,19 +157,27 @@ def save(vp: Voiceprint) -> None:
             "samples": vp.samples[-MAX_SAMPLES:]})
 
 
-def add(student_id: str, items: list[tuple[np.ndarray, float]], src: str, rid: str, group: str | None = None,
-        model: str = DEFAULT_MODEL) -> int:
-    """Add samples to one child's voiceprint of one model; the same lesson's earlier samples of the same kind are replaced."""
+def add(student_id: str, items: list[tuple], src: str, rid: str, group: str | None = None,
+        model: str = DEFAULT_MODEL, day: str | None = None) -> int:
+    """Add samples to one child's voiceprint of one model; the same lesson's earlier samples of the same kind are replaced.
+    items: (vector, seconds) or (vector, seconds, part) - part "read" / "talk" for a voice roll call (rollcall.py), kept
+    as "c" so each condition stays its own sample. day: the lesson's date (YYYY-MM-DD), kept as "d" (30 Nov 2026: a
+    print whose newest sample is old is renewed; samples saved before then carry no date)."""
     if not items:
         return 0
     vp = load(student_id, model) or Voiceprint(student_id, model=model)
     vp.samples = [x for x in vp.samples if not (x.get("rid") == rid and x.get("g") == group and x.get("src") == src)]
-    for vec, secs in items:
+    for it in items:
+        vec, secs = it[0], it[1]
         v = np.asarray(vec, dtype=np.float64)
         n = np.linalg.norm(v)
         if n:
-            vp.samples.append({"e": [round(float(a), 5) for a in v / n], "s": round(float(secs), 2),
-                               "src": src, "rid": rid, "g": group})
+            smp = {"e": [round(float(a), 5) for a in v / n], "s": round(float(secs), 2), "src": src, "rid": rid, "g": group}
+            if len(it) > 2 and it[2]:
+                smp["c"] = str(it[2])
+            if day:
+                smp["d"] = str(day)[:10]
+            vp.samples.append(smp)
     save(vp)
     return len(items)
 
@@ -242,6 +250,11 @@ def save_pending(rid: str, session_date: str, groups: dict, shown_model: str = D
              "guess": x.get("guess") or {}, "blind": bool(x.get("blind")), "shown": bool(x.get("shown"))}
         if DEFAULT_MODEL in vecs:
             d["e"] = d["es"][DEFAULT_MODEL]   # the pre-multi-model layout, still read by older code
+        # a voice roll call's group (rollcall.py): one vector per part per model, learned as one sample each
+        parts = [p for p in (x.get("parts") or []) if p.get("vecs")]
+        if parts:
+            d["parts"] = [{"c": p.get("part"), "s": round(float(p.get("seconds") or 0), 2),
+                           "es": {m: [round(float(a), 5) for a in e] for m, e in p["vecs"].items()}} for p in parts]
         out[k] = d
     _write(pending_dir() / f"{rid}.vp", {"rid": rid, "session_date": session_date, "shown_model": shown_model, "groups": out})
 
@@ -252,6 +265,19 @@ def group_vectors(g: dict) -> dict[str, list]:
     if "e" in g and DEFAULT_MODEL not in es:
         es[DEFAULT_MODEL] = g["e"]
     return es
+
+
+def group_samples(g: dict) -> dict[str, list[tuple]]:
+    """{model: [(vector, seconds, part)]} to learn from one answered pending group: one per part for a voice roll
+    call, else the group's one vector per model."""
+    parts = [p for p in (g.get("parts") or []) if p.get("es") and float(p.get("s") or 0) > 0]
+    if not parts:
+        return {m: [(np.array(v), g.get("s", 0), None)] for m, v in group_vectors(g).items()}
+    out: dict[str, list[tuple]] = {}
+    for p in parts:
+        for m, v in p["es"].items():
+            out.setdefault(m, []).append((np.array(v), float(p["s"]), p.get("c")))
+    return out
 
 
 def load_pending(rid: str) -> dict:

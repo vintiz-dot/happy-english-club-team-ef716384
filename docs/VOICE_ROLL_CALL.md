@@ -1,0 +1,61 @@
+# Voice roll call: children's voiceprints from the first lesson (owner, 30 Nov 2026)
+
+Goal: every child in a monitored class (Venus, Jupiter, SKY 1, Sun Class, Mars, Sanrio Grade 6) has a voiceprint good
+enough that the lesson monitor can name them from the first lesson instead of starting cold.
+
+## Where we started (live, 30 Nov 2026)
+
+- 39 children have voiceprint consent; 10 have any voice on file, all of it from the OLD engine's taps on the room
+  mic (S500), a different channel from the Lark transmitters the new engine listens through.
+- The two Lark lessons so far: 60 ordinary board taps made 1 voice group and 41 refusals ("too little speech", mostly
+  0 s: a tap on a child who said one sentence); Sun Class's 10 voice cards (54-80 s each) were all refused
+  "mic unclear". Most likely the children read next to the teacher, so the lapel took their voice for the teacher's
+  and no Lark mic carried it; the frame-by-frame mic fix (enrol.turn_mic_detail) now says which.
+- Short in-lesson clips cannot start a print: in Sun Class's own vectors two clips a second apart on one mic scored a
+  median 0.33 (ECAPA), the closest pair in the lesson 0.60 (the grouping bar).
+
+## What the research says, and what we decided
+
+| Question | Evidence | Decision |
+| --- | --- | --- |
+| How much speech? | Azure's text-independent enrolment needed 20 s of effective speech (up to 300 s); a 30-s audio clip often holds only ~15 s of speech ([Microsoft](https://learn.microsoft.com/en-us/azure/cognitive-services/speaker-recognition/home), [limits](https://docs.microsoft.com/en-us/legal/cognitive-services/speech-service/speaker-recognition/characteristics-and-limitations-speaker-recognition)). Deep-speaker EER 13.5 % with 3 s of enrolment, 7.7 % with 30 s ([arXiv 1705.03670](https://arxiv.org/pdf/1705.03670)). Our own B2 test: one 2-s line named 1 time in 6, 8 s of one voice 8 in 10. | A child is compared from 20 s (unchanged, `voice.SETTINGS["enrol_min_s"]`); a print is "ready" at 45 s confirmed from 2 or more lessons. One roll call aims at about 45 s of clean speech (75-90 s on the clock). |
+| Children's voices | Adult-trained embedders lose 40-45 % (relative EER) on children ([ChildAugment, arXiv 2402.15214](https://arxiv.org/pdf/2402.15214)); worse in classroom babble ([arXiv 2505.20222](https://arxiv.org/pdf/2505.20222)). Within-child variability falls with age and reaches adult range only around 12-15 ([Lee, Potamianos & Narayanan 1999](https://pubmed.ncbi.nlm.nih.gov/10089598/)). | More speech per child than an adult would need, from more than one day (session variability), and the naming bar stays where it is (precision first). |
+| Read vs talk, effort | Enrolled on conversation, tested on read speech 3.0 % EER, on pet-directed (high-effort, high-pitch) 22 % ([LDC / Interspeech](https://Catalog.ldc.upenn.edu/docs/LDC2017S18/InterSpeech2008.pdf)); shouted vs normal degrades badly ([arXiv 2008.02487](https://arxiv.org/pdf/2008.02487)). | Two parts per roll call, kept as SEPARATE samples: "read" (the child reads their card) and "talk" (the child talks about the pictures / answers the card's questions). The engine scores a child by its best 3 samples (`attribute.SETTINGS["top_k"]`), so each condition stands on its own. No shouting: excited shouting stays "unsure", by design. |
+| Channel | Close-talk (phone) enrolment with far-field test is the main problem in far-field SV ([FFSVC 2020](https://arxiv.org/pdf/2005.08046)); HI-MIA: far-field enrolment 3.92 % EER vs clean close-talk 5.36 % on the same far-field test ([arXiv 1912.01231](https://arxiv.org/pdf/1912.01231)). | Enrol IN CLASS on the SAME Lark transmitter and room the engine hears. A home or tablet recording would add a channel mismatch (about +35 % EER) on top of the child penalty, and would put a child's voice through the app's storage; not built. |
+| Children grow | Children's voices change measurably grade to grade ([arXiv 2502.10511](https://arxiv.org/pdf/2502.10511); [longitudinal, 4-14 y](https://par.nsf.gov/biblio/10216343)); voice change starts around 11-13. | Each confirmed answer adds samples (the newest 120 are kept); a print whose newest sample is older than 120 days reads "renew: do a roll call this term". |
+
+## The activity: "Voice roll call" (about 5 minutes a lesson)
+
+Teacher, during a recorded lesson with the Lark mics on: Classroom > Voice roll call (or the link on the recorder).
+
+1. The screen lists the children present today WITH voiceprint consent, neediest first (no print, then weakest,
+   then due for renewal). 3-4 children a lesson; the whole class in two lessons; again a week later for "ready".
+2. The child sits at their own numbered Lark mic. The teacher picks the child (and the mic, which also sets the
+   mic board), then **steps two big steps back and stays quiet**: a child next to the teacher reaches every mic the
+   way the teacher's voice does, and the lapel takes it for the teacher ("no Lark mic heard").
+3. **Read** (about 30 s): the child reads their card aloud. Grade 1-3: short sentences with a picture beside each.
+   Grade 4-7: a short paragraph. The screen can be turned to face the child, or shown on the class screen.
+4. **Talk** (about 45 s): the child talks about the picture card, reading the questions themselves (the teacher
+   does not ask: their voice would cut the turn up). Sentence starters for the younger ones.
+5. Done. Next child. Every part is one tap on the screen; the screen writes the same `lesson_speaker_marks` rows as
+   "Who's speaking", with `roll_call_part` = 'read' / 'talk', then a stop.
+
+## What the engine does (scripts/lesson-monitor/rollcall.py)
+
+- A roll-call part runs from its mark to the next mark (at most 150 s); teacher speech does NOT end it (a normal tap
+  ends at 2 s of teacher speech), its teacher frames are simply left out.
+- Which mic carries it, frame by frame (enrol.turn_mic_detail); only frames that mic leads, teacher silent, cut into
+  3-s windows, embedded by every model. Refused with a reason and numbers: `no_mic_heard`, `mic_unclear`,
+  `too_little_speech` (under 20 s clean for the child in this lesson), `not_one_voice`.
+- One voice group per child, suggested as that child, holding one sample PER PART (read, talk). When the child's voice
+  is clearly closer to another enrolled child's print, the group says so (`sounds_like`) and the review page warns.
+- Nothing is learned until the teacher confirms the group on the lesson report ("this is <child>"); then
+  `nightly.learn_from_answers` adds each part as its own sample, dated. A tap alone never teaches.
+- Every roll-call part's outcome goes into the report (`mics.enrol.roll_call`, ids and numbers only).
+
+## Where it shows
+
+- Lesson report page: "Voice roll call" lists each child's parts: ready to confirm (seconds, mic) or why not, with
+  what to do next time.
+- Voice roll call page: each child's print (none / some / usable / ready / renew) and their latest roll-call results,
+  for the class's teachers and admins (`lesson_monitor_voice_print_status`). Families never see any of it.

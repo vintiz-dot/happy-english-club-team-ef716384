@@ -39,7 +39,9 @@ def test_the_snapshot_holds_accuracy_seconds_and_settings_only():
     rows = [_cal("r1", "G1", "child", A, A, 0.9), _cal("r1", "G2", "child", A, B, 0.9)]
     snap = voice_admin.build_snapshot(rows, {A: _vp(A, 61.0), B: _vp(B, 8.0, 1)})
     assert set(snap) == {"accuracy", "enrolment", "settings"}
-    assert snap["enrolment"] == [{"student_id": A, "seconds": 61.0, "samples": 2}, {"student_id": B, "seconds": 8.0, "samples": 1}]
+    assert snap["enrolment"] == [
+        {"student_id": A, "seconds": 61.0, "samples": 2, "lessons": 0, "newest": None, "roll_call_s": 0.0},
+        {"student_id": B, "seconds": 8.0, "samples": 1, "lessons": 0, "newest": None, "roll_call_s": 0.0}]
     assert snap["accuracy"]["ecapa"]["n"] == 2
     assert snap["accuracy"]["ecapa"]["named_correct"] == 1 and snap["accuracy"]["ecapa"]["named_wrong"] == 1
     assert snap["settings"]["shown_model"] == voice.SETTINGS["shown_model"]
@@ -51,7 +53,8 @@ def test_no_embedding_or_audio_can_be_in_a_snapshot():
     vp = voiceprints.Voiceprint(A, [{"e": [0.123456, 0.654321], "s": 30.0}])
     text = json.dumps(voice_admin.build_snapshot([], {A: vp}))
     assert "0.123456" not in text and "0.654321" not in text
-    assert set(voice_admin.build_snapshot([], {A: vp})["enrolment"][0]) == {"student_id", "seconds", "samples"}
+    assert set(voice_admin.build_snapshot([], {A: vp})["enrolment"][0]) == {"student_id", "seconds", "samples", "lessons",
+                                                                       "newest", "roll_call_s"}
 
 
 def test_publish_sends_one_rpc(monkeypatch):

@@ -46,18 +46,21 @@ After each lesson the review page shows voice groups **per mic**, with the child
 as the first answers ("On the mic board at mic 2: Bee, Max, Kim"). One answer names many seconds of clean speech:
 that is how the server starts to know the children. Answer them when you can; "Several voices" and "Me" are fine.
 
-## Optional: "My voice card" (2-3 minutes a child, 3-4 children a lesson)
+## Voice roll call (about 75 seconds a child, 4 children a lesson; replaces "My voice card", 30 Nov 2026)
 
-So the server can tell the children apart, each child does this once at their mic, with the teacher tapping the
-child on "Who's speaking" just before they start (and "stop" after):
+So the server knows each child's voice from the first lesson. Schedule & attendance > Voice roll call (or the link
+on the recorder), during the recorded lesson with every Lark transmitter on:
 
-1. Read the three sentences on the card aloud (about 40 s).
-2. Answer three of the card's questions in full sentences (about 60 s).
-3. Talk about the picture, or their weekend, without stopping (about 40 s).
+1. The child sits at their OWN Lark mic, a hand's width from it. Pick the mic on the screen, press Start.
+2. Turn the screen to the child and **step two big steps back; stay quiet** (a child next to you is taken for you:
+   "No Lark mic heard"). The class stays quiet too.
+3. The child reads the card aloud (about 30 s), you press "Next: talk", the child talks about the pictures and reads
+   the questions themselves (about 45 s), you press Done.
 
-Nobody else talks meanwhile. The cards, by level, are in `scripts/lesson-monitor/enrol.py` (`ACTIVITY_CARDS`).
-The report then shows one voice group per child; **nothing is learned until the teacher confirms it** ("this is
-<child>") on the review page. A tap alone never teaches a voice.
+Do every child once over two lessons, and once more on another day: then their print is "Ready". After class, add
+the Lark mics as usual; on the lesson report each child's roll call says "Ready to confirm" or why it could not be
+used and what to do next time. **Nothing is learned until you confirm the child's voice** under Name the voices.
+Why and the numbers: `docs/VOICE_ROLL_CALL.md`.
 
 ## Checking it
 

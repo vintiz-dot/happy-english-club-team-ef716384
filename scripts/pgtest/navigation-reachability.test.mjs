@@ -77,6 +77,9 @@ const CONTEXT = {
     "/teacher/speakers/:sessionId": "Who's speaking > a lesson (LessonSpeakers); Schedule > today's lesson > Who's speaking (AttendanceDrawer)",
     "/teacher/recorder/phone": "Record & transcripts > set-up, the phone microphone link opens in a new tab (SetupWizard)",
     "/teacher/transcripts": "redirect kept for old links to Record & transcripts > Transcripts",
+    "/teacher/voice-roll-call": "a lesson's voice roll call > breadcrumb 'Voice roll call' (VoiceRollCall)",
+    "/teacher/voice-roll-call/:sessionId": "Record & transcripts > recording > Voice roll call, opens in a new tab (DailyRecorder)",
+    "/teacher/voice-roll-call/class/:classId": "Voice roll call > Voiceprints by class (VoiceRollCall)",
   },
   teacher: {
     "/teacher/dashboard": "sidebar Home (/dashboard redirects here)",
@@ -89,6 +92,8 @@ const CONTEXT = {
     "/teacher/speakers/:sessionId": "Who's speaking > a lesson (LessonSpeakers); Schedule > today's lesson > Who's speaking (AttendanceDrawer)",
     "/teacher/recorder/phone": "Record & transcripts > set-up, the phone microphone link opens in a new tab (SetupWizard)",
     "/teacher/transcripts": "redirect kept for old links to Record & transcripts > Transcripts",
+    "/teacher/voice-roll-call/:sessionId": "Voice roll call > a lesson (VoiceRollCall); Record & transcripts > recording > Voice roll call (DailyRecorder)",
+    "/teacher/voice-roll-call/class/:classId": "Voice roll call > Voiceprints by class (VoiceRollCall)",
   },
   student: {
     "/student/lessons/:id": "Lessons > a lesson (StudentLessons)",
