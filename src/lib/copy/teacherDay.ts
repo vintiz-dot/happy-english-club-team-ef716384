@@ -35,6 +35,11 @@ export const REGISTER_WORDS = {
   slow: "Still saving",
   /** The last save from this device did not go through. */
   failed: "Not saved",
+  /**
+   * Under one child in the open register: the mark on screen is not the stored one yet (changed here, or kept on
+   * this device from earlier). Not "Not saved", which is kept for a save that failed (C2 TCH, R5 Minor 5).
+   */
+  changed: "Changed",
   closed: "Register closed",
   noRegister: "No register",
 } as const;
@@ -46,8 +51,11 @@ export const REGISTER_ACTIONS = {
   view: "View register",
   /** A save from this device failed: the register opens with the same marks, and Save sends them again. */
   retry: "Open and try again",
-  /** Marks kept on this device, not saved yet: the register opens with them. */
-  finish: "Finish and save",
+  /**
+   * Marks kept on this device, not saved yet: the register opens with them. It opens the register, it does not
+   * save, so it does not say "save" (C2 TCH, R5 Minor 3: was "Finish and save").
+   */
+  finish: "Finish marking",
 } as const;
 
 export function registerOpensAt(hm: string): string {

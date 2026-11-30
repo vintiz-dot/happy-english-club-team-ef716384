@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
 import { PageContextNote, useLessonContext } from "@/components/teacher/PageContext";
@@ -91,9 +91,11 @@ export default function TeacherResources() {
   const [pypFilter, setPypFilter] = useState<string>("all");
   const [visFilter, setVisFilter] = useState<string>("all");
   // "For class" (C1, 30 Nov 2026): the resources made for one class, from the class ids each resource already
-  // carries (no new read). A lesson link (`?class=` / `?session=`) starts it on that class and says so; picking a
-  // class by hand, or resetting, drops the link.
-  const [classFilter, setClassFilter] = useState<string>("all");
+  // carries (no new read). C2 TCH (R5 Minor 16): the class lives in the address, `?class=<id>` (the parameter every
+  // teacher page reads), so Back and a reload keep a class picked by hand, as the grading list does. A lesson link
+  // (`?session=`) starts it on the lesson's class and says so; picking a class by hand writes `?class=` and drops
+  // the lesson; "every class" or Reset removes it. A class that is not among the teacher's classes shows every
+  // class, and the note says so (as before).
   const [page, setPage] = useState(1);
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -101,21 +103,18 @@ export default function TeacherResources() {
   const { lesson: linkLesson } = useLessonContext(linkCtx.sessionId);
   const linkClassId = effectiveClassId(linkCtx, linkLesson && linkLesson !== "failed" ? linkLesson.class_id : null);
   const linkNote = contextNote({ ctx: linkCtx, classes: classesQuery.isSuccess ? classes : null, lesson: linkLesson });
-  const linkApplied = useRef<string | null>(null);
+  const classFilter: string =
+    linkClassId && (classesQuery.isPending || classes.some((c) => c.id === linkClassId)) ? linkClassId : "all";
+  // A new class (from the address, Back or a link) starts the list on its first page.
   useEffect(() => {
-    if (!linkClassId || linkApplied.current === linkClassId) return;
-    if (!classes.some((c) => c.id === linkClassId)) return;
-    linkApplied.current = linkClassId;
-    setClassFilter(linkClassId);
     setPage(1);
-  }, [linkClassId, classes]);
+  }, [classFilter]);
   const clearLink = () => {
     if (linkCtx.classId || linkCtx.sessionId) setSearchParams((prev) => withClass(prev, null), { replace: true });
   };
   const pickClass = (id: string) => {
-    setClassFilter(id);
     setPage(1);
-    clearLink();
+    setSearchParams((prev) => withClass(prev, id === "all" ? null : id), { replace: true });
   };
   // The classes offered: those the teacher's resources are for, and the link's class (so its empty list can show).
   const classOptions = useMemo(() => {
@@ -198,8 +197,8 @@ export default function TeacherResources() {
     setBloomFilter("all");
     setPypFilter("all");
     setVisFilter("all");
-    setClassFilter("all");
     setPage(1);
+    // The class is the address's: removing it shows every class.
     clearLink();
   };
   const openUpload = () => {

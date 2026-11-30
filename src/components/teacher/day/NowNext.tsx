@@ -6,19 +6,26 @@
  *
  * Composition: the class name is the page's second serif (after the page
  * title); the time is large sans tabular figures. The action sits under the
- * lesson (on a phone a full-width button within a thumb's reach) and moves to
- * the card's right edge, level with the time, only from `2xl`, so the class
- * name keeps the card's width (the lead's bd8af35d).
+ * lesson, on the lesson's own left edge (on a phone a full-width button within
+ * a thumb's reach): one reading line down the card, the buttons and the links
+ * under them starting at the same edge (C2 TCH, R5 Minor 10: right-aligned
+ * buttons left the card's left half empty at 1280). It moves to the card's
+ * right edge, level with the time, only from `2xl`, so the class name keeps
+ * the card's width (the lead's bd8af35d).
  *
  * Motion: none on arrival. When the lesson's state changes while the page is
  * open (it starts, its register opens, it is saved) the state fades in once
  * (StateChange, 200 ms, off at reduced motion) and a screen reader hears it.
  *
  * Beside the state, what this device knows about the register's save (C1
- * TCH-DAY): saving, still saving, not saved, changes kept, saved at. Under the
- * actions, when the page passes them, quiet links that carry this lesson's
- * class to its other places (materials, homework); the page leaves them out
- * for a teaching assistant, who sees what they saw before.
+ * TCH-DAY): saving, still saving, not saved, changes kept, saved at; the
+ * register button follows that note's own action ("Open and try again",
+ * "Finish marking"), as the attendance page does. Under the actions, when the
+ * page passes them, quiet links that carry this lesson's class (and the lesson
+ * itself where the page takes it) to its other places: the roster, materials,
+ * homework to grade, and the leaderboard while the lesson runs (C2 TCH, R5
+ * Major 3; the page builds them). The page leaves them out for a teaching
+ * assistant, who sees what they saw before.
  * Presentational: the page passes the lessons.
  */
 import { useRef } from "react";
@@ -31,7 +38,7 @@ import { LessonActions } from "./LessonActions";
 import { KIND_ICON, type DayTimelineLesson } from "./DayTimeline";
 import { StateChange } from "./StateChange";
 import { RegisterNoteBadge } from "./RegisterNote";
-import { pickFocus, type RegisterNote } from "./lessonState";
+import { pickFocus, type LessonState, type RegisterNote } from "./lessonState";
 
 /** A quiet link from the hero lesson to another place, carrying its class or lesson. */
 export interface LessonLink {
@@ -61,8 +68,8 @@ export function NowNext<T extends DayTimelineLesson>({
   now: Dayjs;
   /** What this device knows about each register's save, by lesson id (useRegisterNotes). */
   notes?: Record<string, RegisterNote>;
-  /** Quiet links for the hero lesson (its class's materials, homework); none when it returns null. */
-  linksFor?: (lesson: T) => LessonLink[] | null;
+  /** Quiet links for the hero lesson (its class's materials, homework, ...), from its state; none when null. */
+  linksFor?: (lesson: T, state: LessonState) => LessonLink[] | null;
 }) {
   const focus = pickFocus(lessons, now);
   // The state shown when the card mounted: a later, different state is announced once.
@@ -102,7 +109,7 @@ export function NowNext<T extends DayTimelineLesson>({
   const end = lesson.end_time.slice(0, 5);
   const headingId = `now-${lesson.id}`;
   const note = notes?.[lesson.id];
-  const links = state.kind === "cancelled" ? null : linksFor?.(lesson) ?? null;
+  const links = state.kind === "cancelled" ? null : linksFor?.(lesson, state) ?? null;
 
   return (
     <Surface as="section" tone="raised" padding="md" className="relative overflow-hidden" aria-labelledby={headingId}>
@@ -147,7 +154,7 @@ export function NowNext<T extends DayTimelineLesson>({
         </div>
         {/* The page's one filled button lives here; the timeline below repeats this lesson without its buttons. */}
         <div className="flex flex-col gap-1 sm:shrink-0 2xl:items-end">
-          <LessonActions sessionId={lesson.id} state={state} emphasis="primary" stretch className="sm:justify-end" />
+          <LessonActions sessionId={lesson.id} state={state} note={note} emphasis="primary" stretch className="2xl:justify-end" />
           {links && links.length > 0 && (
             <p className="flex flex-wrap items-center gap-x-4 2xl:justify-end">
               {links.map((l) => (

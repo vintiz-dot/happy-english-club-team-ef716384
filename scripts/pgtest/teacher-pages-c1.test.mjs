@@ -123,5 +123,40 @@ eq("page 2 of 57", M.pageWindow(57, 2), { page: 2, totalPages: 3, start: 20, end
 eq("a page past the end shows the last page", M.pageWindow(57, 9).page, 3);
 eq("nothing: one empty page", M.pageWindow(0, 4), { page: 1, totalPages: 1, start: 0, end: 0, rangeLabel: "0" });
 
+// ---------------------------------------------------------------- 5. C2 TCH: the pages, read as source
+// (R5 Major 3 and 4, Minors 1, 8 and 16; QA-ENGINEERING-2 items 2 and 3.) The pages need a browser; these checks
+// hold the wiring that a refactor could quietly undo.
+console.log("5. C2 TCH: context links, the search out of the address, one count");
+const { readFileSync } = await import("node:fs");
+const src = (rel) => readFileSync(resolve(repo, rel), "utf8");
+const grading = src("src/components/teacher/HomeworkGradingList.tsx");
+ok("the typed search is the list's own state, never written to the address",
+  /const \[q, setQ\] = useState\(/.test(grading) && /query=\{q\}/.test(grading)
+  && !/setFilters\(\{\s*q\b/.test(grading) && !/withGradingFilters\(prev, \{ q: (?!"")/.test(grading));
+ok("an old link's ?q= is read once and taken out of the address", /if \(!searchParams\.has\("q"\)\) return;[\s\S]{0,200}next\.delete\("q"\)/.test(grading));
+eq("a search typed into the list never reaches the address (the helper only writes a q it is given)",
+  M.withGradingFilters(P("tab=grade&class=c&page=3"), { page: 1 }).has("q"), false);
+ok("the To grade chip counts written work only, as the home does", /const textWaiting = waiting\.length - videoWaiting;/.test(grading) && /waitingQuery\.isSuccess \? textWaiting : undefined/.test(grading));
+ok("a phone folds the class and the order behind one Filters button", /aria-controls="grading-filters"/.test(grading) && /Filters \(\$\{filtersOn\} on\)/.test(grading) && /id="grading-filters" className=\{cn\(filtersOpen \? "contents" : "hidden", "sm:contents"\)\}/.test(grading));
+const classes = src("src/components/teacher/HomeworkGradingClasses.tsx");
+const home = src("src/pages/TeacherDashboard.tsx");
+ok("the home counts over the grading list's own classes (one read, one cache key)",
+  /export const GRADING_CLASS_IDS_KEY = "homework-grading-class-ids";/.test(classes) && /useGradingClassIds\(\)/.test(home) && /useGradingClassIds\(\)/.test(grading)
+  && /\.or\("submission_type\.is\.null,submission_type\.neq\.video"\)/.test(home));
+ok("the home's hero links carry the class (and the lesson where the page takes it)",
+  /\/teacher\/resources\?class=\$\{encodeURIComponent\(l\.class_id\)\}/.test(home)
+  && /\/teacher\/assignments\?tab=grade&class=\$\{encodeURIComponent\(l\.class_id\)\}&session=\$\{encodeURIComponent\(l\.id\)\}/.test(home)
+  && /\/teacher\/leaderboards\?session=\$\{encodeURIComponent\(l\.id\)\}/.test(home)
+  && /teacherProfile\?\.staffType === "teacher"/.test(home));
+const classPage = src("src/pages/TeacherClassDetail.tsx");
+ok("the class page's links carry the class; attendance opens today's open register",
+  /\/teacher\/assignments\?tab=grade&class=\$\{classParam\}/.test(classPage) && /\/teacher\/resources\?class=\$\{classParam\}/.test(classPage)
+  && /\/teacher\/journal\?class=\$\{classParam\}/.test(classPage) && /<Link to=\{attendanceTo\}>/.test(classPage)
+  && /todaysFocus\.state\.registerOpen \? registerHref\(todaysFocus\.lesson\.id\)/.test(classPage));
+const resources = src("src/pages/TeacherResources.tsx");
+ok("Resources keeps its class in the address", /withClass\(prev, id === "all" \? null : id\)/.test(resources) && !/useState<string>\("all"\);\s*\n\s*const \[page/.test(resources));
+ok("Assignments and the class page enter without an entrance (teacher budget)",
+  /<Page variant="workspace" enter=\{false\}>/.test(src("src/pages/TeacherAssignments.tsx")) && !/<Page variant="(workspace|reading)">/.test(classPage));
+
 console.log(`\nteacher-pages-c1: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import Layout from "@/components/Layout";
@@ -89,6 +89,12 @@ export default function TeacherAttendance() {
     if (calendarForced) setCalendarLatched(true);
   }, [calendarForced]);
   const calendarShown = calendarAsked || calendarForced || calendarLatched;
+  // The same element while what it takes is the same, so a re-render of this page does not render the calendar
+  // again (R5 Minor 6).
+  const calendar = useMemo(
+    () => (calendarShown ? <GlobalCalendar role="teacher" initialSessionId={calendarSessionId} showRegisterChip={false} /> : null),
+    [calendarShown, calendarSessionId],
+  );
   const toggleCalendar = () => {
     const next = new URLSearchParams(searchParams);
     if (calendarShown) {
@@ -104,6 +110,23 @@ export default function TeacherAttendance() {
     next.delete("session");
     setSearchParams(next, { replace: true });
   };
+
+  // C2 TCH (R5 Minor 6): a mark tap in the open register may tell this page that the register's note changed
+  // (its count of kept marks). The page then re-renders its own rows only: the register sheet and the calendar
+  // are the same elements as before (memoised on what they take), so React does not render them again for it.
+  // The sheet still re-renders for its own state, once.
+  const closeRef = useRef<() => void>(() => {});
+  closeRef.current = () => {
+    setOpen(null);
+    dropSessionParam();
+    // No reread here: a save that succeeded already refreshed today's lists (the register's
+    // invalidation of the day key), and closing without saving changed nothing on the server.
+  };
+  const onDrawerClose = useCallback(() => closeRef.current(), []);
+  const drawer = useMemo(
+    () => (open ? <AttendanceDrawer session={open} onClose={onDrawerClose} /> : null),
+    [open, onDrawerClose],
+  );
 
   // The answer first: what of today still needs the teacher (from the list itself, no new read).
   // Only when the read succeeded; a failed read says so below and is never "nothing to mark".
@@ -203,22 +226,12 @@ export default function TeacherAttendance() {
         >
           <div id="attendance-other-days">
             {/* No "N need attendance" chip here: the queue above already counts today's registers (R4 Minor 5). */}
-            {calendarShown && <GlobalCalendar role="teacher" initialSessionId={calendarSessionId} showRegisterChip={false} />}
+            {calendar}
           </div>
         </DaySection>
       </Page>
 
-      {open && (
-        <AttendanceDrawer
-          session={open}
-          onClose={() => {
-            setOpen(null);
-            dropSessionParam();
-            // No reread here: a save that succeeded already refreshed today's lists (the register's
-            // invalidation of the day key), and closing without saving changed nothing on the server.
-          }}
-        />
-      )}
+      {drawer}
     </Layout>
   );
 }

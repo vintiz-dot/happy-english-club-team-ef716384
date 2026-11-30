@@ -11,9 +11,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { CircleAlert, CircleCheck, CircleDashed, Hourglass, type LucideIcon } from "lucide-react";
 import { StatusBadge } from "@/components/aurelia";
 import { dayjs } from "@/lib/date";
+import { useAuth } from "@/hooks/useAuth";
 import {
   SLOW_SAVE_MS,
   draftCount,
+  dropLegacyDrafts,
   getOutcome,
   readDraft,
   registerVersion,
@@ -55,6 +57,13 @@ export function useRegisterOutcome(sessionId: string | null | undefined): SaveOu
  */
 export function useRegisterNotes(ids: readonly string[], canSave?: (id: string) => boolean): Record<string, RegisterNote> {
   useRegisterVersion();
+  // Only the signed-in person's kept marks (QA-ENGINEERING-2: a shared classroom tab never shows another
+  // teacher's unsaved marks); the first version's drafts, kept without a user, are removed (storage only).
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    dropLegacyDrafts(sessionStore());
+  }, []);
   const saving = ids.some((id) => getOutcome(id)?.kind === "saving");
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -66,7 +75,7 @@ export function useRegisterNotes(ids: readonly string[], canSave?: (id: string) 
   const store = sessionStore();
   const out: Record<string, RegisterNote> = {};
   for (const id of ids) {
-    const note = registerNote(getOutcome(id), draftCount(readDraft(store, id, now)), now, schoolHm, SLOW_SAVE_MS, canSave ? canSave(id) : true);
+    const note = registerNote(getOutcome(id), draftCount(readDraft(store, userId, id, now)), now, schoolHm, SLOW_SAVE_MS, canSave ? canSave(id) : true);
     if (note) out[id] = note;
   }
   return out;

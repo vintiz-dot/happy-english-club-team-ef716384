@@ -42,26 +42,31 @@ const NOW = Date.UTC(2026, 10, 30, 10, 0, 0);
 const server = { a: "Present", b: "Present", c: "Absent" };
 
 // ---------------------------------------------------------------- 1. what a draft keeps
-console.log("1. a draft keeps only what differs from the server");
-eq("the key is the brief's", D.draftKey("ses-1"), "hec-register-draft:v1:ses-1");
-eq("nothing changed: no draft", D.makeDraft("ses-1", { ...server }, server, NOW), null);
-const d1 = D.makeDraft("ses-1", { a: "Absent", b: "Present", c: "Absent", z: "Excused" }, server, NOW);
-eq("one change kept, with the server's mark beside it; a child outside the read is ignored", d1, { v: 1, sessionId: "ses-1", at: NOW, marks: { a: "Absent" }, base: { a: "Present" } });
-eq("an empty mark is never kept", D.makeDraft("ses-1", { a: "" }, server, NOW), null);
+console.log("1. a draft keeps only what differs from the server, for the person signed in");
+const U = "user-a";
+eq("the key carries the user and the lesson (QA-ENGINEERING-2)", D.draftKey(U, "ses-1"), "hec-register-draft:v2:user-a:ses-1");
+eq("nothing changed: no draft", D.makeDraft(U, "ses-1", { ...server }, server, NOW), null);
+const d1 = D.makeDraft(U, "ses-1", { a: "Absent", b: "Present", c: "Absent", z: "Excused" }, server, NOW);
+eq("one change kept, with the server's mark beside it; a child outside the read is ignored", d1, { v: 2, userId: U, sessionId: "ses-1", at: NOW, marks: { a: "Absent" }, base: { a: "Present" } });
+eq("an empty mark is never kept", D.makeDraft(U, "ses-1", { a: "" }, server, NOW), null);
+eq("nobody signed in: nothing is kept", [D.makeDraft(null, "ses-1", { a: "Absent" }, server, NOW), D.makeDraft("  ", "ses-1", { a: "Absent" }, server, NOW)], [null, null]);
 eq("draftCount", [D.draftCount(d1), D.draftCount(null)], [1, 0]);
 
 // ---------------------------------------------------------------- 2. reading a kept draft back
-console.log("2. a kept draft is read back only when it is sound");
+console.log("2. a kept draft is read back only when it is sound, and only for the person who wrote it");
 const raw = JSON.stringify(d1);
-eq("well formed, this register, recent", D.parseDraft(raw, "ses-1", NOW + 60_000), d1);
-eq("another register's draft is not this one's", D.parseDraft(raw, "ses-2", NOW), null);
-eq("older than the register can be marked: dropped", D.parseDraft(raw, "ses-1", NOW + D.DRAFT_MAX_AGE_MS + 1), null);
-eq("not JSON", D.parseDraft("{nope", "ses-1", NOW), null);
-eq("missing", D.parseDraft(null, "ses-1", NOW), null);
-eq("another version", D.parseDraft(JSON.stringify({ ...d1, v: 2 }), "ses-1", NOW), null);
-eq("a mark without its server mark", D.parseDraft(JSON.stringify({ ...d1, base: {} }), "ses-1", NOW), null);
-eq("no marks", D.parseDraft(JSON.stringify({ ...d1, marks: {}, base: {} }), "ses-1", NOW), null);
-eq("a mark that is not a word", D.parseDraft(JSON.stringify({ ...d1, marks: { a: 3 } }), "ses-1", NOW), null);
+eq("well formed, this register, this user, recent", D.parseDraft(raw, U, "ses-1", NOW + 60_000), d1);
+eq("another register's draft is not this one's", D.parseDraft(raw, U, "ses-2", NOW), null);
+eq("another user's draft is never theirs", D.parseDraft(raw, "user-b", "ses-1", NOW), null);
+eq("nobody signed in reads nothing", D.parseDraft(raw, null, "ses-1", NOW), null);
+eq("older than the register can be marked: dropped", D.parseDraft(raw, U, "ses-1", NOW + D.DRAFT_MAX_AGE_MS + 1), null);
+eq("not JSON", D.parseDraft("{nope", U, "ses-1", NOW), null);
+eq("missing", D.parseDraft(null, U, "ses-1", NOW), null);
+eq("the first version (no user) is never read", D.parseDraft(JSON.stringify({ v: 1, sessionId: "ses-1", at: NOW, marks: { a: "Absent" }, base: { a: "Present" } }), U, "ses-1", NOW), null);
+eq("a draft without its user", D.parseDraft(JSON.stringify({ ...d1, userId: undefined }), U, "ses-1", NOW), null);
+eq("a mark without its server mark", D.parseDraft(JSON.stringify({ ...d1, base: {} }), U, "ses-1", NOW), null);
+eq("no marks", D.parseDraft(JSON.stringify({ ...d1, marks: {}, base: {} }), U, "ses-1", NOW), null);
+eq("a mark that is not a word", D.parseDraft(JSON.stringify({ ...d1, marks: { a: 3 } }), U, "ses-1", NOW), null);
 
 // ---------------------------------------------------------------- 3. putting it back
 console.log("3. restored only where it is still true, never past the proof lock");
@@ -72,41 +77,81 @@ eq("someone saved this child since: the server wins", D.restoreDraft(d1, { ...se
 eq("the child is no longer in the read: dropped", D.restoreDraft(d1, { b: "Present", c: "Absent" }, all), { marks: { b: "Present", c: "Absent" }, restored: [], dropped: ["a"] });
 const locked = (id, mark) => !(id === "a" && (mark === "Absent" || mark === "Excused"));
 eq("a proof-locked child is never put back to Absent", D.restoreDraft(d1, server, locked), { marks: server, restored: [], dropped: ["a"] });
-const d2 = { v: 1, sessionId: "ses-1", at: NOW, marks: { a: "Present" }, base: { a: "Absent" } };
+const d2 = { v: 2, userId: U, sessionId: "ses-1", at: NOW, marks: { a: "Present" }, base: { a: "Absent" } };
 eq("already the server's mark (saved elsewhere, base changed): dropped, nothing to show", D.restoreDraft(d2, server, all).restored, []);
 
 // ---------------------------------------------------------------- 4. storage
-console.log("4. storage: kept, removed, and blocked storage never throws");
-const mem = () => { const m = new Map(); return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+console.log("4. storage: kept per user, removed, the first version dropped, and blocked storage never throws");
+const mem = () => {
+  const m = new Map();
+  return {
+    m,
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => m.set(k, String(v)),
+    removeItem: (k) => m.delete(k),
+    get length() { return m.size; },
+    key: (i) => [...m.keys()][i] ?? null,
+  };
+};
 const s = mem();
-D.writeDraft(s, "ses-1", d1);
-eq("written under the key", [...s.m.keys()], ["hec-register-draft:v1:ses-1"]);
-eq("read back", D.readDraft(s, "ses-1", NOW), d1);
-D.writeDraft(s, "ses-1", null);
+D.writeDraft(s, U, "ses-1", d1);
+eq("written under the user's key", [...s.m.keys()], ["hec-register-draft:v2:user-a:ses-1"]);
+eq("read back", D.readDraft(s, U, "ses-1", NOW), d1);
+// A shared classroom tab: the next teacher signs in on it.
+eq("the next teacher on the tab does not see it", D.readDraft(s, "user-b", "ses-1", NOW), null);
+eq("nobody signed in does not see it", D.readDraft(s, null, "ses-1", NOW), null);
+s.m.set(D.draftKey("user-b", "ses-1"), raw);
+eq("a draft of user A copied under user B's key is still not B's", D.readDraft(s, "user-b", "ses-1", NOW), null);
+s.m.delete(D.draftKey("user-b", "ses-1"));
+D.writeDraft(s, "user-b", "ses-1", d1);
+eq("a draft written for another user is never kept under this one", s.m.has(D.draftKey("user-b", "ses-1")), false);
+D.writeDraft(s, null, "ses-1", d1);
+eq("nobody signed in writes nothing", s.m.size, 1);
+D.writeDraft(s, "user-b", "ses-1", null);
+eq("another user's removal leaves this user's draft", D.readDraft(s, U, "ses-1", NOW), d1);
+D.writeDraft(s, U, "ses-1", null);
 eq("null removes it", s.m.size, 0);
-const blocked = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("QuotaExceeded"); }, removeItem: () => { throw new Error("SecurityError"); } };
+s.m.set("hec-register-draft:v1:ses-1", JSON.stringify({ v: 1, sessionId: "ses-1", at: NOW, marks: { a: "Absent" }, base: { a: "Present" } }));
+s.m.set("hec-register-draft:v1:ses-2", "{}");
+s.m.set("hec-register-draft:v2:user-a:ses-3", "{}");
+s.m.set("other-key", "x");
+eq("the first version's drafts are dropped, nothing else", [D.dropLegacyDrafts(s), [...s.m.keys()]], [2, ["hec-register-draft:v2:user-a:ses-3", "other-key"]]);
+eq("a storage without key() drops nothing and never throws", D.dropLegacyDrafts({ getItem: () => null, setItem() {}, removeItem() {} }), 0);
+const blocked = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("QuotaExceeded"); }, removeItem: () => { throw new Error("SecurityError"); }, get length() { throw new Error("SecurityError"); }, key: () => { throw new Error("SecurityError"); } };
 let threw = false;
-try { D.writeDraft(blocked, "ses-1", d1); D.writeDraft(blocked, "ses-1", null); } catch { threw = true; }
-ok("blocked storage: writing never throws", !threw);
-eq("blocked storage reads as none", D.readDraft(blocked, "ses-1", NOW), null);
-eq("no storage at all reads as none", D.readDraft(null, "ses-1", NOW), null);
+try { D.writeDraft(blocked, U, "ses-1", d1); D.writeDraft(blocked, U, "ses-1", null); D.dropLegacyDrafts(blocked); } catch { threw = true; }
+ok("blocked storage: writing and dropping never throw", !threw);
+eq("blocked storage reads as none", D.readDraft(blocked, U, "ses-1", NOW), null);
+eq("no storage at all reads as none", D.readDraft(null, U, "ses-1", NOW), null);
 eq("outside a browser there is no session store", D.sessionStore(), null);
 // The draft holds ids and mark words only, never a child's name.
 ok("a kept draft holds no name", !/full_name|Nguy|Trần/.test(JSON.stringify(d1)));
 
 // ---------------------------------------------------------------- 5. this tab's outcomes
-console.log("5. save outcomes notify their listeners");
+console.log("5. save outcomes and kept-mark counts notify their listeners; a change that shows nothing new does not");
 let heard = 0;
 const off = D.subscribeRegister(() => { heard += 1; });
 const v0 = D.registerVersion();
 D.setOutcome("ses-1", { kind: "saving", since: NOW });
 eq("saving recorded", D.getOutcome("ses-1"), { kind: "saving", since: NOW });
 D.setOutcome("ses-1", { kind: "saved", at: NOW + 1000, heldRefused: false });
-D.writeDraft(mem(), "ses-1", null);
-ok("every change is heard and moves the version", heard === 3 && D.registerVersion() === v0 + 3, `heard ${heard}`);
+ok("every outcome is heard and moves the version", heard === 2 && D.registerVersion() === v0 + 2, `heard ${heard}`);
+// R5 Minor 6: the rows show the number of kept marks, so only a change of that number is heard.
+const t = Date.now();
+const s5 = mem();
+D.writeDraft(s5, U, "ses-5", D.makeDraft(U, "ses-5", { a: "Absent" }, server, t));
+ok("a first kept mark is heard", heard === 3, `heard ${heard}`);
+D.writeDraft(s5, U, "ses-5", D.makeDraft(U, "ses-5", { a: "Excused" }, server, t));
+ok("the same child's mark changed again (still one kept): not heard", heard === 3, `heard ${heard}`);
+D.writeDraft(s5, U, "ses-5", D.makeDraft(U, "ses-5", { a: "Excused", b: "Absent" }, server, t));
+ok("a second child changed (two kept): heard", heard === 4, `heard ${heard}`);
+D.writeDraft(s5, U, "ses-5", null);
+ok("the kept marks cleared: heard", heard === 5, `heard ${heard}`);
+D.writeDraft(s5, U, "ses-5", null);
+ok("clearing what is already clear: not heard", heard === 5, `heard ${heard}`);
 off();
 D.setOutcome("ses-1", null);
-ok("an unsubscribed listener hears nothing more", heard === 3);
+ok("an unsubscribed listener hears nothing more", heard === 5);
 eq("cleared", D.getOutcome("ses-1"), null);
 
 // ---------------------------------------------------------------- 6. the note beside a roster action
@@ -121,7 +166,11 @@ const failed = note({ kind: "failed", at: NOW, message: "Failed to send a reques
 ok("a failed save says what failed, and the row opens to try again", failed?.kind === "failed" && failed.word === "Not saved" && failed.tone === "danger" && /Edge Function/.test(failed.sentence) && failed.action === "Open and try again");
 eq("a failure whose marks are gone says nothing (nothing left to send)", note({ kind: "failed", at: NOW, message: "x" }, 0), null);
 const kept = note(null, 2);
-ok("marks kept on this device", kept?.kind === "draft" && kept.word === "2 changes not saved" && kept.action === "Finish and save");
+// C2 TCH (R5 Minor 3): the row's action opens the register, it does not save, so it does not say "save".
+ok("marks kept on this device", kept?.kind === "draft" && kept.word === "2 changes not saved" && kept.action === "Finish marking");
+ok("the kept-marks action never promises a save", !/save/i.test(W.REGISTER_ACTIONS.finish));
+// C2 TCH (R5 Minor 5): a changed child says "Changed"; "Not saved" is kept for a save that failed.
+ok("'Changed' under a child, 'Not saved' for a failed save: two words", W.REGISTER_WORDS.changed === "Changed" && W.REGISTER_WORDS.failed === "Not saved");
 eq("one change", note(null, 1)?.word, "1 change not saved");
 const saved = note({ kind: "saved", at: NOW, heldRefused: false }, 0);
 ok("saved, with the time, only for a save the server answered", saved?.kind === "saved" && saved.word === "Saved at 10:00" && saved.tone === "success");
@@ -162,9 +211,31 @@ ok("Save is disabled while any save of this register is on its way (never two at
 ok("one caller of the save mutation", (drawer.match(/saveAllMutation\.mutateAsync\(/g) || []).length === 1 && !/saveAllMutation\.mutate\(/.test(drawer));
 ok("Save is still shown only after the register's read succeeded", /\{canEdit && !studentsLoading && !studentsFailed && \(/.test(drawer));
 ok("kept marks are put back only with the read's rows, through the proof lock",
-  /if \(!students\) return;[\s\S]{0,400}readDraft\([\s\S]{0,300}restoreDraft\(draft, server, \(id, mark\) => !\(proof\.locked\(id\) && statusIsLockedOut\(mark\)\)\)/.test(drawer));
+  /if \(!students\) return;[\s\S]{0,400}readDraft\([\s\S]{0,700}restoreDraft\(draft, server, \(id, mark\) => !\(proof\.locked\(id\) && statusIsLockedOut\(mark\)\)\)/.test(drawer));
 ok("the kept copy is cleared only after the server answered (after the error check)",
-  /if \(error\) throw new Error\(await functionRefusalText\(error, "Failed to save attendance"\)\);\s*\/\/[^\n]*\n[^\n]*\n\s*writeDraft\(sessionStore\(\), session\.id, makeDraft\(/.test(drawer));
+  /if \(error\) throw new Error\(await functionRefusalText\(error, "Failed to save attendance"\)\);\s*\/\/[^\n]*\n[^\n]*\n\s*writeDraft\(sessionStore\(\), userId, session\.id, makeDraft\(userId, session\.id, /.test(drawer));
+
+// ---------------------------------------------------------------- 8. C2 TCH: whose draft, first focus, search, one confirmation
+console.log("8. C2 TCH: the draft is the signed-in person's; the first focus is a mark; the search; one confirmation");
+ok("every draft call in the sheet names the signed-in user",
+  (drawer.match(/(?:readDraft|writeDraft)\(/g) || []).length === (drawer.match(/(?:readDraft\([a-zA-Z()]+, userId, |writeDraft\([a-zA-Z()]+, userId, )/g) || []).length
+  && /const userId: string \| null = user\?\.id \?\? null;/.test(drawer));
+const notesSrc = src("src/components/teacher/day/RegisterNote.tsx");
+ok("the rows' notes read only the signed-in user's drafts", /readDraft\(store, userId, id, now\)/.test(notesSrc) && /const \{ user \} = useAuth\(\);/.test(notesSrc));
+ok("the first version's drafts are dropped where drafts are read", /dropLegacyDrafts\(sessionStore\(\)\)/.test(drawer) && /dropLegacyDrafts\(sessionStore\(\)\)/.test(notesSrc));
+ok("opening the register never focuses the search (R5 Major 1): its own first focus, prevented default",
+  /onOpenAutoFocus=\{onOpenAutoFocus\}/.test(drawer) && /const onOpenAutoFocus = \(e: Event\) => \{\s*e\.preventDefault\(\);/.test(drawer)
+  && /\[data-register-chip\]\[tabindex="0"\]/.test(drawer) && !/autoFocus/.test(drawer.replace(/onOpenAutoFocus/g, "")));
+ok("the search exists only over a list that loaded with children (R5 Minor 12)",
+  /const listReady = !studentsLoading && !studentsFailed && !!students && students\.length > 0;/.test(drawer) && /\{listReady && \(\s*<div id="register-search"/.test(drawer));
+ok("the register search folds accents (R5 Minor 4)", /foldForSearch\(query\)/.test(drawer) && /nameMatchesSearch\(s\.full_name/.test(drawer) && !/toLowerCase\(\)\.includes\(searchQuery/.test(drawer));
+ok("a save that took everything has no toast of its own while the sheet is open; warnings stay (R5 Minor 14)",
+  /if \(kept\) toast\.warning\(kept\);\s*else if \(!mountedRef\.current\) toast\.success\("Attendance saved"\);/.test(drawer)
+  && (drawer.match(/toast\.success\("Attendance saved"\)/g) || []).length === 1 && /if \(notHeld\) toast\.warning\(notHeld\);/.test(drawer));
+ok("a sheet closed while saving still says the save went through (no Seal, no row on the calendars)",
+  /else if \(!mountedRef\.current\) toast\.success/.test(drawer));
+ok("the Seal says Register complete only when nothing was kept and the lesson was held",
+  /return !kept && !heldRefusedRef\.current;/.test(drawer) && /if \(complete\) showSeal\("Register complete"\);/.test(drawer));
 ok("'Saved' only in the mutation's onSuccess", /onSuccess: \(kept\) => \{\s*\/\/[^\n]*\n\s*setOutcome\(session\.id, \{ kind: "saved"/.test(drawer) && (drawer.match(/kind: "saved"/g) || []).length === 1);
 
 console.log(`\n${pass} passed, ${fail} failed`);

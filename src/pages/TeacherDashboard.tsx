@@ -15,17 +15,22 @@
  * its materials and its homework (teachers only: a teaching assistant sees what
  * they saw before). The words are lessonState's, the same as the attendance
  * page's and the register sheet's.
+ *
+ * C2 TCH: the hero's links carry the class (and the lesson where the page
+ * takes it) to the roster, materials, homework to grade and, while the lesson
+ * runs, the leaderboard (R5 Major 3); "N to grade" counts over the grading
+ * list's own classes, video left out, as the list's "To grade" does (R5 Minor
+ * 1); Edit profile is at the foot; a phone puts the name on its own line.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
-import { ChevronRight, Edit } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { dayjs } from "@/lib/date";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DurationVarianceNotice } from "@/components/shared/DurationVarianceNotice";
 import TeacherScheduleCalendar from "@/components/teacher/TeacherScheduleCalendar";
@@ -69,8 +74,10 @@ import {
   lessonState,
   pickFocus,
   registerWaiting,
+  type LessonState,
 } from "@/components/teacher/day/lessonState";
 import { registerHref } from "@/components/teacher/day/LessonActions";
+import { useGradingClassIds } from "@/components/teacher/HomeworkGradingClasses";
 
 export default function TeacherDashboard() {
   return (
@@ -166,16 +173,25 @@ function TeacherDashboardInner() {
       return !!l && lessonState(l, now).registerOpen;
     },
   );
-  // The hero lesson's other places, carrying its class (query parameters those pages read: the class page's
-  // ?tab=roster; the assignments page's ?tab=grade, with &class= for its filter once that page reads it, see
-  // C1-TCH-DAY "Needs the lead"). Teachers only, and only once the profile says so: a teaching assistant sees
-  // no new action. (No materials link: the class page's Materials tab only points to Resources, which has no
-  // class filter.)
+  // The hero lesson's other places, carrying its class and, where the page takes it, the lesson (C2 TCH, R5 Major
+  // 3), with exactly the parameter names those pages read (src/lib/teacherPageContext.ts readPageContext):
+  //   the class page        ?tab=roster                      (TeacherClassDetail's own ?tab)
+  //   Resources             ?class=<class>                   ("For class" filter)
+  //   Assignments, Grade    ?tab=grade&class=<class>&session=<lesson>  (the class; the note names the lesson)
+  //   Leaderboard           ?session=<lesson>                (the lesson's class, in Live while it runs; only then)
+  // Teachers only, and only once the profile says so: a teaching assistant sees no new action.
   const lessonLinks =
     teacherProfile?.staffType === "teacher"
-      ? (l: DayLesson): LessonLink[] => [
+      ? (l: DayLesson, state: LessonState): LessonLink[] => [
           { label: "Class roster", to: `/teacher/classes/${l.class_id}?tab=roster` },
-          { label: "Homework to grade", to: `/teacher/assignments?tab=grade&class=${l.class_id}` },
+          { label: "Materials", to: `/teacher/resources?class=${encodeURIComponent(l.class_id)}` },
+          {
+            label: "Homework to grade",
+            to: `/teacher/assignments?tab=grade&class=${encodeURIComponent(l.class_id)}&session=${encodeURIComponent(l.id)}`,
+          },
+          ...(state.kind === "in_progress"
+            ? [{ label: "Leaderboard", to: `/teacher/leaderboards?session=${encodeURIComponent(l.id)}` }]
+            : []),
         ]
       : undefined;
 
@@ -202,18 +218,19 @@ function TeacherDashboardInner() {
   // What "My classes" shows: the list, plus today's classes it did not return (named as such).
   const shownClasses = [...(teacherClasses ?? []), ...missingToday].sort((a, b) => a.name.localeCompare(b.name));
 
-  // Ungraded homework across those classes. Same two reads as before (homeworks by class, then a head
-  // count of submitted work); the class list now comes from the one class read instead of every
-  // session the teacher ever had (that read was capped at 1000 rows and lost classes).
+  // Ungraded homework. Same two reads as before (homeworks by class, then a head count of submitted work).
   // C1 TCH-DAY (R1 m1, R2: the count included video work): it counts what the grading list offers to grade,
   // with the grading list's own filters (HomeworkGradingList's "To grade" read: handed in, `submitted_at`
   // set, and no grade or an empty one), and leaves out video homework (`homeworks.submission_type =
   // 'video'`, the list's isVideoWork), which is graded in the video review and counted below as videos to
-  // review. Same two tables; a filter changed, nothing written.
-  const classIds = (teacherClasses ?? []).map((c) => c.id);
+  // review. C2 TCH (R5 Minor 1, QA-ENGINEERING-2 item 3): over the grading list's OWN classes too (its class
+  // read, shared through HomeworkGradingClasses, one cached request), so "N to grade" here is the list's "To
+  // grade N" (it counts written work only now as well). Same tables; the class source changed, nothing written.
+  const gradingClasses = useGradingClassIds();
+  const classIds = gradingClasses.data ?? [];
   const pendingQuery = useQuery({
     queryKey: ["teacher-pending-grading", user?.id, classIds.join(",")],
-    enabled: !!user && teacherClasses !== undefined,
+    enabled: !!user && gradingClasses.data !== undefined,
     queryFn: async () => {
       if (classIds.length === 0) return 0;
 
@@ -459,15 +476,15 @@ function TeacherDashboardInner() {
 
         {/* Ungraded homework */}
         <li className="py-3">
-          {classesQuery.isError ? (
-            // The count is made from the class list; without it there is nothing to count (never a skeleton forever).
+          {gradingClasses.isError ? (
+            // The count is made from the grading classes; without them there is nothing to count (never a skeleton forever).
             <div className="space-y-1">
               <p className="text-hec-small text-hec-danger">Homework to grade: your classes did not load, so it could not be counted.</p>
-              <TextLink onClick={() => void classesQuery.refetch()}>
-                {classesQuery.isFetching ? "Trying again…" : "Try again"}
+              <TextLink onClick={() => void gradingClasses.refetch()}>
+                {gradingClasses.isFetching ? "Trying again…" : "Try again"}
               </TextLink>
             </div>
-          ) : pendingQuery.isPending || classesQuery.isPending ? (
+          ) : pendingQuery.isPending || gradingClasses.isPending ? (
             <SkeletonText lines={1} label="Counting homework to grade" />
           ) : pendingQuery.isError ? (
             <div className="space-y-1">
@@ -481,22 +498,14 @@ function TeacherDashboardInner() {
               <p className="text-hec-body font-medium text-hec-ink tabular-nums">
                 {pendingGrading} homework submission{pendingGrading === 1 ? "" : "s"} to grade
               </p>
-              {classListIncomplete && (
-                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; the list may be incomplete.</p>
-              )}
-              {/* TeacherAssignments reads ?tab=grade: this lands on its Grade tab. */}
+              {/* TeacherAssignments reads ?tab=grade: this lands on its Grade tab, whose "To grade" counts the same
+                  work over the same classes (the "may be incomplete" note went with the old class source). */}
               <TextLink to="/teacher/assignments?tab=grade" arrow>Grade homework</TextLink>
             </div>
           ) : (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-hec-small text-hec-ink-soft">No homework waiting to be graded.</p>
-                {/* No Seal on a count that may be incomplete. */}
-                <Seal show={sealed && !classListIncomplete} label="All graded" size={28} visibleLabel />
-              </div>
-              {classListIncomplete && (
-                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; the list may be incomplete.</p>
-              )}
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-hec-small text-hec-ink-soft">No homework waiting to be graded.</p>
+              <Seal show={sealed} label="All graded" size={28} visibleLabel />
             </div>
           )}
         </li>
@@ -530,7 +539,21 @@ function TeacherDashboardInner() {
       <Page variant="workspace" enter={false}>
         <PageHeader
           eyebrow={dayjs().tz().format("dddd D MMMM YYYY")}
-          title={name ? `${greetingFor(hour)}, ${name}` : greetingFor(hour)}
+          // A phone puts the name on its own line after the comma, so a person's name is not broken across two
+          // lines by the balanced wrap ("Lê / Thị Hồng Nhung", R5 Minor 11). A name longer than the line still
+          // wraps; it is never cut.
+          title={
+            name ? (
+              <>
+                {`${greetingFor(hour)},`}
+                <br className="sm:hidden" />
+                <span className="hidden sm:inline"> </span>
+                {name}
+              </>
+            ) : (
+              greetingFor(hour)
+            )
+          }
           meta={
             // Left out on a day with no lessons: the card below says "No lessons today" already.
             today.isSuccess && lessons.length > 0 ? (
@@ -540,16 +563,8 @@ function TeacherDashboardInner() {
               </span>
             ) : undefined
           }
-          actions={
-            teacherProfile ? (
-              // Quiet: the page's one filled button is the lesson's, and this is not a task of the day.
-              // From sm only: on a phone it would take a full-width row above the lesson (it is at the page's foot there).
-              <Button variant="ghost" className="hidden sm:inline-flex" onClick={() => setShowEditProfile(true)}>
-                <Edit aria-hidden="true" />
-                Edit profile
-              </Button>
-            ) : undefined
-          }
+          // No header action: "Edit profile" floated between the title and the meta line at 1280 (R5 Minor 10). It
+          // is not a task of the day, so it lives at the page's foot at every width.
         />
 
         <Split phoneOrder="main-first" asideLabel="Needs you" main={dayRegion} aside={<div id="needs-you" tabIndex={-1} className="scroll-mt-4 outline-none">{needsYou}</div>} />
@@ -731,9 +746,9 @@ function TeacherDashboardInner() {
           </UnderlineTabs>
         </DaySection>
 
-        {/* Phones: the profile is not a task of the day, so it is not at the top pushing the lesson down. */}
+        {/* The profile is not a task of the day, so it is at the page's foot (every width), not at the top. */}
         {teacherProfile && (
-          <p className="sm:hidden">
+          <p>
             <TextLink onClick={() => setShowEditProfile(true)}>Edit your profile</TextLink>
           </p>
         )}

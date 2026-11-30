@@ -25,7 +25,9 @@
  *
  * Which registers can be opened, what "needs you" counts and every time rule
  * are lessonState / registerWaiting / registerWindow's, unchanged. The time a
- * register was saved is not in today's read, so it is not shown.
+ * register was saved is not in today's read: "Saved at" is shown only for a
+ * save made from this device in this tab (the note), never guessed for a
+ * lesson someone else held (C2 TCH, R5 Minor 18: this said it was not shown).
  * Presentational; the only motion is a state fading in once when it changes
  * while the page is open (StateChange).
  */
@@ -161,10 +163,14 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
       {lesson.class_name}
     </span>
   );
-  /** The whole row's spoken name (the row is one button): class, time, state, this device's note, action. */
+  /**
+   * The whole row's spoken name (the row is one button): class, time, state, this device's note, action. A failed
+   * save is said with its reason, as the eye reads it under the badge (C2 TCH, R5 Minor 13).
+   */
   const spoken = (lesson: T, state: LessonState, action: string) => {
     const note = notes?.[lesson.id];
-    return `${lesson.class_name}, ${lesson.start_time.slice(0, 5)} to ${lesson.end_time.slice(0, 5)}. ${state.word}.${note ? ` ${note.word}.` : ""} ${action}`;
+    const noteWords = note ? ` ${note.word}.${note.kind === "failed" && note.sentence ? ` ${note.sentence}` : ""}` : "";
+    return `${lesson.class_name}, ${lesson.start_time.slice(0, 5)} to ${lesson.end_time.slice(0, 5)}. ${state.word}.${noteWords} ${action}`;
   };
 
   /** A full row: "Needs you" and "Later today". */

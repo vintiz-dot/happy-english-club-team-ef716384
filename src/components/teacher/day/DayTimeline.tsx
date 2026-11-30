@@ -102,7 +102,7 @@ export function DayTimeline({
               ) : cancelled ? (
                 <p className="text-hec-small text-hec-ink-soft sm:text-right">{REGISTER_WORDS.noRegister}</p>
               ) : (
-                <LessonActions sessionId={lesson.id} state={state} emphasis="secondary" className="sm:justify-end" />
+                <LessonActions sessionId={lesson.id} state={state} note={notes?.[lesson.id]} emphasis="secondary" className="sm:justify-end" />
               )}
             </div>
           </li>
