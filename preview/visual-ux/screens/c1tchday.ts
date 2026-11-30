@@ -15,11 +15,12 @@
 //   &login=teacher|ta             ta: the signed-in person is a teaching assistant on two of today's lessons.
 //   &read=fail                    the register's read (enrollments) fails: no list, no Save, Retry.
 //   &draft=1                      two marks of the finished register kept on this device, not saved.
+//   &draft=other                  the same two marks kept by ANOTHER teacher on this tab (and an old v1 draft): never shown.
 //   &outcome=saving|failed|saved  this tab's last save of the finished register, as if one had just happened.
 //   &reset=1                      forget what earlier previews saved in this tab.
 import { hanoiHm, hanoiToday, iso, nowIso, param } from "../helpers";
 import { ME } from "../fixtures";
-import { setOutcome } from "@/lib/registerDraft";
+import { draftKey, setOutcome } from "@/lib/registerDraft";
 import { TEACHER_ID, TEACHER_SCREENS } from "./teacher";
 import type { DbPart, ScreenDef } from "./types";
 
@@ -56,7 +57,8 @@ const LOCKED_KID = "kid-c1-03";
 const LATE_KID = "kid-c1-07";
 
 const SAVED_KEY = (sessionId: string) => `c1tchday-preview-saved:${sessionId}`;
-const DRAFT_KEY = (sessionId: string) => `hec-register-draft:v1:${sessionId}`;
+// C2 TCH (QA-ENGINEERING-2): the kept marks are the signed-in person's, keyed by their user id.
+const DRAFT_KEY = (userId: string, sessionId: string) => draftKey(userId, sessionId);
 
 const store = (): Storage | null => {
   try {
@@ -169,10 +171,21 @@ function build(): DbPart {
   }
 
   // ---- a draft kept on this device, and this tab's last save, when asked for ----
-  if (param("draft") === "1" && done) {
+  // &draft=other: the same marks kept by ANOTHER teacher on this tab (a shared classroom tab). They must not show:
+  // the register opens with the stored marks and no row says "changes not saved" (C2 TCH, QA-ENGINEERING-2).
+  // A first-version draft (v1, no user) is seeded beside it and must be removed when the register opens.
+  const draftParam = param("draft");
+  if ((draftParam === "1" || draftParam === "other") && done) {
+    const owner = draftParam === "other" ? "user-c2-previous-teacher" : ME.userId;
     try {
-      store()?.setItem(DRAFT_KEY(done.id), JSON.stringify({
-        v: 1, sessionId: done.id, at: Date.now() - 4 * 60_000,
+      if (draftParam === "other") {
+        store()?.setItem(`hec-register-draft:v1:${done.id}`, JSON.stringify({
+          v: 1, sessionId: done.id, at: Date.now() - 4 * 60_000,
+          marks: { "kid-c1-05": "Absent", "kid-c1-12": "Excused" }, base: { "kid-c1-05": "Present", "kid-c1-12": "Present" },
+        }));
+      }
+      store()?.setItem(DRAFT_KEY(owner, done.id), JSON.stringify({
+        v: 2, userId: owner, sessionId: done.id, at: Date.now() - 4 * 60_000,
         marks: { "kid-c1-05": "Absent", "kid-c1-12": "Excused" }, base: { "kid-c1-05": "Present", "kid-c1-12": "Present" },
       }));
     } catch {

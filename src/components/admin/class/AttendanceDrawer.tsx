@@ -31,7 +31,7 @@ import { ProofLock } from "@/components/attendance/ProofLock";
 import { nextStatus, refusedBatchText, refusedStudentIds, statusIsLockedOut } from "@/lib/attendanceProof";
 import { EmptyState, ErrorState, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
 import { HELD_WORD, LESSON_WORDS, REGISTER_WORDS, SLOW_SENTENCE, changesNotSaved, savedAt } from "@/components/teacher/day/lessonState";
-import { SLOW_SAVE_MS, makeDraft, readDraft, restoreDraft, sessionStore, setOutcome, writeDraft, type Marks } from "@/lib/registerDraft";
+import { SLOW_SAVE_MS, dropLegacyDrafts, makeDraft, readDraft, restoreDraft, sessionStore, setOutcome, writeDraft, type Marks } from "@/lib/registerDraft";
 import { schoolHm, useRegisterOutcome } from "@/components/teacher/day/RegisterNote";
 import {
   Dialog,
@@ -191,7 +191,10 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   const [pay, setPay] = useState<{ op: PayOp; args: Record<string, unknown> } | null>(null);
   const queryClient = useQueryClient();
   const proof = useAttendanceProof(session?.id);
-  const { role } = useAuth();
+  const { role, user } = useAuth();
+  // The kept marks belong to the person signed in (QA-ENGINEERING-2): a shared classroom tab never shows them to
+  // the next teacher who signs in. Nobody signed in keeps nothing.
+  const userId: string | null = user?.id ?? null;
   // Also opened from GlobalCalendar on "/" (teacher home) and from the
   // classroom tools, which are not on a listed route yet: old look there.
   const ivory = useIvory();
@@ -318,7 +321,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       if (error) throw new Error(await functionRefusalText(error, "Failed to save attendance"));
       // The server took these marks: the copy kept on this device goes (C1 TCH-DAY). Only a mark changed while
       // this save was on its way stays kept, as not saved. Storage only; the call above is unchanged.
-      writeDraft(sessionStore(), session.id, makeDraft(session.id, attendanceRef.current, entries, Date.now()));
+      writeDraft(sessionStore(), userId, session.id, makeDraft(userId, session.id, attendanceRef.current, entries, Date.now()));
       // D4 step 3A (review N-2): the marks are saved; a refused Held flip is said.
       const notHeld = heldRefusedText(data);
       heldRefusedRef.current = notHeld !== null;
@@ -623,7 +626,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     if (!students) return;
     const server = serverMarksOf(students as Array<{ id: string; status: string }>);
     const store = sessionStore();
-    const draft = canEdit ? readDraft(store, session.id, Date.now()) : null;
+    const draft = canEdit ? readDraft(store, userId, session.id, Date.now()) : null;
     const first = !seededOnce.current;
     seededOnce.current = true;
     if (!draft) {
@@ -636,16 +639,21 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     // "Kept on this device from earlier" only for what came back when the sheet opened.
     if (first) setRestoredCount(r.restored.length);
     // A kept mark that could not come back is not offered again.
-    if (r.dropped.length > 0) writeDraft(store, session.id, makeDraft(session.id, r.marks, server, draft.at));
+    if (r.dropped.length > 0) writeDraft(store, userId, session.id, makeDraft(userId, session.id, r.marks, server, draft.at));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [students, canEdit]);
+  }, [students, canEdit, userId]);
+  // Drafts of the first version were kept without a user (any teacher signing in on the tab could see them):
+  // never read, removed here (storage only).
+  useEffect(() => {
+    dropLegacyDrafts(sessionStore());
+  }, []);
 
   // Every change the teacher makes is kept on this device until the server takes it (or the marks are the
   // server's again, when the kept copy goes).
   useEffect(() => {
     if (dirty === 0 || !students || !canEdit) return;
     const server = serverMarksOf(students as Array<{ id: string; status: string }>);
-    writeDraft(sessionStore(), session.id, makeDraft(session.id, attendanceRef.current, server, Date.now()));
+    writeDraft(sessionStore(), userId, session.id, makeDraft(userId, session.id, attendanceRef.current, server, Date.now()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirty]);
 
@@ -671,7 +679,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   // Back to what the register holds: the changes on screen and the kept copy go (nothing is written).
   const discardChanges = () => {
     if (students) setAttendance(serverMarksOf(students as Array<{ id: string; status: string }>));
-    writeDraft(sessionStore(), session.id, null);
+    writeDraft(sessionStore(), userId, session.id, null);
     setRestoredCount(0);
     announce("Changes discarded. The marks are the ones the register holds.");
   };
@@ -755,7 +763,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   // discarding puts the stored marks back. Neither saves.
   const closeWithoutSaving = (discard: boolean) => {
     const to = pendingNav;
-    if (discard) writeDraft(sessionStore(), session.id, null);
+    if (discard) writeDraft(sessionStore(), userId, session.id, null);
     setConfirmClose(false);
     setPendingNav(null);
     onClose();

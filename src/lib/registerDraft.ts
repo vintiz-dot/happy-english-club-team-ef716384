@@ -2,12 +2,18 @@
  * A register's unsaved marks, kept on this device, and what happened to the last save of each register in
  * this tab (C1 TCH-DAY, R4 Minor 12: Back lost changed marks).
  *
- * The draft: `sessionStorage["hec-register-draft:v1:<sessionId>"]` holds ONLY the marks the teacher changed
- * that the server has not taken, each with the mark the server held when it was changed. It survives Back,
- * closing the sheet and a reload of the tab; it never leaves the device and holds ids and mark words, never a
- * name. It is written on every change, cleared once the server answered a save (or when the marks are back to
+ * The draft: `sessionStorage["hec-register-draft:v2:<userId>:<sessionId>"]` holds ONLY the marks the teacher
+ * changed that the server has not taken, each with the mark the server held when it was changed. It survives
+ * Back, closing the sheet and a reload of the tab; it never leaves the device and holds ids and mark words, never
+ * a name. It is written on every change, cleared once the server answered a save (or when the marks are back to
  * the server's), and put back ONLY onto a read of the register that succeeded, ONLY for a child still in that
  * read whose mark the server has not changed since, and never for a mark the proof lock refuses (`allowed`).
+ *
+ * Whose draft (C2 TCH, QA-ENGINEERING-2): a classroom tab is shared, so the draft belongs to the person signed in
+ * when it was written. The key carries their user id and so does the draft; a draft is read back only for that
+ * same user, so the next teacher who signs in on the tab never sees the previous one's unsaved marks. With nobody
+ * signed in nothing is kept. Drafts of the first version (`v1`, keyed by the lesson alone) are never read, and
+ * `dropLegacyDrafts` removes them.
  *
  * The outcome: memory only (gone on reload, when the register's own read says what is stored), so a row on
  * the home or the attendance page can say "Saving", "Still saving", "Not saved" or "Saved at 14:32" beside
@@ -17,7 +23,9 @@
  * reads or writes the database.
  */
 
-export const DRAFT_PREFIX = "hec-register-draft:v1:";
+export const DRAFT_PREFIX = "hec-register-draft:v2:";
+/** The first version's keys (`hec-register-draft:v1:<sessionId>`, no user): never read, removed when seen. */
+export const LEGACY_DRAFT_PREFIX = "hec-register-draft:v1:";
 /** A register can be marked until 24 hours after its lesson ends; a kept draft older than this is dropped. */
 export const DRAFT_MAX_AGE_MS = 36 * 60 * 60 * 1000;
 /** A save still waiting for the server after this long says so ("Still saving"). */
@@ -27,7 +35,9 @@ export const SLOW_SAVE_MS = 3000;
 export type Marks = Record<string, string>;
 
 export interface RegisterDraft {
-  v: 1;
+  v: 2;
+  /** The person signed in when the marks were changed: the only one the draft is ever read back for. */
+  userId: string;
   sessionId: string;
   /** When the kept marks were last changed (epoch ms). */
   at: number;
@@ -41,10 +51,18 @@ export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  /** Web Storage has these; `dropLegacyDrafts` needs them to find the old keys (without them it removes nothing). */
+  readonly length?: number;
+  key?(index: number): string | null;
 }
 
-export function draftKey(sessionId: string): string {
-  return `${DRAFT_PREFIX}${sessionId}`;
+/** A usable user id: present and not blank. Nobody signed in keeps no draft. */
+function signedIn(userId: string | null | undefined): userId is string {
+  return typeof userId === "string" && userId.trim() !== "";
+}
+
+export function draftKey(userId: string, sessionId: string): string {
+  return `${DRAFT_PREFIX}${userId}:${sessionId}`;
 }
 
 /** This tab's sessionStorage, or null where it is blocked (a private window, a preview, no window). */
@@ -62,9 +80,11 @@ const isMarks = (v: unknown): v is Marks =>
 
 /**
  * The marks on screen that differ from the server's, with what the server held for each. Only children in
- * the server's read count (the enrolled ones). Null when nothing differs: there is nothing to keep.
+ * the server's read count (the enrolled ones). Null when nothing differs, or nobody is signed in: there is
+ * nothing to keep.
  */
-export function makeDraft(sessionId: string, screen: Marks, server: Marks, at: number): RegisterDraft | null {
+export function makeDraft(userId: string | null | undefined, sessionId: string, screen: Marks, server: Marks, at: number): RegisterDraft | null {
+  if (!signedIn(userId)) return null;
   const marks: Marks = {};
   const base: Marks = {};
   for (const id of Object.keys(server)) {
@@ -74,12 +94,15 @@ export function makeDraft(sessionId: string, screen: Marks, server: Marks, at: n
       base[id] = server[id];
     }
   }
-  return Object.keys(marks).length > 0 ? { v: 1, sessionId, at, marks, base } : null;
+  return Object.keys(marks).length > 0 ? { v: 2, userId, sessionId, at, marks, base } : null;
 }
 
-/** A kept draft read back, or null when it is missing, malformed, for another register, or too old. */
-export function parseDraft(raw: string | null, sessionId: string, now: number): RegisterDraft | null {
-  if (!raw) return null;
+/**
+ * A kept draft read back, or null when it is missing, malformed, of the first version, for another register,
+ * written by another user, or too old.
+ */
+export function parseDraft(raw: string | null, userId: string | null | undefined, sessionId: string, now: number): RegisterDraft | null {
+  if (!raw || !signedIn(userId)) return null;
   let d: unknown;
   try {
     d = JSON.parse(raw);
@@ -88,13 +111,14 @@ export function parseDraft(raw: string | null, sessionId: string, now: number): 
   }
   if (!d || typeof d !== "object") return null;
   const o = d as Partial<RegisterDraft>;
-  if (o.v !== 1 || o.sessionId !== sessionId) return null;
+  // Never another person's marks, even under this person's key.
+  if (o.v !== 2 || o.userId !== userId || o.sessionId !== sessionId) return null;
   if (typeof o.at !== "number" || !Number.isFinite(o.at) || now - o.at > DRAFT_MAX_AGE_MS) return null;
   if (!isMarks(o.marks) || !o.base || typeof o.base !== "object" || Array.isArray(o.base)) return null;
   const base = o.base as Record<string, unknown>;
   const ids = Object.keys(o.marks);
   if (ids.length === 0 || !ids.every((id) => typeof base[id] === "string")) return null;
-  return { v: 1, sessionId, at: o.at, marks: { ...o.marks }, base: Object.fromEntries(ids.map((id) => [id, base[id] as string])) };
+  return { v: 2, userId, sessionId, at: o.at, marks: { ...o.marks }, base: Object.fromEntries(ids.map((id) => [id, base[id] as string])) };
 }
 
 export interface Restored {
@@ -191,25 +215,57 @@ export function setOutcome(sessionId: string, outcome: SaveOutcome | null): void
   changed();
 }
 
-/** The kept draft of a register, or null (blocked storage reads as none). */
-export function readDraft(storage: StorageLike | null, sessionId: string, now: number): RegisterDraft | null {
-  if (!storage) return null;
+/**
+ * The kept draft of a register for the person signed in, or null (blocked storage, nobody signed in, or a draft
+ * that is not theirs reads as none).
+ */
+export function readDraft(storage: StorageLike | null, userId: string | null | undefined, sessionId: string, now: number): RegisterDraft | null {
+  if (!storage || !signedIn(userId)) return null;
   try {
-    return parseDraft(storage.getItem(draftKey(sessionId)), sessionId, now);
+    return parseDraft(storage.getItem(draftKey(userId, sessionId)), userId, sessionId, now);
   } catch {
     return null;
   }
 }
 
-/** Keeps a draft, or removes the kept one when `draft` is null. Blocked storage keeps nothing and never throws. */
-export function writeDraft(storage: StorageLike | null, sessionId: string, draft: RegisterDraft | null): void {
-  if (storage) {
-    try {
-      if (draft) storage.setItem(draftKey(sessionId), JSON.stringify(draft));
-      else storage.removeItem(draftKey(sessionId));
-    } catch {
-      /* storage full or blocked: the marks stay on screen, only the kept copy is missing */
-    }
+/**
+ * Keeps a draft for the person signed in, or removes theirs when `draft` is null. Blocked storage keeps nothing and
+ * never throws; nobody signed in, or a draft written for someone else, is never kept.
+ *
+ * The rows on the home and the attendance page are told only when what they show changes: the number of kept
+ * marks of this register (C2 TCH, R5 Minor 6: a tap that only changes WHICH mark a child has re-rendered the whole
+ * attendance page).
+ */
+export function writeDraft(storage: StorageLike | null, userId: string | null | undefined, sessionId: string, draft: RegisterDraft | null): void {
+  if (!storage || !signedIn(userId)) return;
+  if (draft && (draft.userId !== userId || draft.sessionId !== sessionId)) return;
+  const now = Date.now();
+  const before = draftCount(readDraft(storage, userId, sessionId, now));
+  try {
+    if (draft) storage.setItem(draftKey(userId, sessionId), JSON.stringify(draft));
+    else storage.removeItem(draftKey(userId, sessionId));
+  } catch {
+    /* storage full or blocked: the marks stay on screen, only the kept copy is missing */
   }
-  changed();
+  if (draftCount(readDraft(storage, userId, sessionId, now)) !== before) changed();
+}
+
+/**
+ * Removes every draft of the first version (`hec-register-draft:v1:<sessionId>`, kept without a user, so any
+ * teacher signing in on the tab could have been shown it). Returns how many were removed. Never throws.
+ */
+export function dropLegacyDrafts(storage: StorageLike | null): number {
+  if (!storage || typeof storage.key !== "function") return 0;
+  try {
+    const old: string[] = [];
+    const n = typeof storage.length === "number" ? storage.length : 0;
+    for (let i = 0; i < n; i += 1) {
+      const k = storage.key(i);
+      if (k && k.startsWith(LEGACY_DRAFT_PREFIX)) old.push(k);
+    }
+    for (const k of old) storage.removeItem(k);
+    return old.length;
+  } catch {
+    return 0;
+  }
 }
