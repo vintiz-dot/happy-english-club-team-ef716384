@@ -12,7 +12,7 @@ import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
 import { BiLine, authEn, authText } from "@/components/auth/BiLine";
 import { describeAuthError, type AuthErrorWords } from "@/components/auth/authErrors";
-import { accountChangeOf, identityOf, type ResetAccountChange, type ResetIdentity } from "@/components/auth/resetAccount";
+import { accountChangeOf, accountNoticeOf, identityOf, type ResetAccountChange, type ResetIdentity } from "@/components/auth/resetAccount";
 
 const LINK_BUTTON = cn(
   "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-left text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline",
@@ -77,6 +77,8 @@ const ResetPassword = () => {
   // passwords are cleared, so a save never changes an account the page did not name.
   const identityRef = useRef<ResetIdentity | undefined>(undefined);
   const formOpenRef = useRef(false);
+  /** The person the form opened for: the notice is said against them, and goes when they are back. */
+  const openedAsRef = useRef<ResetIdentity | undefined>(undefined);
   const [accountChange, setAccountChange] = useState<ResetAccountChange | null>(null);
   const doneRef = useRef<HTMLDivElement>(null);
 
@@ -92,11 +94,13 @@ const ResetPassword = () => {
       identityRef.current = next;
       setAccount(next?.email ?? null);
       if (change) {
+        // Typed for the account named before: cleared.
         setPassword("");
         setConfirmPassword("");
         setFailure(null);
-        setAccountChange(change);
       }
+      // Said against the person the form opened for; gone again when they are back.
+      if (formOpenRef.current) setAccountChange(accountNoticeOf(openedAsRef.current, next));
     };
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
@@ -147,7 +151,10 @@ const ResetPassword = () => {
 
   // C3: while the form is on screen, a change of account is said (see `take` above).
   useEffect(() => {
-    formOpenRef.current = ready && !success && !urlError;
+    const open = ready && !success && !urlError;
+    // The person on this device when the form opens is the one it names from then on.
+    if (open && !formOpenRef.current) openedAsRef.current = identityRef.current;
+    formOpenRef.current = open;
   }, [ready, success, urlError]);
 
   // Validation helpers
