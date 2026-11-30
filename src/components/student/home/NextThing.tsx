@@ -10,7 +10,7 @@
  * (last 30 days), else the soonest coming up. Its one verb is a real link to that exact homework.
  */
 import { Link } from "react-router-dom";
-import { ChevronRight, Volume2 } from "lucide-react";
+import { ChevronRight, Clock, Volume2 } from "lucide-react";
 import { ErrorState, StatusBadge, TextLink, EYEBROW } from "@/components/aurelia";
 import { pressClass } from "@/components/fx/Pressable";
 import { Bi } from "@/components/student/band/Bi";
@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { AgeBand } from "@/lib/ageBand";
-import { homeworkHref } from "@/lib/studentHomework";
+import { FROM_HOME, homeworkHref } from "@/lib/studentHomework";
 import { shortDate } from "@/components/student/homework/homeworkLook";
 import { dueKind, viShortDate } from "./dueWords";
 import type { HomeData } from "./types";
@@ -63,8 +63,9 @@ function DueBadge({ due }: { due: string | null | undefined }) {
   );
   // two lines (English over Vietnamese) read as a label, not a stretched pill
   const shape = beneath ? "rounded-hec-md py-1.5" : undefined;
-  if (kind === "today") return <StatusBadge tone="warn" className={shape}>{words(en("next.dueToday"), vi("next.dueToday"))}</StatusBadge>;
-  if (kind === "tomorrow") return <StatusBadge tone="warn" className={shape}>{words(en("next.dueTomorrow"), vi("next.dueTomorrow"))}</StatusBadge>;
+  // C2 STU (R5 m7): "Due today / tomorrow" wears the clock, as on the homework cards and the sheet (not a warning triangle)
+  if (kind === "today") return <StatusBadge tone="warn" icon={Clock} className={shape}>{words(en("next.dueToday"), vi("next.dueToday"))}</StatusBadge>;
+  if (kind === "tomorrow") return <StatusBadge tone="warn" icon={Clock} className={shape}>{words(en("next.dueTomorrow"), vi("next.dueTomorrow"))}</StatusBadge>;
   // later AND past: the plain date in the neutral badge ("Due Thu 26 Nov"), as the cards' dateLine prints it.
   // Past work keeps its date: never red, never "late", never hidden (R1 finding 4, round 2).
   if ((kind === "later" || kind === "past") && due) {
@@ -150,9 +151,11 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
         </div>
         <div className={cn("flex flex-wrap gap-3", big && "flex-col")}>
           {/* C1 STU-HW: a real link to THIS homework on the homework page (?homework=<id> is its open dialog there),
-              so it survives a reload and Back, and opens in a new tab like any link. */}
+              so it survives a reload and Back, and opens in a new tab like any link. It carries FROM_HOME (C2 STU, R5
+              m1), so the sheet's way back says "Back to Home". */}
           <Link
             to={homeworkHref(String(next.id))}
+            state={FROM_HOME}
             className={cn(
               BUTTON,
               pressClass,
