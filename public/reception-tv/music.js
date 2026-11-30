@@ -84,7 +84,25 @@
     return String(t.title || "") + (t.artist ? " · " + t.artist : "") + (t.licence ? " · " + t.licence : "");
   }
 
-  root.HEC_MUSIC = { mins: mins, hanoiNow: hanoiNow, inLesson: inLesson, decide: decide, shuffle: shuffle, credit: credit };
+  /**
+   * The songs with where to play each from: the copy bundled in the TV app
+   * (local: storage name -> "music/<file>", from music/local.js, written by
+   * scripts/reception-tv-music.mjs at install) or, for a song added since the
+   * last install, its Supabase URL. Bundled songs cost no download at all.
+   */
+  function withLocal(tracks, local) {
+    var out = [], i, t, k, c;
+    for (i = 0; i < (tracks || []).length; i++) {
+      t = tracks[i]; c = {};
+      for (k in t) if (t.hasOwnProperty(k)) c[k] = t[k];
+      c.local = !!(local && t.name && local.hasOwnProperty(t.name));
+      c.src = c.local ? local[t.name] : t.url;
+      out.push(c);
+    }
+    return out;
+  }
+
+  root.HEC_MUSIC = { mins: mins, hanoiNow: hanoiNow, inLesson: inLesson, decide: decide, shuffle: shuffle, credit: credit, withLocal: withLocal };
 
   // ------------------------------------------------------------ the player
   if (typeof document === "undefined" || !document.createElement || !root.HEC_RECEPTION || typeof location === "undefined") return;
@@ -93,6 +111,13 @@
   if (!FORCE && (CFG.screen !== "tv" || /[?&]demo=1/.test(location.search))) return;
   var MUSIC_URL = CFG.musicUrl || String(CFG.feedUrl || "").replace(/reception-feed.*$/, "reception-music");
   if (!MUSIC_URL) return;
+  // The songs bundled in the packaged app (absent in a browser preview: everything streams).
+  (function () {
+    var s = document.createElement("script");
+    s.src = "music/local.js";
+    s.onerror = function () {};
+    (document.head || document.body).appendChild(s);
+  })();
 
   var FETCH_MS = 5 * 60 * 1000, CHECK_MS = 2000, FADE_MS = 2500, QUICK_FADE_MS = 400, STEP_MS = 100, STUCK_MS = 30000;
   var state = { loaded: false, enabled: false, volume: 35, tracks: [], lessons: [], day: "", hidden: false, videoSound: false };
@@ -122,7 +147,7 @@
   }
 
   function apply(d) {
-    var tracks = d.tracks || [], urls = [], i;
+    var tracks = withLocal(d.tracks || [], root.HEC_MUSIC_LOCAL || null), urls = [], i;
     for (i = 0; i < tracks.length; i++) urls.push(tracks[i].url);
     state.loaded = true;
     state.enabled = d.enabled !== false;
@@ -161,7 +186,12 @@
     audio.preload = "auto";
     audio.style.display = "none";
     audio.addEventListener("ended", function () { current = null; failures = 0; tick(); }, false);
-    audio.addEventListener("error", function () { if (current) { current = null; failures++; } }, false);
+    audio.addEventListener("error", function () {
+      if (!current) return;
+      // A bundled file that will not play: stream that song from now on.
+      if (current.local) { current.local = false; current.src = current.url; audio.src = current.url; try { audio.load(); } catch (e) {} playSafe(audio); return; }
+      current = null; failures++;
+    }, false);
     document.body.appendChild(audio);
     return audio;
   }
@@ -174,7 +204,7 @@
     var a = ensureAudio();
     stopping = false; lastT = -1; stuckFor = 0;
     a.volume = 0;
-    a.src = current.url;
+    a.src = current.src || current.url;
     try { a.load(); } catch (e) {}
     playSafe(a);
     fadeTo(target, FADE_MS);

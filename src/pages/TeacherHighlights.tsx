@@ -10,6 +10,7 @@ import { useTeacherClasses } from "@/hooks/useLanguageSupport";
 import { videoExt } from "@/lib/receptionMedia";
 import { VideoRecorder } from "@/components/video-homework/VideoRecorder";
 import { canRecordHere, type RecordedTake } from "@/lib/video/recorder";
+import { shrinkForTv } from "@/lib/video/shrinkForTv";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +22,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 const BUCKET = "class-highlights";
 const MAX_BYTES = 100 * 1024 * 1024; // the file store's 100 MB a file
+// What the browser will read to shrink (a 4K phone clip of 90 s is ~400 MB).
+const MAX_SOURCE_BYTES = 1024 * 1024 * 1024;
 const MAX_SECONDS = 90;
 
 type Row = {
@@ -64,6 +67,7 @@ export default function TeacherHighlights() {
   const [picked, setPicked] = useState<string[]>([]);
   const [consent, setConsent] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [shrinking, setShrinking] = useState<number | null>(null); // 0..1 while a clip is made 1080p
 
   const sessions = useQuery({
     queryKey: ["highlight-sessions", classId],
@@ -106,12 +110,32 @@ export default function TeacherHighlights() {
     if (!f) return;
     const ext = videoExt(f);
     if (!ext) return toast.error("Use an MP4, MOV (iPhone) or WebM video. Dùng video MP4, MOV hoặc WebM.");
-    if (f.size > MAX_BYTES) return toast.error("Clip is over 100 MB. Trim it to 15-45 seconds on your phone (or record it in the app). Clip quá 100 MB, hãy cắt còn 15-45 giây hoặc quay trong ứng dụng.");
+    if (f.size > MAX_SOURCE_BYTES) return toast.error("Clip is too big. Trim it to 15-45 seconds on your phone (or record it in the app). Clip quá lớn, hãy cắt còn 15-45 giây hoặc quay trong ứng dụng.");
     const d = await readDuration(f);
     if (d != null && d > MAX_SECONDS) {
       return toast.error(`That clip is ${d} seconds. Keep it under ${MAX_SECONDS} (15 to 45 is best). Clip dài ${d} giây, hãy giữ dưới ${MAX_SECONDS} giây.`);
     }
-    setFile(f);
+    // Made 1080p H.264 MP4 here, so the reception TV starts it at once and it
+    // takes a quarter of the space (src/lib/video/shrinkForTv.ts).
+    let out = f;
+    setFile(null);
+    setShrinking(0);
+    try {
+      const r = await shrinkForTv(f, (x) => setShrinking(x));
+      out = r.file;
+      if (r.kind === "shrunk") {
+        toast.success(`Made ready for the TV: ${r.to.width}x${r.to.height}, ${(r.from.bytes / 1048576).toFixed(0)} MB → ${(r.to.bytes / 1048576).toFixed(1)} MB. Đã thu nhỏ cho TV.`);
+      } else if (r.kind === "unsupported") {
+        toast.warning("This browser could not resize the clip, so it is sent as it is. Use Chrome, or iPhone Settings > Camera > Formats > Most Compatible. Trình duyệt không thu nhỏ được, video được gửi nguyên bản.");
+      }
+    } catch (e) {
+      console.warn("highlight shrink failed", e);
+      toast.warning("Could not resize the clip, so it is sent as it is. Không thu nhỏ được, video được gửi nguyên bản.");
+    } finally {
+      setShrinking(null);
+    }
+    if (out.size > MAX_BYTES) return toast.error("Clip is over 100 MB even after resizing. Trim it to 15-45 seconds. Clip vẫn quá 100 MB, hãy cắt còn 15-45 giây.");
+    setFile(out);
     setDuration(d);
   }
 
@@ -238,11 +262,16 @@ export default function TeacherHighlights() {
                 <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
                   <Upload className="mr-2 h-4 w-4" />{file ? "Choose another" : "Choose a video / Chọn video"}
                 </Button>
+                {shrinking != null && (
+                  <span className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
+                    <Loader2 className="h-4 w-4 animate-spin" />Making it ready for the TV (1080p)… {Math.round(shrinking * 100)}% · Đang thu nhỏ cho TV
+                  </span>
+                )}
                 {file && <span className="text-hec-small text-hec-ink-soft">{file.name} · {(file.size / 1048576).toFixed(1)} MB{duration ? ` · ${duration}s` : ""}</span>}
               </div>
               )}
               <p className="text-hec-small text-hec-ink-soft">
-                iPhone: Settings &gt; Camera &gt; Formats &gt; Most Compatible, so the reception TV can play it. / iPhone: Cài đặt &gt; Camera &gt; Định dạng &gt; Tương thích nhất.
+                Clips are made 1080p for the reception TV before they are sent. / Video được thu nhỏ về 1080p cho TV trước khi gửi.
               </p>
             </div>
 
