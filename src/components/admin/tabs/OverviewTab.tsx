@@ -6,7 +6,7 @@
  *   start here  the one decision to take first: its record, its reason, its action (home/LeadException)
  *   main        Needs a decision: every other decision, grouped by kind (AdminAlerts)
  *   aside       Today (TodayAgenda, time-ordered)
- *   figures     Collected, then four counts (OverviewStats), mounted when scrolled near
+ *   figures     Collected, then four counts (OverviewStats), read when the page opens
  *   bottom      Points: the centre's boards and the points tools, both closed until opened
  *
  * The header, "Start here" and the list read the same answers (one useDecisions
@@ -24,19 +24,18 @@
  * Rendering: this component holds only the Hanoi day and part of day (state
  * that changes at midnight, 12:00 and 18:00: useHanoiDay), so a count
  * arriving, or the agenda's minute clock, re-renders only the part that shows
- * it, never the whole home. Nothing below the fold reads before it is
- * near (WhenNear) or opened (HomeDisclosure).
+ * it, never the whole home. The school's figures read at once (owner, 30 Nov
+ * 2026); the points tools read only when opened (HomeDisclosure).
  *
  * The Admin page fades a tab in when the tab CHANGES (not on the first load),
  * so this Page adds no entrance of its own.
  */
 import { useMemo } from "react";
-import { FiguresSkeleton, OverviewStats } from "@/components/admin/OverviewStats";
+import { OverviewStats } from "@/components/admin/OverviewStats";
 import { TodayAgenda, useTodayAgenda } from "@/components/admin/TodayAgenda";
 import { AdminAlerts, DecisionsProvider, useDecisionsFromHome } from "@/components/admin/AdminAlerts";
 import { LeadException } from "@/components/admin/home/LeadException";
 import { PointsSection } from "@/components/admin/home/PointsSection";
-import { WhenNear } from "@/components/admin/home/WhenNear";
 import { EYEBROW, NAME, Page, Section, Split } from "@/components/aurelia";
 import { Welcome } from "@/components/fx";
 import { useAuth } from "@/hooks/useAuth";
@@ -154,10 +153,13 @@ const OverviewTab = () => {
         />
       </DecisionsProvider>
 
+      {/*
+        Owner, 30 Nov 2026: "why are the school's figures empty?". They read at once now. Before, they waited until the
+        admin scrolled within 200 px of them (WhenNear), and the grey placeholder read as an empty section; a page
+        in a background tab could keep it grey. OverviewStats shows its own skeleton while its reads run.
+      */}
       <Section title="The school's figures">
-        <WhenNear placeholder={<FiguresSkeleton />}>
-          <OverviewStats />
-        </WhenNear>
+        <OverviewStats />
       </Section>
 
       <PointsSection />

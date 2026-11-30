@@ -14,7 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { dayjs } from "@/lib/date";
 import { useFinanceSummary } from "@/hooks/useFinanceSummary";
 import { ErrorState, Money, Stat, StatRow, TextLink, type StatDirection } from "@/components/aurelia";
-import { CountTo, DataReveal } from "@/components/fx";
+import { CountTo } from "@/components/fx";
 import { cn } from "@/lib/utils";
 import { useHanoiDayKey } from "@/components/admin/home/useHanoiDay";
 import { readAllPages } from "@/components/admin/home/readAllPages";
@@ -245,8 +245,10 @@ export function OverviewStats() {
    * Then the four counts in one row of four equal columns (two by two below
    * sm). No empty cell at any width.
    */
+  // No reveal around this block (owner, 30 Nov 2026): it holds the Collected money figure, and a reveal that waits
+  // for the block to scroll into view left the section looking empty. The counts still move with CountTo.
   return (
-    <DataReveal id="admin-home-figures">
+    <>
       <div className="space-y-8">
         <div className="min-w-0 border-t border-hec-line pt-4">
           {/* No period on the Stat, so it reserves no gap under the amount: the line follows at once. */}
@@ -297,6 +299,6 @@ export function OverviewStats() {
           />
         </StatRow>
       </div>
-    </DataReveal>
+    </>
   );
 }
