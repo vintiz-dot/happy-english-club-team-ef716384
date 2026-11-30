@@ -138,11 +138,14 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
   const [msg, setMsg] = useState<string | null>(null);
   const [billsLeft, setBillsLeft] = useState(false);
   const inFlight = useRef(false);
+  /** Set when the last refusal was "the figures changed" (token_stale / HC011). */
+  const staleRefusal = useRef(false);
 
   /** Runs one decision. Resolves to the server's refusal in words, or null when it was done. */
   const act = async (fn: () => Promise<{ data: any } | { error: ApprovalError }>, done: (d: any) => string, inDialog = false): Promise<string | null> => {
     if (inFlight.current) return "Another decision on this request is still being sent. Wait for it, then try again.";
     inFlight.current = true;
+    staleRefusal.current = false;
     setBusy(true);
     setMsg(null);
     let refusal: string | null = null;
@@ -150,6 +153,7 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
       const r = await fn();
       if ("error" in r) {
         refusal = approvalErrorText(r.error.code, r.error.detail);
+        staleRefusal.current = r.error.code === "token_stale" || r.error.code === "HC011" || r.error.sqlstate === "HC011";
         setMsg(refusal);
         // A refusal changed nothing. Inside a confirmation the row stays on screen so the dialog can explain it;
         // otherwise the list is refreshed as before (the request may no longer be waiting).
@@ -174,6 +178,10 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
     if (refusal) throw new Error(refusal);
   };
   const [confirmFor, setConfirmFor] = useState<"reject" | "release" | "withdraw" | null>(null);
+  // QA-ENGINEERING-2 Major: "Do it alone" sends the token of the figures the admin saw when the confirmation opened,
+  // never a newer one fetched behind the open dialog. A stale refusal closes the dialog (below) so the fresh figures
+  // are read before anything is confirmed again.
+  const [releaseToken, setReleaseToken] = useState<string | null | undefined>(undefined);
   const what = RPC_WORDS[row.rpc] ?? row.rpc;
 
   const items: any[] = look?.now?.items ?? [];
@@ -237,7 +245,7 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
           )}
           {look.can_release && (
             <Button variant="outline" className="min-h-11 w-full sm:w-auto" disabled={busy}
-              onClick={() => setConfirmFor("release")}>
+              onClick={() => { setReleaseToken(look?.token); setConfirmFor("release"); }}>
               Do it alone (the other administrator is away)
             </Button>
           )}
@@ -288,8 +296,18 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
         keepLabel="Wait for the other administrator"
         actionLabel="Make the change alone"
         busyLabel="Making the change..."
-        onConfirm={() => confirmed(() => releaseOwnRequest(row.request_id, look?.token),
-          (d) => { const t = decidedText(d?.decision, d?.tuition, true); setBillsLeft(t.billsLeft); return t.text; })}
+        onConfirm={async () => {
+          const r = await act(() => releaseOwnRequest(row.request_id, releaseToken),
+            (d) => { const t = decidedText(d?.decision, d?.tuition, true); setBillsLeft(t.billsLeft); return t.text; }, true);
+          if (r === null) return;
+          if (staleRefusal.current) {
+            // The figures changed since the dialog opened: close it so the admin reads the new ones first.
+            staleRefusal.current = false;
+            setConfirmFor(null);
+            return;
+          }
+          throw new Error(r);
+        }}
       />
       <ConfirmDestructiveDialog
         open={confirmFor === "withdraw"}
