@@ -59,11 +59,17 @@ export function SiblingLinksPlaceholder() {
 
 export function ChildUnconfirmed({
   linked,
+  reason = "list",
   onRetry,
   retrying,
 }: {
   /** the address names a child: "which child this link is for"; otherwise "this page" */
   linked: boolean;
+  /**
+   * "list": the list of children could not be loaded (Retry asks again). "name": the list answered but names this
+   * child with no name on record, so nothing is shown and Retry would not help (the school office can fix it).
+   */
+  reason?: "list" | "name";
   onRetry: () => void;
   retrying: boolean;
 }) {
@@ -71,8 +77,8 @@ export function ChildUnconfirmed({
     <ErrorState
       as="h2"
       title={<FamilyBi k={linked ? "link.unconfirmed" : "page.unconfirmed"} viClassName="text-hec-small" />}
-      body={<FamilyBi k="link.unconfirmedBody" viClassName="text-hec-caption" />}
-      onRetry={onRetry}
+      body={<FamilyBi k={reason === "name" ? "child.noNameBody" : "link.unconfirmedBody"} viClassName="text-hec-caption" />}
+      onRetry={reason === "name" ? undefined : onRetry}
       retrying={retrying}
       retryLabel={biText("home.retry")}
       retryingLabel={biText("home.retrying")}
