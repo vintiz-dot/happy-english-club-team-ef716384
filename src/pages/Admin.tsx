@@ -86,7 +86,8 @@ const Admin = ({ defaultTab }: { defaultTab?: string } = {}) => {
   useEffect(() => {
     shownTab.current = tab;
   }, [tab]);
-  const enter = changed && (ivory ? level !== "off" : true);
+  // audit clips (outside the system) keeps exactly today's rise on every mount
+  const enter = ivory ? changed && level !== "off" : true;
 
   return (
     <Layout>
