@@ -258,12 +258,15 @@ function ChildTuition() {
   // switch swaps it and Back returns here. A month the picker does not allow (later than this month, or not a month) is
   // shown as this month, so it leaves the address too (R5 Minor 8). C3 FAM (R6 Minor 9): a link this page cannot show
   // is replaced by the child shown, so a refresh or a copied link opens what is on screen; the note stays for that
-  // child (`linkNoteFor`) until another is chosen. One update for all, so none overwrites another.
+  // child (`linkNoteFor`) until another is chosen. Only once the left children's read ANSWERED: while it is failed the
+  // link is kept, so a later successful read can still open the left child it names. One update for all, so none
+  // overwrites another.
   const badMonth = rawMonth !== null && monthFromAddress(rawMonth, currentMonth) === null;
+  const leftAnswered = left?.status === "ready";
   const [linkNoteFor, setLinkNoteFor] = useState<string | null>(null);
   useEffect(() => {
     const addChild = !!studentId && !hasChildParam;
-    const replaceChild = !!studentId && linkIgnored;
+    const replaceChild = !!studentId && linkIgnored && leftAnswered;
     if (!addChild && !replaceChild && !badMonth) return;
     if (replaceChild && studentId) setLinkNoteFor(studentId);
     setSearchParams(
@@ -276,7 +279,7 @@ function ChildTuition() {
       },
       { replace: true },
     );
-  }, [studentId, hasChildParam, linkIgnored, badMonth, currentMonth, setSearchParams]);
+  }, [studentId, hasChildParam, linkIgnored, leftAnswered, badMonth, currentMonth, setSearchParams]);
   useEffect(() => {
     if (linkNoteFor && studentId && studentId !== linkNoteFor) setLinkNoteFor(null);
   }, [linkNoteFor, studentId]);
@@ -339,7 +342,14 @@ function ChildTuition() {
         announce={switched && childName ? fill(familyTuitionCopy["tuition.showing"].en, { name: childName }) : ""}
       />
       {/* R6 Major 2: a child who has left, shown from a bill that holds money: said under the name. */}
-      {shownLeft && childName ? <ChildLeftNote name={childName} month={monthLabel} viMonth={viMonthLabel} /> : null}
+      {shownLeft && childName ? (
+        <ChildLeftNote
+          name={childName}
+          // "this is their bill for <month>" only for a month whose bill holds money; otherwise only that they left
+          month={leftKid?.months.includes(month) ? monthLabel : null}
+          viMonth={viMonthLabel}
+        />
+      ) : null}
       {/* R5 Major 1: the list of children failed, the child is named from the list read earlier: said, with Retry. */}
       {rosterFailed && childName ? (
         <RosterFailedNote name={childName} onRetry={family.retry} retrying={family.retrying} />

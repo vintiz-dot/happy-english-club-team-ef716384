@@ -154,11 +154,19 @@ export function ChildLinkNote({ name, page = "reports" }: { name: string | null;
   );
 }
 
-/** Under the name of a child who has left (C3 FAM): said plainly, so the bill is never read as a current child's. */
-export function ChildLeftNote({ name, month, viMonth }: { name: string; month: string; viMonth: string }) {
+/**
+ * Under the name of a child who has left (C3 FAM): said plainly, so the bill is never read as a current child's.
+ * `month`: the month on screen when its bill holds money ("...this is their bill for <month>"); null for another month
+ * (only that the child has left: the statement below says what, if anything, was charged).
+ */
+export function ChildLeftNote({ name, month, viMonth }: { name: string; month: string | null; viMonth: string }) {
   return (
     <p role="note" className="max-w-prose text-pretty text-hec-small text-hec-ink-soft">
-      <FamilyBi k="left.shown" vars={{ name, month }} viVars={{ name, month: viMonth }} viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
+      {month ? (
+        <FamilyBi k="left.shown" vars={{ name, month }} viVars={{ name, month: viMonth }} viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
+      ) : (
+        <FamilyBi k="left.shownOther" vars={{ name }} viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
+      )}
     </p>
   );
 }

@@ -263,6 +263,8 @@ export const familyCopy = {
   "left.more": { en: "and {n} more", vi: "và {n} tháng khác", draft: true },
   // said under the name when the page shows a child who has left
   "left.shown": { en: "{name} has left the school; this is their bill for {month}.", vi: "{name} đã nghỉ học tại trung tâm; đây là hóa đơn tháng {month} của con.", draft: true },
+  // ...for a month whose bill holds nothing (the statement below says so itself)
+  "left.shownOther": { en: "{name} has left the school.", vi: "{name} đã nghỉ học tại trung tâm.", draft: true },
   // R6 Minor 8 (Homework, Schedule): the header's child control when the list of children could not be read, so a
   // page that relies on it is never left with an unnamed child and no word about it.
   "switcher.failed": { en: "Children could not be loaded", vi: "Chưa tải được danh sách các con", draft: true },
