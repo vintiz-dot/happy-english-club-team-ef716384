@@ -10,7 +10,9 @@ import {
   parseTrailingChunks, parseWavHeader, rememberDevice, rememberedTransmitter, sourceForServer, type DeviceMemory, type LarkFile,
   type TransmitterLayout,
 } from "@/lib/recorder/larkImport";
-import { encodePlan } from "@/lib/recorder/larkEncode";
+import { encodePlan, type EncodePlan } from "@/lib/recorder/larkEncode";
+import { PAUSED_BY_TEACHER, larkConcurrency, runLarkPipeline, type LarkPipelineIO, type TxState } from "@/lib/recorder/larkPipeline";
+import { LarkWorkerPool } from "@/lib/recorder/larkWorkerPool";
 
 /**
  * "Add the Lark microphones" (owner, 28 Nov 2026): after class the lesson's teacher adds the four transmitters'
@@ -19,6 +21,8 @@ import { encodePlan } from "@/lib/recorder/larkEncode";
  * in a Worker (src/lib/recorder/larkWorker.ts, File.slice: nothing is held whole), registered, uploaded through the
  * one file store, read back and confirmed by the server; the server then checks every piece's byte count before the
  * page says a transmitter may be wiped. Picking the same files again after a dropped connection carries on.
+ * Every transmitter goes at the same time (owner, 30 Nov 2026): src/lib/recorder/larkPipeline.ts schedules the
+ * pieces, one encode Worker per transmitter (as many as the device has cores for) and a shared pool of uploads.
  */
 
 const BUCKET = "class-recorder-audio";
@@ -29,40 +33,15 @@ interface Picked { key: string; file: File; relativePath: string; info?: LarkFil
 const MEMORY_KEY = "hec.lark.deviceTransmitters";
 const loadMemory = (): DeviceMemory => { try { return JSON.parse(localStorage.getItem(MEMORY_KEY) || "{}") || {}; } catch { return {}; } };
 const saveMemory = (m: DeviceMemory) => { try { localStorage.setItem(MEMORY_KEY, JSON.stringify(m)); } catch { /* private mode */ } };
-type TxState =
-  | { kind: "idle" }
-  | { kind: "working"; done: number; total: number; note: string }
-  | { kind: "paused"; done: number; total: number; error: string }
-  | { kind: "done"; chunks: number; minutes: number }
-  | { kind: "refused"; error: string };
 
 interface ServerTrack { track: string; import_state: string | null; import_completed_at: string | null; total_ms: number | null }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const errText = (e: unknown) => String((e as any)?.message ?? e ?? "error");
-const isDup = (e: unknown) => /already (exists|there)|duplicate|409/i.test(errText(e));
-/** Refusals that another try will not change. */
-const isFinal = (e: unknown) => /not a microphone import|only a teacher|switched off|deletion|different audio|other files|someone else|already added|not this lesson|not the whole lesson|complete recording/i.test(errText(e));
 
 async function rpc<T = any>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await (supabase as any).rpc(fn, args);
   if (error) throw new Error(String(error.message ?? error));
   return data as T;
-}
-
-/** One chunk from the Worker. */
-function workerCall(w: Worker, msg: Record<string, unknown>): Promise<{ bytes: Uint8Array; sha256: string; tStartMs: number; tEndMs: number }> {
-  return new Promise((resolve, reject) => {
-    const id = Math.random();
-    const on = (e: MessageEvent) => {
-      if (e.data?.id !== id) return;
-      w.removeEventListener("message", on);
-      if (e.data.ok) resolve({ ...e.data, bytes: new Uint8Array(e.data.bytes) });
-      else reject(new Error(e.data.message));
-    };
-    w.addEventListener("message", on);
-    w.postMessage({ ...msg, id });
-  });
 }
 
 async function readHeader(file: File): Promise<LarkFile["info"]> {
@@ -83,8 +62,10 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose 
   const [server, setServer] = useState<ServerTrack[]>([]);
   const [state, setState] = useState<Record<number, TxState>>({});
   const [busy, setBusy] = useState(false);
+  const [pausing, setPausing] = useState(false);
+  const [lanes, setLanes] = useState<{ encoders: number; uploads: number } | null>(null);
   const stop = useRef(false);
-  const worker = useRef<Worker | null>(null);
+  const pool = useRef<LarkWorkerPool | null>(null);
   const [memory] = useState<DeviceMemory>(loadMemory);
 
   const loadServer = useCallback(async () => {
@@ -93,7 +74,7 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose 
     setServer((data ?? []).filter((t: ServerTrack) => /^mic[1-4]$/.test(t.track)));
   }, [recordingId]);
   useEffect(() => { void loadServer(); }, [loadServer]);
-  useEffect(() => () => { stop.current = true; worker.current?.terminate(); }, []);
+  useEffect(() => () => { stop.current = true; pool.current?.terminate(); }, []);
   useEffect(() => {
     if (!busy) return;
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
@@ -135,78 +116,68 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose 
   };
   const doneOnServer = (tx: number) => server.find((t) => t.track === `mic${tx}`)?.import_state === "complete";
 
-  async function importOne(l: TransmitterLayout) {
-    const tx = l.transmitter;
-    const spans = chunkPlan(l.outFrames);
-    const set = (s: TxState) => setState((o) => ({ ...o, [tx]: s }));
-    const blobs: Record<string, Blob> = {};
-    for (const p of picked) if (p.tx === tx) blobs[p.key] = p.file;
-    const plan = encodePlan(l);
-    let done = 0;
-    try {
-      set({ kind: "working", done: 0, total: spans.length, note: "Checking with the server" });
-      const begin = await rpc<{ chunks: { seq: number; sha256: string; confirmed: boolean }[] }>("recorder_lark_begin", {
-        p_recording: recordingId, p_transmitter: tx, p_duration_ms: l.durationMs, p_source: sourceForServer(l),
-      });
-      const had = new Map(begin.chunks.map((c) => [c.seq, c]));
-      for (const span of spans) {
-        if (stop.current) throw new Error("Stopped");
-        const prior = had.get(span.seq);
-        if (prior?.confirmed) { done++; set({ kind: "working", done, total: spans.length, note: "Already on the server" }); continue; }
-        for (let attempt = 0; ; attempt++) {
-          try {
-            if (!navigator.onLine) { set({ kind: "working", done, total: spans.length, note: "Offline: waiting for the connection" }); await sleep(3000); attempt--; continue; }
-            set({ kind: "working", done, total: spans.length, note: `Making part ${span.seq + 1} of ${spans.length}` });
-            if (!worker.current) worker.current = new Worker(new URL("../../lib/recorder/larkWorker.ts", import.meta.url), { type: "module" });
-            const c = await workerCall(worker.current, { plan, span, files: blobs });
-            if (prior && prior.sha256 !== c.sha256) throw new Error(`Part ${span.seq + 1} came out different from the first try: pick the same files again`);
-            set({ kind: "working", done, total: spans.length, note: `Uploading part ${span.seq + 1} of ${spans.length}` });
-            const reg = await rpc<{ chunk_id: string; storage_path: string; confirmed: boolean }>("recorder_lark_chunk", {
-              p_recording: recordingId, p_transmitter: tx, p_seq: span.seq, p_byte_size: c.bytes.length, p_sha256: c.sha256,
-              p_t_start_ms: c.tStartMs, p_t_end_ms: c.tEndMs,
-            });
-            if (!reg.confirmed) {
-              try { await fileStore.upload(BUCKET, reg.storage_path, new Blob([c.bytes as BlobPart], { type: "audio/flac" }), "audio/flac"); }
-              catch (e) { if (!isDup(e)) throw e; }
-              const back = new Uint8Array(await (await fileStore.download(BUCKET, reg.storage_path)).arrayBuffer());
-              await rpc("recorder_lark_confirm", { p_chunk: reg.chunk_id, p_readback_sha256: await sha256Hex(back) });
-            }
-            break;
-          } catch (e) {
-            if (isFinal(e) || attempt >= 5 || stop.current) throw e;
-            set({ kind: "working", done, total: spans.length, note: `Trying again (${errText(e)})` });
-            await sleep(Math.min(30000, 2000 * 2 ** attempt));
-          }
-        }
-        done++;
-        set({ kind: "working", done, total: spans.length, note: "" });
-      }
-      set({ kind: "working", done, total: spans.length, note: "The server is checking every part" });
-      const fin = await rpc<{ chunks: number; audio_ms: number }>("recorder_lark_finish", { p_recording: recordingId, p_transmitter: tx });
-      set({ kind: "done", chunks: fin.chunks, minutes: Math.round(fin.audio_ms / 60000) });
-      let mem = loadMemory();
-      for (const p of picked) if (p.tx === tx) mem = rememberDevice(mem, p.device, tx);
-      saveMemory(mem);
-    } catch (e) {
-      if (isFinal(e)) set({ kind: "refused", error: errText(e) });
-      else set({ kind: "paused", done, total: spans.length, error: errText(e) });
-    }
-  }
-
   const warnings = picked.map((p) => deviceWarning(memory, p.device, p.tx)).filter((w): w is string => !!w);
   const run = async () => {
     if (warnings.length && !window.confirm(`${warnings.join("\n")}\n\nUpload with these numbers anyway?`)) return;
+    const todo = layouts.filter((l) => !doneOnServer(l.transmitter) && !problemsOf(l).length && state[l.transmitter]?.kind !== "done");
+    if (!todo.length) return;
     stop.current = false;
+    setPausing(false);
     setBusy(true);
+    // Every transmitter at once: one encode Worker each (fewer on a small device), a shared pool of uploads.
+    const c = larkConcurrency(typeof navigator !== "undefined" ? (navigator as any) : undefined, todo.length);
+    setLanes({ encoders: c.encoders, uploads: c.uploads });
+    const workers = new LarkWorkerPool(c.encoders, () => new Worker(new URL("../../lib/recorder/larkWorker.ts", import.meta.url), { type: "module" }));
+    pool.current = workers;
+    const byTx = new Map<number, { layout: TransmitterLayout; plan: EncodePlan; files: Record<string, Blob> }>();
+    for (const l of todo) {
+      const files: Record<string, Blob> = {};
+      for (const p of picked) if (p.tx === l.transmitter) files[p.key] = p.file;
+      byTx.set(l.transmitter, { layout: l, plan: encodePlan(l), files });
+    }
+    const io: LarkPipelineIO = {
+      begin: (tx) => {
+        const l = byTx.get(tx)!.layout;
+        return rpc("recorder_lark_begin", { p_recording: recordingId, p_transmitter: tx, p_duration_ms: l.durationMs, p_source: sourceForServer(l) });
+      },
+      encode: (tx, span) => workers.encode({ plan: byTx.get(tx)!.plan, span, files: byTx.get(tx)!.files }),
+      register: (tx, span, made) => rpc("recorder_lark_chunk", {
+        p_recording: recordingId, p_transmitter: tx, p_seq: span.seq, p_byte_size: made.bytes.length, p_sha256: made.sha256,
+        p_t_start_ms: made.tStartMs, p_t_end_ms: made.tEndMs,
+      }),
+      upload: (path, bytes) => fileStore.upload(BUCKET, path, new Blob([bytes as BlobPart], { type: "audio/flac" }), "audio/flac"),
+      readBack: async (path) => new Uint8Array(await (await fileStore.download(BUCKET, path)).arrayBuffer()),
+      confirm: (chunkId, sha) => rpc("recorder_lark_confirm", { p_chunk: chunkId, p_readback_sha256: sha }),
+      finish: (tx) => rpc("recorder_lark_finish", { p_recording: recordingId, p_transmitter: tx }),
+      sha256: (bytes) => sha256Hex(bytes),
+      online: () => navigator.onLine,
+    };
     try {
-      for (const l of layouts) {
-        if (doneOnServer(l.transmitter) || problemsOf(l).length) continue;
-        if (state[l.transmitter]?.kind === "done") continue;
-        await importOne(l);
-      }
+      await runLarkPipeline(todo.map((l) => ({ transmitter: l.transmitter, spans: chunkPlan(l.outFrames) })), io, {
+        encoders: c.encoders, uploads: c.uploads, lanes: c.lanes,
+        shouldStop: () => stop.current,
+        onState: (tx, s) => setState((o) => ({ ...o, [tx]: s })),
+        onDone: (tx) => {
+          let mem = loadMemory();
+          for (const p of picked) if (p.tx === tx) mem = rememberDevice(mem, p.device, tx);
+          saveMemory(mem);
+        },
+      });
+    } catch (e) {
+      // runLarkPipeline settles every transmitter itself; this only guards against a bug in it.
+      setState((o) => {
+        const n = { ...o };
+        for (const l of todo) {
+          const s = o[l.transmitter];
+          if (s?.kind === "working") n[l.transmitter] = { kind: "paused", done: s.done, total: s.total, error: errText(e) };
+        }
+        return n;
+      });
     } finally {
+      workers.terminate();
+      if (pool.current === workers) pool.current = null;
       setBusy(false);
-      worker.current?.terminate(); worker.current = null;
+      setPausing(false);
       void loadServer();
     }
   };
@@ -279,7 +250,7 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose 
                   <div className="mt-1 space-y-1">
                     <Progress value={s.total ? (100 * s.done) / s.total : 0} />
                     <div className="text-xs text-muted-foreground">{s.done} of {s.total} parts on the server{s.kind === "working" && s.note ? ` · ${s.note}` : ""}</div>
-                    {s.kind === "paused" && <div className="text-amber-700">Paused: {s.error}. Press Continue; nothing is lost.</div>}
+                    {s.kind === "paused" && <div className="text-amber-700">Paused{s.error === PAUSED_BY_TEACHER ? "" : `: ${s.error}`}. Press Continue; nothing is lost.</div>}
                   </div>
                 )}
                 {s.kind === "refused" && <div className="text-rose-700 flex items-center gap-1"><XCircle className="h-4 w-4" aria-hidden /> {s.error}</div>}
@@ -294,13 +265,20 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose 
         </ul>
       )}
 
+      {busy && lanes && (
+        <p className="text-xs text-muted-foreground" data-lark-lanes="">
+          {pausing
+            ? "Pausing: the parts already on their way finish first."
+            : `All transmitters at the same time: up to ${lanes.encoders} part${lanes.encoders === 1 ? "" : "s"} made and ${lanes.uploads} uploaded together.`}
+        </p>
+      )}
       {(ready.length > 0 || busy) && (
         <div className="flex gap-2">
           <Button size="sm" className="min-h-9" onClick={() => void run()} disabled={busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin mr-1" aria-hidden /> : Object.values(state).some((s) => s.kind === "paused") ? <RotateCcw className="h-4 w-4 mr-1" aria-hidden /> : <Upload className="h-4 w-4 mr-1" aria-hidden />}
             {busy ? "Uploading…" : Object.values(state).some((s) => s.kind === "paused") ? "Continue" : `Upload ${ready.length} transmitter${ready.length === 1 ? "" : "s"}`}
           </Button>
-          {busy && <Button size="sm" variant="outline" className="min-h-9" onClick={() => { stop.current = true; }}>Pause</Button>}
+          {busy && <Button size="sm" variant="outline" className="min-h-9" disabled={pausing} onClick={() => { stop.current = true; setPausing(true); }}>Pause</Button>}
         </div>
       )}
     </div>

@@ -17,6 +17,10 @@
 // Part 2 bundles the TypeScript with esbuild: WAV headers (16/24/32-bit int, 32-bit float, EXTENSIBLE, RF64, bext,
 // iXML), refusals, transmitter guesses, split-file layout, length checks, the chunk plan, and an encode round trip
 // on a generated 32-bit float WAV (decoded by an independent FLAC decoder), deterministic for resume.
+// Part 3: every transmitter at the same time (larkPipeline.ts, larkWorkerPool.ts; owner, 30 Nov 2026): bounded
+// encoders and uploads, round robin, the order register -> upload -> read back -> confirm -> finish per part, a
+// dropped connection pausing only its transmitter, the same files again carrying on without doubling, refusals,
+// Pause / Continue, offline, retries with backoff, the Worker pool, and four transmitters against the real RPCs.
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -369,7 +373,7 @@ eq("the new functions are closed to anon", (await q(`SELECT proname, has_functio
 // ================================================================ part 2: the TypeScript
 console.log("=== WAV parsing, grouping, layout ===");
 const bundle = await esbuild({
-  stdin: { contents: `export * from "./larkImport"; export * from "./larkEncode";`, resolveDir: resolve(repo, "src/lib/recorder"), loader: "ts" },
+  stdin: { contents: `export * from "./larkImport"; export * from "./larkEncode"; export * from "./larkPipeline"; export * from "./larkWorkerPool";`, resolveDir: resolve(repo, "src/lib/recorder"), loader: "ts" },
   bundle: true, format: "esm", platform: "neutral", write: false, logLevel: "silent", target: "es2020",
 });
 const file = resolve(tmpdir(), `hec-lark-import.${process.pid}.${Date.now()}.mjs`);
@@ -530,6 +534,335 @@ console.log("=== encode round trip (32-bit float, 48 kHz, two split files) ===")
   let e3 = 0;
   for (let i = 300; i < d3.length - 300; i++) e3 = Math.max(e3, Math.abs(d3[i] - Math.round(0.4 * 32767 * Math.sin(2 * Math.PI * 1000 * i / 16000))));
   ok("24-bit stereo 44.1 kHz resamples to the same tone (max error < 60)", e3 < 60, `max error ${e3}`);
+}
+
+// ================================================================ part 3: every transmitter at the same time
+// src/lib/recorder/larkPipeline.ts / larkWorkerPool.ts (owner, 30 Nov 2026: "upload everything at the same time").
+// The scheduler runs with a fake server that enforces the same order the SQL does (register, upload, read back,
+// confirm, finish), then against the real RPCs above.
+console.log("=== the transmitters go at the same time, bounded (larkPipeline) ===");
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const partsOf = (n) => L.chunkPlan(n * L.LARK_CHUNK_FRAMES);
+const bytesFor = (tx, seq) => Buffer.from(`fLaC mic${tx} part ${seq} `.repeat(200));
+
+/** A fake server and store. `fail(step, tx, seq, try)` returns an error message to throw, or null. */
+function world({ txs = [1, 2, 3, 4], parts = 6, encodeMs = 0, uploadMs = 0, fail = () => null, online = () => true, stopWhen = () => false } = {}) {
+  const w = {
+    chunks: new Map(), objects: new Map(), puts: [], finished: [], events: [], encodes: [], sleeps: [],
+    now: { enc: 0, up: 0, held: 0 }, max: { enc: 0, up: 0, held: 0, txs: 0 }, started: new Set(), stopped: false, encodesAfterStop: 0,
+    tries: new Map(),
+  };
+  const bump = (k, d) => { w.now[k] += d; w.max[k] = Math.max(w.max[k], w.now[k]); };
+  const tryNo = (step, tx, seq) => { const k = `${step}/${tx}/${seq}`; const n = (w.tries.get(k) ?? 0) + 1; w.tries.set(k, n); return n; };
+  const maybeFail = (step, tx, seq) => { const m = fail(step, tx, seq, tryNo(step, tx, seq)); if (m) throw new Error(m); };
+  const keyOf = (tx, seq) => `${tx}/${seq}`;
+  const activeTxs = () => [...w.started].filter((tx) => !w.finished.includes(tx)).length;
+  w.io = {
+    async begin(tx) {
+      await wait(0);
+      maybeFail("begin", tx, -1);
+      return { chunks: [...w.chunks.values()].filter((c) => c.tx === tx).map((c) => ({ seq: c.seq, sha256: c.sha, confirmed: c.confirmed })) };
+    },
+    async encode(tx, span) {
+      if (w.stopped) w.encodesAfterStop++;
+      w.encodes.push(keyOf(tx, span.seq));
+      w.started.add(tx); w.max.txs = Math.max(w.max.txs, activeTxs());
+      bump("enc", 1);
+      try {
+        await wait(encodeMs);
+        maybeFail("encode", tx, span.seq);
+        const bytes = new Uint8Array(bytesFor(tx, span.seq));
+        bump("held", 1);
+        return { bytes, sha256: sha(bytes), tStartMs: span.tStartMs, tEndMs: span.tEndMs };
+      } finally { bump("enc", -1); }
+    },
+    async register(tx, span, c) {
+      await wait(0);
+      w.events.push(["register", keyOf(tx, span.seq)]);
+      maybeFail("register", tx, span.seq);
+      const k = keyOf(tx, span.seq);
+      const had = w.chunks.get(k);
+      if (had && had.sha !== c.sha256) throw new Error(`Chunk ${span.seq} of transmitter ${tx} is already registered with different audio`);
+      if (!had) w.chunks.set(k, { tx, seq: span.seq, sha: c.sha256, size: c.bytes.length, confirmed: false, path: `mic${tx}/${String(span.seq).padStart(6, "0")}.flac` });
+      const row = w.chunks.get(k);
+      return { chunk_id: k, storage_path: row.path, confirmed: row.confirmed };
+    },
+    async upload(path, bytes) {
+      const [tx, seq] = [Number(path[3]), Number(path.slice(5, 11))];
+      w.events.push(["upload", keyOf(tx, seq)]);
+      bump("up", 1);
+      try {
+        await wait(uploadMs);
+        const before = fail("upload-before", tx, seq, tryNo("upload-before", tx, seq));
+        if (before) throw new Error(before);
+        if (w.objects.has(path)) throw new Error("A file with that name is already there");
+        w.objects.set(path, Buffer.from(bytes));
+        w.puts.push(path);
+        maybeFail("upload", tx, seq);          // stored, but the answer never came back
+      } finally { bump("up", -1); }
+    },
+    async readBack(path) {
+      const [tx, seq] = [Number(path[3]), Number(path.slice(5, 11))];
+      w.events.push(["readBack", keyOf(tx, seq)]);
+      bump("up", 1);
+      try {
+        await wait(0);
+        maybeFail("readBack", tx, seq);
+        if (!w.objects.has(path)) throw new Error("Could not open the file (404)");
+        return new Uint8Array(w.objects.get(path));
+      } finally { bump("up", -1); }
+    },
+    async confirm(id, readbackSha) {
+      await wait(0);
+      w.events.push(["confirm", id]);
+      maybeFail("confirm", Number(id.split("/")[0]), Number(id.split("/")[1]));
+      const c = w.chunks.get(id);
+      if (!w.objects.has(c.path)) throw new Error("The file is not in storage: it is sent again");
+      if (readbackSha !== c.sha) throw new Error("What storage returned does not match the audio that was made: it is sent again");
+      if (w.objects.get(c.path).length !== c.size) throw new Error("Storage holds another size");
+      if (!c.confirmed) { c.confirmed = true; bump("held", -1); }
+      if (stopWhen(w)) w.stopped = true;
+      return true;
+    },
+    async finish(tx) {
+      await wait(0);
+      maybeFail("finish", tx, -1);
+      const mine = [...w.chunks.values()].filter((c) => c.tx === tx);
+      if (mine.length !== parts || mine.some((c) => !c.confirmed || w.objects.get(c.path)?.length !== c.size)) {
+        throw new Error(`${mine.filter((c) => !c.confirmed).length} chunk(s) of transmitter ${tx} are not confirmed in storage`);
+      }
+      w.finished.push(tx);
+      return { chunks: mine.length, audio_ms: parts * 240000 };
+    },
+    async sha256(b) { return sha(Buffer.from(b)); },
+    async sleep(ms) { w.sleeps.push(ms); await wait(0); },
+    online,
+  };
+  w.jobs = (only = txs) => only.map((tx) => ({ transmitter: tx, spans: partsOf(parts) }));
+  w.run = (opts = {}, only = txs) => {
+    const states = {}, seen = {};
+    return L.runLarkPipeline(w.jobs(only), w.io, {
+      encoders: 4, uploads: 5, shouldStop: () => w.stopped, ...opts,
+      onState: (tx, s) => { states[tx] = s; (seen[tx] ??= []).push(s); },
+    }).then((out) => ({ out, states, seen }));
+  };
+  return w;
+}
+const kinds = (out) => Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.kind]));
+/** Every part went register -> upload -> readBack -> confirm, and its first upload came after its register. */
+const inOrder = (w) => {
+  const by = new Map();
+  for (const [step, k] of w.events) (by.get(k) ?? by.set(k, []).get(k)).push(step);
+  return [...by.values()].every((steps) => {
+    const i = (s) => steps.indexOf(s), last = (s) => steps.lastIndexOf(s);
+    return i("register") === 0 && i("upload") > 0 && last("confirm") === steps.length - 1 && last("readBack") < last("confirm") && last("upload") < last("readBack");
+  });
+};
+
+{
+  const w = world({ encodeMs: 20, uploadMs: 30 });
+  const t0 = Date.now();
+  const { out, seen } = await w.run();
+  const ms = Date.now() - t0;
+  eq("four transmitters, six parts each: every one done", kinds(out), { 1: "done", 2: "done", 3: "done", 4: "done" });
+  eq("each part uploaded exactly once, finish asked once per transmitter", [w.puts.length, new Set(w.puts).size, w.finished.slice().sort()], [24, 24, [1, 2, 3, 4]]);
+  ok("every part: registered, then uploaded, then read back, then confirmed", inOrder(w));
+  eq("all four transmitters were on their way at the same time", w.max.txs, 4);
+  eq("the first four parts made are one of each transmitter (round robin)", new Set(w.encodes.slice(0, 4).map((k) => k.split("/")[0])).size, 4);
+  ok("four parts made at once, never more", w.max.enc === 4, `max ${w.max.enc}`);
+  ok("uploads ran in parallel and never more than five at once", w.max.up >= 2 && w.max.up <= 5, `max ${w.max.up}`);
+  ok("at most encoders + uploads parts held in memory (made, not yet confirmed)", w.max.held <= 9, `max ${w.max.held}`);
+  // The same world one part at a time (the import before 30 Nov 2026), timed on this machine's own timers.
+  const one = world({ encodeMs: 20, uploadMs: 30 });
+  const t1 = Date.now();
+  const alone = await one.run({ encoders: 1, uploads: 1, lanes: 1 });
+  const oneMs = Date.now() - t1;
+  ok("one part at a time when told so: never two at once", kinds(alone.out)[4] === "done" && one.max.enc === 1 && one.max.up === 1);
+  ok("together it takes well under half the time of one part after another", ms < 0.5 * oneMs, `${ms} ms together, ${oneMs} ms one at a time`);
+  ok("each transmitter's bar only moves forward", Object.values(seen).every((ss) => ss.filter((s) => s.kind === "working").every((s, i, a) => i === 0 || s.done >= a[i - 1].done)));
+  ok("the bar says what is happening (making / uploading)", Object.values(seen).flat().some((s) => s.kind === "working" && /Making part|uploading part/i.test(s.note)));
+  eq("no try was repeated", w.sleeps.length, 0);
+  eq("the done state carries the server's counts", out[2], { kind: "done", chunks: 6, minutes: 24 });
+}
+{
+  const w = world({ encodeMs: 5, uploadMs: 5 });
+  const { out } = await w.run({ encoders: 1, uploads: 2 });
+  eq("a small device (one encoder, two uploads): the same result", [kinds(out), w.puts.length], [{ 1: "done", 2: "done", 3: "done", 4: "done" }, 24]);
+  ok("...and never more at once than that", w.max.enc === 1 && w.max.up <= 2, `enc ${w.max.enc}, up ${w.max.up}`);
+}
+
+console.log("=== a dropped connection: the others carry on, the same files again carry on and never double ===");
+{
+  let down = true;
+  const w = world({ fail: (step, tx, seq) => (down && step === "upload-before" && tx === 2 && seq >= 3 ? "Failed to fetch" : null) });
+  const { out } = await w.run();
+  eq("transmitter 2 pauses, the other three finish", kinds(out), { 1: "done", 2: "paused", 3: "done", 4: "done" });
+  eq("its bar keeps what the server confirmed", [out[2].done, out[2].total, /Failed to fetch/.test(out[2].error)], [3, 6, true]);
+  eq("it was not said to be safe to wipe (no finish)", w.finished.includes(2), false);
+  const tries = [...w.tries].filter(([k]) => k.startsWith("upload-before/2/")).map(([, n]) => n);
+  ok("each failing part was tried at most 6 times", tries.every((n) => n <= 6) && tries.some((n) => n === 6), JSON.stringify(tries));
+  ok("with growing waits between tries (2, 4, 8, 16, 30 s, give or take a quarter)", [0, 1, 2, 3, 4].every((a) => w.sleeps.some((ms) => ms >= 0.75 * Math.min(30000, 2000 * 2 ** a) && ms <= 1.25 * Math.min(30000, 2000 * 2 ** a))));
+  const before = { encodes: w.encodes.length, puts: w.puts.length };
+  down = false;
+  const again = await w.run({}, [2]);
+  eq("picking the same files again: transmitter 2 carries on and finishes", kinds(again.out), { 2: "done" });
+  eq("only its three missing parts were made and uploaded again", [w.encodes.slice(before.encodes).sort(), w.puts.length - before.puts], [["2/3", "2/4", "2/5"], 3]);
+  eq("nothing doubled: one stored file per part", [w.puts.length, new Set(w.puts).size, w.objects.size], [24, 24, 24]);
+  eq("the resumed bar started at 3 of 6", again.seen[2].find((s) => s.kind === "working" && s.note !== "Checking with the server")?.done ?? null, 3);
+}
+{
+  const w = world({ fail: (step, tx, seq, n) => (step === "upload" && tx === 1 && seq === 1 && n === 1 ? "Failed to fetch" : null) });
+  const { out } = await w.run();
+  eq("an upload that got through before the connection dropped: read back, not sent twice", [out[1].kind, w.puts.filter((p) => p === "mic1/000001.flac").length], ["done", 1]);
+  ok("...after the file store said it is already there", w.events.filter(([s, k]) => s === "upload" && k === "1/1").length === 2);
+}
+{
+  const w = world({ fail: (step, tx) => (step === "begin" && tx === 3 ? "Someone else is adding transmitter 3 to this lesson" : step === "register" && tx === 4 ? "Not a microphone import of yours that is still open" : null) });
+  const { out } = await w.run();
+  eq("a refusal stops only its own transmitter, at once", kinds(out), { 1: "done", 2: "done", 3: "refused", 4: "refused" });
+  eq("nothing of transmitter 3 was made, no refusal was tried again", [w.encodes.filter((k) => k.startsWith("3/")).length, w.sleeps.length], [0, 0]);
+  ok("the refusal is shown in the server's words", /Someone else/.test(out[3].error) && /Not a microphone import/.test(out[4].error));
+}
+{
+  const w = world();
+  w.chunks.set("2/0", { tx: 2, seq: 0, sha: "0".repeat(64), size: 9, confirmed: false, path: "mic2/000000.flac" });
+  const { out } = await w.run();
+  eq("a part that comes out different from the server's first try pauses its transmitter, without retrying",
+    [out[2].kind, /came out different/.test(out[2].error), w.encodes.filter((k) => k === "2/0").length, kinds(out)[1]], ["paused", true, 1, "done"]);
+}
+
+console.log("=== Pause, Continue, offline, retries ===");
+{
+  let pressed = false;   // the teacher presses Pause once, when five parts are on the server
+  const w = world({ encodeMs: 5, uploadMs: 10, stopWhen: (x) => !pressed && [...x.chunks.values()].filter((c) => c.confirmed).length >= 5 && (pressed = true) });
+  const { out } = await w.run();
+  const confirmed = (tx) => [...w.chunks.values()].filter((c) => c.tx === tx && c.confirmed).length;
+  ok("Pause: nothing new is started after it", w.encodesAfterStop === 0, `${w.encodesAfterStop} started after`);
+  ok("every unfinished transmitter says paused by you", Object.values(out).every((s) => s.kind === "done" || (s.kind === "paused" && s.error === L.PAUSED_BY_TEACHER)), JSON.stringify(kinds(out)));
+  ok("each bar shows exactly what the server confirmed", [1, 2, 3, 4].every((tx) => out[tx].kind === "done" || out[tx].done === confirmed(tx)));
+  ok("parts on their way when Pause was pressed finished in order (registered, uploaded, read back, confirmed)", inOrder(w));
+  const left = [1, 2, 3, 4].filter((tx) => out[tx].kind !== "done");
+  w.stopped = false;
+  const again = await w.run({}, left);
+  eq("Continue: everything finishes", Object.values(again.out).every((s) => s.kind === "done") && left.length > 0, true);
+  eq("...with one stored file per part, none twice", [w.puts.length, new Set(w.puts).size], [24, 24]);
+}
+{
+  let checks = 0;
+  const w = world({ online: () => ++checks > 6 });
+  const { out } = await w.run({ maxAttempts: 1 });
+  eq("offline: waits for the connection without using up tries", kinds(out), { 1: "done", 2: "done", 3: "done", 4: "done" });
+  ok("...and said so on the bar", w.sleeps.includes(3000));
+}
+{
+  const w = world({ encodeMs: 1, uploadMs: 5, fail: (step, tx, seq, n) => (step === "upload-before" && n === 1 ? "Upload failed (503)" : null) });
+  const { out } = await w.run();
+  eq("every upload refused once under load (503): tried again and all done", [kinds(out), w.puts.length, new Set(w.puts).size], [{ 1: "done", 2: "done", 3: "done", 4: "done" }, 24, 24]);
+}
+eq("retry waits: 2 s +-25 %, capped at 30 s", [L.retryDelay(0, 0), L.retryDelay(0, 1), L.retryDelay(1, 0.5), L.retryDelay(10, 0.5)], [1500, 2500, 4000, 30000]);
+{
+  const g = new L.Gate(2);
+  const order = [];
+  await g.acquire(); await g.acquire();
+  const third = g.acquire().then(() => order.push("third"));
+  await wait(0);
+  eq("the gate holds a third while two are in", [g.inUse, order.length], [2, 0]);
+  g.setLimit(1); g.release(); await wait(0);
+  eq("shrunk to one: a release does not let the third in while one is still in", [g.inUse, order.length], [1, 0]);
+  g.release(); await wait(0);
+  eq("...the next release does", [g.inUse, order.length], [1, 1]);
+  g.setLimit(0);
+  eq("its limit never drops below one", g.limit, 1);
+  await third;
+}
+eq("how much at once: 8 cores -> 4 encoders, 2 cores -> 1, 2 transmitters -> 2, 2 GB -> 1, 4 GB -> 2; 5 uploads",
+  [L.larkConcurrency({ hardwareConcurrency: 8, deviceMemory: 8 }, 4), L.larkConcurrency({ hardwareConcurrency: 2 }, 4), L.larkConcurrency({ hardwareConcurrency: 16 }, 2),
+   L.larkConcurrency({ hardwareConcurrency: 8, deviceMemory: 2 }, 4), L.larkConcurrency({ hardwareConcurrency: 8, deviceMemory: 4 }, 4), L.larkConcurrency(undefined, 3)].map((c) => [c.encoders, c.uploads, c.lanes]),
+  [[4, 5, 9], [1, 5, 6], [2, 5, 7], [1, 5, 6], [2, 5, 7], [1, 5, 6]]);
+
+console.log("=== the encode Workers (larkWorkerPool) ===");
+{
+  let made = 0, busyNow = 0, busyMax = 0;
+  const terminated = [];
+  const fakeWorker = () => {
+    const id = ++made;
+    const on = { message: new Set(), error: new Set(), messageerror: new Set() };
+    return {
+      id,
+      addEventListener: (t, f) => on[t].add(f),
+      removeEventListener: (t, f) => on[t].delete(f),
+      terminate: () => terminated.push(id),
+      postMessage: (msg) => {
+        busyNow++; busyMax = Math.max(busyMax, busyNow);
+        setTimeout(() => {
+          busyNow--;
+          if (msg.crash) { for (const f of [...on.error]) f({ message: "out of memory" }); return; }
+          const bytes = new Uint8Array([1, 2, 3, msg.span.seq]).buffer;
+          for (const f of [...on.message]) f({ data: { id: msg.id, ok: true, bytes, sha256: "s", tStartMs: msg.span.tStartMs, tEndMs: msg.span.tEndMs } });
+        }, 5);
+      },
+    };
+  };
+  const pool = new L.LarkWorkerPool(2, fakeWorker);
+  const spans = partsOf(5);
+  const got = await Promise.all(spans.map((span) => pool.encode({ span })));
+  eq("five parts through a pool of two: two Workers, never more than two busy", [made, busyMax, got.map((c) => c.bytes[3])], [2, 2, [0, 1, 2, 3, 4]]);
+  let msg = null;
+  try { await pool.encode({ span: spans[0], crash: true }); } catch (e) { msg = e.message; }
+  refused("a Worker that dies fails only its part", msg, /audio worker stopped/);
+  const after = await Promise.all([pool.encode({ span: spans[1] }), pool.encode({ span: spans[2] })]);
+  eq("...and is replaced when two parts need Workers again", [terminated.length, after.map((c) => c.bytes[3]), made, pool.workers], [1, [1, 2], 3, 2]);
+  pool.terminate();
+  eq("terminate stops every Worker", [terminated.length, pool.workers], [3, 0]);
+}
+
+console.log("=== four transmitters at once against the real SQL ===");
+{
+  // Part 1 ended with child A's consent withdrawn (the class switched itself off): put it back.
+  const kidA = (await one(`SELECT id FROM public.students WHERE full_name = 'A'`)).id;
+  await callAs(ADMIN, `SELECT public.recorder_record_child_consent($1, 'granted', 'ZALO')`, [kidA]);
+  await callAs(ADMIN, `SELECT public.recorder_set_class_recording($1, true, 'v1-2026-11', 'ZALO')`, [MARS]);
+  const P = await recording();
+  await raw(`UPDATE public.class_recordings SET scheduled_end = scheduled_start + interval '20 minutes' WHERE id = $1`, [P]);
+  // PGlite is one connection: the scheduler's calls run concurrently, the database takes them one at a time.
+  let chain = Promise.resolve();
+  const serial = (fn) => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
+  const store = new Map();
+  let failTx4 = true, puts = 0;
+  const made = (tx, seq) => Buffer.from(`fLaC real mic${tx} part ${seq} `.repeat(3000));
+  const io = {
+    begin: (tx) => serial(async () => (await callAs(VICTOR, BEGIN, [P, tx, MIC_MS, SRC([`TX${tx}_0001.WAV`])])).r),
+    encode: async (tx, span) => { await wait(1); const b = made(tx, span.seq); return { bytes: new Uint8Array(b), sha256: sha(b), tStartMs: span.tStartMs, tEndMs: span.tEndMs }; },
+    register: (tx, span, c) => serial(async () => (await callAs(VICTOR, CH, [P, tx, span.seq, c.bytes.length, c.sha256, c.tStartMs, c.tEndMs])).r),
+    upload: async (path, bytes) => {
+      await wait(1);
+      if (failTx4 && path.includes("/mic4/000001")) throw new Error("Failed to fetch");
+      if (store.has(path)) throw new Error("A file with that name is already there");
+      await serial(() => inR2(path, bytes.length));
+      store.set(path, Buffer.from(bytes)); puts++;
+    },
+    readBack: async (path) => { await wait(1); return new Uint8Array(store.get(path)); },
+    confirm: (id, s) => serial(async () => (await callAs(VICTOR, `SELECT public.recorder_lark_confirm($1, $2) AS r`, [id, s])).r),
+    finish: (tx) => serial(async () => (await callAs(VICTOR, FINISH, [P, tx])).r),
+    sha256: async (b) => sha(Buffer.from(b)),
+    sleep: async () => { await wait(0); },
+  };
+  const jobs = (txs) => txs.map((tx) => ({ transmitter: tx, spans: L.chunkPlan(MIC_MS * 16) }));
+  const run1 = await L.runLarkPipeline(jobs([1, 2, 3, 4]), io, { encoders: 4, uploads: 5, shouldStop: () => false, onState: () => {} });
+  eq("mic1..mic3 added together; mic4 paused by a dropped connection", kinds(run1), { 1: "done", 2: "done", 3: "done", 4: "paused" });
+  const tracks = async () => (await q(`SELECT track, import_state, chunk_count, total_ms::int AS ms FROM public.class_recording_tracks WHERE recording_id = $1 AND track LIKE 'mic%' ORDER BY track`, [P]));
+  eq("the server finished the three: every part checked at its byte count", (await tracks()).map((t) => [t.track, t.import_state, t.chunk_count, t.ms]),
+    [["mic1", "complete", 3, MIC_MS], ["mic2", "complete", 3, MIC_MS], ["mic3", "complete", 3, MIC_MS], ["mic4", "importing", null, null]]);
+  eq("mic4's import holds the recording while it waits", await inProgress(P), true);
+  failTx4 = false;
+  const run2 = await L.runLarkPipeline(jobs([4]), io, { encoders: 4, uploads: 5, shouldStop: () => false, onState: () => {} });
+  eq("the same files again: mic4 resumes and finishes", [kinds(run2), (await tracks())[3].import_state], [{ 4: "done" }, "complete"]);
+  eq("no part doubled: three chunk rows and three files per transmitter", [
+    (await q(`SELECT track, count(*)::int n FROM public.class_recording_chunks WHERE recording_id = $1 GROUP BY track ORDER BY track`, [P])).map((r) => r.n),
+    puts, (await one(`SELECT count(*)::int n FROM public.file_objects WHERE path LIKE $1`, [`${MARS}/${P}/mic%`])).n,
+  ], [[3, 3, 3, 3], 12, 12]);
+  eq("four 'mic_imported' entries in the audit log", (await one(`SELECT count(*)::int n FROM public.recorder_audit_log WHERE recording_id = $1 AND action = 'mic_imported'`, [P])).n, 4);
+  eq("nothing in progress once all four are in", await inProgress(P), false);
 }
 
 console.log(`${pass} passed, ${fail} failed`);
