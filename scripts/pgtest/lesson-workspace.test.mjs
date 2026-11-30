@@ -851,6 +851,20 @@ console.log("=== C3 Minor 5: a Play the browser refuses is not deleted audio ===
   ok("only a real failure clears the loaded part", /if \(why === "failed"\) throw refused;/.test(audio));
   ok("play reads the head from a ref and no longer changes every frame", /const head = positionRef\.current;/.test(audio) && /\}, \[seek, setStatus, startAudioLoop\]\);/.test(audio));
   ok("the panel says a held Play in ink, a failure as an alert", /audio\.error === AUDIO_WORDS\.held \?/.test(read2("src/components/lessonWorkspace/RecordingPanel.tsx")));
+  ok("a voice's span end survives a held start (the next Play still stops there), and nothing else keeps it",
+    (audio.match(/heldStop\.current = stopAt\.current;/g) ?? []).length === 2 && /stopAt\.current = heldStop\.current;\s*heldStop\.current = null;/.test(audio)
+    && (audio.match(/heldStop\.current = null;/g) ?? []).length >= 5);
+  const pilot = read2("src/pages/TeacherLessonReports.tsx");
+  ok("the pilot player judges only play()'s refusal; a failed download is said as a failure",
+    /const why = playRejection\(e\);/.test(pilot) && /\} catch \{\s*\/\/ The download[^\n]*\n\s*loadedPath\.current = null;\s*setError\(failed\);\s*return;/.test(pilot));
+}
+
+console.log("=== C3 review fixes: the jump lands on a field, each photo's tick has its own name ===");
+{
+  const page = read2("src/pages/TeacherLessonReportReview.tsx");
+  ok("the jump prefers a field and never the section's own switch", /textarea:not\(\[disabled\]\)'\)\s*\?\? scope\.querySelector<HTMLElement>\("\[data-add-item\]:not\(\[disabled\]\)"\)/.test(page)
+    && (page.match(/data-add-item onClick/g) ?? []).length === 2);
+  ok("each photo's share tick is named by its place and caption", /srLabel=\{`Share photo \$\{i \+ 1\} of \$\{draft\.photos\.length\}/.test(page));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
