@@ -124,7 +124,9 @@ function EventBlock({
 
   // What the block shows, line by line; the name starts with exactly that,
   // then adds what does not fit (times, teacher), the status and any note.
-  const metaText = `${formatTime(event.start_time)}–${formatTime(event.end_time)}${variance ? ` (${formatSignedMinutes(variance.deltaMinutes)})` : ""}${event.enrolled_count ? ` · ${event.enrolled_count}` : ""}`;
+  // The Schedule fills enrolled_count with the lesson's attendance marks, so the number says so ("· 2 marked", as the
+  // list view writes it; C2 R5 Minor: "· 2" was an unlabelled number).
+  const metaText = `${formatTime(event.start_time)}–${formatTime(event.end_time)}${variance ? ` (${formatSignedMinutes(variance.deltaMinutes)})` : ""}${event.enrolled_count ? ` · ${event.enrolled_count} marked` : ""}`;
   const teacherShown = showTeacher && !!event.teacher_name;
   const label = eventAccessibleName(
     [event.class_name, showMeta && metaText, teacherShown && event.teacher_name],
@@ -202,7 +204,7 @@ function EventBlock({
           {/* Rendered as before (one string here moved the dash by a sub-pixel); metaText is the same text. */}
           {formatTime(event.start_time)}–{formatTime(event.end_time)}
           {variance ? ` (${formatSignedMinutes(variance.deltaMinutes)})` : ""}
-          {event.enrolled_count ? ` · ${event.enrolled_count}` : ""}
+          {event.enrolled_count ? ` · ${event.enrolled_count} marked` : ""}
         </div>
       )}
       {" "}
