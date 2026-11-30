@@ -94,6 +94,12 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
   const [reversalReason, setReversalReason] = useState("");
   // Why the last reversal did not go through, shown inside the dialog (R1 m3). Display only.
   const [reverseError, setReverseError] = useState<{ lead: string; detail?: string } | null>(null);
+  // The same for a change made in the row's edit form (C1): said under the form, beside each
+  // existing toast. Display only; the save and its compare-and-set are unchanged.
+  const [editError, setEditError] = useState<{ lead: string; detail?: string } | null>(null);
+  // When the bills on screen were read (C1): the list is read once per month and on Re-check,
+  // so the time says how fresh it is. Display only.
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   // Both suggest the oldest month this child still owes when it is earlier
   // than the one shown (pattern D: a February debt booked on March). "Use"
   // closes the row and opens that month; nothing is moved, and the admin
@@ -161,6 +167,7 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
       // is left out. A bill holding a charge or a payment is always shown.
       const enrolled = await fetchEnrolledStudentIds(selectedMonth);
       setInvoices((data as Invoice[]).filter((bill) => billShownInMonth(bill, enrolled)));
+      setLoadedAt(new Date());
     } catch (error: any) {
       toast.error(error.message);
       setLoadFailed(error?.message || "The bills could not be read");
@@ -171,6 +178,7 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
 
   const handleStartEdit = (invoice: Invoice) => {
     setEditMethod("");
+    setEditError(null);
     setEditingInvoice({
       id: invoice.id,
       newValue: (invoice.recorded_payment || 0).toString(),
@@ -180,17 +188,20 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
 
   const handleCancelEdit = () => {
     setEditingInvoice(null);
+    setEditError(null);
   };
 
   const handleSaveEdit = async () => {
     if (!editingInvoice) return;
-    if (!editMonth.confirmed) { toast.error("Confirm the tuition month before changing a payment"); return; }
+    setEditError(null);
+    if (!editMonth.confirmed) { toast.error("Confirm the tuition month before changing a payment"); setEditError({ lead: "Confirm the tuition month before changing a payment." }); return; }
 
     if (!editingInvoice.reason.trim()) {
       toast.error("Please provide a reason for this change");
+      setEditError({ lead: "Write a reason for this change." });
       return;
     }
-    if (!editMethod) { toast.error(METHOD_REQUIRED); return; }
+    if (!editMethod) { toast.error(METHOD_REQUIRED); setEditError({ lead: `${METHOD_REQUIRED}.` }); return; }
 
     setLoading(true);
     try {
@@ -239,6 +250,12 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
         } else {
           toast.error(saved.message);
         }
+        // Answered: refused with the function's reason. No answer: the key is kept, so
+        // saving the same change again records it at most once.
+        setEditError({
+          lead: saved.answered ? "Not recorded." : "No answer from the server.",
+          detail: saved.duplicate && waiting ? waitingDuplicateMessage(attempt, invoice.students?.full_name) : saved.message,
+        });
         loadInvoices();
         return;
       }
@@ -256,6 +273,7 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
       loadInvoices();
     } catch (error: any) {
       toast.error(error.message);
+      setEditError({ lead: "It did not work.", detail: error?.message });
     } finally {
       setLoading(false);
     }
@@ -386,6 +404,14 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
   }, [monthInvoices, search, filter, findingsByStudent]);
   const flaggedCount = monthInvoices.filter((inv) => (findingsByStudent.get(inv.student_id) ?? []).some((f) => f.severity !== "note")).length;
 
+  // A change that did not record, said under the edit form (both forms). Display only.
+  const editErrorPanel = editError && !loading ? (
+    <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-left text-hec-small">
+      <p className="font-medium text-hec-danger">{editError.lead}</p>
+      {editError.detail ? <p className="mt-1 text-hec-ink-soft">{editError.detail}</p> : null}
+    </div>
+  ) : null;
+
   return (
     <div className="space-y-6">
       <Card>
@@ -433,9 +459,17 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
                 </SelectContent>
               </Select>
             </div>
-            <Button variant="outline" size="sm" className="ml-auto min-h-hec-target" onClick={() => { loadInvoices(); checks.refetch(); }} disabled={loading || checks.isFetching}>
-              {checks.isFetching ? "Checking…" : "Re-check"}
-            </Button>
+            <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
+              {/* How fresh the list is: read once per month and on Re-check (C1). */}
+              {!loadFailed && loadedAt && monthInvoices.length > 0 && (
+                <span className="text-hec-caption tabular-nums text-hec-ink-soft">
+                  Bills as read at {dayjs(loadedAt).tz().format("HH:mm")}
+                </span>
+              )}
+              <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => { loadInvoices(); checks.refetch(); }} disabled={loading || checks.isFetching}>
+                {checks.isFetching ? "Checking…" : "Re-check"}
+              </Button>
+            </div>
           </div>
 
           {checks.data?.month === selectedMonth ? (
@@ -564,6 +598,7 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
                                 className="text-hec-body"
                                 rows={2}
                               />
+                              {editErrorPanel}
                               <div className="flex flex-col-reverse gap-2">
                                 <Button variant="outline" className="min-h-hec-target w-full" onClick={handleCancelEdit}>
                                   Close without saving
@@ -699,6 +734,7 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
                                 className="text-xs"
                                 rows={2}
                               />
+                              {editErrorPanel}
                             </div>
                           ) : (
                             <span className={`whitespace-nowrap ${hasError ? "font-semibold text-hec-ink" : ""}`}>
