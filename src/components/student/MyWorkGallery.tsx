@@ -33,7 +33,8 @@ import { LkText } from "@/components/student/looking/LkText";
 import { FadeImage, MediaBox, MediaGridSkeleton, TILE_BUTTON } from "@/components/student/looking/Media";
 import { MediaLightbox, type LightboxItem } from "@/components/student/looking/Lightbox";
 import { useCopy } from "@/lib/copy/useCopy";
-import { wallsCopy } from "@/lib/copy/studentWalls";
+import { wallsCopy, type WallsCopyKey } from "@/lib/copy/studentWalls";
+import type { CopyEntry } from "@/lib/copy/student";
 
 type Share = { id: string; source: string; source_id: string; status: "pending" | "approved" | "declined" };
 
@@ -41,14 +42,25 @@ type Share = { id: string; source: string; source_id: string; status: "pending" 
 function ShareControl({ source, sourceId, share }: { source: "student_work" | "homework"; sourceId: string; share?: Share }) {
   const qc = useQueryClient();
   const { kid } = useWallBand();
+  const { beneath } = useCopy();
   const done = () => qc.invalidateQueries({ queryKey: ["my-work"] });
+  // C3 STU (R6 N4): the toasts say what happened and what to do in the school's words, the Vietnamese beneath for the
+  // bands that read it; the server's own message goes to the console only.
+  const say = (kind: "success" | "error", k: WallsCopyKey) => {
+    const entry: CopyEntry = wallsCopy[k];
+    if (kind === "success") toast.success(entry.en, beneath ? { description: entry.vi } : undefined);
+    else toast.error(entry.en, beneath ? { description: entry.vi } : undefined);
+  };
   const ask = useMutation({
     mutationFn: async () => {
       const { error } = await (supabase as any).rpc("request_work_share", { p_source: source, p_source_id: sourceId });
       if (error) throw error;
     },
-    onSuccess: () => { toast.success("Sent to your teacher"); done(); },
-    onError: (e: any) => toast.error("Could not share", { description: e.message }),
+    onSuccess: () => { say("success", "card.askSent"); done(); },
+    onError: (e: unknown) => {
+      console.error("Share not requested:", e);
+      say("error", "card.shareFailed");
+    },
   });
   const withdraw = useMutation({
     mutationFn: async () => {
@@ -56,7 +68,10 @@ function ShareControl({ source, sourceId, share }: { source: "student_work" | "h
       if (error) throw error;
     },
     onSuccess: done,
-    onError: (e: any) => toast.error("Could not take it back", { description: e.message }),
+    onError: (e: unknown) => {
+      console.error("Share not withdrawn:", e);
+      say("error", "card.unshareFailed");
+    },
   });
   const btn = cn("h-auto min-h-hec-target whitespace-normal text-left", kid && "px-4");
 
