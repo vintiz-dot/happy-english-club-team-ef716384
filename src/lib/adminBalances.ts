@@ -206,15 +206,16 @@ export function balancesDefinition(thisMonth: string): string {
 /**
  * The family's own row in the answer, for the family page (C2 H2), or why there is none:
  *   found   the row, as the home shows it
- *   none    no row: nothing owed from those bills (or in credit); `mayBeCut` when the answer may have stopped short
+ *   none    no row: nothing owed from those bills (or in credit), unless the answer may have stopped short
+ *           (`mayBeCut`, the server's row cap) or held rows that could not be read (`unreadable`), each said apart
  */
 export type FamilyBalance =
   | { state: "found"; balance: BalanceToCheck }
-  | { state: "none"; mayBeCut: boolean };
+  | { state: "none"; mayBeCut: boolean; unreadable: number };
 
 export function familyBalanceOf(data: BalancesToCheck, familyId: string): FamilyBalance {
   const balance = data.rows.find((r) => r.kind === "family" && r.id === familyId);
-  return balance ? { state: "found", balance } : { state: "none", mayBeCut: data.mayBeCut || data.unreadable > 0 };
+  return balance ? { state: "found", balance } : { state: "none", mayBeCut: data.mayBeCut, unreadable: data.unreadable };
 }
 
 /**
