@@ -30,6 +30,7 @@ import {
   type ApprovalError,
 } from "./api";
 import { formatVND } from "@/lib/money";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 
 const db = supabase as any;
 
@@ -138,15 +139,19 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
   const [billsLeft, setBillsLeft] = useState(false);
   const inFlight = useRef(false);
 
-  const act = async (fn: () => Promise<{ data: any } | { error: ApprovalError }>, done: (d: any) => string) => {
-    if (inFlight.current) return;
+  /** Runs one decision. Resolves to the server's refusal in words, or null when it was done. */
+  const act = async (fn: () => Promise<{ data: any } | { error: ApprovalError }>, done: (d: any) => string): Promise<string | null> => {
+    if (inFlight.current) return null;
     inFlight.current = true;
     setBusy(true);
     setMsg(null);
+    let refusal: string | null = null;
     try {
       const r = await fn();
-      if ("error" in r) setMsg(approvalErrorText(r.error.code, r.error.detail));
-      else setMsg(done(r.data));
+      if ("error" in r) {
+        refusal = approvalErrorText(r.error.code, r.error.detail);
+        setMsg(refusal);
+      } else setMsg(done(r.data));
       onChanged();
       void refetch();
       void qc.invalidateQueries();
@@ -154,7 +159,16 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
       inFlight.current = false;
       setBusy(false);
     }
+    return refusal;
   };
+
+  /** The same decision behind a named confirmation: the dialog stays open and says it when the server refused. */
+  const confirmed = async (fn: () => Promise<{ data: any } | { error: ApprovalError }>, done: (d: any) => string) => {
+    const refusal = await act(fn, done);
+    if (refusal) throw new Error(refusal);
+  };
+  const [confirmFor, setConfirmFor] = useState<"reject" | "release" | "withdraw" | null>(null);
+  const what = RPC_WORDS[row.rpc] ?? row.rpc;
 
   const items: any[] = look?.now?.items ?? [];
   const noteOk = checkReason(note, REASON_MIN).ok;
@@ -210,21 +224,20 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
             <section aria-label="Reject" className="space-y-2">
               {!look.can_approve && <ReasonField label="Why not (required to reject)" value={note} onChange={setNote} min={REASON_MIN} disabled={busy} />}
               <Button variant="outline" className="min-h-11 w-full sm:w-auto" disabled={busy || !noteOk}
-                onClick={() => act(() => rejectRequest(row.request_id, cleanReason(note)), () => "Rejected: nothing was changed.")}>
+                onClick={() => setConfirmFor("reject")}>
                 Reject{noteOk ? "" : " (write why first)"}
               </Button>
             </section>
           )}
           {look.can_release && (
             <Button variant="outline" className="min-h-11 w-full sm:w-auto" disabled={busy}
-              onClick={() => act(() => releaseOwnRequest(row.request_id, look.token),
-                (d) => { const t = decidedText(d?.decision, d?.tuition, true); setBillsLeft(t.billsLeft); return t.text; })}>
+              onClick={() => setConfirmFor("release")}>
               Do it alone (the other administrator is away)
             </Button>
           )}
           {look.can_withdraw && (
             <Button variant="outline" className="min-h-11 w-full sm:w-auto" disabled={busy}
-              onClick={() => act(() => withdrawRequest(row.request_id), () => "Withdrawn: nothing was changed.")}>
+              onClick={() => setConfirmFor("withdraw")}>
               Withdraw my request
             </Button>
           )}
@@ -251,6 +264,37 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
         </>
       )}
       {msg && <p role="status" className="break-words font-medium">{msg}</p>}
+      <ConfirmDestructiveDialog
+        open={confirmFor === "reject"}
+        onOpenChange={(o) => { if (!o) setConfirmFor(null); }}
+        title={`Reject "${what}"?`}
+        description="The change is not made and the person who asked is told it was rejected. Your reason is kept with the request."
+        keepLabel="Keep it waiting"
+        actionLabel="Reject the change"
+        busyLabel="Rejecting..."
+        onConfirm={() => confirmed(() => rejectRequest(row.request_id, cleanReason(note)), () => "Rejected: nothing was changed.")}
+      />
+      <ConfirmDestructiveDialog
+        open={confirmFor === "release"}
+        onOpenChange={(o) => { if (!o) setConfirmFor(null); }}
+        title={`Make "${what}" without a second administrator?`}
+        description="This skips the second approval because the other administrator is away. The change is made now, it is recorded as done alone, and the other administrator must read it."
+        keepLabel="Wait for the other administrator"
+        actionLabel="Make the change alone"
+        busyLabel="Making the change..."
+        onConfirm={() => confirmed(() => releaseOwnRequest(row.request_id, look?.token),
+          (d) => { const t = decidedText(d?.decision, d?.tuition, true); setBillsLeft(t.billsLeft); return t.text; })}
+      />
+      <ConfirmDestructiveDialog
+        open={confirmFor === "withdraw"}
+        onOpenChange={(o) => { if (!o) setConfirmFor(null); }}
+        title={`Withdraw your request for "${what}"?`}
+        description="Nothing is changed. The request leaves the waiting list and you would have to ask again."
+        keepLabel="Keep my request"
+        actionLabel="Withdraw the request"
+        busyLabel="Withdrawing..."
+        onConfirm={() => confirmed(() => withdrawRequest(row.request_id), () => "Withdrawn: nothing was changed.")}
+      />
     </div>
   );
 }
