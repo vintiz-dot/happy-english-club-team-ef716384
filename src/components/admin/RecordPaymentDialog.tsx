@@ -40,7 +40,7 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
   const [saving, setSaving] = useState(false);
   // Why the last save did not record, shown inside the dialog as well as in the
   // toast (DS s.14, C1). Display only: set beside each existing toast.error.
-  const [saveError, setSaveError] = useState<{ lead: string; detail?: string } | null>(null);
+  const [saveError, setSaveError] = useState<{ lead: string; detail?: string; tone?: "warn" } | null>(null);
   const queryClient = useQueryClient();
   const monthWords = dayjs(`${month}-01`).format("MMMM YYYY");
 
@@ -137,10 +137,14 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
         } else {
           toast.error(saved.message);
         }
-        // Answered: refused, with the function's reason. Not answered: the key is kept,
-        // so saving the same entry again records it at most once (NO_ANSWER_MESSAGE says so).
+        // A duplicate: an earlier try WAS recorded, only this repeat was refused. Answered:
+        // refused, with the function's reason. Not answered: the key is kept, so saving the
+        // same entry again records it at most once (NO_ANSWER_MESSAGE says so).
         setSaveError({
-          lead: saved.answered ? "Not recorded." : "No answer from the server.",
+          tone: saved.duplicate || !saved.answered ? "warn" : undefined,
+          lead: saved.duplicate
+            ? "Already recorded by an earlier try, so not recorded again."
+            : saved.answered ? "Not recorded." : "No answer from the server.",
           detail: saved.duplicate && waiting ? waitingDuplicateMessage(attempt, studentName) : saved.message,
         });
         queryClient.invalidateQueries({ queryKey: ["admin-tuition-live", month] });
@@ -184,7 +188,9 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
     } catch (error: any) {
       console.error(`Error processing ${mode}:`, error);
       toast.error(error.message || `Failed to process ${mode}`);
-      setSaveError({ lead: "It did not work.", detail: error?.message || `Failed to process ${mode}` });
+      // recordPayment answers every request failure itself, so an error here came from the
+      // page: whether the payment was saved is not known from it. Check before trying again.
+      setSaveError({ tone: "warn", lead: "Something went wrong on this page. Check the bill before trying again.", detail: error?.message || `Failed to process ${mode}` });
     } finally {
       setSaving(false);
     }
@@ -351,8 +357,11 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
         {/* The last save, in words, inside the dialog: pending is the button's "Recording...",
             recorded closes the dialog only after record-payment answered yes. */}
         {saveError && !saving && (
-          <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
-            <p className="font-medium text-hec-danger">{saveError.lead}</p>
+          <div
+            role="alert"
+            className={`break-words rounded-hec-md border p-3 text-hec-small ${saveError.tone === "warn" ? "border-hec-warn/30 bg-hec-warn-tint" : "border-hec-danger/30 bg-hec-danger-tint"}`}
+          >
+            <p className={`font-medium ${saveError.tone === "warn" ? "text-hec-warn" : "text-hec-danger"}`}>{saveError.lead}</p>
             {saveError.detail ? <p className="mt-1 text-hec-ink-soft">{saveError.detail}</p> : null}
           </div>
         )}
