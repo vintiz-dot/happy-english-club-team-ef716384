@@ -122,6 +122,14 @@ def test_lines_are_grouped_by_voice_and_long_known_voices_get_a_suggestion():
     assert [len(v) for v in res["samples"].values()] == [2]              # 5.5 s tapped -> 3 s + 2.5 s windows
 
 
+def test_a_voice_group_under_offer_min_s_is_not_offered():
+    """30 Nov 2026: 200 groups for 7 children, nearly all one short line. Lines under 3 s that group with nothing
+    are not asked about; their lines carry no group."""
+    audio = audio_of([(10, 11.5, 1), (20, 21.5, 2), (30, 34, 3)])
+    res = voice.analyse(audio, [line(10, 11.5), line(20, 21.5), line(30, 34)], [], FakeEmbedder(), {})
+    assert [g["seconds"] for g in res["groups"]] == [4.0] and res["group_of"] == {2: "G1"}
+
+
 def test_the_report_carries_no_embedding():
     res = voice.analyse(audio_of([(10, 18, 1)]), [line(10, 18)], [], FakeEmbedder(), {})
     part = json.dumps(voice.body_part(res))

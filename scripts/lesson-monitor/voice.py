@@ -51,6 +51,11 @@ SETTINGS = {
     "group_min_s": 6.0,       # B2: below this a suggestion is mostly a guess
     "margin": 0.05,           # and this much closer than to the next child
     "cluster_distance": 0.45, # average-linkage cosine distance that closes a voice group
+    # what the teacher is asked about (owner, 30 Nov 2026: 200 groups for 7 children): lines of 1-2 s do not group by
+    # voice, so a group with less than this is not offered (attribute.SETTINGS says why), and at most max_groups
+    # are, the most seconds first
+    "offer_min_s": 3.0,
+    "max_groups": 40,
     "mark_trim_s": 0.5,       # the teacher taps a moment after the child starts
     "mark_max_s": 60.0,
     "teacher_end_s": 2,       # this many seconds of teacher speech end a child's turn
@@ -242,7 +247,11 @@ def analyse(audio: np.ndarray, lines: list[dict], turns, embedders, prints, labe
     for lab in labs:  # G1 is the voice heard first
         if lab not in order:
             order.append(lab)
-    for n, lab in enumerate(order[:200], start=1):
+    secs_of = {lab: sum(secs[j] for j, x in enumerate(labs) if x == lab) for lab in order}
+    asked = [lab for lab in order if secs_of[lab] >= s.get("offer_min_s", 0.0)]
+    asked = set(sorted(asked, key=lambda lab: (-secs_of[lab], order.index(lab)))[: s.get("max_groups", 200)])
+    order = [lab for lab in order if lab in asked]
+    for n, lab in enumerate(order, start=1):
         idx = [j for j, l in enumerate(labs) if l == lab]
         w = np.array([secs[j] for j in idx])
         gvecs = {m: unit((np.array([vs[j] for j in idx]) * w[:, None]).sum(axis=0)) for m, vs in vecs_by.items()}
