@@ -24,6 +24,8 @@ import ExecutiveReport from "@/components/admin/reports/ExecutiveReport";
 import { ForensicPaymentTrail } from "@/components/admin/reports/ForensicPaymentTrail";
 import { ChecksPanel } from "@/components/admin/reports/ChecksPanel";
 import { CheckBadge } from "@/components/admin/CheckBadge";
+import { ReportFrame } from "@/components/admin/reports/ReportFrame";
+import { REPORT_VIEW } from "@/lib/copy/payrollReports";
 import { useCheckProblems } from "@/hooks/useCheckProblems";
 import { problemLines } from "@/lib/checkProblems";
 import { tryMakeDocument, downloadBlob } from "@/lib/hecDocs";
@@ -100,7 +102,11 @@ const ReportsTab = () => {
           <OperationalReports />
         </UnderlineTabsContent>
 
-        <UnderlineTabsContent value="forensic">
+        <UnderlineTabsContent value="forensic" className="space-y-8">
+          <ReportFrame
+            answers={REPORT_VIEW.forensic}
+            period="The payment trail covers the month chosen in its filter; a student's account covers every month it has a bill."
+          />
           <UnderlineTabs
             label="Forensic views"
             value={forensicView}
@@ -119,7 +125,8 @@ const ReportsTab = () => {
           </UnderlineTabs>
         </UnderlineTabsContent>
 
-        <UnderlineTabsContent value="checks">
+        <UnderlineTabsContent value="checks" className="space-y-8">
+          <ReportFrame answers={REPORT_VIEW.checks} period={`Checked: ${checks.scope}.`} />
           <ChecksPanel checks={checks} />
         </UnderlineTabsContent>
       </UnderlineTabs>
