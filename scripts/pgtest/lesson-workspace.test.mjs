@@ -534,5 +534,99 @@ console.log("=== the hook and the panels ===");
   ok("no panel draws a waveform", !/waveform\s*=|<path[^>]*wave|peaks/i.test(panels));
 }
 
+// ------------------------------------------------------------------ Aurelia C1 LI
+console.log("=== C1 LI: ?t= seek positions ===");
+{
+  eq("whole and decimal seconds", [W.parseSeekParam("272"), W.parseSeekParam("272.46"), W.parseSeekParam(" 12 "), W.parseSeekParam("0")], [272, 272.5, 12, 0]);
+  eq("clock forms", [W.parseSeekParam("4:32"), W.parseSeekParam("72:05"), W.parseSeekParam("1:02:05")], [272, 4325, 3725]);
+  eq("nothing usable is null (the link opens at the start, as before)",
+    [W.parseSeekParam(""), W.parseSeekParam(null), W.parseSeekParam(undefined), W.parseSeekParam("-5"), W.parseSeekParam("abc"),
+      W.parseSeekParam("4:75"), W.parseSeekParam("1e3"), W.parseSeekParam("90000"), W.parseSeekParam("4:32:10:1")],
+    [null, null, null, null, null, null, null, null, null]);
+  eq("written back as whole seconds, never negative", [W.seekParamOf(272.9), W.seekParamOf(-3), W.seekParamOf(Number.NaN), W.seekParamOf(0)], ["272", "0", "0", "0"]);
+  eq("a written moment reads back as itself", W.parseSeekParam(W.seekParamOf(4325.7)), 4325);
+  eq("?group= takes only a voice group key", [W.groupParamOf("G3"), W.groupParamOf("G123"), W.groupParamOf("g3"), W.groupParamOf("G3\"]"), W.groupParamOf(null)],
+    ["G3", "G123", null, null, null]);
+}
+
+console.log("=== C1 LI: four kinds of speech, never a suggestion as a name ===");
+{
+  const cls = mv.lines.map((l) => W.speakerClassOf(l.speaker));
+  eq("each line's class", cls, ["suggested", "confirmed", "confirmed", "suggested", "overlap", "suggested", "unknown", "confirmed", "unknown"]);
+  eq("who decided each line", mv.lines.map((l) => l.speaker.by), ["computer", "person", "person", "computer", "person", "computer", "none", "person", "person"]);
+  ok("the computer's guess is never confirmed", mv.lines.every((l) => l.speaker.kind !== "suggested" || W.speakerClassOf(l.speaker) === "suggested"));
+  ok("a mic group (seated children are a hint) is never confirmed", mv.lines.every((l) => l.speaker.kind !== "mic" || W.speakerClassOf(l.speaker) === "suggested"));
+  ok("the teacher's lapel alone is the computer's; the teacher's own answer is confirmed",
+    W.speakerClassOf(mv.lines[0].speaker) === "suggested" && W.speakerClassOf(mv.lines[7].speaker) === "confirmed");
+  eq("several voices are overlapping, whoever answered", W.speakerClassOf({ kind: "several", by: "person" }), "overlap");
+  eq("counts per class add up to the lines", Object.values(W.classCounts(mv.lines)).reduce((a, b) => a + b, 0), mv.lines.length);
+  eq("counts per class", W.classCounts(mv.lines), { confirmed: 3, suggested: 3, unknown: 2, overlap: 1 });
+  eq("every class has a word and a meaning, all distinct", new Set(W.SPEAKER_CLASSES.map((c) => W.CLASS_WORD[c])).size === 4 && W.SPEAKER_CLASSES.every((c) => W.CLASS_MEANING[c].length > 20), true);
+  eq("'Answer this voice' only on a group nobody answered", mv.lines.map((l) => W.canAnswerLine(l.speaker)),
+    [false, false, false, true, false, true, false, false, false]);
+}
+
+console.log("=== C1 LI: missing timestamps are said, never invented ===");
+{
+  const v = W.monitorView({ body: { schema: "hec-lesson-monitor/1", lines: [
+    { t: 1, e: 2, text: "Timed." }, { text: "No time here.", g: "G2" }, { t: 5, text: "No end." }, { t: null, text: "" },
+  ] }, groups: GROUPS, nameOf });
+  eq("timed lines keep toReportView's filter and order", v.lines.map((l) => [l.i, l.text]), [[0, "Timed."], [1, "No end."]]);
+  eq("a line with no start time is listed apart", v.untimed.map((l) => l.text), ["No time here."]);
+  eq("…with its speaker still read (a guess stays a guess)", [v.untimed[0].speaker.kind, W.speakerClassOf(v.untimed[0].speaker)], ["suggested", "suggested"]);
+  eq("lines with no end time are counted", v.endsMissing, 1);
+  const rv = M.toReportView({ schema: "hec-lesson-monitor/1", lines: [{ t: 1, e: 2, text: "Timed." }, { text: "No time here." }, { t: 5, text: "No end." }] });
+  eq("toReportView sees the same timed lines", rv.lines.length, v.lines.length);
+  eq("a refused body lists nothing untimed either", W.monitorView({ body: { lines: [{ text: "x", student_id: BEE }] }, groups: [], nameOf }).untimed, []);
+}
+
+console.log("=== C1 LI: Back goes where the teacher came from, and nowhere else ===");
+{
+  eq("from the list with its search", W.backTargetOf({ from: "/teacher/class-reports?q=sea&class=Flyers%20Comets" }),
+    { to: "/teacher/class-reports?q=sea&class=Flyers%20Comets", label: "All lesson reports" });
+  eq("from the lesson monitor at a report", W.backTargetOf({ from: "/teacher/lesson-reports?report=lmr-1" }),
+    { to: "/teacher/lesson-reports?report=lmr-1", label: "Back to the lesson monitor" });
+  const dflt = { to: "/teacher/class-reports", label: "All lesson reports" };
+  eq("anything else: the list",
+    [null, undefined, "x", {}, { from: "https://example.com" }, { from: "//example.com/teacher/class-reports" }, { from: "/admin" },
+      { from: "/teacher/class-reports//x" }, { from: "/teacher/class-reports#x" }, { from: 42 }].map(W.backTargetOf),
+    Array(10).fill(dflt));
+}
+
+console.log("=== C1 LI: the list's search ===");
+{
+  const r = { className: "Flyers Comets", date: "2026-11-28" };
+  ok("by class, any case", W.lessonMatches(r, "flyers") && W.lessonMatches(r, "COMETS"));
+  ok("by class and date together", W.lessonMatches(r, "comets 11-28"));
+  ok("a word that is not there", !W.lessonMatches(r, "kindy"));
+  ok("an empty search matches", W.lessonMatches(r, "  "));
+  ok("Vietnamese marks folded", W.lessonMatches({ className: "Lớp Sơn Ca Đỏ", date: "2026-11-01" }, "lop son ca do"));
+}
+
+console.log("=== C1 LI: the code keeps its promises ===");
+{
+  const read = (f) => { try { return readFileSync(resolve(repo, f), "utf8"); } catch { return ""; } };
+  const wsx = read("src/components/lessonWorkspace/LessonWorkspace.tsx");
+  const hook = read("src/hooks/useLessonWorkspace.ts");
+  const audio = read("src/hooks/useLessonAudio.ts");
+  const panel = read("src/components/lessonWorkspace/RecordingPanel.tsx");
+  const tp = read("src/components/lessonWorkspace/TranscriptPlayer.tsx");
+  const record = read("src/components/lessonReports/LessonRecord.tsx");
+  ok("the body is read once: the workspace takes it from its own read", /body: unknown = seen && visible \? d\?\.report\?\.body/.test(wsx) && !/opened\.data\?\.body/.test(wsx));
+  ok("the hook hands the body and first_opened_at on", /body: reportRow\.body \?\? null, firstOpenedAt: reportRow\.first_opened_at \?\? null/.test(hook));
+  ok("the opened mark still goes through useReport, only for a report never opened", /useReport\(needsMark \? reportId : null\)/.test(wsx) && /d\.report\.firstOpenedAt === null/.test(wsx));
+  ok("the workspace itself reaches no table or function (only the URL changes)", !/supabase|\.rpc\(|\.from\("/.test(wsx));
+  ok("?t= is cued without playing or downloading", /cue\(t\)/.test(wsx) && /const cue = useCallback/.test(audio) && !/downloadChunk/.test(audio.slice(audio.indexOf("const cue = useCallback"), audio.indexOf("const play = useCallback"))));
+  ok("the playhead is the element's own currentTime", /lessonTimeOf\(cs, off, loaded\.current, el\.currentTime\)/.test(audio));
+  ok("the scrubber's arrows move 5 s, Page keys 30 s", /onKeyDown=\{onScrubKey\}/.test(panel) && /STEP_S = 5, PAGE_S = 30/.test(panel));
+  ok("no seekable time without playable audio (plain text with the reason)", /canSeek \? \(/.test(tp) && /noSeekReason \?\? "Times cannot be played"/.test(tp));
+  ok("a link's moment without audio is marked, not a playhead", /position === null && canSeek === false/.test(tp));
+  ok("the parts list loading or unreadable is never 'no audio'", /: chunksQ\.isError\s*\? "unreadable"/.test(audio) && /!chunksQ\.isSuccess\s*\? "loading"/.test(audio));
+  ok("VoiceGroups gets the pilot's spans and plays a span to its end", /spans=\{spans\}/.test(wsx) && /audio\.seek\(t, true, until\)/.test(wsx));
+  ok("What was recorded never stands over nothing", /allQuiet && \(/.test(record) && /Nothing from these sources for this lesson yet/.test(record));
+  ok("a failed record read offers Retry", /onRetry=\{\(\) => void q\.refetch\(\)\}/.test(record));
+  ok("names are never cut in the record", !/\btruncate\b/.test(record));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
