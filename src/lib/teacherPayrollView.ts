@@ -145,11 +145,11 @@ export interface TeacherPayrollView {
   heldSessions: number;
   scheduledSessions: number;
   totalHours: number;
-  /** Held lessons: what is owed (open) or was paid (closed). */
-  earned: number;
+  /** Held lessons: what is owed (open) or was paid (closed). Null = calculate-payroll did not send it ("figure unavailable", never 0). */
+  earned: number | null;
   /** Lessons still to come, as the function prices them now. */
-  stillToCome: number;
-  projectedTotal: number;
+  stillToCome: number | null;
+  projectedTotal: number | null;
   discrepancyCount: number;
   varianceAmount: number;
   /**
@@ -230,7 +230,8 @@ export function teacherPayrollView(
   const row = pickPayrollRow(response?.payrollData, staffId);
   if (!row) return { ...EMPTY, answered, monthLocked: response?.locked === true, earnedByDate: new Map() };
 
-  const earned = num(row.totalAmountActual);
+  // C4 (KNOWN_ISSUES A38): a total the function did not send stays null, so no screen prints "0 ₫" for it.
+  const earned = figure(row.totalAmountActual);
   const heldSessions = num(row.sessionsCountActual);
   const actualDetails = row.sessionDetailsActual ?? null;
 
@@ -249,10 +250,10 @@ export function teacherPayrollView(
   // month the projected total is live, so it is set against the live
   // actuals - subtracting the frozen ones would mix two months' worth of
   // corrections into "still to come".
-  const projected = num(row.totalAmountProjected);
+  const projected = figure(row.totalAmountProjected);
   const actualForPending = closed ? (liveAmount as number) : earned;
   const countForPending = closed && liveCount !== null ? liveCount : heldSessions;
-  const stillToCome = Math.max(0, projected - actualForPending);
+  const stillToCome = projected === null || actualForPending === null ? null : Math.max(0, projected - actualForPending);
   const scheduledSessions = Math.max(0, num(row.sessionsCountProjected) - countForPending);
 
   // Which lessons are paid: the function's actual set when it sent one,
@@ -323,7 +324,7 @@ export function teacherPayrollView(
     totalHours: hours ?? num(row.totalMinutesActual) / 60,
     earned,
     stillToCome,
-    projectedTotal: earned + stillToCome,
+    projectedTotal: earned === null || stillToCome === null ? null : earned + stillToCome,
     discrepancyCount: num(row.discrepancyCount),
     varianceAmount: num(row.varianceAmountProjected),
     perSessionAvailable,

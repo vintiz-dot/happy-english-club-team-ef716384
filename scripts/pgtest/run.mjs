@@ -214,6 +214,7 @@ const SUITES = [
   // calculate-payroll instead of recomputing the month, and this is the
   // mapping that stands between the two.
   { name: "payroll screen rows", file: "payroll-rows.test.mjs", migrations: [] },
+  { name: "teacher payroll totals", file: "teacher-payroll-totals.test.mjs", migrations: [] },
   {
     name: "pay-rate history",
     file: "payhist.mjs",

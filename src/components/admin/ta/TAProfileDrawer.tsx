@@ -243,7 +243,7 @@ export function TAProfileDrawer({ ta, onClose }: TAProfileDrawerProps) {
                       <DollarSign className="h-3.5 w-3.5" />
                       Earnings (VND)
                     </CardDescription>
-                    <CardTitle className="text-2xl">{taFigures ? `${(taFigures.earned / 1000).toFixed(0)}K` : unavailable}</CardTitle>
+                    <CardTitle className="text-2xl">{taFigures && taFigures.earned !== null ? `${(taFigures.earned / 1000).toFixed(0)}K` : unavailable}</CardTitle>
                   </CardHeader>
                 </Card>
               </div>

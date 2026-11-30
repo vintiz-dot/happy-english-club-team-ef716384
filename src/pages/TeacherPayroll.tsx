@@ -40,6 +40,10 @@ import { TEACHER_PAY_FIGURE, WITHHELD } from "@/lib/copy/payrollReports";
 const vnd = (amount: number | null) =>
   amount === null ? "—" : `${formatVND(amount)}`;
 
+/** C4 (A38): a total calculate-payroll did not send is said in words, on the screen and in the CSV, never 0. */
+const FIGURE_UNAVAILABLE = "Figure unavailable";
+const csvTotal = (amount: number | null | undefined) => (amount === null ? "figure unavailable" : amount ?? 0);
+
 /** A real month no later than this one: the arrows never go past it, so neither does the address. */
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -190,9 +194,9 @@ export default function TeacherPayroll() {
           s.amount ?? "",
         ].join(",");
       }),
-      ["", "", "", "", "", "", "", "Held Total", view?.earned ?? 0].join(","),
-      ["", "", "", "", "", "", "", "Projected", view?.stillToCome ?? 0].join(","),
-      ["", "", "", "", "", "", "", "Total Projected", view?.projectedTotal ?? 0].join(",")
+      ["", "", "", "", "", "", "", "Held Total", csvTotal(view?.earned)].join(","),
+      ["", "", "", "", "", "", "", "Projected", csvTotal(view?.stillToCome)].join(","),
+      ["", "", "", "", "", "", "", "Total Projected", csvTotal(view?.projectedTotal)].join(",")
     ].join("\n");
 
     const blob = new Blob([csv], { type: "text/csv" });
@@ -286,9 +290,9 @@ export default function TeacherPayroll() {
   const view = payrollData?.view;
   const heldSessionsCount = view?.heldSessions ?? 0;
   const totalHours = view?.totalHours ?? 0;
-  const totalEarned = view?.earned ?? 0;
-  const totalProjected = view?.projectedTotal ?? 0;
-  const projectedEarnings = view?.stillToCome ?? 0;
+  const totalEarned = view ? view.earned : 0;
+  const totalProjected = view ? view.projectedTotal : 0;
+  const projectedEarnings = view ? view.stillToCome : 0;
   const scheduledSessionsCount = view?.scheduledSessions ?? 0;
   const lostIncome = view?.lostIncome ?? null;
 
@@ -409,7 +413,7 @@ export default function TeacherPayroll() {
                       </div>
                       <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
                         <dt className="min-w-0 font-semibold">Amount Earned</dt>
-                        <dd className="shrink-0 whitespace-nowrap text-hec-h1 font-semibold tabular-nums">{formatVND(totalEarned)}</dd>
+                        <dd className="shrink-0 whitespace-nowrap text-hec-h1 font-semibold tabular-nums">{formatVND(totalEarned, { fallback: FIGURE_UNAVAILABLE })}</dd>
                       </div>
                     </dl>
 
@@ -418,10 +422,10 @@ export default function TeacherPayroll() {
                         <dt className="min-w-0 text-hec-ink-soft">
                           Projected Total
                           <span className="block text-hec-small tabular-nums text-hec-ink-soft">
-                            <span className="whitespace-nowrap">+{formatVND(projectedEarnings)}</span> from {scheduledSessionsCount} scheduled
+                            <span className="whitespace-nowrap">{projectedEarnings === null ? FIGURE_UNAVAILABLE : `+${formatVND(projectedEarnings)}`}</span> from {scheduledSessionsCount} scheduled
                           </span>
                         </dt>
-                        <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(totalProjected)}</dd>
+                        <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(totalProjected, { fallback: FIGURE_UNAVAILABLE })}</dd>
                       </div>
                       <div className="-mx-2 flex items-baseline justify-between gap-4 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-2 py-2">
                         <dt className="min-w-0">

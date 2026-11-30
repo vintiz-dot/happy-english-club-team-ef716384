@@ -650,7 +650,7 @@ function TeacherDashboardInner() {
                 />
                 <Stat
                   label="Earned"
-                  value={<PrivateValue>{payrollKnown ? <Money amount={payrollView?.earned ?? 0} /> : unavailable}</PrivateValue>}
+                  value={<PrivateValue>{payrollKnown && payrollView?.earned != null ? <Money amount={payrollView.earned} /> : unavailable}</PrivateValue>}
                   period="Lessons held this month"
                 />
                 <Stat

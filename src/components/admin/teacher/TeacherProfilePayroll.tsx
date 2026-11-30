@@ -170,7 +170,8 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
             <Surface>
               <p className="text-hec-small font-medium text-hec-ink-soft">{payrollData?.closed ? "Paid at the close" : "Current (Actual)"}</p>
               <p className="mt-1 whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums text-hec-ink">
-                {formatVND(payrollData?.earned || 0)}
+                {/* C4 (A38): a total calculate-payroll did not send reads "Figure unavailable", never 0. */}
+                {formatVND(payrollData ? payrollData.earned : 0, { fallback: "Figure unavailable" })}
               </p>
               <div className="mt-2 space-y-1">
                 <p className="text-hec-small tabular-nums text-hec-ink-soft">
@@ -185,7 +186,7 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
             <Surface>
               <p className="text-hec-small font-medium text-hec-ink-soft">Projected Total</p>
               <p className="mt-1 whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums text-hec-ink">
-                {formatVND(payrollData?.projectedTotal || 0)}
+                {formatVND(payrollData ? payrollData.projectedTotal : 0, { fallback: "Figure unavailable" })}
               </p>
               <div className="mt-2 space-y-2">
                 {/* Held and scheduled together, said as both (it read "N scheduled sessions"). */}
