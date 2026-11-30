@@ -4,6 +4,9 @@
 //   student-schedule      /student/dashboard?tab=schedule
 //   student-inactive      a child whose only enrolment ended (InactiveStudentLanding + the class catalogue)
 //   student-demo          a child never enrolled (DemoDashboard + the class catalogue)
+//   student-homework-saved  C2 STU (R5 m13): the homework page with "Reading log: read aloud" open on its SAVED result,
+//                         handed in 50 minutes ago with words AND a photo, so the read-back ("What you handed in", the
+//                         text, the photo, its file button) is on screen. /student/assignments?homework=hw-done-text
 import { STUDENT_ID } from "../fixtures";
 import { day } from "../helpers";
 import type { DbPart, ScreenDef } from "./types";
@@ -51,6 +54,33 @@ function scheduleTables(): Record<string, any[]> {
   };
 }
 
+/** C2 STU (R5 m13): a homework handed in with words and a photo, so the sheet's saved result has something to read back. */
+function savedHomework(): DbPart {
+  const hw = (id: string, title: string, due: string | null) => ({
+    id, title, due_date: due, body: "Read pages 42 and 43 aloud to someone at home, then write one sentence about it.",
+    class_id: CLS.id, classes: { name: CLS.name }, homework_files: [],
+  });
+  return {
+    homeworkRpc: {
+      homeworks: [
+        hw("hw-late", "Unit 5 reading log", day(-2)),
+        hw("hw-soon", "Spelling list 12", day(1)),
+        hw("hw-done-text", "Reading log: read aloud", day(-1)),
+      ],
+      submissions: [
+        {
+          id: "sub-done-text", homework_id: "hw-done-text", status: "submitted", grade: null,
+          submitted_at: new Date(Date.now() - 50 * 60_000).toISOString(),
+          submission_text: "<p>I read pages 42 and 43 aloud to my mum. The hardest word was <strong>enormous</strong>.</p>",
+          // a picture path: the preview's file store draws a made-up picture for it (fakeFiles.ts isPicturePath)
+          storage_key: `submissions/hw-done-text/${STUDENT_ID}/1764480000000-reading-log.jpg`,
+          file_name: "reading-log.jpg",
+        },
+      ],
+    },
+  };
+}
+
 const ON_HOME = (tab: string | null, build: () => DbPart): ScreenDef => ({
   role: "student", path: "/student/dashboard", name: CHILD, ...(tab ? { query: { tab } } : {}), build,
 });
@@ -65,4 +95,7 @@ export const STUDENT_SCREENS: Record<string, ScreenDef> = {
     },
   })),
   "student-demo": ON_HOME(null, () => ({ tables: { ...catalogue(), enrollments: [] } })),
+  "student-homework-saved": {
+    role: "student", path: "/student/assignments", name: CHILD, query: { homework: "hw-done-text" }, build: savedHomework,
+  },
 };
