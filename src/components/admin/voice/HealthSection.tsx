@@ -22,8 +22,8 @@ import {
   Tr,
   type Tone,
 } from "@/components/aurelia";
-import { VOICE_RULES, healthSummary, healthView, nextSteps, snapshotAge, type HealthView, type Overview } from "@/lib/voiceAdmin";
-import { count, day, when } from "./voiceKit";
+import { VOICE_RULES, healthSummary, healthView, nextSteps, snapshotAge, type HealthView, type Overview, type SectionDiagnostic } from "@/lib/voiceAdmin";
+import { ANCHOR_CLASS, SectionFacts, anchorOf, count, day, when } from "./voiceKit";
 
 interface HealthRow { key: string; label: string; state: { tone: Tone; word: string }; detail: React.ReactNode }
 
@@ -157,15 +157,19 @@ function LessonTable({ h }: { h: HealthView }) {
   );
 }
 
-export function HealthSection({ o }: { o: Overview }) {
+export function HealthSection({ o, diag }: { o: Overview; diag?: SectionDiagnostic }) {
   const list = rows(o, new Date());
   const h = healthView(o);
   const steps = nextSteps(o);
   return (
     <Section
+      id={anchorOf("health")}
+      tabIndex={-1}
+      className={ANCHOR_CLASS}
       title="Recording and processing health"
       description="What the lesson monitor reported about its own runs. Anything it did not report reads as not reported, not as fine."
     >
+      <SectionFacts d={diag} />
       <div className="space-y-10">
         <dl className="divide-y divide-hec-line border-y border-hec-line">
           {list.map((r) => (
