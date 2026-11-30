@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   DndContext,
   DragOverlay,
@@ -11,8 +11,12 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { buildClassColorMap, getClassColor, type ClassColor } from "@/lib/classColors";
+import { EmptyState, SkeletonRows } from "@/components/aurelia";
+import { TabIndicator } from "@/components/fx/TabIndicator";
+import { motionDur, useMotionLevel } from "@/components/fx/motion";
+import { patchSearch, readDayParam } from "./lib/searchState";
 import {
   CalendarDays,
   CalendarRange,
@@ -32,6 +36,7 @@ import MonthView from "./MonthView";
 import TimeGridView from "./TimeGridView";
 import CalendarFilters, {
   EMPTY_FILTERS,
+  hasActiveFilters,
   type CalendarFilterValue,
 } from "./CalendarFilters";
 import {
@@ -47,7 +52,8 @@ import {
 } from "./lib/calendarStatus";
 import {
   cursorLabel,
-  getVisibleRange,
+  openingState,
+  readViewParam,
   stepCursor,
   usePersistedView,
   useVisibleRange,
@@ -78,7 +84,25 @@ interface PremiumCalendarProps {
   className?: string;
   /** YYYY-MM-DD to show once when it arrives (e.g. a linked session's date). */
   initialDate?: string;
+  /**
+   * Keep the view (`?view=month|week|day|agenda`) and the date shown (`?date=YYYY-MM-DD`, left out
+   * for today) in the address, so a lesson, a class or a reload comes back to the same period
+   * (Aurelia C1). Written with replace, never a new history entry. Off by default: pages that
+   * embed the calendar beside their own parameters keep exactly what they had. The remembered view
+   * (localStorage "hec.calendar.view") is still written; an address's own view wins over it.
+   */
+  keepInAddress?: boolean;
+  /** Passed to CalendarFilters: false where the page already counts the registers waiting. */
+  showRegisterChip?: boolean;
 }
+
+/** What the period is called in an empty state. */
+const PERIOD_WORD: Record<CalendarViewType, string> = {
+  month: "this month",
+  week: "this week",
+  day: "on this day",
+  agenda: "this month",
+};
 
 const VIEWS: { key: CalendarViewType; label: string; icon: React.ReactNode }[] = [
   { key: "month", label: "Month", icon: <Grid3X3 className="h-4 w-4" /> },
@@ -142,11 +166,49 @@ export default function PremiumCalendar({
   isLoading,
   className,
   initialDate,
+  keepInAddress = false,
+  showRegisterChip = true,
 }: PremiumCalendarProps) {
   const isMobile = useIsMobile();
-  const reduceMotion = useReducedMotion();
-  const [view, setView] = usePersistedView("week");
-  const [cursor, setCursor] = useState(() => nowBangkok());
+  const level = useMotionLevel();
+  const navigate = useNavigate();
+  const [addressParams] = useSearchParams();
+  const viewRowId = useId();
+  // Without keepInAddress, exactly as before: the remembered view and today, held here. With it (the
+  // Schedule) the address is the one truth for both: `?view=` (else the remembered view) and `?date=`
+  // (else today), so Back, Forward, a reload or the menu's own link to /schedule always show what the
+  // address says. A change writes the address (replace) from the address as it is at that moment, so two
+  // quick presses of Next both count. GlobalCalendar starts its first read from the same openingState.
+  const [opening] = useState(() => openingState(keepInAddress, addressParams));
+  const [storedView, storeView] = usePersistedView(opening.view);
+  const [localView, setLocalView] = useState<CalendarViewType>(opening.view);
+  const [localCursor, setLocalCursor] = useState(opening.cursor);
+  const addressView = keepInAddress ? readViewParam(addressParams.get("view")) : null;
+  const addressDay = keepInAddress ? readDayParam(addressParams.get("date")) : null;
+  const addressCursor = useMemo(() => (addressDay ? dayjs(addressDay) : nowBangkok()), [addressDay]);
+  const view: CalendarViewType = keepInAddress ? addressView ?? storedView : localView;
+  const cursor = keepInAddress ? addressCursor : localCursor;
+
+  const setView = useCallback(
+    (next: CalendarViewType) => {
+      storeView(next);
+      if (keepInAddress) patchSearch(navigate, { view: next });
+      else setLocalView(next);
+    },
+    [keepInAddress, navigate, storeView],
+  );
+  const setCursor = useCallback(
+    (next: dayjs.Dayjs | ((current: dayjs.Dayjs) => dayjs.Dayjs)) => {
+      if (!keepInAddress) {
+        setLocalCursor(next);
+        return;
+      }
+      const latestDay = readDayParam(new URLSearchParams(window.location.search).get("date"));
+      const value = typeof next === "function" ? next(latestDay ? dayjs(latestDay) : nowBangkok()) : next;
+      patchSearch(navigate, { date: value.isSame(nowBangkok(), "day") ? null : value.format("YYYY-MM-DD") });
+    },
+    [keepInAddress, navigate],
+  );
   const focusedDate = useRef<string | null>(null);
   useEffect(() => {
     if (!initialDate || focusedDate.current === initialDate) return;
@@ -232,14 +294,14 @@ export default function PremiumCalendar({
 
   const go = useCallback(
     (direction: 1 | -1) => setCursor((c) => stepCursor(view, c, direction)),
-    [view],
+    [view, setCursor],
   );
-  const goToday = useCallback(() => setCursor(nowBangkok()), []);
+  const goToday = useCallback(() => setCursor(nowBangkok()), [setCursor]);
 
   const openDay = useCallback((dateStr: string) => {
     setCursor(dayjs(dateStr));
     setView("day");
-  }, [setView]);
+  }, [setCursor, setView]);
 
   /* -- drag to reschedule ------------------------------------------------ */
 
@@ -293,7 +355,12 @@ export default function PremiumCalendar({
 
   /* -- render ------------------------------------------------------------ */
 
-  const transition = reduceMotion ? { duration: 0 } : { duration: 0.15 };
+  // Admin motion: precise and subtle. A view change cross-fades over the hover duration; nothing on the
+  // first paint (AnimatePresence initial={false}) and nothing at motion level "off" (or reduced motion).
+  const transition = level === "off" ? { duration: 0 } : { duration: motionDur.hover };
+  const noneInRange = !isLoading && inRange.length === 0;
+  const allFiltered = inRange.length > 0 && visible.length === 0;
+  const clearFilters = () => setFilters(EMPTY_FILTERS);
 
   return (
     <DndContext
@@ -312,7 +379,7 @@ export default function PremiumCalendar({
                 variant="ghost"
                 size="icon"
                 onClick={() => go(-1)}
-                aria-label="Previous"
+                aria-label={`Previous ${view === "day" ? "day" : view === "week" ? "week" : "month"}`}
                 className="rounded-r-none"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -328,7 +395,7 @@ export default function PremiumCalendar({
                 variant="ghost"
                 size="icon"
                 onClick={() => go(1)}
-                aria-label="Next"
+                aria-label={`Next ${view === "day" ? "day" : view === "week" ? "week" : "month"}`}
                 className="rounded-l-none"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -364,7 +431,7 @@ export default function PremiumCalendar({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 rounded-hec-md bg-hec-sunken p-1">
+          <div role="group" aria-label="View" className="flex items-center gap-1 rounded-hec-md bg-hec-sunken p-1">
             {VIEWS.map(({ key, label, icon }) => (
               <Button
                 key={key}
@@ -375,13 +442,16 @@ export default function PremiumCalendar({
                 // Round 3 (schedule craft): on a phone the word sits under the icon instead of the
                 // icon alone, so the view switch can be read, not guessed.
                 className={cn(
-                  "rounded-hec-sm text-hec-ink-soft hover:text-hec-ink",
+                  "relative rounded-hec-sm text-hec-ink-soft hover:text-hec-ink",
                   isMobile ? "h-auto min-h-hec-target flex-col gap-0.5 px-2 py-1" : "px-3",
                   view === key && "bg-hec-raised text-hec-ink shadow-hec-1 hover:bg-hec-raised",
                 )}
               >
                 {icon}
                 <span className={isMobile ? "text-hec-caption leading-tight" : "text-hec-small"}>{label}</span>
+                {/* The kit's one moving brass line follows the chosen view (the choice itself is aria-pressed
+                    and the raised surface, never the line alone). */}
+                <TabIndicator layoutId={`calendar-view-${viewRowId}`} active={view === key} className="inset-x-2 bottom-0.5" />
               </Button>
             ))}
           </div>
@@ -396,28 +466,58 @@ export default function PremiumCalendar({
           actionableCount={actionableCount}
           varianceCount={varianceCount}
           colorFor={colorFor}
+          showRegisterChip={showRegisterChip}
         />
 
-        <div className="flex flex-wrap items-center gap-2 text-hec-caption text-hec-ink-soft">
-          <span className="tabular-nums">
-            {visible.length} session{visible.length === 1 ? "" : "s"}
-          </span>
+        <div className="flex flex-wrap items-center gap-2 text-hec-caption text-hec-ink-soft" aria-live="polite">
+          {/* While the first read is under way there is no count to give (never a believable 0). */}
+          {isLoading && inRange.length === 0 ? null : (
+            <span className="tabular-nums">{visible.length === 1 ? "1 lesson" : `${visible.length} lessons`}</span>
+          )}
           {visible.length !== inRange.length && (
             <span className="tabular-nums">· {inRange.length} before filtering</span>
           )}
           {isAdmin && !isMobile && view !== "agenda" && (
-            <span className="ml-auto">Drag a session to reschedule it</span>
+            <span className="ml-auto">Drag a lesson to move it; the move is checked before it is saved</span>
           )}
         </div>
 
         {/* Body */}
         <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-2 shadow-hec-1 md:p-3">
           {isLoading && inRange.length === 0 ? (
-            <div className="py-16 text-center text-hec-small text-hec-ink-soft">
-              Loading sessions…
-            </div>
+            // Shaped like the lessons it is waiting for, not a bare line of text.
+            <SkeletonRows rows={6} figure={false} label="Loading the lessons" className="p-2" />
+          ) : (view === "week" || view === "day") && (noneInRange || allFiltered) ? (
+            // An empty time grid said nothing: say which it is, and what to do.
+            allFiltered ? (
+              <EmptyState
+                kind="filtered"
+                compact
+                title={`No lesson ${PERIOD_WORD[view]} matches the filters`}
+                body="There are lessons in this period; the filters above hide every one of them."
+                action={
+                  hasActiveFilters(filters) ? (
+                    <Button variant="outline" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <EmptyState
+                kind="none"
+                compact
+                title={`No lessons ${PERIOD_WORD[view]}`}
+                body={`Move to another ${view === "day" ? "day" : "week"} with the arrows, or open the month to see what is scheduled.`}
+                action={
+                  <Button variant="outline" onClick={() => setView("month")}>
+                    Open the month
+                  </Button>
+                }
+              />
+            )
           ) : (
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={view}
                 initial={{ opacity: 0 }}
@@ -453,6 +553,8 @@ export default function PremiumCalendar({
                     events={visible}
                     currentMonth={cursor}
                     onSelectEvent={onSelectEvent!}
+                    filtered={allFiltered}
+                    onClearFilters={hasActiveFilters(filters) ? clearFilters : undefined}
                   />
                 )}
               </motion.div>

@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { AlertTriangle } from "lucide-react";
+import { Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { dayjs, nowBangkok } from "@/lib/date";
 import { statusTreatment, type ClassColor } from "@/lib/classColors";
 import { describeVariance, formatSignedMinutes } from "@/lib/sessionDuration";
 import { eventAccessibleName } from "./lib/eventLabel";
 import {
+  STATUS_ICON,
   STATUS_META,
   colorKeyFor,
   deriveTimeWindow,
@@ -14,6 +15,7 @@ import {
   formatTime,
   getStatusKey,
   layoutDay,
+  openingMinutes,
   type CalendarEvent,
 } from "./lib/calendarStatus";
 
@@ -59,6 +61,12 @@ function EventBlock({
   const color = colorFor(colorKeyFor(event));
   const treatment = statusTreatment(statusKey);
   const variance = eventVariance(event);
+  // A lesson that is over keeps full-contrast text on a quiet sunken box (never faded), and its state's
+  // icon sits beside the name with the Schedule key's own icon; the word is in the accessible name.
+  const past = treatment.past;
+  const StateIcon = past || treatment.showWarning ? STATUS_ICON[statusKey] : null;
+  const stateIconTone =
+    statusKey === "canceled" ? "text-hec-danger" : statusKey === "needsAttention" ? "text-hec-warn" : "text-hec-ink-soft";
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: event.id,
@@ -151,10 +159,10 @@ function EventBlock({
       className={cn(
         "absolute rounded-hec-sm border py-1 pl-2 pr-1 text-left",
         grown ? "z-10 shadow-hec-1" : "overflow-hidden",
-        "transition-shadow duration-hec-1 ease-hec hover:shadow-hec-2",
+        "transition-shadow duration-hec-hover ease-hec hover:shadow-hec-2",
         FOCUS,
-        color.tint,
-        color.border,
+        past ? past.fill : color.tint,
+        past ? past.border : color.border,
         treatment.wrapper,
         draggable && "cursor-grab active:cursor-grabbing",
         isDragging && "opacity-40",
@@ -168,13 +176,16 @@ function EventBlock({
         <div
           className={cn(
             "min-w-0 flex-1 whitespace-normal break-words [hyphens:none] text-hec-caption font-semibold leading-tight",
-            color.text,
+            past ? past.text : color.text,
             treatment.label,
           )}
         >
           {event.class_name}
         </div>
-        {variance && <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-hec-warn" aria-hidden />}
+        {StateIcon ? <StateIcon className={cn("h-3.5 w-3.5 shrink-0", stateIconTone)} aria-hidden /> : null}
+        {/* A wrong length is the Schedule's "wrong length" filter's own timer, not the warning triangle,
+            which is the register's. */}
+        {variance && <Timer className="h-3.5 w-3.5 shrink-0 text-hec-warn" aria-hidden />}
       </div>
       {/* A space between the lines, so their text does not run together
           ("...Nguyên17:30") for WCAG 2.5.3. White space between blocks is not drawn. */}
@@ -275,22 +286,40 @@ export default function TimeGridView({
 
   const colMinWidth = isMobile ? 112 : 0;
 
-  // A phone shows about two of the week's columns. Open the week with today's column in view, once
-  // per week shown (the person's own sideways scroll is never fought after that).
+  // Where the grid opens (Aurelia C1, R1 teacher m6, R2 schedule): the time axis runs from the earliest
+  // lesson of the whole week, so a Saturday-morning class put the grid's top hours before the evening
+  // lessons people come for, below the fold. The grid is its own scroll box (the day row stays on top,
+  // the hours on the left) and opens 30 minutes above today's first lesson when today is shown and has
+  // one, else above the first lesson shown; a phone also opens at today's column. Once per period shown
+  // (week or day) and size: a refetch, a filter or the minute tick never moves it, and the person's own
+  // scrolling is never fought. An instant jump, not an animation.
   const firstDayKey = days[0]?.format("YYYY-MM-DD");
   const todayIndex = days.findIndex((day) => day.isSame(now, "day"));
-  useEffect(() => {
-    if (!isMobile || todayIndex <= 0 || !scrollRef.current) return;
-    scrollRef.current.scrollLeft = todayIndex * colMinWidth;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMobile, firstDayKey]);
+  const todayKey = todayIndex >= 0 ? days[todayIndex].format("YYYY-MM-DD") : undefined;
+  const anchorKey = `${firstDayKey}:${days.length}:${isMobile ? "phone" : "wide"}`;
+  const anchoredFor = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || anchoredFor.current === anchorKey) return;
+    const first = openingMinutes(events, todayKey);
+    // Nothing on screen yet: wait for the lessons rather than settle on the empty top.
+    if (first === null) return;
+    anchoredFor.current = anchorKey;
+    el.scrollTop = Math.max(0, (first - 30 - startMin) * PX_PER_MIN);
+    if (isMobile && todayIndex > 0) el.scrollLeft = todayIndex * colMinWidth;
+  }, [anchorKey, events, todayKey, startMin, isMobile, todayIndex, colMinWidth]);
 
   return (
-    <div ref={scrollRef} className={cn(isMobile && "overflow-x-auto")}>
+    <div
+      ref={scrollRef}
+      // The grid scrolls inside its own box (both ways on a phone); the box is never taller than most of
+      // the screen, so the page around it still scrolls past it.
+      className="max-h-[max(26rem,70vh)] overflow-auto"
+    >
       <div style={{ minWidth: isMobile ? days.length * colMinWidth + 56 : undefined }}>
-        {/* Day headers */}
+        {/* Day headers: they stay on top while the hours scroll under them. */}
         <div
-          className="grid border-b border-hec-line"
+          className="sticky top-0 z-40 grid border-b border-hec-line bg-hec-surface"
           style={{ gridTemplateColumns: `${GUTTER} repeat(${days.length}, minmax(0, 1fr))` }}
         >
           {/* Round 3 (review finding 5): the corner stays with the sticky hour gutter on a phone. */}

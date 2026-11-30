@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,10 +8,14 @@ import { ClassForm } from "@/components/admin/ClassForm";
 import { ClassesList } from "@/components/admin/ClassesList";
 import { CreateDialog } from "@/components/admin/people/CreateDialog";
 import { Page, PageHeader } from "@/components/aurelia";
+import { returnState } from "@/components/admin/class/returnPath";
 
 const ClassesTab = () => {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
+  // Enrolment changes offers the way back to this list as it is now (its search kept): Aurelia C1.
+  const location = useLocation();
+  const here = `${location.pathname}${location.search}`;
 
   // Real-time subscription for enrollment changes
   useEffect(() => {
@@ -49,7 +53,7 @@ const ClassesTab = () => {
               New class
             </Button>
             <Button asChild variant="outline">
-              <Link to="/classes">Enrolment changes</Link>
+              <Link to="/classes" state={returnState(here, "Classes")}>Enrolment changes</Link>
             </Button>
           </>
         }

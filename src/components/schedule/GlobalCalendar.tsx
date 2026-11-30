@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { dayjs, nowBangkok } from "@/lib/date";
+import { dayjs } from "@/lib/date";
 import PremiumCalendar, {
   type CalendarEvent,
   type RescheduleRequest,
   type VisibleRange,
 } from "@/components/calendar/PremiumCalendar";
-import { getVisibleRange } from "@/components/calendar/lib/useCalendarView";
+import { getVisibleRange, openingState } from "@/components/calendar/lib/useCalendarView";
+import { patchSearch } from "@/components/calendar/lib/searchState";
 import {
   configuredLengths,
   expectedLengthFor,
@@ -21,8 +22,7 @@ import AttendanceDrawer from "@/components/admin/class/AttendanceDrawer";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/aurelia";
-import { STATUS_META_IVORY } from "@/components/calendar/lib/calendarStatus";
-import { AlertTriangle, Ban, CalendarCheck, CalendarClock, CircleCheck, Sun } from "lucide-react";
+import { STATUS_ICON, STATUS_META_IVORY, type StatusKey } from "@/components/calendar/lib/calendarStatus";
 import { GuardDialog, PayGuardDialog } from "@/components/admin/session-guard/GuardDialog";
 import type { PayOp } from "@/lib/lessonPayGuard";
 import type { MoveChange } from "@/components/admin/session-guard/useGuardedChange";
@@ -49,6 +49,21 @@ interface GlobalCalendarProps {
    * link. It is fetched as the signed-in user, so RLS decides what is found.
    */
   initialSessionId?: string;
+  /**
+   * The Schedule page (Aurelia C1): keep the view and date in the address, and open a lesson as
+   * its own history entry (`?session=<id>`, pushed), so Back closes the lesson and keeps the
+   * period, Forward or a reload brings it back, and leaving for the lesson report and coming back
+   * reopens it. Closing the sheet is that same Back. Off by default: the teacher pages that embed
+   * the calendar (and read `?session` themselves) keep exactly what they had.
+   */
+  keepInAddress?: boolean;
+  /** False where the page already counts the registers waiting (the teacher's attendance page). */
+  showRegisterChip?: boolean;
+}
+
+/** The history state of an entry this calendar pushed for an opened lesson. */
+interface LessonEntryState {
+  hecLessonOpened?: string;
 }
 
 const SESSION_SELECT = `
@@ -87,29 +102,37 @@ export interface CalendarSessionRow {
   attendance?: Array<{ student_id: string; status: string }> | null;
 }
 
-/** What each lesson state looks like, in icon + word + the rail colour, never colour alone. */
-const LEGEND: { key: keyof typeof STATUS_META_IVORY; icon: typeof CalendarClock; note: string }[] = [
-  { key: "today", icon: CalendarClock, note: "marked with a brass rail" },
-  { key: "scheduled", icon: CalendarCheck, note: "still to come" },
-  { key: "needsAttention", icon: AlertTriangle, note: "started, attendance not taken" },
-  { key: "held", icon: CircleCheck, note: "took place" },
-  { key: "canceled", icon: Ban, note: "struck through" },
-  { key: "holiday", icon: Sun, note: "no lesson" },
+/**
+ * What each lesson state looks like, in icon + word + the rail colour, never colour alone. The words
+ * are the teacher day's (calendarStatus: "Register not marked", "Lesson held"), so the register queue,
+ * the register sheet and this key say one thing (R4-TEACHER-DAILY Minor 5); the icons are the ones
+ * the lessons themselves carry.
+ */
+const LEGEND: { key: StatusKey; note: string }[] = [
+  { key: "today", note: "still to come today, with a brass edge" },
+  { key: "scheduled", note: "still to come" },
+  { key: "needsAttention", note: "the lesson has started and nobody has marked it yet, with an amber ring" },
+  { key: "held", note: "over, on a plain box" },
+  { key: "canceled", note: "struck through, on a plain box" },
+  { key: "holiday", note: "no lesson" },
 ];
 
 const StatusLegend = () => (
   <ul aria-label="What the lesson states mean" className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">
-    {LEGEND.map(({ key, icon: Icon, note }) => (
-      <li key={key} className="flex min-w-0 items-start gap-2">
-        <span aria-hidden="true" className={`mt-0.5 h-4 w-1 shrink-0 rounded-full ${STATUS_META_IVORY[key].rail}`} />
-        <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-        {/* Round 3 (schedule craft): the word and its note are one line of text that wraps as a
-            sentence, instead of two flex columns that split "Needs attendance" from its note at 375 px. */}
-        <span className="min-w-0">
-          <span className="font-medium text-hec-ink">{STATUS_META_IVORY[key].label}</span> {note}
-        </span>
-      </li>
-    ))}
+    {LEGEND.map(({ key, note }) => {
+      const Icon = STATUS_ICON[key];
+      return (
+        <li key={key} className="flex min-w-0 items-start gap-2">
+          <span aria-hidden="true" className={`mt-0.5 h-4 w-1 shrink-0 rounded-full ${STATUS_META_IVORY[key].rail}`} />
+          <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+          {/* Round 3 (schedule craft): the word and its note are one line of text that wraps as a
+              sentence, instead of two flex columns that split the word from its note at 375 px. */}
+          <span className="min-w-0">
+            <span className="font-medium text-hec-ink">{STATUS_META_IVORY[key].label}</span> {note}
+          </span>
+        </li>
+      );
+    })}
   </ul>
 );
 
@@ -121,21 +144,36 @@ const GlobalCalendar = ({
   onEditSession,
   onSelectSession,
   initialSessionId,
+  keepInAddress = false,
+  showRegisterChip = true,
 }: GlobalCalendarProps) => {
   const [selectedSession, setSelectedSession] = useState<any>(null);
-  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedRef = useRef<any>(null);
+  selectedRef.current = selectedSession;
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
   const openedFor = useRef<string | null>(null);
   const [openFailed, setOpenFailed] = useState(false);
   const { studentId } = useStudentProfile();
   const { user } = useAuth();
+  // The Schedule: a lesson opened here is its own history entry (see keepInAddress). Not for the
+  // student's read-only drawer, and not when a caller takes the click over.
+  const sessionInAddress = keepInAddress && role !== "student" && !onSelectSession;
+  const urlSession = sessionInAddress ? searchParams.get("session") : null;
 
   // Fetch by the dates that are ACTUALLY ON SCREEN, not by calendar month.
   //
   // The old version always fetched a month while the week and day views moved
   // their own cursor without telling anyone, so paging the week view past a
-  // month boundary rendered an empty calendar. The initial value matches what
-  // PremiumCalendar will ask for on mount, so there is no wasted first fetch.
-  const [range, setRange] = useState<VisibleRange>(() => getVisibleRange("week", nowBangkok()));
+  // month boundary rendered an empty calendar. The initial value is what
+  // PremiumCalendar opens on (openingState: the address's view and date on the
+  // Schedule, else the remembered view and today), so there is no wasted first
+  // fetch: it used to assume "week" even when the remembered view was a month.
+  const [range, setRange] = useState<VisibleRange>(() => {
+    const opening = openingState(keepInAddress, searchParams);
+    return getVisibleRange(opening.view, opening.cursor);
+  });
 
   const handleRangeChange = useCallback((next: VisibleRange) => {
     setRange((prev) =>
@@ -223,9 +261,14 @@ const GlobalCalendar = ({
 
   // Deep link: open the register for one session, once.
   const wantsDeepLink = !!initialSessionId && role !== "student" && !onSelectSession;
+  // On the Schedule a lesson already on screen is opened from the rows held (the effect below), so the
+  // one-row read below is skipped for it; a lesson of another week is still read, as before. The rows
+  // and the read select the same columns (SESSION_SELECT), so the sheet gets the same row either way.
+  const linkOnScreen =
+    sessionInAddress && !!initialSessionId && rawSessions.some((s: any) => s.id === initialSessionId);
   const { data: linked, isFetched: linkFetched } = useQuery({
     queryKey: ["calendar-session-link", initialSessionId, user?.id],
-    enabled: wantsDeepLink && !!user,
+    enabled: wantsDeepLink && !!user && !linkOnScreen && openedFor.current !== initialSessionId,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("sessions")
@@ -240,22 +283,69 @@ const GlobalCalendar = ({
   useEffect(() => {
     if (!wantsDeepLink || !linkFetched || openedFor.current === initialSessionId) return;
     openedFor.current = initialSessionId!;
-    if (linked && linked.status !== "Canceled") setSelectedSession(linked);
+    // A lesson the person opened here (its own history entry, reached again by a reload or Forward)
+    // reopens whatever its status, as a click on it would; a link from elsewhere keeps its rule.
+    const openedHere =
+      sessionInAddress && (location.state as LessonEntryState | null)?.hecLessonOpened === initialSessionId;
+    if (linked && (linked.status !== "Canceled" || openedHere)) setSelectedSession(linked);
     else setOpenFailed(true);
+    // location.state is read from the same render as the answer; it is not a reason to run again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsDeepLink, linkFetched, linked, initialSessionId]);
 
+  // The Schedule's lesson in the address (keepInAddress). The address is the truth for which lesson is
+  // open: Back takes `?session` away and the sheet closes with it; Forward, a reload or coming back
+  // from the lesson report brings it back and the lesson opens again from the rows on screen (a lesson
+  // of another week is found by the one-row read above). A link from elsewhere (the admin home's
+  // "register not taken" rows) keeps its old rule: a cancelled lesson is not opened from a link.
+  const prevUrlSession = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sessionInAddress) return;
+    const prev = prevUrlSession.current;
+    prevUrlSession.current = urlSession;
+    if (prev && !urlSession) {
+      openedFor.current = null;
+      setOpenFailed(false);
+      if (selectedRef.current) {
+        setSelectedSession(null);
+        void refetch();
+      }
+      return;
+    }
+    if (!urlSession || openedFor.current === urlSession) return;
+    const raw = rawSessions.find((s: any) => s.id === urlSession);
+    if (!raw) return;
+    openedFor.current = urlSession;
+    const openedHere = (location.state as LessonEntryState | null)?.hecLessonOpened === urlSession;
+    if (!openedHere && raw.status === "Canceled") setOpenFailed(true);
+    else setSelectedSession(raw);
+    // location.state is read from the same render as urlSession; refetch is stable enough to leave out.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionInAddress, urlSession, rawSessions]);
+
+  // Replace, from the address as it is now (patchSearch), keeping every other parameter.
   const dropSessionParam = useCallback(() => {
-    if (!searchParams.has("session")) return;
-    const next = new URLSearchParams(searchParams);
-    next.delete("session");
-    setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams]);
+    patchSearch(navigate, { session: null });
+  }, [navigate]);
 
   const closeDrawer = useCallback(() => {
+    const id = selectedRef.current?.id as string | undefined;
     setSelectedSession(null);
-    dropSessionParam();
     void refetch();
-  }, [dropSessionParam, refetch]);
+    const openedHere = !!id && (location.state as LessonEntryState | null)?.hecLessonOpened === id;
+    if (sessionInAddress && openedHere) {
+      // This sheet was opened here as its own history entry, so closing it is Back: the entry goes and
+      // Back afterwards leaves the Schedule instead of landing on the same week twice. Unless a link in
+      // the sheet has already moved on in this click (the lesson report, after "close without
+      // saving"): then the address has changed and nothing is undone.
+      const here = window.location.href;
+      window.setTimeout(() => {
+        if (window.location.href === here) navigate(-1);
+      }, 0);
+      return;
+    }
+    dropSessionParam();
+  }, [dropSessionParam, refetch, sessionInAddress, location.state, navigate]);
 
   /* ------------------------------------------------- reschedule, checked */
 
@@ -350,10 +440,20 @@ const GlobalCalendar = ({
       if (!raw) return;
       // A caller with its own drawer takes the raw row and renders it itself;
       // otherwise the calendar opens the one that suits the role.
-      if (onSelectSession) onSelectSession(raw);
-      else setSelectedSession(raw);
+      if (onSelectSession) {
+        onSelectSession(raw);
+        return;
+      }
+      setSelectedSession(raw);
+      // Its own history entry: Back closes it and keeps the period (see keepInAddress). A second press
+      // before the sheet is up (the address already names a lesson) adds no second entry.
+      if (sessionInAddress && !new URLSearchParams(window.location.search).get("session")) {
+        openedFor.current = raw.id;
+        const entry: LessonEntryState = { hecLessonOpened: raw.id };
+        patchSearch(navigate, { session: raw.id }, { push: true, state: entry });
+      }
     },
-    [rawSessions, onSelectSession],
+    [rawSessions, onSelectSession, sessionInAddress, navigate],
   );
 
   return (
@@ -380,7 +480,7 @@ const GlobalCalendar = ({
       {isError && (
         <ErrorState
           title="The schedule could not be loaded"
-          body="This is not an empty week: the lessons did not arrive. Nothing was changed."
+          body="This is not an empty calendar: the lessons did not arrive. Nothing was changed."
           onRetry={() => {
             void refetch();
           }}
@@ -401,6 +501,8 @@ const GlobalCalendar = ({
         onRangeChange={handleRangeChange}
         isAdmin={role === "admin"}
         initialDate={wantsDeepLink && linked?.date ? linked.date : undefined}
+        keepInAddress={keepInAddress}
+        showRegisterChip={showRegisterChip}
       />
       </div>
 
