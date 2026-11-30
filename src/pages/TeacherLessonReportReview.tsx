@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Loader2, Lock, Plus, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
@@ -16,6 +16,7 @@ import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspa
 import { ReportStage, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
 import { Download } from "lucide-react";
 import { mmss } from "@/lib/lessonMonitor";
+import { backTargetOf } from "@/lib/lessonWorkspace";
 import {
   approvalProblems, buildApproval, readDraft, type Draft, type Met, type QuizKind, type QuizQuestion, type Review,
 } from "@/lib/lessonReportApproval";
@@ -104,6 +105,7 @@ export default function TeacherLessonReportReview() {
 }
 
 function LessonReportEditor({ sessionId }: { sessionId: string }) {
+  const back = backTargetOf(useLocation().state);
   const lesson = useLessonInfo(sessionId);
   const teacherCan = useLessonReportTeacherCan(sessionId);
   const draftRow = useLessonDraft(sessionId);
@@ -415,8 +417,10 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     <Layout title="Lesson report">
       <Page variant="reading" className="max-w-4xl">
         <div className="space-y-4">
-          <TextLink to="/teacher/class-reports">
-            <span className="inline-flex items-center gap-1"><ArrowLeft aria-hidden="true" className="h-4 w-4" /> All lesson reports</span>
+          {/* Back to where the teacher came from: the list with its search, or the lesson monitor at its report
+              (router state, Aurelia C1 LI); a link opened from anywhere else goes to the list. */}
+          <TextLink to={back.to}>
+            <span className="inline-flex items-center gap-1"><ArrowLeft aria-hidden="true" className="h-4 w-4" /> {back.label}</span>
           </TextLink>
           <PageHeader
             title="Lesson report"
