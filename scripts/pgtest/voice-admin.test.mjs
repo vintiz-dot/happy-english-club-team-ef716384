@@ -312,6 +312,12 @@ const base = () => ({
     [["reliability", "missing"], ["verification", "live"], ["enrolment", "populated"], ["models", "populated"], ["health", "missing"], ["privacy", "static"]]);
   const allBasis = { ...full, snapshot: { ...full.snapshot, stats: { ...full.snapshot.stats, health: { ...full.snapshot.stats.health, precision: { basis: "all", model: "ecapa", chosen: null } } } } };
   ok("fewer than 30 blind groups: the sample says so, never a figure", /Fewer than 30 blind groups/.test(M.sectionDiagnostics(allBasis, NOW)[0].sample));
+  const noBasis = { ...full, snapshot: { ...full.snapshot, stats: { ...full.snapshot.stats, health: { ...full.snapshot.stats.health, precision: { model: "ecapa", chosen: null } } } } };
+  ok("no basis published: read as fewer than 30 blind, as the region's verdict reads it", /Fewer than 30 blind groups/.test(M.sectionDiagnostics(noBasis, NOW)[0].sample));
+  const zeroNamed = { ...full, snapshot: { ...full.snapshot, stats: { ...full.snapshot.stats, health: { ...full.snapshot.stats.health, precision: { basis: "blind", model: "ecapa", chosen: { ...T(900, 0, 0, 0), threshold: 0.7 } } } } } };
+  eq("blind answers but nothing named: the sample agrees with the 'no threshold' verdict, never '0 s named'",
+    [M.reliabilityView(zeroNamed).state, M.sectionDiagnostics(zeroNamed, NOW)[0].sample], ["no-threshold", "Blind groups answered; no threshold named any speech within the bar"]);
+  ok("a part missing from a published snapshot is worded as not in it, never as updated then", /Not in the figures published \$\{at\}/.test(readFileSync(resolve(repo, "src/components/admin/voice/voiceKit.tsx"), "utf8")));
 
   // chart periods
   eq("the weeks chart's periods", [...M.WEEK_PERIODS], [4, 8, 12]);
