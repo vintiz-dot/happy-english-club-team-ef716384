@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { dayjs } from "@/lib/date";
+import { dayjs, nowBangkok } from "@/lib/date";
+import { readDayParam } from "./searchState";
 
 export type CalendarViewType = "month" | "week" | "day" | "agenda";
 
@@ -15,18 +16,20 @@ const VALID: CalendarViewType[] = ["month", "week", "day", "agenda"];
  * school's timetable is a fixed weekly rhythm, so the time grid is the most
  * useful thing to land on before we know anything about the person.
  */
-export function usePersistedView(fallback: CalendarViewType = "week") {
-  const [view, setViewState] = useState<CalendarViewType>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored && VALID.includes(stored as CalendarViewType)) {
-        return stored as CalendarViewType;
-      }
-    } catch {
-      /* private window, or site data blocked - fall through */
+export function readStoredView(fallback: CalendarViewType = "week"): CalendarViewType {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored && VALID.includes(stored as CalendarViewType)) {
+      return stored as CalendarViewType;
     }
-    return fallback;
-  });
+  } catch {
+    /* private window, or site data blocked - fall through */
+  }
+  return fallback;
+}
+
+export function usePersistedView(fallback: CalendarViewType = "week") {
+  const [view, setViewState] = useState<CalendarViewType>(() => readStoredView(fallback));
 
   const setView = useCallback((next: CalendarViewType) => {
     setViewState(next);
@@ -38,6 +41,26 @@ export function usePersistedView(fallback: CalendarViewType = "week") {
   }, []);
 
   return [view, setView] as const;
+}
+
+/** A view name from the address, when it is one. */
+export function readViewParam(raw: string | null): CalendarViewType | null {
+  return raw && VALID.includes(raw as CalendarViewType) ? (raw as CalendarViewType) : null;
+}
+
+/**
+ * The view and the day a calendar opens on: the address's `view` and `date` when the calendar keeps
+ * them there (the Schedule: Aurelia C1), else the remembered view and today. The calendar and the page
+ * that fetches for it both start from this, so the first read asks for the dates actually shown.
+ */
+export function openingState(
+  keepInAddress: boolean,
+  params: URLSearchParams,
+  fallback: CalendarViewType = "week",
+): { view: CalendarViewType; cursor: dayjs.Dayjs } {
+  const view = (keepInAddress ? readViewParam(params.get("view")) : null) ?? readStoredView(fallback);
+  const day = keepInAddress ? readDayParam(params.get("date")) : null;
+  return { view, cursor: day ? dayjs(day) : nowBangkok() };
 }
 
 export interface VisibleRange {
