@@ -88,12 +88,21 @@ function deltaOf(now: number, before: number | undefined, money = true): { direc
 
 export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: () => void }) {
   // The month is in the address (`?month=YYYY-MM`, the name Finance and Payroll use), so a
-  // reload, Back or a link from Finance for October opens October (C3, R6 Minor 10). A value
-  // that is not one of the picker's months falls back to this month (Hanoi). Every other
-  // parameter is kept. Display state only: the reads receive the month exactly as before.
+  // reload, Back or a link from Finance for October opens October (C3, R6 Minor 10). Any real
+  // month from 2000-01 to two months ahead (Finance's range) opens as it is and is added to the
+  // picker when it is not one of its fifteen, as Payroll does; anything else falls back to this
+  // month (Hanoi). Every other parameter is kept. Display state only: the reads receive the
+  // month exactly as before.
   const [searchParams, setSearchParams] = useSearchParams();
   const urlMonth = searchParams.get("month");
-  const month = urlMonth && monthOptions().some((o) => o.value === urlMonth) ? urlMonth : dayjs().tz().format("YYYY-MM");
+  const lastMonth = dayjs().tz().add(2, "month").format("YYYY-MM");
+  const urlOk = !!urlMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(urlMonth) && urlMonth >= "2000-01" && urlMonth <= lastMonth;
+  const month = urlOk ? (urlMonth as string) : dayjs().tz().format("YYYY-MM");
+  const pickerMonths = monthOptions();
+  if (!pickerMonths.some((o) => o.value === month)) {
+    pickerMonths.push({ value: month, label: dayjs(`${month}-01`).format("MMMM YYYY") });
+    pickerMonths.sort((a, b) => (a.value < b.value ? 1 : -1));
+  }
   const setMonth = (m: string) => {
     const next = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
     if (next.get("month") === m) return;
@@ -150,7 +159,7 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
             <Select value={month} onValueChange={setMonth}>
               <SelectTrigger id={monthId} className="w-full min-h-hec-target sm:w-[220px]"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {monthOptions().map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+                {pickerMonths.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
