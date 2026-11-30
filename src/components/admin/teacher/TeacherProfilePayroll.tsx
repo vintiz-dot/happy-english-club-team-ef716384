@@ -144,7 +144,7 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
               <p className="flex items-start gap-1.5 text-hec-small text-hec-ink-soft" role="status">
                 <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-ink" aria-hidden="true" />
                 <span>
-                  {monthLabel} is closed: the totals are what this teacher was paid at.
+                  {monthLabel} is closed: the earned total is what this teacher was paid at; the projected total is worked out today.
                   {withheld ? ` ${WITHHELD.admin}` : " Corrections since the close are in the month-close panel on Payroll."}
                 </span>
               </p>

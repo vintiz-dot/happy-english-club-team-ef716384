@@ -327,7 +327,7 @@ export default function TeacherPayroll() {
           <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft" role="status">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-ink" aria-hidden="true" />
             <span>
-              This month is closed: the totals are what it was paid at.
+              This month is closed: Amount Earned is what it was paid at; the projection and Lost Income are worked out today.
               {withheld && ` ${WITHHELD.teacher}`}
             </span>
           </p>
@@ -374,7 +374,7 @@ export default function TeacherPayroll() {
               ratio="7-5"
               asideLabel="What these figures are"
               main={
-                <Section title={`Statement for ${monthLabel}`} description={view.closed ? "As paid when payroll closed the month." : "What payroll has for you so far this month."} divided={false}>
+                <Section title={`Statement for ${monthLabel}`} description={view.closed ? "Amount Earned is as paid when payroll closed the month; the lines under it are worked out today." : "What payroll has for you so far this month."} divided={false}>
                   <Surface>
                     <dl className="space-y-3 text-hec-body text-hec-ink">
                       <div className="flex items-baseline justify-between gap-4">

@@ -80,7 +80,7 @@ export const TEACHER_PAY_FIGURE = {
   hours: "The length of those lessons, as payroll counts it.",
   earnedOpen: "Your held lessons, each priced at the rate in force on its own date.",
   earnedClosed: "What this month was paid at when payroll closed it.",
-  projected: "Earned plus the lessons still on your timetable this month, priced the same way.",
+  projected: "Earned plus the lessons still on your timetable this month, priced the same way. In a closed month the lessons still to come are worked out today.",
   lost: "Lessons cancelled this month, priced as payroll would have paid them. Not part of your pay.",
 } as const;
 
@@ -94,9 +94,9 @@ export const PROFILE_PAY_FIGURE = {
 /** A closed month whose lessons were corrected after the close (teacherPayrollView: perSessionAvailable false). */
 export const WITHHELD = {
   teacher:
-    "Lessons were corrected after this month closed, so per-lesson and per-day amounts are not shown: they are worked out again today and would not add up to what you were paid. The totals above are what was paid.",
+    "Lessons were corrected after this month closed, so per-lesson and per-day amounts are not shown: they are worked out again today and would not add up to what you were paid. Amount Earned is what was paid.",
   admin:
-    "Lessons were corrected after this month closed, so per-lesson amounts are not shown: they are worked out again today and would not add up to what was paid. The totals are what was paid; the difference is in the month-close panel on Payroll.",
+    "Lessons were corrected after this month closed, so per-lesson amounts are not shown: they are worked out again today and would not add up to what was paid. The earned total is what was paid; the difference is in the month-close panel on Payroll.",
   short: "Per-lesson amounts are not shown for this closed month (see the note above).",
 } as const;
 

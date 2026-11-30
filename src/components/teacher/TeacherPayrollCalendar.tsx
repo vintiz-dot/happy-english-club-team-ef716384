@@ -146,7 +146,7 @@ export default function TeacherPayrollCalendar({
                     </p>
                   )}
                   {totalEarned === null && (
-                    <p className="shrink-0 text-hec-small text-hec-ink-soft" title="Figure unavailable">
+                    <p className="shrink-0 text-hec-small text-hec-ink-soft" title={withheld ? "Figure withheld for this closed month" : "Figure unavailable"}>
                       <span aria-hidden="true">—</span>
                       <span className="sr-only">{withheld ? "Figure withheld for this closed month" : "Figure unavailable"}</span>
                     </p>
@@ -248,7 +248,7 @@ export default function TeacherPayrollCalendar({
                         </div>
                       )}
                       {totalEarned === null && (
-                        <div className="mt-1 text-hec-caption text-hec-ink-soft" title="Figure unavailable">
+                        <div className="mt-1 text-hec-caption text-hec-ink-soft" title={withheld ? "Figure withheld for this closed month" : "Figure unavailable"}>
                           <span aria-hidden="true">—</span>
                           <span className="sr-only">{withheld ? "Figure withheld for this closed month" : "Figure unavailable"}</span>
                         </div>
