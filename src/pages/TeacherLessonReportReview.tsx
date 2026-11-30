@@ -286,11 +286,14 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     const section = target ? document.getElementById(FIX_ID[target.part]) : document.getElementById("lr-approve");
     if (!section) return;
     const scope = target?.question ? document.getElementById(`lr-quiz-q${target.question}`) ?? section : section;
+    // A field first, never the section's own switch (the quiz's "Set it" tick is a button in its header): a key
+    // pressed after the jump must not turn the quiz off.
     const field = target?.part === "lesson"
       ? scope.querySelector<HTMLElement>('textarea[aria-label="Summary"]')
       : target?.part === "children"
         ? scope.querySelector<HTMLElement>("[data-undecided] button:not([disabled])")
-        : scope.querySelector<HTMLElement>("input:not([disabled]), textarea:not([disabled]), button:not([disabled])");
+        : scope.querySelector<HTMLElement>('input:not([disabled]):not([type="hidden"]):not([aria-hidden="true"]), textarea:not([disabled])')
+          ?? scope.querySelector<HTMLElement>("[data-add-item]:not([disabled])");
     scope.scrollIntoView({ block: "start", behavior: level === "full" ? "smooth" : "auto" });
     field?.focus({ preventScroll: true });
   }
@@ -401,7 +404,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               <p className="text-hec-small text-hec-ink-soft">No objectives in this draft.</p>
             )}
             {draft.objectives.length < 4 && (
-              <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => edit((d) => { d.objectives.push({ text: "", text_vi: "", met: "unknown", evidence: "" }); })}>
+              <Button type="button" variant="outline" size="sm" className="mt-3" data-add-item onClick={() => edit((d) => { d.objectives.push({ text: "", text_vi: "", met: "unknown", evidence: "" }); })}>
                 <Plus aria-hidden="true" className="h-4 w-4" /> Add objective
               </Button>
             )}
@@ -614,7 +617,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               <ul className="divide-y divide-hec-line border-y border-hec-line">
                 {draft.photos.map((p, i) => (
                   <li key={p.photo_id} className="flex flex-wrap items-start gap-3 py-3">
-                    <TickLabel checked={p.share} label="Share this photo" onChange={(v) => edit((d) => { d.photos[i].share = v; })}>
+                    <TickLabel checked={p.share} label="Share this photo" onChange={(v) => edit((d) => { d.photos[i].share = v; })}
+                      srLabel={`Share photo ${i + 1} of ${draft.photos.length}${p.caption ? `: ${p.caption}` : ""}`}>
                       {photoUrl.get(p.photo_id)
                         ? <img src={photoUrl.get(p.photo_id)!} alt="" className="h-16 w-16 rounded-hec-sm object-cover" />
                         : <span className="flex h-16 w-16 items-center justify-center rounded-hec-sm bg-hec-sunken p-1 text-center text-hec-caption text-hec-ink-soft">Photo deleted</span>}
@@ -899,7 +903,7 @@ function QuizEditor({ draft, review, setReview, edit, objectives }: {
             <p className="text-hec-small text-hec-ink-soft">No questions yet. A review quiz needs 1 to 15.</p>
           )}
           {draft.quiz.questions.length < 15 && (
-            <Button type="button" variant="outline" size="sm" onClick={() => edit((d) => { d.quiz.questions.push({ ...blank, id: `q${d.quiz.questions.length + 1}` }); })}>
+            <Button type="button" variant="outline" size="sm" data-add-item onClick={() => edit((d) => { d.quiz.questions.push({ ...blank, id: `q${d.quiz.questions.length + 1}` }); })}>
               <Plus aria-hidden="true" className="h-4 w-4" /> Add question
             </Button>
           )}
