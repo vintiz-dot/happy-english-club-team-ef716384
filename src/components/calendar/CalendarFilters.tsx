@@ -164,12 +164,21 @@ export function filtersHaveContent({
   Pick<CalendarFiltersProps, "classes" | "teachers" | "statuses" | "value" | "actionableCount" | "varianceCount">): boolean {
   const alerts =
     part !== "choices" &&
-    ((showRegisterChip && (part === "all" || actionableCount > 0 || value.actionableOnly)) ||
-      (showVarianceChip && varianceCount > 0));
+    ((showRegisterChip && (part === "all" || actionableCount > 0)) ||
+      value.actionableOnly ||
+      (showVarianceChip && varianceCount > 0) ||
+      value.varianceOnly);
   const choices =
     part !== "alerts" &&
-    ((!fixedClass && (classes.length > 0 || teachers.length > 0)) || statuses.length > 1 || hasActiveFilters(value));
+    ((!fixedClass && (classes.length > 0 || teachers.length > 0)) ||
+      statuses.length > 1 ||
+      (part === "all" ? hasActiveFilters(value) : choiceFiltersOn(value)));
   return alerts || choices;
+}
+
+/** A class, teacher or state filter is on (the folded "Filters" panel's own; the two chips are drawn in the open). */
+export function choiceFiltersOn(value: CalendarFilterValue): boolean {
+  return value.classes.length > 0 || value.teachers.length > 0 || value.statuses.length > 0;
 }
 
 export default function CalendarFilters({
@@ -199,7 +208,12 @@ export default function CalendarFilters({
   const choicesPart = part !== "alerts";
   // Drawn in the open (folded mode), the register chip speaks only when a register waits or its filter is on:
   // "No register waiting", a disabled button, is a quiet fact the full row keeps and the folded row leaves out.
-  const registerShown = alertsPart && showRegisterChip && (part === "all" || actionableCount > 0 || value.actionableOnly);
+  // A filter that is ON always shows its chip (pressed), even where the page leaves the chip out, so nothing hides
+  // lessons without a control to say so and undo it (an old ?todo=1 / ?len=1 link on a class page).
+  const registerShown =
+    alertsPart && ((showRegisterChip && (part === "all" || actionableCount > 0)) || value.actionableOnly);
+  const varianceShown = alertsPart && ((showVarianceChip && varianceCount > 0) || value.varianceOnly);
+  const clearShown = choicesPart && (part === "all" ? hasActiveFilters(value) : choiceFiltersOn(value));
   if (
     !filtersHaveContent({
       part,
@@ -262,7 +276,7 @@ export default function CalendarFilters({
       {/* Duration mismatches are a money problem, not a cosmetic one: pay is
           hourly, so a session running longer than its class is configured for
           is an overpayment. Surfaced next to attendance for the same reason. */}
-      {alertsPart && showVarianceChip && varianceCount > 0 && (
+      {varianceShown && (
         <Button
           variant={value.varianceOnly ? "default" : "outline"}
           size="sm"
@@ -332,7 +346,7 @@ export default function CalendarFilters({
         </div>
       )}
 
-      {choicesPart && hasActiveFilters(value) && (
+      {clearShown && (
         <Button
           variant="ghost"
           size="sm"
