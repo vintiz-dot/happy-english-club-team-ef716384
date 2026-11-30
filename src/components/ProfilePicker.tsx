@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { loadMyStudents, clearShellCache } from "@/hooks/useShellQueries";
 import { givenName } from "@/components/family/weekSentence";
-import { CHILD_PARAM, searchWithChild } from "@/components/family/childSelection";
+import { CHILD_PARAM, addressesChild, searchWithChild } from "@/components/family/childSelection";
 import { ageLine } from "@/components/family/SiblingLinks";
 
 function PickerWords({ entry, viClassName }: { entry: { en: string; vi: string }; viClassName: string }) {
@@ -161,7 +161,7 @@ export default function ProfilePicker() {
                     onClick={() => {
                       // A page that names its child in the address (?student=) is given the chosen child too, so the
                       // address and the page agree (replace: choosing is not a step to go Back to).
-                      if (params.has(CHILD_PARAM)) {
+                      if (addressesChild(pathname) && params.has(CHILD_PARAM)) {
                         const search = searchWithChild(params, student.id);
                         if (search !== null) setParams(new URLSearchParams(search), { replace: true });
                       }
