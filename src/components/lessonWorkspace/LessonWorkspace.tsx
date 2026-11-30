@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Ban, CircleHelp, CircleX, EyeOff, Hourglass } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -13,9 +13,10 @@ import { useLessonWorkspace, type LessonWorkspaceData } from "@/hooks/useLessonW
 import { useLessonAudio } from "@/hooks/useLessonAudio";
 import { useMyPilotClasses, useReport, useVoiceGroups, voiceGroupsReadFailed } from "@/hooks/useLessonMonitor";
 import { toReportView } from "@/lib/lessonMonitor";
-import { groupHints, hasVoices, lineVoices, type GroupRow } from "@/lib/lessonMonitorVoices";
+import { groupHints, groupSpans, hasVoices, lineVoices, type GroupRow } from "@/lib/lessonMonitorVoices";
 import {
-  monitorView, processingAudio, recordingRowState, transcriptInHand, type GroupRowIn, type MonitorView,
+  groupParamOf, monitorView, parseSeekParam, processingAudio, recordingRowState, seekParamOf, transcriptInHand,
+  type GroupRowIn, type MonitorView,
 } from "@/lib/lessonWorkspace";
 import { CompactPlayer, Note, RecordingPanel } from "./RecordingPanel";
 import { TranscriptPlayer } from "./TranscriptPlayer";
@@ -47,6 +48,16 @@ import { MonitorNotice } from "./speakerKinds";
  * report is read through useLessonMonitor.useReport, which marks it opened exactly as the pilot reader does
  * (same rpc, same row, same caller, same condition). Nothing else here writes; VoiceGroups saves through its
  * own hook, unchanged.
+ *
+ * Aurelia C1 LI:
+ * - The report body is read ONCE, by useLessonWorkspace. useReport (the opened mark) now runs only while that
+ *   read says the report was never opened (first_opened_at null); its rpc call, row and condition are
+ *   unchanged. Every later visit reads the body once.
+ * - `?t=<seconds>` holds a moment: a timestamp pressed, or the head where playback paused, is written there
+ *   (replace, no history entry), and a reload or a shared link cues the player at it without playing or
+ *   downloading. With no playable audio the transcript only marks that line. A link with `t` and no `view`
+ *   opens on the recording. Old URLs are unchanged.
+ * - `?group=G3` (set by "Answer this voice" in the transcript) opens Who spoke at that voice group.
  */
 export const WORKSPACE_VIEWS = ["report", "recording", "noticed", "speakers", "processing"] as const;
 export type WorkspaceView = (typeof WORKSPACE_VIEWS)[number];
@@ -58,6 +69,17 @@ export function readWorkspaceView(raw: string | null): WorkspaceView {
 
 /** The regions above which the player sits: each can seek. */
 const PLAYER_VIEWS: WorkspaceView[] = ["recording", "noticed", "speakers"];
+
+/**
+ * VoiceGroups (the pilot's file) inside the workspace's Section: its outer card goes, and each group's bordered
+ * box becomes a hairline row, so Who spoke reads like the regions around it. Nothing is hidden; the inner
+ * change for its owner is in docs/project-aurelia/status/C1-LI.md ("Needs the lead").
+ */
+const VOICE_GROUPS_FRAME = cn(
+  "[&>section]:rounded-none [&>section]:border-0 [&>section]:bg-transparent [&>section]:p-0 [&>section]:shadow-none",
+  "[&_[data-voice-group]]:rounded-none [&_[data-voice-group]]:border-x-0 [&_[data-voice-group]]:border-t-0 [&_[data-voice-group]]:border-b",
+  "[&_[data-voice-group]]:border-hec-line [&_[data-voice-group]]:bg-transparent [&_[data-voice-group]]:px-0 [&_[data-voice-group]]:pb-4",
+);
 
 /**
  * The incoming region fades in at duration-hec-tab; nothing else moves. Off at motion level "off" and under
@@ -168,7 +190,10 @@ export interface LessonWorkspaceProps {
 export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const view = readWorkspaceView(params.get("view"));
+  const tParam = parseSeekParam(params.get("t"));
+  // A link that carries a moment and no region opens on the recording; every other URL reads as before.
+  const view: WorkspaceView = params.get("view") === null && tParam !== null ? "recording" : readWorkspaceView(params.get("view"));
+  const groupParam = groupParamOf(params.get("group"));
   const { role } = useAuth() as any;
 
   const ws = useLessonWorkspace(sessionId);
@@ -176,14 +201,21 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
   const visible = d?.monitorAccess === "visible";
   const reportId = visible ? d?.report?.id ?? null : null;
 
-  // The lesson's own teacher opened a monitor region: from then on the report is read as the pilot reader
-  // reads it, which marks it opened (useReport), and gives the raw body VoiceGroups needs.
+  // The lesson's own teacher opened a monitor region. The body is the workspace read's own (one read); the
+  // pilot reader's hook runs only to mark a report never opened before (same rpc, row and condition).
   const [monitorSeen, setMonitorSeen] = useState(false);
   useEffect(() => {
     if (visible && view !== "report") setMonitorSeen(true);
   }, [visible, view]);
-  const opened = useReport(monitorSeen ? reportId : null);
-  const body = opened.data?.body;
+  const seen = monitorSeen || (visible && view !== "report");
+  // Once the mark's read has answered, it is not read again on this visit (no refetch on window focus).
+  const [marked, setMarked] = useState(false);
+  const needsMark = seen && !marked && !!d?.report && d.report.firstOpenedAt === null;
+  const mark = useReport(needsMark ? reportId : null);
+  useEffect(() => {
+    if (mark.isSuccess) setMarked(true);
+  }, [mark.isSuccess]);
+  const body: unknown = seen && visible ? d?.report?.body ?? undefined : undefined;
   const groupsQ = useVoiceGroups(body && hasVoices(body) ? reportId : null);
 
   // Stable references: the playhead re-renders this component many times a second, and the transcript's
@@ -206,6 +238,8 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
   const pilotView = useMemo(() => (body ? toReportView(body) : null), [body]);
   const voices = useMemo(() => (body ? lineVoices(body) : []), [body]);
   const hints = useMemo(() => (body ? groupHints(body) : new Map()), [body]);
+  // Where each voice group can be heard, so a group with no transcript line can still be played (as the pilot).
+  const spans = useMemo(() => (body ? groupSpans(body) : new Map()), [body]);
 
   const audio = useLessonAudio({
     recordingId: visible ? d?.report?.recordingId ?? d?.recording?.id ?? null : null,
@@ -213,7 +247,76 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
     durationS: d?.monitor?.durationS ?? null,
     deleted: d?.audio === "deleted",
   });
-  const seek = (t: number) => audio.seek(t, true);
+
+  // `?t=`: the moment pressed, or where playback paused, kept in the URL (replace: no history entry).
+  const setParamsRef = useRef(setParams);
+  setParamsRef.current = setParams;
+  const writeMoment = useCallback((t: number | null) => {
+    setParamsRef.current((prev) => {
+      const p = new URLSearchParams(prev);
+      if (t === null) p.delete("t");
+      else p.set("t", seekParamOf(t));
+      return p;
+    }, { replace: true });
+  }, []);
+  const seek = (t: number) => { audio.seek(t, true); writeMoment(t); };
+
+  // Paused at a moment (by the person, by leaving for a region with no player, or at a span's end): that moment.
+  const lastStatus = useRef(audio.status);
+  useEffect(() => {
+    const was = lastStatus.current;
+    lastStatus.current = audio.status;
+    if (audio.status === "paused" && (was === "playing" || was === "loading") && audio.position !== null) writeMoment(audio.position);
+  }, [audio.status, audio.position, writeMoment]);
+
+  // A reload or a shared link: cue the player at the link's moment once its parts are read (nothing plays or
+  // downloads); with no playable audio the transcript marks that line instead. Once per page visit.
+  const initialT = useRef(tParam);
+  const cued = useRef(false);
+  const [reveal, setReveal] = useState<{ t: number; key: number } | null>(null);
+  const cue = audio.cue;
+  useEffect(() => {
+    const t = initialT.current;
+    if (t === null || cued.current || !d || !visible || audio.mode === "loading") return;
+    cued.current = true;
+    if (audio.canSeek) cue(t);
+    setReveal({ t, key: 1 });
+  }, [d, visible, audio.mode, audio.canSeek, cue]);
+  const linkedAt = audio.canSeek ? null : tParam;
+  const linkAt = (t: number) => {
+    const u = new URL(window.location.href);
+    u.searchParams.set("view", "recording");
+    u.searchParams.set("t", seekParamOf(t));
+    u.searchParams.delete("group");
+    return u.toString();
+  };
+
+  // `?group=`: once Who spoke shows that voice group, bring it into view and put focus on its first answer.
+  const level = useMotionLevel();
+  const groupsRef = useRef<HTMLDivElement>(null);
+  const handledGroup = useRef<string | null>(null);
+  useEffect(() => {
+    if (view !== "speakers" || !groupParam || handledGroup.current === groupParam) return;
+    const root = groupsRef.current;
+    if (!root) return;
+    handledGroup.current = groupParam;
+    const row = root.querySelector<HTMLElement>(`[data-voice-group="${groupParam}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: "center", behavior: level === "full" ? "smooth" : "auto" });
+    row.querySelector<HTMLElement>("button:not([disabled]), select:not([disabled])")?.focus({ preventScroll: true });
+  }, [view, groupParam, groupsQ.data, level]);
+
+  // "Answer this voice" in the transcript: Who spoke, at that voice group.
+  const openGroup = (g: string) => {
+    handledGroup.current = null;
+    setParamsRef.current((prev) => {
+      const p = new URLSearchParams(prev);
+      p.set("view", "speakers");
+      p.set("group", g);
+      return p;
+    }, { replace: false });
+  };
+
   const showPlayer = visible && PLAYER_VIEWS.includes(view);
 
   // Below lg, following the transcript scrolls the full player away: a compact bar keeps Pause in reach while
@@ -315,7 +418,7 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
       {/* The player stays mounted (it holds the <audio>); it shows above the regions that can seek. */}
       {visible ? (
         <div ref={playerRef} className={cn("mt-6", !showPlayer && "hidden")}>
-          <RecordingPanel audio={audio} title="Recording" headingAs="h2" divided={false} transcriptInHand={inHand} />
+          <RecordingPanel audio={audio} title="Recording" headingAs="h2" divided={false} transcriptInHand={inHand} linkAt={linkAt} />
         </div>
       ) : null}
       {showCompact ? <CompactPlayer audio={audio} /> : null}
@@ -333,7 +436,9 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
                 <>
                   <SpeakerStrip view={view0} access={d.monitorAccess} position={audio.position} headingAs="h2" />
                   <TranscriptPlayer view={view0} access={d.monitorAccess} position={audio.position}
-                    playing={audio.status === "playing"} canSeek={audio.canSeek} onSeek={seek} headingAs="h2" />
+                    playing={audio.status === "playing"} canSeek={audio.canSeek} onSeek={seek} headingAs="h2"
+                    noSeekReason={audio.blockedReason} linkedAt={linkedAt} revealAt={reveal}
+                    onAnswer={body && hasVoices(body) ? openGroup : undefined} />
                 </>
               ) : (
                 <Section title="Lesson monitor" as="h2" size="md" divided={false}>
@@ -382,19 +487,23 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
               {/* First the task the tab's count counts: the voice groups to name (ruling 6). */}
               {visible ? (
                 body && pilotView && groupsQ.data && groupsQ.data.length > 0 && reportId ? (
-                  // Mounted exactly as the pilot reader mounts it: the same props, the same save path. The wrapper
-                  // takes away VoiceGroups' own outer card (its file is the pilot's), so it sits on the page like
-                  // the regions around it instead of a card inside the workspace.
-                  <div className="[&>section]:rounded-none [&>section]:border-0 [&>section]:bg-transparent [&>section]:p-0 [&>section]:shadow-none">
-                    <VoiceGroups reportId={reportId} rows={groupsQ.data} voices={voices} lines={pilotView.lines} kids={roster}
-                      nameOf={nameOf} play={audio.canSeek ? (t) => audio.seek(t, true) : undefined} hints={hints} />
-                  </div>
+                  // Mounted exactly as the pilot reader mounts it: the same props and the same save path, plus the
+                  // pilot's spans (a group with no line can be heard). It is framed by the workspace's own Section
+                  // (serif heading, R2 finding 7); the wrapper takes away VoiceGroups' outer card and turns its
+                  // per-group boxes into hairline rows, hiding nothing (VoiceGroups.tsx is the pilot's file).
+                  <Section title="Name the voices" as="h2" size="md" divided={false}
+                    description={openToName > 0
+                      ? `${openToName} voice group${openToName === 1 ? "" : "s"} to answer. A child is named only by your answer; the computer's guess stays a question until then.`
+                      : "Every voice group of this lesson has an answer. Change one if it is wrong."}>
+                    <div ref={groupsRef} className={VOICE_GROUPS_FRAME}>
+                      <VoiceGroups reportId={reportId} rows={groupsQ.data} voices={voices} lines={pilotView.lines} kids={roster}
+                        nameOf={nameOf} play={audio.canSeek ? (t, until) => audio.seek(t, true, until) : undefined} hints={hints} spans={spans} />
+                    </div>
+                  </Section>
                 ) : (
                   <Section title="Voices in this lesson" as="h2" size="md" divided={false}>
-                    {(!opened.isSuccess && !opened.isError) || (body && hasVoices(body) && groupsQ.isLoading) ? (
+                    {body && hasVoices(body) && groupsQ.isLoading ? (
                       <SkeletonCard lines={3} label="Loading the voice groups" />
-                    ) : opened.isError ? (
-                      <ErrorState title="The voice groups could not be loaded" onRetry={() => void opened.refetch()} retrying={opened.isFetching} />
                     ) : body && hasVoices(body) && (groupsQ.isError || voiceGroupsReadFailed(groupsQ.data)) ? (
                       // The report says there are groups; the read of them failed. Never "grouped no voices".
                       <ErrorState title="The voice groups could not be loaded"
