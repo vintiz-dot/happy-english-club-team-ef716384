@@ -4,8 +4,9 @@
  * The read is the shell's own cached question (useShellQueries `shellStudentsQuery`, the one ProfileSwitcher,
  * ProfilePicker and the nav ask): same key, same request, nothing new is fetched. What it adds (R5 Major 1): when that
  * read fails, the page can still NAME the child it shows from this login's LAST COMPLETE answer, which is kept in the
- * query cache (memory only, never storage) under the shell's cache root and the user's id, so sign-out removes it with
- * everything else (clearShellCache) and another person's sign-in can never read it. A failed answer is never kept.
+ * query cache (memory only, never storage; for the session, not the app's 5-minute collection) under the shell's cache
+ * root and the user's id, so sign-out removes it with everything else (clearShellCache) and another person's sign-in
+ * can never read it. A failed answer is never kept.
  * The decision itself is `rosterView` / `resolveChild` (childSelection.ts, pure, tested by
  * scripts/pgtest/family-child-switch.test.mjs); this hook only wires the query to it.
  */
@@ -51,7 +52,11 @@ export function useFamilyRoster(enabled = true): FamilyRoster {
   const signature = liveKids ? JSON.stringify(liveKids) : null;
   useEffect(() => {
     if (!userId || !signature) return;
-    queryClient.setQueryData(confirmedRosterKey(userId), JSON.parse(signature) as RosterChild[]);
+    const key = confirmedRosterKey(userId);
+    // Nothing observes this entry (it is only read back with getQueryData), so the app's 5-minute gcTime would drop
+    // it; it is kept for the session instead and still removed on sign-out with the shell root (clearShellCache).
+    queryClient.setQueryDefaults(key, { gcTime: Infinity });
+    queryClient.setQueryData(key, JSON.parse(signature) as RosterChild[]);
   }, [queryClient, userId, signature]);
 
   return {
