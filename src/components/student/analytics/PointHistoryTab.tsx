@@ -82,7 +82,7 @@ export function PointHistoryTab({ studentId, classId, selectedMonth }: PointHist
                   <p className="mt-1 whitespace-normal break-words text-hec-small text-hec-ink-soft">{tx.notes}</p>
                 )}
                 <p className="mt-1 text-hec-caption tabular-nums text-hec-ink-soft">
-                  {format(parseISO(tx.created_at), "MMM d, h:mm a")}
+                  {format(parseISO(tx.created_at), "d MMM, h:mm a")}
                 </p>
               </div>
 
