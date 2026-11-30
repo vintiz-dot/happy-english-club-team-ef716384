@@ -98,6 +98,8 @@ function updatedWords(d: SectionDiagnostic): string {
   if (d.state === "static") return "Changes only when the page's code does.";
   const at = when(d.updatedAt);
   if (!at) return "Never: nothing has been published yet.";
+  // A snapshot exists but this part is not in it: say that, never as if the part were updated then.
+  if (d.state === "missing") return `Not in the figures published ${at}.`;
   const age = d.ageHours !== null ? (d.ageHours < 1 ? "less than an hour ago" : d.ageHours < 48 ? `${Math.round(d.ageHours)} hours ago` : `${Math.round(d.ageHours / 24)} days ago`) : null;
   const rule = d.staleAfterHours !== null
     ? (d.staleAfterHours % 24 === 0 && d.staleAfterHours >= 48 ? `${d.staleAfterHours / 24} days` : `${d.staleAfterHours} hours`)
