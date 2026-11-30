@@ -39,7 +39,7 @@ import { useHanoiDayKey } from "@/components/admin/home/useHanoiDay";
 import { OWED_BEFORE, familyBalanceOf, monthName, owedPeriod, owingMembers } from "@/lib/adminBalances";
 import { formatVND } from "@/lib/money";
 import { useMotionLevel } from "@/components/fx/motion";
-import { returnState } from "@/components/admin/class/returnPath";
+import { returnState, type ReturnTo } from "@/components/admin/class/returnPath";
 import { hanoiToday } from "@/components/admin/profile/profileDecisions";
 import {
   ProfileLoadFailed,
@@ -87,18 +87,18 @@ function FamilyBalance({
   q,
   day,
   members,
-  backTo,
+  billsState,
   familyId,
 }: {
   q: ReturnType<typeof useBalancesToCheck>;
   day: string;
   familyId: string;
   members: Member[];
-  backTo: { href: string; label: string };
+  /** History state for a child's bills: the way back to this family (and the family's own way back). */
+  billsState: { returnTo: ReturnTo };
 }) {
   const thisMonth = day.slice(0, 7);
   const month = monthName(thisMonth);
-  const billsState = returnState(backTo.href, backTo.label);
 
   let body: ReactNode;
   if (q.isLoading) {
@@ -425,6 +425,9 @@ const FamilyDetail = () => {
   // The balance comes FIRST among the decisions when the server's answer lists this family (C3, R6 Major F1): the
   // home's Start here sends the admin here for it, and on a phone the decision line sits before the contact facts.
   // Nothing while the answer is loading or failed: the Balance section says those states.
+  // Every link that leaves for a child carries the way back to this family, and this family's own way back with it
+  // (C3, R6 Minor: back from the child, the family still says "Back to Home" when Home opened it).
+  const familyReturn = returnState(`/families/${family.id}`, family.name, back.origin);
   const found = balancesQ.data && !balancesQ.isError ? familyBalanceOf(balancesQ.data, family.id) : null;
   const balanceDecision =
     found && found.state === "found"
@@ -433,7 +436,7 @@ const FamilyDetail = () => {
           period: owedPeriod(balanceDay.slice(0, 7)),
           owingNames: found.balance.owingChildren,
           owing: owingMembers(found.balance.owingChildren, members),
-          backTo: { href: `/families/${family.id}`, label: family.name },
+          backTo: familyReturn.returnTo,
         })
       : null;
   const decisions = [...(balanceDecision ? [balanceDecision] : []), ...familyDecisions(family)];
@@ -487,7 +490,7 @@ const FamilyDetail = () => {
               day={balanceDay}
               familyId={family.id}
               members={members}
-              backTo={{ href: `/families/${family.id}`, label: family.name }}
+              billsState={familyReturn}
             />
 
             <Section
@@ -516,7 +519,7 @@ const FamilyDetail = () => {
                                   phone rows (RowItem) take no history state yet: Needs the lead. */}
                               <Link
                                 to={`/students/${student.id}`}
-                                state={returnState(`/families/${family.id}`, family.name)}
+                                state={familyReturn}
                                 className={DIRECTORY_NAME_LINK}
                               >
                                 {student.full_name}
