@@ -15,7 +15,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Award, CalendarDays, CheckCircle2, Copy, Eye, EyeOff, Film, GraduationCap, Image as ImageIcon, Images, ImagePlus, Loader2, Megaphone, MonitorPlay, Pencil, Plus, RefreshCw, Star, Trash2, TrendingUp, Upload, Volume2, VolumeX, Youtube, Power, PowerOff, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, Award, CalendarDays, CheckCircle2, Copy, Eye, EyeOff, Film, GraduationCap, Image as ImageIcon, Images, ImagePlus, Loader2, Megaphone, MonitorPlay, Pencil, Plus, RefreshCw, Star, Trash2, TrendingUp, Upload, Volume2, VolumeX, Youtube, Power, PowerOff, type LucideIcon } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import {
   ErrorState,
@@ -117,6 +117,19 @@ const nullIfBlank = (s: string | null | undefined) => (s && s.trim() ? s.trim() 
 
 export default function ReceptionTab() {
   const qc = useQueryClient();
+  // The tab strip is controlled so the desk queue can open the Feedback tab.
+  const [view, setView] = useState("content");
+
+  // Enrolment requests waiting: a head count of the rows an admin would decide on that page.
+  const waiting = useQuery({
+    queryKey: [...KEY, "enrolment-waiting"],
+    retry: false,
+    queryFn: async () => {
+      const { count, error: e } = await db.from("enrollment_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
+      if (e) throw e;
+      return (count ?? 0) as number;
+    },
+  });
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: [...KEY, "all"],
@@ -166,6 +179,7 @@ export default function ReceptionTab() {
   }
 
   const pending = data.feedback.filter((f) => !f.approved_at).length;
+  const awaitingApproval = data.feedback.filter((f) => !f.approved_at && f.may_show).length;
   const refresh = () => qc.invalidateQueries({ queryKey: KEY });
 
   return (
@@ -176,9 +190,15 @@ export default function ReceptionTab() {
         description="What the TV in reception shows. Leaderboards, champions, programmes and figures update on their own from HEC."
         meta={<ScreenStatus settings={data.settings} />}
       />
+      <DeskQueue
+        enrolment={{ count: waiting.data, failed: waiting.isError, loading: waiting.isLoading, retry: () => { void waiting.refetch(); } }}
+        feedbackWaiting={awaitingApproval}
+        onOpenFeedback={() => setView("feedback")}
+      />
       <UnderlineTabs
         label="Reception display"
-        defaultValue="content"
+        value={view}
+        onValueChange={setView}
         listClassName="max-sm:flex-wrap max-sm:gap-x-4"
         items={[
           { value: "content", label: "On the screen", count: data.items.length },
@@ -206,6 +226,66 @@ export default function ReceptionTab() {
         </UnderlineTabsContent>
       </UnderlineTabs>
     </Page>
+  );
+}
+
+/**
+ * The next things to do at the front desk, one row each, with the count read from the data. A count that could not be
+ * read says so (and offers a retry); it never reads as "none waiting". Access cards have no queue to count: they are
+ * issued on request, so that row is a way in, not a number.
+ */
+function DeskQueue({ enrolment, feedbackWaiting, onOpenFeedback }: {
+  enrolment: { count: number | undefined; failed: boolean; loading: boolean; retry: () => void };
+  feedbackWaiting: number;
+  onOpenFeedback: () => void;
+}) {
+  const rowClass = "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3";
+  return (
+    <Section title="Next at the desk" description="What is waiting for a person, with the page where it is done.">
+      <ul className="divide-y divide-hec-line">
+        <li className={rowClass}>
+          <div className="min-w-0 flex-1 basis-60">
+            <p className="font-medium text-hec-ink">Enrolment requests</p>
+            <p className="text-hec-small text-hec-ink-soft" role="status">
+              {enrolment.loading ? "Counting..."
+                : enrolment.failed ? "Could not be counted. This is a failed read, not an empty queue."
+                : enrolment.count === 0 ? "No request is waiting."
+                : <><span className="tabular-nums font-medium text-hec-ink">{enrolment.count}</span> {enrolment.count === 1 ? "family is" : "families are"} waiting for a decision.</>}
+            </p>
+          </div>
+          {enrolment.failed
+            ? <Button variant="outline" className="min-h-hec-target" onClick={enrolment.retry}>Try again</Button>
+            : <Button asChild variant={enrolment.count ? "default" : "outline"} className="min-h-hec-target"><Link to="/admin/enrollment-requests">Open the requests</Link></Button>}
+        </li>
+        <li className={rowClass}>
+          <div className="min-w-0 flex-1 basis-60">
+            <p className="font-medium text-hec-ink">Feedback waiting for approval</p>
+            <p className="text-hec-small text-hec-ink-soft">
+              {feedbackWaiting === 0
+                ? "No message waits to go on the screen. Only messages whose sender agreed to show them can. Unread messages are in the Feedback tab."
+                : <><span className="tabular-nums font-medium text-hec-ink">{feedbackWaiting}</span> {feedbackWaiting === 1 ? "message" : "messages"} the sender agreed to show on the screen, not approved yet.</>}
+            </p>
+          </div>
+          <Button variant={feedbackWaiting ? "default" : "outline"} className="min-h-hec-target" onClick={onOpenFeedback}>Review the messages</Button>
+        </li>
+        <li className={rowClass}>
+          <div className="min-w-0 flex-1 basis-60">
+            <p className="font-medium text-hec-ink">Access cards</p>
+            <p className="text-hec-small text-hec-ink-soft">Issued when a family asks. Open Data, then Student and parent logins, to issue or print one.</p>
+          </div>
+          <Button asChild variant="outline" className="min-h-hec-target"><Link to="/admin?tab=data">Open access cards</Link></Button>
+        </li>
+        <li className={rowClass}>
+          <div className="min-w-0 flex-1 basis-60">
+            <p className="font-medium text-hec-ink">Visitor feedback form</p>
+            <p className="text-hec-small text-hec-ink-soft">The page behind the QR code on the screen, in English and Vietnamese. Anyone can send a message without signing in.</p>
+          </div>
+          <Button asChild variant="outline" className="min-h-hec-target">
+            <Link to="/feedback" target="_blank" rel="noopener noreferrer">Open the feedback form<ExternalLink className="ml-2 h-4 w-4" aria-hidden /><span className="sr-only"> (opens in a new tab)</span></Link>
+          </Button>
+        </li>
+      </ul>
+    </Section>
   );
 }
 
@@ -891,6 +971,14 @@ function ScreenPanel({ settings, onChange }: { settings: Settings; onChange: () 
 
   return (
     <Section title="The screen and its link" description="Timing, sections, the three QR codes and the key the TV uses.">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-hec-md border border-hec-line bg-hec-sunken p-4">
+        <p className="min-w-0 flex-1 basis-60 text-hec-small text-hec-ink-soft">
+          <span className="font-medium text-hec-ink">Visitor feedback form.</span> The page the feedback QR code opens. Open it to see what a visitor sees.
+        </p>
+        <Button asChild variant="outline" className="min-h-hec-target">
+          <Link to="/feedback" target="_blank" rel="noopener noreferrer">Open the feedback form<ExternalLink className="ml-2 h-4 w-4" aria-hidden /><span className="sr-only"> (opens in a new tab)</span></Link>
+        </Button>
+      </div>
       <div className="grid gap-8 lg:grid-cols-[1fr_1.2fr]">
         <div className="space-y-6">
           <div className="space-y-1.5">

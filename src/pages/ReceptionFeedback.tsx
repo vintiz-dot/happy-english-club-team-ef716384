@@ -61,6 +61,21 @@ export default function ReceptionFeedback() {
             <CheckCircle2 className="mx-auto h-12 w-12 text-hec-leaf" aria-hidden />
             <p className="text-hec-h3 text-hec-ink">Thank you. The centre has your message.</p>
             <p lang="vi" className="text-hec-small text-hec-ink-soft">Cảm ơn bạn. Trung tâm đã nhận được góp ý của bạn.</p>
+            <div className="mx-auto max-w-sm space-y-1 border-t border-hec-line pt-3 text-hec-small text-hec-ink-soft">
+              <p className="font-medium text-hec-ink">What happens next</p>
+              <p lang="vi" className="font-medium text-hec-ink">Điều gì xảy ra tiếp theo</p>
+              {mayShow ? (
+                <>
+                  <p>A person at the centre reads it. Your words go on the reception screen only if the centre approves them.</p>
+                  <p lang="vi">Nhân viên trung tâm sẽ đọc góp ý. Lời bạn chỉ hiển thị trên màn hình lễ tân nếu trung tâm duyệt.</p>
+                </>
+              ) : (
+                <>
+                  <p>A person at the centre reads it. It is not shown on the reception screen.</p>
+                  <p lang="vi">Nhân viên trung tâm sẽ đọc góp ý. Góp ý không hiển thị trên màn hình lễ tân.</p>
+                </>
+              )}
+            </div>
             {/* On a shared reception tablet the next person starts clean: nobody inherits a name, a phone number
                 or a ticked "you may show my words" (R1 Minor 12). */}
             <Button
