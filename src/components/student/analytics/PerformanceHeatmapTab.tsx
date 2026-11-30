@@ -482,7 +482,7 @@ export function PerformanceHeatmapTab({
                               ) : (
                                 <div className="flex-1 min-w-0">
                                   <span className={"font-semibold text-hec-small tabular-nums"} style={{ color: skill.color }}>+{detail.points}pts</span>
-                                  {detail.comment && <span className={"text-hec-small text-hec-ink-soft ml-2 truncate"}>{detail.comment}</span>}
+                                  {detail.comment && <span className={"text-hec-small text-hec-ink-soft ml-2 min-w-0 break-words"}>{detail.comment}</span>}
                                 </div>
                               )}
                             </motion.div>
