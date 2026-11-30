@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { dayjs } from "@/lib/date";
 import Layout from "@/components/Layout";
-import { Calendar, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useState, useMemo, useEffect, type ComponentProps } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -22,7 +22,7 @@ import { DemoDashboard } from "@/components/student/DemoDashboard";
 import { MonitorStatusCard } from "@/components/student/MonitorStatusCard";
 import { useStudentMonitorClasses } from "@/hooks/useClassMonitor";
 import { StudentExamReportsTab } from "@/components/exam-reports/StudentExamReportsTab";
-import { fetchStudentHomework, groupHomework, homeworkHref, nextAction, studentHomeworkKey, todoCount } from "@/lib/studentHomework";
+import { FROM_HOME, actionOrder, fetchStudentHomework, groupHomework, homeworkHref, nextAction, studentHomeworkKey, todoCount } from "@/lib/studentHomework";
 import { CARD, CARD_TITLE } from "@/components/student/nova/ivory";
 import { EmptyState, ErrorState, Page, Section, SkeletonCard, SkeletonText, Split, Surface } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
@@ -226,8 +226,11 @@ export default function StudentDashboard() {
   const homeworkPending = !homeworkReady && !homeworkError;
   const homeworkTodo = homeworkReady ? todoCount(homeworkGroups) : 0;
   const nextHomework = useMemo(() => nextAction(homeworkGroups), [homeworkGroups]);
-  /** Things to do now, in the same order as the homework page. */
-  const pendingHomework = useMemo(() => [...homeworkGroups.late, ...homeworkGroups.next], [homeworkGroups]);
+  /**
+   * Things to do now, in the order the hero picks them (C2 STU, R5 m5): the late work OLDEST first, then what is
+   * coming up, so "Also open" lists what "Next homework" opens after the hero, not the late work newest first.
+   */
+  const pendingHomework = useMemo(() => actionOrder(homeworkGroups), [homeworkGroups]);
 
   // Check enrollment status for inactive landing
   const { data: enrollmentStatus } = useQuery({
@@ -529,7 +532,8 @@ export default function StudentDashboard() {
     featuredBadgeId,
     onFeatureBadge,
     // the hero and "Also open" are real links (NextThing, HomeSections); the week path's stops come through here
-    onOpenHomework: (hw) => navigate(homeworkHref(hw.id)),
+    // FROM_HOME (C2 STU, R5 m1): the sheet's way back then says "Back to Home"
+    onOpenHomework: (hw) => navigate(homeworkHref(hw.id), { state: FROM_HOME }),
     onRetryHomework: () => refetchHomework(),
     onEditProfile: () => setShowEditProfile(true),
     // Only from an answered points read (round 3, R2 finding 1): null while it is out or after it failed, so the class
@@ -709,16 +713,9 @@ export default function StudentDashboard() {
           <TabsContent value="schedule" className="mt-0">
             <TabPage tab="schedule" studentId={studentId} variant="workspace" className={HOME_PAGE_FIT}>
               <MeLinksGate tab={activeTab} />
-              <section className={cn(CARD, "space-y-4")}>
-                <div className="mb-2 flex items-start gap-3">
-                  <Calendar className="mt-1.5 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
-                  <div className="min-w-0">
-                    <h1 className={CARD_TITLE}>My Classes</h1>
-                    <p className="text-hec-small text-hec-ink-soft">Your lessons, attendance and homework in one place.</p>
-                  </div>
-                </div>
-                <StudentScheduleCalendar studentId={studentId} />
-              </section>
+              {/* C2 STU (R5 m9): no box around the calendar's own surfaces and no hard-coded English heading: the
+                  calendar draws the tab's PageHeader ("My classes", Vietnamese beneath for the bands that read it). */}
+              <StudentScheduleCalendar studentId={studentId} withHeader />
             </TabPage>
           </TabsContent>
         </Tabs>

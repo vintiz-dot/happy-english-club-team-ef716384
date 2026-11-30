@@ -7,6 +7,14 @@
  * or after it never plays it again; momentGate's page-load memory covers a device that cannot store it, so a refetch
  * or a remount never shows it twice either. One moment per visit still holds (claimMoment): a moment that loses the
  * slot is not recorded and plays on a later visit.
+ *
+ * Held while the homework sheet is open (C2 STU, R5 M2, 30 Nov 2026): Home links to `?homework=<id>`, so the sheet
+ * opens as the list loads, and the moment used to come up BEHIND it (z-50 under the sheet's z-100), be recorded as
+ * seen there and be lost when the child left through "Back to Home". While `paused` it neither claims the visit's
+ * slot nor records anything; it starts once the sheet has closed and left the screen (HOLD_AFTER_CLOSE_MS), so it is
+ * recorded as seen only when it is actually on screen. A moment already up when a sheet opens over it steps out and
+ * comes back when the sheet closes. The Escape that closes the sheet never reaches it (it is not mounted then, and
+ * RewardMoment ignores a key pressed before it appeared). "See it" opens the marked homework (R5 m17).
  */
 import { useEffect, useState } from "react";
 import { GradeMoment } from "./GradeMoment";
@@ -14,6 +22,9 @@ import { soundManager } from "@/lib/soundManager";
 import { claimMoment, markMomentShown, momentShown } from "@/lib/momentGate";
 
 const seenKey = (studentId: string) => `celebration_seen_${studentId}`;
+
+/** After the sheet closes, the moment waits this long (the sheet's own exit is 300 ms at most) before it comes up. */
+const HOLD_AFTER_CLOSE_MS = 320;
 
 function readSeen(studentId: string): string[] {
   try {
@@ -39,10 +50,16 @@ interface GradeCelebrationProps {
   assignments: any[];
   /** told whenever the moment goes up or comes down, so a page can step its own Pip out (one Pip per screen) */
   onActiveChange?: (active: boolean) => void;
+  /** a homework sheet is open over the page: hold the moment (nothing claimed, nothing recorded) until it closes */
+  paused?: boolean;
+  /** "See it": open the marked homework (by its homework id); not given = the moment offers Close only */
+  onOpenHomework?: (homeworkId: string) => void;
 }
 
 interface GradedItem {
   id: string;
+  /** the homework it belongs to, for "See it" */
+  homeworkId: string;
   title: string;
   grade: string;
   className: string;
@@ -52,11 +69,21 @@ interface GradedItem {
   gradedAt: string | null;
 }
 
-export function GradeCelebration({ studentId, assignments, onActiveChange }: GradeCelebrationProps) {
+export function GradeCelebration({ studentId, assignments, onActiveChange, paused = false, onOpenHomework }: GradeCelebrationProps) {
   const [celebrationItem, setCelebrationItem] = useState<GradedItem | null>(null);
   const [queue, setQueue] = useState<GradedItem[]>([]);
+  // true while a sheet is open, and for a moment after it closed (until it has left the screen)
+  const [held, setHeld] = useState<boolean>(paused);
+  useEffect(() => {
+    if (paused) {
+      setHeld(true);
+      return undefined;
+    }
+    const t = window.setTimeout(() => setHeld(false), HOLD_AFTER_CLOSE_MS);
+    return () => window.clearTimeout(t);
+  }, [paused]);
 
-  const active = !!celebrationItem;
+  const active = !!celebrationItem && !held;
   useEffect(() => {
     onActiveChange?.(active);
     return () => onActiveChange?.(false);
@@ -66,6 +93,8 @@ export function GradeCelebration({ studentId, assignments, onActiveChange }: Gra
   useEffect(() => {
     // one moment is up: a refetch while it shows changes nothing
     if (celebrationItem) return;
+    // a sheet is open (or still leaving): nothing is claimed or recorded until the moment can be seen
+    if (held) return;
     // Only celebrate things graded in the last 48 hours to avoid
     // an avalanche of confetti for old grades if localStorage is cleared
     const cutoffDate = new Date();
@@ -97,6 +126,7 @@ export function GradeCelebration({ studentId, assignments, onActiveChange }: Gra
         const hw = assignments.find(a => a.id === sub.homework_id);
         return {
           id: sub.id,
+          homeworkId: String(sub.homework_id ?? ""),
           title: hw?.title || "Homework",
           grade: sub.grade || "✓",
           className: hw?.classes?.name || "Class",
@@ -116,7 +146,7 @@ export function GradeCelebration({ studentId, assignments, onActiveChange }: Gra
       soundManager.play("success");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assignments, studentId]);
+  }, [assignments, studentId, held]);
 
   // Closing only takes it down: it was recorded as seen when it was shown.
   const handleComplete = () => {
@@ -124,7 +154,17 @@ export function GradeCelebration({ studentId, assignments, onActiveChange }: Gra
     setCelebrationItem(null);
   };
 
-  if (!celebrationItem) return null;
+  // up but held (a sheet opened over it): it steps out and comes back when the sheet has closed
+  if (!celebrationItem || held) return null;
+
+  const homeworkId = celebrationItem.homeworkId;
+  const see =
+    onOpenHomework && homeworkId && assignments.some((a) => a?.id === homeworkId)
+      ? () => {
+          handleComplete();
+          onOpenHomework(homeworkId);
+        }
+      : undefined;
 
   return (
     <GradeMoment
@@ -135,6 +175,7 @@ export function GradeCelebration({ studentId, assignments, onActiveChange }: Gra
       gradedAt={celebrationItem.gradedAt}
       more={Math.max(0, queue.length - 1)}
       onClose={handleComplete}
+      onSee={see}
     />
   );
 }

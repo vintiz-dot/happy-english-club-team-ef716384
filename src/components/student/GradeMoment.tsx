@@ -23,6 +23,8 @@ export interface GradeMomentProps {
   /** how many other grades were marked and wait behind this one */
   more: number;
   onClose: () => void;
+  /** "See it": open the marked homework (C2 STU, R5 m17); not given = Close only */
+  onSee?: () => void;
 }
 
 function markedDate(iso?: string | null): string | null {
@@ -31,13 +33,17 @@ function markedDate(iso?: string | null): string | null {
   return Number.isNaN(d.getTime()) ? null : format(d, "d MMM");
 }
 
-export function GradeMoment({ grade, title, className, feedback, gradedAt, more, onClose }: GradeMomentProps) {
+export function GradeMoment({ grade, title, className, feedback, gradedAt, more, onClose, onSee }: GradeMomentProps) {
   const { en } = useCopy();
   const { band } = useAgeBand();
   const line = en("grade.line", { grade });
   const on = markedDate(gradedAt);
   return (
-    <RewardMoment label={`${en("grade.marked")} ${line}`} onClose={onClose}>
+    <RewardMoment
+      label={`${en("grade.marked")} ${line}`}
+      onClose={onClose}
+      action={onSee ? { label: <Bi k="grade.see" />, onClick: onSee } : undefined}
+    >
       <p className="text-hec-small text-hec-ink-soft"><Bi k="grade.marked" /></p>
 
       {band === "teen" ? (

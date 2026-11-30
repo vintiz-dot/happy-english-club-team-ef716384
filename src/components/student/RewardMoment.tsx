@@ -8,6 +8,10 @@
  * Closes by a tap anywhere, Escape or the Close button; focus goes to Close and comes back. Calm = a fade only,
  * off = a still card. At full motion, where the device supports it, one tiny vibration (10 ms) as it appears.
  * Callers ask src/lib/momentGate.ts first: one moment per visit.
+ *
+ * C2 STU (R5 M2, m17): a key pressed BEFORE the moment was on screen is not for it (the Escape that closed a sheet
+ * must not also dismiss a moment that came up behind it), and a key held down does not repeat into it. An optional
+ * `action` is the moment's continuation ("See it" for a grade), a quiet button above Close.
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { motion } from "framer-motion";
@@ -16,7 +20,7 @@ import { PipImage, type PipPose } from "@/components/fx/PipImage";
 import { Bi } from "@/components/student/band/Bi";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { dur, ease, reward, useMotionLevel } from "@/components/fx/motion";
-import { BUTTON, FOCUS } from "@/components/student/nova/ivory";
+import { BUTTON, BUTTON_SECONDARY, FOCUS } from "@/components/student/nova/ivory";
 import { cn } from "@/lib/utils";
 import { hidePagePip } from "@/lib/momentGate";
 
@@ -29,35 +33,50 @@ const PIECES = Array.from({ length: 24 }, (_, i) => ({
   tone: i % 3 === 0 ? "bg-hec-leaf" : "bg-hec-brass",
 }));
 
+/** Was this event made before `since` (performance.now() at the moment's arrival)? Old browsers stamp epoch ms. */
+function madeBefore(e: Event, since: { perf: number; epoch: number }): boolean {
+  const t = e.timeStamp;
+  if (!Number.isFinite(t) || t <= 0) return false;
+  return t > 1e12 ? t < since.epoch : t < since.perf;
+}
+
 export function RewardMoment({
   label,
   onClose,
   children,
+  action,
 }: {
   /** spoken for a screen reader, and the Seal's words for the teen band */
   label: string;
   onClose: () => void;
   children: ReactNode;
+  /** the moment's continuation, a quiet button above Close (it closes the moment itself) */
+  action?: { label: ReactNode; onClick: () => void };
 }) {
   const { band } = useAgeBand();
   const level = useMotionLevel();
   const closeRef = useRef<HTMLButtonElement>(null);
   const full = level === "full";
   const still = level === "off";
+  // the latest close handler, so the focus and key effect below runs once per showing (not on every parent render)
+  const close = useRef(onClose);
+  close.current = onClose;
 
   // focus: to Close while it is up, and back to where it was
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
+    const since = { perf: typeof performance !== "undefined" ? performance.now() : 0, epoch: Date.now() };
     closeRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape" || e.repeat || madeBefore(e, since)) return;
+      close.current();
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
       if (before && before.isConnected) before.focus({ preventScroll: true });
     };
-  }, [onClose]);
+  }, []);
 
   // this moment draws its own Pip in the early and young bands: the page's Pip steps out while it is up
   useEffect(() => {
@@ -126,6 +145,19 @@ export function RewardMoment({
 
         {children}
 
+        {action && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              action.onClick();
+            }}
+            className={cn(BUTTON_SECONDARY, "mt-5 w-full")}
+          >
+            {action.label}
+          </button>
+        )}
+
         <button
           ref={closeRef}
           type="button"
@@ -133,7 +165,7 @@ export function RewardMoment({
             e.stopPropagation();
             onClose();
           }}
-          className={cn(BUTTON, "mt-5 w-full bg-hec-action text-hec-on-action hover:bg-hec-action/90", FOCUS)}
+          className={cn(BUTTON, action ? "mt-3" : "mt-5", "w-full bg-hec-action text-hec-on-action hover:bg-hec-action/90", FOCUS)}
         >
           <Bi k="grade.close" />
         </button>

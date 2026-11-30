@@ -7,7 +7,7 @@
  *               it never says a streak was lost (brief G4, I4)
  */
 import { Link } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Clock } from "lucide-react";
 import { Section, StatusBadge, TextLink } from "@/components/aurelia";
 import { pressClass } from "@/components/fx/Pressable";
 import { Bi } from "@/components/student/band/Bi";
@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { dueKind, shortDay, viShortDate } from "./dueWords";
 import { dayjs } from "@/lib/date";
 import { useCopy } from "@/lib/copy/useCopy";
-import { homeworkHref } from "@/lib/studentHomework";
+import { FROM_HOME, homeworkHref } from "@/lib/studentHomework";
 import type { HomeData } from "./types";
 
 /**
@@ -36,10 +36,12 @@ function OpenRow({ hw }: { hw: any }) {
       ? { en: en("next.due", { date: shortDay(due) }), vi: vi("next.due", { date: viShortDate(due) }) }
       : null;
   const title = hw.title || en("path.homework");
-  // C1 STU-HW: a real link to this exact homework on the homework page (?homework=<id> is its open dialog there)
+  // C1 STU-HW: a real link to this exact homework on the homework page (?homework=<id> is its open dialog there);
+  // FROM_HOME (C2 STU, R5 m1) lets the sheet's way back say "Back to Home"
   return (
     <Link
       to={homeworkHref(String(hw.id))}
+      state={FROM_HOME}
       className={cn(
         "group flex min-h-[3.5rem] w-full min-w-0 items-center gap-4 rounded-hec-sm py-3 text-left transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken/60 sm:px-2",
         pressClass,
@@ -60,7 +62,7 @@ function OpenRow({ hw }: { hw: any }) {
         </span>
       </span>
       {soon && (
-        <StatusBadge tone="warn" className="shrink-0">
+        <StatusBadge tone="warn" icon={Clock} className="shrink-0">
           {en(kind === "today" ? "next.dueToday" : "next.dueTomorrow")}
         </StatusBadge>
       )}

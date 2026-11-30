@@ -1,13 +1,21 @@
 /**
  * The moment after homework has been handed in (docs/EXPERIENCE_DESIGN_BRIEF.md G2 to G5, Phase 7 round 1). Shown
  * only AFTER the submit succeeded (the caller sets `show` in the mutation's onSuccess), never on a failed submit and
- * never for the thank-you reaction. It replaces the old generic "Submitted" card and toast; the words are the same
- * for a screen reader (a status region).
+ * never for the thank-you reaction. It replaces the old generic "Submitted" card and toast.
  *   early, young  Pip with "Sent to your teacher!", the Vietnamese beneath, up to 1.2 s
  *   junior        an InkCheck and "Sent to your teacher."
  *   teen          the Seal, "Handed in"
- * It blocks taps while it is up (as the card it replaces did, so a second tap cannot send twice), then calls
- * onComplete, which closes the dialog and refetches as before. Calm = fade only; off = a still card.
+ * After its time it calls onComplete (the dialog then shows the saved result, or closes and refetches as before).
+ *
+ * C2 STU (R5 M1, 30 Nov 2026): it is SEEN above the homework sheet in every band. The sheet and the dialog that hold
+ * the form are portalled to <body> at z-[100]; this layer was at z-[70] (and the teen's Seal at z-[80]), so three
+ * bands never saw it and the teen saw a Seal dimmed by the scrim. The card is now drawn at z-[110], above every
+ * overlay, and the Seal's host is at the same height (fx/showSeal.tsx). It never blocks input (Aurelia contract
+ * s.3): the layer takes no pointer events and no focus (the Send button is already gone, so a second tap cannot
+ * send twice), and it is hidden from a screen reader, which hears the same words from a status line drawn INSIDE
+ * the sheet (a modal sheet may keep a reader out of anything outside it). The teen's words are the Seal's own
+ * status. Full = the reward spring; calm = a fade only; off (or the device asking for less motion) = the finished
+ * card at once, for the same time, with the same words.
  */
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -47,41 +55,53 @@ export function HandInMoment({ show, onComplete }: { show: boolean; onComplete?:
   const key = band === "early" || band === "young" ? "handin.sentExcl" : "handin.sent";
   const still = level === "off";
   const full = level === "full";
+  const card = band !== "teen";
 
-  // drawn on the page itself (not inside the dialog, whose transform would move a fixed layer)
-  if (typeof document === "undefined") return null;
-  return createPortal(
-    <AnimatePresence>
-      {show && (
-        <motion.div
-          // teen: no backdrop (the Seal is the moment); the layer stays, transparent, only so a second tap cannot send twice
-          className={`fixed inset-0 z-[70] flex items-center justify-center p-4 ${band === "teen" ? "" : "bg-hec-scrim/60"}`}
-          initial={still ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={still ? undefined : { opacity: 0 }}
-          transition={{ duration: still ? 0 : dur.reveal, ease }}
-        >
-          {band !== "teen" && (
+  // The words for a screen reader, inside the sheet (this element is rendered where the form is). Always present, so
+  // the region exists before its words arrive; empty when nothing is up. The teen's Seal announces itself.
+  const spoken = (
+    <span role="status" className="sr-only">
+      {show && card ? en(key) : ""}
+    </span>
+  );
+
+  if (typeof document === "undefined") return spoken;
+  return (
+    <>
+      {spoken}
+      {/* drawn on the page itself (not inside the dialog, whose transform would move a fixed layer), above it */}
+      {createPortal(
+        <AnimatePresence>
+          {show && card && (
             <motion.div
-              role="status"
-              className="flex w-full max-w-xs flex-col items-center gap-3 rounded-hec-lg border border-hec-line bg-hec-raised px-6 py-6 text-center shadow-hec-3"
-              initial={still || !full ? false : { y: 12, scale: 0.96 }}
-              animate={{ y: 0, scale: 1 }}
-              transition={full ? reward : { duration: 0 }}
+              aria-hidden="true"
+              data-hec-moment="hand-in"
+              className="pointer-events-none fixed inset-0 z-[110] flex items-center justify-center p-4"
+              initial={still ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={still ? undefined : { opacity: 0 }}
+              transition={{ duration: still ? 0 : dur.reveal, ease }}
             >
-              {band === "junior" ? (
-                <InkCheck size={44} className="text-hec-leaf" />
-              ) : (
-                <PipImage pose="happy" size={band === "early" ? 128 : 96} cheer />
-              )}
-              <p className="font-display text-hec-h2 font-medium text-hec-ink">
-                <Bi k={key} />
-              </p>
+              <motion.div
+                className="flex w-full max-w-xs flex-col items-center gap-3 rounded-hec-lg border border-hec-line bg-hec-raised px-6 py-6 text-center shadow-hec-3"
+                initial={still || !full ? false : { y: 12, scale: 0.96 }}
+                animate={{ y: 0, scale: 1 }}
+                transition={full ? reward : { duration: 0 }}
+              >
+                {band === "junior" ? (
+                  <InkCheck size={44} className="text-hec-leaf" />
+                ) : (
+                  <PipImage pose="happy" size={band === "early" ? 128 : 96} cheer />
+                )}
+                <p className="font-display text-hec-h2 font-medium text-hec-ink">
+                  <Bi k={key} />
+                </p>
+              </motion.div>
             </motion.div>
           )}
-        </motion.div>
+        </AnimatePresence>,
+        document.body,
       )}
-    </AnimatePresence>,
-    document.body,
+    </>
   );
 }

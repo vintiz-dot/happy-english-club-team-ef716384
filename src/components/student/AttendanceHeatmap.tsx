@@ -242,7 +242,7 @@ export function AttendanceHeatmap({ studentId }: AttendanceHeatmapProps) {
                 <button className="focus:outline-none w-full">{cellContent}</button>
               </PopoverTrigger>
               <PopoverContent className="w-60 p-3 text-xs space-y-1.5">
-                <p className="font-semibold">{djDay.format("ddd, MMM D")}</p>
+                <p className="font-semibold">{djDay.format("ddd D MMM")}</p>
                 {info.sessions.map((s, i) => (
                   <div key={i} className="flex justify-between items-center">
                     <span>{s.name}</span>

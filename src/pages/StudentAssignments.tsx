@@ -9,9 +9,10 @@ import { Bi } from "@/components/student/band/Bi";
 import { LkText } from "@/components/student/looking/LkText";
 import { useAuth } from "@/hooks/useAuth";
 import { useLoginChallenge } from "@/hooks/useLoginChallenge";
-import { fetchStudentHomework, groupHomework, nextActionExcept, studentHomeworkKey, type HomeworkItem } from "@/lib/studentHomework";
+import { cameFromHome, fetchStudentHomework, groupHomework, nextActionExcept, studentHomeworkKey, type HomeworkItem } from "@/lib/studentHomework";
 import { usePagedList } from "@/components/shared/PagedListControls";
 import { HomeworkView } from "@/components/student/homework/HomeworkView";
+import { pruneDrafts } from "@/lib/homeworkDraft";
 
 /** The URL parameter that IS the open homework (the lesson report's "Review quiz", the home's hero, a reload). */
 const PARAM = "homework";
@@ -101,6 +102,9 @@ function ChildHomework({
   const navigate = useNavigate();
   const wantedHomework = ignoreOpen ? null : searchParams.get(PARAM);
   const openedHere = (location.state as OpenedState | null)?.hecHomeworkOpened === true;
+  // C2 STU (R5 m1): the way back names where the child came from. A link from Home carries FROM_HOME; a homework
+  // opened from this list (or reached any other way) goes "Back to my homework" (the dialog's own close).
+  const fromHome = !openedHere && cameFromHome(location.state);
 
   // Every close refreshes the list, as the dialog's own close always did, also a close by the browser's Back (which
   // unmounts the dialog without its close handler). A refresh the dialog already started is reused, not repeated.
@@ -118,6 +122,13 @@ function ChildHomework({
     queryFn: () => fetchStudentHomework(supabase, studentId),
     staleTime: 2 * 60 * 1000,
   });
+
+  // C2 STU (QA-ENGINEERING-2): drafts on this device for homework the child no longer has, or past their age, are
+  // dropped once the list has been READ (never after a failed read, which would look like "no homework").
+  useEffect(() => {
+    if (!isSuccess) return;
+    pruneDrafts(studentId, assignments.map((a) => String(a.id)));
+  }, [isSuccess, assignments, studentId]);
 
   // Group by what the student has to DO, not by date: anything not yet sent
   // is "to do" (late first), anything sent or marked is "done".
@@ -210,6 +221,7 @@ function ChildHomework({
         selectedHomework={selectedHomework}
         onSelectHomework={selectHomework}
         homeHref={isStudent ? "/student/dashboard" : undefined}
+        backTo={fromHome ? "home" : "list"}
         nextHomework={nextHomework}
         onOpenNext={openNext}
       />

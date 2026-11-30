@@ -225,7 +225,15 @@ export default function StudentLessonDetail() {
         <div className="-mb-4">{back}</div>
 
         <PageHeader
-          eyebrow={[overview.classes?.name, dateText].filter(Boolean).join(" · ")}
+          // C2 STU (R5 m14): two plain lines (class, then date) in their own case, not one uppercase line that wraps
+          eyebrow={
+            overview.classes?.name || dateText ? (
+              <>
+                {overview.classes?.name ? <span className="block break-words normal-case tracking-normal">{overview.classes.name}</span> : null}
+                {dateText ? <span className="block normal-case tracking-normal tabular-nums">{dateText}</span> : null}
+              </>
+            ) : undefined
+          }
           title={<span style={{ viewTransitionName: carry(`lesson-${id}`) }}>{overview.title || "Lesson"}</span>}
         />
 

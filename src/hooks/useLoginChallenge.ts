@@ -2,8 +2,9 @@ import { useEffect, useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { nowBangkok, todayKey } from "@/lib/date";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { soundManager } from "@/lib/soundManager";
+import { studentCopy } from "@/lib/copy/student";
 
 interface LoginStreakData {
   currentStreak: number;
@@ -17,7 +18,6 @@ interface LoginStreakData {
 }
 
 export function useLoginChallenge(studentId: string | undefined) {
-  const { toast } = useToast();
   const queryClient = useQueryClient();
   // The school's day (Hanoi, src/lib/date.ts), not the device's: a phone set to another time zone, or the hours
   // around midnight, no longer file the check-in under the wrong day (R4-STUDENT-HOME finding 1). The same columns
@@ -118,7 +118,7 @@ export function useLoginChallenge(studentId: string | undefined) {
       }
 
       // Award reward automatically
-      await supabase
+      const { error: rewardError } = await supabase
         .from("daily_login_rewards")
         .insert({
           student_id: studentId,
@@ -146,7 +146,7 @@ export function useLoginChallenge(studentId: string | undefined) {
 
       const newLongest = Math.max(newStreak, streak?.longest_streak || 0);
 
-      await supabase
+      const { error: streakError } = await supabase
         .from("student_login_streaks")
         .upsert({
           student_id: studentId,
@@ -157,21 +157,29 @@ export function useLoginChallenge(studentId: string | undefined) {
           updated_at: new Date().toISOString()
         }, { onConflict: "student_id" });
 
+      // C2 STU (R5 m6): the client answers a refusal with { error } (it does not throw). Both writes above run exactly
+      // as before, in the same order; only then is either error raised, so the check-in is celebrated only when the
+      // server kept the sticker AND the streak.
+      if (rewardError) throw rewardError;
+      if (streakError) throw streakError;
+
       return { xpAwarded: 1, newStreak, alreadyClaimed: false };
     },
     onSuccess: (data) => {
       if (data && !data.alreadyClaimed) {
         soundManager.play("checkin", { classroom: true });
-        toast({
-          title: "🎉 Daily Check-In Complete!",
-          // No "+1 XP": the point insert above is refused by the table's type check, so no point is
-          // recorded (docs/project-aurelia/KNOWN_ISSUES.md A5). The streak is what was saved.
-          description: `Streak: ${data.newStreak} ${data.newStreak === 1 ? "day" : "days"}`,
-        });
+        // C2 STU (R5 m6): one toast system for the homework journey (sonner, as the hand-in's), the student copy
+        // with its Vietnamese, no emoji, nothing about points (the sticker on the week is what the child sees).
+        toast.success(studentCopy["checkin.done"].en, { description: studentCopy["checkin.done"].vi });
       }
       queryClient.invalidateQueries({ queryKey: ["login-streak", studentId] });
       queryClient.invalidateQueries({ queryKey: ["student-total-points", studentId] });
-    }
+    },
+    onError: (error: unknown) => {
+      // nothing is said to the child: the week strip reads what the server holds
+      console.error("Daily check-in not recorded:", error);
+      queryClient.invalidateQueries({ queryKey: ["login-streak", studentId] });
+    },
   });
 
 
