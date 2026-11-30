@@ -16,13 +16,15 @@ import { useEarliestFinanceMonth } from "@/hooks/useEarliestFinanceMonth";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Wallet, Users, Lock } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Wallet, Users, Lock, MoreHorizontal } from "lucide-react";
+import { useMonthSnapshots } from "@/hooks/useMonthlyFinanceSnapshots";
 import { SmartFamilyPaymentModal } from "@/components/admin/SmartFamilyPaymentModal";
 import { BatchFamilyPaymentModal } from "@/components/admin/BatchFamilyPaymentModal";
 import { QuickPayPanel } from "@/components/admin/QuickPayPanel";
 import { CloseMonthDialog } from "@/components/admin/CloseMonthDialog";
 import { EYEBROW, PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
-import { FINANCE_GROUPS, isFinanceView, type FinanceView } from "@/lib/copy/finance";
+import { FINANCE_ACTIONS, FINANCE_GROUPS, isFinanceView, type FinanceView } from "@/lib/copy/finance";
 
 /**
  * The address holds the period (`month=YYYY-MM`) beside the view (`sub=`), so a
@@ -67,11 +69,14 @@ const FinanceTab = () => {
   // starts from the address as it is NOW (BrowserRouter writes it at once),
   // not as last rendered: the router re-renders in a transition, so a month
   // picked and a view opened right after would otherwise put the old month back.
+  // A view opened from the tabs is a step Back returns from (R5 m4: it replaced
+  // the entry, so Back left Finance); a month picked replaces the entry.
   const setParam = useCallback(
     (key: "sub" | "month", value: string) => {
       const next = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+      if (next.get(key) === value) return;
       next.set(key, value);
-      setSearchParams(next, { replace: true });
+      setSearchParams(next, { replace: key === "month" });
     },
     [setSearchParams],
   );
@@ -92,6 +97,11 @@ const FinanceTab = () => {
   const [smartPaymentOpen, setSmartPaymentOpen] = useState(false);
   const [batchPaymentOpen, setBatchPaymentOpen] = useState(false);
   const [closeMonthOpen, setCloseMonthOpen] = useState(false);
+  // "Re-close" when the month already has a closing copy (R5 m1). The same read the
+  // Close dialog makes (it is always mounted below), so no new request; while it is
+  // unread or failed the label stays "Close" and the dialog checks for itself.
+  const { data: monthCopy } = useMonthSnapshots(currentMonth);
+  const closeLabel = FINANCE_ACTIONS.close(dayjs(currentMonth + "-01").format("MMM YYYY"), (monthCopy?.length ?? 0) > 0);
   const period ={ value: currentMonth, onChange: setCurrentMonth };
   const monthPicker = (
     <MonthPicker {...period} minMonth={earliestMonth} maxMonth={lastPickableMonth()} />
@@ -157,22 +167,52 @@ const FinanceTab = () => {
       <PageHeader
         eyebrow="Finance"
         title="Tuition & Money"
-        description="Live billing, payments, payroll, and audit-grade closes."
+        // On a phone the description gives way to the month's figures (R5 Major 9).
+        description={<span className="hidden sm:inline">Bills, payments, costs and closing, one month at a time.</span>}
         className="mb-6"
         actions={
           <>
-            <Button onClick={() => setSmartPaymentOpen(true)} className="min-h-hec-target gap-2">
-              <Wallet className="h-4 w-4" aria-hidden />
-              Single Family
-            </Button>
-            <Button onClick={() => setBatchPaymentOpen(true)} variant="outline" className="min-h-hec-target gap-2">
-              <Users className="h-4 w-4" aria-hidden />
-              Batch Payment
-            </Button>
-            <Button onClick={() => setCloseMonthOpen(true)} variant="outline" className="min-h-hec-target gap-2">
-              <Lock className="h-4 w-4" aria-hidden />
-              Close {dayjs(currentMonth + "-01").format("MMM YYYY")}
-            </Button>
+            {/* Phone: one row, the family payment first and the rest in a menu, so the
+                first screen reaches the month's figures (R5 Major 9). Same handlers. */}
+            <div className="flex gap-2 sm:hidden">
+              <Button onClick={() => setSmartPaymentOpen(true)} className="min-h-hec-target min-w-0 flex-1 gap-2 whitespace-normal">
+                <Wallet className="h-4 w-4 shrink-0" aria-hidden />
+                {FINANCE_ACTIONS.phonePrimary}
+              </Button>
+              {/* Not modal: a dialog opened from an item must not inherit the menu's pointer lock. */}
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className="min-h-hec-target shrink-0 gap-1" aria-label={FINANCE_ACTIONS.phoneMoreLabel}>
+                    <MoreHorizontal className="h-4 w-4" aria-hidden />
+                    {FINANCE_ACTIONS.phoneMore}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[14rem]">
+                  <DropdownMenuItem className="min-h-hec-target gap-2" onSelect={() => setBatchPaymentOpen(true)}>
+                    <Users className="h-4 w-4" aria-hidden />
+                    {FINANCE_ACTIONS.batch}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="min-h-hec-target gap-2" onSelect={() => setCloseMonthOpen(true)}>
+                    <Lock className="h-4 w-4" aria-hidden />
+                    {closeLabel}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            <div className="hidden sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+              <Button onClick={() => setSmartPaymentOpen(true)} className="min-h-hec-target gap-2">
+                <Wallet className="h-4 w-4" aria-hidden />
+                {FINANCE_ACTIONS.single}
+              </Button>
+              <Button onClick={() => setBatchPaymentOpen(true)} variant="outline" className="min-h-hec-target gap-2">
+                <Users className="h-4 w-4" aria-hidden />
+                {FINANCE_ACTIONS.batch}
+              </Button>
+              <Button onClick={() => setCloseMonthOpen(true)} variant="outline" className="min-h-hec-target gap-2">
+                <Lock className="h-4 w-4" aria-hidden />
+                {closeLabel}
+              </Button>
+            </div>
           </>
         }
       />
