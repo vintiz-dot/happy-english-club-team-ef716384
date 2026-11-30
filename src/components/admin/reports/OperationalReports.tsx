@@ -32,6 +32,8 @@ import {
   EmptyState, ErrorState, RowItem, RowList, Section, SkeletonRows, Stat, StatRow, Table, Tbody, Td, TdNum, Th, Thead, Tr,
 } from "@/components/aurelia";
 import { Notice } from "@/components/admin/reports/checkParts";
+import { ReportFrame } from "@/components/admin/reports/ReportFrame";
+import { REPORT_VIEW } from "@/lib/copy/payrollReports";
 import { PaymentDetailsTable } from "@/components/admin/tabs/PaymentDetailsTable";
 import { FamilyPaymentActivityLog } from "@/components/admin/FamilyPaymentActivityLog";
 import { BulkReportExport } from "@/components/reports/BulkReportExport";
@@ -650,23 +652,27 @@ const OperationalReports = () => {
 
   return (
     <div className="space-y-8 lg:space-y-12">
-      {/* Student progress reports — pick a class and students, export PDFs. */}
-      <BulkReportExport />
-
-      {/* Month Selector */}
-      <div className="space-y-2">
-        <label htmlFor="ops-month" className="block text-hec-small font-medium text-hec-ink">Month</label>
-        <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-          <SelectTrigger id="ops-month" className="min-h-hec-target w-full sm:w-[220px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {getMonthOptions().map(opt => (
-              <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {/* The month first, as on every Reports view: every section below reads it.
+          The progress-report export does not, so it sits at the end. */}
+      <ReportFrame
+        answers={REPORT_VIEW.top}
+        period={`Every figure below is for ${monthLabel ?? selectedMonth}, in VND or in lessons as labelled.`}
+        control={
+          <div className="space-y-2">
+            <label htmlFor="ops-month" className="block text-hec-small font-medium text-hec-ink">Month</label>
+            <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+              <SelectTrigger id="ops-month" className="min-h-hec-target w-full sm:w-[220px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {getMonthOptions().map(opt => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        }
+      />
 
       {/* Cancelled Sessions & Lost Profit */}
       <Section
@@ -685,14 +691,15 @@ const OperationalReports = () => {
           <SkeletonRows rows={2} label="Loading the cancelled lessons" />
         ) : (
           <StatRow columns={4} phoneColumns={1}>
-            <Stat label="Cancelled sessions" unit="lessons" value={lostRevenue?.sessionCount || 0} hint={`Total sessions cancelled in ${monthLabel}`} />
+            <Stat label="Cancelled sessions" unit="lessons" period={monthLabel} value={lostRevenue?.sessionCount || 0} hint={`Total sessions cancelled in ${monthLabel}`} />
             <Stat
               label="Lost profit"
+              period={monthLabel}
               value={vnd(lostRevenue?.lostProfit ?? null)}
-              hint="Potential profit lost from cancelled sessions"
+              hint="Lost tuition less saved payroll: the profit the cancelled lessons would have made."
             />
-            <Stat label="Lost tuition" value={vnd(lostRevenue?.lostTuition ?? null)} />
-            <Stat label="Saved payroll" value={vnd(lostRevenue?.savedPayroll ?? null)} />
+            <Stat label="Lost tuition" period={monthLabel} value={vnd(lostRevenue?.lostTuition ?? null)} hint="What the cancelled lessons would have charged, from the tuition calculation." />
+            <Stat label="Saved payroll" period={monthLabel} value={vnd(lostRevenue?.savedPayroll ?? null)} hint="What they would have paid teachers and assistants, from calculate-payroll." />
           </StatRow>
         )}
       </Section>
@@ -737,7 +744,7 @@ const OperationalReports = () => {
                     </Tr>
                   ))}
                   <Tr className="border-t-2 border-hec-ink font-semibold">
-                    <Td colSpan={3}>TOTAL</Td>
+                    <Td colSpan={3}>Total, {monthLabel}</Td>
                     <TdNum>{vnd(excusedData.totalLoss)}</TdNum>
                   </Tr>
                 </Tbody>
@@ -755,7 +762,7 @@ const OperationalReports = () => {
                 ))}
               </RowList>
               <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3 font-semibold text-hec-ink">
-                <span>TOTAL</span>
+                <span>Total, {monthLabel}</span>
                 <span className="whitespace-nowrap tabular-nums">{vnd(excusedData.totalLoss)}</span>
               </div>
             </div>
@@ -875,7 +882,7 @@ const OperationalReports = () => {
                           under the wrong heading and the rows above still look
                           right, so it reads as the totals contradicting them. */}
                       <Tr className="border-t-2 border-hec-ink font-semibold">
-                        <Td>TOTAL</Td>
+                        <Td>Total, {monthLabel}</Td>
                         <TdNum>-</TdNum>
                         <TdNum>-</TdNum>
                         <TdNum>{vnd(totalGrossTuition)}</TdNum>
@@ -942,7 +949,7 @@ const OperationalReports = () => {
                     })}
                   </RowList>
                   <div className="border-t-2 border-hec-ink pt-3">
-                  <p className="font-semibold text-hec-ink">TOTAL</p>
+                  <p className="font-semibold text-hec-ink">Total, {monthLabel}</p>
                   <dl className="mt-2 space-y-2 text-hec-small text-hec-ink">
                     <div className="flex items-baseline justify-between gap-4"><dt className="text-hec-ink-soft">Gross Tuition</dt><dd className="whitespace-nowrap tabular-nums">{vnd(totalGrossTuition)}</dd></div>
                     <div className="flex items-baseline justify-between gap-4"><dt className="text-hec-ink-soft">Discounts</dt><dd className="whitespace-nowrap tabular-nums">{minus(totalDiscounts)}</dd></div>
@@ -958,6 +965,9 @@ const OperationalReports = () => {
           </div>
         )}
       </Section>
+
+      {/* Student progress reports — pick a class and students, export PDFs. Not tied to the month above. */}
+      <BulkReportExport />
     </div>
   );
 };
