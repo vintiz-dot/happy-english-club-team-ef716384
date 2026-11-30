@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { formatVND } from "@/lib/money";
+import { ErrorState, SkeletonRows } from "@/components/aurelia";
 
 interface Student {
   id: string;
@@ -63,6 +64,13 @@ export function LedgerBalanceInspector() {
   const [reversing, setReversing] = useState(false);
   // Why the last reversal did not go through, shown inside the dialog. Display only.
   const [reverseError, setReverseError] = useState<{ lead: string; detail?: string } | null>(null);
+  // Each read's own failure (C1): a read that failed is said with Retry, never
+  // shown as an empty list or a balance of 0. Display only; the reads are unchanged.
+  const [studentsError, setStudentsError] = useState<string | null>(null);
+  const [accountsError, setAccountsError] = useState<string | null>(null);
+  const [entriesError, setEntriesError] = useState<string | null>(null);
+  const [contributionsError, setContributionsError] = useState<string | null>(null);
+  const [contributionsRead, setContributionsRead] = useState(false);
 
   useEffect(() => {
     loadStudents();
@@ -82,34 +90,37 @@ export function LedgerBalanceInspector() {
   }, [selectedAccount]);
 
   const loadStudents = async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("students")
       .select("id, full_name")
       .eq("is_active", true)
       .order("full_name");
-    
+    setStudentsError(error ? error.message || "The students could not be read" : null);
+
     if (data) setStudents(data);
   };
 
   const loadAccounts = async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("ledger_accounts")
       .select("*")
       .eq("student_id", selectedStudent);
-    
+    setAccountsError(error ? error.message || "The ledger accounts could not be read" : null);
+
     if (data) setAccounts(data);
   };
 
   const loadEntries = async () => {
     setLoading(true);
     try {
-      const { data: ledgerData } = await supabase
+      const { data: ledgerData, error: ledgerError } = await supabase
         .from("ledger_entries")
         .select("*")
         .eq("account_id", selectedAccount)
         .order("occurred_at", { ascending: false })
         .limit(50);
-      
+      setEntriesError(ledgerError ? ledgerError.message || "The ledger entries could not be read" : null);
+
       if (ledgerData) {
         // Extract payment IDs from tx_key (format: "payment-{uuid}" or similar)
         const enrichedEntries = ledgerData.map(entry => {
@@ -130,6 +141,7 @@ export function LedgerBalanceInspector() {
       }
     } catch (error: any) {
       toast.error(error.message);
+      setEntriesError(error?.message || "The ledger entries could not be read");
     } finally {
       setLoading(false);
     }
@@ -137,7 +149,7 @@ export function LedgerBalanceInspector() {
 
   const loadContributions = async () => {
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("ledger_entries")
         .select(`
           tx_id,
@@ -154,7 +166,9 @@ export function LedgerBalanceInspector() {
         `)
         .like("tx_key", "%contribution%")
         .order("occurred_at", { ascending: false });
-      
+      setContributionsError(error ? error.message || "The contributions could not be read" : null);
+      setContributionsRead(true);
+
       if (data) {
         // Group by tx_id and get unique contributions
         const contributionMap = new Map<string, Contribution>();
@@ -175,6 +189,8 @@ export function LedgerBalanceInspector() {
       }
     } catch (error: any) {
       toast.error(error.message);
+      setContributionsError(error?.message || "The contributions could not be read");
+      setContributionsRead(true);
     }
   };
 
@@ -218,6 +234,15 @@ export function LedgerBalanceInspector() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {contributionsError ? (
+            <ErrorState
+              title="The contributions could not be loaded"
+              body={`No contribution is listed until they load, so this does not mean there are none. Nothing was changed. ${contributionsError}`}
+              onRetry={() => { void loadContributions(); }}
+            />
+          ) : !contributionsRead ? (
+            <SkeletonRows rows={3} label="Loading the contributions" />
+          ) : (
           <div className="border rounded-lg">
             <Table>
               <TableHeader>
@@ -254,6 +279,7 @@ export function LedgerBalanceInspector() {
               </TableBody>
             </Table>
           </div>
+          )}
         </CardContent>
       </Card>
 
@@ -268,6 +294,13 @@ export function LedgerBalanceInspector() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+        {studentsError && (
+          <ErrorState
+            title="The students could not be loaded"
+            body={`The list of students is empty until they load. Nothing was changed. ${studentsError}`}
+            onRetry={() => { void loadStudents(); }}
+          />
+        )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="ledger-student">Student</Label>
@@ -306,7 +339,27 @@ export function LedgerBalanceInspector() {
           </div>
         </div>
 
-        {selectedAccount && (
+        {selectedStudent && accountsError && (
+          <ErrorState
+            title="This student's ledger accounts could not be loaded"
+            body={`No account is listed until they load. Nothing was changed. ${accountsError}`}
+            onRetry={() => { void loadAccounts(); }}
+          />
+        )}
+
+        {/* The entries could not be read: no balance and no table, which would be the last account's or 0. */}
+        {selectedAccount && entriesError && !loading && (
+          <ErrorState
+            title="The ledger entries could not be loaded"
+            body={`No balance is shown rather than a zero. Nothing was changed. ${entriesError}`}
+            onRetry={() => { void loadEntries(); }}
+          />
+        )}
+        {selectedAccount && loading && (
+          <SkeletonRows rows={4} figure label="Loading the ledger entries" />
+        )}
+
+        {selectedAccount && !entriesError && !loading && (
           <>
             {/* Ink, not a coloured badge: a sign on a ledger balance is not "overdue" or "paid". */}
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-hec-md border border-hec-line bg-hec-sunken p-4">
