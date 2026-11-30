@@ -3,7 +3,7 @@
 // The dashboard and the homework page both read src/lib/studentHomework.ts.
 // What matters here: a failed request must THROW (so neither screen can show
 // an all-clear), the two screens order equal deadlines the same way, and the
-// next action is the first late item, else the first coming up.
+// next action is the late item with the oldest due date (30-day window), else the first coming up.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -91,8 +91,23 @@ console.log("order is stable");
 }
 
 console.log("next action and counts");
-ok("next action is the first late item", m.nextAction(g)?.id === "h5");
+// Rule changed per the Aurelia brief s.4 (30 Nov 2026): the earliest actionable homework first. The late item with
+// the OLDEST due date inside the 30-day window comes first (h6, due 5 days ago, before h5, due 2 days ago); the late
+// LIST keeps its own order (most recent first, above).
+ok("next action is the late item with the oldest due date", m.nextAction(g)?.id === "h6", m.nextAction(g)?.id);
+ok("the late list itself is unchanged by the pick", JSON.stringify(ids(g.late)) === '["h5","h6"]');
+ok("an old miss (31 days) is never the next action, even though it is older", m.nextAction(g)?.id !== "h7");
+ok("exactly 30 days late is still picked first when it is the oldest",
+  m.nextAction(m.groupHomework([hw("e30", "Edge", day(-30)), hw("e2", "Recent", day(-2))], NOW))?.id === "e30");
+ok("late items on the same day: the shared tie-break (title, then id)",
+  m.nextAction(m.groupHomework([hw("z", "Zebra", day(-3)), hw("y", "Apple", day(-3)), hw("x", "Mango", day(-1))], NOW))?.id === "y");
 ok("no late: next action is the first coming up", m.nextAction({ ...g, late: [] })?.id === "h4");
+ok("action order: late oldest first, then the coming-up list",
+  JSON.stringify(ids(m.actionOrder(g))) === '["h6","h5","h4","h2","h3","h1","h8"]', ids(m.actionOrder(g)).join());
+ok("next after the open one skips it", m.nextActionExcept(g, "h6")?.id === "h5");
+ok("next after a coming-up one is still the oldest late", m.nextActionExcept(g, "h4")?.id === "h6");
+ok("next after the only open one is nothing", m.nextActionExcept(m.groupHomework([hw("solo", "Only", day(2))], NOW), "solo") === null);
+ok("input order does not change the pick", m.nextAction(m.groupHomework([...list].reverse(), NOW))?.id === "h6");
 ok("only old misses: no next action", m.nextAction(m.groupHomework([hw("o", "Old", day(-40))], NOW)) === null);
 ok("nothing at all: no next action", m.nextAction(m.groupHomework([], NOW)) === null);
 ok("to-do count = late + next (7 open here, old miss excluded)", m.todoCount(g) === 7, String(m.todoCount(g)));
