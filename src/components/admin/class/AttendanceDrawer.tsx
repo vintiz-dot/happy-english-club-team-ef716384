@@ -347,9 +347,12 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
       queryClient.invalidateQueries({ queryKey: ["attendance-tool-counts"] });
       // When some children were kept it says what was saved and who was not changed. A save that took every mark
-      // has no toast of its own (R5 Minor 14: three confirmations of one daily act): the Seal on the page and the
-      // row's "Saved at" say it, both only after this answer.
+      // has no toast of its own while the sheet is open (R5 Minor 14: three confirmations of one daily act): the
+      // Seal and the row's "Saved at" say it, both only after this answer. When the sheet was closed while the save
+      // was on its way, nothing else may say it (the calendars and the classroom tools have no "Saved at" row), so
+      // the toast does.
       if (kept) toast.warning(kept);
+      else if (!mountedRef.current) toast.success("Attendance saved");
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to save attendance");
@@ -604,17 +607,18 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       return;
     }
     titleRef.current?.focus();
-    // The list may still be on its way: when it arrives, the first mark takes the focus from the title.
-    focusOnListPending.current = canEdit;
+    // The list (or the right to mark: the role may still be loading) may be on its way: when both are there, the
+    // first mark takes the focus from the title.
+    focusOnListPending.current = true;
   };
   useEffect(() => {
-    if (!focusOnListPending.current || !listReady) return;
+    if (!focusOnListPending.current || !listReady || !canEdit) return;
     focusOnListPending.current = false;
     // Only when nothing else took the focus meanwhile (the teacher may already be elsewhere in the sheet).
     if (document.activeElement !== titleRef.current) return;
     firstMark()?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listReady]);
+  }, [listReady, canEdit]);
 
   // ---- Marks kept on this device (C1 TCH-DAY, R4 Minor 12: Back lost changed marks) ----
   // Seeded from the register's read, and ONLY from a read that succeeded (this runs only with its rows; a
@@ -626,9 +630,14 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     if (!students) return;
     const server = serverMarksOf(students as Array<{ id: string; status: string }>);
     const store = sessionStore();
-    const draft = canEdit ? readDraft(store, userId, session.id, Date.now()) : null;
-    const first = !seededOnce.current;
-    seededOnce.current = true;
+    // Kept marks are read only where they can be marked, for the person signed in.
+    const canKeep = canEdit && !!userId;
+    const draft = canKeep ? readDraft(store, userId, session.id, Date.now()) : null;
+    // "Kept on this device from earlier" is said for what came back the FIRST time the kept marks could be read:
+    // on opening, or once the signed-in person and their right to mark have loaded (C2 code review: a late user
+    // or role used to restore them silently), never on a later re-read.
+    const first = canKeep && !seededOnce.current;
+    if (canKeep) seededOnce.current = true;
     if (!draft) {
       setAttendance(server);
       if (first) setRestoredCount(0);

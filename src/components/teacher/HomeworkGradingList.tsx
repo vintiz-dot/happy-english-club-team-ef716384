@@ -764,7 +764,9 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
         : (moreWaiting
             ? classFiltered
               ? `At least ${plural(textWaiting, "piece", "pieces")} of work in this class (the oldest ${WAITING_LIMIT.toLocaleString("en-US")} across your classes were checked), ${orderWords}.`
-              : `More than ${WAITING_LIMIT.toLocaleString("en-US")} pieces of work are waiting. The oldest ${WAITING_LIMIT.toLocaleString("en-US")} are shown, ${orderWords}.`
+              : // The limit counts every row read, written work and videos together: said so, so it is not read
+                // against the chip (written work only, with "+": at least that many).
+                `More than ${WAITING_LIMIT.toLocaleString("en-US")} pieces of work and videos are waiting; the oldest ${WAITING_LIMIT.toLocaleString("en-US")} are shown, ${orderWords}. At least ${plural(textWaiting, "piece", "pieces")} of written work among them.`
             : textWaiting === 0
               ? videoWaiting > 0
                 ? "No written work is waiting for a grade."

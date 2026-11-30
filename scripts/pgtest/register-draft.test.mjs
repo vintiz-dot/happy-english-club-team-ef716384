@@ -211,7 +211,7 @@ ok("Save is disabled while any save of this register is on its way (never two at
 ok("one caller of the save mutation", (drawer.match(/saveAllMutation\.mutateAsync\(/g) || []).length === 1 && !/saveAllMutation\.mutate\(/.test(drawer));
 ok("Save is still shown only after the register's read succeeded", /\{canEdit && !studentsLoading && !studentsFailed && \(/.test(drawer));
 ok("kept marks are put back only with the read's rows, through the proof lock",
-  /if \(!students\) return;[\s\S]{0,400}readDraft\([\s\S]{0,300}restoreDraft\(draft, server, \(id, mark\) => !\(proof\.locked\(id\) && statusIsLockedOut\(mark\)\)\)/.test(drawer));
+  /if \(!students\) return;[\s\S]{0,400}readDraft\([\s\S]{0,700}restoreDraft\(draft, server, \(id, mark\) => !\(proof\.locked\(id\) && statusIsLockedOut\(mark\)\)\)/.test(drawer));
 ok("the kept copy is cleared only after the server answered (after the error check)",
   /if \(error\) throw new Error\(await functionRefusalText\(error, "Failed to save attendance"\)\);\s*\/\/[^\n]*\n[^\n]*\n\s*writeDraft\(sessionStore\(\), userId, session\.id, makeDraft\(userId, session\.id, /.test(drawer));
 
@@ -229,8 +229,11 @@ ok("opening the register never focuses the search (R5 Major 1): its own first fo
 ok("the search exists only over a list that loaded with children (R5 Minor 12)",
   /const listReady = !studentsLoading && !studentsFailed && !!students && students\.length > 0;/.test(drawer) && /\{listReady && \(\s*<div id="register-search"/.test(drawer));
 ok("the register search folds accents (R5 Minor 4)", /foldForSearch\(query\)/.test(drawer) && /nameMatchesSearch\(s\.full_name/.test(drawer) && !/toLowerCase\(\)\.includes\(searchQuery/.test(drawer));
-ok("a save that took everything has no toast of its own; warnings stay (R5 Minor 14)",
-  !/toast\.success\("Attendance saved"\)/.test(drawer) && /if \(kept\) toast\.warning\(kept\);/.test(drawer) && /if \(notHeld\) toast\.warning\(notHeld\);/.test(drawer));
+ok("a save that took everything has no toast of its own while the sheet is open; warnings stay (R5 Minor 14)",
+  /if \(kept\) toast\.warning\(kept\);\s*else if \(!mountedRef\.current\) toast\.success\("Attendance saved"\);/.test(drawer)
+  && (drawer.match(/toast\.success\("Attendance saved"\)/g) || []).length === 1 && /if \(notHeld\) toast\.warning\(notHeld\);/.test(drawer));
+ok("a sheet closed while saving still says the save went through (no Seal, no row on the calendars)",
+  /else if \(!mountedRef\.current\) toast\.success/.test(drawer));
 ok("the Seal says Register complete only when nothing was kept and the lesson was held",
   /return !kept && !heldRefusedRef\.current;/.test(drawer) && /if \(complete\) showSeal\("Register complete"\);/.test(drawer));
 ok("'Saved' only in the mutation's onSuccess", /onSuccess: \(kept\) => \{\s*\/\/[^\n]*\n\s*setOutcome\(session\.id, \{ kind: "saved"/.test(drawer) && (drawer.match(/kind: "saved"/g) || []).length === 1);

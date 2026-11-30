@@ -193,7 +193,9 @@ export function ClassroomToolsLauncher() {
       }
       const target = e.target;
       const el = target === document ? document.scrollingElement : target instanceof Element ? target : null;
-      if (!el || el.closest('[role="dialog"]')) return;
+      // The page itself only: the document, or the layout's <main> (which scrolls on its own). Never a menu, an
+      // inner list or a dialog, which could leave the button tucked on a page that cannot scroll back up.
+      if (!el || (el !== document.scrollingElement && el.tagName !== "MAIN") || el.closest('[role="dialog"]')) return;
       const top = el.scrollTop;
       const before = lastTop.get(el) ?? top;
       lastTop.set(el, top);
