@@ -26,6 +26,10 @@ export function useLeftChildren(opts: { userId: string | undefined; first: strin
     queryKey: ["family-left-children", userId ?? "", first ?? "", last ?? ""],
     enabled,
     staleTime: 60_000,
+    // The window widens when the address names a month older than the picker's twelve: the answer for the narrower
+    // window (the same login's, never another's) stays while the wider one is read, so a left child on screen does
+    // not blink back to a placeholder.
+    placeholderData: (previous, previousQuery) => (previousQuery && previousQuery.queryKey[1] === (userId ?? "") ? previous : undefined),
     queryFn: async (): Promise<LeftChildrenAnswer> => {
       const fam = await supabase.from("families").select("id").eq("primary_user_id", userId!).maybeSingle();
       if (fam.error) throw fam.error;
