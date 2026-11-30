@@ -16,8 +16,8 @@
  * Read only. Every figure comes from a function or helper another screen
  * already uses; this page adds no calculation of its own beyond sums.
  */
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -87,7 +87,19 @@ function deltaOf(now: number, before: number | undefined, money = true): { direc
 }
 
 export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: () => void }) {
-  const [month, setMonth] = useState(() => dayjs().tz().format("YYYY-MM"));
+  // The month is in the address (`?month=YYYY-MM`, the name Finance and Payroll use), so a
+  // reload, Back or a link from Finance for October opens October (C3, R6 Minor 10). A value
+  // that is not one of the picker's months falls back to this month (Hanoi). Every other
+  // parameter is kept. Display state only: the reads receive the month exactly as before.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlMonth = searchParams.get("month");
+  const month = urlMonth && monthOptions().some((o) => o.value === urlMonth) ? urlMonth : dayjs().tz().format("YYYY-MM");
+  const setMonth = (m: string) => {
+    const next = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+    if (next.get("month") === m) return;
+    next.set("month", m);
+    setSearchParams(next, { replace: true });
+  };
   const prevMonth = dayjs(`${month}-01`).subtract(1, "month").format("YYYY-MM");
   const monthLabel = dayjs(`${month}-01`).format("MMMM YYYY");
 
