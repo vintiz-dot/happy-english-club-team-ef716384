@@ -53,7 +53,14 @@ export default function TeacherAttendance() {
   }, []);
 
   const todayLessons = today.data ?? [];
-  const notes = useRegisterNotes(todayLessons.map((l) => l.id));
+  // A register that has closed (24 hours after its lesson) is not asked to save kept marks.
+  const notes = useRegisterNotes(
+    todayLessons.map((l) => l.id),
+    (id) => {
+      const l = todayLessons.find((x) => x.id === id);
+      return !!l && lessonState(l, now).registerOpen;
+    },
+  );
 
   // ?session=<id> for a lesson of today (not cancelled): opened here, once.
   const linkedToday = sessionParam && today.isSuccess
@@ -75,11 +82,19 @@ export default function TeacherAttendance() {
   // lesson of another day or today's read failed (the calendar can still open a register then).
   const calendarAsked = searchParams.get("calendar") === "open";
   const calendarForced = !!calendarSessionId || today.isError;
-  const calendarShown = calendarAsked || calendarForced;
+  // Once forced open it stays open until the teacher hides it: a register opened from the calendar must not
+  // vanish mid-edit because today's read recovered or the link was dropped.
+  const [calendarLatched, setCalendarLatched] = useState(false);
+  useEffect(() => {
+    if (calendarForced) setCalendarLatched(true);
+  }, [calendarForced]);
+  const calendarShown = calendarAsked || calendarForced || calendarLatched;
   const toggleCalendar = () => {
     const next = new URLSearchParams(searchParams);
-    if (calendarAsked) next.delete("calendar");
-    else next.set("calendar", "open");
+    if (calendarShown) {
+      next.delete("calendar");
+      setCalendarLatched(false);
+    } else next.set("calendar", "open");
     setSearchParams(next, { replace: true });
   };
 
