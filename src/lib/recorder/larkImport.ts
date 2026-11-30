@@ -196,7 +196,7 @@ export function recordedStart(info: WavInfo): { sec: number; text: string; timeO
     if (t) tod = Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3]);
   }
   if (tod == null || !Number.isFinite(tod) || tod < 0 || tod >= 86400 * 2) return null;
-  const d = m.originationDate ? /^(\d{4})[-:/.](\d{2})[-:/.](\d{2})$/.exec(m.originationDate) : null;
+  const d = m.originationDate ? /^(\d{4})[/.:-](\d{2})[/.:-](\d{2})$/.exec(m.originationDate) : null;
   const day = d ? Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3])) / 1000 : 0;
   const sec = day + tod;
   const ms = Math.round((tod % 1) * 1000);
