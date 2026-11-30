@@ -20,7 +20,7 @@ export const APP_ROUTES: string[] = [
   "/teacher/classes/:id", "/teacher/payroll", "/teacher/attendance", "/teacher/assignments", "/teacher/journal",
   "/teacher/exam-reports", "/teacher/level-defense", "/teacher/leaderboards", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/books",
   "/teacher/language-support", "/teacher/lesson-reports", "/teacher/class-reports", "/teacher/lesson-report/:sessionId", "/class-report/:sessionId", "/transcript-matching",
-  "/teacher/speakers", "/teacher/speakers/:sessionId", "/teacher/recorder", "/teacher/recorder/phone", "/admin/student-work",
+  "/teacher/speakers", "/teacher/speakers/:sessionId", "/teacher/voice-roll-call", "/teacher/voice-roll-call/:sessionId", "/teacher/voice-roll-call/class/:classId", "/teacher/recorder", "/teacher/recorder/phone", "/admin/student-work",
   "/teacher/my-student-works", "/teacher/highlights", "/teacher/smart-upload", "/teacher/transcripts", "/student/dashboard", "/student/assignments",
   "/student/journal", "/student/resources", "/student/my-work", "/student/class-gallery", "/student/videos", "/student/record",
   "/student/language-support", "/student/lessons", "/student/lessons/:id", "/student/lesson-reports", "/student/defend-level",

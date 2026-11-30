@@ -772,9 +772,15 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     prints = prints_for(list(embedders), allowed, voice.SETTINGS["enrol_min_s"])
     seats = seats_in_lesson(mic_map(api, row), row, window)
     import enrol
-    turns = enrol.tap_turns_from_marks(read_marks(api, row, window), body["lesson"]["duration_s"], lk.act)
+    import rollcall
+    # the voice roll call's marks (rollcall.py, 30 Nov 2026) make their own turns, which the teacher's voice does not
+    # end; they still end an ordinary tap before them. Only children with voiceprint consent (the database also
+    # refuses the others' marks).
+    plain, rc_marks = rollcall.split_marks(read_marks(api, row, window))
+    turns = enrol.tap_turns_from_marks(plain, body["lesson"]["duration_s"], lk.act)
+    rturns = [t for t in rollcall.turns_from_marks(rc_marks, body["lesson"]["duration_s"]) if t[0] in allowed]
     # no board: the teacher's taps say roughly where the children were (offered first in the groups, never a name)
-    hints = seats_from_taps(turns, lk.act) if seats.empty() else None
+    hints = seats_from_taps(turns + [(sid, a, b) for sid, a, b, _ in rturns], lk.act) if seats.empty() else None
     if hints is not None:
         log(f"{rid} lark: no mic board; seats guessed from {len(turns)} tap(s) for {len(hints.by_child)} child(ren), "
             "as answers to offer only")
@@ -794,6 +800,12 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     egroups, erefused = enrol.enrol_groups(lk.act, tracks, turns, embedders) if turns and embedders else ([], [])
     offered = {g["suggested"] for g in egroups}
     inside = [any(sid in offered and a <= (r["a"] + r["e"]) / 2 < b for sid, a, b in turns) for r in results]
+    # the voice roll call: one group per child holding one sample per part, taught only by the teacher's answer
+    rgroups, rc_rows = rollcall.enrol_parts(lk.act, tracks, rturns, embedders, prints) if rturns and embedders else ([], [])
+    roffered = {g["suggested"] for g in rgroups}
+    inside = [i or any(sid in roffered and a <= (r["a"] + r["e"]) / 2 < b for sid, a, b, _ in rturns)
+              for r, i in zip(results, inside)]
+    egroups = egroups + rgroups
     rest = [r for r, i in zip(results, inside) if not i]
     # the enrolment groups count toward the offered maximum, so the voice groups get what is left of it
     budget = dict(attribute.SETTINGS, max_groups=max(0, attribute.SETTINGS["max_groups"] - len(egroups)))
@@ -816,7 +828,8 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     lk.timing["attribute"] = round(time.time() - t)
     body["mics"] = {"teacher_worn": True, "engine": ENGINE, "tracks": lk.tracks, "alignment": lk.alignment,
                     "speaking": speaking, "map_suggestions": sugg,
-                    "enrol": {"turns": len(turns), "groups": [g["key"] for g in egroups], "refused": erefused},
+                    "enrol": {"turns": len(turns), "groups": [g["key"] for g in egroups], "refused": erefused,
+                              "roll_call": rollcall.name_rows(rc_rows)},
                     "swaps": {"by_voice": swaps, "by_device": devices, "unnamed_segments": unnamed},
                     "settings": {"segments": dict(segments.SETTINGS, band_hz=list(segments.SETTINGS["band_hz"])),
                                  "vad": lk.act["vad_engine"], "bleed_db": lk.act["bleed"], "timing_s": lk.timing,
@@ -961,13 +974,18 @@ def engine_marks() -> dict:
 def read_marks(api, row: dict, window) -> list[dict]:
     """The speaking board's taps in lesson seconds (as nightly.run_voice reads them); [] when none or unreadable."""
     from supa import ApiError
+    q = {"session_id": f"eq.{row.get('session_id')}", "recording_id": f"eq.{row['recording_id']}", "order": "at.asc"}
     try:
-        marks = api.select("lesson_speaker_marks", {"session_id": f"eq.{row.get('session_id')}",
-                                                    "recording_id": f"eq.{row['recording_id']}",
-                                                    "select": "kind,student_ids,offset_ms", "order": "at.asc"}) or []
+        # "part": the voice roll call's roll_call_part (rollcall.py, 20261130210000); a database without that column
+        # refuses the select, and the marks are read as before
+        try:
+            marks = api.select("lesson_speaker_marks", dict(q, select="kind,student_ids,offset_ms,roll_call_part")) or []
+        except ApiError:
+            marks = api.select("lesson_speaker_marks", dict(q, select="kind,student_ids,offset_ms")) or []
     except ApiError:
         return []
-    return [{"kind": m["kind"], "student_ids": m.get("student_ids") or [], "t_s": m["offset_ms"] / 1000.0 - window[0]}
+    return [{"kind": m["kind"], "student_ids": m.get("student_ids") or [], "t_s": m["offset_ms"] / 1000.0 - window[0],
+             "part": m.get("roll_call_part")}
             for m in marks if m.get("offset_ms") is not None]
 
 

@@ -464,6 +464,10 @@ const SUITES = [
   { name: "recorded lesson state", file: "recorded-lesson-state.test.mjs", migrations: [] },
   // The left-out Lark files on the lesson report page, in words, and which buttons each gets (30 Nov 2026).
   { name: "lark left out files", file: "lark-left-out-files.test.mjs", migrations: [] },
+  // Voice roll call (30 Nov 2026, docs/VOICE_ROLL_CALL.md): the screen's marks, published figures, roster and print
+  // status; and the screens' one rule for a print's state, the cards and the refusal words.
+  { name: "voice roll call", file: "voice-roll-call.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261121130000_lesson_reports.sql", "20261121140000_lesson_speaker_marks.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261126090000_voice_admin_overview.sql", "20261128090000_lesson_mic_seats.sql", "20261128190000_voice_stats_health.sql", "20261130210000_voice_roll_call.sql"] },
+  { name: "voice roll call screens", file: "voice-roll-call-lib.test.mjs", migrations: [] },
   {
     name: "assistant absence",
     file: "assistant-absence.test.mjs",

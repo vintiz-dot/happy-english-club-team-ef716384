@@ -26,6 +26,7 @@ import { ProcessingLifecycle } from "./ProcessingLifecycle";
 import { MonitorFlags } from "./MonitorFlags";
 import { TargetWordsPanel } from "./TargetWordsPanel";
 import { MicHealth } from "./MicHealth";
+import { RollCallResults } from "@/components/voiceRollCall/RollCallResults";
 import { ChildSpeaking } from "./ChildSpeaking";
 import { MonitorNotice } from "./speakerKinds";
 
@@ -497,6 +498,8 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
           {gate() ?? (d ? (
             <div className="space-y-8">
               {readFailed ? <MonitorReadFailed onRetry={retry} retrying={retrying} /> : null}
+              {/* The voice roll call's outcome per child (docs/VOICE_ROLL_CALL.md): what to confirm below, or why not. */}
+              {visible && body ? <RollCallResults body={body} rows={groupsQ.data ?? undefined} nameOf={nameOf} /> : null}
               {/* First the task the tab's count counts: the voice groups to name (ruling 6). */}
               {visible ? (
                 body && pilotView && groupsQ.data && groupsQ.data.length > 0 && reportId ? (

@@ -269,6 +269,21 @@ def health(marks: dict, seg_rows: list[dict], last_n: int = 10) -> dict:
                           "best": rep["best"], "min_precision": rep["min_precision"]}}
 
 
+ENROLMENT_BASIC = ("student_id", "seconds", "samples")
+
+
+def enrolment_row(sid: str, vp) -> dict:
+    """One child's voice on file as numbers (voice roll call, 30 Nov 2026): seconds and samples, how many lessons the
+    samples come from, the newest sample's lesson date (samples saved before 30 Nov carry none) and the seconds from
+    roll calls (samples with a part). The screens decide usable / ready / renew from these (src/lib/voiceRollCall.ts)."""
+    smp = vp.samples
+    days = [x["d"] for x in smp if isinstance(x.get("d"), str) and len(x["d"]) == 10]
+    return {"student_id": sid, "seconds": round(vp.seconds(), 1), "samples": len(smp),
+            "lessons": len({x.get("rid") for x in smp if x.get("rid")}),
+            "newest": max(days) if days else None,
+            "roll_call_s": round(sum(float(x.get("s", 0)) for x in smp if x.get("c") in ("read", "talk")), 1)}
+
+
 def build_snapshot(rows: list[dict], vps: dict, s: dict = voice.SETTINGS, marks: dict | None = None,
                    seg_rows: list[dict] | None = None) -> dict:
     """What Admin > Voices shows from this laptop: each model's accuracy (counts and rates), each child's SECONDS of
@@ -276,8 +291,7 @@ def build_snapshot(rows: list[dict], vps: dict, s: dict = voice.SETTINGS, marks:
     name: the database refuses anything else."""
     out = {
         "accuracy": accuracy(rows, s),
-        "enrolment": [{"student_id": sid, "seconds": round(vp.seconds(), 1), "samples": len(vp.samples)}
-                      for sid, vp in sorted(vps.items())],
+        "enrolment": [enrolment_row(sid, vp) for sid, vp in sorted(vps.items())],
         "settings": {"shown_model": s["shown_model"], "thresholds": dict(s["thresholds"]), "margin": s["margin"],
                      "group_min_s": s["group_min_s"], "enrol_min_s": s["enrol_min_s"],
                      "models": list(s["models"]) if s["models"] else None},
@@ -294,13 +308,19 @@ def publish(api) -> dict:
     from supa import ApiError
     snap = build_snapshot(voiceprints.read_calibration(), voiceprints.load_all(), marks=multimic.engine_marks(),
                           seg_rows=multimic.read_segment_calibration())
-    try:
-        return api.rpc("lesson_monitor_publish_voice_stats", {"p_stats": snap})
-    except ApiError as e:
-        if "health" not in snap or "health" not in (e.message or ""):
-            raise
-        snap.pop("health")
-        return api.rpc("lesson_monitor_publish_voice_stats", {"p_stats": snap})
+    # a database without 20261130210000 refuses the enrolment rows' lessons / newest / roll_call_s: send them without
+    for _ in range(3):
+        try:
+            return api.rpc("lesson_monitor_publish_voice_stats", {"p_stats": snap})
+        except ApiError as e:
+            msg = e.message or ""
+            if "health" in snap and "health" in msg.lower():
+                snap.pop("health")
+            elif "nrolment" in msg and any(set(r) - set(ENROLMENT_BASIC) for r in snap.get("enrolment") or []):
+                snap["enrolment"] = [{k: r[k] for k in ENROLMENT_BASIC} for r in snap["enrolment"]]
+            else:
+                raise
+    return api.rpc("lesson_monitor_publish_voice_stats", {"p_stats": snap})
 
 
 def _confirm(text: str, yes: bool) -> bool:

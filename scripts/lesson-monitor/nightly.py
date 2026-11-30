@@ -629,9 +629,12 @@ def learn_from_answers(api, ctx: dict) -> int:
             g = pend.get(a["group_key"])
             if a.get("may_learn") and g and a.get("student_id") in ctx["allowed"]:
                 taught = 0
-                for model, vec in voiceprints.group_vectors(g).items():
+                # a voice roll call's group gives one sample per part (read, talk); any other group its one vector.
+                # Every sample carries the lesson's date, so a print can be seen to need renewing.
+                for model, items in voiceprints.group_samples(g).items():
                     try:
-                        taught += voiceprints.add(a["student_id"], [(np.array(vec), g["s"])], "answer", rid, a["group_key"], model)
+                        taught += voiceprints.add(a["student_id"], items, "answer", rid, a["group_key"], model,
+                                                  day=pending.get("session_date"))
                     except ValueError:
                         continue
                 learned += 1 if taught else 0
@@ -754,12 +757,12 @@ def finish_voice(api, row: dict, res) -> None:
     shown_model = res.get("shown_model") or voiceprints.DEFAULT_MODEL
     voiceprints.save_pending(rid, row["session_date"], {
         g["key"]: (g["vec"], g["seconds"], {"vecs": g.get("vecs"), "guess": g.get("guesses"), "blind": g.get("blind"),
-                                           "shown": g["suggested"] is not None})
+                                           "shown": g["suggested"] is not None, "parts": g.get("parts")})
         for g in res["groups"]}, shown_model)
     n = 0
     for model, by_child in (res.get("samples_by_model") or {shown_model: res["samples"]}).items():
         for sid, items in by_child.items():
-            k = voiceprints.add(sid, items, "tap", rid, None, model)
+            k = voiceprints.add(sid, items, "tap", rid, None, model, day=row.get("session_date"))
             if model == shown_model:
                 n += k
     if n:

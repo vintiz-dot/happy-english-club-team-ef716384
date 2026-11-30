@@ -75,6 +75,7 @@ const TeacherClassReports = lazy(() => import("./pages/TeacherClassReports"));
 const TeacherLessons = lazy(() => import("./pages/TeacherLessons"));
 const TeacherPhoneMic = lazy(() => import("./pages/TeacherPhoneMic"));
 const LessonSpeakers = lazy(() => import("./pages/LessonSpeakers"));
+const VoiceRollCall = lazy(() => import("./pages/VoiceRollCall"));
 const TeacherSmartUpload = lazy(() => import("./pages/TeacherSmartUpload"));
 const StudentMyWork = lazy(() => import("./pages/StudentMyWork"));
 const StudentClassGallery = lazy(() => import("./pages/StudentClassGallery"));
@@ -208,6 +209,9 @@ function AppContent() {
                   <Route path="/transcript-matching" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TranscriptMatching /></ProtectedRoute>} />
                   <Route path="/teacher/speakers" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><LessonSpeakers /></ProtectedRoute>} />
                   <Route path="/teacher/speakers/:sessionId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><LessonSpeakers /></ProtectedRoute>} />
+                  <Route path="/teacher/voice-roll-call" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><VoiceRollCall /></ProtectedRoute>} />
+                  <Route path="/teacher/voice-roll-call/:sessionId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><VoiceRollCall /></ProtectedRoute>} />
+                  <Route path="/teacher/voice-roll-call/class/:classId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><VoiceRollCall /></ProtectedRoute>} />
                   <Route path="/teacher/recorder"element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherLessons /></ProtectedRoute>} />
                   <Route path="/teacher/recorder/phone" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherPhoneMic /></ProtectedRoute>} />
                   {/* Student works gallery: admin sees all; a teacher only their own window (database functions decide). */}

@@ -51,6 +51,7 @@ const OCR = "ocr scan photo vision bulk upload";
 const REC = "record recording microphone lapel s500 audio lesson transcript analysis engagement";
 const LANG = "picture pictures sentence esl symbols arasaac widgit reader";
 const SPEAKERS = "who's speaking speaker tap talk time teaching assistant";
+const ROLL_CALL = "voice roll call voiceprint enrol enrolment lark mic voice card";
 const VIDEOS = "video homework progress recordings talk";
 
 export const TEACHER_GROUPS: NavGroup[] = [{
@@ -69,6 +70,8 @@ export const TEACHER_GROUPS: NavGroup[] = [{
         { label: "Attendance", path: "/teacher/attendance", icon: "ListTodo", alsoOn: ["/teacher/attendance?*"] },
         // Today's lessons to tap who is speaking; the per-lesson page lights the same tab.
         { label: "Who's speaking", path: "/teacher/speakers", icon: "MessagesSquare", keywords: SPEAKERS, alsoOn: ["/teacher/speakers/*"] },
+        // Each child reads and talks at their Lark mic so the lesson monitor knows their voice (docs/VOICE_ROLL_CALL.md).
+        { label: "Voice roll call", path: "/teacher/voice-roll-call", icon: "AudioLines", keywords: ROLL_CALL, alsoOn: ["/teacher/voice-roll-call/*"] },
       ],
     },
     {
