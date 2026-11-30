@@ -142,6 +142,17 @@ Evidence labels used below: **deployed** (read from the immutable Cloudflare URL
 
 - **Rollback:** Cloudflare Pages rollback to `b1d6eb3d` (checkpoint 3), or `git revert -m 1 981fb3bf` and `git revert c7ddc520`; no migration and no edge function changed.
 
+### Aurelia review ready: C1 checkpoint 5, lead fixes from the R5 and engineering reviews
+
+- **Base SHA** `9650495d`. **Implementation SHA** `a9920a2f` (lead commits `52772d4b`, `acb94164`, `4ddd7818`; docs `15202f8b`, `8cb9002d`, `b638596b`, `b2241f9c`; merges of other sessions' `b37387f6`, `10cf17c8`, `bd1a13a2`). **Immutable deployment** https://ca0a590b.happy-class-mate.pages.dev (Cloudflare Production, source `a9920a2`).
+- **Approvals (QA-ENGINEERING-2 Major), admin:** Automation > approvals, a request of your own with "Do it alone": the confirmation now sends the token of the figures that were on screen when it opened (`ApprovalInbox.tsx`, `releaseToken`); when the server refuses because the figures changed (`token_stale` / HC011) the dialog closes so the fresh figures are read before anything is confirmed again. Before, a second press after a stale refusal sent the newer token and made the change on figures the admin had not seen. The rpc and its arguments are otherwise the same; `approvals-lib` 50/50.
+- **Teacher menu (R5-LI-AUTH Major 4):** Class notes & reports > Lesson reports with a search or class filter, the lesson monitor with `?report=`, and the teacher pages that now read `?class=` (Journal, Resources, Leaderboard, Smart upload, Vocabulary audit, Exam reports, My student works, Video homework) keep their menu entry lit and their section's tab strip (`navSections.ts` `alsoOn`); `nav-sections` 26/26 with the new case.
+- **Finance > Summary > "Payroll for <month>"** opens Payroll on that month (`FinanceSummary.tsx`, `/admin?tab=payroll&month=YYYY-MM`). R5-FINANCE Major 2 found Payroll drops a month outside its six-month list; the C2 finance builder fixes that side.
+- **Docs:** the R5 reviews and QA-ENGINEERING-2 in `reviews/`; `QUALITY_SCORECARD.md` with every R5 score; `TEST_MATRIX.md` with this round's runs (full regression 33,351 / 145 suites / 0 failed); the checkpoint 1 entry corrected (the hand-in moment was not seen; it is drawn under the sheet).
+- **Commands:** `tsc --noEmit -p tsconfig.app.json` at `7d213ecb`: exit 0, no output; `vite build`: built in 2 min 50 s, no warning (the CSS warning is gone with b37387f6); `approvals-lib` 50, `nav-sections` 26, `navigation-reachability` 113, `money-write-paths` 20 passed.
+- **Declared by the engineering review (not defects, recorded here):** opening homework from Home now goes to the homework page, which records the day's homework visit (the check-in) as that page always did, so a child who used Home -> homework now gets the day's sticker; and the check-in's day is Hanoi's (was the device's), per R4-STUDENT-HOME Major 1.
+- **Rollback:** Cloudflare Pages rollback to `df3cb393` (checkpoint 4), or revert the three lead commits.
+
 The inventories proposed packages portal by portal; several files appeared in two proposals. This table is the resolved ownership: one writer per file. States: Merged; awaiting independent review, Merged; awaiting independent review, Merged; awaiting independent review, Awaiting integration, Awaiting independent review, Needs refinement, Passed, Externally blocked.
 
 ## Foundations
