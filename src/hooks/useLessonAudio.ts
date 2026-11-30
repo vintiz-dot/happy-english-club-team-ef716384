@@ -121,20 +121,19 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
   const chunksQ = useRoomChunks(recordingId && !deleted && !simulate ? recordingId : null);
   const chunks: RoomChunk[] = (chunksQ.data ?? []) as RoomChunk[];
 
-  // The list of parts still loading, or its read failed, is said as such: never "no audio" (Aurelia C1 LI).
+  // The list of parts still loading, or its first read failed, is said as such: never "no audio" (Aurelia C1 LI).
+  // A list already read stays in use when a later refetch fails (react-query keeps the data beside the error).
   const mode: LessonAudioMode = simulate
     ? "simulated"
     : deleted
       ? "deleted"
       : !recordingId
         ? "none"
-        : chunksQ.isError
-          ? "unreadable"
-          : !chunksQ.isSuccess
-            ? "loading"
-            : chunks.length === 0
-              ? "none"
-              : "audio";
+        : chunksQ.data
+          ? (chunks.length === 0 ? "none" : "audio")
+          : chunksQ.isError
+            ? "unreadable"
+            : "loading";
   const lastEnd = chunks.length ? chunks[chunks.length - 1].t_end_ms / 1000 - offsetS : null;
   const duration = durationS ?? (lastEnd != null && lastEnd > 0 ? lastEnd : null);
 
