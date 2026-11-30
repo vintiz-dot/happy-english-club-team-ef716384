@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Plus, AlertTriangle } from "lucide-react";
+import { Plus, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { dayjs, nowBangkok } from "@/lib/date";
 import { statusTreatment, type ClassColor } from "@/lib/classColors";
 import { describeVariance } from "@/lib/sessionDuration";
 import { eventAccessibleName } from "./lib/eventLabel";
 import {
+  STATUS_ICON,
   STATUS_META,
   colorKeyFor,
   eventVariance,
@@ -110,6 +111,11 @@ function EventChip({ event, onSelect, draggable, compact, colorFor, onExtraHeigh
   const color = colorFor(colorKeyFor(event));
   const treatment = statusTreatment(statusKey);
   const variance = eventVariance(event);
+  // A lesson that is over: full-contrast text on a quiet sunken chip, never faded, with its state's icon
+  // (the Schedule key's) at the chip's corner; its word is in the accessible name.
+  const past = treatment.past;
+  // A phone's one-line chip has room for the time only; there the state is in the accessible name.
+  const StateIcon = past && !compact ? STATUS_ICON[statusKey] : null;
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: event.id,
@@ -203,10 +209,10 @@ function EventChip({ event, onSelect, draggable, compact, colorFor, onExtraHeigh
       className={cn(
         "group/chip relative block w-full shrink-0 rounded-hec-sm py-0.5 pl-2 pr-1 text-left text-hec-caption leading-tight",
         !grown && "overflow-hidden",
-        "border transition-colors duration-hec-1 ease-hec",
+        "border transition-colors duration-hec-hover ease-hec",
         FOCUS,
-        color.tint,
-        color.border,
+        past ? past.fill : color.tint,
+        past ? past.border : color.border,
         treatment.wrapper,
         draggable && "cursor-grab active:cursor-grabbing",
         isDragging && "opacity-40",
@@ -217,10 +223,17 @@ function EventChip({ event, onSelect, draggable, compact, colorFor, onExtraHeigh
         aria-hidden
         className={cn("absolute inset-y-0 left-0 w-[3px] rounded-l-hec-sm", color.rail)}
       />
-      {variance || treatment.showWarning || showCount ? (
+      {variance || treatment.showWarning || showCount || StateIcon ? (
         <span className="float-right ml-1 flex items-center gap-1 pt-px">
+          {StateIcon ? (
+            <StateIcon
+              className={cn("h-3.5 w-3.5", statusKey === "canceled" ? "text-hec-danger" : "text-hec-ink-soft")}
+              aria-hidden
+            />
+          ) : null}
+          {/* A wrong length is the "wrong length" filter's own timer (the triangle is the register's). */}
           {variance && (
-            <AlertTriangle
+            <Timer
               className="h-3.5 w-3.5 text-hec-warn"
               aria-hidden
             />
@@ -234,13 +247,14 @@ function EventChip({ event, onSelect, draggable, compact, colorFor, onExtraHeigh
         </span>
       ) : null}
       {timeShown ? (
-        <span className="font-semibold tabular-nums text-hec-ink-soft">{formatTime(event.start_time)}</span>
+        // On a phone the time is all the chip shows, so it carries the strike-through of a cancelled lesson.
+        <span className={cn("font-semibold tabular-nums text-hec-ink-soft", compact && treatment.label)}>{formatTime(event.start_time)}</span>
       ) : null}
       {/* A space between the pieces, so their text reads "17:30 Starters 1", not
           "17:30Starters 1" (WCAG 2.5.3). */}
       {timeShown && !compact ? " " : null}
       {!compact ? (
-        <span className={cn("whitespace-normal break-words font-medium [hyphens:none]", color.text, treatment.label)}>
+        <span className={cn("whitespace-normal break-words font-medium [hyphens:none]", past ? past.text : color.text, treatment.label)}>
           {event.class_name}
         </span>
       ) : null}
