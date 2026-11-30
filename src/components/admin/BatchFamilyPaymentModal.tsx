@@ -77,6 +77,32 @@ interface ProcessingResult {
 
 /** The family and month a press got no clear answer for: the key of the "look first" guard. */
 const unconfirmedKey = (familyId: string, month: string) => `${familyId}:${month}`;
+/**
+ * The guard outlives the dialog and the Finance tab for this browser tab (sessionStorage,
+ * ids and family names only, as paymentKeys keeps its keys): leaving Finance and coming
+ * back does not make a no-answer family sendable again. Storage refused = this visit only.
+ */
+const UNCONFIRMED_STORE = "hec.batch-family-payment.unconfirmed";
+function readUnconfirmed(): Map<string, string> {
+  try {
+    const raw = window.sessionStorage.getItem(UNCONFIRMED_STORE);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return new Map(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === "string"));
+    }
+  } catch {
+    // storage refused or unreadable: this visit only
+  }
+  return new Map();
+}
+function writeUnconfirmed(m: Map<string, string>): void {
+  try {
+    if (m.size === 0) window.sessionStorage.removeItem(UNCONFIRMED_STORE);
+    else window.sessionStorage.setItem(UNCONFIRMED_STORE, JSON.stringify(Object.fromEntries(m)));
+  } catch {
+    // storage refused: this visit only
+  }
+}
 /** Finance > Recorded for that month, where the admin checks before sending again. */
 const recordedHref = (month: string) => `/admin?tab=finance&sub=recorded&month=${month}`;
 
@@ -93,15 +119,23 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   // The month the last run was sent for (the results' links open it).
   const [resultsMonth, setResultsMonth] = useState(() => monthKey());
   // Families whose last press got no clear answer, by family and month. Kept when
-  // the dialog is closed and opened again (FinanceTab keeps it mounted): such a
-  // family cannot be sent again from here until the admin has opened Finance >
-  // Recorded for that month from its row. A `disabled`, never a change to what
-  // is sent. Display state only.
-  const [unconfirmed, setUnconfirmed] = useState<Map<string, string>>(new Map());
-  const lookedAt = (familyId: string, month: string) =>
+  // the dialog is closed and opened again, and for the browser tab (sessionStorage):
+  // such a family cannot be sent again from here until the admin has opened
+  // Finance > Recorded for that month from the dialog. A `disabled`, never a change
+  // to what is sent. Display state only.
+  const [unconfirmed, setUnconfirmedState] = useState<Map<string, string>>(() => readUnconfirmed());
+  const setUnconfirmed = (update: (prev: Map<string, string>) => Map<string, string>) =>
+    setUnconfirmedState((prev) => {
+      const next = update(prev);
+      writeUnconfirmed(next);
+      return next;
+    });
+  // Recorded lists every bill of the month, so opening it counts as having looked
+  // for every no-answer family of that month at once.
+  const lookedAt = (month: string) =>
     setUnconfirmed((prev) => {
       const next = new Map(prev);
-      next.delete(unconfirmedKey(familyId, month));
+      for (const key of prev.keys()) if (key.endsWith(`:${month}`)) next.delete(key);
       return next;
     });
 
@@ -326,8 +360,12 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
           },
         });
 
-        // The function's own sentence, not "non-2xx status code".
-        if (error) throw new Error(await functionErrorMessage(error));
+        // The function's own sentence, not "non-2xx status code". The HTTP status
+        // rides along for the outcome below (display only).
+        if (error) {
+          const status = Number((error as { context?: { status?: unknown } })?.context?.status) || null;
+          throw Object.assign(new Error(await functionErrorMessage(error)), { status });
+        }
 
         newResults.push({
           familyId: family.familyId,
@@ -339,13 +377,20 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
         });
       } catch (e: any) {
         const message: string = e?.message || "No answer from the server";
+        const status: number | null = typeof e?.status === "number" ? e.status : null;
         newResults.push({
           familyId: family.familyId,
           familyName: family.familyName,
           success: false,
-          // The function ends every refusal with "Nothing was recorded." (as the
-          // single-family dialog reads it); anything else may have been recorded.
-          outcome: /Nothing (more )?was recorded/.test(message) ? "refused" : "unknown",
+          // Refused = the function answered that nothing was recorded: its 4xx
+          // answers (every refusal, the rate limit, a bad request; the one write
+          // is a single database call, so an error answer wrote nothing) or a
+          // message ending "Nothing was recorded." Anything else (no answer, a
+          // 5xx, a gateway timeout) may have been recorded.
+          outcome:
+            (status !== null && status >= 400 && status < 500) || /Nothing (more )?was recorded/.test(message)
+              ? "refused"
+              : "unknown",
           amount,
           allocationsCount: 0,
           error: message,
@@ -397,9 +442,10 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       && (parseInt(familyAmounts.get(f.familyId) || "0") || 0) > 0,
   );
   const monthLabel = dayjs(`${sharedSettings.month}-01`).format("MMMM YYYY");
-  // Opens Finance > Recorded for the month and counts as having looked; the dialog closes so the list is visible.
-  const checkRecorded = (familyId: string, month: string) => {
-    lookedAt(familyId, month);
+  // Opens Finance > Recorded for the month and counts as having looked (for every
+  // no-answer family of that month); the dialog closes so the list is visible.
+  const checkRecorded = (month: string) => {
+    lookedAt(month);
     onClose();
   };
 
@@ -599,7 +645,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                               </p>
                               <TextLink
                                 to={recordedHref(sharedSettings.month)}
-                                onClick={() => checkRecorded(family.familyId, sharedSettings.month)}
+                                onClick={() => checkRecorded(sharedSettings.month)}
                                 arrow
                               >
                                 Check Recorded payments for {monthLabel}
@@ -769,7 +815,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                             No answer: it may have been recorded. Check Recorded payments before sending again.
                           </p>
                           {r.error ? <p className="text-hec-caption text-hec-ink-soft">{r.error}</p> : null}
-                          <TextLink to={recordedHref(resultsMonth)} onClick={() => checkRecorded(r.familyId, resultsMonth)} arrow>
+                          <TextLink to={recordedHref(resultsMonth)} onClick={() => checkRecorded(resultsMonth)} arrow>
                             Check Recorded payments for {resultsMonthLabel}
                             <span className="sr-only"> ({r.familyName})</span>
                           </TextLink>
