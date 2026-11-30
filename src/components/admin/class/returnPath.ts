@@ -18,7 +18,15 @@ export interface ReturnTo {
   href: string;
   /** What the link calls it: "Classes", or the class's name. */
   label: string;
+  /**
+   * The way back of the page at `href` itself, handed back to it when the person returns (C3, R6 Minor: Home ->
+   * family -> a child's bills -> "Back to <family>" landed on a family page that had forgotten "Back to Home").
+   */
+  then?: ReturnTo;
 }
+
+/** How many pages back a way back is kept (Home -> family -> child is two). */
+const RETURN_DEPTH = 3;
 
 /** The path when it is an in-app path ("/..."), else null: never another site, never a protocol-relative "//". */
 export function safeInternalHref(raw: unknown): string | null {
@@ -27,20 +35,41 @@ export function safeInternalHref(raw: unknown): string | null {
   return raw;
 }
 
-/** History state for a link that should offer the way back to `href`. */
-export function returnState(href: string, label: string): { returnTo: ReturnTo } {
-  return { returnTo: { href, label } };
+/**
+ * History state for a link that should offer the way back to `href`. `then`: the way back the page at `href` was
+ * itself opened with, so going back there restores it (kept to RETURN_DEPTH pages).
+ */
+export function returnState(href: string, label: string, then?: ReturnTo | null): { returnTo: ReturnTo } {
+  const trimmed = then ? trimReturn(then, RETURN_DEPTH - 1) : null;
+  return { returnTo: trimmed ? { href, label, then: trimmed } : { href, label } };
+}
+
+/** A way back cut to `depth` levels (0 = none). */
+function trimReturn(to: ReturnTo, depth: number): ReturnTo | null {
+  if (depth <= 0) return null;
+  const then = to.then ? trimReturn(to.then, depth - 1) : null;
+  return then ? { href: to.href, label: to.label, then } : { href: to.href, label: to.label };
+}
+
+/** One level of a way back, well formed and in-app, with its own way back read the same way (to RETURN_DEPTH). */
+function readOne(raw: unknown, depth: number): ReturnTo | null {
+  if (depth <= 0 || !raw || typeof raw !== "object") return null;
+  const href = safeInternalHref((raw as { href?: unknown }).href);
+  const label = (raw as { label?: unknown }).label;
+  if (!href || typeof label !== "string" || label.trim() === "") return null;
+  const then = readOne((raw as { then?: unknown }).then, depth - 1);
+  return then ? { href, label: label.trim(), then } : { href, label: label.trim() };
 }
 
 /** The way back a link put in the history state, when it is well formed and in-app. */
 export function readReturnTo(state: unknown): ReturnTo | null {
   if (!state || typeof state !== "object") return null;
-  const raw = (state as { returnTo?: unknown }).returnTo;
-  if (!raw || typeof raw !== "object") return null;
-  const href = safeInternalHref((raw as { href?: unknown }).href);
-  const label = (raw as { label?: unknown }).label;
-  if (!href || typeof label !== "string" || label.trim() === "") return null;
-  return { href, label: label.trim() };
+  return readOne((state as { returnTo?: unknown }).returnTo, RETURN_DEPTH);
+}
+
+/** History state for the way back itself: hands the page it returns to the way back that page had (or nothing). */
+export function backState(cameFrom: ReturnTo | null | undefined): { returnTo: ReturnTo } | undefined {
+  return cameFrom?.then ? { returnTo: cameFrom.then } : undefined;
 }
 
 /** Called by the directory whenever its address changes. */
