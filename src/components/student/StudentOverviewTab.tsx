@@ -25,6 +25,7 @@ import {
   Tr,
 } from "@/components/aurelia";
 import { Fact, FactList, shortDate } from "@/components/admin/profile/profileKit";
+import { currentClassesOf, hanoiToday } from "@/components/admin/profile/profileDecisions";
 
 export function StudentOverviewTab({
   student,
@@ -115,8 +116,8 @@ export function StudentOverviewTab({
   const openEnrollmentsFor = (classId: string) =>
     enrollments.filter((e: any) => !e.end_date && classOf(e)?.id === classId);
   const datedEnrollments = enrollments.filter((e: any) => !!e.end_date);
-  // An enrolment that ends today or later (the profile header's rule for "in class now").
-  const todayIso = new Date().toISOString().slice(0, 10);
+  // An enrolment that ends today or later (the profile header's rule for "in class now"), on the Hanoi day.
+  const todayIso = hanoiToday();
   const endingLater = datedEnrollments.some((e: any) => String(e.end_date).slice(0, 10) >= todayIso);
   const discountWords = (enrollment: any) =>
     enrollment.discount_type ? (
@@ -214,18 +215,22 @@ export function StudentOverviewTab({
       </Section>
   );
 
+  // The classes of the points and the boards: the header's rule ("in class now": started, and no end
+  // or an end today or later), from the profile's own enrolment rows. So a child leaving at the end of
+  // the month keeps their board until then, and a class left long ago shows none.
+  const boardClasses = currentClassesOf(enrollments, todayIso);
   const pointsAndRankings =
-    enrolledClasses && enrolledClasses.length > 0 ? (
+    boardClasses.length > 0 ? (
       <Section title="Points and rankings">
         <div className="space-y-10">
           {/* Overall Points Summary - All Classes Combined */}
-          {enrolledClasses.length > 1 && (
+          {boardClasses.length > 1 && (
             <div className="space-y-3">
               <h3 className="text-hec-h3 font-medium text-hec-ink">All classes together</h3>
               <PointsBreakdownChart studentId={student.id} />
             </div>
           )}
-          {enrolledClasses.map((cls: any) => (
+          {boardClasses.map((cls) => (
             <div key={cls.id} className="space-y-4">
               <h3 className="whitespace-normal break-words text-hec-h3 font-medium text-hec-ink [hyphens:none]">{cls.name}</h3>
               {/* Points breakdown for this specific class */}
