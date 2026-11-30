@@ -29,6 +29,9 @@ import { VocabScanPanel } from "@/components/smart-upload/VocabScanPanel";
 import { PipelineActivity } from "@/components/smart-upload/PipelineActivity";
 import { ReviewQueue } from "@/components/smart-upload/ReviewQueue";
 import type { ClassOption, StudentOption, UploadJob } from "@/components/smart-upload/types";
+import { useSearchParams } from "react-router-dom";
+import { PageContextNote, useLessonContext } from "@/components/teacher/PageContext";
+import { contextNote, effectiveClassId, readPageContext, withClass } from "@/lib/teacherPageContext";
 
 /**
  * The classes this person may upload work for.
@@ -92,6 +95,35 @@ export default function TeacherSmartUpload() {
   const [linkTitle, setLinkTitle] = useState("");
 
   const { data: classes = [], isLoading: classesLoading, isError: classesFailed, refetch: refetchClasses } = useUploadClasses(user?.id, role);
+
+  // C1 (30 Nov 2026): opened from a lesson (`?class=` / `?session=`), step 1 starts on that class, once, when it
+  // is one of the picker's own classes and nothing is chosen yet; the line under the picker says why. A class the
+  // teacher picks is never replaced. Every upload still sends the class the picker shows.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkCtx = readPageContext(searchParams);
+  const { lesson: linkLesson } = useLessonContext(linkCtx.sessionId);
+  const linkClassId = effectiveClassId(linkCtx, linkLesson && linkLesson !== "failed" ? linkLesson.class_id : null);
+  const linkNote = contextNote({
+    ctx: linkCtx,
+    classes: classesLoading || classesFailed ? null : classes,
+    lesson: linkLesson,
+  });
+  const [classFromLink, setClassFromLink] = useState<string | null>(null);
+  const linkApplied = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkClassId || classId || linkApplied.current === linkClassId) return;
+    if (!classes.some((c) => c.id === linkClassId)) return;
+    linkApplied.current = linkClassId;
+    setClassFromLink(linkClassId);
+    setClassId(linkClassId);
+  }, [linkClassId, classes, classId]);
+  const classHint =
+    classFromLink && classId === classFromLink && linkNote.kind === "class"
+      ? linkNote.lesson
+        ? `Chosen for you: the class of your lesson on ${linkNote.lesson}.`
+        : "Chosen for you from the link you followed."
+      : null;
+  const clearLink = () => setSearchParams((prev) => withClass(prev, null), { replace: true });
 
   const { data: students = [] } = useQuery<StudentOption[]>({
     queryKey: ["smart-upload-students", classId],
@@ -542,6 +574,12 @@ export default function TeacherSmartUpload() {
           onRetryClasses={() => void refetchClasses()}
           classes={classes}
           students={students}
+          classHint={classHint}
+          notice={
+            linkNote.kind !== "class" ? (
+              <PageContextNote note={linkNote} what="Smart upload" instead="no class is chosen yet" onClear={clearLink} />
+            ) : null
+          }
         />
 
         <Section
