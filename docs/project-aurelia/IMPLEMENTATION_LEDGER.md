@@ -117,6 +117,31 @@ Evidence labels used below: **deployed** (read from the immutable Cloudflare URL
 
 - **Rollback:** Cloudflare Pages rollback to `0c7ffa6b` (checkpoint 2), or `git revert -m 1 b55b5721 c5d3e6ea 9391d318` and the lead commits; no migration and no edge function changed.
 
+### Aurelia review ready: C1 checkpoint 4, payroll and Reports / Checks, and the admin home's figures (owner's question)
+
+- **Base SHA** `6b651afb`. **Implementation SHA** `c7ddc520` (merge `981fb3bf` FIN-PAY-REP, lead `c7ddc520`). **Immutable deployment** https://df3cb393.happy-class-mate.pages.dev (Cloudflare Production, source `c7ddc52`).
+- **Owner's question, 30 Nov 2026: "why are the school's figures empty?"** Cause: since an earlier Aurelia round the figures on the admin home read only after the admin scrolled within 200 px of them (`WhenNear`), and then stayed invisible until 30 % of the block was on screen (`DataReveal`). Until both happened the section showed a grey placeholder that reads as empty, and a page in a background tab could keep it there. Fix (`c7ddc520`): the figures read when the page opens and are never behind a scroll reveal (the block holds the Collected money figure, which the contract says is never animated). Verified in the preview without scrolling: "Collected 2.400.000 ₫ ... Students 6, Teachers 2, Classes 4, Lessons ahead 2", nothing at opacity 0. The same reads as before (five counts and the month's finance summary), now made on arrival.
+- **Portals:** administrator (Payroll and its month lock, Reports: Executive, Operational, Forensic, Checks; the admin's view of one teacher's pay; the home's figures), teacher (own payroll page).
+- **Changed paths:** `src/components/admin/{tabs/PayrollTab,tabs/ReportsTab}.tsx`, `src/components/admin/payroll/*`, `src/components/admin/reports/*` (incl. new `ReportFrame`), the Checks components, `src/pages/TeacherPayroll.tsx`, `src/components/teacher/TeacherPayrollCalendar.tsx`, `src/components/admin/teacher/TeacherProfilePayroll.tsx`, `src/lib/copy/payrollReports.ts`, `src/components/admin/{tabs/OverviewTab,OverviewStats}.tsx`, `preview/visual-ux/screens/{c1finpayrep,index}.ts`.
+- **Routes (fixture-only; full list in `status/C1-FIN-PAY-REP.md`):** Home > Payroll (`?screen=c1-payroll-months`) lands on `/admin?tab=payroll&month=<this month>`; change month, reload: the month stays. Each total says its month and what it adds up; each teacher row links to that teacher's pay. Month lock: Open / Closed / Not known / Checking; `?screen=c1-payroll-period-unknown`: "Could not check whether this month is closed", no Close button, CSV still available; `c1-payroll-lines-failed`: no drift, no Carry, "What was paid at the close could not be read". Teacher's own page (`c1-teacher-payroll`) and the admin's view (`c1-teacher-profile-payroll`): withheld per-lesson amounts explained in a sentence, "withheld" instead of a bare dash. Reports > Checks (`?screen=admin-reports&view=checks`): one numbered list in `buildProblems`' order, one filled button; `c1-checks-cannot-run`: "One check could not run, so this is not a full answer" with Check again, never "Nothing needs you".
+- **Commands and results** (lead):
+
+| Command | Commit | Result |
+|---|---|---|
+| `tsc --noEmit -p tsconfig.app.json` | `c7ddc520` | exit 0, no output (6 min 21 s) |
+| `node scripts/pgtest/{payroll-rows,money-write-paths,admin-balances,navigation-reachability}.test.mjs` | `c7ddc520` | 69, 20, 38, 113 passed; 0 failed |
+| `vite build --emptyOutDir` | `c7ddc520` | built in 5 min 15 s; one CSS warning, traced to `src/lib/recorder/larkImport.ts:199` (a regex Tailwind reads as a class; another session's file, already on main, reported to it) |
+
+- **Lead's reading of money lines:** every `formatVND` expression and every query, mutation, CSV line and sum in the payroll files is unchanged (`git diff` of the value expressions shows the same arguments); changes are when the drift block, Carry, Close and Reopen are drawn (only after both reads succeeded), labels and layout. A proposed "Paid at the close" column was removed by the builder because it needed a second query (AGENTS.md: a new payroll column is a new field in calculate-payroll's response).
+
+| Defect | Severity | Impact | Steps | Expected | Evidence | Owner | Retest |
+|---|---|---|---|---|---|---|---|
+| Signed-in run on the deploy not done | gate | as before | - | - | no test login | owner | open |
+| Finance Summary's Payroll link says "(choose <month> there)" instead of carrying `&month=` | Minor | one extra click | Finance > Summary > Payroll | lands on that month | `status/C1-FIN-PAY-REP.md` | lead | open |
+| The teacher profile's payroll tab starts from the UTC month, not Hanoi's | Minor | on the 1st before 07:00 it shows last month | - | Hanoi month | `status/C1-FIN-PAY-REP.md` | next round | open |
+
+- **Rollback:** Cloudflare Pages rollback to `b1d6eb3d` (checkpoint 3), or `git revert -m 1 981fb3bf` and `git revert c7ddc520`; no migration and no edge function changed.
+
 The inventories proposed packages portal by portal; several files appeared in two proposals. This table is the resolved ownership: one writer per file. States: Merged; awaiting independent review, Merged; awaiting independent review, Merged; awaiting independent review, Awaiting integration, Awaiting independent review, Needs refinement, Passed, Externally blocked.
 
 ## Foundations
