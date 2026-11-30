@@ -27,6 +27,7 @@ import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { familyCopy } from "@/lib/copy/family";
 import { studentLessonsCopy } from "@/lib/copy/studentLessons";
 import { fill } from "@/lib/copy/student";
+import { cn } from "@/lib/utils";
 
 /**
  * Daily class reports for one child. The child's own login and a shared
@@ -157,7 +158,8 @@ export default function StudentLessonReports() {
       <>
         {/* R5 Minor 7: the portrait's name carries to this heading (the same name on both pages); Back carries it
             home. Instant when the browser lacks the API or motion is off (fx/Carry). */}
-        <span className={NAME} style={{ viewTransitionName: carry(`child-${familyChildId}`) }}>
+        {/* a block, so the carried box is one piece however the name wraps */}
+        <span className={cn(NAME, "block")} style={{ viewTransitionName: carry(`child-${familyChildId}`) }}>
           {shownName}
         </span>
         {/* what the page is stays in the heading for a screen reader too */}
@@ -176,7 +178,8 @@ export default function StudentLessonReports() {
           <SiblingLinksPlaceholder />
         ) : null}
         <ChildHeading
-          lead={<BiText k="reports.title" always />}
+          // what the page is, above the child's name; when no child is named the title says it already
+          lead={!choice || choice.kind === "waiting" || (shownName && familyChildId) ? <BiText k="reports.title" always /> : undefined}
           title={title}
           description={<LkText k="lk.reports.sub" always />}
           announce={switched && shownName ? fill(familyCopy["reports.showing"].en, { name: shownName }) : ""}
