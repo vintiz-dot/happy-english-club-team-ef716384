@@ -39,6 +39,8 @@ export function useLessonContext(sessionId: string | null): {
         .select("id, class_id, date, start_time, end_time, status")
         .eq("id", sessionId!)
         .maybeSingle();
+      // An id that is not a uuid (22P02) names no lesson: "not found", not a failed read.
+      if (error && (error as { code?: string }).code === "22P02") return null;
       if (error) throw error;
       return (data as LessonContextRow | null) ?? null;
     },
