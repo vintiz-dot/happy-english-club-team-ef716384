@@ -213,7 +213,7 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
     setQInput(filters.q);
   }, [filters.q]);
   // A link naming work that is no longer waiting (graded since, or not this teacher's): said once, not opened.
-  const [staleLink, setStaleLink] = useState(false);
+  const [staleLink, setStaleLink] = useState<false | "gone" | "beyond">(false);
   const [grade, setGrade] = useState("");
   const [feedback, setFeedback] = useState("");
   const [points, setPoints] = useState("");
@@ -424,15 +424,26 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
       return;
     }
     if (row) openVideoReview(row);
-    else setStaleLink(true);
+    // With more than 500 waiting, only the oldest 500 were read: the work may be waiting among the rest.
+    else setStaleLink((waitingQuery.data ?? []).length > WAITING_LIMIT ? "beyond" : "gone");
     setSearchParams((prev) => withoutSubmission(prev), { replace: true });
     // Only the address and the read decide this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlSubmissionId, waitingQuery.isSuccess, waitingQuery.data, awaitingUrl]);
 
-  // Back (or anything that drops `submission`) closed the panel: a confirm opened from it closes with it.
+  // Back (or anything that drops `submission`) closed the panel: a confirm opened from it closes with it, and the
+  // panel forgets what was typed and saved, so Forward opens it again only through the link check above (fresh,
+  // and only while the work is still waiting).
   useEffect(() => {
-    if (!selectedSubmission) setConfirmReverse(false);
+    if (selectedSubmission) return;
+    setConfirmReverse(false);
+    if (panelRow) {
+      setPanelRow(null);
+      setSaved(null);
+      resetForm();
+    }
+    // Only the panel's closing decides this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSubmission]);
 
   const invalidateLists = () => {
@@ -720,7 +731,7 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
       // The waiting summary below says the count; the bar speaks only for a search.
       resultCount={!loading && !failed && searching ? shown.length : undefined}
       formatResultCount={(n) =>
-        `${n.toLocaleString("en-US")} of ${inView.length.toLocaleString("en-US")} ${inView.length === 1 ? "matches" : "match"} the search`
+        `${n.toLocaleString("en-US")} of ${inView.length.toLocaleString("en-US")} ${n === 1 ? "matches" : "match"} the search`
       }
       onReset={listFiltered ? resetFilters : undefined}
       resetLabel="Reset filters"
@@ -796,7 +807,9 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
         <p role="status" className="flex items-start gap-2 text-hec-small text-hec-ink">
           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
           <span className="min-w-0">
-            The work in the link is not waiting for a grade any more (it may have been graded), so it was not opened.
+            {staleLink === "beyond"
+              ? `The work in the link is not among the oldest ${WAITING_LIMIT.toLocaleString("en-US")} waiting, so it was not opened. It can be opened from this list once older work is graded.`
+              : "The work in the link is not waiting for a grade any more (it may have been graded), so it was not opened."}
           </span>
         </p>
       ) : null}
