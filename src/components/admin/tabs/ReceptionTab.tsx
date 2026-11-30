@@ -43,6 +43,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import HighlightsReview from "@/components/admin/reception/HighlightsReview";
+import ReceptionMusic from "@/components/admin/reception/ReceptionMusic";
 
 // The tables are newer than the generated types.
 const db = supabase as any;
@@ -245,6 +246,7 @@ export default function ReceptionTab() {
           {data.settings
             ? <>
                 <TvPowerCard settings={data.settings} onChange={refresh} />
+                <ReceptionMusic token={data.settings.display_token} />
                 <ScreenPanel settings={data.settings} onChange={refresh} />
               </>
             : <EmptyState kind="none" title="No screen settings yet" body="The settings row has not been created. Paste the reception migration into the Supabase SQL editor." />}
