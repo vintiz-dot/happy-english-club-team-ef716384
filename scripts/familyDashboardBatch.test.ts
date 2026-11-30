@@ -103,10 +103,13 @@ const NOW = Date.parse("2026-11-26T05:00:00Z");
 const day = (back: number) => new Date(NOW + 7 * 3_600_000 - back * 86_400_000).toISOString().slice(0, 10);
 
 let sessionSeq = 0;
-/** One register mark in the real shape: no date of its own, the lesson embedded. */
-function mark(student_id: string, back: number, status: string, sessionStatus = "Held") {
+/**
+ * One register mark in the real shape: no date of its own, the lesson embedded. A person made it (`marked_by` set),
+ * unless `markedBy` is null: the seeded "Present" nobody made (Aurelia C1 FAM, R4 Minor 3).
+ */
+function mark(student_id: string, back: number, status: string, sessionStatus = "Held", markedBy: string | null = "teacher-1") {
   const session_id = `sess${++sessionSeq}`;
-  return { id: `att${sessionSeq}`, session_id, student_id, status, notes: null, marked_at: null, marked_by: null, sessions: { date: day(back), status: sessionStatus } };
+  return { id: `att${sessionSeq}`, session_id, student_id, status, notes: null, marked_at: null, marked_by: markedBy, sessions: { date: day(back), status: sessionStatus } };
 }
 
 function family(n: number): Db {
@@ -266,6 +269,39 @@ test("a scheduled lesson today does not count; the same lesson once held does", 
   db.attendance[0].sessions.status = "Held";
   const after = await loadAfter()(fakeClient(db));
   expect(after[0].attendance).toEqual({ present: 1, total: 1 });
+});
+
+// Aurelia C1 FAM (R4 Minor 3): every lesson is seeded with a "Present" row nobody made (marked_by null). Once another
+// child's register is saved the lesson is Held, so that seed must not read as "attended"; the portrait counts it apart.
+test("a held lesson's untouched seed (Present, marked_by null) is not counted as attended, and is counted on its own", async () => {
+  const db = family(1);
+  db.attendance = [
+    mark("s0", 2, "Present"), // a person's Present: counts, attended
+    mark("s0", 3, "Present", "Held", null), // the seed nobody touched, on a held lesson: not counted; unmarked 1
+    mark("s0", 4, "Absent", "Held", null), // only Present is seeded: an Absent row is a mark (held, not attended)
+    mark("s0", 5, "Present", "Scheduled", null), // a scheduled lesson's seed: nothing at all
+    mark("s0", 45, "Present", "Held", null), // outside the 30-day window: nothing
+  ];
+  for (const path of ["batched", "per-child"] as const) {
+    const r = loadRegion();
+    const kids = kidsOf(db);
+    const out = path === "batched"
+      ? (await r.fetchChildrenBatched(fakeClient(db), kids, day(30), day(0))) as any[]
+      : await r.fetchChildrenPerChild(fakeClient(db), kids, day(30), day(0));
+    expect([path, out[0].attendance]).toEqual([path, { present: 1, total: 2 }]);
+    expect(extraOf(out[0]).attendance).toEqual([
+      { date: day(2), status: "Present" },
+      { date: day(4), status: "Absent" },
+    ]);
+    expect([path, (out[0][EXTRA] as any).registerUnmarked]).toEqual([path, 1]);
+  }
+  // a failed register read says nothing about seeds either (the register part shows the failure)
+  const failed = await loadAfter()(fakeClient(db, { errorOn: "attendance" }));
+  expect((failed[0][EXTRA] as any).registerUnmarked).toBe(0);
+  // and the select now names marked_by, a real attendance column (checked against types.ts below)
+  requests = [];
+  await loadAfter()(fakeClient(db));
+  expect(requests.filter((q) => q.table === "attendance").every((q) => /\bmarked_by\b/.test(q.select))).toBe(true);
 });
 
 test("the latest lesson is never a note from a class the child has left, or from before they joined", async () => {
