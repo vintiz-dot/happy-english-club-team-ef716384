@@ -4,9 +4,9 @@
 // screen honours &state=ok|error|empty|loading like the others.
 //   c1-students-filtered   /students with a search and a sort in the address (the list restores them)
 //   c1-student-long        the long-named child, opened from that filtered list (?from=...): "Back to students (filtered)"
-//   c1-student-decisions   the same child: enrolment ending in 5 days, no date of birth, a login whose address lookup fails
+//   c1-student-decisions   the same child: enrolment ending in 5 days, no date of birth (two decisions), a login whose address lookup fails
 //   c1-teachers-filtered   /teachers with a search in the address
-//   c1-teacher-new         an active teacher with no class, no sign-in and a 0 pay rate (three things to decide)
+//   c1-teacher-new         an active teacher with no class, no sign-in and a 0 pay rate (two things to decide)
 //   c1-teacher-roles-failed the classes read fails: the header says "Could not be loaded", never 0
 //   c1-families-filtered   /families with a search in the address
 //   c1-family-three        a family of three: one inactive, one with a sibling-discount hold, no sign-in, 5 % override
