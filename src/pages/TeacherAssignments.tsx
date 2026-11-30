@@ -1,10 +1,11 @@
 import { useSearchParams } from "react-router-dom";
-import { useState } from "react";
 import Layout from "@/components/Layout";
 import { AssignmentUpload } from "@/components/teacher/AssignmentUpload";
 import { HomeworkGradingList } from "@/components/teacher/HomeworkGradingList";
-import { ClassSelector } from "@/components/assignments/ClassSelector";
+import { ClassSelector, useAssignmentClasses } from "@/components/assignments/ClassSelector";
+import { PageContextNote, useLessonContext } from "@/components/teacher/PageContext";
 import { Page, PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
+import { contextNote, effectiveClassId, readPageContext, withClass } from "@/lib/teacherPageContext";
 
 /**
  * The teacher's homework: create it, see its due dates, grade it.
@@ -19,6 +20,13 @@ import { Page, PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/compone
  * returns no rows for staff by design (TCH-GRADING "Needs the lead" 2), so the
  * tab was a dead end. An old `?tab=calendar` link falls back to Create, like
  * any unknown value. Bring the tab back with the calendar's teacher data.
+ *
+ * C1 (30 Nov 2026): the class is in the URL too, `?class=<id>` (missing = every
+ * class), and a lesson link's `?session=<id>` preselects that lesson's class;
+ * the page says which class it shows and why, with "Show every class". The
+ * grading list keeps its own filters and the open piece of work in the URL
+ * (src/lib/teacherPageContext.ts), so Back and "Back to grading" return to the
+ * exact filtered list. Old links (`?tab=grade`, no class) are the defaults.
  */
 const TABS = ["create", "grade"] as const;
 type TabId = (typeof TABS)[number];
@@ -31,7 +39,18 @@ function readTab(raw: string | null): TabId {
 export default function TeacherAssignments() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = readTab(searchParams.get("tab"));
-  const [selectedClassId, setSelectedClassId] = useState<string>("all");
+
+  // The class this page shows: the link's class, else the link's lesson's class, else every class. A class that
+  // is not one of this teacher's (checked against the selector's own list, the same cached read) shows every
+  // class and the note says so.
+  const ctx = readPageContext(searchParams);
+  const { lesson } = useLessonContext(ctx.sessionId);
+  const classesQuery = useAssignmentClasses();
+  const myClasses = classesQuery.isSuccess ? classesQuery.data : null;
+  const wanted = effectiveClassId(ctx, lesson && lesson !== "failed" ? lesson.class_id : null);
+  const selectedClassId =
+    wanted && (classesQuery.isPending || (myClasses ?? []).some((c) => c.id === wanted)) ? wanted : "all";
+  const note = contextNote({ ctx, classes: myClasses, lesson });
 
   const changeTab = (next: string) => {
     const value = readTab(next);
@@ -45,6 +64,10 @@ export default function TeacherAssignments() {
     );
   };
 
+  const changeClass = (next: string) => {
+    setSearchParams((prev) => withClass(prev, next === "all" ? null : next), { replace: true });
+  };
+
   return (
     <Layout title="Assignments">
       <Page variant="workspace">
@@ -52,6 +75,12 @@ export default function TeacherAssignments() {
           eyebrow="Homework"
           title="Assignments"
           description="Set homework for your classes and grade what children hand in."
+        />
+
+        <PageContextNote
+          note={note}
+          what={tab === "grade" ? "the grading list" : "this page"}
+          onClear={() => changeClass("all")}
         />
 
         <UnderlineTabs
@@ -64,17 +93,26 @@ export default function TeacherAssignments() {
           ]}
         >
           <UnderlineTabsContent value="create" className="space-y-8">
-            <div className="max-w-sm">
-              <ClassSelector value={selectedClassId} onChange={setSelectedClassId} />
-            </div>
-            <AssignmentUpload classFilter={selectedClassId} />
+            <ClassSelector value={selectedClassId} onChange={changeClass} className="max-w-sm" />
+            <AssignmentUpload
+              classFilter={selectedClassId}
+              contextClassId={selectedClassId === "all" ? null : selectedClassId}
+            />
           </UnderlineTabsContent>
 
           <UnderlineTabsContent value="grade" className="space-y-6">
-            <div className="max-w-sm">
-              <ClassSelector value={selectedClassId} onChange={setSelectedClassId} />
-            </div>
-            <HomeworkGradingList classFilter={selectedClassId} onShowAllClasses={() => setSelectedClassId("all")} />
+            <HomeworkGradingList
+              classFilter={selectedClassId}
+              onShowAllClasses={() => changeClass("all")}
+              renderClassControl={({ listFailed }) => (
+                <ClassSelector
+                  value={selectedClassId}
+                  onChange={changeClass}
+                  hideError={listFailed}
+                  className="w-full sm:w-64"
+                />
+              )}
+            />
           </UnderlineTabsContent>
         </UnderlineTabs>
       </Page>
