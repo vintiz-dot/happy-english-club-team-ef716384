@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { nowBangkok, todayKey } from "@/lib/date";
@@ -18,6 +18,17 @@ interface LoginStreakData {
   readFailed?: boolean;
 }
 
+/** The check-in's sound and line: one toast system for the homework journey (sonner), the student copy, no emoji, nothing about points. */
+function announceCheckIn(viBeneath: boolean) {
+  soundManager.play("checkin", { classroom: true });
+  toast.success(studentCopy["checkin.done"].en, viBeneath ? { description: studentCopy["checkin.done"].vi } : undefined);
+}
+
+/** On one of the child's own pages now (a line said after a sign-out or on a staff page would make no sense). */
+function onStudentPage(): boolean {
+  return typeof window !== "undefined" && window.location.pathname.startsWith("/student");
+}
+
 export function useLoginChallenge(studentId: string | undefined) {
   const queryClient = useQueryClient();
   // C3 STU (R6 N3): the check-in's line is no longer said the moment the writes answer. On the day's first visit the
@@ -28,10 +39,17 @@ export function useLoginChallenge(studentId: string | undefined) {
   const [checkInUnsaid, setCheckInUnsaid] = useState(false);
   const sayCheckIn = useCallback(() => {
     setCheckInUnsaid(false);
-    soundManager.play("checkin", { classroom: true });
-    // one toast system for the homework journey (sonner), the student copy, no emoji, nothing about points
-    toast.success(studentCopy["checkin.done"].en, viBeneath ? { description: studentCopy["checkin.done"].vi } : undefined);
+    announceCheckIn(viBeneath);
   }, [viBeneath]);
+  // The writes may answer after the page has gone (the child left for Home while they ran): then there is no page to
+  // hold the line, so it is said at once, on a student page only (code review of R6 N3).
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // The school's day (Hanoi, src/lib/date.ts), not the device's: a phone set to another time zone, or the hours
   // around midnight, no longer file the check-in under the wrong day (R4-STUDENT-HOME finding 1). The same columns
   // and the same YYYY-MM-DD shape are written.
@@ -180,7 +198,10 @@ export function useLoginChallenge(studentId: string | undefined) {
     },
     onSuccess: (data) => {
       // Celebrated only when both writes were kept (C2 STU, R5 m6); said by the page when nothing covers it (R6 N3).
-      if (data && !data.alreadyClaimed) setCheckInUnsaid(true);
+      if (data && !data.alreadyClaimed) {
+        if (mounted.current) setCheckInUnsaid(true);
+        else if (onStudentPage()) announceCheckIn(viBeneath);
+      }
       queryClient.invalidateQueries({ queryKey: ["login-streak", studentId] });
       queryClient.invalidateQueries({ queryKey: ["student-total-points", studentId] });
     },
