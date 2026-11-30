@@ -102,12 +102,15 @@ export default function TeacherPayrollCalendar({
 
   return (
     <>
-      {/* The slide is on this container (240 ms, 16 px from the side the month came from); no figure moves on its own. */}
+      {/* Money is never animated (DESIGN_CONTRACT s.3; C3, R6 Minor 7): under full motion
+          the container only slides (transform, 16 px from the side the month came from, no
+          fade), so every day's amount is drawn at full ink from the first frame; under Calm
+          and off nothing moves at all. */}
       <motion.div
         key={format(month, "yyyy-MM")}
-        initial={travel === 0 || level === "off" ? false : { opacity: 0, x: level === "full" ? 16 * travel : 0 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={level === "off" ? { duration: 0 } : { duration: dur.reveal, ease }}
+        initial={travel === 0 || level !== "full" ? false : { x: 16 * travel }}
+        animate={{ x: 0 }}
+        transition={level !== "full" ? { duration: 0 } : { duration: dur.reveal, ease }}
       >
       <Section title="Calendar View" description={`What each day's paid lessons come to in ${format(month, "MMMM yyyy")}. Press a lesson to open its register.`}>
         {listMissing && (
