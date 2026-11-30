@@ -262,7 +262,7 @@ function DeskQueue({ enrolment, feedbackWaiting, onOpenFeedback }: {
             <p className="font-medium text-hec-ink">Feedback waiting for approval</p>
             <p className="text-hec-small text-hec-ink-soft">
               {feedbackWaiting === 0
-                ? "Nothing waits. Only messages whose sender agreed to show them can go on the screen."
+                ? "No message waits to go on the screen. Only messages whose sender agreed to show them can. Unread messages are in the Feedback tab."
                 : <><span className="tabular-nums font-medium text-hec-ink">{feedbackWaiting}</span> {feedbackWaiting === 1 ? "message" : "messages"} the sender agreed to show on the screen, not approved yet.</>}
             </p>
           </div>

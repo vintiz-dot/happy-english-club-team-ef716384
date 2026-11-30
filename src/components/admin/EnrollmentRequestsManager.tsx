@@ -71,7 +71,7 @@ function RecentlyDecided() {
               </span>
             </p>
             <StatusBadge tone={r.status === "approved" ? "success" : "neutral"}>
-              {r.status === "approved" ? "Approved and enrolled" : r.status === "declined" ? "Declined" : String(r.status)}
+              {r.status === "approved" ? "Approved" : r.status === "declined" ? "Declined" : String(r.status)}
             </StatusBadge>
           </li>
         ))}
