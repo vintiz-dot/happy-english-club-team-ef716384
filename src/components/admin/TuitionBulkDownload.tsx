@@ -476,7 +476,8 @@ export function TuitionBulkDownload({ month }: { month: string }) {
           )}
 
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={loadInvoices} disabled={loadingInvoices || loadingIds || idsLoading || idsFailed}>
+            {/* Outline: the Finance header's "Record a family payment" is the page's one filled primary (R6 Minor 11). */}
+            <Button variant="outline" className="min-h-hec-target" onClick={loadInvoices} disabled={loadingInvoices || loadingIds || idsLoading || idsFailed}>
               {loadingInvoices ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />
