@@ -27,7 +27,7 @@ import { ClassMonitorCard } from "@/components/admin/class/ClassMonitorCard";
 import { ClassAdminActions } from "@/components/admin/class/ClassAdminActions";
 import { parseWeeklySlots, type WeeklySlot } from "@/lib/classSchedule";
 import { useTabParam } from "@/components/admin/profile/profileKit";
-import { classesDirectoryHref, readReturnTo, returnState } from "@/components/admin/class/returnPath";
+import { backState, classesDirectoryHref, readReturnTo, returnState } from "@/components/admin/class/returnPath";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -117,7 +117,8 @@ const ClassDetail = () => {
   if (!id) return null;
 
   // The profiles' way-back recipe (one for the record pages, C2 R5 Minor): a quiet 44 px link with an arrow icon.
-  const backToClasses = <BackLink to={back.href} label={`Back to ${back.label}`} />;
+  // The page it goes back to gets its own way back again (C3: the way back stacks, as on the profiles).
+  const backToClasses = <BackLink to={back.href} label={`Back to ${back.label}`} state={backState(cameFrom)} />;
 
   // PostgREST answers PGRST116 when .single() finds no row.
   const notFound = isError && (error as { code?: string } | null)?.code === "PGRST116";
