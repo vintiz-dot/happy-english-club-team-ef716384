@@ -38,7 +38,7 @@ import { authCopy, type AuthCopyKey } from "@/lib/copy/auth";
 import { BRASS_LINK, SUBMIT_DISABLED } from "@/components/auth/recipes";
 import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
-import { BiLine, authText, type BiText } from "@/components/auth/BiLine";
+import { BiLine, authEn, authText, type BiText } from "@/components/auth/BiLine";
 import type { ClaimArrivalState } from "@/components/auth/claimArrival";
 
 const MIN_PASSWORD = 6;
@@ -199,8 +199,11 @@ export default function ClaimAccess() {
   // Checked by the same helper the sign-in page uses (a same-origin path only, never another site) and passed on to
   // every link back to sign-in; after a successful claim the parent lands there instead of the home page. With no
   // `?next=`, everything goes where it always went.
+  // A value the helper refuses comes back as "/": that is no destination, so it is not carried and the claim ends on
+  // the dashboard as before.
   const nextParam = new URLSearchParams(location.search).get("next");
-  const oauthNext = nextParam ? oauthReturnPath(nextParam) : null;
+  const checkedNext = nextParam ? oauthReturnPath(nextParam) : null;
+  const oauthNext = checkedNext && checkedNext !== "/" ? checkedNext : null;
   const nextSearch = oauthNext ? `?next=${encodeURIComponent(oauthNext)}` : "";
   const signInTo = { pathname: "/auth", search: nextSearch };
   const [code, setCode] = useState("");
@@ -435,6 +438,9 @@ export default function ClaimAccess() {
         <Button
           type="submit"
           disabled={busy || !code.trim() || !password || !confirm}
+          // one stable name (the step is announced once, by the status region below, not again as a new name)
+          aria-label={authEn("claim.submit")}
+          aria-busy={busy || undefined}
           className={cn("h-auto min-h-12 w-full whitespace-normal py-3", SUBMIT_DISABLED)}
         >
           <BiLine
