@@ -1,8 +1,9 @@
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { nowBangkok } from "@/lib/date";
 import Layout from "@/components/Layout";
+import { Button } from "@/components/ui/button";
 import {
   EmptyState,
   ErrorState,
@@ -26,6 +27,7 @@ import { ClassMonitorCard } from "@/components/admin/class/ClassMonitorCard";
 import { ClassAdminActions } from "@/components/admin/class/ClassAdminActions";
 import { parseWeeklySlots, type WeeklySlot } from "@/lib/classSchedule";
 import { useTabParam } from "@/components/admin/profile/profileKit";
+import { classesDirectoryHref, readReturnTo, returnState } from "@/components/admin/class/returnPath";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -104,11 +106,18 @@ const ClassDetail = () => {
 
   const handleTabChange = (value: string) => setTab(value);
 
+  // The way back (Aurelia C1): to the page a link here said it came from (history state `returnTo`),
+  // else to the Classes list as it was last left in this tab (its search kept), else the plain list.
+  const location = useLocation();
+  const cameFrom = readReturnTo(location.state);
+  const directory = classesDirectoryHref();
+  const back = cameFrom ?? { href: directory, label: "Classes" };
+
   if (!id) return null;
 
   const backToClasses = (
-    <TextLink to="/admin?tab=classes" arrow>
-      Back to Classes
+    <TextLink to={back.href}>
+      <span aria-hidden="true">← </span>Back to {back.label}
     </TextLink>
   );
 
@@ -162,42 +171,64 @@ const ClassDetail = () => {
   }
 
   const slotsText = describeSlots(parseWeeklySlots(classData.schedule_template));
+  // This page as it is now (tab, month, view), for the pages it opens to come back to.
+  const here = `${location.pathname}${location.search}`;
 
   return (
     <Layout title={classData.name}>
       <Page variant="workspace">
-        {/* One breadcrumb: the shell's top bar draws it for this route (src/lib/breadcrumbs.ts). */}
-        <PageHeader
-          title={classData.name}
-          meta={
-            <>
-              {slotsText ? <span>{slotsText}</span> : null}
-              {typeof enrolledNow === "number" ? (
-                <span>
-                  {enrolledNow} {enrolledNow === 1 ? "child" : "children"} enrolled today
-                </span>
-              ) : null}
-              {classData.curriculum ? <span>{classData.curriculum}</span> : null}
-              {classData.age_range ? <span>Ages {classData.age_range}</span> : null}
-            </>
-          }
-          actions={
-            <ClassAdminActions
-              classId={classData.id}
-              classLabel={classData.name}
-              stretch={false}
-              // Archiving or deleting leaves nothing to show here.
-              onDeleted={() => navigate("/admin?tab=classes")}
-              onArchived={() => navigate("/admin?tab=classes")}
-            />
-          }
-        />
+        {/* One breadcrumb: the shell's top bar draws it for this route (src/lib/breadcrumbs.ts). The
+            visible way back sits above the title: to the list as it was left (search kept), not to a
+            fresh one (Aurelia C1). */}
+        <div className="space-y-2">
+          <div>{backToClasses}</div>
+          <PageHeader
+            title={classData.name}
+            meta={
+              <>
+                {slotsText ? <span>{slotsText}</span> : null}
+                {typeof enrolledNow === "number" ? (
+                  <span>
+                    {enrolledNow} {enrolledNow === 1 ? "child" : "children"} enrolled today
+                  </span>
+                ) : null}
+                {classData.curriculum ? <span>{classData.curriculum}</span> : null}
+                {classData.age_range ? <span>Ages {classData.age_range}</span> : null}
+              </>
+            }
+            actions={
+              <ClassAdminActions
+                classId={classData.id}
+                classLabel={classData.name}
+                stretch={false}
+                // Archiving or deleting leaves nothing to show here: back to the list as it was left.
+                onDeleted={() => navigate(directory)}
+                onArchived={() => navigate(directory)}
+              />
+            }
+          />
+        </div>
 
         <UnderlineTabs label="Class sections" items={TAB_ITEMS} value={tab} onValueChange={handleTabChange}>
           <UnderlineTabsContent value="calendar">
             <ClassCalendar classId={id} />
           </UnderlineTabsContent>
-          <UnderlineTabsContent value="enrollments">
+          <UnderlineTabsContent value="enrollments" className="space-y-8">
+            {/* Two jobs, kept apart (brief s.1): this tab is the class's roster; Enrolment changes is the
+                school-wide workflow. The way there carries the way back to this tab. */}
+            <div className="flex flex-col gap-3 border-b border-hec-line pb-6 sm:flex-row sm:items-center sm:justify-between">
+              <p className="max-w-prose text-hec-small text-hec-ink-soft">
+                This tab is who is in <span className="font-medium text-hec-ink">{classData.name}</span> now: enrol
+                children here, or change one child's enrolment from their row. To enrol one child with an
+                enrolment discount or on chosen days, or to see and end enrolments across every class, use
+                Enrolment changes.
+              </p>
+              <Button asChild variant="outline" className="min-h-hec-target w-full shrink-0 sm:w-auto">
+                <Link to="/classes" state={returnState(here, classData.name)}>
+                  Open Enrolment changes
+                </Link>
+              </Button>
+            </div>
             <ClassEnrollments classId={id} />
           </UnderlineTabsContent>
           <UnderlineTabsContent value="homework">
