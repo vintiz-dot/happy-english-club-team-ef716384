@@ -15,6 +15,10 @@
  * once (`data` duration), a quiet shift of emphasis to this row; "calm" fades the rule in, "off" shows it at once,
  * and every other visit it is simply there. Only the rule moves (transform / opacity); the words, the amount and the
  * action are on screen and usable from the first frame, and a new lead (another row) does not replay it the same day.
+ *
+ * C2 ADM (R5): a balance's lead says the amount, the period and who owes it, never "unpaid since" (H1); it says when
+ * its answer was read and "Checking again…" while the home reads it afresh on return (H3); its link carries the way
+ * back to Home; the skeleton waits only for a read that could outrank the row, not for the slowest read (Minor).
  */
 import { useId } from "react";
 import { Link } from "react-router-dom";
@@ -26,8 +30,16 @@ import { useFirstArrival } from "@/components/fx/Arrive";
 import { ease, motionDur, useMotionLevel } from "@/components/fx/motion";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
-import { groupTitle, rowName, useDecisionsFromHome, type DecisionRow } from "@/components/admin/AdminAlerts";
-import { balancesDefinition } from "@/lib/adminBalances";
+import {
+  BalancesDefinition,
+  HOME_RETURN,
+  ReadAt,
+  groupTitle,
+  readAtOfRow,
+  rowName,
+  useDecisionsFromHome,
+  type DecisionRow,
+} from "@/components/admin/AdminAlerts";
 import { joinNames } from "./leadChoice";
 
 /** The same frame in every state, so nothing jumps when the lead arrives. */
@@ -50,7 +62,18 @@ function LeadSkeleton() {
   );
 }
 
-function LeadBlock({ row, skipped, definition }: { row: DecisionRow; skipped: string[]; definition: string | null }) {
+function LeadBlock({
+  row,
+  skipped,
+  definitionMonth,
+  readAt,
+}: {
+  row: DecisionRow;
+  skipped: string[];
+  /** The month the balances are counted before, when this block must say what a balance is; else null. */
+  definitionMonth: string | null;
+  readAt: { at: number; refreshing: boolean } | null;
+}) {
   const { user } = useAuth();
   const titleId = useId();
   // Its own once-a-day record (the greeting's Welcome keeps "admin-home"), so the emphasis plays on the first day's
@@ -81,10 +104,11 @@ function LeadBlock({ row, skipped, definition }: { row: DecisionRow; skipped: st
             {showFigure ? (
               <span className="whitespace-nowrap text-hec-h2 font-semibold tabular-nums text-hec-brass">{row.figure}</span>
             ) : null}
-            {row.badge}
+            {row.leadBadge ?? row.badge}
           </div>
           {row.detail ? <div className="max-w-prose text-hec-body tabular-nums text-hec-ink-soft">{row.detail}</div> : null}
-          {definition ? <p className="max-w-prose text-hec-caption text-hec-ink-soft">{definition}</p> : null}
+          {definitionMonth ? <BalancesDefinition thisMonth={definitionMonth} /> : null}
+          {readAt ? <ReadAt at={readAt.at} refreshing={readAt.refreshing} /> : null}
           {skipped.length > 0 ? (
             <p className="max-w-prose text-hec-small text-hec-ink-soft">
               Put first without {joinNames(skipped)}: {others} could not be read, so something more urgent may be
@@ -94,7 +118,7 @@ function LeadBlock({ row, skipped, definition }: { row: DecisionRow; skipped: st
         </div>
         {row.link ? (
           <Button asChild className="h-auto w-full whitespace-normal py-3 sm:w-auto lg:shrink-0">
-            <Link to={row.link} aria-label={rowName(row)}>
+            <Link to={row.link} state={HOME_RETURN} aria-label={rowName(row)}>
               {row.action ?? "Open"}
               <ArrowRight aria-hidden="true" />
             </Link>
@@ -109,13 +133,22 @@ function LeadBlock({ row, skipped, definition }: { row: DecisionRow; skipped: st
 export function LeadException() {
   const d = useDecisionsFromHome();
   if (!d) return null;
-  if (d.loading || d.lead.state === "pending") return <LeadSkeleton />;
+  // Only a read that could outrank the first candidate holds the block (chooseLead answers "pending" then); the
+  // slowest read below it no longer does (R5 Minor: the balances' row waited for the attendance read).
+  if (d.lead.state === "pending") return <LeadSkeleton />;
   if (d.lead.state === "none") return null;
   const lead = d.lead.row;
-  // What a balance is, said ONCE on the page: here when the lead is the only balance (the list says it beside its
+  // What a balance is, said ONCE on the page: here when the lead is the only balance (the list says it under its
   // Money caption whenever another balance is listed there).
-  const definition =
-    lead.balance && !d.rows.some((r) => r.balance && r.id !== lead.id) ? balancesDefinition(d.thisMonth) : null;
+  const definitionMonth = lead.balance && !d.rows.some((r) => r.balance && r.id !== lead.id) ? d.thisMonth : null;
   // keyed by the row: a different lead is a new block (its emphasis does not replay the same day: useFirstArrival)
-  return <LeadBlock key={lead.id} row={lead} skipped={d.lead.skipped} definition={definition} />;
+  return (
+    <LeadBlock
+      key={lead.id}
+      row={lead}
+      skipped={d.lead.skipped}
+      definitionMonth={definitionMonth}
+      readAt={readAtOfRow(d, lead)}
+    />
+  );
 }
