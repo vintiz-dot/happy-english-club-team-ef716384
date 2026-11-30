@@ -17,7 +17,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 /** The gold HEC logo, 480 x 424, transparent. */
-export const SCHOOL_MARK_SRC = "/reception-tv/assets/logo-gold.png";
+export const SCHOOL_MARK_SRC = "/images/hec-mark-gold.png";
 const RATIO = 480 / 424;
 
 const HEIGHT = { sm: 40, md: 48, lg: 64 } as const;
