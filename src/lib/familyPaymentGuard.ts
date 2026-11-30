@@ -4,13 +4,24 @@
  * payment dialogs use it: Record a family payment (SmartFamilyPaymentModal) and Batch
  * Payment (BatchFamilyPaymentModal). C2 built the guard inside Batch Payment only.
  *
- * Why: smart-family-payment takes no retry key, so a press that got no answer may
- * have been recorded, and a second press is a NEW payment: the family would be
- * credited twice. So a family and month whose last press got no clear answer is
- * HELD: neither dialog sends it again until the admin has opened Finance > Recorded
- * for that month from a dialog's link. The hold is kept in sessionStorage (family
- * id and month only: no name), so closing a dialog, opening the other one or
- * leaving Finance does not lift it; storage refused = this visit only.
+ * Why: a press that got no answer may have been recorded, and a second press is a
+ * NEW payment: the family would be credited twice. So a family and month whose last
+ * press got no clear answer is HELD: neither dialog sends a new payment for it until
+ * the admin has opened Finance > Recorded for that month from a dialog's link. The
+ * hold is kept in sessionStorage (family id and month only: no name), so closing a
+ * dialog, opening the other one or leaving Finance does not lift it; storage refused
+ * = this visit only.
+ *
+ * The retry key (KNOWN_ISSUES A35, 30 Nov 2026). Every payment now goes with a key
+ * made for it (newRetryKey), which smart-family-payment records as the payment's id:
+ * the same key sent again is answered with what was recorded the first time, never
+ * recorded twice. While a dialog is still open after a press with no answer, it keeps
+ * what it sent and offers Retry: it first asks the function whether it records a key
+ * once (retryKeyLookup, which a deploy from before the key refuses as malformed and
+ * records nothing for), and only then sends the SAME payment with the SAME key. The
+ * hold is lifted only when that is answered recorded (or recorded-then-deleted); any
+ * other answer, and a function that does not confirm the key, keep it. The key and
+ * what was sent stay in the dialog's memory only (a memo may hold a name).
  *
  * Pure: imports nothing, storage is passed in, every update returns a new Set, so
  * scripts/pgtest/family-payment-guard.test.mjs drives the real file. Nothing here
@@ -110,6 +121,17 @@ export function releaseMonth(holds: FamilyPaymentHolds, month: string): Set<stri
   return new Set([...holds].filter((key) => monthOfKey(key) !== month));
 }
 
+/**
+ * One family and month, settled by a retry with its key (A35: the function answered
+ * that the payment is recorded once, or was recorded and then deleted). Returns a new
+ * Set; every other family and month stays held.
+ */
+export function releaseFamily(holds: FamilyPaymentHolds, familyId: string, month: string): Set<string> {
+  const next = new Set(holds);
+  next.delete(guardKey(familyId, month));
+  return next;
+}
+
 /** Finance > Recorded for that month, where the admin checks before sending again. */
 export const recordedHref = (month: string): string =>
   `/admin?tab=finance&sub=recorded&month=${encodeURIComponent(month)}`;
@@ -140,10 +162,11 @@ const ALREADY_RE = /already (been )?(recorded|submitted)/i;
  *   the family, the leftover rules, a zod validation answer);
  * - record_family_payment's RAISE sentences: an exception raised inside the database
  *   function rolls its whole transaction back.
- * The function answers ALL of these with 400, and it ALSO answers 400 when its call to
- * the database failed in transport (a dropped connection after the payment committed):
- * that answer is the transport's message with " Nothing was recorded." appended, which
- * is NOT proof (QA-ENGINEERING-3). So a 400 is a refusal only when its sentence is one of
+ * The function answers ALL of these with 400. Before the retry key (A35) it ALSO answered
+ * 400 when its call to the database failed in transport (a dropped connection after the
+ * payment committed): the transport's message with " Nothing was recorded." appended,
+ * which is NOT proof (QA-ENGINEERING-3). It now answers that 503 `unknown`, but a deploy
+ * from before may still be live, so a 400 is a refusal only when its sentence is one of
  * these; any other 400 may have been recorded.
  */
 const KNOWN_REFUSALS: RegExp[] = [
@@ -234,4 +257,104 @@ export const FAMILY_PAYMENT_HOLD = {
     `No answer: the payment may have been recorded. Check Recorded payments for ${month} before sending it again.`,
   toastAlready: (month: string) =>
     `Already recorded: nothing more was recorded. Check Recorded payments for ${month}.`,
+  /** On the held family when the dialog still has what it sent (A35): Retry is offered. */
+  retryHow: (month: string) =>
+    `Retry sends the same payment with the same key, so it is recorded at most once. Or check Recorded payments for ${month}.`,
+} as const;
+
+// ---------------------------------------------------------------- the retry key (A35)
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A new key for one payment: smart-family-payment records it as the payment's id, so
+ * the same key sent again is never a second payment. Made once per press of Record and
+ * kept, with what was sent, for that payment's Retry.
+ */
+export function newRetryKey(): string {
+  const c = (globalThis as { crypto?: Crypto }).crypto;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  // No randomUUID (an insecure context): a version 4 uuid from getRandomValues.
+  const b = new Uint8Array(16);
+  if (c && typeof c.getRandomValues === "function") c.getRandomValues(b);
+  else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/**
+ * The request that asks whether a key was recorded. It carries no family, amount or
+ * month on purpose: a deploy from before the key refuses it as malformed and records
+ * nothing, so it is safe to send to whatever function is deployed.
+ */
+export const retryKeyLookup = (key: string) => ({ lookup: true as const, idempotencyKey: key });
+
+/** Whether an answer's body says the function records this key once (`keyed` and the same `retryKey`). */
+export function confirmsRetryKey(body: unknown, key: string): boolean {
+  const b = body as { keyed?: unknown; retryKey?: unknown } | null | undefined;
+  return !!b && b.keyed === true && typeof b.retryKey === "string" && UUID_RE.test(key)
+    && b.retryKey.toLowerCase() === key.toLowerCase();
+}
+
+/**
+ * After the lookup: send the same payment again ("send"), or not ("not-confirmed": no
+ * answer, or a function that does not say it records the key once - an older deploy -
+ * so the hold stays). "deleted": the payment went in under this key and was deleted since.
+ */
+export function afterLookup(body: unknown, key: string): "send" | "deleted" | "not-confirmed" {
+  if (!confirmsRetryKey(body, key)) return "not-confirmed";
+  return (body as { deleted?: unknown }).deleted === true ? "deleted" : "send";
+}
+
+/**
+ * After the same payment was sent again with its key: "recorded" (the function
+ * recorded it under this key now, or answered that it already was: the hold is
+ * lifted), "deleted" (recorded under this key and deleted since: nothing outstanding,
+ * the hold is lifted, and a new press is a new payment), or "unclear" (anything else,
+ * a refusal included: the first press may still be in the books, so the hold stays).
+ */
+export function afterResend(answer: { data?: unknown; errorBody?: unknown }, key: string): "recorded" | "deleted" | "unclear" {
+  const d = answer.data as { success?: unknown; parentPaymentId?: unknown } | null | undefined;
+  if (d && d.success === true && confirmsRetryKey(d, key)
+    && typeof d.parentPaymentId === "string" && d.parentPaymentId.toLowerCase() === key.toLowerCase()) return "recorded";
+  if (confirmsRetryKey(answer.errorBody, key) && (answer.errorBody as { deleted?: unknown }).deleted === true) return "deleted";
+  return "unclear";
+}
+
+/**
+ * The JSON body of a function's error answer (supabase-js keeps the Response on
+ * `error.context`), or null. Read from a clone, so functionErrorMessage can still read it.
+ */
+export async function functionErrorBody(error: unknown): Promise<Record<string, unknown> | null> {
+  const context = (error as { context?: unknown } | null)?.context as
+    | { json?: () => Promise<unknown>; clone?: () => { json?: () => Promise<unknown> } }
+    | undefined;
+  if (!context) return null;
+  try {
+    const source = typeof context.clone === "function" ? context.clone() : context;
+    const body = await source.json?.();
+    return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The words around Retry (A35). `month` is in words ("November 2026"). */
+export const FAMILY_PAYMENT_RETRY = {
+  /** The button (Record a family payment); the amount is the one that was sent. */
+  button: (amount: string) => `Retry the ${amount} payment`,
+  /** Batch Payment's button. */
+  batchButton: (count: number) => `Retry ${count === 1 ? "the payment" : `the ${count} payments`} with no answer`,
+  /** While it runs. */
+  busy: "Retrying...",
+  /** A repeat answered as recorded: added to the success line. */
+  recordedOnce: "It was recorded once: nothing more was recorded.",
+  /** The function reached does not confirm the key (an older deploy), or did not answer the lookup. */
+  notConfirmed: (month: string) =>
+    `Not sent: the server did not confirm that it records this payment only once. Check Recorded payments for ${month} before sending it again.`,
+  /** Sent again with its key and still not settled. */
+  stillUnclear: (month: string) =>
+    `The retry did not settle it: the first payment may still be recorded. Retry again in a minute, or check Recorded payments for ${month}.`,
 } as const;

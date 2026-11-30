@@ -62,18 +62,28 @@ import { earlierOwing, familyOldestOwingMonth, owingRowNote, type FamilyOwingMon
 import {
   FAMILY_PAYMENT_HOLD,
   FAMILY_PAYMENT_OUTCOME,
+  FAMILY_PAYMENT_RETRY,
+  afterLookup,
+  afterResend,
+  functionErrorBody,
   holdFamily,
   holdsAfter,
   isHeld,
+  newRetryKey,
   readFamilyPaymentError,
   readGuard,
   recordedHref,
+  releaseFamily,
   releaseMonth,
+  retryKeyLookup,
   sessionGuardStorage,
   statusOfFunctionError,
   writeGuard,
   type FamilyPaymentOutcome,
 } from "@/lib/familyPaymentGuard";
+
+/** One family's payment as it was sent, its retry key included (A35). */
+type SentPayment = Record<string, unknown> & { idempotencyKey: string; familyId: string; amount: number };
 
 interface ProcessingResult {
   familyId: string;
@@ -85,12 +95,14 @@ interface ProcessingResult {
    * answered yes), refused (a refusal that provably wrote nothing), already
    * (it answered that this payment was already recorded), or unknown (no
    * answer, or an answer that does not prove nothing was written: it may have
-   * been recorded, and smart-family-payment gets no retry key). Display only.
+   * been recorded; Retry sends it again with its key, A35). Display only.
    */
   outcome: FamilyPaymentOutcome;
   amount: number;
   allocationsCount: number;
   error?: string;
+  /** Recorded by a Retry that found it already in (A35): it went in once. */
+  repeat?: boolean;
 }
 
 export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentModalProps) {
@@ -120,6 +132,22 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   // Recorded lists every bill of the month, so opening it counts as having looked
   // for every no-answer family of that month at once.
   const lookedAt = (month: string) => setUnconfirmed((prev) => releaseMonth(prev, month));
+  // The payments of the last run that got no clear answer, as they were sent (keys
+  // included), by family, while this dialog stays open: Retry sends exactly these
+  // again (A35). Memory only: a memo holds the family's name.
+  const [unclearSent, setUnclearSent] = useState<Map<string, SentPayment>>(new Map());
+  const [retrying, setRetrying] = useState(false);
+  // What the last Retry could not do, in words (display only).
+  const [retryNote, setRetryNote] = useState<string | null>(null);
+
+  // The one call to smart-family-payment: each payment, its Retry and the key lookup. The
+  // function's own sentence, not "non-2xx status code"; the HTTP status and the answer's
+  // body (its key flags) ride along for the readings below (display only).
+  const sendSmartFamilyPayment = async (body: Record<string, unknown>) => {
+    const { data, error } = await supabase.functions.invoke("smart-family-payment", { body });
+    if (error) throw Object.assign(new Error(await functionErrorMessage(error)), { status: statusOfFunctionError(error), body: await functionErrorBody(error) });
+    return data;
+  };
 
   const [sharedSettings, setSharedSettings] = useState({
     method: "Bank Transfer",
@@ -145,6 +173,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       setFamilyDebts(new Map());
       setFamilyAmounts(new Map());
       setResults([]);
+      setUnclearSent(new Map());
+      setRetryNote(null);
     }
   }, [open]);
 
@@ -325,31 +355,30 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     });
 
     const newResults: ProcessingResult[] = [];
+    const newUnclear = new Map<string, SentPayment>();
+    setRetryNote(null);
     let completed = 0;
 
     for (const family of toProcess) {
       const amount = parseInt(familyAmounts.get(family.familyId) || "0") || 0;
+      let sent: SentPayment | null = null;
 
       try {
-        const { data, error } = await supabase.functions.invoke("smart-family-payment", {
-          body: {
-            familyId: family.familyId,
-            amount,
-            method: sharedSettings.method,
-            occurredAt: new Date(sharedSettings.occurredAt).toISOString(),
-            memo: sharedSettings.memo || `Batch payment – ${family.familyName}`,
-            month: sharedSettings.month,
-            // Only when the extra-credit line was shown (OVERPAYMENT).
-            leftoverHandling: amount > family.totalDebt ? "credit_next_bill" : undefined,
-          },
-        });
-
-        if (error) {
-          throw Object.assign(new Error(await functionErrorMessage(error)), { status: statusOfFunctionError(error) });
-        }
-        // Above: the function's own sentence, not "non-2xx status code"; the HTTP status rides
-        // along for the outcome below (display only). Kept right after the call: scripts/
-        // functionError.test.ts looks for it within 700 characters of the invoke.
+        const body = {
+          familyId: family.familyId,
+          amount,
+          method: sharedSettings.method,
+          occurredAt: new Date(sharedSettings.occurredAt).toISOString(),
+          memo: sharedSettings.memo || `Batch payment – ${family.familyName}`,
+          month: sharedSettings.month,
+          // Only when the extra-credit line was shown (OVERPAYMENT).
+          leftoverHandling: amount > family.totalDebt ? "credit_next_bill" : undefined,
+          // One key per family's payment (A35): the function records it as the payment's
+          // id, so this payment sent again (Retry) is never a second one.
+          idempotencyKey: newRetryKey(),
+        };
+        sent = body;
+        const data = await sendSmartFamilyPayment(body);
 
         newResults.push({
           familyId: family.familyId,
@@ -362,25 +391,30 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       } catch (e: any) {
         const message: string = e?.message || "No answer from the server";
         const status: number | null = typeof e?.status === "number" ? e.status : null;
+        // The one reading both family dialogs make (C3, QA-ENGINEERING-3): refused
+        // only for a refusal that provably wrote nothing. A deploy from before the
+        // retry key also answers 400 when its own database call failed in transport,
+        // possibly after the payment committed; that answer is "unknown" (it may have
+        // been recorded).
+        const outcome = readFamilyPaymentError({ status, message });
         newResults.push({
           familyId: family.familyId,
           familyName: family.familyName,
           success: false,
-          // The one reading both family dialogs make (C3, QA-ENGINEERING-3): refused
-          // only for a refusal that provably wrote nothing. The function also answers
-          // 400 when its own database call failed in transport, possibly after the
-          // payment committed; that answer is "unknown" (it may have been recorded).
-          outcome: readFamilyPaymentError({ status, message }),
+          outcome,
           amount,
           allocationsCount: 0,
           error: message,
         });
+        // No clear answer: kept, with its key, for Retry while this dialog is open.
+        if (outcome === "unknown" && sent) newUnclear.set(family.familyId, sent);
       }
 
       completed++;
       setProcessingProgress(Math.round((completed / toProcess.length) * 100));
     }
 
+    setUnclearSent(newUnclear);
     setResults(newResults);
     setResultsMonth(sharedSettings.month);
     // Every press with no clear answer (or "already recorded") waits for the admin to
@@ -403,8 +437,76 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     queryClient.invalidateQueries({ queryKey: ["family-payment-activity"] });
   };
 
+  /**
+   * Retry (A35): every payment of the last run with no clear answer, sent again exactly as
+   * it was, each with its own key. First one lookup: only a function that says it records a
+   * key once gets the payments again (an older deploy refuses the lookup and records
+   * nothing). A family's hold is lifted only when its answer settles the first press:
+   * recorded, or recorded and deleted since. Anything else keeps the hold and the key.
+   */
+  const retryUnclear = async () => {
+    const pending = results.filter((r) => r.outcome === "unknown" && unclearSent.has(r.familyId));
+    if (pending.length === 0 || retrying || processing) return;
+    const month = resultsMonth;
+    const label = dayjs(`${month}-01`).format("MMMM YYYY");
+    setRetrying(true);
+    setRetryNote(null);
+    try {
+      const firstKey = unclearSent.get(pending[0].familyId)!.idempotencyKey;
+      let lookup: unknown = null;
+      try {
+        lookup = await sendSmartFamilyPayment(retryKeyLookup(firstKey));
+      } catch (e: any) {
+        lookup = e?.body ?? null;
+      }
+      // "deleted" still says the function keys payments; that family's own send answers it.
+      if (afterLookup(lookup, firstKey) === "not-confirmed") {
+        setRetryNote(FAMILY_PAYMENT_RETRY.notConfirmed(label));
+        return;
+      }
+      const updates = new Map<string, Partial<ProcessingResult>>();
+      const settled: string[] = [];
+      for (const r of pending) {
+        const sent = unclearSent.get(r.familyId)!;
+        try {
+          const data = await sendSmartFamilyPayment(sent);
+          if (afterResend({ data }, sent.idempotencyKey) === "recorded") {
+            updates.set(r.familyId, { success: true, outcome: "recorded", allocationsCount: data?.allocations?.length || 0, error: undefined, repeat: data?.repeat === true });
+            settled.push(r.familyId);
+          } else {
+            updates.set(r.familyId, { error: FAMILY_PAYMENT_RETRY.stillUnclear(label) });
+          }
+        } catch (e: any) {
+          const message: string = e?.message || "No answer from the server";
+          if (afterResend({ errorBody: e?.body }, sent.idempotencyKey) === "deleted") {
+            // Recorded under this key and deleted since: nothing outstanding; a new press is a new payment.
+            updates.set(r.familyId, { outcome: "refused", error: message });
+            settled.push(r.familyId);
+          } else {
+            updates.set(r.familyId, { error: `${FAMILY_PAYMENT_RETRY.stillUnclear(label)} (${message})` });
+          }
+        }
+      }
+      setResults((prev) => prev.map((r) => (updates.has(r.familyId) ? { ...r, ...updates.get(r.familyId) } : r)));
+      if (settled.length > 0) {
+        setUnconfirmed((prev) => settled.reduce((acc, id) => releaseFamily(acc, id, month), new Set(prev)));
+        setUnclearSent((prev) => {
+          const next = new Map(prev);
+          settled.forEach((id) => next.delete(id));
+          return next;
+        });
+        queryClient.invalidateQueries({ queryKey: ["admin-tuition"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-tuition-live"] });
+        queryClient.invalidateQueries({ queryKey: ["payments"] });
+        queryClient.invalidateQueries({ queryKey: ["family-payment-activity"] });
+      }
+    } finally {
+      setRetrying(false);
+    }
+  };
+
   const handleClose = () => {
-    if (processing) return; // prevent close during processing
+    if (processing || retrying) return; // prevent close during processing
     onClose();
   };
 
@@ -413,6 +515,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   const noAnswerCount = results.filter(r => r.outcome === "unknown").length;
   // "Already recorded": the function says this payment is in the books and nothing more was recorded.
   const alreadyCount = results.filter(r => r.outcome === "already").length;
+  // No-answer payments still in memory with their keys: Retry can send them (A35).
+  const retryableCount = results.filter(r => r.outcome === "unknown" && unclearSent.has(r.familyId)).length;
   const totalProcessed = results.reduce((s, r) => s + (r.success ? r.amount : 0), 0);
   const resultsMonthLabel = dayjs(`${resultsMonth}-01`).format("MMMM YYYY");
 
@@ -761,8 +865,22 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                   recorded. Check each family's payments for {resultsMonthLabel} in Finance &gt; Recorded before
                   sending {noAnswerCount === 1 ? "it" : "them"} again: if a payment is there, do not enter it again.
                   This dialog will not send {noAnswerCount === 1 ? "that family" : "those families"} for{" "}
-                  {resultsMonthLabel} again until you have opened Recorded from {noAnswerCount === 1 ? "its row" : "their rows"}.
+                  {resultsMonthLabel} again until you have opened Recorded from {noAnswerCount === 1 ? "its row" : "their rows"}
+                  {retryableCount > 0 ? ", or a Retry below has settled it" : ""}.
                 </p>
+              )}
+              {/* A35: the payments with no answer are still in memory with their keys, so they can be sent again safely. */}
+              {retryableCount > 0 && (
+                <div className="space-y-2">
+                  <Button type="button" variant="outline" onClick={retryUnclear} disabled={retrying} className="whitespace-normal text-center">
+                    {retrying && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
+                    {retrying ? FAMILY_PAYMENT_RETRY.busy : FAMILY_PAYMENT_RETRY.batchButton(retryableCount)}
+                  </Button>
+                  <p className="text-hec-caption text-hec-ink-soft">{FAMILY_PAYMENT_HOLD.retryHow(resultsMonthLabel)}</p>
+                </div>
+              )}
+              {retryNote && (
+                <p role="alert" className="rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small text-hec-ink">{retryNote}</p>
               )}
               {alreadyCount > 0 && (
                 <p role="alert" className="rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small text-hec-ink">
@@ -790,6 +908,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                       {r.outcome === "recorded" ? (
                         <p className="text-hec-caption text-hec-ink-soft tabular-nums">
                           Recorded: <span className="whitespace-nowrap">{formatVND(r.amount)}</span> applied to {r.allocationsCount} students
+                          {r.repeat ? `. ${FAMILY_PAYMENT_RETRY.recordedOnce}` : ""}
                         </p>
                       ) : r.outcome === "refused" ? (
                         <>

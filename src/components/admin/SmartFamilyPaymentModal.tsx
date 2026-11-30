@@ -22,13 +22,20 @@ import { TextLink } from "@/components/aurelia";
 import {
   FAMILY_PAYMENT_HOLD,
   FAMILY_PAYMENT_OUTCOME,
+  FAMILY_PAYMENT_RETRY,
+  afterLookup,
+  afterResend,
+  functionErrorBody,
   holdFamily,
   holdsAfter,
   isHeld,
+  newRetryKey,
   readFamilyPaymentError,
   readGuard,
   recordedHref,
+  releaseFamily,
   releaseMonth,
+  retryKeyLookup,
   sessionGuardStorage,
   statusOfFunctionError,
   writeGuard,
@@ -81,10 +88,10 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   // dialogs make of the function's answer (src/lib/familyPaymentGuard.ts, C3).
   const [submitError, setSubmitError] = useState<{ message: string; month: string; outcome: Exclude<FamilyPaymentOutcome, "recorded"> } | null>(null);
   // Families and months whose last press (here or in Batch Payment) got no clear answer
-  // (C3, R6 Major 2): smart-family-payment takes no retry key, so pressing again could
-  // record the family's money twice. Record stays off for such a family and month until
-  // Recorded payments was opened for it from a dialog's link. Kept for the browser tab;
-  // read again each time the dialog opens. A `disabled`, never a change to what is sent.
+  // (C3, R6 Major 2): a new press could record the family's money twice. Record stays
+  // off for such a family and month until Recorded payments was opened for it from a
+  // dialog's link, or a Retry with the payment's own key settled it (A35). Kept for the
+  // browser tab; read again each time the dialog opens.
   const [holds, setHoldsState] = useState<Set<string>>(() => readGuard(sessionGuardStorage()));
   const setHolds = (update: (prev: Set<string>) => Set<string>) =>
     setHoldsState((prev) => {
@@ -92,6 +99,10 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       writeGuard(sessionGuardStorage(), next);
       return next;
     });
+  // The press with no clear answer, as it was sent (its key included), while this dialog
+  // stays open: Retry sends exactly this again (A35). Memory only: the memo may hold a name.
+  const [unclear, setUnclear] = useState<{ familyId: string; month: string; body: Record<string, unknown> & { idempotencyKey: string; amount: number } } | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [loadingBalances, setLoadingBalances] = useState(false);
   const [families, setFamilies] = useState<Family[]>([]);
   const [selectedFamilyId, setSelectedFamilyId] = useState<string>("");
@@ -110,6 +121,16 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   });
 
   const queryClient = useQueryClient();
+
+  // The one call to smart-family-payment: a payment, its Retry and the key lookup. The
+  // function's own sentence, not "non-2xx status code"; the HTTP status and the answer's
+  // body (its key flags) ride along for the readings below (display only).
+  const sendSmartFamilyPayment = async (body: Record<string, unknown>) => {
+    const { data, error } = await supabase.functions.invoke("smart-family-payment", { body });
+    if (error) throw Object.assign(new Error(await functionErrorMessage(error)), { status: statusOfFunctionError(error), body: await functionErrorBody(error) });
+    return data;
+  };
+
   const tuitionMonth = useTuitionMonthConfirmation(formData.month, open, {
     // The oldest month the family still owes (pattern D). Picking it changes the
     // month, which resets the confirmation: the admin still confirms by hand.
@@ -264,6 +285,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   const totalApplied = Math.min(paymentAmount, totalFamilyDebt);
   // The chosen family and month waits for Recorded to be checked (see `holds`).
   const heldNow = !!selectedFamilyId && isHeld(holds, selectedFamilyId, formData.month);
+  // The held press is the one still in memory (same family and month): Retry is offered (A35).
+  const canRetry = heldNow && !!unclear && unclear.familyId === selectedFamilyId && unclear.month === formData.month;
   const selectedFamilyName = families.find((f) => f.id === selectedFamilyId)?.name ?? "This family";
   const formMonthLabel = dayjs(`${formData.month}-01`).format("MMMM YYYY");
   // Opens Finance > Recorded for the month and counts as having looked for every held
@@ -291,6 +314,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
 
     setLoading(true);
     setSubmitError(null);
+    setUnclear(null);
+    // What was sent, kept for Retry when the answer is unclear.
+    let sent: (Record<string, unknown> & { idempotencyKey: string; amount: number }) | null = null;
     try {
       const payload = {
         familyId: selectedFamilyId,
@@ -300,29 +326,13 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
         memo: formData.memo,
         month: formData.month,
         leftoverHandling: leftoverAmount > 0 ? formData.leftoverHandling : undefined,
+        // One key per payment (A35): the function records it as the payment's id, so this
+        // payment sent again (Retry) is never a second one.
+        idempotencyKey: newRetryKey(),
       };
+      sent = payload;
 
-      const { data, error } = await supabase.functions.invoke("smart-family-payment", { body: payload });
-
-      // The function's own sentence, not "non-2xx status code"; the HTTP status rides along
-      // for the outcome below (display only, as in Batch Payment).
-      if (error) throw Object.assign(new Error(await functionErrorMessage(error)), { status: statusOfFunctionError(error) });
-
-      toast.success(`Family payment recorded on ${data.allocations?.length || 0} children's bills`
-        + (data?.leftover?.type === "credit_next_bill"
-          ? `; ${formatVND(Number(data.leftover.amount) || 0)} will show as credit on ${data.leftover.studentName ?? "the first child"}'s next bill`
-          : ""));
-      // the function answered without an error: one Seal for the family payment
-      showSeal("Recorded");
-
-      // Invalidate queries
-      queryClient.invalidateQueries({ queryKey: ["admin-tuition"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-tuition-live"] });
-      queryClient.invalidateQueries({ queryKey: ["payments"] });
-      queryClient.invalidateQueries({ queryKey: ["family-payment-activity"] });
-
-      onClose();
-      resetForm();
+      showRecorded(await sendSmartFamilyPayment(payload));
     } catch (error: any) {
       console.error("Error posting smart family payment:", error);
       const message: string = error?.message || "No answer from the server";
@@ -339,8 +349,89 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
         toast.warning(outcome === "already" ? FAMILY_PAYMENT_HOLD.toastAlready(sentForLabel) : FAMILY_PAYMENT_HOLD.toastUnknown(sentForLabel));
       }
       if (holdsAfter(outcome)) setHolds((prev) => holdFamily(prev, selectedFamilyId, sentFor));
+      // No clear answer: keep what was sent, with its key, for Retry while this dialog is open.
+      if (outcome === "unknown" && sent) setUnclear({ familyId: selectedFamilyId, month: sentFor, body: sent });
     } finally {
       setLoading(false);
+    }
+  };
+
+  /** A recorded answer (a first press, or a Retry): the toast, the Seal, fresh lists, the dialog closes. */
+  const showRecorded = (data: any) => {
+    toast.success(`Family payment recorded on ${data?.allocations?.length || 0} children's bills`
+      + (data?.leftover?.type === "credit_next_bill"
+        ? `; ${formatVND(Number(data.leftover.amount) || 0)} will show as credit on ${data.leftover.studentName ?? "the first child"}'s next bill`
+        : "")
+      + (data?.repeat === true ? `. ${FAMILY_PAYMENT_RETRY.recordedOnce}` : ""));
+    // the function answered without an error: one Seal for the family payment
+    showSeal("Recorded");
+
+    // Invalidate queries
+    queryClient.invalidateQueries({ queryKey: ["admin-tuition"] });
+    queryClient.invalidateQueries({ queryKey: ["admin-tuition-live"] });
+    queryClient.invalidateQueries({ queryKey: ["payments"] });
+    queryClient.invalidateQueries({ queryKey: ["family-payment-activity"] });
+
+    onClose();
+    resetForm();
+  };
+
+  /**
+   * Retry (A35): the press with no clear answer, sent again exactly as it was, with its
+   * key. First the lookup: only a function that says it records a key once gets the
+   * payment again (an older deploy refuses the lookup and records nothing). The hold is
+   * lifted only when the answer settles the first press: recorded, or recorded and
+   * deleted since. Anything else keeps the hold and the key.
+   */
+  const handleRetry = async () => {
+    if (!unclear || retrying || loading) return;
+    const attempt = unclear;
+    const key = attempt.body.idempotencyKey;
+    const label = dayjs(`${attempt.month}-01`).format("MMMM YYYY");
+    const settle = () => {
+      setHolds((prev) => releaseFamily(prev, attempt.familyId, attempt.month));
+      setUnclear(null);
+    };
+    setRetrying(true);
+    setSubmitError(null);
+    try {
+      let lookup: unknown = null;
+      try {
+        lookup = await sendSmartFamilyPayment(retryKeyLookup(key));
+      } catch (e: any) {
+        lookup = e?.body ?? null;
+      }
+      const step = afterLookup(lookup, key);
+      if (step === "not-confirmed") {
+        setSubmitError({ message: FAMILY_PAYMENT_RETRY.notConfirmed(label), month: attempt.month, outcome: "unknown" });
+        toast.warning(FAMILY_PAYMENT_RETRY.notConfirmed(label));
+        return;
+      }
+      // "deleted" is answered by the payment's own send too, in the function's words.
+      try {
+        const data = await sendSmartFamilyPayment(attempt.body);
+        if (afterResend({ data }, key) === "recorded") {
+          settle();
+          showRecorded(data);
+          return;
+        }
+        // A yes that does not name this key: not proof it went in once. The hold stays.
+        setSubmitError({ message: FAMILY_PAYMENT_RETRY.stillUnclear(label), month: attempt.month, outcome: "unknown" });
+        toast.warning(FAMILY_PAYMENT_RETRY.stillUnclear(label));
+      } catch (e: any) {
+        const message: string = e?.message || "No answer from the server";
+        if (afterResend({ errorBody: e?.body }, key) === "deleted") {
+          // Recorded under this key and deleted since: nothing outstanding; a new press is a new payment.
+          settle();
+          setSubmitError({ message, month: attempt.month, outcome: "refused" });
+          toast.error(message);
+          return;
+        }
+        setSubmitError({ message: `${FAMILY_PAYMENT_RETRY.stillUnclear(label)} (${message})`, month: attempt.month, outcome: "unknown" });
+        toast.warning(FAMILY_PAYMENT_RETRY.stillUnclear(label));
+      }
+    } finally {
+      setRetrying(false);
     }
   };
 
@@ -360,6 +451,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   const handleClose = () => {
     resetForm();
     setSubmitError(null);
+    // The kept payment and its key go with the dialog; a hold stays (Recorded is then the way to lift it).
+    setUnclear(null);
     onClose();
   };
 
@@ -368,7 +461,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   };
 
   return (
-    <Dialog open={open} onOpenChange={() => { if (!loading) handleClose(); }}>
+    <Dialog open={open} onOpenChange={() => { if (!loading && !retrying) handleClose(); }}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -657,7 +750,14 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
           {heldNow && !loading && (
             <div role="status" className="space-y-1 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
               <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_HOLD.held(formMonthLabel)}</p>
-              <p className="text-hec-ink-soft">{FAMILY_PAYMENT_HOLD.heldHow(formMonthLabel)}</p>
+              <p className="text-hec-ink-soft">{canRetry ? FAMILY_PAYMENT_HOLD.retryHow(formMonthLabel) : FAMILY_PAYMENT_HOLD.heldHow(formMonthLabel)}</p>
+              {/* A35: the press is still in memory with its key, so it can be sent again safely. */}
+              {canRetry && unclear && (
+                <Button type="button" variant="outline" size="sm" onClick={handleRetry} disabled={retrying} className="whitespace-normal text-center">
+                  {retrying && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
+                  {retrying ? FAMILY_PAYMENT_RETRY.busy : FAMILY_PAYMENT_RETRY.button(formatVND(unclear.body.amount))}
+                </Button>
+              )}
               <TextLink to={recordedHref(formData.month)} onClick={() => checkRecorded(formData.month)} arrow>
                 {FAMILY_PAYMENT_HOLD.link(formMonthLabel)}
                 <span className="sr-only"> ({selectedFamilyName})</span>
@@ -673,7 +773,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
           )}
 
           <DialogFooter className="sm:flex-wrap">
-            <Button type="button" variant="outline" onClick={handleClose} disabled={loading}>
+            <Button type="button" variant="outline" onClick={handleClose} disabled={loading || retrying}>
               Close without recording
             </Button>
             <Button

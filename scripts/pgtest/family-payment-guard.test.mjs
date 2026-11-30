@@ -1,16 +1,23 @@
 // The family payment "look first" guard (Project Aurelia C3, R6 Major 2 and QA-ENGINEERING-3).
 //
-// smart-family-payment takes no retry key, so a press that got no answer may
-// have been recorded, and pressing Record again is a SECOND payment: the family
-// is credited twice. C2 held such a family in Batch Payment only; Record a
-// family payment (the header's primary) kept its Record button live. And the
-// function answers 400 not only for its refusals but also when its own database
-// call failed in transport, possibly after the payment committed, with
-// " Nothing was recorded." appended: that sentence is not proof.
+// A press that got no answer may have been recorded, and pressing Record again
+// is a SECOND payment: the family is credited twice. C2 held such a family in
+// Batch Payment only; Record a family payment (the header's primary) kept its
+// Record button live. And the function (before A35) answered 400 not only for
+// its refusals but also when its own database call failed in transport,
+// possibly after the payment committed, with " Nothing was recorded." appended:
+// that sentence is not proof.
 //
 // Both dialogs now read one module, src/lib/familyPaymentGuard.ts, which this
 // suite drives as it is (pure: no imports). Both dialogs are read too, to prove
-// they use it and that what they send is unchanged.
+// they use it and what they send.
+//
+// A35 (30 Nov 2026): every payment goes with a retry key made for it, which
+// smart-family-payment records as the payment's id (the server side runs in
+// family-payment-retry-key.test.mjs). While a dialog is open after a press with
+// no answer, Retry asks the function whether it records a key once, and only
+// then sends the same payment with the same key; the hold is lifted only when
+// the answer settles the first press. Section 10 holds that.
 //
 // Run: node scripts/pgtest/family-payment-guard.test.mjs
 import { readFileSync, writeFileSync } from "node:fs";
@@ -154,9 +161,12 @@ console.log("\n7. The refusal list matches the function and the database functio
 {
   const fn = read("supabase/functions/smart-family-payment/index.ts");
   const rpc = read("supabase/migrations/20261121130000_record_family_payment.sql");
-  ok("the function still appends 'Nothing was recorded.' to a database error (why a 400 alone is no proof)",
-    /throw new Error\(`\$\{recordError\.message \|\| 'The payment could not be recorded'\}\$\{[^`]*' Nothing was recorded\.'\}`\)/.test(fn));
-  ok("the function still answers every caught error with 400", /JSON\.stringify\(\{ error: error\.message \}\),\s*\{ status: 400/.test(fn));
+  ok("a database refusal with a SQLSTATE (rolled back) is answered 400 with 'Nothing was recorded.' appended",
+    /return respond\(\{ error: `\$\{message\}\$\{\/Nothing \(more \)\?was recorded\/\.test\(message\) \? '' : ' Nothing was recorded\.'\}` \}, 400\)/.test(fn));
+  ok("a database call with no answer at all (no SQLSTATE) is answered 503 unknown since A35, never 400",
+    /if \(code === ''\) \{[\s\S]{0,200}return respond\(\{ error: NO_ANSWER, unknown: true \}, 503\)/.test(fn));
+  ok("the function still answers every error caught before the database with 400", /return respond\(\{ error: error\.message \}, 400\)/.test(fn));
+  ok("  except once the database said yes: then it answers the payment", /if \(recorded\) return respond\(recorded\);\s*return respond\(\{ error: error\.message \}, 400\)/.test(fn));
   const raised = [...rpc.matchAll(/RAISE EXCEPTION '([^']*(?:''[^']*)*)'/g)]
     .map((m) => m[1].replace(/''/g, "'"))
     .filter((s) => /Nothing (more )?was recorded/.test(s));
@@ -197,24 +207,135 @@ ok("Record a family payment: Record is off while the chosen family and month is 
   /const heldNow = [^\n]*isHeld\(holds, selectedFamilyId, formData\.month\)/.test(single)
   && /type="submit"\s+disabled=\{[^}]*heldNow[^}]*\}/.test(single));
 ok("Record a family payment: a submit while held sends nothing (Enter in a field included)",
-  /if \(heldNow\) \{[^}]*return; \}/.test(single.slice(single.indexOf("const handleSubmit"), single.indexOf('functions.invoke("smart-family-payment"'))));
+  /if \(heldNow\) \{[^}]*return; \}/.test(single.slice(single.indexOf("const handleSubmit"), single.indexOf("sendSmartFamilyPayment(payload)"))));
 ok("Record a family payment: the button says why it is off", /aria-describedby=\{heldNow \? "smart-family-held-reason"/.test(single) && /id="smart-family-held-reason"/.test(single));
 ok("Record a family payment: an unclear answer is never a red toast", !/toast\.error\(error\.message/.test(single) && /toast\.warning\(outcome === "already"/.test(single));
 ok("Record a family payment: holds the family and month after an unclear answer", /if \(holdsAfter\(outcome\)\) setHolds\(\(prev\) => holdFamily\(prev, selectedFamilyId, sentFor\)\)/.test(single));
 ok("Batch Payment: Record is off while a held family is to be sent", /disabled=\{loadingDebts \|\| grandTotalPayment <= 0 \|\| waitingToBeChecked\.length > 0\}/.test(batch));
 ok("Batch Payment: holds after an unclear answer", /holdsAfter\(r\.outcome\)/.test(batch));
 
-console.log("\n9. What is sent is unchanged (the guard is a `disabled`, never a change to the call)");
-const FIELDS = ["amount", "familyId", "leftoverHandling", "memo", "method", "month", "occurredAt"];
-const fieldsIn = (text) => [...new Set([...text.matchAll(/^\s*(familyId|amount|method|occurredAt|memo|month|leftoverHandling)\b/gm)].map((m) => m[1]))].sort();
-const singlePayload = single.slice(single.indexOf("const payload = {"), single.indexOf('functions.invoke("smart-family-payment"'));
-eq("Record a family payment sends the same seven fields", fieldsIn(singlePayload), FIELDS);
-const batchAt = batch.indexOf('functions.invoke("smart-family-payment"');
-eq("Batch Payment sends the same seven fields", fieldsIn(batch.slice(batchAt, batch.indexOf("},", batch.indexOf("leftoverHandling", batchAt)))), FIELDS);
-ok("Record a family payment still sends `body: payload`", /functions\.invoke\("smart-family-payment", \{ body: payload \}\)/.test(single));
-ok("neither dialog sends a retry key the function does not take", !/idempotencyKey/.test(single) && !/idempotencyKey/.test(batch));
+console.log("\n9. What is sent: the same seven fields, and one retry key made for each payment (A35)");
+const FIELDS = ["amount", "familyId", "idempotencyKey", "leftoverHandling", "memo", "method", "month", "occurredAt"];
+const fieldsIn = (text) => [...new Set([...text.matchAll(/^\s*(familyId|amount|method|occurredAt|memo|month|leftoverHandling|idempotencyKey)\b/gm)].map((m) => m[1]))].sort();
+const singlePayload = single.slice(single.indexOf("const payload = {"), single.indexOf("sent = payload;"));
+eq("Record a family payment sends the seven fields and the key", fieldsIn(singlePayload), FIELDS);
+const batchBody = batch.slice(batch.indexOf("const body = {"), batch.indexOf("sent = body;"));
+eq("Batch Payment sends the seven fields and the key", fieldsIn(batchBody), FIELDS);
+ok("each payment's key is made for it at the press (newRetryKey), never taken from an earlier press",
+  /idempotencyKey: newRetryKey\(\)/.test(singlePayload) && /idempotencyKey: newRetryKey\(\)/.test(batchBody));
+for (const [name, src] of [["Record a family payment", single], ["Batch Payment", batch]]) {
+  ok(`${name}: one call to the function, through one helper that keeps the sentence, the status and the body`,
+    (src.match(/functions\.invoke\("smart-family-payment"/g) || []).length === 1 && /const sendSmartFamilyPayment = async/.test(src)
+      && /body: await functionErrorBody\(error\)/.test(src) && /status: statusOfFunctionError\(error\)/.test(src));
+}
+ok("Record a family payment sends its payload through it", /sendSmartFamilyPayment\(payload\)/.test(single));
+ok("Batch Payment sends each family's body through it", /sendSmartFamilyPayment\(body\)/.test(batch));
 ok("Record a family payment still confirms the month first", /if \(!tuitionMonth\.confirmed\)/.test(single));
 ok("Batch Payment still confirms the month first", /if \(!tuitionMonth\.confirmed\)/.test(batch));
+
+console.log("\n10. The retry key (A35)");
+{
+  const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const k1 = g.newRetryKey(), k2 = g.newRetryKey();
+  ok("newRetryKey makes a version 4 uuid, a new one each time", UUID4.test(k1) && UUID4.test(k2) && k1 !== k2, [k1, k2]);
+  const desc = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  if (desc?.configurable) {
+    const real = globalThis.crypto;
+    Object.defineProperty(globalThis, "crypto", { value: { getRandomValues: (b) => real.getRandomValues(b) }, configurable: true });
+    const k3 = g.newRetryKey();
+    Object.defineProperty(globalThis, "crypto", desc);
+    ok("  without randomUUID (an insecure page) it still makes one from getRandomValues", UUID4.test(k3) && k3 !== k1, k3);
+  }
+
+  const probe = g.retryKeyLookup(k1);
+  eq("the lookup is the key and nothing else of the payment", probe, { lookup: true, idempotencyKey: k1 });
+  ok("  no family, amount, method, date or month: a deploy from before the key refuses it as malformed and records nothing",
+    !["familyId", "amount", "method", "occurredAt", "month"].some((f) => f in probe));
+
+  const keyed = (o = {}) => ({ keyed: true, retryKey: k1, ...o });
+  const oldZod = { error: '[\n  {\n    "code": "invalid_type",\n    "expected": "string",\n    "received": "undefined",\n    "path": ["familyId"],\n    "message": "Required"\n  }\n]' };
+  eq("confirmsRetryKey: keyed and the same key", g.confirmsRetryKey(keyed(), k1), true);
+  eq("  the key in capitals is the same key", g.confirmsRetryKey(keyed({ retryKey: k1.toUpperCase() }), k1), true);
+  eq("  another key confirms nothing", g.confirmsRetryKey(keyed({ retryKey: k2 }), k1), false);
+  eq("  `keyed` missing confirms nothing", g.confirmsRetryKey({ retryKey: k1 }, k1), false);
+  eq("  an older deploy's refusal of the lookup confirms nothing", g.confirmsRetryKey(oldZod, k1), false);
+  eq("  no answer confirms nothing", g.confirmsRetryKey(null, k1), false);
+  eq("  a key that is not a uuid confirms nothing", g.confirmsRetryKey({ keyed: true, retryKey: "x" }, "x"), false);
+
+  eq("afterLookup: no answer -> not-confirmed (nothing is sent, the hold stays)", g.afterLookup(null, k1), "not-confirmed");
+  eq("  an older deploy's refusal -> not-confirmed", g.afterLookup(oldZod, k1), "not-confirmed");
+  eq("  a 503 from the lookup (keyed, unknown) -> send (the function keys; the payment's own send answers)", g.afterLookup(keyed({ unknown: true }), k1), "send");
+  eq("  keyed, not recorded -> send", g.afterLookup(keyed({ recorded: false }), k1), "send");
+  eq("  keyed, recorded -> send (the send answers the first payment, nothing more)", g.afterLookup(keyed({ recorded: true }), k1), "send");
+  eq("  keyed, recorded and deleted since -> deleted", g.afterLookup(keyed({ recorded: false, deleted: true }), k1), "deleted");
+
+  const yes = keyed({ success: true, parentPaymentId: k1, allocations: [] });
+  eq("afterResend: a yes under this key -> recorded", g.afterResend({ data: yes }, k1), "recorded");
+  eq("  the repeat's yes (recorded by the first press) -> recorded", g.afterResend({ data: { ...yes, repeat: true } }, k1), "recorded");
+  eq("  a yes that does not say keyed (an older deploy) -> unclear: it may be a second payment, the hold stays",
+    g.afterResend({ data: { success: true, parentPaymentId: k1 } }, k1), "unclear");
+  eq("  a yes under another payment id -> unclear", g.afterResend({ data: keyed({ success: true, parentPaymentId: k2 }) }, k1), "unclear");
+  eq("  refused as recorded and then deleted -> deleted", g.afterResend({ errorBody: keyed({ deleted: true, error: "x" }) }, k1), "deleted");
+  eq("  `deleted` without the key confirmed -> unclear", g.afterResend({ errorBody: { deleted: true } }, k1), "unclear");
+  eq("  503 unknown -> unclear", g.afterResend({ errorBody: keyed({ unknown: true }) }, k1), "unclear");
+  eq("  the key recorded with other money fields -> unclear", g.afterResend({ errorBody: keyed({ keyMismatch: true }) }, k1), "unclear");
+  eq("  a refusal (it does not settle the first press) -> unclear", g.afterResend({ errorBody: keyed({ error: "Family not found" }) }, k1), "unclear");
+  eq("  no answer -> unclear", g.afterResend({}, k1), "unclear");
+
+  const both = g.holdFamily(g.holdFamily(new Set(), FAM_A, "2026-11"), FAM_B, "2026-11");
+  const one = g.releaseFamily(both, FAM_A, "2026-11");
+  ok("releaseFamily lifts that family and month only, and returns a new Set",
+    !g.isHeld(one, FAM_A, "2026-11") && g.isHeld(one, FAM_B, "2026-11") && both.size === 2 && one !== both);
+
+  const errorWith = (body, status = 409) => ({ message: "Edge Function returned a non-2xx status code", context: new Response(typeof body === "string" ? body : JSON.stringify(body), { status }) });
+  const e1 = errorWith(keyed({ deleted: true, error: "gone" }));
+  eq("functionErrorBody reads the answer's JSON", await g.functionErrorBody(e1), keyed({ deleted: true, error: "gone" }));
+  ok("  from a clone: the body is still there to read", (await e1.context.json()).error === "gone");
+  eq("  not JSON: null", await g.functionErrorBody(errorWith("<html>bad gateway</html>", 502)), null);
+  eq("  no Response (no answer): null", await g.functionErrorBody(new Error("Failed to send a request to the Edge Function")), null);
+  eq("  an array: null", await g.functionErrorBody(errorWith([1, 2])), null);
+
+  ok("the words: every Retry sentence is there", typeof g.FAMILY_PAYMENT_RETRY.button("1.000.000 ₫") === "string" && typeof g.FAMILY_PAYMENT_RETRY.batchButton(2) === "string"
+    && typeof g.FAMILY_PAYMENT_RETRY.notConfirmed("November 2026") === "string" && typeof g.FAMILY_PAYMENT_RETRY.stillUnclear("November 2026") === "string"
+    && typeof g.FAMILY_PAYMENT_HOLD.retryHow("November 2026") === "string");
+  ok("  not confirmed and still unclear never say it failed or was not recorded",
+    ![g.FAMILY_PAYMENT_RETRY.notConfirmed("November 2026"), g.FAMILY_PAYMENT_RETRY.stillUnclear("November 2026")].some((t) => /fail|not recorded/i.test(t)));
+}
+
+console.log("\n10b. The dialogs retry only with the key, and lift a hold only when the answer settles it");
+{
+  const retry = single.slice(single.indexOf("const handleRetry = async"), single.indexOf("const resetForm = "));
+  ok("Record a family payment: Retry asks first (the lookup), and sends nothing when the function does not confirm the key",
+    retry.indexOf("sendSmartFamilyPayment(retryKeyLookup(key))") > 0
+      && /if \(step === "not-confirmed"\) \{[\s\S]*?return;\s*\}/.test(retry)
+      && retry.indexOf('step === "not-confirmed"') < retry.indexOf("sendSmartFamilyPayment(attempt.body)"));
+  ok("  it sends the payment as it was sent, with its key (never the form as it is now)",
+    /sendSmartFamilyPayment\(attempt\.body\)/.test(retry) && !/formData/.test(retry) && /const key = attempt\.body\.idempotencyKey;/.test(retry));
+  ok("  the hold is lifted only after a recorded or deleted answer",
+    (single.match(/releaseFamily\(/g) || []).length === 1 && (retry.match(/settle\(\);/g) || []).length === 2
+      && /afterResend\(\{ data \}, key\) === "recorded"\) \{\s*settle\(\);/.test(retry)
+      && /afterResend\(\{ errorBody: e\?\.body \}, key\) === "deleted"\) \{[\s\S]{0,200}settle\(\);/.test(retry));
+  ok("  a press is kept for Retry only after no clear answer", /if \(outcome === "unknown" && sent\) setUnclear\(\{ familyId: selectedFamilyId, month: sentFor, body: sent \}\)/.test(single));
+  ok("  Retry shows only for the held press still in memory (same family and month)",
+    /const canRetry = heldNow && !!unclear && unclear\.familyId === selectedFamilyId && unclear\.month === formData\.month;/.test(single)
+      && /\{canRetry && unclear && \(/.test(single));
+  ok("  closing the dialog forgets the press and its key (the hold stays)", /const handleClose = \(\) => \{[\s\S]{0,200}setUnclear\(null\);/.test(single));
+  ok("  Record stays off while held, Retry or not", /type="submit"\s+disabled=\{[^}]*heldNow[^}]*\}/.test(single));
+
+  const bRetry = batch.slice(batch.indexOf("const retryUnclear = async"), batch.indexOf("const handleClose = "));
+  ok("Batch Payment: Retry asks first (one lookup) and sends nothing when the function does not confirm the key",
+    /lookup = await sendSmartFamilyPayment\(retryKeyLookup\(firstKey\)\)/.test(bRetry)
+      && /if \(afterLookup\(lookup, firstKey\) === "not-confirmed"\) \{[\s\S]*?return;\s*\}/.test(bRetry)
+      && bRetry.indexOf('"not-confirmed"') < bRetry.indexOf("sendSmartFamilyPayment(sent)"));
+  ok("  each family's payment goes as it was sent, with its own key", /const sent = unclearSent\.get\(r\.familyId\)!;\s*try \{\s*const data = await sendSmartFamilyPayment\(sent\);/.test(bRetry));
+  ok("  a family's hold is lifted only after a recorded or deleted answer",
+    (bRetry.match(/settled\.push\(r\.familyId\)/g) || []).length === 2
+      && /afterResend\(\{ data \}, sent\.idempotencyKey\) === "recorded"\) \{[^}]*\}\);\s*settled\.push/.test(bRetry)
+      && /afterResend\(\{ errorBody: e\?\.body \}, sent\.idempotencyKey\) === "deleted"\) \{[\s\S]{0,250}settled\.push/.test(bRetry)
+      && (batch.match(/releaseFamily\(/g) || []).length === 1);
+  ok("  a payment is kept for Retry only after no clear answer", /if \(outcome === "unknown" && sent\) newUnclear\.set\(family\.familyId, sent\)/.test(batch));
+  ok("  reopening the dialog forgets the payments and their keys", /setUnclearSent\(new Map\(\)\);/.test(batch));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
