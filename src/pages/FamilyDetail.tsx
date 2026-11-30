@@ -82,7 +82,8 @@ function FamilyBalance({ familyId, members, backTo }: { familyId: string; member
   const day = useHanoiDayKey();
   const thisMonth = day.slice(0, 7);
   const month = monthName(thisMonth);
-  const q = useBalancesToCheck(day);
+  // The home's answer (same key); read again here once it is half a minute old, and on focus. Its time is said.
+  const q = useBalancesToCheck(day, { everyMount: false });
   const billsState = returnState(backTo.href, backTo.label);
 
   let body: ReactNode;
@@ -101,10 +102,12 @@ function FamilyBalance({ familyId, members, backTo }: { familyId: string; member
     const found = familyBalanceOf(q.data, familyId);
     if (found.state === "found") {
       const b = found.balance;
-      // The children the answer names, by exact full name; when none can be matched (a name changed since), every
-      // child's bills, so the way to the figure is never missing.
+      // The children the answer names, by exact full name; when none can be matched (a name changed since), each
+      // active child's bills, said as such ("Each child's bills", not "owing"), so the way to the figure is never
+      // missing and no child is called owing who was not named.
       const named = owingMembers(b.owingChildren, members);
-      const owing = named.length > 0 ? named : members;
+      const matched = named.length > 0;
+      const owing = matched ? named : members.filter((m) => m.is_active !== false);
       body = (
         <div className="space-y-3">
           <p className="text-pretty text-hec-body text-hec-ink">
@@ -124,7 +127,7 @@ function FamilyBalance({ familyId, members, backTo }: { familyId: string; member
             <p className={cn(NAME, "text-hec-small text-hec-ink-soft")}>Owing: {b.owingChildren}</p>
           ) : null}
           {owing.length > 0 ? (
-            <ul className="flex flex-col gap-x-6 sm:flex-row sm:flex-wrap" aria-label="Each owing child's bills">
+            <ul className="flex flex-col gap-x-6 sm:flex-row sm:flex-wrap" aria-label={matched ? "Each owing child's bills" : "Each child's bills"}>
               {owing.map((m) => (
                 <li key={m.id}>
                   {/* the child's bills (the Tuition tab), with the way back to this family in the history state */}
@@ -146,7 +149,9 @@ function FamilyBalance({ familyId, members, backTo }: { familyId: string; member
           <p className="text-pretty text-hec-body text-hec-ink">
             {found.mayBeCut
               ? "This family is not in the list of balances to check, but that list may be incomplete (it reached the most rows the server sends at once). Each child's Tuition tab shows their bills."
-              : `No balance to check: after every payment recorded on bills before ${month ?? "this month"}, this family owes nothing from them.`}
+              : found.unreadable > 0
+                ? `This family is not in the list of balances to check, but ${found.unreadable === 1 ? "one row" : `${found.unreadable} rows`} of the answer could not be read, so it may be one of them. Each child's Tuition tab shows their bills.`
+                : `No balance to check: after every payment recorded on bills before ${month ?? "this month"}, this family owes nothing from them.`}
           </p>
           <BalancesDefinition thisMonth={thisMonth} />
           <ReadAt at={q.dataUpdatedAt} refreshing={q.isFetching} />
@@ -461,7 +466,13 @@ const FamilyDetail = () => {
                         {members.map((student: any) => (
                           <Tr key={student.id}>
                             <Td>
-                              <Link to={`/students/${student.id}`} className={DIRECTORY_NAME_LINK}>
+                              {/* With the way back to this family (the profile then says "Back to <family>"). The
+                                  phone rows (RowItem) take no history state yet: Needs the lead. */}
+                              <Link
+                                to={`/students/${student.id}`}
+                                state={returnState(`/families/${family.id}`, family.name)}
+                                className={DIRECTORY_NAME_LINK}
+                              >
                                 {student.full_name}
                               </Link>
                             </Td>
