@@ -47,6 +47,10 @@ export const wallsCopy = {
   "videos.heart": { en: "Send a heart", vi: "Gửi trái tim", draft: true },
   "videos.unheart": { en: "Remove heart", vi: "Bỏ trái tim", draft: true },
   "videos.you": { en: "You", vi: "Con", draft: true },
+  // C1 STU-PAGES: the speaking journey says what the scores did, calmly and without praise nobody earned.
+  "videos.trend.up": { en: "Your latest videos scored higher than your first ones.", vi: "Các video gần đây của con được điểm cao hơn những video đầu.", draft: true },
+  "videos.trend.steady": { en: "Your latest videos scored about the same as your first ones.", vi: "Các video gần đây của con được điểm gần bằng những video đầu.", draft: true },
+  "videos.trend.down": { en: "Your latest videos scored a little lower. More practice will help.", vi: "Các video gần đây của con được điểm thấp hơn một chút. Luyện thêm sẽ giúp con.", draft: true },
   "videos.journey": { en: "My speaking journey", vi: "Hành trình nói của con", draft: true },
   "videos.journeyEmpty": { en: "Your speaking journey starts with your first video.", vi: "Hành trình nói của con bắt đầu từ video đầu tiên.", draft: true },
   "videos.journeyError": { en: "Your speaking journey did not load. Please try again in a little while.", vi: "Chưa tải được hành trình nói của con. Con thử lại sau một lát nhé.", draft: true },
