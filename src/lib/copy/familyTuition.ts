@@ -80,6 +80,12 @@ export const familyTuitionCopy = {
   // Scheduled when it has not happened yet; "Held" is an older answer's word.
   "tuition.session.Scheduled": { en: "Scheduled", vi: "Đã lên lịch", draft: true },
   "tuition.session.Held": { en: "Held", vi: "Đã học", draft: true },
+  // R5 Minor 9 (R2 check g): a background re-read failed while the figures read earlier stay on screen.
+  "tuition.refreshFailed": {
+    en: "These figures were read earlier on this visit. Reading them again just failed, so a change made since may not show yet.",
+    vi: "Các số liệu này được đọc trước đó trong lần truy cập này. Lần đọc lại vừa rồi bị lỗi, nên thay đổi mới (nếu có) có thể chưa hiển thị.",
+    draft: true,
+  },
 
   // The bill's state, Vietnamese under the existing English word (lib/tuitionStatus getIvoryTuitionStatusBadge decides it).
   "tuition.state.settled": { en: "Settled", vi: "Đã thanh toán", draft: true },
