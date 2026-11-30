@@ -78,7 +78,7 @@ export default function StudentLessons() {
   };
 
   return (
-    <Layout title="My Lessons">
+    <Layout title="My lessons">
       <Page variant="reading" className={LOOK_FIT}>
         <PageHeader
           title={<BiText k="lessons.title" />}
