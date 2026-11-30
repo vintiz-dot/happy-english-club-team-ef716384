@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { EmptyState, ErrorState, SkeletonRows, StatusBadge, Surface } from "@/components/aurelia";
+import { EmptyState, ErrorState, StatusBadge, Surface } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { BiText } from "@/components/student/lessons/BiText";
 import { LkText } from "@/components/student/looking/LkText";
@@ -396,6 +396,32 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience }:
   );
 }
 
+/**
+ * Aurelia C1 FAM: loading, shaped like the reports it stands in for (a date line, the lesson's title, the attendance
+ * chip and the first lines of the summary, three times, hairlines between), so a switch to another child holds the
+ * reports' place under the new child's name instead of collapsing. One spoken label; the bars are hidden from screen
+ * readers; the pulse is `.hec-skeleton` (still under reduced motion).
+ */
+export function ReportsSkeleton({ label }: { label?: string }) {
+  const { en } = useCopy();
+  return (
+    <div role="status" aria-live="polite" className="min-w-0">
+      <span className="sr-only">{label ?? en("lk.loading")}</span>
+      <div aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="space-y-3 border-t border-hec-line py-6 first:border-t-0 first:pt-0">
+            <span className="hec-skeleton block h-3 w-40 rounded-hec-sm bg-hec-sunken" />
+            <span className={cn("hec-skeleton block h-7 rounded-hec-sm bg-hec-sunken", i === 0 ? "w-3/4" : "w-2/3")} />
+            <span className="hec-skeleton block h-6 w-28 rounded-full bg-hec-sunken" />
+            <span className="hec-skeleton block h-4 w-full rounded-hec-sm bg-hec-sunken" />
+            <span className="hec-skeleton block h-4 w-4/5 rounded-hec-sm bg-hec-sunken" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function LessonReports({ studentId, audience = "family" }: { studentId?: string; audience?: ReportAudience }) {
   const { en } = useCopy();
   const { isHydrated } = useStudentProfile();
@@ -428,9 +454,9 @@ export function LessonReports({ studentId, audience = "family" }: { studentId?: 
     // Before the saved choice of child has been read, wait; after it, ask for a child.
     return isHydrated
       ? <EmptyState kind="none" title={<LkText k="lk.reports.pickChild" always />} />
-      : <SkeletonRows rows={3} figure={false} label={en("lk.loading")} />;
+      : <ReportsSkeleton label={en("lk.loading")} />;
   }
-  if (q.isLoading) return <SkeletonRows rows={3} figure={false} label={en("lk.loading")} />;
+  if (q.isLoading) return <ReportsSkeleton label={en("lk.loading")} />;
   if (q.error) {
     return (
       <ErrorState
