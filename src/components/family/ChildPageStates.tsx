@@ -11,11 +11,16 @@
  *  - ChildNamePlaceholder: the heading's place while the list is read (identity first: a name is never guessed).
  *  - ChildHeading: the page's anchor, the same on both pages (R5 reports' Design consistency): what the page is in a
  *    quiet sentence-case line (English over Vietnamese), then the child's full name in the display serif, never cut.
+ *  - RetryNote (C3 FAM, R6 Minor 5): the one recipe for "this could not be read again / checked, Retry" on these pages
+ *    (the warn box with the shared Button), used by RosterFailedNote and Tuition's own notes.
+ *  - ChildLeftNote (C3 FAM, R6 Major 2): under the name of a child who has left, shown on Tuition from a bill that
+ *    still holds money.
  */
 import type { ReactNode } from "react";
 import { RotateCw } from "lucide-react";
 import { ErrorState } from "@/components/aurelia";
 import { FOCUS, NAME } from "@/components/aurelia/shared";
+import { Button } from "@/components/ui/button";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { cn } from "@/lib/utils";
 
@@ -79,7 +84,8 @@ export function ChildUnconfirmed({
   return (
     <ErrorState
       as="h2"
-      title={<FamilyBi k={linked ? "link.unconfirmed" : "page.unconfirmed"} viClassName="text-hec-small" />}
+      // C3 FAM (R6 Minor 3): balanced, so the title never leaves one word ("for") alone on its last line
+      title={<FamilyBi k={linked ? "link.unconfirmed" : "page.unconfirmed"} className="text-balance" viClassName="text-hec-small text-balance" />}
       body={<FamilyBi k={reason === "name" ? "child.noNameBody" : "link.unconfirmedBody"} viClassName="text-hec-caption" />}
       onRetry={reason === "name" ? undefined : onRetry}
       retrying={retrying}
@@ -89,40 +95,70 @@ export function ChildUnconfirmed({
   );
 }
 
-export function RosterFailedNote({ name, onRetry, retrying }: { name: string; onRetry: () => void; retrying: boolean }) {
+/**
+ * A warn box with words and Retry (the shared Button), for something read earlier that could not be read again, or
+ * could not be checked: what is on screen stays, and the words say what it cannot vouch for.
+ */
+export function RetryNote({ children, onRetry, retrying }: { children: ReactNode; onRetry: () => void; retrying: boolean }) {
   return (
     <div
       role="status"
       className="flex min-w-0 flex-col gap-3 rounded-hec-md border border-hec-warn/40 bg-hec-surface p-4 sm:flex-row sm:items-start"
     >
-      <p className="min-w-0 flex-1 text-pretty text-hec-small text-hec-ink">
-        <FamilyBi k="roster.failedNamed" vars={{ name }} viClassName="mt-1 text-hec-caption text-hec-ink-soft" />
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        disabled={retrying}
-        className={cn(
-          "inline-flex min-h-hec-target min-w-hec-target shrink-0 items-center justify-center gap-2 self-start rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-60",
-          FOCUS,
-        )}
-      >
+      <div className="min-w-0 flex-1 text-pretty text-hec-small text-hec-ink">{children}</div>
+      <Button type="button" variant="outline" className="min-h-hec-target shrink-0 self-start" onClick={onRetry} disabled={retrying}>
         <RotateCw aria-hidden="true" className={cn("h-4 w-4", retrying && "motion-safe:animate-spin")} />
         {retrying ? biText("home.retrying") : biText("home.retry")}
-      </button>
+      </Button>
     </div>
   );
 }
 
-/** `name`: the child shown instead (full name); null when no child is shown (several children, none chosen). */
-export function ChildLinkNote({ name }: { name: string | null }) {
+export function RosterFailedNote({ name, onRetry, retrying }: { name: string; onRetry: () => void; retrying: boolean }) {
+  return (
+    <RetryNote onRetry={onRetry} retrying={retrying}>
+      <FamilyBi k="roster.failedNamed" vars={{ name }} viClassName="mt-1 text-hec-caption text-hec-ink-soft" />
+    </RetryNote>
+  );
+}
+
+/**
+ * `name`: the child shown instead (full name); null when no child is shown (several children, none chosen).
+ * `page`: which page's reason sits behind "Why?" (Tuition also lists a child who has left with a bill holding money).
+ * C3 FAM (R6 Minor 9): two short sentences; the reason and what the office can do are one tap away, not nine lines.
+ */
+export function ChildLinkNote({ name, page = "reports" }: { name: string | null; page?: "tuition" | "reports" }) {
+  return (
+    <div role="note" className="max-w-prose text-pretty text-hec-small text-hec-ink-soft">
+      <p>
+        {name ? (
+          <FamilyBi k="link.notShown" vars={{ name }} viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
+        ) : (
+          <FamilyBi k="link.notShownNone" viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
+        )}
+      </p>
+      <details className="mt-1 [&_summary::-webkit-details-marker]:hidden">
+        <summary
+          className={cn(
+            "inline-flex min-h-hec-target cursor-pointer list-none items-center rounded-hec-sm text-hec-small font-medium text-hec-ink underline decoration-hec-line-strong underline-offset-4 transition-colors duration-hec-hover ease-hec hover:decoration-hec-ink",
+            FOCUS,
+          )}
+        >
+          <FamilyBi k="link.why" inline />
+        </summary>
+        <p className="pt-1">
+          <FamilyBi k={page === "tuition" ? "link.whyBodyTuition" : "link.whyBody"} viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
+        </p>
+      </details>
+    </div>
+  );
+}
+
+/** Under the name of a child who has left (C3 FAM): said plainly, so the bill is never read as a current child's. */
+export function ChildLeftNote({ name, month, viMonth }: { name: string; month: string; viMonth: string }) {
   return (
     <p role="note" className="max-w-prose text-pretty text-hec-small text-hec-ink-soft">
-      {name ? (
-        <FamilyBi k="link.notShown" vars={{ name }} viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
-      ) : (
-        <FamilyBi k="link.notShownNone" viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
-      )}
+      <FamilyBi k="left.shown" vars={{ name, month }} viVars={{ name, month: viMonth }} viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
     </p>
   );
 }
