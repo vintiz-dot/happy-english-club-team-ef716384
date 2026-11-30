@@ -23,9 +23,12 @@
  * they now also keep their error, and "Try again" re-runs them.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Layout from "@/components/Layout";
+import { PageContextNote, useLessonContext } from "@/components/teacher/PageContext";
+import { contextNote, effectiveClassId, readPageContext, withClass } from "@/lib/teacherPageContext";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -136,6 +139,30 @@ export default function TeacherVocabularyAudit() {
   const [dataFailed, setDataFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
+  // C1 (30 Nov 2026): opened from a lesson (`?class=` / `?session=`), the audit starts on that class when it is
+  // one of the classes listed here, and says so; picking another class drops the link. The reads are the same.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkCtx = readPageContext(searchParams);
+  const { lesson: linkLesson } = useLessonContext(linkCtx.sessionId);
+  const linkClassId = effectiveClassId(linkCtx, linkLesson && linkLesson !== "failed" ? linkLesson.class_id : null);
+  const linkNote = contextNote({
+    ctx: linkCtx,
+    classes: loadingClasses || classesFailed ? null : classes,
+    lesson: linkLesson,
+  });
+  const linkApplied = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkClassId || linkApplied.current === linkClassId) return;
+    if (!classes.some((c) => c.id === linkClassId)) return;
+    linkApplied.current = linkClassId;
+    setSelectedClass(linkClassId);
+  }, [linkClassId, classes]);
+  const pickClass = (id: string) => {
+    setSelectedClass(id);
+    if (linkCtx.classId || linkCtx.sessionId) setSearchParams((prev) => withClass(prev, null), { replace: true });
+  };
+  const clearLink = () => setSearchParams((prev) => withClass(prev, null), { replace: true });
+
   // ── Load teacher's classes ──
   useEffect(() => {
     let cancelled = false;
@@ -178,7 +205,9 @@ export default function TeacherVocabularyAudit() {
       }
       const rows = (cls || []).map((c: any) => ({ id: c.id, name: c.name }));
       setClasses(rows);
-      if (rows.length > 0 && !selectedClass) setSelectedClass(rows[0].id);
+      // A lesson link's class first (C1), else the first class, as before.
+      const fromLink = linkCtx.classId && rows.some((r) => r.id === linkCtx.classId) ? linkCtx.classId : null;
+      if (rows.length > 0 && !selectedClass) setSelectedClass(fromLink ?? rows[0].id);
       setLoadingClasses(false);
     })();
     return () => { cancelled = true; };
@@ -286,7 +315,7 @@ export default function TeacherVocabularyAudit() {
   // ── Render guards ──
   if (authLoading) {
     return (
-      <Layout title="Vocabulary Audit">
+      <Layout title="Vocabulary audit">
         <Page variant="workspace">
           <SkeletonRows rows={3} figure={false} label="Loading" />
         </Page>
@@ -296,7 +325,7 @@ export default function TeacherVocabularyAudit() {
 
   if (role !== "teacher" && role !== "admin") {
     return (
-      <Layout title="Vocabulary Audit">
+      <Layout title="Vocabulary audit">
         <Page variant="workspace">
           <EmptyState kind="forbidden" title="Teachers only" body="This page is reserved for class teachers." />
         </Page>
@@ -377,7 +406,7 @@ export default function TeacherVocabularyAudit() {
   }
 
   return (
-    <Layout title="Vocabulary Audit">
+    <Layout title="Vocabulary audit">
       <Page variant="workspace">
         <PageHeader
           eyebrow="Class notes and reports"
@@ -385,11 +414,19 @@ export default function TeacherVocabularyAudit() {
           description="What your students saved and practised in a month, class by class. This page is for reading only; words read off a page are approved in Smart upload."
         />
 
+        <PageContextNote
+          note={linkNote}
+          what="the audit"
+          instead="the audit shows your first class"
+          clearLabel="Clear the link"
+          onClear={clearLink}
+        />
+
         {/* Class + month picker */}
         <div className="grid gap-4 sm:grid-cols-[minmax(0,18rem)_auto] sm:items-end">
           <div className="space-y-2">
             <Label htmlFor="vocab-audit-class">Class</Label>
-            <Select value={selectedClass} onValueChange={setSelectedClass}>
+            <Select value={selectedClass} onValueChange={pickClass}>
               <SelectTrigger id="vocab-audit-class" className="w-full">
                 <SelectValue placeholder={loadingClasses ? "Loading..." : "Select a class"} />
               </SelectTrigger>
