@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { flushSync } from "react-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
+import { profileHref } from "@/components/admin/profile/returnPath";
+import { applyParams, searchString, useSearchText } from "@/components/admin/people/useDirectoryParams";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
@@ -38,8 +40,16 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
   // Carry: the pressed row's name travels to the family heading. Only that row holds the name.
   const carryNavigate = useCarryNavigate();
   const [carrying, setCarrying] = useState<string | null>(null);
-  // A search over the rows already held: nothing is fetched for it.
-  const [query, setQuery] = useState("");
+  // A search over the rows already held: nothing is fetched for it. Aurelia C1: it filters at
+  // once and the address follows after a short pause (`?q=`), so the way back from a family's
+  // page shows this same list.
+  const search = useSearchText("q", 250);
+  const query = search.text;
+  const setQuery = search.setText;
+  // A row's link carries the list as it is on screen now, when it is filtered.
+  const location = useLocation();
+  const listSearch = searchString(applyParams(location.search, { q: query.trim() !== "" ? query : null }));
+  const hrefOf = (id: string) => profileHref("families", id, listSearch);
   // The family a confirm dialog is about, captured when it opened.
   const [confirmInactive, setConfirmInactive] = useState<{ id: string; name: string } | null>(null);
 
@@ -93,7 +103,7 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     flushSync(() => setCarrying(id));
-    carryNavigate(`/families/${id}`);
+    carryNavigate(hrefOf(id));
   };
 
   // Ruling 5 (Aurelia ADM r2): the write marks the family inactive, so the verb
@@ -140,7 +150,7 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
           kind="filtered"
           title="No family matches"
           action={
-            <Button variant="outline" onClick={() => setQuery("")}>
+            <Button variant="outline" onClick={() => search.clear()}>
               Clear filters
             </Button>
           }
@@ -173,7 +183,7 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
                 <Tr key={family.id}>
                   <Td>
                     <Link
-                      to={`/families/${family.id}`}
+                      to={hrefOf(family.id)}
                       onClick={(e) => open(e, family.id)}
                       style={carrying === family.id ? { viewTransitionName: carry(`family-${family.id}`) } : undefined}
                       className={DIRECTORY_NAME_LINK}
@@ -196,14 +206,17 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
           {shown.map((family) => (
             <RowItem
               key={family.id}
-              to={`/families/${family.id}`}
+              to={hrefOf(family.id)}
               title={family.name}
-              trailing={badge(family) ?? undefined}
+              trailing={
+                // An active family's "More" beside the name, above the row's link (review R2: it was
+                // stranded under the fields); an inactive family has no action, only its word.
+                badge(family) ?? (rowAction(family) ? <span className="relative z-10 inline-flex">{rowAction(family)}</span> : undefined)
+              }
               fields={[
                 { label: "Email", value: <span className="break-all">{family.email || "No email"}</span> },
                 { label: "Phone", value: family.phone || "No phone", numeric: true },
               ]}
-              actions={rowAction(family) ?? undefined}
             />
           ))}
         </RowList>
@@ -219,7 +232,7 @@ export function FamiliesList({ onCreate }: FamiliesListProps) {
         searchLabel="Search families"
         placeholder="Name, email or phone"
         resultCount={isLoading || isError ? undefined : shown.length}
-        onReset={query !== "" ? () => setQuery("") : undefined}
+        onReset={query !== "" ? () => search.clear() : undefined}
       />
       {body}
       <ConfirmDestructiveDialog
