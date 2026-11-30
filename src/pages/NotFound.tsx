@@ -46,6 +46,11 @@ const NotFound = () => {
             </p>
             <p className="mt-1 break-all font-mono text-hec-small text-hec-ink">{location.pathname}</p>
           </div>
+          {/* C1: what the person can do next, in words, before the buttons that do it. While the session is still
+              being read nothing is claimed about it (the signed-out line waits until loading is over). */}
+          <p className="text-hec-body text-hec-ink-soft">
+            <BiLine k={signedOut ? "notFound.nextSignedOut" : "notFound.next"} viClassName="text-hec-small" />
+          </p>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
               to="/dashboard"
