@@ -365,7 +365,7 @@ function buildDbFresh() {
 
 
   // ---- Phase 7 round 2 screens (made-up names). &born=YYYY|none for the band, &state=empty for the empty variants ----
-  if ((["student-lessons","student-lesson","student-reports","student-mywork","student-gallery","student-videos","student-record","student-resources","student-reader"] as string[]).includes(SCREEN)) {
+  if ((["student-lessons","student-lesson","student-lesson-checked","student-reports","student-mywork","student-gallery","student-videos","student-record","student-resources","student-reader"] as string[]).includes(SCREEN)) {
     const cls1 = { id: "cls-1", name: "Starters Stars (Mon/Wed)" };
     const empty = STATE === "empty";
     const at = (n: number, hh = "10:00:00") => `${day(n)}T${hh}`;
