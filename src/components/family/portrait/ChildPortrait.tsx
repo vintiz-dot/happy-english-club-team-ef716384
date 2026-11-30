@@ -33,7 +33,7 @@
  * many there are (R4 Minor 3).
  */
 import { flushSync } from "react-dom";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, ClipboardList, GraduationCap, NotebookPen, Receipt } from "lucide-react";
 import { ErrorState, EmptyState, Section, Split, Stat, StatusBadge, surfaceClass } from "@/components/aurelia";
@@ -303,6 +303,12 @@ export function ChildPortrait({
 }) {
   const carryNavigate = useCarryNavigate();
   const [carrying, setCarrying] = useState(false);
+  // C3 FAM (R6 Minor 2): the class reports are a lazy page (App.tsx) and Carry waits at most 300 ms for the new page,
+  // so on a cold chunk the first carry would land on nothing. The page's code is fetched once the portrait is on
+  // screen (the same module App.tsx loads, so the same chunk; a failure here changes nothing, the route loads it again).
+  useEffect(() => {
+    void import("@/pages/StudentLessonReports").catch(() => undefined);
+  }, []);
   const lessons = byNewest(child.lessons);
   const latest = lessons[0] ?? null;
   const earlier = lessons.slice(1);
