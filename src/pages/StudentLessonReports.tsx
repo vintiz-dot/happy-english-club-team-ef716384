@@ -120,7 +120,14 @@ export default function StudentLessonReports() {
   if (!choice || choice.kind === "waiting") {
     content = <ReportsSkeleton label={biText("link.loadingChild")} />;
   } else if (unnamed) {
-    content = <ChildUnconfirmed linked={normalizeChildId(named) !== null} onRetry={family.retry} retrying={family.retrying} />;
+    content = (
+      <ChildUnconfirmed
+        linked={normalizeChildId(named) !== null}
+        reason={choice.kind === "child" && !rosterFailed ? "name" : "list"}
+        onRetry={family.retry}
+        retrying={family.retrying}
+      />
+    );
   } else if (!familyChildId) {
     content =
       family.live && family.kids.length === 0 ? (
