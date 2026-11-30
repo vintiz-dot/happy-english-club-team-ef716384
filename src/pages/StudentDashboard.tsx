@@ -4,7 +4,7 @@ import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { dayjs } from "@/lib/date";
 import Layout from "@/components/Layout";
 import { Calendar, FileText } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useState, useMemo, useEffect, type ComponentProps } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -12,7 +12,6 @@ import { StudentProfileEdit } from "@/components/student/StudentProfileEdit";
 import { useLoginChallenge } from "@/hooks/useLoginChallenge";
 
 // New kid-friendly components
-import HomeworkDetailDialog from "@/components/student/HomeworkDetailDialog";
 import { HowToEarnXP } from "@/components/student/HowToEarnXP";
 import { BadgeShelf } from "@/components/student/home/BadgeShelf";
 import { cardBadgeFor } from "@/components/student/AchievementBadges";
@@ -23,7 +22,7 @@ import { DemoDashboard } from "@/components/student/DemoDashboard";
 import { MonitorStatusCard } from "@/components/student/MonitorStatusCard";
 import { useStudentMonitorClasses } from "@/hooks/useClassMonitor";
 import { StudentExamReportsTab } from "@/components/exam-reports/StudentExamReportsTab";
-import { fetchStudentHomework, groupHomework, nextAction, studentHomeworkKey, todoCount } from "@/lib/studentHomework";
+import { fetchStudentHomework, groupHomework, homeworkHref, nextAction, studentHomeworkKey, todoCount } from "@/lib/studentHomework";
 import { CARD, CARD_TITLE } from "@/components/student/nova/ivory";
 import { EmptyState, ErrorState, Page, Section, SkeletonCard, SkeletonText, Split, Surface } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
@@ -68,7 +67,9 @@ export default function StudentDashboard() {
   const [searchParams] = useSearchParams();
   const currentMonth = dayjs().format("YYYY-MM");
   const [showEditProfile, setShowEditProfile] = useState(false);
-  const [openHomework, setOpenHomework] = useState<any>(null);
+  // C1 STU-HW: a homework opened from the home goes to that exact homework on the homework page (a real URL), not a
+  // dialog of the home's own: a reload or Back keeps it, and the hand-in's saved result lives there.
+  const navigate = useNavigate();
   const [featuredBadgeId, setFeaturedBadgeId] = useState<string | null>(() => {
     try { return localStorage.getItem("featured_badge_id"); } catch { return null; }
   });
@@ -527,7 +528,8 @@ export default function StudentDashboard() {
     },
     featuredBadgeId,
     onFeatureBadge,
-    onOpenHomework: (hw) => setOpenHomework(hw),
+    // the hero and "Also open" are real links (NextThing, HomeSections); the week path's stops come through here
+    onOpenHomework: (hw) => navigate(homeworkHref(hw.id)),
     onRetryHomework: () => refetchHomework(),
     onEditProfile: () => setShowEditProfile(true),
     // Only from an answered points read (round 3, R2 finding 1): null while it is out or after it failed, so the class
@@ -721,10 +723,6 @@ export default function StudentDashboard() {
           </TabsContent>
         </Tabs>
       </div>
-
-      {openHomework && studentId && (
-        <HomeworkDetailDialog homework={openHomework} studentId={studentId} onClose={() => setOpenHomework(null)} />
-      )}
 
       {/* Edit Profile Dialog: portalled under <body>, so it carries the scope itself. */}
       <Dialog open={showEditProfile} onOpenChange={setShowEditProfile}>

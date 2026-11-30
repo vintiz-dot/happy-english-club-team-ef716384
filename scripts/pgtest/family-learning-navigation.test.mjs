@@ -69,9 +69,11 @@ const replacements = new Map(Object.entries({
     export const PageHeader = ({title}) => <h1>{title}</h1>, SkeletonRows = () => <span>Loading</span>;
     export const EmptyState = ({title}) => <p>{title}</p>, ErrorState = ({onRetry}) => <button onClick={onRetry}>Retry</button>;`,
   "@/components/student/homework/HomeworkView": `
-    export function HomeworkView({studentId, isError, refetch, selectedHomework}) {
+    export function HomeworkView({studentId, isError, refetch, selectedHomework, onSelectHomework, assignments}) {
       return <section data-homework-child={studentId}>{isError && <button onClick={refetch}>Retry homework</button>}
-        {selectedHomework && <output>{selectedHomework.title}</output>}</section>;
+        {assignments[0] && <button onClick={() => onSelectHomework(assignments[0])}>Open first homework</button>}
+        {selectedHomework && <><output>{selectedHomework.title}</output>
+          <button onClick={() => onSelectHomework(null)}>Close homework</button></>}</section>;
     }`,
 }));
 const bundle = await build({
@@ -130,16 +132,39 @@ try {
   failHomework = false;
   await click(find("button", "Retry homework"));
   await until(() => document.querySelector("output")?.textContent === "Quiz " + minh.id, "Retry must open the original quiz");
+  // C1 STU-HW: the open homework IS the URL. The param stays while it is open (a reload reopens it)...
+  const wanted = () => new URLSearchParams(router.state.location.search).get("homework");
+  const shown = () => document.querySelector("output")?.textContent ?? null;
+  assert.equal(wanted(), quiz.get(minh.id));
+  // ...and closing removes it. It came in by a link, so the entry is replaced (Back still leads to the report).
+  await click(find("button", "Close homework"));
+  await until(() => shown() === null, "Closing must close the homework");
+  assert.equal(router.state.location.pathname, "/student/assignments");
   assert.equal(router.state.location.search, "");
+  assert.equal(router.state.historyAction, "REPLACE");
+  // Opened from the list it is pushed, so closing goes Back to the list itself.
+  await click(find("button", "Open first homework"));
+  await until(() => shown() === "Quiz " + minh.id, "Opening from the list must show it");
+  assert.equal(wanted(), quiz.get(minh.id));
+  assert.equal(router.state.historyAction, "PUSH");
+  await click(find("button", "Close homework"));
+  await until(() => shown() === null && wanted() === null, "Closing must go back to the list");
+  assert.equal(router.state.historyAction, "POP");
+  assert.equal(router.state.location.search, "");
+  // A link with the param (as after a reload) opens that same homework again, read from the live list.
+  await React.act(async () => router.navigate(`/student/assignments?homework=${quiz.get(minh.id)}`));
+  await until(() => shown() === "Quiz " + minh.id, "The link must reopen the same homework");
+  // A sibling switch closes it: the other child's list never shows it, and the param goes with it.
   await click(find('[role="menuitem"]', "Anna"));
   await until(() => document.querySelector("[data-homework-child]")?.dataset.homeworkChild === anna.id, "Homework should follow the sibling switch");
+  await until(() => wanted() === null, "The switch must drop the other child's homework from the URL");
   assert.equal(document.querySelector("output"), null);
 
   await React.act(async () => router.navigate("/student/lesson-reports?student=" + id(99)));
   await until(() => document.body.textContent.includes("unavailable on this account"), "An unknown child link should be explained");
   assert.equal(selected(), anna.id);
   assert.ok(!reportReads.includes(id(99)));
-  console.log("PASS named report, sibling switch, review quiz, retry, child-scoped dialog and unavailable child link");
+  console.log("PASS named report, sibling switch, review quiz, retry, the open homework kept in the URL (close, Back, reopen), child-scoped dialog and unavailable child link");
 } finally {
   await React.act(async () => root.unmount());
   client.clear();

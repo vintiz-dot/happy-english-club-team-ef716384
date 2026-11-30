@@ -6,14 +6,22 @@
  *
  * Also opened read-only from the teacher's student analytics (`isReadOnly`): then it shows the classmate's state and
  * no answer box. Nothing here reads or writes beyond what it did: the teacher-name read is the PDF header's.
+ *
+ * C1 STU-HW (30 Nov 2026): ONE primary action in the dialog, pinned at its foot (44 px, above the phone's safe area):
+ * while the answer form is open it is the answer box's own "Write my answer" / "Send to my teacher"; on the saved
+ * result (right after a hand-in, or opening a handed-in homework again) it is "Next homework" (or "See what's next"
+ * when nothing else is open). The teacher's PDF is a quiet secondary.
+ * For a student, "Back to Home" sits beside it. When the page hands in the LIVE list's item (`live`), the dialog stays
+ * on the saved result after a hand-in (read back from that list); otherwise it closes after the moment, as before.
  */
-import { lazy, Suspense, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { files as fileStore } from "@/lib/files";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { CalendarDays, CheckCircle2, ChevronDown, Clock, Download, FileText, X } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronDown, ChevronRight, Clock, Download, FileText, X } from "lucide-react";
 import { format } from "date-fns";
 import { getHomeworkStatus } from "@/lib/homeworkStatus";
 import { HomeworkPdfDownload } from "@/components/homework/HomeworkPdfDownload";
@@ -22,11 +30,12 @@ import { StatusBadge, SkeletonText } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { Disclosure } from "@/components/fx/Disclosure";
 import { pressClass } from "@/components/fx/Pressable";
-import { FOCUS } from "@/components/student/nova/ivory";
+import { BUTTON, BUTTON_QUIET, FOCUS } from "@/components/student/nova/ivory";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
 import { calmState, dateLine } from "./homework/homeworkLook";
+import type { SubmissionPhase } from "./HomeworkSubmission";
 
 const HomeworkSubmission = lazy(() => import("./HomeworkSubmission"));
 
@@ -35,7 +44,21 @@ interface HomeworkDetailDialogProps {
   studentId: string;
   isReadOnly?: boolean;
   onClose: () => void;
+  /** `homework` is the live list's own item (it updates on a refetch): the dialog may stay on the saved result */
+  live?: boolean;
+  /** the student's own sign-in: where "Back to Home" goes (not given = no such link, e.g. a parent) */
+  homeHref?: string;
+  /** what to do after this one, by the home's rule, for "Next homework" after a hand-in (null: nothing else open) */
+  nextHomework?: { id: string } | null;
+  onOpenNext?: (hw: any) => void;
+  /** the live list's read state: the saved result is read back from it */
+  listFailed?: boolean;
+  listRetrying?: boolean;
+  onRetryList?: () => void;
 }
+
+/** The one filled button of the dialog. */
+const PRIMARY = cn(BUTTON, pressClass, "bg-hec-action text-hec-on-action hover:bg-hec-action/90");
 
 /** A numbered step: the number (or a tick for a result), a heading, then the content. */
 function Step({ n, title, children }: { n: number; title: React.ReactNode; children: React.ReactNode }) {
@@ -63,11 +86,27 @@ function fileSize(bytes?: number | null) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-export default function HomeworkDetailDialog({ homework, studentId, isReadOnly = false, onClose }: HomeworkDetailDialogProps) {
+export default function HomeworkDetailDialog({
+  homework,
+  studentId,
+  isReadOnly = false,
+  onClose,
+  live = false,
+  homeHref,
+  nextHomework = null,
+  onOpenNext,
+  listFailed = false,
+  listRetrying = false,
+  onRetryList,
+}: HomeworkDetailDialogProps) {
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
   const { en } = useCopy();
   const whatId = useId();
+  // where the answer box puts its one primary button, and which state it is in (form, waiting, result, ...)
+  const [sendSlot, setSendSlot] = useState<HTMLDivElement | null>(null);
+  const [phase, setPhase] = useState<SubmissionPhase | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   // Home and Homework list the same query: refresh it whenever this closes, so the list is right on return.
   const closeAndRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ["student-assignments", studentId] });
@@ -111,6 +150,16 @@ export default function HomeworkDetailDialog({ homework, studentId, isReadOnly =
   const hasMaterials = files.length > 0 || !!homework.body;
   // once marked, the instructions fold away behind a button; before that they are open
   const [showWhat, setShowWhat] = useState(!resultFirst);
+  // "Next homework" swaps the item in the same dialog: start the new one at its top, in its own state
+  const firstId = useRef<string>(homework.id);
+  useEffect(() => {
+    if (firstId.current === homework.id) return;
+    firstId.current = homework.id;
+    setShowWhat(!(getHomeworkStatus(homework) === "graded" && !isReadOnly));
+    // (the answer box is keyed by the homework, so it mounts again and reports its own state: "loading" first)
+    scroller.current?.scrollTo({ top: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homework.id]);
 
   const closeButton = (
     <button
@@ -228,7 +277,8 @@ export default function HomeworkDetailDialog({ homework, studentId, isReadOnly =
             })}
             {homework.body && (
               <div className="pt-1">
-                <HomeworkPdfDownload homework={homework} className={className} teacherName={teacherName} variant="pill" />
+                {/* a quiet outline button: the dialog's one primary is the hand-in at its foot (C1 STU-HW) */}
+                <HomeworkPdfDownload homework={homework} className={className} teacherName={teacherName} variant="pill-compact" />
               </div>
             )}
           </div>
@@ -261,13 +311,68 @@ export default function HomeworkDetailDialog({ homework, studentId, isReadOnly =
             </div>
           ) : (
             <Suspense fallback={<SkeletonText lines={3} label={en("hwd.preparing")} />}>
-              <HomeworkSubmission homeworkId={homework.id} studentId={studentId} existingSubmission={submission} onSuccess={closeAndRefresh} />
+              <HomeworkSubmission
+                // a new homework (Next homework) starts its own answer box: no state carries over
+                key={homework.id}
+                homeworkId={homework.id}
+                studentId={studentId}
+                existingSubmission={submission}
+                homework={homework}
+                // the video flow, and a page that holds a copy of the homework, close after the moment as before
+                onSuccess={closeAndRefresh}
+                stayOnResult={live}
+                sendSlot={sendSlot}
+                onPhaseChange={setPhase}
+                listFailed={listFailed}
+                listRetrying={listRetrying}
+                onRetryList={onRetryList}
+              />
             </Suspense>
           )}
         </Step>
       </div>
     </div>
   );
+
+  // ---- the pinned foot: the one primary action, and the way back for a student ----
+  // On the saved result (just handed in, or opened again after a reload or another day: the same page), the primary
+  // is what to do next.
+  const onSavedResult = live && (phase === "result" || phase === "waiting");
+  const nextAction = onSavedResult
+    ? nextHomework && onOpenNext
+      ? (
+        <button type="button" onClick={() => onOpenNext(nextHomework)} className={cn(PRIMARY, "min-w-0 flex-1 sm:ml-auto sm:flex-none")}>
+          <Bi k="hwd.next" viClassName="text-hec-on-action/80" />
+          <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
+        </button>
+      )
+      : homeHref
+        ? (
+          <Link to={homeHref} className={cn(PRIMARY, "min-w-0 flex-1 sm:ml-auto sm:flex-none")}>
+            <Bi k="hwd.seeNext" viClassName="text-hec-on-action/80" />
+            <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
+          </Link>
+        )
+        : null
+    : null;
+  // "See what's next" already goes Home: the quiet link is not said twice
+  const homeLink =
+    homeHref && !(onSavedResult && !(nextHomework && onOpenNext)) ? (
+      <Link to={homeHref} className={cn(BUTTON_QUIET, pressClass, "shrink-0 px-3 text-hec-small")}>
+        <Bi k="hwd.home" viClassName="text-hec-caption" />
+      </Link>
+    ) : null;
+  const showFoot = !isReadOnly && (phase === "form" || !!nextAction || !!homeLink);
+  const foot = showFoot ? (
+    <div className="shrink-0 border-t border-hec-line bg-hec-raised px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-4">
+      <div className="flex min-w-0 items-center gap-3">
+        {homeLink}
+        {/* the answer box portals its button here while its form is open */}
+        <div ref={setSendSlot} className="flex min-w-0 flex-1 empty:hidden sm:ml-auto sm:flex-none" />
+        {nextAction}
+      </div>
+    </div>
+  ) : null;
 
   if (isMobile) {
     return (
@@ -277,10 +382,17 @@ export default function HomeworkDetailDialog({ homework, studentId, isReadOnly =
           className="flex h-[94dvh] max-h-[94dvh] flex-col gap-0 overflow-hidden rounded-t-hec-lg border-0 p-0 [&>button.absolute]:hidden"
         >
           {/* Header scrolls with the page, so a long title never pins a third of the screen. */}
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <div
+            ref={scroller}
+            className={cn(
+              "min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain",
+              foot ? "pb-6" : "pb-[max(1.5rem,env(safe-area-inset-bottom))]",
+            )}
+          >
             {header}
             {body}
           </div>
+          {foot}
           <div className="absolute right-3 top-6 z-20">{closeButton}</div>
         </SheetContent>
       </Sheet>
@@ -291,7 +403,8 @@ export default function HomeworkDetailDialog({ homework, studentId, isReadOnly =
     <Dialog open={true} onOpenChange={(open) => !open && closeAndRefresh()}>
       <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-hec-lg p-0 sm:max-w-2xl [&>button.absolute]:hidden">
         {header}
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">{body}</div>
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">{body}</div>
+        {foot}
       </DialogContent>
     </Dialog>
   );

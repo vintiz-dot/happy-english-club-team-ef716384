@@ -26,6 +26,9 @@ export interface HomeworkGroups {
 /** Late homework older than this many days is an "old miss". */
 export const OLD_MISS_DAYS = 30;
 
+/** The exact homework, opened on the homework page (`?homework=<id>` is the open dialog there). */
+export const homeworkHref = (id: string) => `/student/assignments?homework=${encodeURIComponent(id)}`;
+
 /** The one react-query key for this list. Other screens already use it with the same shape. */
 export const studentHomeworkKey = (studentId: string | null | undefined) =>
   ["student-assignments", studentId] as const;
@@ -102,9 +105,29 @@ export function groupHomework(list: readonly HomeworkItem[], now: Date = new Dat
   return { late, oldMisses, next, done };
 }
 
-/** The first thing to do: the most recently missed late item, else the earliest coming up, else nothing. */
+/**
+ * Everything there is to do, in the order the child should do it (Aurelia brief s.4, "the earliest actionable
+ * assignment first"): the late items OLDEST due date first (still only the last 30 days: older misses are folded
+ * away and are not asked for), then the coming-up list in its own order (earliest first, undated last). Equal
+ * deadlines keep the shared tie-break (title, then id), so every screen picks the same one.
+ * The late LIST on the homework page keeps its own order (most recently missed first); only the pick changes.
+ */
+export function actionOrder(groups: HomeworkGroups): HomeworkItem[] {
+  const late = [...groups.late].sort((a, b) => dueTime(a) - dueTime(b) || tieBreak(a, b));
+  return [...late, ...groups.next];
+}
+
+/** The first thing to do: the late item with the oldest due date, else the earliest coming up, else nothing. */
 export function nextAction(groups: HomeworkGroups): HomeworkItem | null {
-  return groups.late[0] ?? groups.next[0] ?? null;
+  return actionOrder(groups)[0] ?? null;
+}
+
+/**
+ * The next thing to do after the one that is open (a hand-in's "Next homework"): the same order, without `id`.
+ * Null when nothing else is open.
+ */
+export function nextActionExcept(groups: HomeworkGroups, id: string | null | undefined): HomeworkItem | null {
+  return actionOrder(groups).find((h) => h.id !== id) ?? null;
 }
 
 /** Things to do now: late plus coming up. Old misses are not counted. */

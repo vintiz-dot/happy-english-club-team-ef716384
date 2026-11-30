@@ -11,11 +11,24 @@
 //     keeps working), an rpc or a function is answered with an error. Extend the screen's fixture to fix it.
 // States (fixtures.ts): &state=error fails the screen's reads, &state=empty empties them, &state=loading leaves
 // every read unanswered (writes still answer), on every screen.
+//
+// &persist=1 (C1 STU-HW): the writes are also kept in sessionStorage and read back on the next load of the same tab,
+// so a hand-in survives F5 (student-home and student-homework share one store: they share one fixture). On those two
+// screens the in-app links also keep the preview's own parameters (screen, born, hw, ...) in the URL, with `screen`
+// following the page, so F5 on /student/assignments?homework=<id> reloads that same page. Without the flag nothing
+// changes. &save=fail-once | fail makes a homework_submissions write answer with an error (once / always).
 import { buildDb, getScreen, getState, ME, param, PLUMBING, SIGNED_OUT } from "./fixtures";
 import { isPicturePath, stubPicture } from "./fakeFiles";
+import { params as askedParams } from "./helpers";
 import { SCHEMA_FUNCTIONS, SCHEMA_RPCS, SCHEMA_TABLES } from "./schema.generated";
 
 const SCREEN = getScreen();
+const PERSIST = param("persist") === "1";
+const JOURNEY_SCREENS: Record<string, string> = { "/student/dashboard": "student-home", "/student/assignments": "student-homework" };
+const IN_JOURNEY = SCREEN === "student-home" || SCREEN === "student-homework";
+const PERSIST_KEY = `hec-preview-writes:v1:${IN_JOURNEY ? "student-homework-journey" : SCREEN}`;
+const SAVE = param("save");
+let savesTried = 0;
 const said = new Set<string>();
 /** One loud line per distinct problem (a query that runs every render would otherwise flood the console). */
 export const loud = (msg: string) => {
@@ -158,9 +171,60 @@ const withWrites = (table: string, base: Row[]): Row[] => {
 };
 export const patchRow = (table: string, id: string, values: Row) => {
   (writes.patch[table] ??= {})[id] = { ...(writes.patch[table]?.[id] ?? {}), ...values };
+  saveWrites();
 };
 let nextId = 1;
 let defenseSent = false;
+
+// ---- &persist=1: the writes outlive a reload of this tab ---------------------------------------------------
+function saveWrites() {
+  if (!PERSIST) return;
+  try {
+    const gone = Object.fromEntries(Object.entries(writes.gone).map(([t, ids]) => [t, [...ids]]));
+    sessionStorage.setItem(PERSIST_KEY, JSON.stringify({ patch: writes.patch, added: writes.added, gone, nextId }));
+  } catch {
+    loud("could not keep the writes in sessionStorage (&persist=1)");
+  }
+}
+(function loadWrites() {
+  if (!PERSIST) return;
+  try {
+    const raw = sessionStorage.getItem(PERSIST_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw) as { patch?: typeof writes.patch; added?: typeof writes.added; gone?: Record<string, string[]>; nextId?: number };
+    Object.assign(writes.patch, saved.patch ?? {});
+    Object.assign(writes.added, saved.added ?? {});
+    for (const [t, ids] of Object.entries(saved.gone ?? {})) writes.gone[t] = new Set(ids);
+    if (typeof saved.nextId === "number" && saved.nextId > nextId) nextId = saved.nextId;
+  } catch {
+    loud("could not read the kept writes (&persist=1): starting from the fixture");
+  }
+})();
+// The in-app links keep the preview's parameters, and `screen` follows the page, so F5 reloads where the child is.
+if (PERSIST && IN_JOURNEY) {
+  const KEEP = ["born", "theme", "state", "hw", "persist", "upload", "save", "second", "points", "lesson", "economy", "level"];
+  const keep = (url: string | URL | null | undefined): string | URL | null | undefined => {
+    if (url === null || url === undefined) return url;
+    try {
+      const u = new URL(String(url), window.location.href);
+      if (u.origin !== window.location.origin) return url;
+      const screen = JOURNEY_SCREENS[u.pathname];
+      if (!screen) return url;
+      u.searchParams.set("screen", screen);
+      for (const k of KEEP) {
+        const v = askedParams.get(k);
+        if (v !== null && !u.searchParams.has(k)) u.searchParams.set(k, v);
+      }
+      return u.pathname + u.search + u.hash;
+    } catch {
+      return url;
+    }
+  };
+  const push = window.history.pushState.bind(window.history);
+  const replace = window.history.replaceState.bind(window.history);
+  window.history.pushState = (data: any, unused: string, url?: string | URL | null) => push(data, unused, keep(url));
+  window.history.replaceState = (data: any, unused: string, url?: string | URL | null) => replace(data, unused, keep(url));
+}
 
 const ilikeRe = (pattern: string) => new RegExp("^" + String(pattern).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".") + "$", "i");
 const cmp = (op: string, a: any, b: any): boolean => {
@@ -332,6 +396,11 @@ class Query implements PromiseLike<Result> {
     const source = state === "empty" && listed(db.emptyOn, db, this.table) ? [] : withWrites(this.table, base);
     if (this.op) {
       const op = this.op;
+      // &save=fail-once | fail: a hand-in's save answers with an error (C1 STU-HW: the save failed, the photo is up)
+      if (this.table === "homework_submissions" && (SAVE === "fail" || SAVE === "fail-once")) {
+        savesTried += 1;
+        if (SAVE === "fail" || savesTried === 1) return { data: null, error: pgError("PREVIEW", `preview: the save failed (&save=${SAVE})`) };
+      }
       let touched: Row[] = [];
       if (op.kind === "update") {
         touched = (copy(source) as Row[]).filter((r) => this.filters.every((fn) => fn(r)));
@@ -342,11 +411,25 @@ class Query implements PromiseLike<Result> {
       } else {
         const list = Array.isArray(op.payload) ? op.payload : [op.payload ?? {}];
         for (const item of list) {
-          const key = op.conflict && op.kind === "upsert" ? source.find((r) => get(r, op.conflict!.split(",")[0]) === item[op.conflict!.split(",")[0]]) : null;
-          if (key) { patchRow(this.table, key.id, item); touched.push({ ...key, ...item }); }
-          else { const row = { id: item.id ?? `new-${nextId++}`, ...item }; (writes.added[this.table] ??= []).push(row); touched.push(row); }
+          // an upsert without onConflict meets the primary key, as PostgREST's does: the row with the same id
+          const conflictCol = op.kind !== "upsert" ? null : op.conflict ? op.conflict.split(",")[0].trim() : item.id != null ? "id" : null;
+          const key = conflictCol ? source.find((r) => get(r, conflictCol) === item[conflictCol]) : null;
+          if (key) {
+            // a row this page added earlier is replaced where it is (withWrites patches only the fixture's rows)
+            const added = writes.added[this.table] ?? [];
+            const at = added.findIndex((r) => r.id === key.id);
+            if (at >= 0) added[at] = { ...added[at], ...item, id: key.id };
+            else patchRow(this.table, key.id, item);
+            touched.push({ ...key, ...item, id: key.id });
+          } else {
+            // the id goes last: a payload's `id: undefined` must not wipe the new row's id
+            const row = { ...item, id: item.id ?? `new-${nextId++}` };
+            (writes.added[this.table] ??= []).push(row);
+            touched.push(row);
+          }
         }
       }
+      saveWrites();
       if (this.mode === "many") return { data: touched, error: null, count: null };
       return touched.length === 1 ? { data: touched[0], error: null } : { data: null, error: { message: "no single row", code: "PGRST116" } };
     }

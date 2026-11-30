@@ -43,7 +43,7 @@ import { pressClass } from "@/components/fx/Pressable";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { StudentCopyKey } from "@/lib/copy/student";
-import type { HomeworkGroups } from "@/lib/studentHomework";
+import { nextAction, type HomeworkGroups, type HomeworkItem } from "@/lib/studentHomework";
 import { cn } from "@/lib/utils";
 import { BUTTON_SECONDARY } from "@/components/student/nova/ivory";
 
@@ -101,8 +101,14 @@ export interface HomeworkViewProps {
   donePaged: Paged;
   showOldMisses: boolean;
   onToggleOldMisses: () => void;
+  /** the open homework: the LIVE list's own item (looked up by the id in the URL), so a refetch updates it */
   selectedHomework: any;
   onSelectHomework: (hw: any | null) => void;
+  /** C1 STU-HW: the student's own sign-in gets "Back to Home" in the dialog (a parent does not) */
+  homeHref?: string;
+  /** what to do after the open one (same rule as the home's hero), and how to open it in place */
+  nextHomework?: HomeworkItem | null;
+  onOpenNext?: (hw: HomeworkItem) => void;
 }
 
 export function HomeworkView(p: HomeworkViewProps) {
@@ -247,12 +253,27 @@ export function HomeworkView(p: HomeworkViewProps) {
     );
 
   const streak: ReactNode = assignments.length > 0 ? <HomeworkStreakCard studentId={p.studentId} assignments={assignments} /> : null;
+  // C1 STU-HW: the dialog holds the live item, so after a hand-in it stays on the saved result read back from the list;
+  // it is drawn in every state of the page (a failed refetch after a hand-in must not take the dialog away).
   const dialog = p.selectedHomework ? (
-    <HomeworkDetailDialog homework={p.selectedHomework} studentId={p.studentId} onClose={() => p.onSelectHomework(null)} />
+    <HomeworkDetailDialog
+      homework={p.selectedHomework}
+      studentId={p.studentId}
+      onClose={() => p.onSelectHomework(null)}
+      live
+      homeHref={p.homeHref}
+      nextHomework={p.nextHomework ?? null}
+      onOpenNext={p.onOpenNext}
+      // an earlier failed read keeps react-query's error while the hand-in's own refetch runs: only a settled failure
+      listFailed={isError && !p.isFetching}
+      listRetrying={p.isFetching}
+      onRetryList={p.refetch}
+    />
   ) : null;
 
   if (band === "early") {
-    const card = groups.late[0] ?? groups.next[0] ?? null;
+    // the one card is the home's hero: the earliest actionable homework (nextAction, C1 STU-HW)
+    const card = nextAction(groups);
     return (
       <>
         {assignments.length > 0 && <GradeCelebration studentId={p.studentId} assignments={assignments} onActiveChange={setMomentUp} />}
@@ -307,10 +328,13 @@ export function HomeworkView(p: HomeworkViewProps) {
   }
   if (isError) {
     return (
-      <Page variant="workspace" className={FIT}>
-        {header}
-        {errorBlock}
-      </Page>
+      <>
+        <Page variant="workspace" className={FIT}>
+          {header}
+          {errorBlock}
+        </Page>
+        {dialog}
+      </>
     );
   }
 

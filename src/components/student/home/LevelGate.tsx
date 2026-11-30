@@ -7,6 +7,11 @@
  * trigger to keep; this one is the data-true version of it. A child's first visit only records where they are.
  * One moment per visit: it asks momentGate first, and when another moment holds the slot it waits (nothing is
  * recorded) and plays on a later visit. The form by band is RewardMoment's.
+ *
+ * Seen = shown (C1 STU-HW, 30 Nov 2026), as BirthdayGate does: the level is written to `hec-level-seen:<id>` (same
+ * key, same meaning: the last level this device showed) AS the moment is shown, not when it is closed, so a reload
+ * during or after it never replays it; momentGate's page-load memory covers a device that cannot store it. Nothing is
+ * awarded here: the level is the server's.
  */
 import { useEffect, useState } from "react";
 import { RewardMoment } from "@/components/student/RewardMoment";
@@ -14,7 +19,7 @@ import { Bi } from "@/components/student/band/Bi";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { levelTitleFor } from "@/components/student/levelTitle";
 import { useCopy } from "@/lib/copy/useCopy";
-import { claimMoment } from "@/lib/momentGate";
+import { claimMoment, markMomentShown, momentShown } from "@/lib/momentGate";
 import { soundManager } from "@/lib/soundManager";
 
 export const levelSeenKey = (studentId: string) => `hec-level-seen:${studentId}`;
@@ -60,7 +65,7 @@ function LevelMoment({ level, onClose }: { level: number; onClose: () => void })
 }
 
 export function LevelGate({ studentId, level, ready }: { studentId: string; level: number; ready: boolean }) {
-  const [shownFor, setShownFor] = useState<string | null>(null);
+  const [shown, setShown] = useState<{ studentId: string; level: number } | null>(null);
 
   useEffect(() => {
     if (!ready || !studentId || !Number.isFinite(level) || level < 1) return;
@@ -68,20 +73,19 @@ export function LevelGate({ studentId, level, ready }: { studentId: string; leve
     if (seen === null) {
       writeLevel(studentId, level);
     } else if (level > seen) {
-      if (claimMoment("level")) setShownFor(studentId);
+      const key = `level:${studentId}:${level}`;
+      if (momentShown(key)) return;
+      if (claimMoment("level")) {
+        // recorded as it is shown: a reload during or after it never plays it again
+        markMomentShown(key);
+        writeLevel(studentId, level);
+        setShown({ studentId, level });
+      }
     } else if (level < seen) {
       writeLevel(studentId, level); // a corrected figure: follow it, no moment
     }
   }, [ready, studentId, level]);
 
-  if (shownFor !== studentId) return null;
-  return (
-    <LevelMoment
-      level={level}
-      onClose={() => {
-        writeLevel(studentId, level);
-        setShownFor(null);
-      }}
-    />
-  );
+  if (!shown || shown.studentId !== studentId) return null;
+  return <LevelMoment level={shown.level} onClose={() => setShown(null)} />;
 }

@@ -16,16 +16,17 @@ import { cn } from "@/lib/utils";
 import { dueKind, shortDay, viShortDate } from "./dueWords";
 import { dayjs } from "@/lib/date";
 import { useCopy } from "@/lib/copy/useCopy";
+import { homeworkHref } from "@/lib/studentHomework";
 import type { HomeData } from "./types";
 
 /**
  * "Also open" (round 4, design item a): a short, calm LIST, not four boxed cards with four full-width buttons. One
  * row per piece of work: its title, then "class · due date" as plain text, a warn badge ONLY for today and tomorrow,
- * and one quiet action at the row's end. The whole row is the one button (44 px and more), so a thumb can't miss it.
+ * and one quiet action at the row's end. The whole row is the one link (44 px and more), so a thumb can't miss it.
  * Past-due work keeps its plain date, never red, never "late" (owner). At most four rows; "All homework" for the rest.
  * The hero above stays the one primary button on the page.
  */
-function OpenRow({ hw, onOpen }: { hw: any; onOpen: () => void }) {
+function OpenRow({ hw }: { hw: any }) {
   const { en, vi, beneath } = useCopy();
   const due = hw.due_date ? String(hw.due_date) : null;
   const kind = dueKind(due);
@@ -35,10 +36,10 @@ function OpenRow({ hw, onOpen }: { hw: any; onOpen: () => void }) {
       ? { en: en("next.due", { date: shortDay(due) }), vi: vi("next.due", { date: viShortDate(due) }) }
       : null;
   const title = hw.title || en("path.homework");
+  // C1 STU-HW: a real link to this exact homework on the homework page (?homework=<id> is its open dialog there)
   return (
-    <button
-      type="button"
-      onClick={onOpen}
+    <Link
+      to={homeworkHref(String(hw.id))}
       className={cn(
         "group flex min-h-[3.5rem] w-full min-w-0 items-center gap-4 rounded-hec-sm py-3 text-left transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken/60 sm:px-2",
         pressClass,
@@ -67,7 +68,7 @@ function OpenRow({ hw, onOpen }: { hw: any; onOpen: () => void }) {
         <span className="hidden sm:inline">{en("work.open")}</span>
         <ChevronRight className="h-4 w-4" aria-hidden />
       </span>
-    </button>
+    </Link>
   );
 }
 
@@ -89,7 +90,7 @@ export function OtherWork({ data }: { data: HomeData; plain?: boolean }) {
       <ul className="divide-y divide-hec-line border-y border-hec-line">
         {others.slice(0, 4).map((hw) => (
           <li key={hw.id} className="min-w-0">
-            <OpenRow hw={hw} onOpen={() => data.onOpenHomework(hw)} />
+            <OpenRow hw={hw} />
           </li>
         ))}
         {/* Round 5 (R4 finding 6): the count above says how many are open; what is not listed here is named, so

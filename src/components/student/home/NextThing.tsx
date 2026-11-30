@@ -6,8 +6,10 @@
  * ("Due Thu 26 Nov"), as every card does. The due badge: warn for today and tomorrow, neutral otherwise, never danger.
  * Four states, each designed: loading (a skeleton shaped like the hero; also while the read is paused offline),
  * failed (ErrorState with retry, never "all done"), ready, and the finish line, which is shown ONLY after the read
- * succeeded with data. The list order is the homework list's own (late first, then soonest).
+ * succeeded with data. The pick is `nextAction` (C1 STU-HW, brief s.4): the late homework with the OLDEST due date
+ * (last 30 days), else the soonest coming up. Its one verb is a real link to that exact homework.
  */
+import { Link } from "react-router-dom";
 import { ChevronRight, Volume2 } from "lucide-react";
 import { ErrorState, StatusBadge, TextLink, EYEBROW } from "@/components/aurelia";
 import { pressClass } from "@/components/fx/Pressable";
@@ -19,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { AgeBand } from "@/lib/ageBand";
+import { homeworkHref } from "@/lib/studentHomework";
 import { shortDate } from "@/components/student/homework/homeworkLook";
 import { dueKind, viShortDate } from "./dueWords";
 import type { HomeData } from "./types";
@@ -146,9 +149,10 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
           )}
         </div>
         <div className={cn("flex flex-wrap gap-3", big && "flex-col")}>
-          <button
-            type="button"
-            onClick={() => data.onOpenHomework(next)}
+          {/* C1 STU-HW: a real link to THIS homework on the homework page (?homework=<id> is its open dialog there),
+              so it survives a reload and Back, and opens in a new tab like any link. */}
+          <Link
+            to={homeworkHref(String(next.id))}
             className={cn(
               BUTTON,
               pressClass,
@@ -158,7 +162,7 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
           >
             <Bi k="next.open" viClassName="text-hec-on-action/80" />
             <ChevronRight className="h-5 w-5" aria-hidden />
-          </button>
+          </Link>
           {young && <ListenButton text={title} wide={big} />}
         </div>
       </section>

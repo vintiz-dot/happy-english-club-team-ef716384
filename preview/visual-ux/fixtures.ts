@@ -186,6 +186,39 @@ function buildDbFresh() {
     if (HW === "none") homeworkRpc = { homeworks: [], submissions: [] };
     if (HW === "failed") fail.push("rpc:get_student_homeworks");
     if (HW === "paused") pause.push("rpc:get_student_homeworks");
+    // C1 STU-HW: an early hand-in looks for its early-bird row first (none yet), so the hand-in reads a real empty table
+    tables.early_submission_rewards = [];
+    // C1 STU-HW: &hw=late2 two pieces of work past their date: the hero is the OLDER one ("Animal fact file", 6 days)
+    if (HW === "late2") homeworkRpc.homeworks = [...homeworkRpc.homeworks, hw("hw-late-old", "Animal fact file", day(-6))];
+    // C1 STU-HW: &hw=grade-new one homework marked two hours ago that this device has not celebrated. In a fresh tab
+    // the device's record of it is cleared once, so the first load shows the moment; a reload in the same tab keeps
+    // the record the moment wrote as it was shown, so the check is that F5 does NOT replay it.
+    if (HW === "grade-new") {
+      homeworkRpc.homeworks = [...homeworkRpc.homeworks, hw("hw-gr-new", "Unit 6 speaking card", day(-1))];
+      homeworkRpc.submissions = [...homeworkRpc.submissions, {
+        id: "sub-gr-new", homework_id: "hw-gr-new", status: "graded", submitted_at: new Date(Date.now() - 86_400_000).toISOString(),
+        graded_at: new Date(Date.now() - 2 * 3_600_000).toISOString(), grade: "A", teacher_feedback: "A clear voice and a full sentence for every picture.",
+        submission_text: "<p>My favourite animal is the elephant.</p>",
+      }];
+      try {
+        if (!sessionStorage.getItem("hec-preview-grade-new-armed")) {
+          sessionStorage.setItem("hec-preview-grade-new-armed", "1");
+          const key = `celebration_seen_${STUDENT_ID}`;
+          const seen: unknown = JSON.parse(localStorage.getItem(key) || "[]");
+          localStorage.setItem(key, JSON.stringify((Array.isArray(seen) ? seen : []).filter((id) => id !== "sub-gr-new")));
+        }
+      } catch { /* storage blocked: the moment shows as the device allows */ }
+    }
+    // C1 STU-HW: &level=up the device last saw level 3 (the made-up points are level 4), once per fresh tab, so the
+    // home's level moment shows on the first load and a reload in the same tab does not replay it.
+    if (params.get("level") === "up") {
+      try {
+        if (!sessionStorage.getItem("hec-preview-level-up-armed")) {
+          sessionStorage.setItem("hec-preview-level-up-armed", "1");
+          localStorage.setItem(`hec-level-seen:${STUDENT_ID}`, "3");
+        }
+      } catch { /* storage blocked */ }
+    }
     tables.students = [{
       id: STUDENT_ID, full_name: ME.name, email: null, phone: null, date_of_birth: BORN,
       avatar_url: null, is_active: true, status_message: null, family: { name: "Nguyễn family" }, updated_at: new Date().toISOString(),
