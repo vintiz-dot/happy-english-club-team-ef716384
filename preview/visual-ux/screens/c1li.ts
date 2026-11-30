@@ -20,7 +20,7 @@
 //                               saved transcripts
 //   c1li-monitor  /teacher/lesson-reports: one report linked to the lesson, one recording linked to none;
 //                 &report=lmr-1 | lmr-2 opens it (the page's own ?report=)
-//   c1li-voices   /admin?tab=voices, &diag=populated (default) | stale | missing | partial | engine-quiet
+//   c1li-voices   /admin?tab=voices, &diag=populated (default) | stale | missing | partial | engine-quiet | fail (C2)
 //                 (+ #voice-models etc. to land on a region)
 import { ME } from "../fixtures";
 import { STUDENTS } from "../adminFixtures";
@@ -177,7 +177,9 @@ function voiceOverview() {
 
 function voicesCase(): DbPart {
   const base = ADMIN_SCREENS["admin-voices"].build();
-  return { ...base, rpcs: { ...(base.rpcs ?? {}), lesson_monitor_voice_overview: voiceOverview } };
+  // C2: &diag=fail makes the overview read fail (the failed state's words and its Details disclosure).
+  const fail = param("diag") === "fail" ? [...(base.fail ?? []), "rpc:lesson_monitor_voice_overview"] : base.fail;
+  return { ...base, fail, rpcs: { ...(base.rpcs ?? {}), lesson_monitor_voice_overview: voiceOverview } };
 }
 
 const viewer = param("viewer");
