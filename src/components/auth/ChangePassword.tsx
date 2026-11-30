@@ -8,7 +8,7 @@
  * entries match; at least 6 characters, the rule this dialog always had: A17, owner's decision). The trigger button
  * is unchanged, because it sits in the shell's header.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -29,12 +29,17 @@ export function ChangePassword() {
   // what the last try said, in place: a local check tied to its field, or the service's answer for the form
   const [fieldError, setFieldError] = useState<{ field: "new" | "confirm"; text: BiText } | null>(null);
   const [failure, setFailure] = useState<AuthErrorWords | null>(null);
+  // Which try the dialog is showing: closing it starts afresh, so a late answer to a try made before the close never
+  // writes its error or busy state into the reopened dialog (it is said as a toast instead).
+  const attempt = useRef(0);
 
   const reset = () => {
+    attempt.current++;
     setNewPassword("");
     setConfirmPassword("");
     setFieldError(null);
     setFailure(null);
+    setLoading(false);
   };
 
   const handleChangePassword = async (e?: React.FormEvent) => {
@@ -52,6 +57,7 @@ export function ChangePassword() {
       return;
     }
 
+    const mine = ++attempt.current;
     setLoading(true);
     try {
       const { error } = await supabase.auth.updateUser({
@@ -60,13 +66,19 @@ export function ChangePassword() {
 
       if (error) throw error;
 
+      // Said whether or not the dialog is still open: the password HAS changed.
       toast.success(authCopy["toast.passwordChanged"].en, { description: authCopy["toast.passwordChanged"].vi });
-      setOpen(false);
-      reset();
+      if (attempt.current === mine) {
+        setOpen(false);
+        reset();
+      }
     } catch (error: any) {
-      setFailure(describeAuthError(error?.message || "Failed to change password"));
+      const words = describeAuthError(error?.message || "Failed to change password");
+      if (attempt.current === mine) setFailure(words);
+      // the dialog was closed before the answer came: the failure is still said, once, as a toast
+      else toast.error(words.text.en, { description: words.text.vi });
     } finally {
-      setLoading(false);
+      if (attempt.current === mine) setLoading(false);
     }
   };
 
