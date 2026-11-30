@@ -278,9 +278,11 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
   useEffect(() => {
     const t = initialT.current;
     if (t === null || cued.current || !d || !visible || audio.mode === "loading") return;
+    // The parts could not be read: mark and show the line now, and cue once a Retry has read them.
+    if (audio.mode === "unreadable") { setReveal((r) => r ?? { t, key: 1 }); return; }
     cued.current = true;
     if (audio.canSeek) cue(t);
-    setReveal({ t, key: 1 });
+    setReveal((r) => ({ t, key: (r?.key ?? 0) + 1 }));
   }, [d, visible, audio.mode, audio.canSeek, cue]);
   // Only when the recording cannot be played at all: while its parts are still loading, the cue is coming.
   const linkedAt = audio.canSeek || audio.mode === "loading" ? null : tParam;
@@ -306,6 +308,14 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
     row.scrollIntoView({ block: "center", behavior: level === "full" ? "smooth" : "auto" });
     row.querySelector<HTMLElement>("button:not([disabled]), select:not([disabled])")?.focus({ preventScroll: true });
   }, [view, groupParam, groupsQ.data, level]);
+
+  // The voice groups Who spoke can answer now: read, with a row, and no answer yet. Only their lines offer
+  // "Answer this voice" (a group the read did not return has nothing to answer there).
+  const openGroups = useMemo(() => {
+    const rows = groupsQ.data;
+    if (!rows || voiceGroupsReadFailed(rows)) return new Set<string>();
+    return new Set(rows.filter((g) => !g.answer).map((g) => g.group_key));
+  }, [groupsQ.data]);
 
   // "Answer this voice" in the transcript: Who spoke, at that voice group.
   const openGroup = (g: string) => {
@@ -439,7 +449,7 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
                   <TranscriptPlayer view={view0} access={d.monitorAccess} position={audio.position}
                     playing={audio.status === "playing"} canSeek={audio.canSeek} onSeek={seek} headingAs="h2"
                     noSeekReason={audio.blockedReason} linkedAt={linkedAt} revealAt={reveal}
-                    onAnswer={body && hasVoices(body) ? openGroup : undefined} />
+                    onAnswer={openGroups.size > 0 ? openGroup : undefined} answerable={openGroups} />
                 </>
               ) : (
                 <Section title="Lesson monitor" as="h2" size="md" divided={false}>
@@ -492,9 +502,10 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
                   // pilot's spans (a group with no line can be heard). It is framed by the workspace's own Section
                   // (serif heading, R2 finding 7); the wrapper takes away VoiceGroups' outer card and turns its
                   // per-group boxes into hairline rows, hiding nothing (VoiceGroups.tsx is the pilot's file).
+                  // The count to name is VoiceGroups' own ("N to name" beside its list heading), not repeated here.
                   <Section title="Name the voices" as="h2" size="md" divided={false}
                     description={openToName > 0
-                      ? `${openToName} voice group${openToName === 1 ? "" : "s"} to answer. A child is named only by your answer; the computer's guess stays a question until then.`
+                      ? "A child is named only by your answer; the computer's guess stays a question until then."
                       : "Every voice group of this lesson has an answer. Change one if it is wrong."}>
                     <div ref={groupsRef} className={VOICE_GROUPS_FRAME}>
                       <VoiceGroups reportId={reportId} rows={groupsQ.data} voices={voices} lines={pilotView.lines} kids={roster}
