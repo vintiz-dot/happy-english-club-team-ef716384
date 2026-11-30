@@ -5,7 +5,8 @@
  *   young   Pip (excited) and up to 24 small paper pieces in brass and leaf that fall once and settle, under 1.2 s
  *   junior  a card on the reward spring, under 1 s, no falling pieces
  *   teen    a Seal and the words in serif, no mascot, no emoji
- * Closes by a tap anywhere, Escape or the Close button; focus goes to Close and comes back. Calm = a fade only,
+ * Closes by a tap on the scrim around the card, Escape or the Close button (C3 STU, R6 N8: a tap on the card itself
+ * no longer closes it); focus goes to Close, stays inside the card while it is up, and comes back. Calm = a fade only,
  * off = a still card. At full motion, where the device supports it, one tiny vibration (10 ms) as it appears.
  * Callers ask src/lib/momentGate.ts first: one moment per visit.
  *
@@ -56,18 +57,29 @@ export function RewardMoment({
   const { band } = useAgeBand();
   const level = useMotionLevel();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const full = level === "full";
   const still = level === "off";
   // the latest close handler, so the focus and key effect below runs once per showing (not on every parent render)
   const close = useRef(onClose);
   close.current = onClose;
 
-  // focus: to Close while it is up, and back to where it was
+  // focus: to Close while it is up, kept inside the card (C3 STU, R6 N8: it is a modal dialog, so Tab never walks
+  // into the page behind the scrim), and back to where it was
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     const since = { perf: typeof performance !== "undefined" ? performance.now() : 0, epoch: Date.now() };
     closeRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Tab") {
+        const buttons = Array.from(cardRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]") ?? []);
+        if (buttons.length === 0) return;
+        e.preventDefault();
+        const at = buttons.indexOf(document.activeElement as HTMLElement);
+        const next = e.shiftKey ? (at <= 0 ? buttons.length - 1 : at - 1) : at === -1 || at === buttons.length - 1 ? 0 : at + 1;
+        buttons[next].focus({ preventScroll: true });
+        return;
+      }
       if (e.key !== "Escape" || e.repeat || madeBefore(e, since)) return;
       close.current();
     };
@@ -119,8 +131,12 @@ export function RewardMoment({
       transition={{ duration: still ? 0 : dur.reveal, ease }}
     >
       <div className="absolute inset-0 bg-hec-scrim/60" />
+      {/* C3 STU (R6 N8): a tap on the card (the grade, the teacher's words) does not close it; only the scrim around
+          it and its buttons do */}
       <motion.div
-        className="relative z-10 w-full max-w-sm rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-center shadow-hec-3 sm:p-8"
+        ref={cardRef}
+        onClick={(e) => e.stopPropagation()}
+        className="relative z-10 w-full max-w-sm cursor-default rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-center shadow-hec-3 sm:p-8"
         {...cardMotion}
       >
         {band === "young" && full && (
