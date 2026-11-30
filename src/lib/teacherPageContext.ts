@@ -124,19 +124,23 @@ export function contextNote(input: {
   return { kind: "class", className: cls.name, lesson: sameClass ? lessonWhen(realLesson) : null };
 }
 
-/** The sentence for a note (staff pages are English only). Empty for "none". */
-export function contextSentence(note: ContextNote, what = "this page"): string {
+/**
+ * The sentence for a note (staff pages are English only). Empty for "none". `what` names the page and
+ * `fallback` what it shows instead when the link is not usable ("every class"; the leaderboard, which shows one
+ * class at a time, says "its usual class").
+ */
+export function contextSentence(note: ContextNote, what = "this page", fallback = "every class"): string {
   switch (note.kind) {
     case "class":
       return note.lesson
         ? `Showing ${note.className}, the class of your lesson on ${note.lesson}.`
         : `Showing ${note.className} only.`;
     case "not_yours":
-      return `The class in the link is not one of yours, so ${what} shows every class.`;
+      return `The class in the link is not one of yours, so ${what} shows ${fallback}.`;
     case "lesson_unread":
-      return `The lesson in the link could not be read, so ${what} shows every class.`;
+      return `The lesson in the link could not be read, so ${what} shows ${fallback}.`;
     case "lesson_missing":
-      return `The lesson in the link was not found, so ${what} shows every class.`;
+      return `The lesson in the link was not found, so ${what} shows ${fallback}.`;
     default:
       return "";
   }

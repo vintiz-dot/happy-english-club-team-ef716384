@@ -57,12 +57,15 @@ export function useLessonContext(sessionId: string | null): {
 export function PageContextNote({
   note,
   what,
+  fallback,
   onClear,
   clearLabel = "Show every class",
   className,
 }: {
   note: ContextNote;
   what?: string;
+  /** What the page shows instead when the link is not usable. Default "every class". */
+  fallback?: string;
   onClear?: () => void;
   clearLabel?: string;
   className?: string;
@@ -80,7 +83,7 @@ export function PageContextNote({
     >
       <p className="flex min-w-0 items-start gap-2 text-hec-small text-hec-ink">
         <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", problem ? "text-hec-warn" : "text-hec-ink-soft")} aria-hidden="true" />
-        <span className="min-w-0 break-words">{contextSentence(note, what)}</span>
+        <span className="min-w-0 break-words">{contextSentence(note, what, fallback)}</span>
       </p>
       {onClear ? (
         <button
