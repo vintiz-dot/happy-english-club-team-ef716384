@@ -39,6 +39,7 @@ import { lazyRetry } from "@/lib/lazyRetry";
 import { useTimer } from "@/contexts/TimerContext";
 import { useNoiseMeter } from "@/contexts/NoiseMeterContext";
 import { OPEN_VOICE_TOOL_EVENT, useVoiceAward } from "@/contexts/VoiceAwardContext";
+import { useMotionLevel } from "@/components/fx/motion";
 
 // Each tool is its own chunk: it loads when the panel renders it, not on
 // every page the launcher sits on. lazyRetry retries once after a deploy.
@@ -173,6 +174,39 @@ export function ClassroomToolsLauncher() {
     return () => window.clearTimeout(t);
   }, [alarming, jumpTo]);
 
+  // C2 TCH (R5 Minor 9): on a phone the round button sat over whatever was at the bottom right (a row's action, a
+  // figure, the grading count). Below md it now steps out of the way while the page scrolls DOWN and comes back the
+  // moment it scrolls up, near the top, or at the end (where the page's own bottom padding already keeps the last
+  // row clear of it). Never while the timer runs or rings or the noise meter listens (its badge is the news), never
+  // while the panel is open, and a keyboard focus brings it back. Only the page's own scrolling counts, not a
+  // sheet's or a dialog's. Transform only, 140 ms, none at reduced motion or motion Off.
+  const motionLevel = useMotionLevel();
+  const [tucked, setTucked] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const phone = window.matchMedia("(max-width: 767.98px)");
+    const lastTop = new WeakMap<Element, number>();
+    const onScroll = (e: Event) => {
+      if (!phone.matches) {
+        setTucked(false);
+        return;
+      }
+      const target = e.target;
+      const el = target === document ? document.scrollingElement : target instanceof Element ? target : null;
+      if (!el || el.closest('[role="dialog"]')) return;
+      const top = el.scrollTop;
+      const before = lastTop.get(el) ?? top;
+      lastTop.set(el, top);
+      const nearEnd = el.scrollHeight - el.clientHeight - top < 96;
+      if (top < 24 || nearEnd) setTucked(false);
+      else if (top - before > 4) setTucked(true);
+      else if (before - top > 4) setTucked(false);
+    };
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => window.removeEventListener("scroll", onScroll, { capture: true });
+  }, []);
+  const stepAside = tucked && !open && !alarming && !running && !noiseLive;
+
   return (
     <>
       <button
@@ -187,10 +221,14 @@ export function ClassroomToolsLauncher() {
           setOpen(true);
         }}
         aria-label={alarming ? "Stop the timer alarm" : "Open classroom tools"}
+        onFocus={() => setTucked(false)}
         className={cn(
           // Ink, no hover zoom, no bounce: a ringing alarm is the danger fill
           // and the bell icon (and the label says "Stop the timer alarm").
-          "fixed bottom-4 right-4 z-40 [body:has([data-deck-player])_&]:z-[60] grid h-14 w-14 place-items-center rounded-full shadow-hec-2 transition-colors duration-hec-press ease-hec md:bottom-6 md:right-6",
+          "fixed bottom-4 right-4 z-40 [body:has([data-deck-player])_&]:z-[60] grid h-14 w-14 place-items-center rounded-full shadow-hec-2 transition-[color,background-color,transform] duration-hec-hover ease-hec motion-reduce:transition-none md:bottom-6 md:right-6",
+          motionLevel === "off" && "transition-none",
+          // Stepped aside below the screen's edge while a phone scrolls down (see above); always in place from md.
+          stepAside && "translate-y-[calc(100%+2rem)] md:translate-y-0",
           FOCUS,
           alarming
             ? "bg-hec-danger-fill text-hec-on-danger shadow-hec-3 hover:bg-hec-danger-fill/90"
