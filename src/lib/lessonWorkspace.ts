@@ -1043,16 +1043,34 @@ export function backTargetOf(state: unknown): { to: string; label: string } {
   return { to: "/teacher/class-reports", label: "All lesson reports" };
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * A lesson's date as people read it, "29 Nov 2026", from the stored "2026-11-29" (Aurelia C2, R5 Minor 17: the same
+ * form as Admin > Voices). Read as a calendar date, never through a time zone. Anything else is returned unchanged.
+ * Search keeps matching the stored form (lessonMatches).
+ */
+export function lessonDay(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  if (!m) return iso ?? "";
+  const month = Number(m[2]);
+  if (month < 1 || month > 12) return iso ?? "";
+  return `${Number(m[3])} ${MONTHS[month - 1]} ${m[1]}`;
+}
+
 /** Case and Vietnamese marks folded, for the lesson list's search. */
 export function foldText(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 }
 
-/** The lesson list's search: every word of the query is in the class name or the date (YYYY-MM-DD). */
+/**
+ * The lesson list's search: every word of the query is in the class name or the date, as stored (YYYY-MM-DD) or as
+ * shown ("29 Nov 2026", C2).
+ */
 export function lessonMatches(row: { className: string; date: string }, query: string): boolean {
   const words = foldText(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const hay = foldText(`${row.className} ${row.date}`);
+  const hay = foldText(`${row.className} ${row.date} ${lessonDay(row.date)}`);
   return words.every((w) => hay.includes(w));
 }
 
