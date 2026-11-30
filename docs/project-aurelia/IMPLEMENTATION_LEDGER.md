@@ -83,6 +83,40 @@ Evidence labels used below: **deployed** (read from the immutable Cloudflare URL
 
 - **Rollback:** Cloudflare Pages rollback to checkpoint 1's deployment `19a57cd4`, or `git revert -m 1` of the six unit merges listed above; no migration and no edge function changed.
 
+### Aurelia review ready: C1 checkpoint 3, Teacher's Day and the register, teacher pages, the admin home's top exception, sign-in and system screens
+
+- **Base SHA** `747fb1a8`. **Implementation SHA** `01960fb2` (`git log --first-parent 747fb1a8..01960fb2`: merges `9391d318` TCH-DAY, `c5d3e6ea` AUTH-HOME, `b55b5721` TCH-PAGES; lead `8af2d61e`, `574160b4`, `c0cfed91`, `01960fb2`). **Immutable deployment** https://b1d6eb3d.happy-class-mate.pages.dev (Cloudflare Production, source `01960fb`; deployed: live `assets/AttendanceDrawer-CFOXV1TO.js` contains `hec-register-draft:v1`, `assets/Admin-jLgqKDv8.js` contains `admin_balances_to_check`).
+- **Portals:** teacher and TA (home, attendance page, register sheet, grading, video review, assignments, leaderboard, smart upload, vocabulary audit, journal, resources), administrator (home), signed-out (sign-in, claim, reset, not found, offline and error screens).
+- **Changed paths:** `src/pages/{TeacherDashboard,TeacherAttendance,TeacherAssignments,TeacherLeaderboards,TeacherSmartUpload,TeacherVocabularyAudit,TeacherJournal,TeacherResources,Admin,Auth,ClaimAccess,NotFound}.tsx`, `src/components/teacher/day/*`, `src/components/admin/class/AttendanceDrawer.tsx`, `src/components/classroom-tools/AttendanceTool.tsx`, `src/hooks/useTodayLessons.ts`, `src/lib/{registerDraft.ts,copy/teacherDay.ts,adminBalances.ts}`, `src/components/teacher/HomeworkGrading*.tsx`, `src/components/video-homework/VideoReviewQueue.tsx`, `src/components/resources/*`, `src/components/admin/{AdminAlerts.tsx,home/LeadException.tsx,home/leadChoice.ts,tabs/OverviewTab.tsx}`, `src/components/auth/{AuthFrame,ChangePassword,SchoolMark}.tsx`, `src/components/{AppLoader,ErrorBoundary,OfflineFallback}.tsx`, `src/hooks/useIdentity.ts`, `src/lib/copy/{auth,shell}.ts`, `src/components/calendar/lib/calendarStatus.ts`, `public/images/hec-mark-gold.png`; preview `screens/{c1tchday,c1tchpages,c1authhome,auth,index}.ts`, `schema.generated.ts`; tests `scripts/pgtest/{register-draft,teacher-pages-c1,admin-balances} (new),run}.mjs`.
+- **Routes through visible controls (fixture-only):**
+  1. **Teacher, Today -> roster -> save -> reload** (`?screen=c1-home&reset=1`): the hero "Now · Starlight Readers" and "Needs you: 2 registers waiting · 3 to grade" (video work no longer counted). Sunflowers row "Mark attendance" -> attendance page with the register open; Absent on Vũ Ngọc Hà shows "Not saved" and "1 change not saved"; Save: "Saving", then "Saved at HH:MM" only after the answer, the row moves to Done today as "Lesson held"; reload: still "Lesson held", Vũ Ngọc Hà Absent.
+  2. **Failed save and retry** (`?screen=c1-register&save=failonce&reset=1`), observed by the lead: change one mark, Save -> badge "Not saved", alert "Not saved at 12:53: The server did not answer in time. Nothing was saved.", the change kept, button "Try again"; press it -> the sheet closes, the row reads "Saved at 12:53" and "Lesson held". Slow save (`&save=slow`): "Still saving" after 3 s, controls usable. Back with unsaved marks: the home row says "2 changes not saved" and reopening restores them as not saved (`?screen=c1-attendance&draft=1`). A failed register read (`&read=fail`): "The register could not be loaded", no list, no Save.
+  3. **TA** (`?screen=c1-home&login=ta`): today's assisted lessons only, the same register actions as before, no new links.
+  4. **Grading returns to its filter** (`?screen=c1-grading`): filter, search "nguyen" (finds Nguyễn), open a piece (`?submission=` pushed) -> "Back to grading" or browser Back returns to the same filtered list. Two children with the same full name (`c1-grading-twins`): only the right child's video is marked ("This child").
+  5. **Admin home** (`?screen=c1-admin-home`): "Start here" under the greeting names the record (full name), the reason and one action opening that exact record (`/families/<id>` or `/students/<id>?tab=tuition`); balances come from `admin_balances_to_check()` as returned; a failed read says "The balances to check could not be read ... not an all-clear" (observed on `?screen=admin-overview`, whose fixture has no rpc answer).
+  6. **Sign-in and system screens** (`?screen=auth`, `auth-reset`, `claim`, `not-found`): one gold HEC mark; claim says "Password saved. Signing you in…" apart from failures; `?next=` kept through the access-card page, only as the existing same-origin path (`oauthReturnPath`).
+- **Commands and results** (lead):
+
+| Command | Commit | Result |
+|---|---|---|
+| `tsc --noEmit -p tsconfig.app.json` | `01960fb2` | exit 0, no output (3 min 4 s) |
+| `node scripts/pgtest/{register-draft,teacher-pages-c1,admin-balances,signup-form,navigation-reachability,breadcrumbs,nav-sections,money-write-paths}.test.mjs` | `01960fb2` | 63, 62, 38, 4, 113, 27, 25, 20 passed; 0 failed |
+| `node scripts/design-tokens-check.mjs` | `01960fb2` | PASS |
+| `node scripts/design-rollout-inventory.mjs` vs `0cce513d` | `01960fb2` | no file rose; palette 726 -> 722, rgb 53 -> 51, `dark:` 207 -> 206, `cut` 55 -> 53 |
+| eslint on the 56 changed `src` files | `01960fb2` | no error other than `no-explicit-any` (138); 21 `react-refresh`, 7 `exhaustive-deps` warnings |
+| `vite build --emptyOutDir` | `01960fb2` | built in 2 min 33 s, no errors |
+
+- **Lead's reading of writes, auth and money:** the register's `mark-attendance` call and batch are unchanged (only a sessionStorage copy and a status store were added around it); the teacher home's grading count reads the same two tables with the grading list's own "to grade" filters (handed in, no grade) and leaves out video homework; the video queue's select gains `student_id`; the admin home now calls `admin_balances_to_check()` (live, confirmed by probe on 30 Nov: anon is refused with 42501, i.e. it exists) instead of reading every past bill and family; sign-in, claim and change-password calls and their checks are unchanged (`updateUser` with the same 6-character rule; `?next=` through the existing `oauthReturnPath`). A file pair differing only in case (`LeadException.tsx` / `leadException.ts`) broke the module on Windows; renamed (`c0cfed91`) before the push.
+
+| Defect | Severity | Impact | Steps | Expected | Evidence | Owner | Retest |
+|---|---|---|---|---|---|---|---|
+| Signed-in run on the deploy not done | gate | as before | - | - | no test login | owner | open |
+| The school mark is 60 KB (was a 37 KB favicon) on the loader and sign-in | Minor | about 24 KB more on the first screen | - | a small copy (~5 KB) | `public/images/hec-mark-gold.png` | lead (needs an image tool) | open |
+| The shell (`Layout.tsx`, the student greeting) still draws `/favicon.jpg`, so the mark differs between the front door and the app | Minor | two marks | open any signed-in page | one mark | source | lead | open |
+| Resources, Exam reports and Language support take no class context | Minor | a teacher picks the class again | - | the class carried | `status/C1-TCH-PAGES.md` | next teacher round | open |
+
+- **Rollback:** Cloudflare Pages rollback to `0c7ffa6b` (checkpoint 2), or `git revert -m 1 b55b5721 c5d3e6ea 9391d318` and the lead commits; no migration and no edge function changed.
+
 The inventories proposed packages portal by portal; several files appeared in two proposals. This table is the resolved ownership: one writer per file. States: Merged; awaiting independent review, Merged; awaiting independent review, Merged; awaiting independent review, Awaiting integration, Awaiting independent review, Needs refinement, Passed, Externally blocked.
 
 ## Foundations
