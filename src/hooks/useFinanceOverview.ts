@@ -102,6 +102,23 @@ export interface FinanceOverviewData {
   billedCount?: number;
   unpricedIds?: string[];
   unpricedOutsideSnapshot?: string[];
+  /**
+   * The month has a closing copy, and a billed child the tuition function could
+   * not price has no row in it (C3, QA-ENGINEERING-3): whether the month is
+   * closed for every billed child cannot be told. `isClosed` is then false (no
+   * "Closed", the live figures shown, which leave the child out, so the net is
+   * withheld on screen), and a caller says "not known" and offers no close.
+   * A state only: nothing here is summed, priced or read again.
+   */
+  closingNotKnown?: boolean;
+  /**
+   * What calculate-payroll said about the month's payroll period (`locked`,
+   * `lockedAt`): true = payroll is closed and Teacher Salary is what was paid
+   * at the close; null = not said (an older function, or payroll failed).
+   * Passed through as answered; the salary figures are unchanged.
+   */
+  payrollLocked?: boolean | null;
+  payrollLockedAt?: string | null;
   /** calculate-tuition-bulk's excusedLessons summed; null = figure unavailable. */
   excusedLoss: number | null;
 
@@ -235,6 +252,21 @@ export function useFinanceOverview(month: string) {
             .pop() as string)
         : null;
 
+      // Who the live sums above left out (aggregateLive skips an error row, and
+      // a student with no row at all adds nothing): said on the screen, never
+      // shown as a smaller real figure. Reads nothing new.
+      const pricedIds = new Set(
+        liveRows.filter((r: any) => r && !r.error && r.studentId).map((r: any) => String(r.studentId)),
+      );
+      const unpricedIds = enrolledIds.filter((id) => !pricedIds.has(id));
+      const snapshotIds = new Set((snapRows ?? []).map((r: any) => String(r.student_id)));
+      const unpricedOutsideSnapshot = unpricedIds.filter((id) => !snapshotIds.has(id));
+      // A closing copy exists but lacks a billed child who could not be priced:
+      // the count below compares the copy with the PRICED rows only, so it would
+      // call the month closed although the copy may be missing that child
+      // (C3, QA-ENGINEERING-3). Not known, rather than "Closed".
+      const closingNotKnown = !!snapshotMetrics && unpricedOutsideSnapshot.length > 0;
+
       // A month is "closed" when the snapshot covers every live target.
       // Partial coverage (some students snapshotted, others not) keeps the
       // displayed value live but still surfaces drift on the snapshot
@@ -242,7 +274,8 @@ export function useFinanceOverview(month: string) {
       const isClosed =
         !!snapshotMetrics &&
         snapshotMetrics.studentCount > 0 &&
-        snapshotMetrics.studentCount >= liveMetrics.studentCount;
+        snapshotMetrics.studentCount >= liveMetrics.studentCount &&
+        !closingNotKnown;
 
       const drift = snapshotMetrics
         ? {
@@ -289,16 +322,6 @@ export function useFinanceOverview(month: string) {
       // answered).
       const excusedLoss = forgoneTuition(liveRows, "excusedLessons", enrolledIds).total;
 
-      // Who the live sums above left out (aggregateLive skips an error row, and
-      // a student with no row at all adds nothing): said on the screen, never
-      // shown as a smaller real figure. Reads nothing new.
-      const pricedIds = new Set(
-        liveRows.filter((r: any) => r && !r.error && r.studentId).map((r: any) => String(r.studentId)),
-      );
-      const unpricedIds = enrolledIds.filter((id) => !pricedIds.has(id));
-      const snapshotIds = new Set((snapRows ?? []).map((r: any) => String(r.student_id)));
-      const unpricedOutsideSnapshot = unpricedIds.filter((id) => !snapshotIds.has(id));
-
       // Net = displayed (canonical) revenue − salary − everything else.
       //
       // "Everything else" and not the whole ledger: once the payroll is
@@ -335,6 +358,9 @@ export function useFinanceOverview(month: string) {
         billedCount: enrolledIds.length,
         unpricedIds,
         unpricedOutsideSnapshot,
+        closingNotKnown,
+        payrollLocked: payrollError || typeof payrollResult?.locked !== "boolean" ? null : payrollResult.locked,
+        payrollLockedAt: payrollError ? null : (typeof payrollResult?.lockedAt === "string" ? payrollResult.lockedAt : null),
         excusedLoss,
         netActual,
         netProjected,
