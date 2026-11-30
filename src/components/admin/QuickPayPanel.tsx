@@ -297,8 +297,21 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
     >
       <p className="font-medium text-hec-ink">
         Last save at <span className="tabular-nums">{dayjs(lastRun.at).tz().format("HH:mm")}</span>:{" "}
-        {lastRun.recorded.length} recorded
-        {lastRun.notRecorded.length > 0 ? `, ${lastRun.notRecorded.length} not confirmed` : ""}
+        {/* Each outcome counted under its own word (R5 m11): "already recorded by an
+            earlier try" IS money recorded, so it is never counted as not confirmed. */}
+        {[
+          `${lastRun.recorded.length} recorded`,
+          ...(["already", "refused", "unknown"] as const)
+            .map((kind) => [kind, lastRun.notRecorded.filter((r) => r.kind === kind).length] as const)
+            .filter(([, n]) => n > 0)
+            .map(([kind, n]) =>
+              kind === "already"
+                ? `${n} already recorded by an earlier try`
+                : kind === "refused"
+                  ? `${n} not recorded`
+                  : `${n} with no answer`,
+            ),
+        ].join(", ")}
       </p>
       {lastRun.recorded.length > 0 && (
         <ul className="space-y-0.5 text-hec-ink-soft">
