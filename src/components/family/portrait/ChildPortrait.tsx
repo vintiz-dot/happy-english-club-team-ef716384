@@ -369,7 +369,9 @@ export function ChildPortrait({
             </Avatar>
           }
           lines={[
-            <span key="name" style={carrying ? { viewTransitionName: carry(`child-${child.id}`) } : undefined}>
+            // C2 FAM (R5 Minor 7): the class reports' heading now carries the same name, so the name travels there.
+            // A block, so the carried box is one piece however a long name wraps.
+            <span key="name" className="block" style={carrying ? { viewTransitionName: carry(`child-${child.id}`) } : undefined}>
               {child.full_name}
             </span>,
           ]}
