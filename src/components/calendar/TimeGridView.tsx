@@ -86,6 +86,12 @@ function EventBlock({
   //   fit 2 = name, time, teacher; 1 = name, teacher; 0 = name only.
   const [fit, setFit] = useState<0 | 1 | 2>(2);
   const [grown, setGrown] = useState(false);
+  // C4 (final-entry defect): a box narrower than one word of the name ("Starters" in a lesson that shares its
+  // slot) no longer breaks the word letter by letter ("Star / ters"). Names wrap only between words; when a word
+  // is wider than the box, the name is shown one word per line and only a word that is still too wide ends in
+  // "…". The whole name stays in the hover title, the accessible name and the lesson sheet.
+  const [narrow, setNarrow] = useState(false);
+  const nameRef = useRef<HTMLDivElement | null>(null);
   const boxRef = useRef<HTMLButtonElement | null>(null);
   const lastWidth = useRef<number | null>(null);
 
@@ -93,9 +99,15 @@ function EventBlock({
   useLayoutEffect(() => {
     setFit(2);
     setGrown(false);
+    setNarrow(false);
   }, [height, event.class_name, event.teacher_name, event.start_time, event.end_time]);
 
   useLayoutEffect(() => {
+    const name = nameRef.current;
+    if (!narrow && name && name.scrollWidth > name.clientWidth + 1) {
+      setNarrow(true);
+      return;
+    }
     const el = boxRef.current;
     if (!el || grown) return;
     if (el.scrollHeight <= el.clientHeight + 1) return;
@@ -114,6 +126,7 @@ function EventBlock({
       if (lastWidth.current !== null && lastWidth.current !== w) {
         setFit(2);
         setGrown(false);
+        setNarrow(false);
       }
       lastWidth.current = w;
     });
@@ -176,15 +189,24 @@ function EventBlock({
         aria-hidden
         className={cn("absolute inset-y-0 left-0 w-[3px] rounded-l-hec-sm", color.rail)}
       />
-      <div className="flex items-start gap-1">
+      {/* In a narrow box the state icons wrap under the name, so the name keeps the box's whole width. */}
+      <div className={cn("flex items-start gap-1", narrow && "flex-wrap")}>
         <div
+          ref={nameRef}
           className={cn(
-            "min-w-0 flex-1 whitespace-normal break-words [hyphens:none] text-hec-caption font-semibold leading-tight",
+            "min-w-0 flex-1 [hyphens:none] text-hec-caption font-semibold leading-tight",
+            narrow ? "basis-full overflow-hidden" : "whitespace-normal break-normal",
             past ? past.text : color.text,
             treatment.label,
           )}
         >
-          {event.class_name}
+          {narrow
+            ? event.class_name.split(/\s+/).filter(Boolean).map((word, i) => (
+                <span key={i} className="block truncate">
+                  {word}
+                </span>
+              ))
+            : event.class_name}
         </div>
         {StateIcon ? <StateIcon className={cn("h-3.5 w-3.5 shrink-0", stateIconTone)} aria-hidden /> : null}
         {/* A wrong length is the Schedule's "wrong length" filter's own timer, not the warning triangle,
