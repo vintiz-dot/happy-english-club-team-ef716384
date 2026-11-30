@@ -16,7 +16,7 @@ import {
 import { User, ChevronDown, Check } from "lucide-react";
 import { useIvory } from "@/hooks/useIvory";
 import { familyCopy } from "@/lib/copy/family";
-import { CHILD_PARAM, addressesChild, searchWithChild } from "@/components/family/childSelection";
+import { CHILD_PARAM, addressesChild, drawsOwnChildControl, searchWithChild } from "@/components/family/childSelection";
 import { ageLine } from "@/components/family/SiblingLinks";
 
 export default function ProfileSwitcher() {
@@ -27,7 +27,7 @@ export default function ProfileSwitcher() {
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const { pathname } = useLocation();
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   // In the shell of every area (Layout): the system only where the route is listed.
   const ivory = useIvory();
 
@@ -67,6 +67,13 @@ export default function ProfileSwitcher() {
 
   // If only one student, auto-select and don't show switcher
   if (students.length === 1) {
+    return null;
+  }
+
+  // C2 FAM (R5 Minor 3): one child control per page. The family home (its tabs), Tuition and a family's class reports
+  // (their sibling links, which keep focus and history) draw their own, so the header steps aside there; the loading
+  // and the auto-select above still run. Everywhere else this stays the way to change child.
+  if (drawsOwnChildControl(pathname, role)) {
     return null;
   }
 
