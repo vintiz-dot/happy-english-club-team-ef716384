@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { dayjs } from "@/lib/date";
+import { dayjs, todayKey } from "@/lib/date";
 import Layout from "@/components/Layout";
 import { Card, CardContent } from "@/components/ui/card";
 import { AdminTuitionList } from "@/components/admin/AdminTuitionList";
@@ -52,11 +52,27 @@ const STATE_KEY: Record<string, FamilyTuitionCopyKey> = {
 };
 
 /**
- * A lesson line's state as calculate-tuition gives it (the register's mark, or Scheduled), in words with the Vietnamese
- * (C2 FAM, R5 Minor 8). The tone follows the register's everywhere else (Absent red, with its word). Presentation
- * only: which lessons are listed and their prices are the function's.
+ * A lesson line's state as calculate-tuition gives it, in words with the Vietnamese (C2 FAM, R5 Minor 8). The tone
+ * follows the register's everywhere else (Absent red, with its word). Presentation only: which lessons are listed and
+ * their prices are the function's.
+ *
+ * calculate-tuition lists a billed lesson with its mark, and "Present" when the row carries no other mark: every
+ * lesson is seeded with a "Present" nobody made, so a lesson still to come, or a held one nobody marked (the function's
+ * `unmarked`), also arrives as "Present". Such a line is never called attended: `unmarked` reads "No mark yet"; a lesson
+ * the function says was not held (`lessons[].held` false), or one dated after today when it does not say, reads
+ * "Scheduled". Any other mark (Late, Absent, Excused) is a person's and is shown as it is.
  */
-function lessonWord(status: string): { en: string; vi: string | null; tone: "success" | "warn" | "danger" | "neutral" } {
+function lessonWord(
+  status: string,
+  facts: { unmarked: boolean; held: boolean | undefined; date: string; today: string },
+): { en: string; vi: string | null; tone: "success" | "warn" | "danger" | "neutral" } {
+  if (status === "Present") {
+    if (facts.unmarked) {
+      return { en: familyTuitionCopy["tuition.session.noMark"].en, vi: familyTuitionCopy["tuition.session.noMark"].vi, tone: "neutral" };
+    }
+    const notYet = facts.held === false || (facts.held === undefined && facts.date.slice(0, 10) > facts.today);
+    if (notYet) return lessonWord("Scheduled", { ...facts, unmarked: false });
+  }
   switch (status) {
     case "Present":
       return { en: familyCopy["att.Present"].en, vi: familyCopy["att.Present"].vi, tone: "success" };
@@ -425,6 +441,13 @@ function ChildTuition() {
   // (a discount, or any other difference the function reports); otherwise it would
   // repeat the same figure on the next line (R1 m5).
   const showLessonsLine = tuitionData.totalDiscount !== 0 || tuitionData.baseAmount !== tuitionData.totalAmount;
+  // Whether each listed lesson was held, as the function's own lesson list says (by date and class); the lesson words
+  // below use it so a lesson still to come is never called attended. An older answer without the list: by date.
+  const heldOf = new Map<string, boolean>();
+  for (const l of tuitionData.lessons ?? []) {
+    if (typeof l.held === "boolean") heldOf.set(`${String(l.date).slice(0, 10)}|${l.class_id ?? ""}`, l.held);
+  }
+  const today = todayKey();
 
   return frame(
     <>
@@ -549,7 +572,13 @@ function ChildTuition() {
         >
           <ul className="divide-y divide-hec-line border-y border-hec-line">
             {tuitionData.sessionDetails.map((session, idx) => {
-              const word = lessonWord(session.status);
+              const line = session as typeof session & { unmarked?: boolean; class_id?: string };
+              const word = lessonWord(session.status, {
+                unmarked: line.unmarked === true,
+                held: heldOf.get(`${String(session.date).slice(0, 10)}|${line.class_id ?? ""}`),
+                date: String(session.date),
+                today,
+              });
               return (
               <li key={idx} className="flex min-h-hec-target items-center justify-between gap-3 py-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
