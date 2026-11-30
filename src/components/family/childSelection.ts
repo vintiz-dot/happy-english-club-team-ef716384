@@ -100,6 +100,58 @@ export function resolveChild(input: {
   return fallback ? { kind: "child", id: fallback, linkIgnored } : { kind: "none", linkIgnored };
 }
 
+/** One child of this login's roster as a page shows it: the full name (never cut) and the date of birth for the age. */
+export interface RosterChild {
+  id: string;
+  full_name: string;
+  date_of_birth: string | null;
+}
+
+/** The shell's answer as useShellQueries returns it; `complete: false` means a request errored (the rows are not trusted). */
+export interface RosterAnswer {
+  students?: ReadonlyArray<{ id?: unknown; full_name?: unknown; date_of_birth?: unknown }> | null;
+  complete?: boolean;
+}
+
+/**
+ * What a family page knows about this login's children, from the shell's roster read (Aurelia C2 FAM):
+ *  - `roster`: what resolveChild needs;
+ *  - `kids`: the children whose names the page can show (the live answer's; when the read failed, this login's last
+ *    complete answer, held in memory by the caller, only children with a name);
+ *  - `live`: `kids` come from an answer that just succeeded, so a list of them (sibling links) may be drawn.
+ * `asked` is false until the read may run (a signed-in person, the stored choice read): pending, nothing shown.
+ * `failed`: the read threw. A thrown read that left an earlier complete answer in place is still that answer.
+ */
+export function rosterView(input: {
+  asked: boolean;
+  answer: RosterAnswer | null | undefined;
+  failed: boolean;
+  confirmed?: readonly RosterChild[] | null;
+}): { roster: Roster; kids: RosterChild[]; live: boolean } {
+  const { asked, answer, failed } = input;
+  if (!asked) return { roster: { status: "pending" }, kids: [], live: false };
+  if (answer && answer.complete === true) {
+    const kids = rosterChildren(answer.students);
+    return { roster: { status: "ready", ids: kids.map((k) => k.id) }, kids, live: true };
+  }
+  if (failed || (answer && answer.complete === false)) {
+    const kids = (input.confirmed ?? []).filter((k) => !!k && normalizeChildId(k.id) !== null && typeof k.full_name === "string" && k.full_name.trim() !== "");
+    return { roster: { status: "failed", known: kids.map((k) => k.id) }, kids: [...kids], live: false };
+  }
+  return { roster: { status: "pending" }, kids: [], live: false };
+}
+
+/** The roster's rows as the pages use them (an id as text, the name as given, a date of birth or null). */
+export function rosterChildren(rows: RosterAnswer["students"]): RosterChild[] {
+  return (rows ?? [])
+    .filter((s) => !!s && s.id !== null && s.id !== undefined && String(s.id).trim() !== "")
+    .map((s) => ({
+      id: String(s.id),
+      full_name: typeof s.full_name === "string" ? s.full_name : "",
+      date_of_birth: typeof s.date_of_birth === "string" ? s.date_of_birth : null,
+    }));
+}
+
 /**
  * The query string (without "?") that names `id`, every other parameter kept in its order; null when the address
  * already names that child. `search` is a location.search ("?a=1"), a query string or URLSearchParams.
