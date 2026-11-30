@@ -186,6 +186,8 @@ function buildDbFresh() {
     if (HW === "none") homeworkRpc = { homeworks: [], submissions: [] };
     if (HW === "failed") fail.push("rpc:get_student_homeworks");
     if (HW === "paused") pause.push("rpc:get_student_homeworks");
+    // C1 STU-HW: an early hand-in looks for its early-bird row first (none yet), so the hand-in reads a real empty table
+    tables.early_submission_rewards = [];
     // C1 STU-HW: &hw=late2 two pieces of work past their date: the hero is the OLDER one ("Animal fact file", 6 days)
     if (HW === "late2") homeworkRpc.homeworks = [...homeworkRpc.homeworks, hw("hw-late-old", "Animal fact file", day(-6))];
     // C1 STU-HW: &hw=grade-new one homework marked two hours ago that this device has not celebrated. In a fresh tab
