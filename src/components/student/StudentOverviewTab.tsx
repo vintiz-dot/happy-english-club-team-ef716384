@@ -115,6 +115,9 @@ export function StudentOverviewTab({
   const openEnrollmentsFor = (classId: string) =>
     enrollments.filter((e: any) => !e.end_date && classOf(e)?.id === classId);
   const datedEnrollments = enrollments.filter((e: any) => !!e.end_date);
+  // An enrolment that ends today or later (the profile header's rule for "in class now").
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const endingLater = datedEnrollments.some((e: any) => String(e.end_date).slice(0, 10) >= todayIso);
   const discountWords = (enrollment: any) =>
     enrollment.discount_type ? (
       <span className="tabular-nums">
@@ -196,6 +199,15 @@ export function StudentOverviewTab({
               );
             })}
           </div>
+        ) : endingLater ? (
+          // This part lists enrolments with no end date; one that ends later is still a class the
+          // child is in (the header counts it), so the empty words must not say "not in a class".
+          <EmptyState
+            kind="none"
+            compact
+            title="Every enrolment has an end date"
+            body="They are listed under Ended or ending. Extend one on the Enrolments tab."
+          />
         ) : (
           <EmptyState kind="none" compact title="Not in a class now" body="Enrol the child on the Enrolments tab." />
         )}
