@@ -367,7 +367,8 @@ console.log("=== round 2: the components keep the rulings ===");
   ok("the workspace passes quietWhenEmpty", /<LessonRecord[^>]*quietWhenEmpty/.test(wsx));
   ok("'No recording for this lesson' only behind recordingSeen === \"none\"", /seen === "none"\) \{\s*return <EmptyState compact kind="none" title="No recording for this lesson"/.test(wsx));
   ok("a failed voice-group read is an error with Retry", /voiceGroupsReadFailed\(groupsQ\.data\)/.test(wsx) && /groupsQ\.refetch\(\)/.test(wsx));
-  ok("voice groups come before speaking time on Who spoke", wsx.indexOf("<VoiceGroups") > 0 && wsx.indexOf("<VoiceGroups") < wsx.indexOf("<ChildSpeaking"));
+  // C3: VoiceGroups is mounted as its memo (StableVoiceGroups), unchanged inside.
+  ok("voice groups come before speaking time on Who spoke", wsx.indexOf("<StableVoiceGroups") > 0 && wsx.indexOf("<StableVoiceGroups") < wsx.indexOf("<ChildSpeaking"));
   ok("speaking time is closed by default in the workspace", /<ChildSpeaking[^>]*collapsible=\{visible\}/.test(wsx) && /useState\(!collapsible\)/.test(cs));
   ok("useVoiceGroups reads the same table and columns", /from\("lesson_monitor_voice_groups"\)\s*\.select\("group_key, seconds, line_count, suggested_student, suggested_score, answer, student_id"\)/.test(lm));
   ok("ChildSpeaking never scales to the top child", !/Math\.max\(1, \.\.\.s\.childrenS/.test(cs) && !/bg-hec-chart-3/.test(cs));
@@ -626,7 +627,7 @@ console.log("=== C1 LI: the code keeps its promises ===");
   ok("a ?t= link waits for a Retry when the parts could not be read", /audio\.mode === "unreadable"\) \{ setReveal/.test(wsx));
   ok("'Answer this voice' only for groups Who spoke has a row for, unanswered", /answerable=\{openGroups\}/.test(wsx) && /rows\.filter\(\(g\) => !g\.answer\)/.test(wsx) && /open\.has\(line\.speaker\.group\)/.test(tp));
   ok("the legend and the filter count the lines with no time too", /classCounts\(\[\.\.\.\(view\?\.lines \?\? \[\]\), \.\.\.\(view\?\.untimed \?\? \[\]\)\]\)/.test(tp));
-  ok("VoiceGroups gets the pilot's spans and plays a span to its end", /spans=\{spans\}/.test(wsx) && /audio\.seek\(t, true, until\)/.test(wsx));
+  ok("VoiceGroups gets the pilot's spans and plays a span to its end", /spans=\{spans\}/.test(wsx) && /audioSeek\(t, true, until\)/.test(wsx) && /play=\{playSpan\}/.test(wsx));
   ok("What was recorded never stands over nothing (said only when every read answered, C2)",
     /quietWhenEmpty && states\.allEmpty === "empty" && \(/.test(record) && /Nothing from these sources for this lesson yet/.test(record));
   ok("a failed record read offers Retry", /onRetry=\{\(\) => void q\.refetch\(\)\}/.test(record));
@@ -734,7 +735,10 @@ console.log("=== C2 Major 3: a failed read in What was recorded is not 'none' ==
   ok("without the hook's failures the all-empty line does not claim absence", /none was found, or this login could not read it/.test(record));
   ok("the record is on Aurelia parts (no shadcn Badge or Button)", !/@\/components\/ui\/(badge|button)/.test(record) && !/\bEMPTY\b/.test(record));
   ok("with failures not reported, parts left out are not claimed empty", /Parts not shown here had nothing found, or could not be read by this login/.test(record));
-  ok("the admin's source line never says 'no' for a read that failed or was not reported", /failedSet\.has\(source\) \? "could not be read" : failed === null \? "none found" : "no"/.test(record));
+  // C3 (R6 Minor 4): "none", never a bare "no"; the lesson monitor's says who can open it.
+  ok("the admin's source line never says 'no' for a read that failed or was not reported", /failedSet\.has\(source\) \? "could not be read" : failed === null \? "none found" : "none"/.test(record)
+    && !/: "no"\)/.test(record));
+  ok("the admin's lesson monitor source says only the lesson's teacher can open it", /lesson monitor: \{d\.sources\.monitor \? "yes" : failedSet\.has\("monitor"\) \? "could not be read" : "only the lesson's teacher can open it"\}/.test(record));
 }
 
 console.log("=== C2 Minors 16-17: readable dates, the pilot reader's rows and history ===");
@@ -751,6 +755,102 @@ console.log("=== C2 Minors 16-17: readable dates, the pilot reader's rows and hi
   ok("dates are readable on the list, the monitor and the review page",
     /lessonDay\(r\.date\)/.test(read2("src/pages/TeacherClassReports.tsx")) && /lessonDay\(r\.session_date\)/.test(mon) && /lessonDay\(L\.date\)/.test(read2("src/pages/TeacherLessonReportReview.tsx")));
   ok("Rebuild is an outline action; Build report stays the primary", /variant=\{row \? "outline" : "default"\}/.test(read2("src/pages/TeacherLessonReportReview.tsx")));
+}
+
+// ------------------------------------------------------------------ Aurelia C3 (R6 review)
+console.log("=== C3 Minor 3: the record's alert names only what the record shows ===");
+{
+  const has0 = { talk: false, children: false, transcript: false };
+  const plan = W.recordPartStates({ failed: ["plan"], has: has0 });
+  eq("the lesson plan failing names nothing and withholds nothing (the record shows no plan)", [plan.failedWords, plan.allEmpty, plan.parts],
+    [[], "empty", { talk: "empty", children: "empty", transcript: "empty" }]);
+  eq("the approved report and the draft are named as what the record shows from them, once",
+    W.recordPartStates({ failed: ["approved", "draft", "notes"], has: { talk: false, children: true, transcript: false } }).failedWords,
+    ["the report's notes on each child"]);
+  ok("every source the record names is in words the page shows", W.RECORD_UNSHOWN_SOURCES.includes("plan") && !Object.values(W.RECORD_SOURCE_WORD).some((w) => /approved report|draft report/.test(w)));
+}
+
+console.log("=== C3 Major 1: the Report region's rules ===");
+{
+  eq("hanoiDateTime reads a stored moment in Hanoi (UTC+7)",
+    [W.hanoiDateTime("2026-11-29T10:42:00Z"), W.hanoiDateTime("2026-12-31T17:30:00+00:00"), W.hanoiDateTime("2026-11-29T08:05:00+07:00"), W.hanoiDateTime(null), W.hanoiDateTime("not a date")],
+    ["29 Nov 2026, 17:42", "1 Jan 2027, 00:30", "29 Nov 2026, 08:05", "", ""]);
+  const A = await load("src/lib/lessonReportApproval.ts", "lra");
+  const body = {
+    lesson: { title: "Sea animals", summary: "" },
+    objectives: [{ text: "Name six sea animals", met: "yes" }],
+    students: [{ student_id: "kid-1", attendance: "Present", points: 3, name_moments: [{ t: 12, quote: "Zoe said dolphin" }] }],
+    quiz: { title: "Quiz", questions: [{ kind: "choice", prompt: "", options: ["a", "b"], answer: "a" }] },
+  };
+  const d = A.readDraft(body);
+  const review = { comments: {}, excluded: [], quiz: { include: true, due_date: null, points: 10, body: null } };
+  const probs = A.approvalProblems(d, review);
+  ok("the crafted draft has a problem of every kind", probs.length >= 4, JSON.stringify(probs));
+  ok("every sentence approvalProblems says points at where it is fixed", probs.every((p) => W.problemTarget(p) !== null), JSON.stringify(probs.map((p) => [p, W.problemTarget(p)])));
+  eq("problemTarget: each kind to its part, a question to its number",
+    ["Keep 2 to 4 objectives.", "The lesson needs a summary.", "Accept or delete 2 name suggestions.", "A review quiz has 1 to 15 questions.", "Question 3 has no answer.", "Something new."].map((p) => W.problemTarget(p)),
+    [{ part: "objectives", question: null }, { part: "lesson", question: null }, { part: "children", question: null }, { part: "quiz", question: null }, { part: "quiz", question: 3 }, null]);
+  const ready = A.readDraft({ ...body, lesson: { title: "Sea animals", summary: "We named sea animals." },
+    objectives: [{ text: "Name six sea animals", met: "yes" }, { text: "Use can / can't", met: "partly" }],
+    students: [{ student_id: "kid-1", attendance: "Present", points: 3, name_moments: [] }, { student_id: "kid-2", attendance: "Absent", points: 0, name_moments: [] }],
+    photos: [{ photo_id: "p1", share: true }, { photo_id: "p2", share: false }],
+    quiz: { title: "Quiz", questions: [{ kind: "choice", prompt: "A dolphin can ___", options: ["swim", "fly"], answer: "swim" }] } });
+  const r2 = { comments: {}, excluded: ["kid-2"], quiz: { include: true, due_date: "2026-12-04", points: 10, body: null } };
+  eq("a ready draft has no problem", A.approvalProblems(ready, r2), []);
+  const args = A.buildApproval(ready, r2, { sessionId: "ses-1", enrolled: ["kid-1", "kid-2"], workOwner: {}, lessonPhotoIds: ["p1", "p2"], model: null });
+  const lines = W.approvalSummary({ children: args.p_students.length, leftOut: 2 - args.p_students.length, photos: args.p_photo_ids.length,
+    quiz: args.p_quiz ? { questions: args.p_quiz.questions.length, due: r2.quiz.due_date } : null, again: false });
+  eq("the approval dialog says what goes out, from buildApproval's own counts", lines, [
+    "Each family sees the class part and their own child's part.",
+    "Parts go out for 1 child; 1 child is left out.",
+    "1 photo is shared.",
+    "The review quiz (1 question) is set as homework, due 4 Dec 2026.",
+  ]);
+  eq("approving again says it replaces what families see; nothing set is said as nothing",
+    W.approvalSummary({ children: 0, leftOut: 0, photos: 0, quiz: null, again: true }),
+    ["This replaces the report families see now.", "Each family sees the class part and their own child's part.", "No child's part goes out.", "No photo is shared.", "No review quiz is set."]);
+  eq("serverDetail: the message, else the code, cut; nothing gives null",
+    [W.serverDetail(new Error("permission denied for table lesson_reports")), W.serverDetail({ code: "42501" }), W.serverDetail({}), W.serverDetail(null), W.serverDetail("x".repeat(400)).length],
+    ["permission denied for table lesson_reports", "42501", null, null, 300]);
+  eq("workspaceRegionOf: ?view= wins; a moment with no view opens the recording; else the report",
+    [W.workspaceRegionOf("speakers", null), W.workspaceRegionOf(null, "4:32"), W.workspaceRegionOf("report", "4:32"), W.workspaceRegionOf(null, null), W.workspaceRegionOf("nonsense", null), W.workspaceRegionOf(null, "soon")],
+    ["speakers", "recording", "report", "report", "report", "report"]);
+
+  const page = read2("src/pages/TeacherLessonReportReview.tsx");
+  ok("Build again and Approve ask through named dialogs, never window.confirm", !/window\.confirm/.test(page) && (page.match(/<ConfirmDestructiveDialog/g) ?? []).length === 2
+    && /onConfirm=\{runBuild\}/.test(page) && /onConfirm=\{confirmApprove\}/.test(page));
+  ok("a refusal is said in the house's words; the server's own only behind Details", /throw new Error\(WORDS\.buildRefused\)/.test(page) && /throw new Error\(WORDS\.approveRefused\)/.test(page)
+    && !/\$\{row\.error\}/.test(page) && !/e\?\.message/.test(page) && /<ServerDetails detail=\{row\.error\} \/>/.test(page));
+  ok("the build call and its argument are unchanged", /const redo = !!approved\.data;/.test(page) && (page.match(/buildDraft\.mutateAsync\(/g) ?? []).length === 1 && /await buildDraft\.mutateAsync\(redo\);/.test(page));
+  ok("the approval's arguments are built as before and sent once",
+    /const args = buildApproval\(draft, review, \{\s*sessionId, enrolled: records\.data\.enrolled, workOwner: records\.data\.workOwner,\s*lessonPhotoIds: \(photos\.data \?\? \[\]\)\.map\(\(p\) => p\.id\), model: row\?\.model \?\? null,\s*\}\);\s*try \{\s*await approve\.mutateAsync\(args\);/.test(page)
+    && (page.match(/approve\.mutateAsync\(/g) ?? []).length === 1);
+  ok("Absent reads red with its word", /tone=\{absent \? "danger" : "neutral"\}/.test(page) && /\/\^absent\$\/i\.test\(s\.attendance/.test(page));
+  ok("no spinner, no raw palette, no shadcn Badge, no font-mono, no card recipe, no browser-locale date",
+    !/animate-spin|Loader2/.test(page) && !/\b(text|bg|border)-(amber|red|green|blue|yellow|gray|slate|zinc|emerald|orange)-\d/.test(page)
+    && !/@\/components\/ui\/badge/.test(page) && !/font-mono/.test(page) && !/const card = /.test(page) && !/toLocaleString\(\)/.test(page));
+  ok("the AI's text is labelled a draft until approved", /Draft written by the AI/.test(page) && /no family sees any of it until you approve/.test(page));
+  ok("loading is shaped, building is said in words", /<SkeletonText heading lines=\{3\} label="Loading this lesson's draft"/.test(page) && /Building the draft from the lesson's transcript/.test(page));
+  ok("on a phone the approval bar takes the teacher to the first problem", /sticky bottom-0[^"]*lg:hidden/.test(page) && /jumpTo\(problems\[0\]\)/.test(page));
+  ok("Build and Download stand only on the Report region", /const onReport = workspaceRegionOf\(params\.get\("view"\), params\.get\("t"\)\) === "report";/.test(page) && /actions=\{onReport && /.test(page));
+  ok("the inputs the navigation suite types into keep their names", /aria-label="Title"/.test(page) && /aria-label="Points"/.test(page));
+  const parts = [read2("src/components/lessonReports/LessonPhotoCapture.tsx"), read2("src/components/lessonReports/LessonPlanPicker.tsx")];
+  ok("the photo and plan pickers: no spinner, no window.confirm, no old tokens", parts.every((s) => !/animate-spin|Loader2|window\.confirm|muted-foreground|text-sm|text-xs/.test(s)));
+  ok("the photo and plan writes are unchanged", /add\.mutateAsync\(\{ files, kind, caption \}\)/.test(parts[0]) && /remove\.mutateAsync\(p\)/.test(parts[0])
+    && /add\.mutate\(pick\)/.test(parts[1]) && /remove\.mutate\(p\.id\)/.test(parts[1]));
+}
+
+console.log("=== C3 Minor 5: a Play the browser refuses is not deleted audio ===");
+{
+  const dom = (name) => Object.assign(new Error("x"), { name });
+  eq("playRejection", [W.playRejection(dom("NotAllowedError")), W.playRejection(dom("AbortError")), W.playRejection(dom("NotSupportedError")), W.playRejection(new Error("load")), W.playRejection(null)],
+    ["held", "aborted", "failed", "failed", "failed"]);
+  const audio = read2("src/hooks/useLessonAudio.ts");
+  ok("the held words are an instruction, not a deletion", /held: "The browser held the sound back\. Press Play again\."/.test(audio));
+  ok("both play() calls tell a held Play apart, keep the part, and say it", (audio.match(/playRejection\(refused\)/g) ?? []).length === 2 && (audio.match(/setError\(AUDIO_WORDS\.held\)/g) ?? []).length === 2);
+  ok("only a real failure clears the loaded part", /if \(why === "failed"\) throw refused;/.test(audio));
+  ok("play reads the head from a ref and no longer changes every frame", /const head = positionRef\.current;/.test(audio) && /\}, \[seek, setStatus, startAudioLoop\]\);/.test(audio));
+  ok("the panel says a held Play in ink, a failure as an alert", /audio\.error === AUDIO_WORDS\.held \?/.test(read2("src/components/lessonWorkspace/RecordingPanel.tsx")));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
