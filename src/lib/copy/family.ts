@@ -219,6 +219,7 @@ export const familyCopy = {
   "link.loadingChild": { en: "Finding which child this page is for", vi: "Đang xác định trang này dành cho con nào", draft: true },
   // Spoken when the child on the page changes (a polite live region; the page's heading changes with it).
   "reports.showing": { en: "Showing {name}'s class reports", vi: "Đang xem báo cáo buổi học của {name}", draft: true },
+  "home.showing": { en: "Showing {name}'s page", vi: "Đang xem trang của {name}", draft: true },
   // The register (Minor 3): a held lesson whose only row is the seeded "Present" nobody made is not counted as attended.
   "att.unmarked": { en: "{n} held lessons have no mark from the teacher yet, so they are not counted here.", vi: "Có {n} buổi học đã diễn ra nhưng giáo viên chưa điểm danh, nên chưa được tính ở đây.", draft: true },
   "att.unmarkedOne": { en: "1 held lesson has no mark from the teacher yet, so it is not counted here.", vi: "Có 1 buổi học đã diễn ra nhưng giáo viên chưa điểm danh, nên chưa được tính ở đây.", draft: true },

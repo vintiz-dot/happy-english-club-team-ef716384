@@ -63,6 +63,7 @@ import { PortraitSkeleton } from "@/components/family/portrait/PortraitSkeleton"
 import { FamilyAssistant } from "@/components/family/portrait/FamilyAssistant";
 import type { AttendanceMark } from "@/components/family/portrait/AttendanceStrip";
 import { familyCopy } from "@/lib/copy/family";
+import { fill } from "@/lib/copy/student";
 import type { ShortCause } from "@/components/family/weekSentence";
 import { useQueryClient } from "@tanstack/react-query";
 import { shellStudentsKey } from "@/hooks/useShellQueries";
@@ -603,6 +604,13 @@ export default function FamilyDashboard() {
         )}
 
         {ready && children.length === 1 && selected && portraitOf(selected)}
+
+        {/* C1 FAM (R4 accessibility): the panel changes wholesale on a tab switch, so the new child is said once. */}
+        {ready && children.length > 1 && selected ? (
+          <p className="sr-only" aria-live="polite">
+            {switched ? fill(familyCopy["home.showing"].en, { name: selected.full_name }) : ""}
+          </p>
+        ) : null}
 
         {ready && children.length > 1 && selected && (
           <UnderlineTabs
