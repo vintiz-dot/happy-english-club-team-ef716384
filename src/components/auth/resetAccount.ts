@@ -34,3 +34,14 @@ export function accountChangeOf(prev: ResetIdentity | undefined, next: ResetIden
   if (next === null) return { kind: "signedOut" };
   return { kind: "changed", email: next.email };
 }
+
+/**
+ * What the page says now, against the person the form OPENED for: another person, or no session; null once the
+ * session is that person again (signed out and back in as them in another tab), so the warning does not outlive the
+ * change. `openedAs` undefined = the form has not opened for anyone yet.
+ */
+export function accountNoticeOf(openedAs: ResetIdentity | undefined, next: ResetIdentity): ResetAccountChange | null {
+  if (openedAs === undefined || key(openedAs) === key(next)) return null;
+  if (next === null) return { kind: "signedOut" };
+  return { kind: "changed", email: next.email };
+}
