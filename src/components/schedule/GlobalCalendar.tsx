@@ -283,8 +283,14 @@ const GlobalCalendar = ({
   useEffect(() => {
     if (!wantsDeepLink || !linkFetched || openedFor.current === initialSessionId) return;
     openedFor.current = initialSessionId!;
-    if (linked && linked.status !== "Canceled") setSelectedSession(linked);
+    // A lesson the person opened here (its own history entry, reached again by a reload or Forward)
+    // reopens whatever its status, as a click on it would; a link from elsewhere keeps its rule.
+    const openedHere =
+      sessionInAddress && (location.state as LessonEntryState | null)?.hecLessonOpened === initialSessionId;
+    if (linked && (linked.status !== "Canceled" || openedHere)) setSelectedSession(linked);
     else setOpenFailed(true);
+    // location.state is read from the same render as the answer; it is not a reason to run again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsDeepLink, linkFetched, linked, initialSessionId]);
 
   // The Schedule's lesson in the address (keepInAddress). The address is the truth for which lesson is
