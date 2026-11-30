@@ -92,7 +92,7 @@ export function returnLink(directory: Directory, from: string | null): ReturnLin
   if (from === null || from === "") return plain;
   if (from !== path && !from.startsWith(`${path}?`)) return plain;
   // No second path, no scheme, no backslash or control character: an internal address of this directory only.
-  if (/[\\\u0000-\u001f]/.test(from) || from.includes("//")) return plain;
+  if (from.includes("\\") || from.includes("//") || [...from].some((ch) => ch.charCodeAt(0) < 0x20)) return plain;
   const query = from.slice(path.length);
   const filtered = isFilteredDirectory(directory, query);
   return {

@@ -34,7 +34,7 @@ export const homeworkDraftKey = (studentId: string, homeworkId: string) => `hec-
 export function hasAnswerText(html: string | null | undefined): boolean {
   if (!html) return false;
   if (/<img\b/i.test(html)) return true;
-  return html.replace(/<[^>]*>/g, "").replace(/&nbsp;| /g, " ").trim().length > 0;
+  return html.replace(/<[^>]*>/g, "").replace(/&nbsp;|\u00a0/g, " ").trim().length > 0;
 }
 
 /** Reads a stored draft; anything malformed is no draft. */
