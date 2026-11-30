@@ -179,8 +179,9 @@ function EventChip({ event, onSelect, draggable, compact, colorFor, onExtraHeigh
   const visibleText = [timeShown ? formatTime(event.start_time) : "", compact ? "" : event.class_name]
     .filter((p) => p.length > 0)
     .join(" ");
+  // The count is the lesson's attendance marks, said as such (C2, as the week and list views: "2 marked").
   const label = eventAccessibleName(
-    [visibleText, showCount && String(event.enrolled_count)],
+    [visibleText, showCount && `${event.enrolled_count} marked`],
     [
       !timeShown && formatTime(event.start_time),
       compact && event.class_name,
@@ -242,7 +243,7 @@ function EventChip({ event, onSelect, draggable, compact, colorFor, onExtraHeigh
             <span aria-hidden className="h-2 w-2 rounded-full bg-hec-warn" />
           )}
           {showCount ? (
-            <span className="tabular-nums text-hec-ink-soft">{event.enrolled_count}</span>
+            <span className="whitespace-nowrap tabular-nums text-hec-ink-soft">{event.enrolled_count} marked</span>
           ) : null}
         </span>
       ) : null}
