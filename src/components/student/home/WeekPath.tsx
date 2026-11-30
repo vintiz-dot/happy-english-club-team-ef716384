@@ -12,7 +12,7 @@ import { InkCheck } from "@/components/fx/InkCheck";
 import { LiveDot } from "@/components/fx/LiveDot";
 import { CARD, CARD_TITLE, FOCUS } from "@/components/student/nova/ivory";
 import { cn } from "@/lib/utils";
-import { dayjs } from "@/lib/date";
+import { dayjs, nowBangkok } from "@/lib/date";
 import { useCopy } from "@/lib/copy/useCopy";
 import { viShortDate } from "./dueWords";
 import { DrawOncePerDay } from "./DrawOncePerDay";
@@ -29,11 +29,11 @@ interface Stop {
 }
 
 function stopsOf(data: HomeData): Stop[] {
-  // this ISO week by exactly the rule the week strip uses (useLoginChallenge.ts: dayjs().startOf("isoWeek"), the
-  // device's day), so the two "this week" blocks on one screen always name the same week. Moving both to the Hanoi
-  // day is the lead's (the hook is not this package's): STU-HOME status, round 5.
-  const monday = dayjs().startOf("isoWeek").format("YYYY-MM-DD");
-  const sunday = dayjs().endOf("isoWeek").format("YYYY-MM-DD");
+  // this ISO week by exactly the rule the week strip uses (useLoginChallenge.ts: nowBangkok().startOf("isoWeek"), the
+  // school's day in Hanoi since C1 STU-HW), so the two "this week" blocks on one screen always name the same week,
+  // also on a phone set to another time zone (C2 STU, R5 m15).
+  const monday = nowBangkok().startOf("isoWeek").format("YYYY-MM-DD");
+  const sunday = nowBangkok().endOf("isoWeek").format("YYYY-MM-DD");
   const inWeek = (d?: string | null) => !!d && d.slice(0, 10) >= monday && d.slice(0, 10) <= sunday;
   const homework: Stop[] = data.homework.all
     .filter((h) => inWeek(h.due_date))
