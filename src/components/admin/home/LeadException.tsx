@@ -2,7 +2,7 @@
  * Admin home > "Start here": the one decision the home leads with (brief s.4, Administrator: "Lead with the most
  * important verified exception, the affected record, the reason and its action").
  *
- * Which row it is: home/leadException.ts (`chooseLead`, through useDecisions): the first verified row in the list's
+ * Which row it is: home/leadChoice.ts (`chooseLead`, through useDecisions): the first verified row in the list's
  * order of importance (the biggest balance to check, then Reports > Checks, the review queues, admissions, teaching,
  * front desk), held as a skeleton while a read that could outrank it is still running, and saying so when a read
  * that could have outranked it failed. The list below leaves this row out (`AdminAlerts leadShownAbove`), so it is
@@ -28,7 +28,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { groupTitle, rowName, useDecisionsFromHome, type DecisionRow } from "@/components/admin/AdminAlerts";
 import { balancesDefinition } from "@/lib/adminBalances";
-import { joinNames } from "./leadException";
+import { joinNames } from "./leadChoice";
 
 /** The same frame in every state, so nothing jumps when the lead arrives. */
 const FRAME = "relative min-w-0 border-y border-hec-line py-5 pl-5 sm:pl-6";

@@ -17,7 +17,7 @@
  *
  * Every row about one record opens THAT record: a family's page, a child's profile on its Tuition tab (balances)
  * or its Attendance tab (low attendance). The home's "Start here" row is chosen here too (`lead`, from
- * home/leadException.ts) and rendered by home/LeadException.tsx; the list leaves it out when it is shown above.
+ * home/leadChoice.ts) and rendered by home/LeadException.tsx; the list leaves it out when it is shown above.
  */
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -43,7 +43,7 @@ import { useCheckProblems } from "@/hooks/useCheckProblems";
 import { EmptyState, ErrorState, FOCUS, Money, NAME, SkeletonRows, StatusBadge } from "@/components/aurelia";
 import { useHanoiDayKey } from "@/components/admin/home/useHanoiDay";
 import { readAllPages } from "@/components/admin/home/readAllPages";
-import { chooseLead, type Lead, type LeadSlot, type LeadSlotStatus } from "@/components/admin/home/leadException";
+import { chooseLead, type Lead, type LeadSlot, type LeadSlotStatus } from "@/components/admin/home/leadChoice";
 import {
   balanceAction,
   balanceSentence,
@@ -588,7 +588,7 @@ export interface Decisions {
   total: number | null;
   /** How many of `total` are balances to check (one family or child a row). The header names them apart. */
   balances: number;
-  /** The home's "Start here" row (home/leadException.ts). */
+  /** The home's "Start here" row (home/leadChoice.ts). */
   lead: Lead<DecisionRow>;
   /** The Hanoi month ("YYYY-MM") the balances are counted before. */
   thisMonth: string;

@@ -2,7 +2,7 @@
 //
 // src/lib/adminBalances.ts maps public.admin_balances_to_check() (migration 20261130110000) to rows: the server's
 // amount untouched, its order kept, a broken answer a FAILED read (never "none"), each row opening the exact record
-// (a family's page, or a child's profile on its Tuition tab). src/components/admin/home/leadException.ts picks the
+// (a family's page, or a child's profile on its Tuition tab). src/components/admin/home/leadChoice.ts picks the
 // home's "Start here" row: the first verified decision in the list's order, never one a pending read could outrank.
 // Both files import nothing, so they are loaded with Node's own type stripping (esbuild when that is missing).
 // Pure: no database, no browser.
@@ -26,7 +26,7 @@ async function load(rel) {
 }
 
 const B = await load("src/lib/adminBalances.ts");
-const L = await load("src/components/admin/home/leadException.ts");
+const L = await load("src/components/admin/home/leadChoice.ts");
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
