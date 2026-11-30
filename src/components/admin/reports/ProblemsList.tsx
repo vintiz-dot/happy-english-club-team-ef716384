@@ -258,8 +258,9 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
     setRechecking(true);
     void refresh().finally(() => setRechecking(false));
   };
+  // Warn, not a neutral note: the list may be missing problems (R5 m12).
   const couldNotRun = incomplete && (
-    <Notice tone="neutral">
+    <Notice tone="warn">
       <p className="font-medium">
         {checks.notes.length === 1 ? "One check could not run" : "Some checks could not run"}, so this is not a full answer:
       </p>
@@ -310,7 +311,8 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
     : checks.total === 1 ? "1 problem needs you" : `${checks.total} problems need you`;
 
   return section(
-    <span role="alert">{headline}</span>,
+    // Polite, so a refresh that finds the same count is not announced as an alarm again (R5 Accessibility).
+    <span role="status">{headline}</span>,
     `${CHECKS_ORDER} Each problem says why it matters, shows the figures, and has the button that fixes it; the first is the one to start with.`,
     <div className="space-y-4">
       {couldNotRun}
