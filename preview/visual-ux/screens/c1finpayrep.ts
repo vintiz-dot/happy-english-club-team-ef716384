@@ -10,6 +10,9 @@
 //                                                   worked out today 4.050.000 / 3.000.000 / 2.500.000 ₫
 //                                                   (one lesson of Cô Trần Thu Hà's corrected after the close: +270.000 ₫)
 //                              two back     calculate-payroll answers with an error (a made-up refusal)
+//                              seven back   (C3, &month=<seven back>) OPEN, the same three staff and figures as
+//                                           this month, but outside the six months Payroll books and closes:
+//                                           read-only, Add to Expenditures off, no Close, the sentence why
 //   c1-payroll-period-unknown this month, the payroll_periods read fails: the month's state is not known
 //   c1-payroll-lines-failed  last month (closed), the payroll_lines read fails: no drift, no Carry
 //   c1-payroll-failed        this month, calculate-payroll does not answer at all
@@ -123,6 +126,9 @@ function adminPayroll(body: any) {
     return { data: { locked: true, payrollData: CLOSED_MONTH.map((s) => payrollRow(s, { frozen: s.frozen, frozenHeld: s.frozenHeld })) }, error: null };
   }
   if (m === localMonth(2)) return { data: { error: `Made-up refusal: the lessons of ${m} could not be read, so nothing was worked out.` }, error: null };
+  // C3: seven months back, open and earning, outside the six months Payroll books and closes:
+  // read-only (no Add to Expenditures, no Close), with the sentence why.
+  if (m === localMonth(7)) return { data: { locked: false, payrollData: OPEN_MONTH.map((s) => payrollRow(s)) }, error: null };
   return { data: { locked: false, payrollData: [] }, error: null };
 }
 
