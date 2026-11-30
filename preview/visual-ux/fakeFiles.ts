@@ -24,6 +24,19 @@ try {
   /* no window */
 }
 
+/** A silent mono 16-bit PCM WAV of `s` seconds (made up; no sound in it). */
+function silentWav(s = 10, rate = 8000): Blob {
+  const n = s * rate;
+  const b = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(b);
+  const w = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, "data"); v.setUint32(40, n * 2, true);
+  return new Blob([b], { type: "audio/wav" });
+}
+
 export const R2_BUCKETS: ReadonlySet<string> = new Set<string>();
 export const files = {
   async upload(_bucket: string, path: string, _file: Blob, _type?: string) {
@@ -37,6 +50,7 @@ export const files = {
   },
   async signedUrls(_bucket: string, paths: string[]) { return Object.fromEntries(paths.map((p) => [p, isPicturePath(p) ? stubPicture(p) : "about:blank#" + p])); },
   async signedUrl(_bucket: string, path: string) { return isPicturePath(path) ? stubPicture(path) : "about:blank#" + path; },
-  async download(_bucket: string, _path: string) { return new Blob(["x"]); },
+  // C1 LI: lesson audio is a synthetic 10-second SILENT WAV (never a voice), so the playhead can run in the preview.
+  async download(bucket: string, _path: string) { return bucket === "class-recorder-audio" ? silentWav() : new Blob(["x"]); },
   async remove(_bucket: string, _paths: string[]) { return { error: null }; },
 } as any;

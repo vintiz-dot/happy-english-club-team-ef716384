@@ -247,7 +247,8 @@ const bell = src("src/components/NotificationBell.tsx");
 ok("bell: no /classes/:id (no such route)", !/navigate\(`\/classes\//.test(bell));
 ok("bell: no /journal (no such route)", !/navigate\("\/journal"\)/.test(bell));
 ok("admin alert: enrolment requests open their page", /\/admin\/enrollment-requests/.test(src("src/components/admin/AdminAlerts.tsx")) && !/\?tab=students/.test(src("src/components/admin/AdminAlerts.tsx")));
-ok("payroll calendar: no /schedule?date= (nothing reads date)", !/schedule\?date=/.test(src("src/components/teacher/TeacherPayrollCalendar.tsx")));
+// Since C1 ADM-CLASSES the Schedule reads ?date= and ?view=; a link may name a day only through those.
+ok("payroll calendar: a /schedule link names its day only as ?date=", !/schedule\?(day|d|on)=/.test(src("src/components/teacher/TeacherPayrollCalendar.tsx")));
 ok("palette: no ?new=1 (no page reads it)", !/\?new=1/.test(src("src/components/AdminTopBar.tsx")));
 ok("'Open the bill' opens the child, not the whole-school list", !/\/tuition\?month=/.test(src("src/lib/checkProblems.ts")));
 ok("class fallback sends admins to the directory and teachers to their dashboard", src("src/pages/TeacherClassDetail.tsx").includes('role === "admin" ? "/admin?tab=classes" : "/teacher/dashboard"'));

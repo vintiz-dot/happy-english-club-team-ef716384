@@ -6,6 +6,11 @@ import { STUDENT_SCREENS } from "./student";
 import { TEACHER_SCREENS } from "./teacher";
 import { C1_PROFILE_SCREENS } from "./c1profiles";
 import { C1_STU_PAGES_SCREENS } from "./c1stupages";
+import { C1LI_SCREENS } from "./c1li";
+import { C1_CLASSES_SCREENS } from "./c1classes";
+import { C1FIN_SCREENS } from "./c1fin";
+import { C1OPS_SCREENS } from "./c1ops";
+import { C1_ADMSYS_SCREENS } from "./c1admsys";
 import type { ScreenDef } from "./types";
 
 export const SCREENS: Record<string, ScreenDef> = {
@@ -17,4 +22,9 @@ export const SCREENS: Record<string, ScreenDef> = {
   // Continuation round C1 (30 Nov 2026): one file per unit.
   ...C1_STU_PAGES_SCREENS,
   ...C1_PROFILE_SCREENS,
+  ...C1LI_SCREENS,
+  ...C1_CLASSES_SCREENS,
+  ...C1FIN_SCREENS,
+  ...C1OPS_SCREENS,
+  ...C1_ADMSYS_SCREENS,
 };

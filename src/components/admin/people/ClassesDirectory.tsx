@@ -68,6 +68,9 @@ interface ClassesDirectoryProps {
   /** Show the Teacher / Students columns only where the screen's query has them. */
   showTeacher?: boolean;
   showStudents?: boolean;
+  /** The search, when the screen keeps it (the classes list keeps it in the address, C1 ADM-CLASSES). */
+  query?: string;
+  onQueryChange?: (next: string) => void;
 }
 
 /** The classes of the school as one directory: table from `sm`, row list on a phone, the four states. */
@@ -80,9 +83,13 @@ export function ClassesDirectory({
   onCreate,
   showTeacher = false,
   showStudents = false,
+  query: controlledQuery,
+  onQueryChange,
 }: ClassesDirectoryProps) {
-  // A search over the rows already held: nothing is fetched for it.
-  const [query, setQuery] = useState("");
+  // A search over the rows already held: nothing is fetched for it. Kept by the screen when it passes it.
+  const [ownQuery, setOwnQuery] = useState("");
+  const query = controlledQuery ?? ownQuery;
+  const setQuery = onQueryChange ?? setOwnQuery;
   const needle = query.trim().toLowerCase();
   const shown = (rows ?? []).filter(
     (r) => needle === "" || r.name.toLowerCase().includes(needle) || (r.teacher ?? "").toLowerCase().includes(needle),
