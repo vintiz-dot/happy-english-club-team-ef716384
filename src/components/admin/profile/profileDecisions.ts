@@ -14,7 +14,14 @@
  * History state a decision's link hands the page it opens: a directory's search (never put in the address, C2), or
  * the way back to this page (`returnState` of class/returnPath, C3).
  */
-export type DecisionState = { directorySearch: string } | { returnTo: { href: string; label: string } };
+export type DecisionState = { directorySearch: string } | { returnTo: DecisionReturnTo };
+
+/** A way back (the shape of class/returnPath's `ReturnTo`), with the opening page's own way back in `then`. */
+export interface DecisionReturnTo {
+  href: string;
+  label: string;
+  then?: DecisionReturnTo;
+}
 
 /** What pressing an item's action does, decided by the page. */
 export type DecisionAction =
@@ -312,7 +319,7 @@ export function familyDecisions(family: FamilyRowForDecisions): Decision[] {
  *   period        "owed from bills before November 2026" (`owedPeriod`)
  *   owingNames    the answer's `child_names` ("A, B"), or null
  *   owing         the family's children the answer names (`owingMembers`), in the family's order
- *   backTo        the way back to this family, handed to the child's bills
+ *   backTo        the way back to this family, handed to the child's bills (with the family's own in `then`)
  *
  * One named child: "Open <child>'s bills" (their Tuition tab). Otherwise: "See each child's bills", which brings the
  * page's Balance section (one link per child) into view.
@@ -322,7 +329,7 @@ export function familyBalanceDecision(args: {
   period: string;
   owingNames: string | null;
   owing: Array<{ id: string; full_name: string | null }>;
-  backTo: { href: string; label: string };
+  backTo: DecisionReturnTo;
 }): Decision {
   const single = args.owing.length === 1 ? args.owing[0] : null;
   const singleName = single && typeof single.full_name === "string" ? single.full_name.trim() : "";
@@ -338,7 +345,7 @@ export function familyBalanceDecision(args: {
             kind: "route",
             to: `/students/${single.id}?tab=tuition`,
             label: `Open ${singleName}'s bills`,
-            state: { returnTo: { href: args.backTo.href, label: args.backTo.label } },
+            state: { returnTo: args.backTo },
           }
         : { kind: "balance", label: "See each child's bills" },
   };
