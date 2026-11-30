@@ -82,6 +82,9 @@ export const studentDefendCopy = {
   "defend.toast.sent": { en: "Test sent. Your teacher will review it.", vi: "Đã gửi bài. Cô/thầy sẽ xem bài của con.", draft: true },
   "defend.toast.stageDone": { en: "Stage done. The next stage is ready.", vi: "Xong chặng này. Chặng tiếp theo đã sẵn sàng.", draft: true },
   "defend.toast.sendFailed": { en: "Couldn't send", vi: "Chưa gửi được", draft: true },
+  // C2 STU (R5 m11): the toasts say what to do, never the server's own words
+  "defend.toast.tryAgain": { en: "Check the internet and try again.", vi: "Con hãy kiểm tra kết nối mạng và thử lại.", draft: true },
+  "defend.toast.missing": { en: "Answer every question first: {n} left.", vi: "Con hãy trả lời hết các câu trước: còn {n} câu.", draft: true },
 } satisfies Record<string, CopyEntry>;
 
 export type StudentDefendKey = keyof typeof studentDefendCopy;
