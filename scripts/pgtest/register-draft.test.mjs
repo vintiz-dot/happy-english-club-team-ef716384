@@ -234,8 +234,9 @@ ok("a save that took everything has no toast of its own while the sheet is open;
   && (drawer.match(/toast\.success\("Attendance saved"\)/g) || []).length === 1 && /if \(notHeld\) toast\.warning\(notHeld\);/.test(drawer));
 ok("a sheet closed while saving still says the save went through (no Seal, no row on the calendars)",
   /else if \(!mountedRef\.current\) toast\.success/.test(drawer));
-ok("the Seal says Register complete only when nothing was kept and the lesson was held",
-  /return !kept && !heldRefusedRef\.current;/.test(drawer) && /if \(complete\) showSeal\("Register complete"\);/.test(drawer));
+// R6-TEACHER Major 1: a register save is a repeated task: no Seal (a 700 ms celebration) after it, ever.
+ok("no Seal after a register save (the row's Saved at and the toast confirm it)",
+  !/showSeal\(/.test(drawer.replace(/import \{ showSeal \}[^\n]*\n/, "")));
 ok("'Saved' only in the mutation's onSuccess", /onSuccess: \(kept\) => \{\s*\/\/[^\n]*\n\s*setOutcome\(session\.id, \{ kind: "saved"/.test(drawer) && (drawer.match(/kind: "saved"/g) || []).length === 1);
 
 console.log(`\n${pass} passed, ${fail} failed`);

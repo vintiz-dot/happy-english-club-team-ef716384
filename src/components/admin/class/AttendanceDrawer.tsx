@@ -25,7 +25,6 @@ import { cn } from "@/lib/utils";
 import { functionRefusalText } from "@/lib/moneyGuard";
 import { heldRefusedText, participantsAfter, payOpFromDbError, type PayOp } from "@/lib/lessonPayGuard";
 import { PayGuardDialog } from "@/components/admin/session-guard/GuardDialog";
-import { showSeal } from "@/components/fx/showSeal";
 import { useAttendanceProof } from "@/hooks/useAttendanceProof";
 import { ProofLock } from "@/components/attendance/ProofLock";
 import { nextStatus, refusedBatchText, refusedStudentIds, statusIsLockedOut } from "@/lib/attendanceProof";
@@ -720,17 +719,16 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   const failure =
     !saving && outcome?.kind === "failed" && (unsavedCount > 0 || (saveAllMutation.isError && !tookAfterAll)) ? outcome : null;
 
-  // Save, then the Seal. It throws when the save fails or is refused, so the Seal is reached only after a
-  // save that succeeded (the sheet has closed by then, hence showSeal), and only if the sheet was still open.
+  // Save. It throws when the save fails or is refused. No Seal any more (R6-TEACHER Major 1): a register is a
+  // repeated task, so its confirmation is the row's "Saved at HH:MM" and the toast, immediate, never a 700 ms
+  // celebration after every lesson (house rule: nothing above the tab duration on a teacher's repeated task).
   const saveAndSeal = async () => {
-    let complete = false;
     try {
-      complete = await saveAllAttendance();
+      await saveAllAttendance();
     } catch {
       // Said by the mutation's onError (toast) and by the status line; the sheet stays open.
       return;
     }
-    if (complete) showSeal("Register complete");
   };
 
   // THE CLOSE RULE (lead, round 3). Saving happens ONLY from the sheet's own Save button, pressed on

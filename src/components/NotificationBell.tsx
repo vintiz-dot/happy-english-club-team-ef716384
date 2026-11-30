@@ -129,7 +129,12 @@ export default function NotificationBell() {
     } else if (notification.type === 'homework_assigned' || notification.type === 'homework_graded') {
       navigate("/student/assignments");
     } else if (notification.type === 'homework_submitted') {
-      navigate("/teacher/assignments");
+      // R6-TEACHER Major 2: open the grading tab on that class with that piece of work open (the notification
+      // carries class_id and submission_id; the grading page reads ?class= and ?submission=).
+      const p = new URLSearchParams({ tab: "grade" });
+      if (typeof metadata.class_id === "string") p.set("class", metadata.class_id);
+      if (typeof metadata.submission_id === "string") p.set("submission", metadata.submission_id);
+      navigate(`/teacher/assignments?${p.toString()}`);
     } else if (notification.type === 'journal_collaboration') {
       navigate("/teacher/journal");
     } else if (notification.journal_id) {

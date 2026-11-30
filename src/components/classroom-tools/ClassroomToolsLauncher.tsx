@@ -13,6 +13,7 @@
  * opening the panel does not fire eight queries at once.
  */
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import {
   Bell,
   Bot,
@@ -207,7 +208,15 @@ export function ClassroomToolsLauncher() {
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => window.removeEventListener("scroll", onScroll, { capture: true });
   }, []);
-  const stepAside = tucked && !open && !alarming && !running && !noiseLive;
+  // On a phone, the money pages (payroll, finance, tuition, reports) hold right-aligned amounts the round button
+  // would sit on, and no classroom tool is used there: the button stays aside on them unless a tool is live
+  // (R5/R6 finance reviews: it covered payslip amounts at 390 px). From md it is always in place.
+  const location = useLocation();
+  const tab = new URLSearchParams(location.search).get("tab");
+  const moneyPage = location.pathname.startsWith("/teacher/payroll") || location.pathname.startsWith("/tuition")
+    || (location.pathname === "/admin" && (tab === "finance" || tab === "payroll" || tab === "reports"));
+  const [hasFocus, setHasFocus] = useState(false);
+  const stepAside = (tucked || moneyPage) && !hasFocus && !open && !alarming && !running && !noiseLive;
 
   return (
     <>
@@ -223,7 +232,8 @@ export function ClassroomToolsLauncher() {
           setOpen(true);
         }}
         aria-label={alarming ? "Stop the timer alarm" : "Open classroom tools"}
-        onFocus={() => setTucked(false)}
+        onFocus={() => { setTucked(false); setHasFocus(true); }}
+        onBlur={() => setHasFocus(false)}
         className={cn(
           // Ink, no hover zoom, no bounce: a ringing alarm is the danger fill
           // and the bell icon (and the label says "Stop the timer alarm").
