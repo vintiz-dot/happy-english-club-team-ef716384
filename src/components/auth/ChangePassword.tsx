@@ -91,9 +91,11 @@ export function ChangePassword() {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" aria-label="Change Password" title="Change Password">
-          <KeyRound className="h-4 w-4 sm:mr-2" />
-          <span className="hidden sm:inline">Change Password</span>
+        {/* C2 (R5 Minor 14): sentence case like its dialog; the Vietnamese in the tooltip (the button has room for one line). */}
+        <Button variant="outline" size="sm" aria-label={authCopy["change.title"].en}
+          title={`${authCopy["change.title"].en} · ${authCopy["change.title"].vi}`}>
+          <KeyRound className="h-4 w-4 sm:mr-2" aria-hidden="true" />
+          <span className="hidden sm:inline">{authCopy["change.title"].en}</span>
         </Button>
       </DialogTrigger>
       <DialogContent>
