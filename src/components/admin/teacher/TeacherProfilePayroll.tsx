@@ -105,8 +105,9 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
         <div className="space-y-4">
           <p className="text-hec-small text-hec-ink-soft" role="status">Waiting for the payroll function to work out {monthLabel}…</p>
           <div className="grid gap-4 md:grid-cols-2">
-            <SkeletonCard figure lines={1} label="Loading the projected total" />
+            {/* The order the figures arrive in: paid / current first, then projected (C3, R6 Minor 8). */}
             <SkeletonCard figure lines={1} label="Loading the current total" />
+            <SkeletonCard figure lines={1} label="Loading the projected total" />
           </div>
           <SkeletonCard lines={3} label="Loading the class summary" />
           <Surface padding="sm">
