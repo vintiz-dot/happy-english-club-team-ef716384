@@ -105,9 +105,10 @@ for (const r of h1.rows) {
 
 // ---- H2: the family page finds its own row and the owing children ----------------------------------------------------
 eq("the family page finds the family's row", B.familyBalanceOf(m, FAM).state, "found");
-eq("a family with no row has nothing owed from those bills", B.familyBalanceOf(m, "fam-none"), { state: "none", mayBeCut: false });
+eq("a family with no row has nothing owed from those bills", B.familyBalanceOf(m, "fam-none"), { state: "none", mayBeCut: false, unreadable: 0 });
 eq("a child's id never matches a family", B.familyBalanceOf(m, KID).state, "none");
-eq("a missing family in a cut answer says the list may stop short", B.familyBalanceOf(many, "fam-none"), { state: "none", mayBeCut: true });
+eq("a missing family in a cut answer says the list may stop short", B.familyBalanceOf(many, "fam-none"), { state: "none", mayBeCut: true, unreadable: 0 });
+eq("a missing family beside unreadable rows says so, apart from the cap", B.familyBalanceOf(odd, "fam-none"), { state: "none", mayBeCut: false, unreadable: 5 });
 const members = [
   { id: "a", full_name: "Hoàng An" },
   { id: "b", full_name: "Hoàng Bình" },
