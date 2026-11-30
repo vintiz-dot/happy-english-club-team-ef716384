@@ -243,8 +243,9 @@ export interface ProfileHeaderProps {
 
 /** Column count of the facts row from `lg`. */
 function factColumns(n: number): 2 | 3 | 4 {
-  if (n >= 4) return 4;
-  if (n === 3) return 3;
+  // Full rows where possible: 4 as one row, 5 and 6 as rows of three.
+  if (n === 4 || n >= 7) return 4;
+  if (n === 3 || n === 5 || n === 6) return 3;
   return 2;
 }
 
