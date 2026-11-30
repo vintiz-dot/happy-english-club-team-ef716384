@@ -64,6 +64,12 @@ const TZ = "Asia/Bangkok";
 export const HELD_WORD = LESSON_WORDS.held;
 
 /**
+ * The one word for a finished lesson whose register nobody saved ("Register not marked"): the lists, the
+ * register sheet's badge and (through the lead) the schedule's calendar say it for the same state.
+ */
+export const UNMARKED_WORD = LESSON_WORDS.unmarked;
+
+/**
  * A stored status as a person reads it. Display only: the database stores "Canceled" and every
  * comparison keeps reading the stored value; a person reads "Cancelled" (one spelling on screen).
  */
@@ -94,7 +100,7 @@ export function lessonState(lesson: DayLessonLike, now: Dayjs): LessonState {
   }
   if (before) return { ...base, kind: "upcoming", word: LESSON_WORDS.upcoming, tone: "neutral", registerOpen };
   if (!after) return { ...base, kind: "in_progress", word: LESSON_WORDS.inProgress, tone: "brass", registerOpen };
-  return { ...base, kind: "unmarked", word: LESSON_WORDS.unmarked, tone: "warn", registerOpen };
+  return { ...base, kind: "unmarked", word: UNMARKED_WORD, tone: "warn", registerOpen };
 }
 
 /**
