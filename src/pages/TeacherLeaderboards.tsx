@@ -21,15 +21,21 @@ import { contextNote, readPageContext, withClass } from "@/lib/teacherPageContex
 /**
  * C1 (30 Nov 2026): the class is in the address, `?class=<id>`, and a lesson link's `?session=<id>` opens that
  * lesson's class, in Live when that lesson is running now. The page says which class it shows and why, with
- * "Clear the link" (back to the class running now, or the first). Picking a class writes `?class=`. The page's
- * name is the menu's, "Leaderboard".
+ * "Clear the link" (back to the class running now, or the first). A class picked by hand drops the link from the
+ * address, as the page kept a picked class before (in the page only). The page's name is the menu's,
+ * "Leaderboard".
  */
 export default function TeacherLeaderboards() {
   const [searchParams, setSearchParams] = useSearchParams();
   const ctx = readPageContext(searchParams);
   const { lesson } = useLessonContext(ctx.sessionId);
-  const setSelectedClassId = (id: string | null) =>
-    setSearchParams((prev) => withClass(prev, id), { replace: true });
+  // A class picked here by hand wins over the link, and the link is then dropped from the address (the note goes
+  // with it: the picker already says which class is shown).
+  const [pickedClassId, setPickedClassId] = useState<string | null>(null);
+  const setSelectedClassId = (id: string | null) => {
+    setPickedClassId(id);
+    if (ctx.classId || ctx.sessionId) setSearchParams((prev) => withClass(prev, null), { replace: true });
+  };
   const [viewMode, setViewMode] = useState<"standard" | "live">("standard");
   const [remainingTime, setRemainingTime] = useState<string | null>(null);
   const today = dayjs().format("YYYY-MM-DD");
@@ -76,8 +82,9 @@ export default function TeacherLeaderboards() {
   const runningLinked = ctx.sessionId ? activeSessions.find((s) => s.id === ctx.sessionId) : undefined;
   const wantedClassId =
     ctx.classId ?? runningLinked?.class_id ?? (lesson && lesson !== "failed" ? lesson.class_id : null);
-  const selectedClassId =
+  const linkClassId =
     wantedClassId && (activeClasses || []).some((c: any) => c.id === wantedClassId) ? wantedClassId : null;
+  const selectedClassId = pickedClassId ?? linkClassId;
   const note = contextNote({ ctx, classes: activeClasses ?? null, lesson });
 
   const displayClassId = selectedClassId || activeSessionClass?.class_id || activeClasses?.[0]?.id;
