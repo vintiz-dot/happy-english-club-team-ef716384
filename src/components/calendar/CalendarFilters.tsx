@@ -160,10 +160,8 @@ export function filtersHaveContent({
   showRegisterChip = true,
   fixedClass = false,
   showVarianceChip = true,
-}: Pick<
-  CalendarFiltersProps,
-  "part" | "classes" | "teachers" | "statuses" | "value" | "actionableCount" | "varianceCount" | "showRegisterChip" | "fixedClass" | "showVarianceChip"
->): boolean {
+}: Partial<CalendarFiltersProps> &
+  Pick<CalendarFiltersProps, "classes" | "teachers" | "statuses" | "value" | "actionableCount" | "varianceCount">): boolean {
   const alerts =
     part !== "choices" &&
     ((showRegisterChip && (part === "all" || actionableCount > 0 || value.actionableOnly)) ||
