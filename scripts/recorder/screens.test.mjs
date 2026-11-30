@@ -210,6 +210,33 @@ await S.endSession();
   await S.endSession();
 }
 {
+  // 30 Nov 2026 (Mars): armed, the microphones never opened, then the page reloaded. The engine keeps the armed
+  // row (recover) and says which lessons it holds armed; the arming rule takes that lesson up again instead of
+  // skipping it as "armed today" and disposing the engine with the lesson left armed on the server.
+  store.m.clear(); T = H("09:00");
+  const r1 = armRec(); S.adopt("t-a", r1);
+  S.pressReady("t-a", DATE); S.setPrepared({ contextRunning: true, devicesOk: true });
+  const lessons = [L("s1", "10:00", "11:00")];
+  S.startDay(day(lessons)); await flush(); T = H("09:45"); await S.armTick(); await flush();
+  ok("Mars (setup): the lesson armed", r1.arms.length === 1 && S.readyFor("t-a", DATE)?.armed.includes("s1"));
+  await S.endSession();                                     // the page reloads while armed: nothing was captured
+  T = H("10:02");
+  const r2 = armRec("idle"); r2.armedSessions = async () => ["s1"];
+  await S.boot({ userId: "t-a", createRecorder: async () => r2, day: day(lessons) }); await flush();
+  ok("Mars reload while armed, never started: the lesson is armed again (arm() takes the armed row up)", r2.arms.length === 1 && r2.arms[0].entry.sessionId === "s1", JSON.stringify(r2.arms.map((a) => a.entry.sessionId)));
+  ok("Mars reload while armed: the engine is kept, not disposed", r2.disposed === 0 && S.sessionState()?.userId === "t-a");
+  r2.emit("starting"); r2.emit("recording"); r2.emit("stopping"); r2.emit("uploading"); r2.emit("complete"); await flush(); await S.endSession();
+  const r3 = armRec("idle"); r3.armedSessions = async () => [];
+  T = H("10:40");
+  await S.boot({ userId: "t-a", createRecorder: async () => r3, day: day(lessons) }); await flush();
+  ok("Mars: once recorded and stopped, a reload does not arm it again", r3.arms.length === 0);
+  await S.endSession();
+  const r4 = armRec("idle");                                // an engine without armedSessions (older build): as before
+  await S.boot({ userId: "t-a", createRecorder: async () => r4, day: day(lessons) }); await flush();
+  ok("Mars: an engine that cannot say keeps the old rule (armed today = done)", r4.arms.length === 0);
+  await S.endSession();
+}
+{
   // A second teacher on the same browser profile.
   store.m.clear(); T = H("09:00");
   S.followUser("t-a");

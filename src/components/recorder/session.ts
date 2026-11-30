@@ -376,8 +376,14 @@ export async function armTick(): Promise<void> {
     const refusedNow = (d.lessons ?? []).find((l) => ready.refused?.[l.sessionId] && lessonPhase(l, now, d.w) !== "over");
     d.refusal = refusedNow ? { className: refusedNow.className, reason: ready.refused![refusedNow.sessionId] } : null;
     if (d.armedAt && !(d.lessons ?? []).some((l) => l.sessionId === d.armedAt!.sessionId && lessonPhase(l, now, d.w) !== "over")) d.armedAt = null;
-    // The first lesson not over, not armed today, and not switched off (a switched-off class is skipped calmly).
-    let todo = (d.lessons ?? []).filter((l) => !ready.armed.includes(l.sessionId));
+    // 30 Nov 2026 (Mars): a lesson armed today whose recording never started (the microphones were not opened,
+    // then the page reloaded) is still to do: the engine kept its armed row and arm() takes it up again. Before
+    // this, a reload left it armed on the server with nothing to start it, and the engine was disposed.
+    let stillArmed: string[] = [];
+    if (!isBusy(s.state) && s.rec.armedSessions) { try { stillArmed = await s.rec.armedSessions(); } catch { /* none known */ } }
+    if (current !== s) return;
+    // The first lesson not over, not armed today (or armed and never started), and not switched off (a switched-off class is skipped calmly).
+    let todo = (d.lessons ?? []).filter((l) => !ready.armed.includes(l.sessionId) || stillArmed.includes(l.sessionId));
     let lesson: LessonLike | null = null;
     for (;;) {
       lesson = pickLesson(todo, now, d.w);
