@@ -92,7 +92,7 @@ export function EnrolmentSection({ o, diag }: { o: Overview; diag?: SectionDiagn
       tabIndex={-1}
       className={ANCHOR_CLASS}
       title="Consent and enrolment"
-      description="Only children with a voiceprint consent record are listed. Consent is recorded on the lesson monitor's computer (voice_admin.py consent); this page only reads it."
+      description="Only children with a voiceprint consent record are listed. Consent is recorded on the lesson monitor's computer; this page only reads it."
     >
       <SectionFacts d={diag} />
       <div className="space-y-10">
@@ -125,7 +125,7 @@ export function EnrolmentSection({ o, diag }: { o: Overview; diag?: SectionDiagn
             kind="none"
             compact
             title="No voiceprint consent recorded yet"
-            body="Consent is recorded class by class on the lesson monitor's computer (voice_admin.py consent-all)."
+            body="Consent is recorded class by class on the lesson monitor's computer. To start, tell the developer which classes have given consent."
           />
         ) : (
           <div className="space-y-4">
