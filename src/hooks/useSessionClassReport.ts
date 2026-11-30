@@ -27,14 +27,19 @@ export interface SessionReport {
   transcript: { kind: "monitor" | "spoken" | "text" | null; monitor: ReportView | null; turns: Turn[]; text: string; note: string | null };
   students: StudentRow[];
   sources: { approved: boolean; draft: boolean; monitor: boolean; transcript: boolean; taps: boolean };
+  /** Reads that failed (Aurelia C2), by name: see RecordSource in src/lib/lessonWorkspace.ts. */
+  failed: string[];
 }
 
-/** A query whose table or policy is missing must not take the page down. */
-async function soft<T>(p: PromiseLike<{ data: T | null; error: any }>): Promise<T | null> {
+/** A query whose table or policy is missing must not take the page down; its name goes into `failed`
+ *  (Aurelia C2, R5-LI-AUTH Major 3), so the page says "could not be read", never "none". */
+async function soft<T>(name: string, failed: string[], p: PromiseLike<{ data: T | null; error: any }>): Promise<T | null> {
   try {
     const { data, error } = await p;
-    return error ? null : data;
+    if (error) { failed.push(name); return null; }
+    return data;
   } catch {
+    failed.push(name);
     return null;
   }
 }
@@ -49,25 +54,26 @@ export function useSessionClassReport(sessionId: string | undefined) {
         .select("id, class_id, date, start_time, end_time, status, classes(name), teachers(full_name)").eq("id", sessionId).maybeSingle();
       if (error) throw error;
       if (!s) {
-        return { lesson: null, report: null, reportNote: null, plan: [], talk: { share: null, marks: null, monitor: null, note: null }, transcript: { kind: null, monitor: null, turns: [], text: "", note: null }, students: [], sources: { approved: false, draft: false, monitor: false, transcript: false, taps: false } };
+        return { lesson: null, report: null, reportNote: null, plan: [], talk: { share: null, marks: null, monitor: null, note: null }, transcript: { kind: null, monitor: null, turns: [], text: "", note: null }, students: [], sources: { approved: false, draft: false, monitor: false, transcript: false, taps: false }, failed: [] };
       }
       const sid = s.id as string;
+      const failed: string[] = [];
 
       const [approved, draft, plan, monitor, marks, enr, att, points, sessions, transcripts] = await Promise.all([
-        soft<any>(db.from("lesson_reports").select("id, class_part, approved_at").eq("session_id", sid).maybeSingle()),
-        soft<any>(db.from("lesson_report_drafts").select("status, body").eq("session_id", sid).maybeSingle()),
-        soft<any[]>(db.from("session_lesson_plans").select("position, curriculum_lessons(*)").eq("session_id", sid).order("position")),
-        soft<any>(db.from("lesson_monitor_reports").select("body").eq("session_id", sid).maybeSingle()),
-        soft<any[]>(db.from("lesson_speaker_marks").select("kind, student_ids, at, offset_ms").eq("session_id", sid)),
-        soft<any[]>(db.from("enrollments").select("student_id, students!inner(id, full_name)")
+        soft<any>("approved", failed, db.from("lesson_reports").select("id, class_part, approved_at").eq("session_id", sid).maybeSingle()),
+        soft<any>("draft", failed, db.from("lesson_report_drafts").select("status, body").eq("session_id", sid).maybeSingle()),
+        soft<any[]>("plan", failed, db.from("session_lesson_plans").select("position, curriculum_lessons(*)").eq("session_id", sid).order("position")),
+        soft<any>("monitor", failed, db.from("lesson_monitor_reports").select("body").eq("session_id", sid).maybeSingle()),
+        soft<any[]>("marks", failed, db.from("lesson_speaker_marks").select("kind, student_ids, at, offset_ms").eq("session_id", sid)),
+        soft<any[]>("enrolments", failed, db.from("enrollments").select("student_id, students!inner(id, full_name)")
           .eq("class_id", s.class_id).lte("start_date", s.date).or(`end_date.is.null,end_date.gte.${s.date}`)),
-        soft<any[]>(db.from("attendance").select("student_id, status").eq("session_id", sid)),
-        soft<any[]>(db.from("point_transactions").select("student_id, points").eq("session_id", sid)),
+        soft<any[]>("attendance", failed, db.from("attendance").select("student_id, status").eq("session_id", sid)),
+        soft<any[]>("points", failed, db.from("point_transactions").select("student_id, points").eq("session_id", sid)),
         // The class's lessons around the date: a transcript is matched to one of them (resolveTranscriptSession).
-        soft<any[]>(db.from("sessions").select("id, date, start_time, status").eq("class_id", s.class_id)
+        soft<any[]>("sessions", failed, db.from("sessions").select("id, date, start_time, status").eq("class_id", s.class_id)
           .gte("date", addDays(s.date, -3)).lte("date", addDays(s.date, 3))),
         // Older transcripts have no session_id: the same class, filed from a day before to six days after (a person may match a lesson to a transcript filed the day after it).
-        soft<any[]>(db.from("class_transcripts").select("id, class_id, session_id, transcript_date, status, raw_text, title, summary, analysis, audio_duration_seconds")
+        soft<any[]>("transcripts", failed, db.from("class_transcripts").select("id, class_id, session_id, transcript_date, status, raw_text, title, summary, analysis, audio_duration_seconds")
           .eq("class_id", s.class_id).gte("transcript_date", addDays(s.date, -1)).lte("transcript_date", addDays(s.date, 6))),
       ]);
 
@@ -78,7 +84,7 @@ export function useSessionClassReport(sessionId: string | undefined) {
       const withAudio = matched.filter((t) => t.audio_duration_seconds != null && !t.session_id && !chosenMatch(t));
       let twins = new Set<string>();
       if (withAudio.length) {
-        const others = await soft<any[]>(db.from("class_transcripts").select("id, class_id, audio_duration_seconds")
+        const others = await soft<any[]>("twins", failed, db.from("class_transcripts").select("id, class_id, audio_duration_seconds")
           .in("audio_duration_seconds", withAudio.map((t) => t.audio_duration_seconds)));
         twins = audioTwinIds([...(others ?? []), ...withAudio]);
       }
@@ -112,7 +118,7 @@ export function useSessionClassReport(sessionId: string | undefined) {
       const notes: Record<string, StudentNote> = {};
       const analysisNotes: ReturnType<typeof noteFromAnalysisStudent>[] = [];
       if (approved?.id) {
-        const parts = await soft<any[]>(db.from("lesson_report_students").select("student_id, part").eq("report_id", approved.id));
+        const parts = await soft<any[]>("notes", failed, db.from("lesson_report_students").select("student_id, part").eq("report_id", approved.id));
         for (const p of parts ?? []) notes[p.student_id] = noteFromReportPart(p.part);
       } else if (draft?.status === "ready" && Array.isArray(draft.body?.students)) {
         for (const p of draft.body.students) if (p?.student_id) notes[p.student_id] = noteFromReportPart(p);
@@ -153,6 +159,7 @@ export function useSessionClassReport(sessionId: string | undefined) {
               : { kind: null, monitor: null, turns: [], text: "", note: null },
         students,
         sources: { approved: !!approved, draft: draft?.status === "ready", monitor: !!monitorView?.ok, transcript: !!transcript, taps: !!tapShare },
+        failed,
       };
     },
   });
