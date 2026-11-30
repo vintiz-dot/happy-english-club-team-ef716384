@@ -8,16 +8,25 @@
 //                    &slow=first       the first child's answer takes 4 s: switch to the second before it lands; the
 //                                      late answer must never paint over the second child
 //                    &link=other       the address names ANOTHER family's child: never shown, the selected child is
+//                    &link=left        the address names this family's OWN child who has left (is_active false, so
+//                                      the roster does not list it): the same note, which never says "not on this
+//                                      account" (C2 FAM, R5 Minor 1)
 //                    &roster=pending   this login's children are never read: the name's place is held, no statement
-//                    &roster=fail      this login's children cannot be read (with &student=kid-chau: "cannot tell")
+//                    &roster=fail      this login's children cannot be read: NO statement at all, under the heading
+//                                      "Tuition" with "We could not check which child this page is for" + Try again
+//                                      (with &student=kid-chau: "... this link is for"); C2 FAM, R5 Major 1
+//                    &roster=failafter the first read answers; 2 s after the page loads every later read of the
+//                                      families row fails. After the roster's 30 s freshness, a page that reads it
+//                                      again (open Reports from the menu) names the child from the first answer, says
+//                                      the list could not be loaded, offers Retry and draws no sibling links
 //   family-reports   class reports for a family login, ?student=kid-khoi by default; each child has its own reports and
-//                    its own review quiz (opens /student/assignments?homework=..); &kids=1, &alike=1, &long=1 as above;
-//                    &roster=pending holds the name; &state=loading holds the reports (report-shaped skeleton)
-//   family-portrait  the family home with a held lesson whose only row is the untouched seed (Present, nobody's mark):
-//                    not counted, and said; &kids=1, &alike=1, &long=1 as above
+//                    its own review quiz (opens /student/assignments?homework=..); &kids=1, &alike=1, &long=1, &link=
+//                    and &roster= as above; &state=loading holds the reports (report-shaped skeleton)
+//   family-portrait  the family home with a held lesson whose only row is the untouched seed (Present, nobody's mark,
+//                    no note): not counted, and said with its date; &kids=1, &alike=1, &long=1 as above
 // main.tsx selects the first child (selected_student_id) only for family-tuition; the other two start with none, as a
 // parent's first visit does (the home selects its first child; the reports take the child from the address).
-import { ME } from "../fixtures";
+import { ME, buildDb } from "../fixtures";
 import { hanoiDay, param } from "../helpers";
 import { BILL_KINDS, tuitionAnswer, type BillKind } from "./money";
 import type { ScreenDef } from "./types";
@@ -28,6 +37,8 @@ export const FAMILY_CHILD_ID = "kid-khoi";
 export const SECOND_CHILD_ID = "kid-chau";
 /** A child of ANOTHER family (made up): never reachable from this login. */
 export const OTHER_FAMILY_CHILD_ID = "kid-other-family";
+/** This family's own child who has LEFT (made up; is_active false): the roster does not list it. */
+export const LEFT_CHILD_ID = "kid-left";
 
 const ONE = param("kids") === "1";
 const secondName = () =>
@@ -46,6 +57,8 @@ export const familyShell = (opts: { otherFamily?: boolean } = {}) => ({
   students: [
     { id: FAMILY_CHILD_ID, full_name: "Lê Minh Khôi", date_of_birth: "2016-04-12", family_id: FAMILY_ID, is_active: true, linked_user_id: null, avatar_url: null },
     ...(ONE ? [] : [{ id: SECOND_CHILD_ID, full_name: secondName(), date_of_birth: secondBorn(), family_id: FAMILY_ID, is_active: true, linked_user_id: null, avatar_url: null }]),
+    // this family's own child who has left (always present, never listed by the shell's roster: is_active false)
+    { id: LEFT_CHILD_ID, full_name: "Lê Gia Huy", date_of_birth: "2013-06-01", family_id: FAMILY_ID, is_active: false, linked_user_id: null, avatar_url: null },
     ...(opts.otherFamily
       ? [{ id: OTHER_FAMILY_CHILD_ID, full_name: "Trần Gia Bảo", date_of_birth: "2017-01-20", family_id: "fam-preview-tran", is_active: true, linked_user_id: null, avatar_url: null }]
       : []),
@@ -57,7 +70,32 @@ const rosterTrouble = (): { pause?: string[]; fail?: string[] } => {
   const r = param("roster");
   if (r === "pending") return { pause: ["families"] };
   if (r === "fail") return { fail: ["families"] };
+  if (r === "failafter") scheduleRosterFailure();
   return {};
+};
+
+/**
+ * &roster=failafter: the page's first roster read answers; 2 s after load the families read starts failing (the fake
+ * reads the screen's `fail` list on every query, so adding to it later fails every later read).
+ */
+let failureScheduled = false;
+function scheduleRosterFailure() {
+  if (failureScheduled || typeof window === "undefined") return;
+  failureScheduled = true;
+  window.setTimeout(() => {
+    const db = buildDb() as { fail?: string[] };
+    if (Array.isArray(db.fail) && !db.fail.includes("families")) db.fail.push("families");
+  }, 2000);
+}
+
+/**
+ * &link=other|left: the address names another family's child, or this family's own child who has left. `over`: the
+ * link wins over a default ?student= the screen adds (the reports screen names Khôi by default).
+ */
+const fixLink = (q: URLSearchParams, over = false) => {
+  if (q.has("student") && !over) return;
+  if (q.get("link") === "other") q.set("student", OTHER_FAMILY_CHILD_ID);
+  if (q.get("link") === "left") q.set("student", LEFT_CHILD_ID);
 };
 
 const billKind = (name: string, fallback: BillKind): BillKind => {
@@ -95,10 +133,9 @@ export const FAMILY_SCREENS: Record<string, ScreenDef> = {
     role: "family",
     path: "/tuition",
     name: "Phụ huynh Lê",
-    // &link=other: the address names another family's child (made up); the page must show the selected child instead.
-    fixQuery: (q) => {
-      if (q.get("link") === "other" && !q.has("student")) q.set("student", OTHER_FAMILY_CHILD_ID);
-    },
+    // &link=other|left: the address names another family's child, or this family's own child who has left (made up);
+    // the page must show the selected child instead, with a note that is true for both.
+    fixQuery: (q) => fixLink(q),
     build: () => {
       const first = billKind("bill", "due");
       const second = billKind("bill2", "paid");
@@ -134,8 +171,11 @@ export const FAMILY_SCREENS: Record<string, ScreenDef> = {
     path: "/student/lesson-reports",
     name: "Phụ huynh Lê",
     query: { student: FAMILY_CHILD_ID },
+    // &link=other|left: as on Tuition (no child is selected on this screen, so with two children nobody is shown,
+    // the note says so and the names above are offered)
+    fixQuery: (q) => fixLink(q, true),
     build: () => ({
-      tables: { ...familyShell() },
+      tables: { ...familyShell({ otherFamily: param("link") === "other" }) },
       keep: ["families", "students"],
       ...rosterTrouble(),
       rpcs: {
@@ -176,9 +216,10 @@ export const FAMILY_SCREENS: Record<string, ScreenDef> = {
       const shell = familyShell();
       const kids = shell.students;
       // The real shape: a mark has no date of its own; the lesson's date and status come through sessions.
-      // marked_by: a person's id, or null for the seeded "Present" nobody made.
+      // marked_by: a person's id, or null for the seeded "Present" nobody made. notes: null as on the real row (C2 FAM:
+      // the page finds the seeds with `notes is null`, and the fake compares a missing value as different from null).
       const mark = (n: number, student_id: string, status: string, back: number, markedBy: string | null = "teacher-preview", sessionStatus = "Held") => ({
-        id: `att-c1-${n}`, session_id: `ses-c1-${n}`, student_id, status, marked_by: markedBy, sessions: { date: hanoiDay(-back), status: sessionStatus },
+        id: `att-c1-${n}`, session_id: `ses-c1-${n}`, student_id, status, marked_by: markedBy, notes: null as string | null, sessions: { date: hanoiDay(-back), status: sessionStatus },
       });
       const attendance = [
         mark(1, FAMILY_CHILD_ID, "Present", 1), mark(2, FAMILY_CHILD_ID, "Absent", 6), mark(3, FAMILY_CHILD_ID, "Present", 8),
