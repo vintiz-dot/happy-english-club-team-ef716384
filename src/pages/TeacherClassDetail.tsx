@@ -29,6 +29,10 @@ import { LiveEngagementHUD } from "@/components/teacher/LiveEngagementHUD";
 import { coverWindow, isRosteredFor } from "@/lib/teacherAccess";
 import { toast } from "sonner";
 import { carry } from "@/components/fx/Carry";
+import { dayjs } from "@/lib/date";
+import { useTodayLessons } from "@/hooks/useTodayLessons";
+import { pickFocus } from "@/components/teacher/day/lessonState";
+import { registerHref } from "@/components/teacher/day/LessonActions";
 
 /** The tab ids, as they appear in `?tab=`. Other pages (the dashboard's class rows) may link to any of them. */
 export const CLASS_TAB_IDS = ["calendar", "roster", "leaderboard", "materials", "settings"] as const;
@@ -230,6 +234,18 @@ export default function TeacherClassDetail() {
     enabled: !!classData,
   });
 
+  // This class's lesson of today, for "Open attendance" (C2 TCH, R5 Major 3): the teacher's day read, the same
+  // hook and cache entry the home and the attendance page use (usually already read, so no new request). The
+  // one lesson the day is about, as the home picks it (in progress, else still to mark, else next, else the
+  // last held), and only while its register can be opened (registerWindow's rule): the attendance page then opens
+  // that register (`?session=`, the name it reads). Otherwise (none, not open yet, closed, or a failed read): the
+  // plain attendance page, as before.
+  const today = useTodayLessons();
+  const todaysFocus = pickFocus((today.data ?? []).filter((l) => l.class_id === id), dayjs());
+  const attendanceTo = todaysFocus && todaysFocus.state.registerOpen ? registerHref(todaysFocus.lesson.id) : "/teacher/attendance";
+  // The class this page is about, in the parameter the other pages read (`?class=`, readPageContext).
+  const classParam = id ? encodeURIComponent(id) : "";
+
   // While the class loads, the dashboard has already told us its name (its "My Classes" read is in the cache; nothing
   // is requested): the title is on screen from the first frame, which is what lets a Carry from the dashboard card land.
   const cachedName = (() => {
@@ -243,7 +259,7 @@ export default function TeacherClassDetail() {
   if (classLoading) {
     return (
       <Layout title="Class">
-        <Page variant="workspace">
+        <Page variant="workspace" enter={false}>
           {/* The dashboard already told us the name: it is on screen from the first frame, which lets the Carry land. */}
           <PageHeader
             title={
@@ -265,7 +281,7 @@ export default function TeacherClassDetail() {
     const accessUnknown = classError instanceof AccessCheckFailed;
     return (
       <Layout title="Class">
-        <Page variant="workspace">
+        <Page variant="workspace" enter={false}>
           <PageHeader title={cachedName ?? "Class"} />
           <ErrorState
             title={accessUnknown ? "We could not check your access to this class" : "The class could not be loaded"}
@@ -281,7 +297,7 @@ export default function TeacherClassDetail() {
   if (!classData) {
     return (
       <Layout title="No access">
-        <Page variant="reading">
+        <Page variant="reading" enter={false}>
           <EmptyState
             kind="forbidden"
             title="No access to this class"
@@ -309,7 +325,9 @@ export default function TeacherClassDetail() {
 
   return (
     <Layout title={classData.name}>
-      <Page variant="workspace">
+      {/* No entrance (here and in the loading, failed and no-access states): a teacher opens a class page many
+          times a day, and the teacher budget is 200 ms (R5 Minor 7). */}
+      <Page variant="workspace" enter={false}>
         {/* The class name as the page's title (one per screen, never cut off, it wraps). It carries the name from the
             dashboard's class card: the same view-transition name as the card's title (Carry, brief B6). */}
         <PageHeader
@@ -338,7 +356,8 @@ export default function TeacherClassDetail() {
                 }
               />
               <Button asChild variant="outline" className="min-h-hec-target gap-2">
-                <Link to="/teacher/attendance">
+                {/* Today's register of this class when one is open (R5 Major 3), else the attendance page. */}
+                <Link to={attendanceTo}>
                   <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
                   Open attendance
                 </Link>
@@ -423,14 +442,16 @@ export default function TeacherClassDetail() {
 
           <UnderlineTabsContent value="materials">
             {/* This tab has never listed anything. It now says so and says where materials live. */}
+            {/* Each link opens its page on THIS class (`?class=`, the parameter those pages read; R5 Major 3). */}
             <EmptyState
               kind="none"
               title="Materials are not kept on the class page"
-              body="Homework for this class is set and graded in Assignments. Shared teaching files and links are in Resources."
+              body="Homework for this class is set and graded in Assignments. Shared teaching files and links are in Resources. Notes about the class are in the Journal. Each opens on this class."
               action={
                 <div className="flex flex-wrap justify-center gap-x-6">
-                  <TextLink to="/teacher/assignments" arrow>Open Assignments</TextLink>
-                  <TextLink to="/teacher/resources" arrow>Open Resources</TextLink>
+                  <TextLink to={`/teacher/assignments?tab=grade&class=${classParam}`} arrow>Open Assignments</TextLink>
+                  <TextLink to={`/teacher/resources?class=${classParam}`} arrow>Open Resources</TextLink>
+                  <TextLink to={`/teacher/journal?class=${classParam}`} arrow>Open the Journal</TextLink>
                 </div>
               }
             />
