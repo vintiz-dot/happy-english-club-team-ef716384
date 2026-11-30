@@ -1,7 +1,38 @@
+/**
+ * The grade moment on the homework page: a homework the teacher marked in the last 48 hours that this device has not
+ * celebrated yet. Nothing is awarded here; the grade and its points were written by the teacher's marking.
+ *
+ * Seen = shown (C1 STU-HW, 30 Nov 2026): the moment is recorded in `celebration_seen_<studentId>` (the same key and
+ * meaning as before: the submission ids already celebrated) AS it is shown, not when it is closed, so a reload during
+ * or after it never plays it again; momentGate's page-load memory covers a device that cannot store it, so a refetch
+ * or a remount never shows it twice either. One moment per visit still holds (claimMoment): a moment that loses the
+ * slot is not recorded and plays on a later visit.
+ */
 import { useEffect, useState } from "react";
 import { GradeMoment } from "./GradeMoment";
 import { soundManager } from "@/lib/soundManager";
-import { claimMoment } from "@/lib/momentGate";
+import { claimMoment, markMomentShown, momentShown } from "@/lib/momentGate";
+
+const seenKey = (studentId: string) => `celebration_seen_${studentId}`;
+
+function readSeen(studentId: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(seenKey(studentId)) || "[]");
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSeen(studentId: string, ids: string[]) {
+  // Keep localStorage from growing infinitely
+  const kept = ids.length > 50 ? ids.slice(ids.length - 50) : ids;
+  try {
+    localStorage.setItem(seenKey(studentId), JSON.stringify(kept));
+  } catch {
+    /* storage blocked: the page-load memory still stops a second showing on this visit */
+  }
+}
 
 interface GradeCelebrationProps {
   studentId: string;
@@ -33,20 +64,15 @@ export function GradeCelebration({ studentId, assignments, onActiveChange }: Gra
   }, [active]);
 
   useEffect(() => {
+    // one moment is up: a refetch while it shows changes nothing
+    if (celebrationItem) return;
     // Only celebrate things graded in the last 48 hours to avoid
     // an avalanche of confetti for old grades if localStorage is cleared
     const cutoffDate = new Date();
     cutoffDate.setHours(cutoffDate.getHours() - 48);
 
     // Get locally seen IDs
-    const seenStr = localStorage.getItem(`celebration_seen_${studentId}`) || "[]";
-    let seenIds: string[] = [];
-    try {
-      seenIds = JSON.parse(seenStr);
-    } catch (e) {
-      seenIds = [];
-    }
-    const seenSet = new Set(seenIds);
+    const seenSet = new Set(readSeen(studentId));
 
     const pending = assignments
       .map(a => a.submission)
@@ -54,7 +80,8 @@ export function GradeCelebration({ studentId, assignments, onActiveChange }: Gra
         if (!sub) return false;
         if (sub.status !== "graded") return false;
         if (seenSet.has(sub.id)) return false;
-        
+        if (momentShown(`grade:${sub.id}`)) return false;
+
         const gradedDate = sub.graded_at ? new Date(sub.graded_at) : null;
         if (!gradedDate || gradedDate < cutoffDate) return false;
         
@@ -79,34 +106,20 @@ export function GradeCelebration({ studentId, assignments, onActiveChange }: Gra
       });
 
     // One moment per visit: if another moment already holds this visit's slot, this one is skipped and NOT marked
-    // seen (nothing is written until it is closed), so it plays on a later visit.
-    if (pending.length > 0 && !celebrationItem && queue.length === 0 && claimMoment("grade")) {
+    // seen, so it plays on a later visit. When it gets the slot, every grade in the selection is recorded as seen
+    // NOW, as it is shown (they are named by the moment's "and N more" line): a reload never brings it back.
+    if (pending.length > 0 && queue.length === 0 && claimMoment("grade")) {
+      for (const item of pending) markMomentShown(`grade:${item.id}`);
+      writeSeen(studentId, [...readSeen(studentId).filter((id) => !pending.some((p) => p.id === id)), ...pending.map((p) => p.id)]);
       setQueue(pending);
       setCelebrationItem(pending[0]);
       soundManager.play("success");
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assignments, studentId]);
 
-  const markSeen = (submissionId: string) => {
-    const seenStr = localStorage.getItem(`celebration_seen_${studentId}`) || "[]";
-    let seenIds: string[] = [];
-    try {
-      seenIds = JSON.parse(seenStr);
-    } catch (e) {
-      seenIds = [];
-    }
-    seenIds.push(submissionId);
-    
-    // Keep localStorage from growing infinitely
-    if (seenIds.length > 50) seenIds = seenIds.slice(seenIds.length - 50);
-    
-    localStorage.setItem(`celebration_seen_${studentId}`, JSON.stringify(seenIds));
-  };
-
-  // One moment per visit: the newest grade. Closing it marks every grade in the selection as seen,
-  // so the others do not come back one by one (the extra line told the child how many there were).
+  // Closing only takes it down: it was recorded as seen when it was shown.
   const handleComplete = () => {
-    for (const item of queue) markSeen(item.id);
     setQueue([]);
     setCelebrationItem(null);
   };

@@ -23,6 +23,22 @@ export function momentTaken(): boolean {
 }
 
 /**
+ * The moments already SHOWN on this page load, each by its own key ("grade:<submission id>", "level:<child>:<n>").
+ * A moment is recorded as seen when it is shown (C1 STU-HW: the device's record is written then too), and this
+ * memory covers the case where the device cannot store it: a remount, a refetch or a re-render on this page load never
+ * shows the same moment twice. Nothing here awards anything; it only remembers what was on the screen.
+ */
+const shownThisLoad = new Set<string>();
+
+export function markMomentShown(key: string): void {
+  shownThisLoad.add(key);
+}
+
+export function momentShown(key: string): boolean {
+  return shownThisLoad.has(key);
+}
+
+/**
  * One Pip per screen: a moment that draws its own Pip (a reward moment, the birthday) asks the page's Pip to step
  * out while it is up. hidePagePip() returns the function that gives the page's Pip back.
  */
