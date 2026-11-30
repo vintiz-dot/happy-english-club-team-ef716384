@@ -25,8 +25,11 @@ export function ChildHeading({
   description,
   announce,
 }: {
-  /** what the page is ("Tuition for November 2026", "Daily class reports"), English over Vietnamese */
-  lead: ReactNode;
+  /**
+   * what the page is ("Tuition for November 2026", "Daily class reports"), English over Vietnamese; left out when the
+   * title already says it (no child named)
+   */
+  lead?: ReactNode;
   /** the child's full name (or the page's title when no child is named, or a placeholder while waiting) */
   title: ReactNode;
   description?: ReactNode;
@@ -35,7 +38,7 @@ export function ChildHeading({
 }) {
   return (
     <header className="min-w-0 space-y-2">
-      <p className="text-hec-body text-hec-ink-soft">{lead}</p>
+      {lead ? <p className="text-hec-body text-hec-ink-soft">{lead}</p> : null}
       <h1 className={cn(NAME, "font-display text-hec-display font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold")}>
         {title}
       </h1>
