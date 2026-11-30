@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, ChevronDown, ChevronUp, Play, ShieldCheck, Trash2, Unlink } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import {
   EmptyState, ErrorState, FOCUS, Page, PageHeader, SkeletonCard, SkeletonRows, SkeletonText, StatusBadge, TextLink,
@@ -37,28 +37,29 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 /** TextLink's look, for a router Link that carries state (TextLink takes none). */
 const LINK = `inline-flex min-h-hec-target items-center gap-1 rounded-hec-sm text-hec-small font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline ${FOCUS}`;
 const LIST = "/teacher/lesson-reports";
+/** The history-state key marking a report opened from this list (so "All monitor reports" can go back over it). */
+const FROM_LIST = "lessonMonitorOpenedFromList";
 
 export default function TeacherLessonReports() {
   const classes = useMyPilotClasses();
   const reports = useMyReports();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const selected = params.get("report");
   const pilot = classes.data ?? [];
-  // A report opened from the list on this visit is one history entry: "All monitor reports" goes back over it, so
-  // the browser's Back afterwards does not reopen it (C2, R5 Minor 16). A report opened by its address (a reload,
-  // a link, the workspace's Back) has no list entry before it: the list replaces it.
-  const openedHere = useRef(false);
+  // A report opened from the list is one history entry, marked in its own state: "All monitor reports" goes back
+  // over it, so the browser's Back afterwards does not reopen it (C2, R5 Minor 16), and the mark survives the
+  // browser's Back and Forward. A report opened by its address (a reload, a link, the workspace's Back) has no list
+  // entry before it: the list replaces it.
   const open = (id: string) => {
-    openedHere.current = true;
-    setParams((prev) => { const p = new URLSearchParams(prev); p.set("report", id); return p; });
+    setParams((prev) => { const p = new URLSearchParams(prev); p.set("report", id); return p; }, { state: { [FROM_LIST]: true } });
   };
   const back = () => {
-    if (openedHere.current) { openedHere.current = false; navigate(-1); return; }
+    const st = location.state as Record<string, unknown> | null;
+    if (st && st[FROM_LIST] === true) { navigate(-1); return; }
     setParams((prev) => { const p = new URLSearchParams(prev); p.delete("report"); return p; }, { replace: true });
   };
-  // Back on the list by any way (the browser's Back too): the next report opened is a fresh entry.
-  useEffect(() => { if (!selected) openedHere.current = false; }, [selected]);
   // The class of each report, from the pilot classes already read (no new read): rows say which class they are.
   const classNames = useMemo(() => new Map(pilot.map((c) => [c.class_id, c.class_name])), [pilot]);
 
