@@ -55,9 +55,15 @@ export function AttendanceStrip({
   total,
   mayBeShort = false,
   shortCause = null,
+  unmarked = 0,
   name,
   className,
 }: {
+  /**
+   * C1 FAM (R4 Minor 3): held lessons in the window whose only row is the seeded "Present" nobody made (marked_by
+   * empty). They are not in `marks`, `present` or `total` (nobody marked the child there); one line says how many.
+   */
+  unmarked?: number;
   /** why the register may be short (round 5): "unread" = the enrolments could not be read */
   shortCause?: ShortCause | null;
   /** the child's given name, for the caveat */
@@ -88,6 +94,16 @@ export function AttendanceStrip({
         <FamilyBi k="att.drawnNewest" vars={{ k: shown.length }} viClassName="text-hec-caption text-hec-ink-faint" />
       </p>
     ) : null;
+  const unmarkedNote =
+    unmarked > 0 ? (
+      <p className="text-pretty text-hec-caption tabular-nums text-hec-ink-soft">
+        <FamilyBi
+          k={unmarked === 1 ? "att.unmarkedOne" : "att.unmarked"}
+          vars={{ n: unmarked }}
+          viClassName="text-hec-caption text-hec-ink-faint"
+        />
+      </p>
+    ) : null;
   const shortNote = framing.caveat ? (
     <p className="text-pretty text-hec-caption text-hec-ink-soft">
       {framing.caveat.en}
@@ -111,6 +127,7 @@ export function AttendanceStrip({
         <p className="text-hec-small text-hec-ink-soft">
           <FamilyBi k={framing.complete ? "att.none" : "att.noneMaybe"} viClassName="text-hec-caption" />
         </p>
+        {unmarkedNote}
         {shortNote}
       </div>
     );
@@ -120,6 +137,7 @@ export function AttendanceStrip({
     <div className={cn("min-w-0 space-y-4", className)}>
       {summary}
       {drawnNote}
+      {unmarkedNote}
       {asRows && (
         <ul className="divide-y divide-hec-line" aria-label={`${familyCopy["att.title"].en} · ${familyCopy["att.title"].vi}`}>
           {/* oldest first, as the strip reads left to right (R3 Minor 4: one direction for the same list) */}
