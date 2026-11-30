@@ -282,7 +282,8 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
     if (audio.canSeek) cue(t);
     setReveal({ t, key: 1 });
   }, [d, visible, audio.mode, audio.canSeek, cue]);
-  const linkedAt = audio.canSeek ? null : tParam;
+  // Only when the recording cannot be played at all: while its parts are still loading, the cue is coming.
+  const linkedAt = audio.canSeek || audio.mode === "loading" ? null : tParam;
   const linkAt = (t: number) => {
     const u = new URL(window.location.href);
     u.searchParams.set("view", "recording");
