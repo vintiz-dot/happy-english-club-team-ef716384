@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useCallback, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -23,17 +24,19 @@ import {
   Tbody,
   Td,
   TdNum,
+  TextLink,
   Th,
   Thead,
   Tr,
 } from "@/components/aurelia";
-import { PayrollMonthLock } from "@/components/admin/payroll/PayrollMonthLock";
+import { PayrollMonthLock, usePayrollLines } from "@/components/admin/payroll/PayrollMonthLock";
 import { formatMinutes, formatSignedMinutes } from "@/lib/sessionDuration";
 import { AlertTriangle } from "lucide-react";
 import { describeRate, effectiveRateVnd } from "@/lib/payRate";
 import { canBookPayroll } from "@/lib/payrollCalculation";
 import { payrollRows } from "@/lib/payrollRows";
 import { formatVND } from "@/lib/money";
+import { PAYROLL_COLUMNS, PAYROLL_FIGURE, PAYROLL_PERIOD, payrollActionsNote } from "@/lib/copy/payrollReports";
 
 /**
  * WHERE THE NUMBERS COME FROM.
@@ -61,12 +64,40 @@ import { formatVND } from "@/lib/money";
  * carrying into the next month - so it needs the figures as they
  * recompute now. payrollRows takes those from the function's `live`
  * block, which is why the lock panel keeps working.
+ *
+ * THE MONTH IS IN THE ADDRESS (`?month=YYYY-MM`, the name Finance uses), so a
+ * refresh, Back or a shared link opens the same month. No `month` = this
+ * month; a value that is not one of the picker's months falls back to this
+ * month and the address drops it. Every other parameter is kept. The month
+ * reaches every query exactly as the picker's did before.
  */
 export function PayrollTab() {
-  const [selectedMonth, setSelectedMonth] = useState(dayjs().format("YYYY-MM"));
+  const [searchParams, setSearchParams] = useSearchParams();
+  const monthOptions = Array.from({ length: 6 }, (_, i) => {
+    const month = dayjs().subtract(i, "month");
+    return { value: month.format("YYYY-MM"), label: month.format("MMMM YYYY") };
+  });
+  const rawMonth = searchParams.get("month");
+  const urlMonth = rawMonth !== null && monthOptions.some((o) => o.value === rawMonth) ? rawMonth : null;
+  const selectedMonth = urlMonth ?? dayjs().format("YYYY-MM");
+  useEffect(() => {
+    if (rawMonth === null || urlMonth !== null) return;
+    const next = new URLSearchParams(window.location.search);
+    next.delete("month");
+    setSearchParams(next, { replace: true });
+  }, [rawMonth, urlMonth, setSearchParams]);
+  // Written from the address as it is now (as Finance does), so nothing else in it is lost.
+  const setSelectedMonth = useCallback(
+    (m: string) => {
+      const next = new URLSearchParams(window.location.search);
+      next.set("month", m);
+      setSearchParams(next, { replace: true });
+    },
+    [setSearchParams],
+  );
   const queryClient = useQueryClient();
 
-  const { data: period, isSuccess: periodLoaded, isError: periodFailed } = useQuery({
+  const { data: period, isSuccess: periodLoaded, isError: periodFailed, refetch: refetchPeriod, isFetching: periodFetching } = useQuery({
     queryKey: ["payroll-period", selectedMonth],
     queryFn: async () => {
       const { data, error } = await supabase.from("payroll_periods")
@@ -174,11 +205,6 @@ export function PayrollTab() {
     URL.revokeObjectURL(url);
   };
 
-  const monthOptions = Array.from({ length: 6 }, (_, i) => {
-    const month = dayjs().subtract(i, "month");
-    return { value: month.format("YYYY-MM"), label: month.format("MMMM YYYY") };
-  });
-
   const grandTotalEarned = payrollData?.reduce((sum, p) => sum + p.totalEarned, 0) || 0;
   const grandTotalProjected = payrollData?.reduce((sum, p) => sum + p.totalProjected, 0) || 0;
   const grandTotalExpected = payrollData?.reduce((sum, p) => sum + p.expectedProjected, 0) || 0;
@@ -195,6 +221,7 @@ export function PayrollTab() {
   const freeMismatches = allMismatches.filter((m) => !m.costsMoney).length;
 
   const monthLabel = dayjs(selectedMonth).format("MMMM YYYY");
+  const isCurrentMonth = selectedMonth === dayjs().format("YYYY-MM");
 
   // The month's state, in words: the sentence the earlier pass put above
   // the rows, now in the header so it is read before any figure.
@@ -204,16 +231,39 @@ export function PayrollTab() {
   const isClosed = periodLoaded && period?.status === "locked";
   const closedOn = period?.locked_at ? dayjs(period.locked_at).format("D MMMM YYYY") : null;
   const periodState = !periodLoaded ? (
-    periodFailed ? "Could not check whether this month is closed" : "Checking whether this month is closed…"
+    periodFailed ? PAYROLL_PERIOD.unknown : PAYROLL_PERIOD.checking
   ) : isClosed ? (
-    `Closed${closedOn ? ` on ${closedOn}` : ""}. The figures below are worked out today; what was paid at the close, and any difference, is in the month-close panel`
+    PAYROLL_PERIOD.closed(closedOn)
   ) : (
-    "Open - figures can still change"
+    PAYROLL_PERIOD.open
   );
   // No write and no export while the figures are not on screen or the read failed:
   // React Query keeps the last answer after a failed refetch, and that answer is stale.
   const figuresUnsafe = isLoading || payrollFetching || !!payrollError;
   const PeriodIcon = periodLoaded && period?.status === "locked" ? Lock : LockOpen;
+  // Why the two header actions are not offered right now, in words (null = they are).
+  const actionsNote = payrollActionsNote({
+    loading: isLoading,
+    failed: !!payrollError,
+    refetching: payrollFetching && !isLoading,
+    periodKnown: periodLoaded,
+    periodFailed: periodFailed && !periodLoaded,
+    closed: isClosed,
+    anyEarned: !!payrollData?.some((p) => p.totalEarned > 0),
+  });
+
+  // What each person was paid at the close, for a closed month's table: the
+  // stored payroll_lines the month-close panel reads (same query, one request).
+  // Shown as stored; nothing here adds them up or compares them.
+  const { data: closeLines = [], isSuccess: closeLinesRead, isError: closeLinesFailed } = usePayrollLines(selectedMonth, isClosed);
+  const paidAtClose = (payroll: NonNullable<typeof payrollData>[number]) => {
+    if (closeLinesFailed) return <span className="text-hec-ink-soft">Unavailable</span>;
+    if (!closeLinesRead) return <span className="text-hec-ink-soft">Reading…</span>;
+    const line = closeLines.find((l) => (payroll.staffType === "ta" ? l.assistant_id : l.teacher_id) === payroll.staff.id);
+    return line
+      ? formatVND(line.total_amount_vnd)
+      : <span className="text-hec-ink-soft">Nothing recorded</span>;
+  };
 
   // The "vs schedule" cell, shared by the table and the phone list. Same
   // words, same figure (the function's varianceAmount), same tooltips.
@@ -239,6 +289,16 @@ export function PayrollTab() {
       </span>
     );
 
+  // The way to the lessons behind a teacher's line: their own payroll (admin
+  // teacher profile, Payroll tab). An assistant's is in their drawer on
+  // Teachers > Assistants, which has no address of its own.
+  const lessonsLink = (payroll: NonNullable<typeof payrollData>[number]) =>
+    payroll.staffType === "teacher" && payroll.staff.id ? (
+      <TextLink to={`/teachers/${payroll.staff.id}?tab=payroll`}>
+        Lessons behind this line<span className="sr-only"> for {payroll.staff.full_name}</span>
+      </TextLink>
+    ) : null;
+
   return (
     <Page variant="wide">
       <PageHeader
@@ -252,6 +312,14 @@ export function PayrollTab() {
               <PeriodIcon className="h-4 w-4 shrink-0 text-hec-ink" aria-hidden="true" />
               <span className="min-w-0 whitespace-normal break-words">{periodState}</span>
             </span>
+            {periodFailed && !periodLoaded && (
+              <TextLink onClick={() => { void refetchPeriod(); }}>
+                {periodFetching ? "Checking…" : "Check again"}
+              </TextLink>
+            )}
+            {actionsNote && (
+              <span className="min-w-0 basis-full whitespace-normal break-words">{actionsNote}</span>
+            )}
           </>
         }
         actions={
@@ -301,7 +369,7 @@ export function PayrollTab() {
         // has to say so. Rendering the empty state instead would tell an
         // admin that nobody worked this month.
         <ErrorState
-          title="Payroll could not be calculated"
+          title={`Payroll could not be calculated for ${monthLabel}`}
           body={
             <>
               {payrollError instanceof Error ? payrollError.message : "The payroll service did not answer."}
@@ -327,13 +395,28 @@ export function PayrollTab() {
           />
 
           <Section
-            title="This month"
-            description={isClosed ? `${monthLabel}, worked out today (not the figures as closed)` : monthLabel}
+            title={`Totals for ${monthLabel}`}
+            description={
+              isClosed
+                ? "Worked out today, not the figures as closed: what each person was paid is in the month-close panel above."
+                : "The month is open: these figures move as lessons are held, cancelled or corrected."
+            }
             divided={false}
           >
             <StatRow columns={3} phoneColumns={1}>
-              <Stat label="Total Earned (Held Sessions)" value={formatVND(grandTotalEarned)} />
-              <Stat label="Total Projected (Held + Scheduled)" value={formatVND(grandTotalProjected)} />
+              <Stat
+                label="Total Earned (Held Sessions)"
+                value={formatVND(grandTotalEarned)}
+                period={isClosed ? `${monthLabel}, worked out today` : monthLabel}
+                hint={PAYROLL_FIGURE.earned}
+                action={{ label: "Each person's line", href: "#payroll-staff" }}
+              />
+              <Stat
+                label="Total Projected (Held + Scheduled)"
+                value={formatVND(grandTotalProjected)}
+                period={monthLabel}
+                hint={PAYROLL_FIGURE.totalProjected}
+              />
               {/* The same month with every wrong-length session re-costed at the
                   length its day is scheduled for. When this differs from Projected,
                   a session runs a length its class never holds, and either the
@@ -346,6 +429,7 @@ export function PayrollTab() {
                   </span>
                 }
                 value={formatVND(grandTotalExpected)}
+                period={monthLabel}
                 comparison={
                   grandVariance !== 0 ? (
                     <span className="font-medium text-hec-warn">
@@ -357,6 +441,7 @@ export function PayrollTab() {
                     </span>
                   ) : undefined
                 }
+                hint={PAYROLL_FIGURE.atScheduledLengths}
               />
             </StatRow>
           </Section>
@@ -398,7 +483,7 @@ export function PayrollTab() {
                     className="flex flex-wrap items-center justify-between gap-2 rounded-hec-sm bg-hec-surface px-3 py-1.5 text-hec-caption text-hec-ink"
                   >
                     <span className="min-w-0 break-words font-medium">
-                      {dayjs(m.date).format("ddd D MMM")} · {m.className}
+                      {dayjs(m.date).format("ddd D MMM YYYY")} · {m.className}
                     </span>
                     <span className="min-w-0 break-words text-hec-ink-soft">{m.staffName}</span>
                     <span className="tabular-nums">
@@ -426,32 +511,45 @@ export function PayrollTab() {
           )}
 
           <Section
+            id="payroll-staff"
+            className="scroll-mt-24"
             title="Staff Payroll Summary"
             description={
-              isClosed
-                ? `Payroll for ${monthLabel}, worked out today. What each person was paid at the close is in the month-close panel above.`
-                : `Payroll for ${monthLabel}`
+              <>
+                <p>
+                  {isClosed
+                    ? `Payroll for ${monthLabel}, worked out today. Paid at the close is what each person's line was frozen at.`
+                    : `Payroll for ${monthLabel}.`}{" "}
+                  {PAYROLL_COLUMNS}
+                </p>
+                <p className="mt-1">
+                  A teacher's own payroll lists the lessons behind their line
+                  {isCurrentMonth ? "." : `; it opens on the current month, so choose ${monthLabel} there.`}
+                </p>
+              </>
             }
           >
             {!payrollData || payrollData.length === 0 ? (
               <EmptyState
-                title="No payroll data available"
+                title={`Nobody has payroll in ${monthLabel}`}
                 body={`The payroll function returned no staff for ${monthLabel}.`}
               />
             ) : (
               <>
-                {/* From lg: the table. Below lg: one row per person (eight
-                    columns of figures do not fit a phone or a narrow window). */}
-                <div className="hidden lg:block">
+                {/* From xl: the table. Below xl: one row per person. Seven or
+                    eight columns of figures do not fit a phone, a tablet or a
+                    1024 px window beside the menu, and the table frame clips
+                    rather than scrolls, so a figure would be cut. */}
+                <div className="hidden xl:block">
                   <Table caption={`Staff payroll for ${monthLabel}`}>
                     <Thead>
                       <tr>
                         {/* Bottom-aligned, so a two-line heading sits on the same line as the one-line ones. */}
                         <Th className="align-bottom">Staff</Th>
-                        <Th className="align-bottom">Rate</Th>
                         <Th numeric className="align-bottom">Held</Th>
                         <Th numeric className="align-bottom">Scheduled</Th>
-                        <Th numeric className="align-bottom">Earned</Th>
+                        {isClosed && <Th numeric className="align-bottom">Paid at the close</Th>}
+                        <Th numeric className="align-bottom">{isClosed ? "Earned today" : "Earned"}</Th>
                         <Th numeric className="align-bottom">Projected</Th>
                         <Th numeric className="align-bottom">Total Projected</Th>
                         <Th numeric className="align-bottom pr-6">vs schedule</Th>
@@ -460,18 +558,19 @@ export function PayrollTab() {
                     <Tbody>
                       {payrollData.map((payroll) => (
                         <Tr key={`${payroll.staffType}-${payroll.staff.id}`}>
-                          <Td className="min-w-40 font-medium">
+                          <Td className="min-w-48 font-medium">
                             {payroll.staff.full_name}
                             <span className="mt-0.5 block text-hec-caption font-normal text-hec-ink-soft">
                               {payroll.staffType === "ta" ? "TA" : "Teacher"}
                               {payroll.staff.is_active === false && " · Archived"}
+                              {" · "}
+                              <span className="whitespace-nowrap tabular-nums">{describeRate(payroll.staff)}</span>
                             </span>
-                          </Td>
-                          <Td className="whitespace-nowrap text-hec-caption text-hec-ink-soft tabular-nums">
-                            {describeRate(payroll.staff)}
+                            {lessonsLink(payroll)}
                           </Td>
                           <TdNum>{payroll.heldSessions}</TdNum>
                           <TdNum className="text-hec-ink-soft">{payroll.scheduledSessions}</TdNum>
+                          {isClosed && <TdNum>{paidAtClose(payroll)}</TdNum>}
                           <TdNum>{formatVND(payroll.totalEarned)}</TdNum>
                           <TdNum className="text-hec-ink-soft">
                             +{formatVND(payroll.projectedEarnings)}
@@ -483,13 +582,18 @@ export function PayrollTab() {
                         </Tr>
                       ))}
                       <Tr className="border-t-2 border-hec-ink font-semibold">
-                        <Td colSpan={2}>Total</Td>
+                        <Td>Total</Td>
                         <TdNum>
                           {payrollData.reduce((sum, p) => sum + p.heldSessions, 0)}
                         </TdNum>
                         <TdNum>
                           {payrollData.reduce((sum, p) => sum + p.scheduledSessions, 0)}
                         </TdNum>
+                        {isClosed && (
+                          <TdNum className="font-normal text-hec-ink-soft">
+                            <span className="sr-only">Not added up here; each person's line is above</span>
+                          </TdNum>
+                        )}
                         <TdNum>{formatVND(grandTotalEarned)}</TdNum>
                         <TdNum>
                           +{formatVND(grandTotalProjected - grandTotalEarned)}
@@ -510,7 +614,7 @@ export function PayrollTab() {
                   </Table>
                 </div>
 
-                <div className="space-y-4 lg:hidden">
+                <div className="space-y-4 xl:hidden">
                   <RowList aria-label={`Staff payroll for ${monthLabel}`}>
                     {payrollData.map((payroll) => (
                       <RowItem
@@ -524,7 +628,7 @@ export function PayrollTab() {
                         }
                         trailing={
                           <div className="text-right">
-                            <p className="text-hec-caption font-medium text-hec-ink-soft">Earned</p>
+                            <p className="text-hec-caption font-medium text-hec-ink-soft">{isClosed ? "Earned today" : "Earned"}</p>
                             <p className="whitespace-nowrap text-hec-body font-semibold tabular-nums text-hec-ink">{formatVND(payroll.totalEarned)}</p>
                           </div>
                         }
@@ -532,10 +636,12 @@ export function PayrollTab() {
                           { label: "Rate", value: describeRate(payroll.staff), numeric: true },
                           { label: "Held", value: payroll.heldSessions, numeric: true },
                           { label: "Scheduled", value: payroll.scheduledSessions, numeric: true },
+                          ...(isClosed ? [{ label: "Paid at the close", value: paidAtClose(payroll), numeric: true }] : []),
                           { label: "Projected", value: `+${formatVND(payroll.projectedEarnings)}`, numeric: true },
                           { label: "Total Projected", value: formatVND(payroll.totalProjected), numeric: true },
                           { label: "vs schedule", value: vsSchedule(payroll), numeric: true },
                         ]}
+                        actions={lessonsLink(payroll)}
                       />
                     ))}
                   </RowList>
@@ -578,7 +684,7 @@ export function PayrollTab() {
                         </dd>
                       </div>
                       <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
-                        <dt className="min-w-0 font-semibold">Total Earned</dt>
+                        <dt className="min-w-0 font-semibold">{isClosed ? "Total Earned, worked out today" : "Total Earned"}</dt>
                         <dd className="shrink-0 whitespace-nowrap text-hec-h2 font-semibold tabular-nums">{formatVND(grandTotalEarned)}</dd>
                       </div>
                     </dl>
