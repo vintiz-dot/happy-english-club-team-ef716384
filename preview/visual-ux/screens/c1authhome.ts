@@ -12,6 +12,12 @@
 //                   &problems=0   Reports > Checks finds nothing (with balances=none the review queue leads)
 //                   &state=ok|error|empty|loading as on every screen (error fails every read, the rpc included)
 //
+//   c2-family-balance   C2 ADM (R5 Major H2): /families/fam-2, the family "Open the family" lands on, over the same world and
+//                       the same rpc: its "Balance" section shows 4.200.000 ₫ from bills before this month, "Owing: <the
+//                       long-named child>", "Open <child>'s bills" and "As read at HH:MM". &balances=none: "No balance to
+//                       check"; &balances=failed: "The family's balance could not be read" with Try again; &balances=cut
+//                       (fam-2 is not among the 1,000 made-up rows): "the list may be incomplete".
+//
 // Registration (lead, preview/visual-ux/screens/index.ts): import { C1_AUTH_HOME_SCREENS } from "./c1authhome";
 // and spread it into SCREENS. The rpc must also be in schema.generated.ts (rerun build-schema.mjs), or the fake
 // client answers "unknown rpc" (PGRST202) and every variant shows the failed state.
@@ -69,4 +75,6 @@ function build(): DbPart {
 
 export const C1_AUTH_HOME_SCREENS: Record<string, ScreenDef> = {
   "c1-admin-home": { role: "admin", path: "/admin", name: ADMIN, build },
+  // C2 ADM: the family page with its balance (the home's "Open the family" target), same world and rpc.
+  "c2-family-balance": { role: "admin", path: "/families/fam-2", name: ADMIN, build },
 };
