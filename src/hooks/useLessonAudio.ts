@@ -401,7 +401,8 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
         });
         if (r.loop === "stop") stopLoop();
         if (r.next) { void loadChunk(loaded.current + 1, 0, true); return; }
-        if (r.failed) setError(AUDIO_WORDS.failed);
+        // A part that broke mid-play is not resumed: the next Play loads the head's moment again.
+        if (r.failed) { setError(AUDIO_WORDS.failed); loaded.current = -1; }
         if (r.status) setStatus(r.status);
         if (r.loop === "start") startAudioLoop();
       };
