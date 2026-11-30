@@ -1,10 +1,25 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import { EmptyState, ErrorState, FilterBar, RowList, RowItem, Section, SkeletonRows } from "@/components/aurelia";
+import {
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  RowList,
+  RowItem,
+  Section,
+  SkeletonRows,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+} from "@/components/aurelia";
+import { DIRECTORY_ACTIONS_CELL, searchingCount } from "@/components/admin/people/directoryStyles";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
@@ -12,10 +27,24 @@ import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog"
 interface Props {
   familyId: string;
   onChanged?: () => void;
+  /** The section's id, so the family page can bring it into view ("Add a child" in its decision line). */
+  id?: string;
 }
 
-export function FamilyMembersManager({ familyId, onChanged }: Props) {
+/** How long the typing must pause before the search is asked (the same read, once per pause). */
+const SEARCH_PAUSE_MS = 300;
+
+export function FamilyMembersManager({ familyId, onChanged, id }: Props) {
+  // Aurelia C1: what is typed shows at once; the list is asked for after a pause, so a
+  // name of eight letters is one read, not eight (as the student list does).
+  const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
+  useEffect(() => {
+    if (typed === search) return;
+    const timer = window.setTimeout(() => setSearch(typed), SEARCH_PAUSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [typed, search]);
+  const pending = typed !== search;
   const queryClient = useQueryClient();
 
   const { data: candidates, isLoading, isError, refetch, isFetching } = useQuery({
@@ -41,6 +70,12 @@ export function FamilyMembersManager({ familyId, onChanged }: Props) {
     },
   });
   const rows: any[] = candidates?.rows ?? [];
+  // Every name this search has shown, kept across searches, so a reason dialog opened for a child
+  // keeps naming them after the search changes (display only; as the student list does).
+  const knownNames = useRef<Record<string, string>>({});
+  for (const s of rows) {
+    if (s?.id && s.full_name) knownNames.current[s.id] = s.full_name;
+  }
 
   // A child already in another family is MOVED out of it by the same write:
   // the button says so and asks first, naming both families (finding 13).
@@ -71,27 +106,63 @@ export function FamilyMembersManager({ familyId, onChanged }: Props) {
     onError: (e: any) => toast.error(e.message || "Failed to add student"),
   });
 
+  const otherFamilyOf = (s: any): string | null => (s.family_id ? s.families?.name || "another family" : null);
+
+  // One action per candidate: secondary, not a filled primary on every row (review R1). As before, no
+  // second add starts while one runs; only the row being added says so.
+  const candidateAction = (s: any) => {
+    const otherFamily = otherFamilyOf(s);
+    const running = linkMutation.isPending && linkMutation.variables === s.id;
+    return otherFamily ? (
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={linkMutation.isPending}
+        aria-label={`Move ${s.full_name} to this family`}
+        onClick={() => setConfirmMove({ id: s.id, name: s.full_name, from: otherFamily })}
+      >
+        <UserPlus className="h-4 w-4" aria-hidden="true" />
+        {running ? "Moving..." : "Move to this family..."}
+      </Button>
+    ) : (
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={linkMutation.isPending}
+        aria-label={`Add ${s.full_name} to this family`}
+        onClick={() => linkMutation.mutate(s.id)}
+      >
+        <UserPlus className="h-4 w-4" aria-hidden="true" />
+        {running ? "Adding..." : "Add to family"}
+      </Button>
+    );
+  };
+
   return (
     <Section
-      title="Add students to this family"
-      description="Search a student and link them as a sibling in this family."
+      id={id}
+      title="Add a child to this family"
+      description="Find a child by name. A child already in another family is moved here, after you confirm."
     >
       <div className="space-y-4">
         <FilterBar
-          query={search}
-          onQueryChange={setSearch}
-          searchLabel="Student name"
-          placeholder="Search student by name"
-          resultCount={isLoading || isError ? undefined : rows.length}
+          query={typed}
+          onQueryChange={setTyped}
+          searchLabel="Child's name"
+          placeholder="Search by name"
+          resultCount={isLoading || isError ? undefined : pending ? 0 : rows.length}
           formatResultCount={
-            candidates?.capped
-              ? (n) => `Showing the first ${n} - type a name to narrow`
-              : undefined
+            pending
+              ? searchingCount
+              : candidates?.capped
+                ? (n) => `Showing the first ${n} - type a name to narrow`
+                : undefined
           }
-          onReset={search ? () => setSearch("") : undefined}
+          onReset={typed ? () => { setTyped(""); setSearch(""); } : undefined}
           resetLabel="Clear search"
         />
-        {isLoading ? (
+        {/* An empty answer to the previous search is not this search's answer: wait for it. */}
+        {isLoading || (pending && rows.length === 0) ? (
           <SkeletonRows rows={3} label="Searching students" />
         ) : isError ? (
           <ErrorState
@@ -101,52 +172,56 @@ export function FamilyMembersManager({ familyId, onChanged }: Props) {
             retrying={isFetching}
           />
         ) : rows.length > 0 ? (
-          <RowList className="max-h-96 overflow-y-auto">
-            {rows.map((s: any) => {
-              const otherFamily: string | null = s.family_id ? s.families?.name || "another family" : null;
-              const running = linkMutation.isPending && linkMutation.variables === s.id;
-              return (
+          <>
+            {/* From 640 px the directory's row recipe: the name, where the child is now, one action on the
+                name's line (review R2: these were tall phone blocks with the button under the name). */}
+            <div className="hidden max-h-[28rem] overflow-y-auto sm:block">
+              <Table caption="Children who can be added to this family">
+                <Thead>
+                  <tr>
+                    <Th>Child</Th>
+                    <Th>Now in</Th>
+                    <Th>
+                      <span className="sr-only">Actions</span>
+                    </Th>
+                  </tr>
+                </Thead>
+                <Tbody>
+                  {rows.map((s: any) => (
+                    <Tr key={s.id}>
+                      <Td>
+                        <span className="whitespace-normal break-words font-medium text-hec-ink [hyphens:none]">
+                          {s.full_name}
+                        </span>
+                      </Td>
+                      <Td>
+                        {otherFamilyOf(s) ?? <span className="text-hec-ink-soft">No family</span>}
+                      </Td>
+                      <Td className={DIRECTORY_ACTIONS_CELL}>
+                        <div className="flex justify-end">{candidateAction(s)}</div>
+                      </Td>
+                    </Tr>
+                  ))}
+                </Tbody>
+              </Table>
+            </div>
+            <RowList className="max-h-96 overflow-y-auto sm:hidden" aria-label="Children who can be added to this family">
+              {rows.map((s: any) => (
                 <RowItem
                   key={s.id}
                   title={s.full_name}
-                  description={otherFamily ? `Currently in: ${otherFamily}` : "No family"}
-                  actions={
-                    // Secondary, not a filled primary on every candidate row (review R1). As before, no
-                    // second add starts while one runs; only the row being added says so.
-                    otherFamily ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={linkMutation.isPending}
-                        aria-label={`Move ${s.full_name} to this family`}
-                        onClick={() => setConfirmMove({ id: s.id, name: s.full_name, from: otherFamily })}
-                      >
-                        <UserPlus className="h-4 w-4" aria-hidden="true" />
-                        {running ? "Moving..." : "Move to this family..."}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={linkMutation.isPending}
-                        aria-label={`Add ${s.full_name} to this family`}
-                        onClick={() => linkMutation.mutate(s.id)}
-                      >
-                        <UserPlus className="h-4 w-4" aria-hidden="true" />
-                        {running ? "Adding..." : "Add to family"}
-                      </Button>
-                    )
-                  }
+                  description={otherFamilyOf(s) ? `Currently in: ${otherFamilyOf(s)}` : "No family"}
+                  actions={candidateAction(s)}
                 />
-              );
-            })}
-          </RowList>
+              ))}
+            </RowList>
+          </>
         ) : (
           <EmptyState
             kind={search.trim() ? "filtered" : "none"}
             compact
-            title={search.trim() ? "No student matches" : "No students to show"}
-            body={search.trim() ? "Try another name." : "Type a name to look for a student outside this family."}
+            title={search.trim() ? "No child matches" : "No children to show"}
+            body={search.trim() ? "Try another name." : "Type a name to look for a child outside this family."}
           />
         )}
       </div>
@@ -170,8 +245,12 @@ export function FamilyMembersManager({ familyId, onChanged }: Props) {
       />
       <MoneyInputDialog
         guard={money.guard}
-        subject={rows.find((s: any) => s.id === money.guard.request?.args?.student_id)?.full_name}
-        names={Object.fromEntries(rows.map((s: any) => [s.id, s.full_name]))}
+        subject={
+          money.guard.request?.args?.student_id
+            ? knownNames.current[String(money.guard.request.args.student_id)]
+            : undefined
+        }
+        names={{ ...knownNames.current }}
       />
     </Section>
   );

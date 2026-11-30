@@ -1,13 +1,34 @@
+import { useEffect, useId, useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { FilterBar } from "@/components/aurelia";
+import { FilterBar, FOCUS } from "@/components/aurelia";
+import { Disclosure } from "@/components/fx/Disclosure";
+import { cn } from "@/lib/utils";
 import {
   DIRECTORY_CHECKBOX,
   DIRECTORY_CHECK_LABEL,
   DIRECTORY_FIELD_LABEL,
   searchingCount,
 } from "@/components/admin/people/directoryStyles";
+
+/** True from `px` wide (the `sm` breakpoint is 640), following the window as it changes. */
+function useMinWidth(px: number): boolean {
+  const query = `(min-width: ${px}px)`;
+  const [matches, setMatches] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(query).matches : true,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const list = window.matchMedia(query);
+    const onChange = () => setMatches(list.matches);
+    onChange();
+    list.addEventListener?.("change", onChange);
+    return () => list.removeEventListener?.("change", onChange);
+  }, [query]);
+  return matches;
+}
 
 interface StudentsPageFiltersProps {
   /** What is typed in the box right now (the page applies it to the list after a short pause). */
@@ -63,16 +84,17 @@ export const StudentsPageFilters = ({
     },
   });
 
-  return (
-    <FilterBar
-      query={searchQuery}
-      onQueryChange={onSearchChange}
-      searchLabel="Search students"
-      placeholder="Name, email or family"
-      resultCount={searching ? 0 : resultCount}
-      formatResultCount={searching ? searchingCount : undefined}
-      onReset={onReset}
-    >
+  // Aurelia C1 (review R2, phone): the four filters pushed the first child about 740 px down a
+  // phone. Below 640 px they fold behind one "Filters" button that says how many are on; from
+  // 640 px they show in a row, as before. The controls and what they do are unchanged.
+  const wide = useMinWidth(640);
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const onCount =
+    (sortBy !== "name-asc" ? 1 : 0) + (filterClass !== "all" ? 1 : 0) + (showInactive ? 1 : 0) + (noDobOnly ? 1 : 0);
+
+  const controls = (
+    <>
       <div className="min-w-0 space-y-2 sm:w-52">
         <label htmlFor="students-sort" className={FIELD_LABEL}>
           Sort by
@@ -146,6 +168,45 @@ export const StudentsPageFilters = ({
           No date of birth{noDobCount !== undefined ? ` (${noDobCount})` : ""}
         </span>
       </label>
+    </>
+  );
+
+  return (
+    <FilterBar
+      query={searchQuery}
+      onQueryChange={onSearchChange}
+      searchLabel="Search students"
+      placeholder="Name, email or family"
+      resultCount={searching ? 0 : resultCount}
+      formatResultCount={searching ? searchingCount : undefined}
+      onReset={onReset}
+    >
+      {wide ? (
+        controls
+      ) : (
+        <>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((v) => !v)}
+            className={cn(
+              "inline-flex min-h-hec-target flex-wrap items-center gap-x-2 self-start rounded-hec-md border border-hec-line-strong px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
+              FOCUS,
+            )}
+          >
+            <SlidersHorizontal aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span>{open ? "Hide filters" : "Filters"}</span>
+            {onCount > 0 ? <span className="tabular-nums text-hec-ink-soft">({onCount} on)</span> : null}
+            {/* A failed class list is said on the button too, so it is not hidden while the panel is shut. */}
+            {classesError && !open ? <span className="text-hec-danger">- classes could not be loaded</span> : null}
+          </button>
+          {/* The ring of a focused control needs room inside the panel's clip: a 4 px pad, cancelled outside. */}
+          <Disclosure id={panelId} open={open} className="-m-1" contentClassName="p-1">
+            <div className="flex min-w-0 flex-col gap-3">{controls}</div>
+          </Disclosure>
+        </>
+      )}
     </FilterBar>
   );
 };

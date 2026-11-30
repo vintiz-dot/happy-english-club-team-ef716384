@@ -30,9 +30,11 @@ interface TeacherProfileClassesProps {
  * One read, shared by this tab and by the profile page's header (same query key,
  * so the two never fetch twice).
  */
-export function useTeacherClassRoles(teacherId: string) {
+export function useTeacherClassRoles(teacherId: string, enabled: boolean = true) {
   return useQuery({
     queryKey: ["teacher-class-roles", teacherId],
+    // Aurelia C1: the profile header asks only once the teacher itself has loaded (as before).
+    enabled,
     queryFn: async () => {
       // Get classes where teacher is default
       const { data: defaultClasses, error: defaultError } = await supabase

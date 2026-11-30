@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { StudentEditDrawer } from "@/components/admin/StudentEditDrawer";
-import { StudentClassLeaderboard } from "./StudentClassLeaderboard";
+import { ClassLeaderboardShared } from "@/components/shared/ClassLeaderboardShared";
 import { PointsBreakdownChart } from "./PointsBreakdownChart";
 import { describePattern, parseWeeklySlots } from "@/lib/classSchedule";
 import {
@@ -25,9 +25,22 @@ import {
   Tr,
 } from "@/components/aurelia";
 import { Fact, FactList, shortDate } from "@/components/admin/profile/profileKit";
+import { currentClassesOf, hanoiToday } from "@/components/admin/profile/profileDecisions";
 
-export function StudentOverviewTab({ student }: { student: any }) {
+export function StudentOverviewTab({
+  student,
+  onEdit,
+}: {
+  student: any;
+  /**
+   * Opens the page's one edit drawer (Aurelia C1: the profile header's "Edit details"
+   * and this tab's "Change family" open the same drawer). Without it the tab keeps
+   * a drawer of its own, as before.
+   */
+  onEdit?: () => void;
+}) {
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const openEdit = onEdit ?? (() => setIsEditOpen(true));
 
   // Fetch family and siblings
   const familyQuery = useQuery({
@@ -103,6 +116,9 @@ export function StudentOverviewTab({ student }: { student: any }) {
   const openEnrollmentsFor = (classId: string) =>
     enrollments.filter((e: any) => !e.end_date && classOf(e)?.id === classId);
   const datedEnrollments = enrollments.filter((e: any) => !!e.end_date);
+  // An enrolment that ends today or later (the profile header's rule for "in class now"), on the Hanoi day.
+  const todayIso = hanoiToday();
+  const endingLater = datedEnrollments.some((e: any) => String(e.end_date).slice(0, 10) >= todayIso);
   const discountWords = (enrollment: any) =>
     enrollment.discount_type ? (
       <span className="tabular-nums">
@@ -115,15 +131,14 @@ export function StudentOverviewTab({ student }: { student: any }) {
       </span>
     ) : null;
 
-  // Round 3 (ruling M4): the Overview does not repeat the header. The header
-  // already says the child's name, status, classes and family, and carries the
-  // photo (with a quiet "Change photo"); the Overview says what the header
-  // does not: each class's facts and terms, the child's contact details, the
-  // family's siblings, and points. Its one filled action is "Edit details":
-  // every fact on this page an admin can change (contact, date of birth,
-  // notes, family) is changed there, and the page's other two buttons opened
-  // the same drawer. Both columns start at the same line and points sit in the
-  // main column, so the columns end closer together. Every read is as before.
+  // The Overview does not repeat the header. The header says the child's name,
+  // status, classes, family, sign-in and date of birth, carries the photo, and
+  // holds the page's one filled action, "Edit details" (Aurelia C1: it was this
+  // tab's Details button, so it now reaches every tab). The Overview says what
+  // the header does not: each class's facts and terms, the child's contact
+  // details, the family's siblings, points and each class's board, once. Both
+  // columns start at the same line. Every read is as before, less the second
+  // board per class (see "Points and rankings").
   const classesNow = (
       <Section title="In class now" divided={false}>
         {classesQuery.isLoading ? (
@@ -185,30 +200,46 @@ export function StudentOverviewTab({ student }: { student: any }) {
               );
             })}
           </div>
+        ) : endingLater ? (
+          // This part lists enrolments with no end date; one that ends later is still a class the
+          // child is in (the header counts it), so the empty words must not say "not in a class".
+          <EmptyState
+            kind="none"
+            compact
+            title="Every enrolment has an end date"
+            body="They are listed under Ended or ending. Extend one on the Enrolments tab."
+          />
         ) : (
           <EmptyState kind="none" compact title="Not in a class now" body="Enrol the child on the Enrolments tab." />
         )}
       </Section>
   );
 
+  // The classes of the points and the boards: the header's rule ("in class now": started, and no end
+  // or an end today or later), from the profile's own enrolment rows. So a child leaving at the end of
+  // the month keeps their board until then, and a class left long ago shows none.
+  const boardClasses = currentClassesOf(enrollments, todayIso);
   const pointsAndRankings =
-    enrolledClasses && enrolledClasses.length > 0 ? (
+    boardClasses.length > 0 ? (
       <Section title="Points and rankings">
         <div className="space-y-10">
           {/* Overall Points Summary - All Classes Combined */}
-          {enrolledClasses.length > 1 && (
+          {boardClasses.length > 1 && (
             <div className="space-y-3">
               <h3 className="text-hec-h3 font-medium text-hec-ink">All classes together</h3>
               <PointsBreakdownChart studentId={student.id} />
             </div>
           )}
-          {enrolledClasses.map((cls: any) => (
+          {boardClasses.map((cls) => (
             <div key={cls.id} className="space-y-4">
               <h3 className="whitespace-normal break-words text-hec-h3 font-medium text-hec-ink [hyphens:none]">{cls.name}</h3>
               {/* Points breakdown for this specific class */}
               <PointsBreakdownChart studentId={student.id} classId={cls.id} />
-              {/* Leaderboard for this class */}
-              <StudentClassLeaderboard classId={cls.id} className={cls.name} currentStudentId={student.id} />
+              {/* The class board, once (Aurelia C1). The page used to show two boards per class: the
+                  family's view of it here, which named this child "(you)" on an admin's page, and the
+                  staff board again under "Class rankings", for ended enrolments too. This is the staff
+                  board, read-only (no point controls), without "(you)" (review R1 minor 13). */}
+              <ClassLeaderboardShared classId={cls.id} />
             </div>
           ))}
         </div>
@@ -311,20 +342,12 @@ export function StudentOverviewTab({ student }: { student: any }) {
         }
         aside={
           <>
-            {/* Details the header does not carry; the one filled action of the Overview. */}
-            <Section
-              title="Details"
-              divided={false}
-              action={
-                <Button size="sm" onClick={() => setIsEditOpen(true)}>
-                  Edit details
-                </Button>
-              }
-            >
+            {/* Contact details the header does not carry (its "Edit details" changes them).
+                The date of birth is a header fact now, so it is not said twice. */}
+            <Section title="Details" divided={false}>
               <FactList className="lg:grid-cols-1">
                 <Fact label="Email">{student.email}</Fact>
                 <Fact label="Phone" numeric>{student.phone}</Fact>
-                <Fact label="Date of birth" numeric>{shortDate(student.date_of_birth)}</Fact>
                 {student.notes ? <Fact label="Notes" className="sm:col-span-2">{student.notes}</Fact> : null}
               </FactList>
             </Section>
@@ -332,7 +355,7 @@ export function StudentOverviewTab({ student }: { student: any }) {
             <Section
               title="Family"
               action={
-                <Button variant="outline" size="sm" onClick={() => setIsEditOpen(true)}>
+                <Button variant="outline" size="sm" onClick={openEdit}>
                   {familyData ? "Change family" : "Add to family"}
                 </Button>
               }
@@ -373,11 +396,14 @@ export function StudentOverviewTab({ student }: { student: any }) {
         }
       />
 
-      <StudentEditDrawer
-        student={student}
-        open={isEditOpen}
-        onOpenChange={setIsEditOpen}
-      />
+      {/* Only when the page did not hand over its own drawer. */}
+      {onEdit ? null : (
+        <StudentEditDrawer
+          student={student}
+          open={isEditOpen}
+          onOpenChange={setIsEditOpen}
+        />
+      )}
     </>
   );
 }

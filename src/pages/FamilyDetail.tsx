@@ -1,5 +1,4 @@
-import { useParams, Link } from "react-router-dom";
-import { carry } from "@/components/fx/Carry";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
@@ -17,7 +16,6 @@ import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialo
 import {
   EmptyState,
   Page,
-  PageHeader,
   RowItem,
   RowList,
   Section,
@@ -28,22 +26,37 @@ import {
   Th,
   Thead,
   Tr,
+  type Tone,
 } from "@/components/aurelia";
 import {
-  Fact,
-  FactList,
   ProfileLoadFailed,
   ProfileNotFound,
   ProfileSkeleton,
   isNoRow,
 } from "@/components/admin/profile/profileKit";
+import {
+  ArrivalBeat,
+  FactValue,
+  ProfileArrival,
+  ProfileHeader,
+  SignInValue,
+  type ProfileFact,
+} from "@/components/admin/profile/ProfileHeader";
+import { familyDecisions, type DecisionAction } from "@/components/admin/profile/profileDecisions";
+import { FROM_PARAM, returnLink } from "@/components/admin/profile/returnPath";
+
+/** The "Add a child" section, which the decision line's "Add a child" takes the admin to. */
+const ADD_CHILD_ID = "family-add-child";
 
 const FamilyDetail = () => {
   const { id } = useParams<{ id: string }>();
+  const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const [showLinkDialog, setShowLinkDialog] = useState(false);
   // The child whose "Remove" was pressed: taken out of the family only on confirm.
   const [confirmRemove, setConfirmRemove] = useState<{ id: string; full_name: string } | null>(null);
+  // The way back: the filtered family list this page was opened from, else the plain list.
+  const back = returnLink("families", params.get(FROM_PARAM));
 
   // D4 step 3B (G-19): removing a child from the family is a checked change
   // made as the signed-in admin; it asks for a reason when a billed month of
@@ -119,6 +132,8 @@ const FamilyDetail = () => {
 
       // If family has primary_user_id, get the user's email
       let linkedUserEmail = null;
+      // The same call as before; only whether it answered is kept (Aurelia C1).
+      let linkedUserLookupFailed = false;
       if (data?.primary_user_id) {
         try {
           const response = await supabase.functions.invoke('manage-admin-users', {
@@ -130,13 +145,16 @@ const FamilyDetail = () => {
             if (linkedUser) {
               linkedUserEmail = linkedUser.email;
             }
+          } else {
+            linkedUserLookupFailed = true;
           }
         } catch (e) {
+          linkedUserLookupFailed = true;
           console.warn("Could not resolve linked user email", e);
         }
       }
 
-      return { ...data, linkedUserEmail };
+      return { ...data, linkedUserEmail, linkedUserLookupFailed };
     },
     enabled: !!id,
   });
@@ -160,7 +178,7 @@ const FamilyDetail = () => {
   if (!family) {
     return (
       <Layout>
-        <ProfileNotFound what="family" listTo="/families" listLabel="Back to families" />
+        <ProfileNotFound what="family" listTo={back.to} listLabel={back.label} />
       </Layout>
     );
   }
@@ -173,6 +191,9 @@ const FamilyDetail = () => {
       day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
     })}`;
   };
+  // Directory recipe (Aurelia ADM r3, finding 11): a word only where it is the
+  // exception. The Status column shows only when a child is inactive or held.
+  const showStatus = members.some((s: any) => !s.is_active || holdWords(s.id) !== null);
   // The directories' row recipe (Aurelia ADM r2, ruling 5): the child's name is
   // the link to the profile (same /students/:id as the old "View details"), and
   // "Remove from family" sits in the row's More menu, opening the same confirm.
@@ -189,152 +210,186 @@ const FamilyDetail = () => {
     />
   );
 
+  const status: { tone: Tone; label: string } = family.is_active
+    ? { tone: "success", label: "Active" }
+    : { tone: "neutral", label: "Inactive" };
+  const activeCount = members.filter((s: any) => s.is_active).length;
+  const summary =
+    members.length === 0
+      ? "No children yet"
+      : `${members.length} ${members.length === 1 ? "child" : "children"}${
+          activeCount < members.length ? `, ${activeCount} active` : ""
+        }`;
+  const sameLogin =
+    !!family.linkedUserEmail &&
+    String(family.linkedUserEmail).trim().toLowerCase() === String(family.email ?? "").trim().toLowerCase();
+  const override = family.sibling_percent_override;
+  // The family's contact details and terms, said once (the page had them again under "Family information").
+  const facts: ProfileFact[] = [
+    {
+      id: "email",
+      label: "Email",
+      value: family.email ? <FactValue breakAll>{family.email}</FactValue> : <FactValue quiet>Not recorded</FactValue>,
+    },
+    {
+      id: "phone",
+      label: "Phone",
+      value: family.phone ? <FactValue>{family.phone}</FactValue> : <FactValue quiet>Not recorded</FactValue>,
+    },
+    {
+      id: "address",
+      label: "Address",
+      value: family.address ? <FactValue>{family.address}</FactValue> : <FactValue quiet>Not recorded</FactValue>,
+    },
+    {
+      id: "sign-in",
+      label: "Family sign-in",
+      value: (
+        <SignInValue
+          linked={!!family.primary_user_id}
+          email={family.linkedUserEmail}
+          lookupFailed={family.linkedUserLookupFailed}
+          sameAsLabel={sameLogin ? "The family e-mail" : undefined}
+        />
+      ),
+    },
+    {
+      id: "sibling",
+      label: "Sibling discount",
+      // 0 turns the sibling discount off for the family (AGENTS.md); no override follows the school's rule.
+      value:
+        override === null || override === undefined ? (
+          <FactValue quiet>The school's rule</FactValue>
+        ) : Number(override) === 0 ? (
+          <FactValue>Off for this family</FactValue>
+        ) : (
+          <FactValue>{`${override}% for this family`}</FactValue>
+        ),
+    },
+  ];
+
+  const decisions = familyDecisions(family);
+  const onDecision = (action: DecisionAction) => {
+    if (action.kind === "link") setShowLinkDialog(true);
+    else if (action.kind === "add-child") {
+      // To the "Add a child" section's search field (focus brings it into view).
+      const section = document.getElementById(ADD_CHILD_ID);
+      const field = section?.querySelector<HTMLInputElement>('input[type="search"]');
+      if (field) field.focus();
+      else section?.scrollIntoView({ block: "start" });
+    }
+  };
+
   return (
     <Layout title={family.name}>
-      {/* Round 3 (review finding 9): room for the floating tools button on a phone. */}
-      <Page variant="workspace" className="pb-24 sm:pb-16">
-        <PageHeader
-          eyebrow="Family"
-          title={
-            <span style={{ viewTransitionName: carry(`family-${family.id}`) }} className="inline-block max-w-full">
-              {family.name}
-            </span>
-          }
-          description={
-            <StatusBadge tone={family.is_active ? "success" : "neutral"}>
-              {family.is_active ? "Active" : "Inactive"}
-            </StatusBadge>
-          }
-          meta={
-            <>
-              <span className="min-w-0">
-                <span className="text-hec-ink-faint">Children </span>
-                {members.length > 0 ? (
-                  members.map((student: any, i: number) => (
-                    <span key={student.id}>
-                      {i > 0 ? ", " : ""}
-                      <Link to={`/students/${student.id}`} className="text-hec-ink underline-offset-4 hover:underline">
-                        {student.full_name}
-                      </Link>
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-hec-ink">None yet</span>
-                )}
-              </span>
-              {/* Round 3 (review finding 12): the e-mail and phone are said once, under "Family
-                  information"; the login is shown only when it is a different address. */}
-              {family.primary_user_id &&
-              family.linkedUserEmail &&
-              String(family.linkedUserEmail).trim().toLowerCase() !== String(family.email ?? "").trim().toLowerCase() ? (
-                <span className="min-w-0 break-all">
-                  <span className="text-hec-ink-faint">Login </span>
-                  <span className="text-hec-ink">{family.linkedUserEmail}</span>
-                </span>
-              ) : null}
-            </>
-          }
-          actions={
-            <Button variant="outline" onClick={() => setShowLinkDialog(true)}>
-              <LinkIcon className="h-4 w-4" aria-hidden="true" />
-              {family.primary_user_id ? "Manage link" : "Connect to user"}
-            </Button>
-          }
-        />
+      {/* Room for the floating tools button on a phone. The entrance is the header's. */}
+      <Page variant="workspace" enter={false} className="pb-24 sm:pb-16">
+        <ProfileArrival key={family.id} id={`family:${family.id}`}>
+          <ProfileHeader
+            back={back}
+            eyebrow="Family"
+            name={family.name}
+            carryName={`family-${family.id}`}
+            status={status}
+            summary={summary}
+            facts={facts}
+            actions={
+              // No edit form lives on this page: the link is its one action, outline.
+              <Button variant="outline" onClick={() => setShowLinkDialog(true)}>
+                <LinkIcon className="h-4 w-4" aria-hidden="true" />
+                {family.primary_user_id ? "Manage link" : "Connect to user"}
+              </Button>
+            }
+            decisions={decisions}
+            onDecision={onDecision}
+          />
 
-        <Section title="Family information" description="Contact details" size="md" divided={false}>
-          <FactList>
-            <Fact label="Email">{family.email}</Fact>
-            {family.primary_user_id && family.linkedUserEmail &&
-            String(family.linkedUserEmail).trim().toLowerCase() === String(family.email ?? "").trim().toLowerCase() ? (
-              <Fact label="Login">The same address</Fact>
-            ) : null}
-            <Fact label="Phone" numeric>{family.phone}</Fact>
-            <Fact label="Address">{family.address}</Fact>
-            {family.sibling_percent_override !== null && (
-              <Fact label="Sibling discount override" numeric>{family.sibling_percent_override}%</Fact>
-            )}
-          </FactList>
-        </Section>
-
-        <Section title={`Children (${members.length})`} description="The children in this family. Open a name for their profile." size="md">
-          {members.length > 0 ? (
-            <>
-              <div className="hidden sm:block">
-                <Table caption="Students in this family">
-                  <Thead>
-                    <tr>
-                      <Th>Student</Th>
-                      <Th>Contact</Th>
-                      <Th>Status</Th>
-                      <Th>
-                        <span className="sr-only">Actions</span>
-                      </Th>
-                    </tr>
-                  </Thead>
-                  <Tbody>
-                    {members.map((student: any) => (
-                      <Tr key={student.id}>
-                        <Td>
-                          <Link to={`/students/${student.id}`} className={DIRECTORY_NAME_LINK}>
-                            {student.full_name}
-                          </Link>
-                        </Td>
-                        <Td>
-                          {student.email ? <span className="block break-all">{student.email}</span> : null}
-                          {student.phone ? <span className="block tabular-nums">{student.phone}</span> : null}
-                          {!student.email && !student.phone ? <span className="text-hec-ink-faint">Not recorded</span> : null}
-                        </Td>
-                        <Td>
-                          <div className="flex flex-wrap gap-2">
-                            <StatusBadge tone={student.is_active ? "success" : "neutral"}>
-                              {student.is_active ? "Active" : "Inactive"}
-                            </StatusBadge>
-                            {holdWords(student.id) ? (
-                              <StatusBadge tone="warn" className="tabular-nums">
-                                {holdWords(student.id)}
-                              </StatusBadge>
+          <ArrivalBeat index={4} className="space-y-8 lg:space-y-12">
+            <Section
+              title={`Children (${members.length})`}
+              description="The children in this family. Open a name for their profile."
+            >
+              {members.length > 0 ? (
+                <>
+                  <div className="hidden sm:block">
+                    <Table caption="Children in this family">
+                      <Thead>
+                        <tr>
+                          <Th>Child</Th>
+                          <Th>Contact</Th>
+                          {showStatus ? <Th>Status</Th> : null}
+                          <Th>
+                            <span className="sr-only">Actions</span>
+                          </Th>
+                        </tr>
+                      </Thead>
+                      <Tbody>
+                        {members.map((student: any) => (
+                          <Tr key={student.id}>
+                            <Td>
+                              <Link to={`/students/${student.id}`} className={DIRECTORY_NAME_LINK}>
+                                {student.full_name}
+                              </Link>
+                            </Td>
+                            <Td>
+                              {student.email ? <span className="block break-all">{student.email}</span> : null}
+                              {student.phone ? <span className="block tabular-nums">{student.phone}</span> : null}
+                              {!student.email && !student.phone ? <span className="text-hec-ink-faint">Not recorded</span> : null}
+                            </Td>
+                            {showStatus ? (
+                              <Td>
+                                <div className="flex flex-wrap gap-2">
+                                  {!student.is_active ? <StatusBadge tone="neutral">Inactive</StatusBadge> : null}
+                                  {holdWords(student.id) ? (
+                                    <StatusBadge tone="warn" className="tabular-nums">
+                                      {holdWords(student.id)}
+                                    </StatusBadge>
+                                  ) : null}
+                                </div>
+                              </Td>
                             ) : null}
-                          </div>
-                        </Td>
-                        <Td className={DIRECTORY_ACTIONS_CELL}>
-                          <div className="flex justify-end">{rowMenu(student)}</div>
-                        </Td>
-                      </Tr>
+                            <Td className={DIRECTORY_ACTIONS_CELL}>
+                              <div className="flex justify-end">{rowMenu(student)}</div>
+                            </Td>
+                          </Tr>
+                        ))}
+                      </Tbody>
+                    </Table>
+                  </div>
+                  <RowList className="sm:hidden" aria-label="Children in this family">
+                    {members.map((student: any) => (
+                      <RowItem
+                        key={student.id}
+                        to={`/students/${student.id}`}
+                        title={student.full_name}
+                        trailing={
+                          // The word only where it is the exception; the menu beside the name, above the row's link.
+                          <span className="relative z-10 flex items-center gap-2">
+                            {!student.is_active ? <StatusBadge tone="neutral">Inactive</StatusBadge> : null}
+                            {rowMenu(student)}
+                          </span>
+                        }
+                        fields={[
+                          ...(student.email ? [{ label: "Email", value: <span className="break-all">{student.email}</span> }] : []),
+                          ...(student.phone ? [{ label: "Phone", value: student.phone, numeric: true }] : []),
+                          ...(holdWords(student.id) ? [{ label: "Sibling discount", value: holdWords(student.id) }] : []),
+                        ]}
+                      />
                     ))}
-                  </Tbody>
-                </Table>
-              </div>
-              <RowList className="sm:hidden">
-                {members.map((student: any) => (
-                  <RowItem
-                    key={student.id}
-                    to={`/students/${student.id}`}
-                    title={student.full_name}
-                    trailing={
-                      <StatusBadge tone={student.is_active ? "success" : "neutral"}>
-                        {student.is_active ? "Active" : "Inactive"}
-                      </StatusBadge>
-                    }
-                    fields={[
-                      ...(student.email ? [{ label: "Email", value: <span className="break-all">{student.email}</span> }] : []),
-                      ...(student.phone ? [{ label: "Phone", value: student.phone, numeric: true }] : []),
-                      ...(holdWords(student.id) ? [{ label: "Sibling discount", value: holdWords(student.id) }] : []),
-                    ]}
-                    actions={rowMenu(student)}
-                  />
-                ))}
-              </RowList>
-            </>
-          ) : (
-            <EmptyState kind="none" compact title="No students in this family" body="Add a student below." />
-          )}
-        </Section>
+                  </RowList>
+                </>
+              ) : (
+                <EmptyState kind="none" compact title="No children in this family yet" body="Add a child below." />
+              )}
+            </Section>
 
-        <FamilyMembersManager
-          familyId={family.id}
-          onChanged={() => queryClient.invalidateQueries({ queryKey: ["family-detail", id] })}
-        />
+            <FamilyMembersManager
+              id={ADD_CHILD_ID}
+              familyId={family.id}
+              onChanged={() => queryClient.invalidateQueries({ queryKey: ["family-detail", id] })}
+            />
+          </ArrivalBeat>
+        </ProfileArrival>
 
         <ConfirmDestructiveDialog
           open={confirmRemove !== null}
