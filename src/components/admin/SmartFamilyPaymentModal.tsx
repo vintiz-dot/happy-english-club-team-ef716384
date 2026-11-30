@@ -18,6 +18,22 @@ import { formatVND } from "@/lib/money";
 import { dayjs, monthKey } from "@/lib/date";
 import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
 import { showSeal } from "@/components/fx/showSeal";
+import { TextLink } from "@/components/aurelia";
+import {
+  FAMILY_PAYMENT_HOLD,
+  FAMILY_PAYMENT_OUTCOME,
+  holdFamily,
+  holdsAfter,
+  isHeld,
+  readFamilyPaymentError,
+  readGuard,
+  recordedHref,
+  releaseMonth,
+  sessionGuardStorage,
+  statusOfFunctionError,
+  writeGuard,
+  type FamilyPaymentOutcome,
+} from "@/lib/familyPaymentGuard";
 
 interface SmartFamilyPaymentModalProps {
   open: boolean;
@@ -60,10 +76,22 @@ interface AllocationPreview {
 export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentModalProps) {
   const [loading, setLoading] = useState(false);
   // Why the last press did not record, said inside the dialog as well as the toast (C1).
-  // Display only: set beside the existing toast.error, cleared on the next press and on close.
-  // `month` is the month the press was sent for (not the form's month now); `refused` when the
-  // function's own sentence says nothing was recorded.
-  const [submitError, setSubmitError] = useState<{ message: string; month: string; refused: boolean } | null>(null);
+  // Display only: cleared on the next press and on close. `month` is the month the press
+  // was sent for (not the form's month now); `outcome` is the one reading both family
+  // dialogs make of the function's answer (src/lib/familyPaymentGuard.ts, C3).
+  const [submitError, setSubmitError] = useState<{ message: string; month: string; outcome: Exclude<FamilyPaymentOutcome, "recorded"> } | null>(null);
+  // Families and months whose last press (here or in Batch Payment) got no clear answer
+  // (C3, R6 Major 2): smart-family-payment takes no retry key, so pressing again could
+  // record the family's money twice. Record stays off for such a family and month until
+  // Recorded payments was opened for it from a dialog's link. Kept for the browser tab;
+  // read again each time the dialog opens. A `disabled`, never a change to what is sent.
+  const [holds, setHoldsState] = useState<Set<string>>(() => readGuard(sessionGuardStorage()));
+  const setHolds = (update: (prev: Set<string>) => Set<string>) =>
+    setHoldsState((prev) => {
+      const next = update(prev);
+      writeGuard(sessionGuardStorage(), next);
+      return next;
+    });
   const [loadingBalances, setLoadingBalances] = useState(false);
   const [families, setFamilies] = useState<Family[]>([]);
   const [selectedFamilyId, setSelectedFamilyId] = useState<string>("");
@@ -93,6 +121,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   useEffect(() => {
     if (open) {
       loadFamilies();
+      // Batch Payment may have held a family since this dialog last read the holds.
+      setHoldsState(readGuard(sessionGuardStorage()));
     }
   }, [open]);
 
@@ -232,10 +262,22 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   const paymentAmount = parseInt(formData.amount) || 0;
   const leftoverAmount = Math.max(0, paymentAmount - totalFamilyDebt);
   const totalApplied = Math.min(paymentAmount, totalFamilyDebt);
+  // The chosen family and month waits for Recorded to be checked (see `holds`).
+  const heldNow = !!selectedFamilyId && isHeld(holds, selectedFamilyId, formData.month);
+  const selectedFamilyName = families.find((f) => f.id === selectedFamilyId)?.name ?? "This family";
+  const formMonthLabel = dayjs(`${formData.month}-01`).format("MMMM YYYY");
+  // Opens Finance > Recorded for the month and counts as having looked for every held
+  // family of that month (the same rule as Batch Payment); the dialog closes so the list shows.
+  const checkRecorded = (month: string) => {
+    setHolds((prev) => releaseMonth(prev, month));
+    handleClose();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tuitionMonth.confirmed) { toast.error("Confirm the tuition month before recording a payment"); return; }
+    // Held: nothing is sent, also when Enter is pressed in a field (the button is off too).
+    if (heldNow) { toast.warning(FAMILY_PAYMENT_HOLD.recordOff(selectedFamilyName, formMonthLabel)); return; }
 
     if (!selectedFamilyId) {
       toast.error("Please select a family");
@@ -262,10 +304,11 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
 
       const { data, error } = await supabase.functions.invoke("smart-family-payment", { body: payload });
 
-      // The function's own sentence, not "non-2xx status code".
-        if (error) throw new Error(await functionErrorMessage(error));
+      // The function's own sentence, not "non-2xx status code"; the HTTP status rides along
+      // for the outcome below (display only, as in Batch Payment).
+      if (error) throw Object.assign(new Error(await functionErrorMessage(error)), { status: statusOfFunctionError(error) });
 
-      toast.success(`Smart payment processed for ${data.allocations?.length || 0} students`
+      toast.success(`Family payment recorded on ${data.allocations?.length || 0} children's bills`
         + (data?.leftover?.type === "credit_next_bill"
           ? `; ${formatVND(Number(data.leftover.amount) || 0)} will show as credit on ${data.leftover.studentName ?? "the first child"}'s next bill`
           : ""));
@@ -282,10 +325,20 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       resetForm();
     } catch (error: any) {
       console.error("Error posting smart family payment:", error);
-      toast.error(error.message || "Failed to process payment");
-      const message: string = error?.message || "Failed to process payment";
-      // The function ends every refusal with "Nothing was recorded." (smart-family-payment).
-      setSubmitError({ message, month: formData.month, refused: /Nothing (more )?was recorded/.test(message) });
+      const message: string = error?.message || "No answer from the server";
+      const sentFor = formData.month;
+      const sentForLabel = dayjs(`${sentFor}-01`).format("MMMM YYYY");
+      // One reading for both family dialogs (C3): a refusal that provably wrote nothing,
+      // "already recorded", or no clear answer (it may have been recorded).
+      const outcome = readFamilyPaymentError({ status: typeof error?.status === "number" ? error.status : null, message });
+      setSubmitError({ message, month: sentFor, outcome });
+      if (outcome === "refused") {
+        toast.error(message);
+      } else {
+        // Never red: it may have been recorded. The family and month is held until Recorded is checked.
+        toast.warning(outcome === "already" ? FAMILY_PAYMENT_HOLD.toastAlready(sentForLabel) : FAMILY_PAYMENT_HOLD.toastUnknown(sentForLabel));
+      }
+      if (holdsAfter(outcome)) setHolds((prev) => holdFamily(prev, selectedFamilyId, sentFor));
     } finally {
       setLoading(false);
     }
@@ -319,8 +372,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Wallet className="h-5 w-5" />
-            Smart Family Payment
+            <Wallet className="h-5 w-5" aria-hidden="true" />
+            {/* The same name as the button that opens it (R6 Minor 6). */}
+            Record a family payment
           </DialogTitle>
           <DialogDescription>
             Automatically distribute payment across siblings with waterfall allocation
@@ -580,34 +634,60 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             </>
           )}
 
-          {/* smart-family-payment sends no retry key from this form, so a request that got no
-              answer may still have been recorded: the panel says to check before pressing again. */}
+          {/* What the last press came to, in the one reading both family dialogs make (C3):
+              refused (provably nothing written) is red; no answer and already recorded are amber,
+              and the family and month is then held (the panel below). */}
           {submitError && !loading && (
-            submitError.refused ? (
+            submitError.outcome === "refused" ? (
               <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
-                <p className="font-medium text-hec-danger">Not recorded.</p>
+                <p className="font-medium text-hec-danger">{FAMILY_PAYMENT_OUTCOME.refused}</p>
                 <p className="mt-1 text-hec-ink-soft">{submitError.message}</p>
               </div>
             ) : (
               <div role="alert" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
-                <p className="font-medium text-hec-warn">The payment was not confirmed as recorded.</p>
+                <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_OUTCOME[submitError.outcome]}</p>
                 <p className="mt-1 text-hec-ink-soft">{submitError.message}</p>
-                <p className="mt-1 text-hec-ink-soft">
-                  Before pressing Record again, check the family's payments for{" "}
-                  {dayjs(`${submitError.month}-01`).format("MMMM YYYY")} in Finance &gt; Recorded: if this one is
-                  there, do not enter it again.
-                </p>
               </div>
             )
+          )}
+
+          {/* The chosen family and month is held (C3, R6 Major 2): an earlier press here or in
+              Batch Payment got no clear answer. The amount stays on screen; Record stays off
+              until Recorded payments for the month was opened from this link. */}
+          {heldNow && !loading && (
+            <div role="status" className="space-y-1 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
+              <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_HOLD.held(formMonthLabel)}</p>
+              <p className="text-hec-ink-soft">{FAMILY_PAYMENT_HOLD.heldHow(formMonthLabel)}</p>
+              <TextLink to={recordedHref(formData.month)} onClick={() => checkRecorded(formData.month)} arrow>
+                {FAMILY_PAYMENT_HOLD.link(formMonthLabel)}
+                <span className="sr-only"> ({selectedFamilyName})</span>
+              </TextLink>
+            </div>
+          )}
+
+          {/* Why Record is off, in words, read with the button (aria-describedby). */}
+          {heldNow && !loading && (
+            <p id="smart-family-held-reason" className="text-hec-small text-hec-warn" role="status">
+              {FAMILY_PAYMENT_HOLD.recordOff(selectedFamilyName, formMonthLabel)}
+            </p>
           )}
 
           <DialogFooter className="sm:flex-wrap">
             <Button type="button" variant="outline" onClick={handleClose} disabled={loading}>
               Close without recording
             </Button>
-            <Button type="submit" disabled={loading || siblings.length === 0 || paymentAmount <= 0}>
+            <Button
+              type="submit"
+              disabled={loading || siblings.length === 0 || paymentAmount <= 0 || heldNow}
+              aria-describedby={heldNow ? "smart-family-held-reason" : undefined}
+              className="whitespace-normal text-center"
+            >
               {loading && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
-              {loading ? "Recording..." : paymentAmount > 0 ? `Record ${formatVND(paymentAmount)}` : "Record payment"}
+              {loading
+                ? "Recording..."
+                : heldNow
+                  ? FAMILY_PAYMENT_HOLD.recordOffButton
+                  : paymentAmount > 0 ? `Record ${formatVND(paymentAmount)}` : "Record payment"}
             </Button>
           </DialogFooter>
         </form>
