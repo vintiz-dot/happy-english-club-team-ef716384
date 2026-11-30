@@ -240,9 +240,27 @@ export default function StudentDefendLevel() {
   const lastStage = activeTest?.current_stage === 3;
 
   // A toast in English with the Vietnamese beneath for the bands that ask (STU-PAGES-R3, M2).
-  const viLine = (k: StudentDefendKey) => (viBeneath ? <span lang="vi" className="block">{dVi(k)}</span> : null);
-  const toastBody = (k: StudentDefendKey, detail?: string) =>
-    viBeneath || detail ? <>{viLine(k)}{detail ? <span className="block">{detail}</span> : null}</> : undefined;
+  const viLine = (k: StudentDefendKey, vars?: Record<string, string | number>) =>
+    viBeneath ? <span lang="vi" className="block">{dVi(k, vars)}</span> : null;
+  // C2 STU (R5 m11): a failure never prints the server's message to the child (it goes to the console); the second
+  // line says what to do, in the school's words.
+  const toastBody = (k: StudentDefendKey, next?: StudentDefendKey, vars?: Record<string, string | number>) =>
+    viBeneath || next ? (
+      <>
+        {viLine(k, vars)}
+        {next ? <span className="block">{dEn(next)}</span> : null}
+        {next ? viLine(next) : null}
+      </>
+    ) : undefined;
+  const failed = (k: StudentDefendKey) => (e: unknown) => {
+    console.error("Defend My Level:", e);
+    const missing = e && typeof e === "object" && "missing" in e ? Number((e as { missing: unknown }).missing) : 0;
+    if (missing > 0) {
+      toast.error(dEn("defend.toast.missing", { n: missing }), { description: toastBody("defend.toast.missing", undefined, { n: missing }) });
+      return;
+    }
+    toast.error(dEn(k), { description: toastBody(k, "defend.toast.tryAgain") });
+  };
 
   const startMutation = useMutation({
     mutationFn: () => invokeDefense({ action: "start_test" }),
@@ -250,7 +268,7 @@ export default function StudentDefendLevel() {
       toast.success(dEn("defend.toast.ready"), { description: toastBody("defend.toast.ready") });
       queryClient.invalidateQueries({ queryKey: ["cefr-defense-own"] });
     },
-    onError: (e: any) => toast.error(dEn("defend.toast.startFailed"), { description: toastBody("defend.toast.startFailed", e.message) }),
+    onError: failed("defend.toast.startFailed"),
   });
 
   const submitMutation = useMutation({
@@ -258,7 +276,7 @@ export default function StudentDefendLevel() {
       if (!activeTest || !stage) throw new Error("No active test");
       const items = [...(stage.items || []), ...(stage.writing_tasks || [])];
       const missing = items.filter((it: any) => answers[it.id] === undefined || answers[it.id] === "");
-      if (missing.length) throw new Error(`Please answer everything — ${missing.length} left`);
+      if (missing.length) throw Object.assign(new Error(`Please answer everything — ${missing.length} left`), { missing: missing.length });
       return invokeDefense({
         action: "submit_stage",
         test_id: activeTest.id,
@@ -276,7 +294,7 @@ export default function StudentDefendLevel() {
       }
       queryClient.invalidateQueries({ queryKey: ["cefr-defense-own"] });
     },
-    onError: (e: any) => toast.error(dEn("defend.toast.sendFailed"), { description: toastBody("defend.toast.sendFailed", e.message) }),
+    onError: failed("defend.toast.sendFailed"),
   });
 
   const answeredCount = stage
