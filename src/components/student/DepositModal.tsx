@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useCopy } from "@/lib/copy/useCopy";
 import { ArrowUpFromLine, Loader2, AlertTriangle } from "lucide-react";
 
 interface DepositModalProps {
@@ -21,6 +22,7 @@ interface DepositModalProps {
 export function DepositModal({ open, onOpenChange, studentId, classId, cashOnHand, pointsToCashRate, onSuccess }: DepositModalProps) {
   const [amount, setAmount] = useState(1);
   const [submitting, setSubmitting] = useState(false);
+  const { en, vi, beneath } = useCopy();
 
   // Validate: deposit ≤ total_withdrawn - total_spent (i.e. actual physical cash they should have)
   const { data: maxDepositable = 0, isLoading: maxLoading } = useQuery({
@@ -121,8 +123,10 @@ export function DepositModal({ open, onOpenChange, studentId, classId, cashOnHan
       onSuccess();
       onOpenChange(false);
       setAmount(1);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to submit request");
+    } catch (err: unknown) {
+      // C3 STU (R6 N4): what failed and what to do, never the server's words (they go to the console)
+      console.error("Deposit request not sent:", err);
+      toast.error(en("fail.wallet"), beneath ? { description: vi("fail.wallet") } : undefined);
     } finally {
       setSubmitting(false);
     }
