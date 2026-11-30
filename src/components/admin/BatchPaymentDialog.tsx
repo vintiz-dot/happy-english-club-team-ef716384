@@ -48,7 +48,7 @@ export const BatchPaymentDialog = ({ open, onClose, items, month, onSuccess }: B
   const [completed, setCompleted] = useState<string[]>([]);
   // A run where some payments were not recorded (C2, R5 m14): the dialog stays open
   // and says so, instead of closing 600 ms later with the outcome in toasts only.
-  const [runNote, setRunNote] = useState<{ recorded: number; notRecorded: number } | null>(null);
+  const [runNote, setRunNote] = useState<{ recorded: number; already: number; notRecorded: number } | null>(null);
   // One key per student per attempt, kept outside this dialog (paymentKeys in
   // src/lib/recordPayment.ts, review R-N2): a second click, or a retry after
   // no reply - even after the dialog was closed and opened again - records
@@ -84,7 +84,7 @@ export const BatchPaymentDialog = ({ open, onClose, items, month, onSuccess }: B
     }
 
     setSaving(true);
-    setCompleted([]);
+    // Ticks from an earlier run in this dialog stay: those payments are recorded (C2 review).
     setRunNote(null);
 
     try {
@@ -187,12 +187,18 @@ export const BatchPaymentDialog = ({ open, onClose, items, month, onSuccess }: B
         // Stay open. The amounts that WERE recorded leave the form (their rows keep the
         // tick), so pressing Record again can only send the ones that were not; those
         // keep their amounts, and one that got no answer is sent under the same key.
+        // An entry refused as identical to an earlier try that got no answer WAS
+        // recorded by that try: it leaves the form too and is counted apart (the
+        // toast's "This is a different payment" stays the way to record it as well).
+        const alreadyIds = waitingDuplicates.map((w) => w.attempt.studentId);
         setEntries((prev) => {
           const next = { ...prev };
           for (const id of savedIds) delete next[id];
+          for (const id of alreadyIds) delete next[id];
           return next;
         });
-        setRunNote({ recorded: successCount, notRecorded: failCount });
+        setCompleted((prev) => [...prev, ...alreadyIds.filter((id) => !prev.includes(id))]);
+        setRunNote({ recorded: successCount, already: alreadyIds.length, notRecorded: failCount - alreadyIds.length });
       }
     } catch (error: any) {
       console.error("Batch payment error:", error);
@@ -360,7 +366,11 @@ export const BatchPaymentDialog = ({ open, onClose, items, month, onSuccess }: B
         {runNote && !saving && (
           <div role="alert" className="shrink-0 space-y-1 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
             <p className="font-medium text-hec-warn">
-              {runNote.recorded} recorded; {runNote.notRecorded} not recorded or not confirmed.
+              {[
+                `${runNote.recorded} recorded`,
+                runNote.already > 0 ? `${runNote.already} already recorded by an earlier try` : null,
+                runNote.notRecorded > 0 ? `${runNote.notRecorded} not recorded or not confirmed` : null,
+              ].filter(Boolean).join("; ")}.
             </p>
             <p className="text-hec-ink-soft">
               The recorded ones are ticked and left the form. The others keep their amounts, and each one's reason is in
