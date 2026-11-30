@@ -32,8 +32,8 @@ Branch `aurelia/c1-auth-home` from `19659c4d`. Written on a shared machine: no t
 
 ## Auth calls, rpc calls, writes, money
 
-- `Auth.tsx`: `signInWithPassword`, `signUp` (with `data: { role }`), `resetPasswordForEmail`, both `manage-admin-users` invokes: arguments unchanged. Changed lines: `:88` `nextSearch` (from the already-checked `oauthNext`), `:133` and `:142` a `description` on two toasts, `:503` the card link's `to`.
-- `ClaimAccess.tsx`: `functions.invoke("redeem-access-code", { body: { code, new_password } })` and `signInWithPassword({ email: data.email, password })` unchanged, same order, same checks. Changed: `:234`/`:256` `setPhase` (label only); `:270` `navigate(signInTo, { state })` = `/auth` plus the checked `?next=` when one came; `:275` toast text; `:276` `navigate(oauthNext ?? "/dashboard")` (identical to before when there is no `?next=`).
+- `Auth.tsx`: `signInWithPassword`, `signUp` (with `data: { role }`), `resetPasswordForEmail`, both `manage-admin-users` invokes, `afterAuth`: unchanged. Changed lines: `:89` `nextSearch` (from the already-checked `oauthNext`, "/" not carried), `:134` and `:143` a `description` on two toasts, `:504` the card link's `to`.
+- `ClaimAccess.tsx`: `functions.invoke("redeem-access-code", { body: { code, new_password } })` and `signInWithPassword({ email: data.email, password })` unchanged, same order, same checks. Changed: `:237`/`:259` `setPhase` (label only); `:273` `navigate(signInTo, { state })` = `/auth` plus the checked `?next=` when one came; `:278` toast text; `:279` `navigate(oauthNext ?? "/dashboard")` (identical to before when there is no usable `?next=`); `:442` the submit's stable `aria-label`.
 - `ChangePassword.tsx`: `updateUser({ password: newPassword })` unchanged; the two local checks unchanged in order and rule, said in place instead of as toasts; the never-shown `currentPassword` state removed.
 - `AdminAlerts.tsx`: the ONE named data change. Added `rpc("admin_balances_to_check")` (no arguments, STABLE, admin-guarded on the server). Removed the past-bills and families reads and the browser arithmetic. No write anywhere in this unit.
 - No role check, route permission, migration, edge function or storage key changed. New localStorage keys: none (Welcome's and the lead's once-a-day records use the existing `useFirstArrival` key pattern `hec-arrived:<user>:<scope>`, scopes `admin-home` and `admin-home-lead`).
@@ -56,7 +56,7 @@ Sign-in and system screens (`preview/visual-ux/screens/auth.ts`):
 
 10. `?screen=auth` 390/1280, light and dark: gold HEC mark beside "Happy English Club" (no white disc). `&next=/oauth/consent?client=preview`: the "Use my access code" card links to `/claim?next=%2Foauth%2Fconsent%3Fclient%3Dpreview`.
 11. `?screen=claim&claim=ok&next=/oauth/consent`: submit a code and two equal 6+ character passwords: button "Setting up..." then "Password saved. Signing you in..."; success toast "Your password is saved and you are signed in." (+ VI); lands on `/oauth/consent`. Without `&next`: lands on `/dashboard`. `&claim=bad`: "That code is not valid..." under the code. `&claim=nonet`: "We could not reach the school's server..." with Try again (three different sentences). `&claim=ok&login=bad`: `/auth` with the saved notice, `?next=` kept.
-12. `?screen=claim&next=https://example.invalid`: every Sign in link goes to `/auth?next=%2F` (reduced to "/"), never off-site.
+12. `?screen=claim&next=https://example.invalid` (or `//x`): the helper refuses it, so nothing is carried: every Sign in link is plain `/auth` and a successful claim lands on `/dashboard`. Never off-site.
 13. `?screen=not-found` signed out: mark, "This page does not exist", the address, "Sign in first: your home page then shows everything you can open." (+ VI), "Go to sign in".
 14. Loader, offline and error screens: the same mark and name at the top (offline and error) / centred (loader). Error screen body ends "If it keeps happening, go to your home page and open it again from there." (+ VI).
 15. Change password (account menu, any signed-in screen): bilingual dialog; mismatched entries -> "The two passwords do not match." under the second field; 5 characters -> "This password is too short..." under the first.
@@ -89,7 +89,21 @@ Sign-in and system screens (`preview/visual-ux/screens/auth.ts`):
 
 ## Needs backend / owner
 
-- None for the balances (the function is live). Owner: whether the admin's "Start here" order (balances before Reports > Checks) is the one wanted.
+- None blocking (the function is live). Small, later: the function could also return the month it counted "before" (e.g. a `before_month` column); the screen names the month from the Hanoi day on the device, which on a device with a wrong clock, at the very turn of a month, could name a different month than the server used.
+- Owner: whether the admin's "Start here" order (balances before Reports > Checks) is the one wanted.
+
+## Code review (medium) and what was done
+
+| Finding | Done |
+|---|---|
+| Important: when the only balance is the Start here row, the definition of a balance was shown nowhere | Start here shows it when it is the only balance; the list shows it beside Money otherwise (once on the page). |
+| ChangePassword: a late answer after closing could put an old error / busy state into the reopened dialog | A per-try counter: closing starts afresh; a late failure is said once as a toast, a late success still toasts (the password did change). |
+| A refused `?next=` became "/" and was carried, so a claim ended on "/" instead of the dashboard | A refused value is no destination on the claim page and is not carried by sign-in (sign-in's own `afterAuth` is unchanged). |
+| Audit clips lost its rise on first load | Restored: outside the system it rises on every mount as before. |
+| Not-found said the signed-in sentence while the session was still loading | The next-step line waits for the session. |
+| Claim steps announced twice (button name + status region) | The submit keeps one name (`aria-label`, `aria-busy`); the status region says each step. |
+| Month named from the device's Hanoi day, the server's `now()` counts | Not changed (needs the function to return its month): above. |
+| The new suite is not in run.mjs | Needs the lead 3. |
 - A31 (reset gate) stays for a session that can test a real recovery link.
 
 ## Unfinished
