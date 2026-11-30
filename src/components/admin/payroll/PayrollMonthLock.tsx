@@ -66,27 +66,6 @@ function nextOpenMonth(lockedMonth: string): string {
   return after > now ? after : now;
 }
 
-/**
- * What each person was paid when the month closed (payroll_lines). One
- * definition, so the Payroll table's "Paid at the close" column and this
- * panel's drift read the same cached rows (same key: one request, and
- * `invalidate` below refreshes both).
- */
-export function usePayrollLines(month: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ["payroll-lines", month],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("payroll_lines")
-        .select("teacher_id, assistant_id, staff_name, total_amount_vnd")
-        .eq("month", month);
-      if (error) throw error;
-      return data ?? [];
-    },
-    enabled,
-  });
-}
-
 export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonthLockProps) {
   const queryClient = useQueryClient();
   const [reason, setReason] = useState("");
@@ -110,7 +89,18 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
   });
   const locked = period?.status === "locked";
 
-  const { data: lines = [], isSuccess: linesRead, isError: linesFailed, refetch: refetchLines, isFetching: linesFetching } = usePayrollLines(month, locked);
+  const { data: lines = [], isSuccess: linesRead, isError: linesFailed, refetch: refetchLines, isFetching: linesFetching } = useQuery({
+    queryKey: ["payroll-lines", month],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("payroll_lines")
+        .select("teacher_id, assistant_id, staff_name, total_amount_vnd")
+        .eq("month", month);
+      if (error) throw error;
+      return data ?? [];
+    },
+    enabled: locked,
+  });
 
   const { data: carried = [], isSuccess: carriedRead, isError: carriedFailed, refetch: refetchCarried, isFetching: carriedFetching } = useQuery({
     queryKey: ["payroll-adjustments-from", month],
