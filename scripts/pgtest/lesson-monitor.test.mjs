@@ -108,6 +108,8 @@ if (VOICE_MIG) await db.exec(readFileSync(VOICE_MIG, "utf8"));
 if (MICS_MIG) await db.exec(readFileSync(MICS_MIG, "utf8"));
 const LATE_MIG = MIGS.find((f) => f.includes("transcribe_stopped_late_recordings")); // 30 Nov 2026, optional
 if (LATE_MIG) await db.exec(readFileSync(LATE_MIG, "utf8"));
+const LATE_COVER_MIG = LATE_MIG && MIGS.find((f) => f.includes("cover_from_counts_late_stopped")); // 30 Nov 2026, optional
+if (LATE_COVER_MIG) await db.exec(readFileSync(LATE_COVER_MIG, "utf8"));
 ok("applies on top of the class recorder", true);
 {
   let again = null;
@@ -116,6 +118,7 @@ ok("applies on top of the class recorder", true);
     if (VOICE_MIG) await db.exec(readFileSync(VOICE_MIG, "utf8"));
     if (MICS_MIG) await db.exec(readFileSync(MICS_MIG, "utf8"));
     if (LATE_MIG) await db.exec(readFileSync(LATE_MIG, "utf8"));
+    if (LATE_COVER_MIG) await db.exec(readFileSync(LATE_COVER_MIG, "utf8"));
   } catch (e) { again = e.message; }
   ok("and both apply a second time unchanged, in that order", again === null, again ?? "");
   const n = (await one(`SELECT count(*)::int n FROM pg_proc WHERE proname = 'lesson_monitor_set_class'`)).n;
@@ -349,6 +352,22 @@ console.log("=== what the overnight job sees ===");
     eq("a report can be saved for it", await save(ADMIN, rLate), null);
     eq("it stays abandoned (never evidence that the lesson ran)", (await one(`SELECT status FROM public.class_recordings WHERE id = $1`, [rLate])).status, "abandoned");
     refused("a report for a switched-off recording is still refused", await save(ADMIN, rOff), /not a complete lesson recording/);
+    if (LATE_COVER_MIG) {
+      // Moving the start back counts a late-stopped lesson like a complete one (and the switched-off one not at all).
+      const sLate = await sess(VENUS, tVictor, -12);
+      const rOld = await recording(VENUS, sLate, "abandoned");
+      await raw(`UPDATE public.class_recordings SET abandon_reason = 'stopped after the lesson window', abandoned_at = now() WHERE id = $1`, [rOld]);
+      await raw(`INSERT INTO public.class_recording_tracks (recording_id, track, sample_rate, channel_count, codec, applied_settings) VALUES ($1,'room',16000,1,'flac','{}'::jsonb)`, [rOld]);
+      await raw(`INSERT INTO public.class_recording_chunks (recording_id, track, seq, storage_path, byte_size, sha256, t_start_ms, t_end_ms, stored_size, confirmed_at)
+                 VALUES ($1,'room',0,$2,5000,$3,0,60000,5000,now())`, [rOld, `late/${rOld}/room/000000.flac`, "b".repeat(64)]);
+      const sOff = await sess(VENUS, tVictor, -13);
+      const rOffOld = await recording(VENUS, sOff, "abandoned");
+      await raw(`UPDATE public.class_recordings SET abandon_reason = 'switch_off', abandoned_at = now() WHERE id = $1`, [rOffOld]);
+      const moved = (await valAs(ADMIN, `SELECT public.lesson_monitor_cover_from($1, $2::date - 14) j`, [VENUS, today])).j;
+      eq("cover_from counts a late-stopped lesson day, not a switched-off one (20261130170000)", moved.lessons_added, 1);
+      await raw(`DELETE FROM public.class_recordings WHERE id = ANY($1::uuid[])`, [[rOld, rOffOld]]);
+      await backdate(VENUS);
+    }
     // Put the shared state back for the sections below.
     for (const r of [rLate, rNever, rOff, rCancel, rDel, rNoAudio]) await raw(`DELETE FROM public.lesson_monitor_reports WHERE recording_id = $1`, [r]);
     await raw(`DELETE FROM public.class_recordings WHERE id = ANY($1::uuid[])`, [[rLate, rNever, rOff, rCancel, rDel, rNoAudio]]);

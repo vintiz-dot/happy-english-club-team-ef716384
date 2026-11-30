@@ -401,10 +401,17 @@ def prints_for(models, allowed: set[str], min_s: float, exclude_rid: str | None 
 
 
 def seats_in_lesson(entries: list[dict], row: dict, window) -> attribute.Seats:
-    """The board's `at` timestamps as lesson seconds."""
+    """The board's `at` timestamps as lesson seconds.
+
+    A seat set AFTER the lesson ended is the teacher saying where the child sat, so it counts for the whole lesson
+    (the board stamps `at` with the time it was saved: lesson_mic_seats_fill). Owner, 30 Nov 2026: Sun Class's board
+    could only be filled after class, and before this every such seat started after the lesson and seated nobody (the
+    28 Nov pilot needed its `at` rewritten by hand). For a child with any after-the-lesson seat, the LAST one is their
+    seat from the start and their in-lesson moves are dropped; a child seated only during the lesson keeps every move."""
     import plan
     t0 = plan.parse_ts(row.get("started_at"))
-    out = []
+    duration = float(window[1]) - float(window[0])
+    timed = []
     for e in entries or []:
         t = 0.0
         at = plan.parse_ts(e.get("at")) if isinstance(e.get("at"), str) else None
@@ -412,7 +419,13 @@ def seats_in_lesson(entries: list[dict], row: dict, window) -> attribute.Seats:
             t = (at - (t0 - timedelta(milliseconds=int(row.get("pre_start_ms") or 0)))).total_seconds() - window[0]
         elif isinstance(e.get("at"), (int, float)):
             t = float(e["at"])
-        out.append({"student_id": e.get("student_id"), "mic": e.get("mic"), "t": t})
+        timed.append({"student_id": e.get("student_id"), "mic": e.get("mic"), "t": t})
+    after = {}
+    for e in sorted(timed, key=lambda e: e["t"]):
+        if e["student_id"] and e["t"] > duration:
+            after[e["student_id"]] = e  # the last one after the lesson wins
+    out = [e for e in timed if e["student_id"] not in after]
+    out += [{"student_id": sid, "mic": e["mic"], "t": 0.0} for sid, e in after.items()]
     return attribute.Seats(out)
 
 

@@ -317,3 +317,25 @@ def test_composite_switches_with_crossfades():
 def test_seats_in_lesson_seconds():
     s = multimic.seats_in_lesson([{"student_id": KA, "mic": 2, "at": "2026-11-28T10:31:00Z"}], ROW, (20.0, 380.0))
     assert s.mic_of(KA, 59) is None and s.mic_of(KA, 61) == "mic2"   # 10:31:00 is lesson second 60
+
+
+def test_a_board_filled_after_the_lesson_seats_the_children_for_the_whole_lesson():
+    """Owner, 30 Nov 2026: the board is often filled after class; the lesson here ends at 10:36 (second 360)."""
+    s = multimic.seats_in_lesson([
+        {"student_id": KA, "mic": 1, "at": "2026-11-28T10:50:00Z"},   # after the lesson
+        {"student_id": KB, "mic": 2, "at": "2026-11-28T10:50:05Z"},   # after the lesson ...
+        {"student_id": KB, "mic": 3, "at": "2026-11-28T10:51:00Z"},   # ... then corrected: the last one wins
+        {"student_id": KC, "mic": 4, "at": "2026-11-28T10:32:00Z"},   # during the lesson: kept as a move at second 120
+    ], ROW, (20.0, 380.0))
+    assert s.mic_of(KA, 0) == "mic1" and s.mic_of(KA, 359) == "mic1"
+    assert s.mic_of(KB, 0) == "mic3" and s.mic_of(KB, 200) == "mic3"
+    assert s.mic_of(KC, 119) is None and s.mic_of(KC, 121) == "mic4"
+    assert s.at("mic1", 10) == {KA}
+
+
+def test_an_after_the_lesson_seat_replaces_the_childs_in_lesson_moves():
+    s = multimic.seats_in_lesson([
+        {"student_id": KA, "mic": 1, "at": "2026-11-28T10:31:00Z"},   # during the lesson
+        {"student_id": KA, "mic": 2, "at": "2026-11-28T11:00:00Z"},   # the teacher's account after class
+    ], ROW, (20.0, 380.0))
+    assert s.mic_of(KA, 0) == "mic2" and s.mic_of(KA, 100) == "mic2"
