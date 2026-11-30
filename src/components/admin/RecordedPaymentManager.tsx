@@ -96,7 +96,7 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
   const [reverseError, setReverseError] = useState<{ lead: string; detail?: string } | null>(null);
   // The same for a change made in the row's edit form (C1): said under the form, beside each
   // existing toast. Display only; the save and its compare-and-set are unchanged.
-  const [editError, setEditError] = useState<{ lead: string; detail?: string } | null>(null);
+  const [editError, setEditError] = useState<{ lead: string; detail?: string; tone?: "warn" } | null>(null);
   // When the bills on screen were read (C1): the list is read once per month and on Re-check,
   // so the time says how fresh it is. Display only.
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
@@ -250,10 +250,14 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
         } else {
           toast.error(saved.message);
         }
-        // Answered: refused with the function's reason. No answer: the key is kept, so
-        // saving the same change again records it at most once.
+        // A duplicate: an earlier try WAS recorded, only this repeat was refused. Answered:
+        // refused with the function's reason. No answer: the key is kept, so saving the
+        // same change again records it at most once.
         setEditError({
-          lead: saved.answered ? "Not recorded." : "No answer from the server.",
+          tone: saved.duplicate || !saved.answered ? "warn" : undefined,
+          lead: saved.duplicate
+            ? "Already recorded by an earlier try, so not recorded again."
+            : saved.answered ? "Not recorded." : "No answer from the server.",
           detail: saved.duplicate && waiting ? waitingDuplicateMessage(attempt, invoice.students?.full_name) : saved.message,
         });
         loadInvoices();
@@ -406,8 +410,11 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
 
   // A change that did not record, said under the edit form (both forms). Display only.
   const editErrorPanel = editError && !loading ? (
-    <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-left text-hec-small">
-      <p className="font-medium text-hec-danger">{editError.lead}</p>
+    <div
+      role="alert"
+      className={`break-words rounded-hec-md border p-3 text-left text-hec-small ${editError.tone === "warn" ? "border-hec-warn/30 bg-hec-warn-tint" : "border-hec-danger/30 bg-hec-danger-tint"}`}
+    >
+      <p className={`font-medium ${editError.tone === "warn" ? "text-hec-warn" : "text-hec-danger"}`}>{editError.lead}</p>
       {editError.detail ? <p className="mt-1 text-hec-ink-soft">{editError.detail}</p> : null}
     </div>
   ) : null;
