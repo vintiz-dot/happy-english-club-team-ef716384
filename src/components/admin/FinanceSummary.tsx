@@ -141,7 +141,11 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   // What moved after the close, in words (C3, R6 Major 1): the hook's own drift
   // (live less closing copy, already worked out there) and the live figures as the
   // hook reported them. Shown only for a month that is closed; nothing is added up here.
-  const drift = data?.isClosed && data.snapshot && data.drift && data.drift.hasMaterialDrift ? data.drift : null;
+  // Not when a billed child could not be priced: the live sums leave that child out while
+  // the copy holds them, so a "difference" could be the child, not a change, and "a payment
+  // was recorded after the close" could be false. The unpriced panel then says the live
+  // figures and the drift leave them out (UNPRICED.snapshotHas), and nothing here is claimed.
+  const drift = data?.isClosed && data.snapshot && data.drift && data.drift.hasMaterialDrift && unpriced === 0 ? data.drift : null;
   const signedVND = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatVND(Math.abs(n))}`;
   const sinceClose = drift && data?.snapshot
     ? [
@@ -242,7 +246,6 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
         </ul>
       )}
       <p className="mt-2 text-hec-ink-soft">{SINCE_CLOSE.body(monthLabel)}</p>
-      {unpriced > 0 && <p className="mt-1 text-hec-ink-soft">{SINCE_CLOSE.unpriced(unpriced)}</p>}
     </div>
   ) : null;
 
