@@ -118,7 +118,7 @@ const LEGEND: { key: StatusKey; note: string }[] = [
 ];
 
 const StatusLegend = () => (
-  <ul aria-label="What the lesson states mean" className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">
+  <ul aria-label="What the lesson states mean" className="flex flex-wrap gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">
     {LEGEND.map(({ key, note }) => {
       const Icon = STATUS_ICON[key];
       return (
@@ -490,9 +490,11 @@ const GlobalCalendar = ({
 
       {/* Kept mounted while a read fails, so the view, week and filters are still there after Retry. */}
       <div hidden={isError}>
-      {/* The key sits above the grid, where it is read before the lessons (review R1: it was under a 1,000 px grid). */}
-      <StatusLegend />
+      {/* The key is read before the lessons (review R1: it was under a 1,000 px grid), but folded behind "Key" on the
+          count line, closed until the viewer opens it (C2, R5 Major S1: drawn open it took three lines at 1280 and
+          six on a phone, pushing every lesson off the first screen). The same on the teacher pages that embed it. */}
       <PremiumCalendar
+        legend={<StatusLegend />}
         events={calendarEvents}
         isLoading={isLoading}
         onSelectEvent={handleSelectEvent}
