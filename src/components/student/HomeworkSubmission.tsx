@@ -23,6 +23,10 @@
  * written by a database trigger). The one get_student_homeworks read inside the send stays because its `body` is the
  * upsert's assignment_instructions; the separate "homework-details" read that duplicated it is gone (its due date
  * and class now come from that same send-time read, or the list's copy of the homework when that read gave nothing).
+ *
+ * C2 STU (R5 m4, m12, 30 Nov 2026), presentation only: the saved result says "Handed in" once in its box (a leaf tick
+ * and the sentence with the time; the sheet's header badge already gives the state), and the buttons are the shared
+ * recipes (nova/ivory BUTTON, BUTTON_SECONDARY), the same as the button beside them in the sheet's foot.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -42,7 +46,7 @@ import { Bi } from "@/components/student/band/Bi";
 import { HandInMoment } from "./HandInMoment";
 import { pressClass } from "@/components/fx/Pressable";
 import { useMotionLevel } from "@/components/fx/motion";
-import { FOCUS } from "@/components/student/nova/ivory";
+import { BUTTON, BUTTON_SECONDARY, FOCUS } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { StudentCopyKey } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
@@ -76,13 +80,11 @@ interface HomeworkSubmissionProps {
   onRetryList?: () => void;
 }
 
-/** The secondary button of the system, used for the small actions of the form. */
-const SECONDARY =
-  "inline-flex min-h-hec-target max-w-full items-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken disabled:cursor-not-allowed disabled:opacity-50";
+/** The secondary button of the system (nova/ivory), small, for the small actions of the form. */
+const SECONDARY = cn(BUTTON_SECONDARY, "max-w-full px-4 text-hec-small");
 
-/** The one primary button of the dialog. */
-const PRIMARY =
-  "inline-flex min-h-hec-target w-full items-center justify-center gap-2 rounded-hec-md bg-hec-action px-6 py-2 text-hec-body font-medium text-hec-on-action transition-colors duration-hec-hover ease-hec hover:bg-hec-action/90 disabled:cursor-not-allowed disabled:opacity-50";
+/** The one primary button of the dialog: the same recipe as the dialog's own primary beside it. */
+const PRIMARY = cn(BUTTON, "w-full py-2 bg-hec-action text-hec-on-action hover:bg-hec-action/90");
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -607,16 +609,22 @@ function WrittenHomeworkSubmission({
     );
   }
 
-  /** The "Handed in" line, focused after a hand-in so a screen reader hears it. */
+  /**
+   * The "Handed in" line, focused after a hand-in so a screen reader hears it. Said once (R5 m4): a leaf tick and the
+   * sentence, with the time on the saved result ("Handed in Mon 30 Nov, 13:11"), no badge beside it.
+   */
+  const withTime = phase === "result" && !!when;
   const handedLine = (
-    <p ref={focusTarget} tabIndex={-1} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-hec-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
-      <StatusBadge tone="success">{en("hwl.badge.handed")}</StatusBadge>
-      {phase === "result" && when ? (
-        <span className="text-hec-small tabular-nums text-hec-ink-soft">
-          <span>{en("hwl.handedOn", { date: when.en })}</span>
-          {beneath && <span lang="vi" className="block text-hec-caption">{vi("hwl.handedOn", { date: when.vi })}</span>}
-        </span>
-      ) : null}
+    <p ref={focusTarget} tabIndex={-1} className="flex items-start gap-2 rounded-hec-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-hec-leaf" aria-hidden />
+      <span className="min-w-0 text-hec-body font-medium tabular-nums text-hec-ink">
+        <span>{withTime && when ? en("hwl.handedOn", { date: when.en }) : en("hwl.badge.handed")}</span>
+        {beneath && (
+          <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">
+            {withTime && when ? vi("hwl.handedOn", { date: when.vi }) : vi("hwl.badge.handed")}
+          </span>
+        )}
+      </span>
     </p>
   );
 
