@@ -31,6 +31,11 @@ Only results of commands that were actually run are recorded here. All runs are 
 | eslint on each checkpoint's changed files | `node node_modules/eslint/bin/eslint.js <files>` | per checkpoint | `b3ea044a`, `79bd778a`, `01960fb2` | after two fixes in checkpoint 1, no error but `no-explicit-any`; every other error is in lines older than the round (`git blame`). No whole-repo lint baseline exists |
 | Production build | `node node_modules/vite/bin/vite.js build` | per checkpoint | `097b8e37`, `1b55f99c`, `01960fb2`, `c7ddc520` | built, no errors; one CSS warning traced to another session's regex in `src/lib/recorder/larkImport.ts` (fixed by that session in b37387f6) |
 | Deployed content checks | `wrangler pages deployment list` + a string the commit added, fetched from the live chunk | per checkpoint | `eb378077`, `1b55f99c`, `01960fb2`, `c7ddc520` | each proven (URLs and strings in the ledger entries) |
+| **Round C2 (checkpoint 6)** | | | | |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 30 Nov | `800907af` (every C2 merge) | **33,563 assertions across 147 suites, 0 failed** (83 min) |
+| Unit suites | `node scripts/run-bun-tests.mjs` | 30 Nov | `4a3b7027` (after C2-STU, C2-TCH, C2-FAM; BEFORE C2-LI-AUTH, C2-FIN, C2-ADM, which changed no `scripts/*.test.ts` subject) | 287 pass, 0 fail (19 files); to be rerun on the final candidate |
+| App type-check | `tsc --noEmit -p tsconfig.app.json` | 30 Nov | `800907af` | exit 0 (one type error after the C2-LI merge, fixed in `70e15eb0`) |
+| Production build | `vite build --emptyOutDir` | 30 Nov | `800907af` | built in 2 min 38 s, no warning |
 
 Not run on the latest commits: the lead's fixes after 8036647b and the last corrective round (still being built when this was written) have had syntax checks only; a final type-check, regression run, unit run and build on the final commit are the last step before hand-over, and this table gets their rows. `eslint` has not been run at all. `design-rollout-inventory` has not been rerun since the baseline.
 
