@@ -21,6 +21,13 @@
 //   &batch=noanswer  Batch Payment: the Nguyễn family's two children each owe 500.000 (made up for this case) and
 //                    smart-family-payment never answers (it may have been recorded)
 //   &batch=refuse    the same, but smart-family-payment refuses ("... Nothing was recorded.")
+// Added in C3 (docs/project-aurelia/status/C3-FIN.md lists the clicks and figures):
+//   &batch=lost400   the same debt, and smart-family-payment answers 400 "TypeError: fetch failed Nothing was
+//                    recorded." - the function's own answer when its database call failed in transport, possibly
+//                    after the payment committed (QA-ENGINEERING-3): both family dialogs say No answer and hold
+//                    the family. &batch=noanswer and &batch=refuse drive Record a family payment the same way.
+//   &copy=lacks      with &closed=1: month A's closing copy has no row for Nguyễn Hoàng Phương Thảo Nguyên; with
+//                    &priced=fail as well, whether month A is closed is "not known" (no Closed, no Close)
 // &state=ok|error|empty|loading behave as on every added screen.
 //
 // Known totals (docs/project-aurelia/status/C1-FIN.md has the same table):
@@ -176,8 +183,11 @@ export function c1finWorld(): DbPart {
   const bulkCalls: Record<string, number> = {};
 
   // `any[]`: a close in the preview adds rows (C2), and `[]` alone would type as never[].
+  // &copy=lacks (C3): the copy has no row for the long-named child (the closing copy of a partial close).
+  const copyLacks = param("copy") === "lacks";
   const snapshots: any[] = closedA
-    ? KIDS.map((k, i) => {
+    ? KIDS.filter((k) => !(copyLacks && k.id === LONG.id)).map((k) => {
+        const i = KIDS.indexOf(k);
         const b = bills.A.get(k.id)!;
         const paid = SNAPSHOT_PAID_OVERRIDE[k.id] ?? b.paid;
         const out = payable(b) - paid;
@@ -321,7 +331,7 @@ export function c1finWorld(): DbPart {
       },
       // Batch Payment (C2): a made-up debt of 500.000 for each child of the Nguyễn family, so the dialog has
       // something to record, and the press either gets no answer or is refused (nothing is recorded here).
-      ...(batch === "noanswer" || batch === "refuse"
+      ...(batch === "noanswer" || batch === "refuse" || batch === "lost400"
         ? {
             "calculate-tuition": (body: any) => {
               const base: any = w.functions["calculate-tuition"](body);
@@ -330,7 +340,10 @@ export function c1finWorld(): DbPart {
             "smart-family-payment": () =>
               batch === "refuse"
                 ? { httpError: [409, { error: "Made-up refusal: this family's bills changed since the dialog read them. Nothing was recorded." }] }
-                : { rawError: { name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function", context: {} } },
+                : batch === "lost400"
+                  // The function's catch-all (400) after its database call failed in transport (C3).
+                  ? { httpError: [400, { error: "TypeError: fetch failed Nothing was recorded." }] }
+                  : { rawError: { name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function", context: {} } },
           }
         : {}),
       "calculate-payroll": (body: any) => {
