@@ -235,6 +235,8 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
   }, [urlSession, sessions, isFetching, navigate]);
 
   const openSession = (session: any) => {
+    // A second press before the sheet is up (the address already names a lesson) adds no second entry.
+    if (new URLSearchParams(window.location.search).get("session")) return;
     const entry: LessonEntryState = { hecLessonOpened: session.id };
     patchSearch(navigate, { session: session.id }, { push: true, state: entry });
   };

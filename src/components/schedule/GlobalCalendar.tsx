@@ -445,8 +445,9 @@ const GlobalCalendar = ({
         return;
       }
       setSelectedSession(raw);
-      if (sessionInAddress) {
-        // Its own history entry: Back closes it and keeps the period (see keepInAddress).
+      // Its own history entry: Back closes it and keeps the period (see keepInAddress). A second press
+      // before the sheet is up (the address already names a lesson) adds no second entry.
+      if (sessionInAddress && !new URLSearchParams(window.location.search).get("session")) {
         openedFor.current = raw.id;
         const entry: LessonEntryState = { hecLessonOpened: raw.id };
         patchSearch(navigate, { session: raw.id }, { push: true, state: entry });
