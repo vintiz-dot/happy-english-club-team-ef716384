@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { loadMyStudents, clearShellCache } from "@/hooks/useShellQueries";
 import { givenName } from "@/components/family/weekSentence";
-import { CHILD_PARAM, addressesChild, searchWithChild } from "@/components/family/childSelection";
+import { CHILD_PARAM, addressesChild, normalizeChildId, searchWithChild } from "@/components/family/childSelection";
 import { ageLine } from "@/components/family/SiblingLinks";
 
 function PickerWords({ entry, viClassName }: { entry: { en: string; vi: string }; viClassName: string }) {
@@ -117,6 +117,14 @@ export default function ProfilePicker() {
 
   // The family home offers the choice itself (tabs with each child's full name): nothing blocks it there.
   if (pathname === "/family/dashboard" || pathname.startsWith("/family/dashboard/")) return null;
+
+  // C2 FAM (R5 Minor 8): a link that names one of this login's children on a page that reads its child from the
+  // address (Tuition, the class reports) already says who it is for; the page selects that child itself, so the
+  // question would only flash. A link naming nobody on this list still asks.
+  if (addressesChild(pathname)) {
+    const linked = normalizeChildId(params.get(CHILD_PARAM));
+    if (linked && students.some((s) => normalizeChildId(String(s.id)) === linked)) return null;
+  }
 
   // A family login is never trapped here (R3-FAMILY-HOME Major 2): "Back to the family home" and Escape both go to
   // the family home, where nothing needs a child chosen first. Nothing is stored by leaving. Other roles keep the
