@@ -19,16 +19,18 @@ import { sincePaidLine } from "@/lib/sincePaidLine";
 import { familyTuitionCopy, type FamilyTuitionCopyKey } from "@/lib/copy/familyTuition";
 import { familyCopy } from "@/lib/copy/family";
 import { fill } from "@/lib/copy/student";
-import { Page, EmptyState, ErrorState, StatusBadge, Section, NAME } from "@/components/aurelia";
+import { Page, EmptyState, ErrorState, StatusBadge, Section } from "@/components/aurelia";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { SiblingLinks } from "@/components/family/SiblingLinks";
 import { useChildSwitched } from "@/components/family/useChildSwitched";
 import { useFamilyRoster } from "@/components/family/useFamilyRoster";
 import {
+  ChildHeading,
   ChildLinkNote,
   ChildNamePlaceholder,
   ChildUnconfirmed,
   RosterFailedNote,
+  SiblingLinksPlaceholder,
 } from "@/components/family/ChildPageStates";
 import {
   CHILD_PARAM,
@@ -242,28 +244,22 @@ function ChildTuition() {
       ) : choice.kind === "waiting" && family.expected > 1 ? (
         // R5 Minor 8: the links' row is held while the list is read, when this login is known to have two or more
         // children, so the name does not jump down when they arrive.
-        <div aria-hidden="true" className="flex gap-6 py-2 shadow-[inset_0_-1px_0_0_hsl(var(--hec-line))]">
-          <span className="hec-skeleton block h-9 w-32 rounded-hec-sm bg-hec-sunken" />
-          <span className="hec-skeleton block h-9 w-28 rounded-hec-sm bg-hec-sunken" />
-        </div>
+        <SiblingLinksPlaceholder />
       ) : null}
-      <header className="space-y-2">
-        <p className="text-hec-body text-hec-ink-soft">
-          <TuitionBi k="tuition.forMonth" vars={{ month: monthLabel }} viVars={viMonth} />
-        </p>
-        <h1 className={cn(NAME, "font-display text-hec-display font-medium text-hec-ink")}>
-          {choice.kind === "waiting" ? (
+      {/* The same anchor as the class reports (ChildHeading). Said once when the child on the page changes (the
+          heading changes with it); silent on the first load. */}
+      <ChildHeading
+        lead={<TuitionBi k="tuition.forMonth" vars={{ month: monthLabel }} viVars={viMonth} />}
+        title={
+          choice.kind === "waiting" ? (
             // Identity first: until this account's children are read, the name's place is held, never guessed.
             <ChildNamePlaceholder label={familyTuitionCopy["tuition.title"].en} />
           ) : (
             childName ?? <TuitionBi k="tuition.title" />
-          )}
-        </h1>
-        {/* Said once when the child on the page changes (the heading changes with it); silent on the first load. */}
-        <p className="sr-only" aria-live="polite">
-          {switched && childName ? fill(familyTuitionCopy["tuition.showing"].en, { name: childName }) : ""}
-        </p>
-      </header>
+          )
+        }
+        announce={switched && childName ? fill(familyTuitionCopy["tuition.showing"].en, { name: childName }) : ""}
+      />
       {/* R5 Major 1: the list of children failed, the child is named from the list read earlier: said, with Retry. */}
       {rosterFailed && childName ? (
         <RosterFailedNote name={childName} onRetry={family.retry} retrying={family.retrying} />
