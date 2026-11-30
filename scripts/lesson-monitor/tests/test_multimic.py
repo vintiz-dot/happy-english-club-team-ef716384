@@ -333,6 +333,44 @@ def test_a_board_filled_after_the_lesson_seats_the_children_for_the_whole_lesson
     assert s.at("mic1", 10) == {KA}
 
 
+def test_seats_guessed_from_taps_follow_a_child_who_moves(monkeypatch):
+    """Owner, 30 Nov 2026: no board ("the students moved around a lot"); the taps say where each child was."""
+    import enrol
+    where = {(100.0, 130.0): ("mic1", 12.0), (1500.0, 1530.0): ("mic3", 9.0), (1600.0, 1620.0): ("mic2", 2.0)}
+    monkeypatch.setattr(enrol, "turn_mic", lambda act, a, b, s=None: where[(a, b)])
+    s = multimic.seats_from_taps([(KA, 100.0, 130.0), (KA, 1500.0, 1530.0), (KB, 1600.0, 1620.0)], act={})
+    H = multimic.TAP_SEAT_HOLD_S
+    assert s.mic_of(KA, 0.0) == "mic1" and s.mic_of(KA, 130.0 + H - 1) == "mic1"
+    assert s.mic_of(KA, 130.0 + H + 1) is None                   # far from any tap: no guess
+    assert s.mic_of(KA, 1500.0 - H + 1) == "mic3" and s.mic_of(KA, 1530.0 + H - 1) == "mic3"
+    assert KB not in s.by_child                                   # a 2 dB lead says nothing: no guess for B
+
+
+def test_close_taps_switch_seat_at_the_midpoint(monkeypatch):
+    import enrol
+    where = {(100.0, 120.0): ("mic1", 10.0), (400.0, 420.0): ("mic4", 10.0)}
+    monkeypatch.setattr(enrol, "turn_mic", lambda act, a, b, s=None: where[(a, b)])
+    s = multimic.seats_from_taps([(KA, 100.0, 120.0), (KA, 400.0, 420.0)], act={})
+    assert s.mic_of(KA, 259.0) == "mic1" and s.mic_of(KA, 261.0) == "mic4"
+    assert multimic.seats_from_taps([], act={}) is None
+
+
+def test_a_seat_guessed_from_taps_never_names_a_child_and_is_offered_as_a_guess():
+    import attribute
+    import voice
+    seg = {"a": 10.0, "e": 10.8, "excess": {"mic1": 20.0, "mic2": 1.0}}   # short, a strong lead on mic 1
+    hints = attribute.Seats([{"student_id": KA, "mic": "mic1", "t": 0.0}])
+    r = attribute.attribute([seg], {}, {}, {}, attribute.Seats([]), None, hints=hints)[0]
+    assert r["named"] is None and r["hint_top"] == [KA] and r["seated_top"] == []
+    board = attribute.Seats([{"student_id": KA, "mic": "mic1", "t": 0.0}])
+    assert attribute.attribute([seg], {}, {}, {}, board, None)[0]["named"] == KA   # the board itself still names
+    v = np.ones(4) / 2.0
+    res = [{"a": 0.0, "e": 2.0, "mics": ["mic1"], "named": None, "vecs": {voice.SETTINGS["shown_model"]: v},
+            "seated_top": [], "hint_top": [KA], "score": None, "guesses": {}}]
+    g = attribute.make_groups(res, None)[0]
+    assert g["seated"] == [KA] and g["seated_by"] == "taps"
+
+
 def test_an_after_the_lesson_seat_replaces_the_childs_in_lesson_moves():
     s = multimic.seats_in_lesson([
         {"student_id": KA, "mic": 1, "at": "2026-11-28T10:31:00Z"},   # during the lesson

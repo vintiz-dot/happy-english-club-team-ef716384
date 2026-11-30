@@ -69,10 +69,15 @@ eq("the child most tapped in a group", V.tappedIn([{ group: "G1", tapped: BEE },
   const h = V.groupHints({ voice: { groups: [
     { key: "G1", seconds: 30, mic: "mic2", seated: [BEE, MAX, "not-an-id"], enrol: false },
     { key: "G2", seconds: 9, mic: "room" }, { key: "G3", seconds: 40, mic: "mic1", seated: [BEE], enrol: true }, { key: "x" }] } });
-  eq("Lark groups: the mic and the children seated there (ids only)", h.get("G1"), { mic: "mic 2", seated: [BEE, MAX], enrol: false });
+  eq("Lark groups: the mic and the children seated there (ids only)", h.get("G1"), { mic: "mic 2", seated: [BEE, MAX], enrol: false, seatedBy: "board" });
   ok("a group without a real mic or seats has no hint", !h.has("G2") && !h.has("x"));
   eq("a voice-card group says so", h.get("G3").enrol, true);
   eq("an older report has no hints", V.groupHints({ voice: { groups: [{ key: "G1", seconds: 5 }] } }).size, 0);
+  // 30 Nov 2026: no board, so the engine guessed the seating from the teacher's taps; the screen says it is a guess
+  const t = V.groupHints({ voice: { groups: [{ key: "G4", seconds: 12, mic: "mic3", seated: [MAX], seated_by: "taps" }] } });
+  eq("seats guessed from taps are marked as such", t.get("G4").seatedBy, "taps");
+  ok("...and worded as a guess, not as the board", /taps \(a guess\)/.test(V.VOICE_WORDING.seatedAt("mic 3", "taps"))
+    && V.VOICE_WORDING.seatedAt("mic 3") === "On the mic board at mic 3:");
 }
 
 console.log("=== the screen and its hooks ===");

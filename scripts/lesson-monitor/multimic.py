@@ -402,6 +402,7 @@ def voice_part(groups: list[dict], rest: list[dict] | None = None) -> dict:
             "groups": [{"key": g["key"], "seconds": g["seconds"], "lines": len(g["lines"]), "suggested": g["suggested"],
                         "score": g["score"], "mic": g.get("mic") or ((g.get("enrol") or {}).get("mics") or [None])[0],
                         "seated": g.get("seated") or [], "enrol": bool(g.get("enrol")),
+                        "seated_by": g.get("seated_by"),
                         "spans": group_spans(g, rest)} for g in groups],
             "samples_seconds": {}}
 
@@ -451,6 +452,41 @@ def seats_in_lesson(entries: list[dict], row: dict, window) -> attribute.Seats:
     return attribute.Seats(out)
 
 
+TAP_SEAT_HOLD_S = 600.0  # a seat guessed from a tap counts this long before and after the tapped turn
+
+
+def seats_from_taps(turns: list[tuple[str, float, float]], act: dict) -> attribute.Seats | None:
+    """Where the children sat, GUESSED from the teacher's one-child taps, for a lesson with no mic board (owner,
+    30 Nov 2026: "the students moved around a lot so I can't say"). During a tapped turn the mic that carries it
+    (enrol.turn_mic, the same rule and 6 dB lead the voice card uses) is taken as the child's mic around then:
+    from TAP_SEAT_HOLD_S before the turn to as long after it; between two of the child's turns close together the
+    seat changes at the midpoint. Returns None when no tap says anything.
+    A guess only: attribute uses it to choose which children a voice group OFFERS first (hint_top), never to name a
+    child or lower a threshold, so a wrong guess costs the teacher one click, never a wrong name."""
+    import enrol
+    by_child: dict[str, list[tuple[float, float, str]]] = {}
+    for sid, a, b in turns or []:
+        mic, lead = enrol.turn_mic(act, a, b)
+        if sid and mic and lead >= enrol.SETTINGS["mic_lead_db"]:
+            by_child.setdefault(sid, []).append((float(a), float(b), mic))
+    if not by_child:
+        return None
+    H = TAP_SEAT_HOLD_S
+    entries = []
+    for sid, ts in by_child.items():
+        prev_end = None
+        for a, b, mic in sorted(ts):
+            if prev_end is None or a - H > prev_end + H:
+                if prev_end is not None:
+                    entries.append({"student_id": sid, "mic": None, "t": prev_end + H})
+                entries.append({"student_id": sid, "mic": mic, "t": max(0.0, a - H)})
+            else:
+                entries.append({"student_id": sid, "mic": mic, "t": (prev_end + a) / 2.0})
+            prev_end = max(b, prev_end or b)
+        entries.append({"student_id": sid, "mic": None, "t": prev_end + H})
+    return attribute.Seats(entries)
+
+
 def roster(api, row: dict) -> set[str] | None:
     from supa import ApiError
     try:
@@ -477,8 +513,16 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     stop = (lambda: guard.should_stop()) if guard is not None else None
     prints = prints_for(list(embedders), allowed, voice.SETTINGS["enrol_min_s"])
     seats = seats_in_lesson(mic_map(api, row), row, window)
+    import enrol
+    turns = enrol.tap_turns_from_marks(read_marks(api, row, window), body["lesson"]["duration_s"], lk.act)
+    # no board: the teacher's taps say roughly where the children were (offered first in the groups, never a name)
+    hints = seats_from_taps(turns, lk.act) if seats.empty() else None
+    if hints is not None:
+        log(f"{rid} lark: no mic board; seats guessed from {len(turns)} tap(s) for {len(hints.by_child)} child(ren), "
+            "as answers to offer only")
     try:
-        results = attribute.attribute(lk.child_segs, tracks, embedders, prints, seats, roster(api, row), should_stop=stop)
+        results = attribute.attribute(lk.child_segs, tracks, embedders, prints, seats, roster(api, row), should_stop=stop,
+                                      hints=hints)
     except InterruptedError:
         raise Stopped()
     results = [dict(r, vecs={k: v for k, v in r["vecs"].items()}) for r in results]
@@ -489,8 +533,6 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     devices = device_check(api, rid)
     # enrolment (enrol.py): the board's one-child taps become one pre-labelled voice group per child, which teaches
     # voiceprints only once the teacher answers it; segments inside a tapped turn belong to that group
-    import enrol
-    turns = enrol.tap_turns_from_marks(read_marks(api, row, window), body["lesson"]["duration_s"], lk.act)
     egroups, erefused = enrol.enrol_groups(lk.act, tracks, turns, embedders) if turns and embedders else ([], [])
     offered = {g["suggested"] for g in egroups}
     inside = [any(sid in offered and a <= (r["a"] + r["e"]) / 2 < b for sid, a, b in turns) for r in results]

@@ -105,7 +105,7 @@ export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play,
               {h?.enrol && !done && <p className="text-hec-caption text-hec-ink-faint">{VOICE_WORDING.voiceCard}</p>}
               {!done && h?.mic && seated.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2" data-seated-at={h.mic}>
-                  <span className="text-hec-caption text-hec-ink-soft">{VOICE_WORDING.seatedAt(h.mic)}</span>
+                  <span className="text-hec-caption text-hec-ink-soft">{VOICE_WORDING.seatedAt(h.mic, h.seatedBy)}</span>
                   {seated.map((k) => (
                     <Button key={k} type="button" variant="secondary" size="sm" disabled={!!busy} onClick={() => void answer(g.group_key, "child", k)}>
                       {nameOf(k)}

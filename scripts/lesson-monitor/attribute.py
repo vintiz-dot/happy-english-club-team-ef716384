@@ -125,11 +125,14 @@ def decide(scores: dict[str, float], seated: set[str], threshold: float, s: dict
 
 
 def attribute(segments: list[dict], audio: dict[str, np.ndarray], embedders: dict, prints: dict, seats: Seats,
-              roster: set[str] | None, s: dict = SETTINGS, shown: str | None = None, should_stop=None) -> list[dict]:
+              roster: set[str] | None, s: dict = SETTINGS, shown: str | None = None, should_stop=None,
+              hints: Seats | None = None) -> list[dict]:
     """One result per segment: {"a","e","mics","named","tier","score","second","seated","vecs","guesses"}.
     audio: {mic: 16 kHz on the room timeline}; embedders: {model: embedder}; prints: {model: {child: [unit vectors]}},
     already limited to children with voiceprint consent; roster: the children enrolled in the lesson (others are
-    never named, whatever their voiceprint)."""
+    never named, whatever their voiceprint).
+    hints: seating GUESSED from the teacher's taps when there is no board (multimic.seats_from_taps). It only says
+    which children a voice group offers first ("hint_top"); it never names a child and never lowers a threshold."""
     shown = shown or voice.SETTINGS["shown_model"]
     out = []
     for seg in segments:
@@ -142,7 +145,8 @@ def attribute(segments: list[dict], audio: dict[str, np.ndarray], embedders: dic
         lead = (ex[0] - ex[1]) if len(ex) > 1 else (ex[0] if ex else 0.0)
         r = {"a": a, "e": e, "mics": mics, "overlap": bool(seg.get("overlap")), "seated": sorted(seated),
              "named": None, "tier": None, "score": None, "second": None, "vecs": {}, "guesses": {},
-             "lead_db": round(float(lead), 1), "seated_top": sorted(seats.at(mics[0], (a + e) / 2)) if mics else []}
+             "lead_db": round(float(lead), 1), "seated_top": sorted(seats.at(mics[0], (a + e) / 2)) if mics else [],
+             "hint_top": sorted(hints.at(mics[0], (a + e) / 2)) if mics and hints is not None else []}
         src = mics[0] if mics else seg.get("top")
         if e - a >= s["embed_min_s"] and src in audio:
             x = audio[src][int(a * SR): int(e * SR)]
@@ -268,10 +272,15 @@ def make_groups(results: list[dict], rid: str | None, s: dict = SETTINGS, shown:
             results[i]["group"] = key
         top = [results[i]["mics"][0] for i in idx if results[i]["mics"]]
         mic = max(set(top), key=top.count) if top else None
-        seated = sorted({c for i in idx if results[i]["mics"] and results[i]["mics"][0] == mic for c in results[i]["seated_top"]})
+        on_mic = [i for i in idx if results[i]["mics"] and results[i]["mics"][0] == mic]
+        seated = sorted({c for i in on_mic for c in results[i]["seated_top"]})
+        seated_by = "board" if seated else None
+        if not seated:  # no board: the children the teacher's taps put near this mic then (a guess, offered only)
+            seated = sorted({c for i in on_mic for c in results[i].get("hint_top") or []})
+            seated_by = "taps" if seated else None
         groups.append({"key": key, "segments": idx, "lines": [], "seconds": round(seconds, 1), "vec": vecs.get(shown),
                        "vecs": vecs, "suggested": sug, "score": score, "blind": blind, "guesses": guesses,
-                       "mic": mic, "seated": seated})
+                       "mic": mic, "seated": seated, "seated_by": seated_by})
     return groups
 
 

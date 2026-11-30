@@ -40,14 +40,16 @@ export const VOICE_WORDING = {
   unknown: "Don't know",
   tapped: "You tapped this child on \"Who's speaking\".",
   groupMayMix: "A group can hold more than one child when children talk over each other: listen before you name it.",
-  seatedAt: (mic: string) => `On the mic board at ${mic}:`,
+  seatedAt: (mic: string, by: "board" | "taps" = "board") =>
+    by === "taps" ? `Near ${mic} then, going by your "Who's speaking" taps (a guess):` : `On the mic board at ${mic}:`,
   someoneElse: "Someone else…",
   voiceCard: "Voice card: the child you tapped read and answered at their mic.",
 } as const;
 
 /** What the Lark engine says about a group (owner, 28 Nov 2026): its mic, the children the mic board seated there
- * (offered first as the answer: a HINT, never a name), and whether it is a voice-card (enrolment) group. */
-export interface GroupHint { mic: string | null; seated: string[]; enrol: boolean }
+ * (offered first as the answer: a HINT, never a name), and whether it is a voice-card (enrolment) group.
+ * seatedBy "taps" (30 Nov 2026): no board, so the engine guessed the seating from the teacher's taps. */
+export interface GroupHint { mic: string | null; seated: string[]; enrol: boolean; seatedBy: "board" | "taps" }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -72,7 +74,9 @@ export function groupHints(body: unknown): Map<string, GroupHint> {
     if (!k) continue;
     const mic = typeof g.mic === "string" && /^mic[1-4]$/.test(g.mic) ? `mic ${g.mic.slice(3)}` : null;
     const seated = arr(g.seated).map(id).filter((v): v is string => v !== null);
-    if (mic || seated.length || g.enrol === true) out.set(k, { mic, seated, enrol: g.enrol === true });
+    if (mic || seated.length || g.enrol === true) {
+      out.set(k, { mic, seated, enrol: g.enrol === true, seatedBy: g.seated_by === "taps" ? "taps" : "board" });
+    }
   }
   return out;
 }
