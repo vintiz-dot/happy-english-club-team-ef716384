@@ -67,14 +67,12 @@ export function BandHome({
   const enter = useEnterOnce(`dashboard:${data.studentId}`);
   const homework = data.homework.all;
   return (
-    <Page variant={young ? "reading" : "workspace"} enter={enter} className={cn(HOME_PAGE_FIT, young && "space-y-6 lg:space-y-8")}>
-      {/* Moments (brief I3): each asks momentGate first, so at most one plays per visit */}
-      <LevelGate studentId={data.studentId} level={data.level} ready={!!data.levelReady} />
-      <BirthdayGate firstName={data.firstName} />
+    <>
       {/* C3 STU (R6 N5): the grade moment reaches a child who works from Home, who never sees the homework list
           without a sheet over it. The same rule and the same "seen" record as on the homework page
           (celebration_seen_<child>), so a grade is celebrated once, on whichever page comes first; held while a sheet
-          is open here; "See it" opens that homework from Home (its way back says "Back to Home"). */}
+          is open here; "See it" opens that homework from Home (its way back says "Back to Home"). Drawn beside the
+          Page, as on the homework page, so its fixed layer is never placed by the Page's entrance transform. */}
       {data.homework.ready && homework.length > 0 && (
         <GradeCelebration
           studentId={data.studentId}
@@ -86,6 +84,10 @@ export function BandHome({
           }}
         />
       )}
+    <Page variant={young ? "reading" : "workspace"} enter={enter} className={cn(HOME_PAGE_FIT, young && "space-y-6 lg:space-y-8")}>
+      {/* Moments (brief I3): each asks momentGate first, so at most one plays per visit */}
+      <LevelGate studentId={data.studentId} level={data.level} ready={!!data.levelReady} />
+      <BirthdayGate firstName={data.firstName} />
       {/* the speaker button of the two youngest bands (brief J3) now sits at the end of their greeting row, not on a
           row of its own above it (round 2: it pushed the early hero under the fold) */}
       {band === "early" ? (
@@ -104,6 +106,7 @@ export function BandHome({
         </button>
       </div>
     </Page>
+    </>
   );
 }
 
