@@ -256,7 +256,8 @@ export function PayrollTab() {
   const monthState: PayrollMonthState = periodLoaded
     ? (isClosed ? "closed" : "open")
     : periodFailed ? "unknown" : "checking";
-  const closedOn = period?.locked_at ? dayjs(period.locked_at).format("D MMMM YYYY") : null;
+  // "D MMM YYYY", the one date form across finance, as the month-close panel writes it (R5 m6).
+  const closedOn = period?.locked_at ? dayjs(period.locked_at).format("D MMM YYYY") : null;
   const periodState =
     monthState === "unknown" ? PAYROLL_PERIOD.unknown
     : monthState === "checking" ? PAYROLL_PERIOD.checking

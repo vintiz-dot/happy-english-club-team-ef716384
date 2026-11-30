@@ -108,8 +108,9 @@ export const PAYROLL_LOCK = {
   driftExplained: (month: string) =>
     `This list compares what each person was paid when ${month} closed with what payroll works out for them today. A difference comes from lessons or attendance corrected after the close; nothing here changes until you carry it.`,
   periodChecking: (month: string) => `Checking whether ${month} is closed…`,
+  // The panel's title already says it could not check; the body says what that stops (R5 m6).
   periodUnknown: (month: string) =>
-    `Could not check whether ${month} is closed, so closing, reopening and carrying a correction are unavailable until it is known.`,
+    `Closing, reopening and carrying a correction for ${month} are unavailable until it is known.`,
   linesChecking: (month: string) => `Reading what was paid when ${month} closed…`,
   linesFailed: (month: string) =>
     `What was paid when ${month} closed could not be read, so no difference is shown and nothing can be carried. This does not mean nothing has moved.`,

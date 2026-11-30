@@ -157,7 +157,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
         : "";
       toast.success(
         vars.action === "close"
-          ? `${dayjs(`${month}-01`).format("MMMM YYYY")} closed — ${data.lines} line(s), ${vnd(data.totalAmountVnd)}`
+          ? `${dayjs(`${month}-01`).format("MMMM YYYY")} closed — ${data.lines} line${data.lines === 1 ? "" : "s"}, ${vnd(data.totalAmountVnd)}`
           : `${dayjs(`${month}-01`).format("MMMM YYYY")} reopened`,
         removed ? { description: removed, duration: Infinity } : undefined,
       );
@@ -291,7 +291,8 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-prose space-y-1">
             <p className="text-hec-small tabular-nums text-hec-ink-soft">
-              Closing records <span className="whitespace-nowrap">{vnd(earned)}</span> against {live.filter((s) => s.totalEarned > 0).length} member(s) of staff,
+              Closing records <span className="whitespace-nowrap">{vnd(earned)}</span> against {live.filter((s) => s.totalEarned > 0).length}{" "}
+              {live.filter((s) => s.totalEarned > 0).length === 1 ? "member" : "members"} of staff,
               books it to expenditures once, and stops these figures changing. Sessions and attendance stay editable.
             </p>
             {earned <= 0 && (
