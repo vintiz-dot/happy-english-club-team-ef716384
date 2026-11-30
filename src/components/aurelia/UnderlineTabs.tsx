@@ -12,6 +12,8 @@ export interface UnderlineTabItem {
   label: React.ReactNode;
   /** An optional count after the label ("Unpaid 4"). Tabular, quiet. */
   count?: number;
+  /** Says what the count counts ("3 unread"), so it is not read against another figure. */
+  countSuffix?: string;
   disabled?: boolean;
 }
 
@@ -112,7 +114,7 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
                 >
                   <span>{item.label}</span>
                   {item.count !== undefined ? (
-                    <span className="tabular-nums text-hec-ink-faint">{item.count.toLocaleString("en-US")}</span>
+                    <span className="tabular-nums text-hec-ink-faint">{item.count.toLocaleString("en-US")}{item.countSuffix ? ` ${item.countSuffix}` : ""}</span>
                   ) : null}
                   {selected ? (
                     still ? (

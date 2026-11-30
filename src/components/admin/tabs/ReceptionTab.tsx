@@ -262,13 +262,9 @@ export default function ReceptionTab() {
           {
             value: "feedback",
             // C3 (R6 Minor): the count says what it counts, so it does not read against the desk's "to approve".
-            label: pending > 0 ? (
-              <>
-                Feedback <span className="whitespace-nowrap tabular-nums text-hec-ink-faint">· {pending} unread</span>
-              </>
-            ) : (
-              "Feedback"
-            ),
+            label: "Feedback",
+            count: pending > 0 ? pending : undefined,
+            countSuffix: "unread",
           },
           { value: "screen", label: "The screen" },
         ]}
