@@ -48,7 +48,7 @@ interface StudentAnalyticsModalProps {
 
 import { levelTitleFor } from "@/components/student/levelTitle";
 import { useAgeBand } from "@/hooks/useAgeBand";
-import { useMotionLevel } from "@/components/fx/motion";
+import { dur, stagger, useMotionLevel } from "@/components/fx/motion";
 import { BiText } from "@/components/student/walls/BiText";
 import type { CopyEntry } from "@/lib/copy/student";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
@@ -73,12 +73,13 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
   // R1-STUDENT-PAGES minor 17: the entrances follow the motion level. Full: as before. Calm: one fade, no rise and no
   // stagger. Off: nothing moves.
   const motionLevel = useMotionLevel();
+  // `delay` is the sibling number: the staggers are the motion tokens (a group ends within GROUP_BUDGET).
   const enter = (delay: number, rise = 0) =>
     motionLevel === "off"
       ? { initial: false as const, animate: { opacity: 1, y: 0 }, transition: { duration: 0 } }
       : motionLevel === "calm"
         ? { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.2 } }
-        : { initial: { opacity: 0, y: rise }, animate: { opacity: 1, y: 0 }, transition: delay ? { delay } : { duration: 0.24 } };
+        : { initial: { opacity: 0, y: rise }, animate: { opacity: 1, y: 0 }, transition: { delay: stagger(delay), duration: dur.reveal } };
   const tabName = (entry: CopyEntry, staffWord: string) =>
     childView ? <BiText entry={entry} viClassName="text-hec-caption" /> : staffWord;
   // one rule for level titles (levelTitle.ts): a teen viewer sees "Level N" only; staff (outside the student shell) keep the title
@@ -169,7 +170,7 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
                   {/* Name and Level */}
                   <motion.h2
                     className={"font-display text-hec-h1 font-medium text-hec-ink mb-1 text-center whitespace-normal break-words hyphens-none text-balance"}
-                    {...enter(0.2, 10)}
+                    {...enter(1, 10)}
                   >
                     {student.name}
                   </motion.h2>
@@ -184,7 +185,7 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
 
                   <motion.div
                     className="flex items-center gap-2 mb-4"
-                    {...enter(0.3)}
+                    {...enter(2)}
                   >
                     {childView ? null : <Sparkles className={"h-4 w-4 text-hec-brass"} />}
                     <span className={"text-hec-small font-semibold text-hec-ink"}>{lvl ? (levelTitleFor(lvl.level, viewerBand) ? `Level ${lvl.level} — ${levelTitleFor(lvl.level, viewerBand)}` : `Level ${lvl.level}`) : "Level"}</span>
@@ -194,7 +195,7 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
                   {/* XP Progress Bar */}
                   <motion.div
                     className="w-full max-w-xs"
-                    {...enter(0.4, 10)}
+                    {...enter(3, 10)}
                   >
                     <div className={"flex justify-between text-hec-caption text-hec-ink-soft tabular-nums mb-1"}>
                       <span>All points: {student.allTime ?? "—"}</span>
@@ -208,7 +209,7 @@ export function StudentAnalyticsModal({ open, onOpenChange, student, classId, se
                   {/* Points Breakdown */}
                   <motion.div
                     className={"flex flex-wrap justify-center gap-2 mt-4"}
-                    {...enter(0.5, 10)}
+                    {...enter(4, 10)}
                   >
                     <div className={"flex items-center gap-1.5 bg-hec-sunken rounded-full px-3 py-1.5"}>
                       <BookOpen className={"h-4 w-4 text-hec-ink-soft"} />

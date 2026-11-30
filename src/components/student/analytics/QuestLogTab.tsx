@@ -6,6 +6,8 @@ import { CheckCircle, Clock, BookOpen, Calendar, Target, ChevronRight, NotebookP
 import { Progress } from "@/components/ui/progress";
 import HomeworkDetailDialog from "@/components/student/HomeworkDetailDialog";
 import { ErrorState, SkeletonRows, SkeletonText, StatusBadge } from "@/components/aurelia";
+import { BiText } from "@/components/student/band/BiText";
+import { studentPagesCopy as P } from "@/lib/copy/studentPages";
 
 interface QuestLogTabProps {
   studentId: string;
@@ -148,21 +150,21 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
       <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
         <section aria-labelledby="quest-progress" className="space-y-3">
           <h3 id="quest-progress" className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
-            <BookOpen className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />Mission Progress
+            <BookOpen className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" /><BiText entry={P["an.hw.progress"]} />
           </h3>
           {loadingMissions ? (
-            <SkeletonText lines={2} label="Loading mission progress" />
+            <SkeletonText lines={2} label="Loading homework progress" />
           ) : missionsFailed ? (
             // The quest log below carries the error and its Retry; no 0 / 0 is drawn from a failed read.
-            <p className="text-hec-small text-hec-ink-soft">Mission progress could not be loaded.</p>
+            <p className="text-hec-small text-hec-ink-soft"><BiText entry={P["an.hw.progressFailed"]} /></p>
           ) : (
             <div className="space-y-2">
               <div className="flex justify-between text-hec-small">
-                <span className="text-hec-ink-soft">Completed</span>
+                <span className="text-hec-ink-soft"><BiText entry={P["an.hw.done"]} /></span>
                 <span className="font-semibold tabular-nums text-hec-ink">{completed} / {total}</span>
               </div>
               <Progress value={completionRate} className="h-3" />
-              <p className="text-right text-hec-caption tabular-nums text-hec-ink-soft">{completionRate}% completion rate</p>
+              <p className="text-right text-hec-caption tabular-nums text-hec-ink-soft"><BiText entry={P["an.hw.rate"]} vars={{ n: completionRate }} /></p>
             </div>
           )}
         </section>
@@ -170,7 +172,7 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
         {/* Attendance keeps its meaning: Absent is the one red, with its word */}
         <section aria-labelledby="quest-attendance" className="space-y-3">
           <h3 id="quest-attendance" className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
-            <Calendar className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />Attendance Record
+            <Calendar className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" /><BiText entry={P["an.hw.attendance"]} />
           </h3>
           {loadingAttendance ? (
             <SkeletonText lines={2} label="Loading attendance" />
@@ -203,14 +205,14 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
       {/* Mission List */}
       <section aria-labelledby="quest-log" className="space-y-3 border-t border-hec-line pt-6">
         <h3 id="quest-log" className="flex items-center gap-2 font-display text-hec-h2 font-medium text-hec-ink">
-          <Target className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" />Quest Log
+          <Target className="h-5 w-5 text-hec-ink-soft" aria-hidden="true" /><BiText entry={P["an.hw.list"]} />
         </h3>
 
         {loadingMissions ? (
-          <SkeletonRows rows={3} figure={false} label="Loading the quest log" />
+          <SkeletonRows rows={3} figure={false} label="Loading the homework list" />
         ) : missionsFailed ? (
           <ErrorState
-            title="The quest log could not be loaded."
+            title="The homework list could not be loaded."
             body="Nothing was changed. Check the connection and try again."
             onRetry={() => { void refetchMissions(); }}
             retrying={fetchingMissions}
@@ -256,8 +258,8 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
         ) : (
           <div className="py-8 text-center text-hec-ink-soft">
             <BookOpen className="mx-auto mb-3 h-10 w-10 opacity-40" aria-hidden="true" />
-            <p className="font-medium">No quests assigned yet</p>
-            <p className="text-hec-small">Check back later for new missions.</p>
+            <p className="font-medium"><BiText entry={P["an.hw.none"]} /></p>
+            <p className="text-hec-small"><BiText entry={P["an.hw.noneBody"]} /></p>
           </div>
         )}
       </section>
