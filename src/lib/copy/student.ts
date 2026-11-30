@@ -451,7 +451,7 @@ export const studentCopy = {
   "fail.profile": { en: "Your profile was not saved. Check the internet and try again.", vi: "Hồ sơ của con chưa được lưu. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
   "fail.avatar": { en: "Your picture was not changed. Check the internet and try again.", vi: "Ảnh của con chưa được đổi. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
   "fail.photo": { en: "The picture did not upload. Check the internet and try again.", vi: "Ảnh chưa tải lên được. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
-  "fail.wallet": { en: "The request was not sent. Your points and cash did not change. Try again.", vi: "Chưa gửi được yêu cầu. Điểm và tiền của con không thay đổi. Hãy thử lại.", draft: true },
+  "fail.wallet": { en: "The request was not sent. Check the internet and try again.", vi: "Chưa gửi được yêu cầu. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
   // ---- Aurelia STU-HOME round 3 (29 Nov 2026): the class wallet (bank), in both languages for the younger bands
   "wallet.title": { en: "My bank: {name}", vi: "Ngân hàng của con: {name}", draft: true },
   "wallet.note": { en: "Class play money. It is not tuition and it has nothing to do with school fees.", vi: "Tiền chơi của lớp. Đây không phải học phí và không liên quan đến tiền học.", draft: true },
