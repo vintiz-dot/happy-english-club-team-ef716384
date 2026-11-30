@@ -2,10 +2,17 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { describeRate } from "@/lib/payRate";
 import { flushSync } from "react-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
+import { profileHref } from "@/components/admin/profile/returnPath";
+import {
+  applyParams,
+  searchString,
+  useDirectoryParams,
+  useSearchText,
+} from "@/components/admin/people/useDirectoryParams";
 import {
   DIRECTORY_CHECKBOX,
   DIRECTORY_CHECK_LABEL,
@@ -41,9 +48,22 @@ export function TeachersList({ onCreate }: TeachersListProps) {
   // teacher was switched off they could not be opened again - not to correct
   // anything, and not to put them back. That dead end is why a Delete button
   // looked like the only way to tidy up the list.
-  const [showArchived, setShowArchived] = useState(false);
-  // A search over the rows already held: nothing is fetched for it.
-  const [query, setQuery] = useState("");
+  // Aurelia C1: "Show archived" and the search live in the address (`?archived=1&q=`),
+  // so the way back from a teacher's profile shows this same list.
+  const [params, update] = useDirectoryParams();
+  const showArchived = params.get("archived") === "1";
+  const setShowArchived = (next: boolean) => update({ archived: next ? "1" : null });
+  // A search over the rows already held: nothing is fetched for it. It filters at once;
+  // the address follows after a short pause.
+  const search = useSearchText("q", 250);
+  const query = search.text;
+  const setQuery = search.setText;
+  // A row's link carries the list as it is on screen now (search and filter), when it is filtered.
+  const location = useLocation();
+  const listSearch = searchString(
+    applyParams(location.search, { q: query.trim() !== "" ? query : null, archived: showArchived ? "1" : null }),
+  );
+  const hrefOf = (id: string) => profileHref("teachers", id, listSearch);
 
   const { data: teachers, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["teachers", showArchived],
@@ -84,7 +104,7 @@ export function TeachersList({ onCreate }: TeachersListProps) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     flushSync(() => setCarrying(id));
-    carryNavigate(`/teachers/${id}`);
+    carryNavigate(hrefOf(id));
   };
 
   let body: React.ReactNode;
@@ -106,7 +126,7 @@ export function TeachersList({ onCreate }: TeachersListProps) {
           kind="filtered"
           title="No teacher matches"
           action={
-            <Button variant="outline" onClick={() => setQuery("")}>
+            <Button variant="outline" onClick={() => search.clear()}>
               Clear filters
             </Button>
           }
@@ -141,7 +161,7 @@ export function TeachersList({ onCreate }: TeachersListProps) {
                 <Tr key={teacher.id}>
                   <Td>
                     <Link
-                      to={`/teachers/${teacher.id}`}
+                      to={hrefOf(teacher.id)}
                       onClick={(e) => open(e, teacher.id)}
                       style={carrying === teacher.id ? { viewTransitionName: carry(`teacher-${teacher.id}`) } : undefined}
                       className={DIRECTORY_NAME_LINK}
@@ -168,7 +188,7 @@ export function TeachersList({ onCreate }: TeachersListProps) {
           {shown.map((teacher) => (
             <RowItem
               key={teacher.id}
-              to={`/teachers/${teacher.id}`}
+              to={hrefOf(teacher.id)}
               title={teacher.full_name}
               description={teacher.email}
               trailing={
@@ -193,7 +213,7 @@ export function TeachersList({ onCreate }: TeachersListProps) {
         searchLabel="Search teachers"
         placeholder="Name, email or phone"
         resultCount={isLoading || isError ? undefined : shown.length}
-        onReset={query !== "" ? () => setQuery("") : undefined}
+        onReset={query !== "" ? () => search.clear() : undefined}
       >
         <label htmlFor="teachers-show-archived" className={DIRECTORY_CHECK_LABEL}>
           <input
