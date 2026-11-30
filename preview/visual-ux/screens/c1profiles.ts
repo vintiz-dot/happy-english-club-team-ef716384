@@ -11,6 +11,11 @@
 //   c1-families-filtered   /families with a search in the address
 //   c1-family-three        a family of three: one inactive, one with a sibling-discount hold, no sign-in, 5 % override
 //   c1-family-empty        an active family with no children, its login a different address from its e-mail
+//
+// C2 ADM (QA-ENGINEERING-2 Minor 7): a directory's search is no longer written to the address and a profile link no
+// longer carries `?from=`. The `q` and `from` queries below are now OLD LINKS: the page opens with what they name,
+// remembers it for this tab, and takes them out of the address at once (replace). So after these screens load the
+// address shows only `sort=` (students) or nothing; "Back to students (filtered)" still returns to the search.
 import { STUDENTS } from "../adminFixtures";
 import { ME } from "../fixtures";
 import { day } from "../helpers";
