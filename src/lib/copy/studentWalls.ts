@@ -32,6 +32,10 @@ export const wallsCopy = {
   "card.waiting": { en: "Waiting for your teacher", vi: "Đang chờ cô/thầy", draft: true },
   "card.cancel": { en: "Cancel", vi: "Hủy", draft: true },
   "card.declined": { en: "Your teacher chose not to share this", vi: "Cô/thầy chọn không chia sẻ bài này", draft: true },
+  // C3 STU (R6 N4): the share's toasts in the school's words (never the server's), with the Vietnamese beneath
+  "card.askSent": { en: "Sent to your teacher", vi: "Đã gửi cho cô/thầy", draft: true },
+  "card.shareFailed": { en: "It was not shared. Check the internet and try again.", vi: "Chưa chia sẻ được. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
+  "card.unshareFailed": { en: "Nothing changed: it is still as it was. Check the internet and try again.", vi: "Chưa có gì thay đổi. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
 
   // ---- My Videos
   "videos.title": { en: "My Videos", vi: "Video của con", draft: true },
