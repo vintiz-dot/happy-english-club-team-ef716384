@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { files } from "@/lib/files";
 import { RichTextEditor, RichTextView } from "@/components/rich-text";
@@ -40,6 +40,12 @@ interface Homework {
 
 interface AssignmentUploadProps {
   classFilter?: string;
+  /**
+   * The class the page is showing (from "Show class" or a lesson's link). The form's Class starts on it while
+   * the teacher has not chosen one, so homework for the lesson's class is one choice fewer. The insert is the
+   * same: it sends the class the form shows.
+   */
+  contextClassId?: string | null;
 }
 
 // Single query to get teacher/TA data and classes — uses cached user from useAuth
@@ -129,7 +135,7 @@ async function fetchHomeworks(classIds: string[]) {
   return data as unknown as Homework[];
 }
 
-export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
+export function AssignmentUpload({ classFilter, contextClassId = null }: AssignmentUploadProps) {
   const [formData, setFormData] = useState({
     class_id: "",
     title: "",
@@ -174,6 +180,21 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
 
   // Only show loading if teacher data is loading, or if we have classes and homeworks are loading
   const isLoading = teacherLoading || (classIds.length > 0 && homeworksLoading);
+
+  // The form's Class starts on the page's class (one of this teacher's own) until the teacher picks one, and
+  // says so under the field. While it is only filled in, it follows the page's class (and empties for "Every
+  // class"), so homework is never left on a class the page has moved away from; a class the teacher chose is
+  // never replaced. After "Set the homework" clears the form it starts on the page's class again.
+  const contextClassUsable = !!contextClassId && classIds.includes(contextClassId);
+  const [classPrefilled, setClassPrefilled] = useState(false);
+  useEffect(() => {
+    const current = formData.class_id;
+    if (current && !classPrefilled) return;
+    const next = contextClassUsable && contextClassId ? contextClassId : "";
+    if (current === next) return;
+    setClassPrefilled(next !== "");
+    setFormData((prev) => ({ ...prev, class_id: next }));
+  }, [contextClassUsable, contextClassId, formData.class_id, classPrefilled]);
 
   // Create homework mutation
   const createMutation = useMutation({
@@ -419,6 +440,8 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
               <Select
                 value={formData.class_id}
                 onValueChange={(value) => {
+                  // The teacher's own choice: the page's class no longer moves it.
+                  setClassPrefilled(false);
                   setFormData({ ...formData, class_id: value });
                   setErrors((prev) => ({ ...prev, class_id: undefined }));
                 }}
@@ -426,7 +449,11 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
                 <SelectTrigger
                   id="class"
                   aria-invalid={classFieldError ? true : undefined}
-                  aria-describedby={classFieldError ? "class-error" : undefined}
+                  aria-describedby={
+                    [classFieldError ? "class-error" : "", classPrefilled && formData.class_id ? "class-prefilled" : ""]
+                      .filter(Boolean)
+                      .join(" ") || undefined
+                  }
                 >
                   <SelectValue placeholder="Choose a class" />
                 </SelectTrigger>
@@ -438,6 +465,11 @@ export function AssignmentUpload({ classFilter }: AssignmentUploadProps) {
                   ))}
                 </SelectContent>
               </Select>
+              {classPrefilled && formData.class_id ? (
+                <p id="class-prefilled" className="text-hec-caption text-hec-ink-soft">
+                  Filled in from the class this page is showing. Change it if the homework is for another class.
+                </p>
+              ) : null}
               {classFieldError ? (
                 <p id="class-error" className="flex items-center gap-1 text-hec-caption text-hec-danger">
                   <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
