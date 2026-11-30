@@ -121,7 +121,11 @@ const failed = note({ kind: "failed", at: NOW, message: "Failed to send a reques
 ok("a failed save says what failed, and the row opens to try again", failed?.kind === "failed" && failed.word === "Not saved" && failed.tone === "danger" && /Edge Function/.test(failed.sentence) && failed.action === "Open and try again");
 eq("a failure whose marks are gone says nothing (nothing left to send)", note({ kind: "failed", at: NOW, message: "x" }, 0), null);
 const kept = note(null, 2);
-ok("marks kept on this device", kept?.kind === "draft" && kept.word === "2 changes not saved" && kept.action === "Finish and save");
+// C2 TCH (R5 Minor 3): the row's action opens the register, it does not save, so it does not say "save".
+ok("marks kept on this device", kept?.kind === "draft" && kept.word === "2 changes not saved" && kept.action === "Finish marking");
+ok("the kept-marks action never promises a save", !/save/i.test(W.REGISTER_ACTIONS.finish));
+// C2 TCH (R5 Minor 5): a changed child says "Changed"; "Not saved" is kept for a save that failed.
+ok("'Changed' under a child, 'Not saved' for a failed save: two words", W.REGISTER_WORDS.changed === "Changed" && W.REGISTER_WORDS.failed === "Not saved");
 eq("one change", note(null, 1)?.word, "1 change not saved");
 const saved = note({ kind: "saved", at: NOW, heldRefused: false }, 0);
 ok("saved, with the time, only for a save the server answered", saved?.kind === "saved" && saved.word === "Saved at 10:00" && saved.tone === "success");
