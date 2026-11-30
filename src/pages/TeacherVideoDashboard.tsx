@@ -203,7 +203,7 @@ export default function TeacherVideoDashboard() {
       <Page variant="workspace">
         <PageHeader
           eyebrow="Homework"
-          title="Video homework progress"
+          title="Video homework"
           description="The AI's draft scores, the grades you approved, and the drafts waiting for you. Nothing reaches a family until you approve."
         />
 

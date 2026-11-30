@@ -4,11 +4,13 @@ import { Page, PageHeader } from "@/components/aurelia";
 
 export default function TeacherJournal() {
   return (
-    <Layout title="Student Journals">
+    // One name for the page: the menu's and the breadcrumb's "Journal" (R2 design consistency); its tabs are the
+    // student, class and private journals.
+    <Layout title="Journal">
       <Page variant="workspace">
         <PageHeader
           eyebrow="Class notes and reports"
-          title="Student journals"
+          title="Journal"
           description="Read and write journal entries for a student, for a class, or for yourself."
         />
         <TeacherJournalViewEnhanced />

@@ -12,7 +12,7 @@ import { Page, PageHeader } from "@/components/aurelia";
  */
 export default function TeacherStudentWorks() {
   return (
-    <Layout title="My Student Works">
+    <Layout title="My student works">
       <Page variant="wide">
         <PageHeader
           eyebrow="Student work"

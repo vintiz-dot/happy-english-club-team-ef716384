@@ -4,7 +4,7 @@ import { Page } from "@/components/aurelia";
 
 export default function TeacherExamReports() {
   return (
-    <Layout title="Exam Reports">
+    <Layout title="Exam reports">
       <Page variant="workspace">
         <TeacherExamReportsSection />
       </Page>

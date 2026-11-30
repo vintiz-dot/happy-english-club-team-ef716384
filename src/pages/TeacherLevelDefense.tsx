@@ -12,7 +12,7 @@ import { Page } from "@/components/aurelia";
 
 export default function TeacherLevelDefense() {
   return (
-    <Layout title="Level Defence">
+    <Layout title="Level defence">
       <Page variant="workspace">
         <LevelDefenseTab scope="teacher" />
       </Page>
