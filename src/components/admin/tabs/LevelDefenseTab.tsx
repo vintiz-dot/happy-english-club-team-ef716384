@@ -236,7 +236,7 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
   const shown = rows.filter((r) =>
     (!search || r.name.toLowerCase().includes(search.toLowerCase())) &&
     (classFilter === "all" || r.classes.some((c) => c.id === classFilter)) &&
-    (stateFilter === "all" || stateOf(r, gaps) === stateFilter));
+    (stateFilter === "all" || (stateFilter === "case" ? ["defended", "not_defended"].includes(stateOf(r, gaps)) : stateOf(r, gaps) === stateFilter)));
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["level-defense-admin"] });
 
@@ -272,6 +272,20 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
   const allShownSelected = shown.length > 0 && shown.every((r) => selected.has(r.studentId));
   /** The children the bulk action will act on: selected AND shown (as `bulk` computes it). */
   const bulkCount = [...selected].filter((id) => shown.some((r) => r.studentId === id)).length;
+  /**
+   * What is waiting on a person, first: a case a teacher has not decided on, defences open for a child to start,
+   * tests under way. Counted from the rows already read; shown only when the claims and tests arrived.
+   */
+  const waitingOn = useMemo(() => {
+    if (defenceUnknown) return [];
+    const count = (keys: string[]) => rows.filter((r) => keys.includes(stateOf(r, gaps))).length;
+    return [
+      { key: "case", label: "Case waiting for a teacher", n: count(["defended", "not_defended"]) },
+      { key: "open", label: "Open to defend", n: count(["open"]) },
+      { key: "test", label: "Taking the test", n: count(["test"]) },
+    ].filter((w) => w.n > 0 || w.key === stateFilter); // the chip that set the filter stays, even at 0, so it can clear it
+  }, [rows, gaps, defenceUnknown, stateFilter]);
+
   const filtered = search !== "" || classFilter !== "all" || stateFilter !== "all";
   const resetFilters = () => {
     setSearch("");
@@ -423,6 +437,28 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
       />
 
       <div className="space-y-6">
+        {!isLoading && !error && waitingOn.length > 0 ? (
+          <section aria-label="Waiting on someone" className="space-y-2">
+            <h2 className="text-hec-small font-semibold text-hec-ink">
+              Waiting on someone <span className="font-normal text-hec-ink-soft">(all classes; a case is counted while no defence is open and no test is running)</span>
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {waitingOn.map((w) => (
+                <Button
+                  key={w.key}
+                  type="button"
+                  variant={stateFilter === w.key ? "default" : "outline"}
+                  aria-pressed={stateFilter === w.key}
+                  className="min-h-hec-target"
+                  onClick={() => setStateFilter(stateFilter === w.key ? "all" : w.key)}
+                >
+                  <span className="font-semibold tabular-nums">{w.n}</span>
+                  <span className="ml-2">{w.label}</span>
+                </Button>
+              ))}
+            </div>
+          </section>
+        ) : null}
         <FilterBar
           query={search}
           onQueryChange={setSearch}
@@ -448,6 +484,7 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
               <SelectTrigger aria-label="Defence state" className="min-h-hec-target w-full sm:w-52"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Every state</SelectItem>
+                <SelectItem value="case">Case waiting for a teacher</SelectItem>
                 {Object.entries(STATUS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
               </SelectContent>
             </Select>
