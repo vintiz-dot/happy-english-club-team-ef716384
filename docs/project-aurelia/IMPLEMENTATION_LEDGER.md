@@ -1,5 +1,64 @@
 In progress
 
+## Aurelia final review ready: the integrated candidate (30 Nov 2026)
+
+- **Base SHA** `0cce513d` (live before this continuation; the brief's baseline `c13b75c8` is its ancestor). **Implementation SHA (integrated candidate)** `60ace62e`, deployed at **https://607bee0c.happy-class-mate.pages.dev** (Cloudflare Production, source `60ace62`; deployed content: `UnderlineTabs-BJBr_zXS.js` contains `countSuffix`, `Admin-7j7QWI5M.js` contains `countSuffix:"unread"`). GitHub check-runs at `60ace62e`: `Cloudflare Pages` success, `deploy` success, `report-build-status` success.
+- **How it got there:** the three rounds were first integrated as `e332df72` (https://5fe246f0.happy-class-mate.pages.dev; `TeacherLessonReportReview-CQzgeHQp.js` contains "Approve and share", `AttendanceDrawer-DHiceDDU.js` contains `hec-register-draft:v2`). Its full regression run had one failed suite, `finance and reception navigation`: C3-ADM (`96bd41a9`) had put "· N unread" inside the Reception Feedback tab's label, so the suite could no longer find a tab named "Feedback". `e8139a2c` keeps the label plain and puts "N unread" in the tab's count (a new optional `countSuffix` on `UnderlineTabs`; the words on screen are unchanged). After it, only merges of other sessions' work from `origin/main` (`44a571bb`: class-highlight clips made 1080p in the browser, reception TV music bundled in the TV app; `60ace62e`: recorder re-arms a lesson armed but never started after a reload), plus docs: `8229d79b` (escapes two quoted JSX lines that broke GitHub Pages' Jekyll since checkpoint 5: Pages `build` failure at `a9920a2f`..`e332df72`, success from `8229d79b`; the app never depended on it), `797b7c54` (scorecard R6), then this entry.
+- **What the candidate holds:** three building rounds on every portal: C1 (13 builders, checkpoints 1-4), C2 (6 corrective builders from the R5 reviews, checkpoint 6), C3 (5 corrective builders from the R6 reviews, plus lead fixes), integrated and pushed together as `e332df72`. Every checkpoint's own entry below gives its SHA, deployment, routes through visible controls, fixtures, commands and defects; they are the review units. C3 (from `800907af` to `e332df72`): `git log --first-parent 800907af..e332df72`; builders' accounts `status/C3-{STU,FAM,ADM,FIN,LI}.md`.
+- **C3 in one line per portal (fixture-only unless said; full routes in each status file):**
+  - Student: the sheet's foot never wraps at 375 px (two rows below `sm`; lead's capture `scratchpad/aurelia-cont-shots/final/student/stu-homework-dialog-375.png`); the class catalogue for a child with no class has loading, failed and empty states; the check-in toast waits for the sheet; no server words reach a child; the grade moment also on Home; one spelling of "My classes".
+  - Family: Tuition never calls a lesson nobody marked "Present" (reads `marked_by` and the placeholder filter, no note text); children who have left with a bill holding money are listed on Tuition and open by name; the last two ways to an unnamed child page closed.
+  - Teacher (lead): no Seal after a register save; the "homework submitted" notification opens that submission on its class in grading; the teacher home's to-grade count is one counted read; the classroom-tools button steps aside on money pages on a phone.
+  - Admin: "In class now" agrees with the header; the family balance first on a phone and in "Needs a decision"; the Schedule and the teacher class calendar open with today's lessons in the first screen (capture `final/admin/adm-schedule-week-1280.png`); Reception's messages brought into view.
+  - Finance: a closed month says what moved since the close in words; one family-payment guard for Single and Batch (an unclear answer, including a 400 after the payment may have been saved, holds the family and month until Recorded payments is opened); Close and booking only for this month and the five before it; no "Closed" when closing is not known.
+  - Lesson Intelligence and sign-in: the Report editor rebuilt (Absent red with its word, named confirmations that stay open, approving drawn as a confirmation not a deletion, server words behind "Details"); the reset page's submit in the first screen, the named account kept in step with every auth event; Voices sections never hidden until scrolled.
+- **Commands on the integrated candidate** (lead, this machine):
+
+| Command | Commit | Result |
+|---|---|---|
+| `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.app.json` | `e332df72`, `44a571bb`, `60ace62e` | exit 0, no output each time (two type errors after the C3-LI merge fixed in `ff549c3a`) |
+| `node scripts/pgtest/run.mjs` | `e332df72` | 33,855 assertions across 152 suites, **1 suite failed**: `finance and reception navigation` ("No tab: Feedback", cause above); every other suite passed |
+| `node scripts/finance-reception-navigation.test.mjs`, then `ONLY="finance and reception navigation,reception music,class highlights,reception display" node scripts/pgtest/run.mjs` | `e8139a2c`, `44a571bb` | 2/2 pass; the four suites ok (136 assertions), 0 failed |
+| `node scripts/pgtest/run.mjs` (full, again) | `60ace62e` | **33,878 assertions across 152 suites, 0 failed** (30 min 29 s) |
+| `node scripts/run-bun-tests.mjs` | `e332df72` | 287 pass, 0 fail (19 files) |
+| `node scripts/run-bun-tests.mjs` (again) | `60ace62e` | 287 pass, 0 fail (19 files) |
+| `node scripts/design-tokens-check.mjs` | `e332df72`, `e8139a2c` | PASS, 80 pairs x 2 themes |
+| `node scripts/design-rollout-inventory.mjs` vs `0cce513d` | `e332df72` | totals palette 726 -> 721, hex 139 -> 139, rgb 53 -> 51, `dark:` 207 -> 206, cuts 55 -> 52, files in scope 143 -> 136; one file rose, `ReceptionMusic.tsx` cuts 0 -> 2, another session's new reception file (9a75093c), not this round's |
+| `node node_modules/eslint/bin/eslint.js` on every `src` file changed since checkpoint 6 (111) | `e332df72` | no new error: the only non-`any` errors are 5 in `TuitionBulkDownload.tsx` lines dated 2025 (`git blame`); 296 `no-explicit-any`. No whole-repo lint baseline exists (never run before this project) |
+| `node node_modules/vite/bin/vite.js build --emptyOutDir` | `e332df72`, `44a571bb` | built (1 min 55 s; 2 min 54 s), only the chunk-size advice |
+| eslint on the two files `e8139a2c` changes | `e8139a2c` | `UnderlineTabs.tsx` clean; `ReceptionTab.tsx` 16 `no-explicit-any`, the same 16 as before the change |
+| GitHub check-runs | `8229d79b`, `60ace62e` | `build` success (8229d79b), `deploy` success, `report-build-status` success, `Cloudflare Pages` success (both) |
+
+- **Independent reviews:** R5 (of checkpoints 1-4) and R6 (of checkpoint 6) for every portal, QA-ENGINEERING-2 and -3; scores in `QUALITY_SCORECARD.md`. Latest independent scores (R6): student 76-87, family 80-85, teacher 80-89.4, admin 77-85, finance 76-79, Lesson Intelligence and sign-in 79-85. **No interface has reached its bar (90 / 92 / 95).** No Blocker anywhere; QA-ENGINEERING-3 found 0 Majors in C2. **C3 has NOT been independently reviewed:** it was checked by the suites, the type-check, the build and the lead's reading of every changed line near a write, a money figure or an auth call. The next reviewer should score C3 against `R6-*.md`.
+- **Gates and their state:**
+
+| Gate (brief §7) | State | Evidence or what closes it |
+|---|---|---|
+| Visual / rubric bars | **not met** | R6 scores above; C3 not re-scored |
+| Reachability of inventoried features | met for the routes the suites list | `navigation-reachability` 113/113, `nav-sections` 26, `breadcrumbs` 27; `FEATURE_REGISTRY.json` not regenerated this round |
+| Failed save, retry and reload where a workflow persists | met in the preview (fixture-only) and at the database level for homework | ledger checkpoints 1-3 and 6; `student homework journey` (real migrations, RLS) |
+| A signed-in run on the deploy | **unverified** | no fictional test login exists; the owner creates one (or says the lead may) |
+| Responsive 375-1440 (+1920), dark, EN/VI, 200 % zoom | partly | captures at 375 / 390 / 1280 and dark for the homes; 768, 1024, 1440, 1920 and 200 % zoom not captured; Vietnamese drafts unread by a native speaker |
+| Accessibility (WCAG 2.2 AA) | partly | focus order, labels and live regions fixed where reviewed; no screen-reader or keyboard-only pass by a person |
+| Performance (LCP, CLS, INP, Lighthouse) | **not measured this round** | `PERFORMANCE_REPORT.md` is from before C1; a cold-cache run on the same device profile is still to be done |
+| Motion watched | **not done** | every review judged motion from code with reduced motion forced; no normal-speed clip captured |
+| Data and authority | met as far as read | no rpc, write, argument, retry key, price, sum, permission or route changed except the named, reviewed ones; no migration applied; no edge function changed by this round |
+
+- **Open defects (most harm first):**
+
+| Defect | Severity | User impact | Steps | Expected | Evidence | Owner | Retest |
+|---|---|---|---|---|---|---|---|
+| No signed-in run on the deploy | gate | the link, read and save together on the real backend unproven in a browser | - | the checkpoint routes on `607bee0c` as a fictional user | none | owner (test login) | open |
+| `smart-family-payment` has no retry key | Major (backend, existed before) | a resend after a lost answer can record a family's payment twice; the screens now hold it and say so | `KNOWN_ISSUES.md` A35 | a server idempotency key | code | owner / backend | open |
+| Two lessons in one slot squeeze class names to one letter per line in the Schedule's week grid at 1280 | Minor (craft; names-whole rule) | names read "Star ters Star s" when lessons overlap | `?screen=c1-schedule-week` | names wrap at word boundaries or the event shows a short name with the full name on hover and in the sheet | `scratchpad/aurelia-cont-shots/final/admin/adm-schedule-week-1280.png` | next admin round | open |
+| `admin_balances_to_check()` cannot tell months still unpaid | Minor (wording removed) | the home shows the amount, not how long | `KNOWN_ISSUES.md` A36 | the SQL in `status/C2-ADM.md` | code | owner (migration) | open |
+| The daily check-in can overwrite a real streak with 1 | Minor (existed before) | a child's streak resets | A34 | a guarded upsert | code | owner's go | open |
+| A missing payroll total would read 0 | Minor (not reachable today) | - | A38 | "figure unavailable" | code | next finance round | open |
+| States built in C2/C3 not captured (paid at the close, unpriced child, partial close, batch no-answer, player across parts, failed record read, reset with a failed link) | evidence | reviewers judged them from code | - | captures | - | lead / next reviewer | open |
+
+- **Production prerequisites and owner decisions:** `HANDOFF.md` "Decisions waiting on the owner" (several closed since: the overdue figure now reads `admin_balances_to_check()`; a parent's Homework visit no longer counts), `KNOWN_ISSUES.md` A34-A38, the proposed balances SQL (`status/C2-ADM.md`), the reset page's recovery-only gate (needs a real recovery link to prove), a fictional test login.
+- **Rollback:** Cloudflare Pages "Rollback" to any earlier deployment in the ledger (first integration: `5fe246f0`; checkpoint 6: `6cc93fbc`; before this continuation: `c368b5c7`), or `git revert -m 1` of the merges listed in each checkpoint entry. No migration and no edge function was changed by this continuation, so a front-end rollback is complete.
+
 ## Continuation round C1 (Claude, from 30 Nov 2026): review entries for Codex
 
 Lead: Claude (Opus 5.5) in worktree `.claude/worktrees/aurelia-cont`, branch `aurelia/cont`, pushed to `main` per checkpoint. Builders: background agents in their own worktrees (Opus for C1 STU-HW, FIN, ADM-PROFILES, ADM-CLASSES, LI, FAM, TCH-DAY, TCH-PAGES, AUTH-HOME, FIN-PAY-REP; Sonnet for STU-PAGES, OPS, ADM-SYS). No Fable supervisor was used: the lead session supervises and integrates. Builders edit and commit only; the lead merges, reads every changed line near a write, a money figure, an auth call or a route, and runs the checks. Each builder's status file is `status/C1-<UNIT>.md`.

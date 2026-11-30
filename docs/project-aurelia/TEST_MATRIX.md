@@ -36,8 +36,16 @@ Only results of commands that were actually run are recorded here. All runs are 
 | Unit suites | `node scripts/run-bun-tests.mjs` | 30 Nov | `4a3b7027` (after C2-STU, C2-TCH, C2-FAM; BEFORE C2-LI-AUTH, C2-FIN, C2-ADM, which changed no `scripts/*.test.ts` subject) | 287 pass, 0 fail (19 files); to be rerun on the final candidate |
 | App type-check | `tsc --noEmit -p tsconfig.app.json` | 30 Nov | `800907af` | exit 0 (one type error after the C2-LI merge, fixed in `70e15eb0`) |
 | Production build | `vite build --emptyOutDir` | 30 Nov | `800907af` | built in 2 min 38 s, no warning |
+| **Round C3 and the integrated candidate (Aurelia final review ready)** | | | | |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 30 Nov | `e332df72` (first integration) | 33,855 assertions across 152 suites, **1 failed**: `finance and reception navigation` (C3-ADM's Feedback tab label; fixed in `e8139a2c`) |
+| The failed suite and its neighbours | `ONLY="finance and reception navigation,reception music,class highlights,reception display" node scripts/pgtest/run.mjs` | 30 Nov | `44a571bb` | 136 assertions, 0 failed |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 30 Nov | `60ace62e` (final candidate) | **33,878 assertions across 152 suites, 0 failed** (30 min 29 s) |
+| Unit suites | `node scripts/run-bun-tests.mjs` | 30 Nov | `e332df72`; `60ace62e` | 287 pass, 0 fail (19 files); 287 pass, 0 fail |
+| App type-check | `tsc --noEmit -p tsconfig.app.json` | 30 Nov | `e332df72`, `44a571bb`, `60ace62e` | exit 0 each time |
+| Production build | `vite build --emptyOutDir` | 30 Nov | `e332df72`, `44a571bb` | built, only the chunk-size advice |
+| Deployed content check | `wrangler pages deployment list` + chunk grep | 30 Nov | `60ace62e` | https://607bee0c.happy-class-mate.pages.dev; `countSuffix:"unread"` in `Admin-7j7QWI5M.js`; GitHub `Cloudflare Pages`, `deploy`, `report-build-status` success |
 
-Not run on the latest commits: the lead's fixes after 8036647b and the last corrective round (still being built when this was written) have had syntax checks only; a final type-check, regression run, unit run and build on the final commit are the last step before hand-over, and this table gets their rows. `eslint` has not been run at all. `design-rollout-inventory` has not been rerun since the baseline.
+Earlier note, superseded (it described the branch before the continuation): the type-check, regression run, unit run and build on the final commit are the C3 rows above; eslint and the rollout inventory were run per checkpoint (`IMPLEMENTATION_LEDGER.md`).
 
 ## Tests whose expectations were changed by this project
 
