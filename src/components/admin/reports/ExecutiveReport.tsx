@@ -20,6 +20,8 @@ import {
   type StatDirection,
 } from "@/components/aurelia";
 import { Notice } from "@/components/admin/reports/checkParts";
+import { ReportFrame } from "@/components/admin/reports/ReportFrame";
+import { REPORT_VIEW } from "@/lib/copy/payrollReports";
 import { supabase } from "@/integrations/supabase/client";
 import { dayjs } from "@/lib/date";
 import { formatVND } from "@/lib/money";
@@ -122,18 +124,21 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
 
   return (
     <div className="space-y-8 lg:space-y-12">
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6">
-        <div className="space-y-2">
-          <label htmlFor={monthId} className="block text-hec-small font-medium text-hec-ink">Month</label>
-          <Select value={month} onValueChange={setMonth}>
-            <SelectTrigger id={monthId} className="w-full min-h-hec-target sm:w-[220px]"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {monthOptions().map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-        <p className="max-w-prose text-hec-small text-hec-ink-soft">The school's month on one screen, in VND. Click a flagged student to open the forensic view.</p>
-      </div>
+      <ReportFrame
+        answers={REPORT_VIEW.executive}
+        period={`Every figure below is for ${monthLabel}, in VND, unless it names another month. Click a flagged student to open the forensic view.`}
+        control={
+          <div className="space-y-2">
+            <label htmlFor={monthId} className="block text-hec-small font-medium text-hec-ink">Month</label>
+            <Select value={month} onValueChange={setMonth}>
+              <SelectTrigger id={monthId} className="w-full min-h-hec-target sm:w-[220px]"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {monthOptions().map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        }
+      />
 
       {/* 1. Red flags */}
       {checks.data?.month === month ? (
@@ -186,6 +191,7 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
             <StatRow columns={3} phoneColumns={1}>
               <Stat
                 label="Tuition charged"
+                period={monthLabel}
                 value={billsOut ? "Unavailable" : formatVND(f.totalTuition)}
                 comparison={billsOut ? undefined : dTuition?.text}
                 direction={billsOut ? undefined : dTuition?.direction}
@@ -193,6 +199,7 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
               />
               <Stat
                 label="Payroll"
+                period={monthLabel}
                 value={payrollOut ? "Unavailable" : formatVND(f.totalSalaryActual)}
                 comparison={payrollOut ? undefined : dPayroll?.text}
                 direction={payrollOut ? undefined : dPayroll?.direction}
@@ -200,6 +207,7 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
               />
               <Stat
                 label="Operating costs"
+                period={monthLabel}
                 value={opsOut ? "Unavailable" : formatVND(f.operatingExpenditures)}
                 comparison={opsOut ? undefined : dOps?.text}
                 direction={opsOut ? undefined : dOps?.direction}
@@ -210,6 +218,7 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
               <div className="max-w-md border-t-2 border-hec-ink pt-3">
                 <Stat
                   label="Net profit"
+                  period={monthLabel}
                   value="Unavailable"
                   hint={`Net profit and margin need ${missing}, which could not be read. Retry when it loads.`}
                 />
@@ -223,6 +232,7 @@ export default function ExecutiveReport({ onOpenForensic }: { onOpenForensic?: (
               <div className="max-w-md border-t-2 border-hec-ink pt-3">
                 <Stat
                   label="Net profit"
+                  period={`${monthLabel} · tuition charged less payroll and operating costs`}
                   value={formatVND(f.netActual)}
                   comparison={dNet?.text}
                   direction={dNet?.direction}
