@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CLOSING_NOT_KNOWN } from "@/lib/copy/finance";
+import { TextLink } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Dialog,
@@ -196,8 +197,9 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
           saved: Number(res.insertedCount) || 0,
           skipped: Number(res.skippedCount) || 0,
           failedCount: notSaved,
-          // Named only when the function named them; the unanswered are always known here.
-          failedIds: failedIds.length > 0 || (Number(res.failedCount) || 0) === 0 ? [...failedIds, ...unanswered] : [],
+          // The function's own when it named them (an older deploy may not), and the
+          // unanswered ones, which this dialog always knows. The panel says how many are unnamed.
+          failedIds: [...failedIds, ...unanswered],
         });
         return;
       }
@@ -380,6 +382,15 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
                 <span className="min-w-0">{CLOSING_NOT_KNOWN.title(formatMonthLabel(month))}</span>
               </p>
               <p className="mt-1 text-hec-ink-soft">{CLOSING_NOT_KNOWN.close(notKnownCount, formatMonthLabel(month))}</p>
+              {/* This is the Summary's last read, kept in the page: the Summary reads it again
+                  on its own (Read again there), and Close follows as soon as it is known. */}
+              <TextLink
+                to={`/admin?tab=finance&sub=summary&month=${encodeURIComponent(month)}`}
+                onClick={onClose}
+                arrow
+              >
+                {`Summary for ${formatMonthLabel(month)}`}
+              </TextLink>
             </div>
           )}
 
@@ -442,6 +453,11 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
                 ) : null
               ) : (
                 <p className="text-hec-ink-soft">The close did not say which students they are.</p>
+              )}
+              {failedIds.length > 0 && failedIds.length < partialClose.failedCount && (
+                <p className="text-hec-ink-soft">
+                  The close did not say which the other {partialClose.failedCount - failedIds.length} are.
+                </p>
               )}
               <p className="text-hec-ink-soft">
                 {allowSupersede
