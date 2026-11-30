@@ -1,6 +1,7 @@
 // The Lark import's Worker: makes one FLAC chunk off the main thread, reading the transmitter's files with
-// File.slice so a 2-hour 32-bit float file is never held whole. Loaded by LarkImport.tsx with
-//   new Worker(new URL("@/lib/recorder/larkWorker.ts", import.meta.url), { type: "module" })
+// File.slice so a 2-hour 32-bit float file is never held whole. LarkImport.tsx starts one per transmitter being
+// made at once (larkWorkerPool.ts, at most the device's cores less one) with
+//   new Worker(new URL("../../lib/recorder/larkWorker.ts", import.meta.url), { type: "module" })
 // It holds nothing after answering.
 
 import { encodeLarkChunk, type EncodePlan } from "./larkEncode";
