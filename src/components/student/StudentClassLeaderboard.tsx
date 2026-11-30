@@ -108,7 +108,7 @@ export function StudentClassLeaderboard({
             />
           ) : (
             // The same figure the board shows for this child (tab, per-lesson or total).
-            <BiText entry={P["an.points"]} vars={{ n: shownPoints(board, self, tab ? SERVER_KEY_OF[tab] : null) }} />
+            <BiText entry={P["an.points"]} vars={{ n: Math.round(shownPoints(board, self, tab ? SERVER_KEY_OF[tab] : null) * 10) / 10 }} />
           )}
           {board.period?.label ? <span className="block">{board.period.label}</span> : null}
         </div>
