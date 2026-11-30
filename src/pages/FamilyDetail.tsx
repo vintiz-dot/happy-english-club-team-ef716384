@@ -332,7 +332,7 @@ const FamilyDetail = () => {
   if (!family) {
     return (
       <Layout>
-        <ProfileNotFound what="family" listTo={back.to} listLabel={back.label} />
+        <ProfileNotFound what="family" listTo={back.to} listLabel={back.label} listState={back.state} />
       </Layout>
     );
   }

@@ -167,7 +167,7 @@ const StudentDetail = () => {
   if (!student) {
     return (
       <Layout>
-        <ProfileNotFound what="student" listTo={back.to} listLabel={back.label} />
+        <ProfileNotFound what="student" listTo={back.to} listLabel={back.label} listState={back.state} />
       </Layout>
     );
   }
