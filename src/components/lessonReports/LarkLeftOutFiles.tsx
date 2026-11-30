@@ -7,16 +7,18 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  LarkActionError, useLarkDeleteFile, useLarkLeftOutFiles, useLarkUseFile, type FileRef,
+  LarkActionError, useLarkDeleteFile, useLarkLeftOutFiles, useLarkRemakeReport, useLarkUseFile, type FileRef,
 } from "@/hooks/useLarkLeftOutFiles";
-import { actionsFor, deleteResultText, errorText, reasonText, USE_NOTE } from "@/lib/larkLeftOutFiles";
+import { actionsFor, deleteResultText, errorText, reasonText, remakeText, USE_NOTE } from "@/lib/larkLeftOutFiles";
 
 /** "Mic files left out": the files the lesson monitor did not use, with the teacher's two choices. */
 export default function LarkLeftOutFiles({ sessionId }: { sessionId: string }) {
   const q = useLarkLeftOutFiles(sessionId);
   const use = useLarkUseFile(sessionId);
   const del = useLarkDeleteFile(sessionId);
+  const remake = useLarkRemakeReport(sessionId);
   const [confirm, setConfirm] = useState<FileRef | null>(null);
+  const [remakeFor, setRemakeFor] = useState<FileRef | null>(null);
   const [said, setSaid] = useState<Record<string, { text: string; bad: boolean }>>({});
   const key = (f: FileRef) => `${f.recordingId}|${f.track}|${f.file}`;
   const say = (f: FileRef, text: string, bad = false) => setSaid((s) => ({ ...s, [key(f)]: { text, bad } }));
@@ -33,6 +35,11 @@ export default function LarkLeftOutFiles({ sessionId }: { sessionId: string }) {
     onError: (e) => say(f, errorText((e as LarkActionError).status, (e as LarkActionError).code), true),
   });
 
+  const doRemake = (f: FileRef) => remake.mutate(f.recordingId, {
+    onSuccess: (j) => { const m = remakeText(j); say(f, m.text, m.bad); },
+    onError: () => say(f, "Could not do that; try again in a minute.", true),
+  });
+
   return (
     <Card data-lark-left-out="">
       <CardHeader className="pb-2">
@@ -45,10 +52,11 @@ export default function LarkLeftOutFiles({ sessionId }: { sessionId: string }) {
         <ul className="divide-y text-sm">
           {recs.flatMap((r) => r.files.map((f) => {
             const ref: FileRef = { recordingId: r.recordingId, track: f.track, file: f.file };
-            const a = actionsFor(f, r.audioDeleted);
+            const a = actionsFor(f, r.audioDeleted, r.reportMadeAt);
             const msg = said[key(ref)];
             const busy = (use.isPending && !!use.variables && key(use.variables) === key(ref))
-              || (del.isPending && !!del.variables && key(del.variables) === key(ref));
+              || (del.isPending && !!del.variables && key(del.variables) === key(ref))
+              || (remake.isPending && remake.variables === ref.recordingId);
             return (
               <li key={key(ref)} className="py-2 space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -62,6 +70,10 @@ export default function LarkLeftOutFiles({ sessionId }: { sessionId: string }) {
                     {a.canUse && (
                       <Button size="sm" variant="outline" className="min-h-9" disabled={busy}
                         aria-label={`Use ${f.file} on ${f.mic} anyway`} onClick={() => doUse(ref)}>Use it anyway</Button>
+                    )}
+                    {a.canRemake && (
+                      <Button size="sm" variant="outline" className="min-h-9" disabled={busy}
+                        aria-label={`Make the report again with ${f.file} on ${f.mic}`} onClick={() => setRemakeFor(ref)}>Make the report again</Button>
                     )}
                     {a.canDelete && (
                       <Button size="sm" variant={a.quietDelete ? "ghost" : "outline"} className="min-h-9" disabled={busy}
@@ -88,6 +100,21 @@ export default function LarkLeftOutFiles({ sessionId }: { sessionId: string }) {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => { if (confirm) doDelete(confirm); setConfirm(null); }}>Delete it</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={!!remakeFor} onOpenChange={(o) => { if (!o) setRemakeFor(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Make the report again?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The lesson monitor makes a new report with the files as you decided. The current report is deleted, with
+              any answers you gave to its voice groups. It starts within a few minutes and takes about an hour.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { if (remakeFor) doRemake(remakeFor); setRemakeFor(null); }}>Make it again</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

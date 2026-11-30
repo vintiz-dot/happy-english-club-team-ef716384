@@ -13,6 +13,7 @@ export interface LeftOutFile {
   forced: boolean;
   copyOf: { className: string | null; sessionDate: string | null } | null;
   decision: "use" | "delete" | null;
+  decidedAt: string | null;
   deleted: boolean;
   deletedChunks: number;
   keptChunks: number;
@@ -22,6 +23,7 @@ export interface LeftOutFile {
 export interface LeftOutRecording {
   recordingId: string;
   audioDeleted: boolean;
+  reportMadeAt: string | null;
   files: LeftOutFile[];
 }
 
@@ -69,13 +71,14 @@ export function readLeftOutFiles(raw: unknown): LeftOutRecording[] {
         forced: f.forced_by_teacher === true,
         copyOf: co ? { className: str(co.class_name), sessionDate: str(co.session_date) } : null,
         decision,
+        decidedAt: str(f.decided_at),
         deleted: !!deletedAt || f.reason === "deleted_by_teacher",
         deletedChunks: num(f.deleted_chunks) ?? 0,
         keptChunks: num(f.kept_chunks) ?? 0,
         needsDecision: f.needs_decision === true,
       });
     }
-    if (files.length) out.push({ recordingId, audioDeleted: r.audio_deleted === true, files });
+    if (files.length) out.push({ recordingId, audioDeleted: r.audio_deleted === true, reportMadeAt: str(r.report_made_at), files });
   }
   return out;
 }
@@ -114,17 +117,37 @@ export function reasonText(f: LeftOutFile): string {
   return "Left out";
 }
 
-export interface FileActions { canDelete: boolean; canUse: boolean; quietDelete: boolean; note: string | null }
+export interface FileActions { canDelete: boolean; canUse: boolean; quietDelete: boolean; canRemake: boolean; note: string | null }
 
-export const USE_NOTE = "It goes into the report when the lesson is processed again.";
+export const USE_NOTE = "It goes into the report when the report is made again.";
 
-export function actionsFor(f: LeftOutFile, audioDeleted: boolean): FileActions {
-  if (f.deleted || audioDeleted) return { canDelete: false, canUse: false, quietDelete: false, note: null };
+/** A 'use' decided after the report was saved: the report does not have the file yet. */
+export function usedAfterReport(f: LeftOutFile, reportMadeAt: string | null | undefined): boolean {
+  if (f.decision !== "use" || !f.decidedAt) return false;
+  const d = Date.parse(f.decidedAt), r = reportMadeAt ? Date.parse(reportMadeAt) : NaN;
+  return Number.isFinite(d) && (!Number.isFinite(r) || d > r);
+}
+
+export function actionsFor(f: LeftOutFile, audioDeleted: boolean, reportMadeAt?: string | null): FileActions {
+  if (f.deleted || audioDeleted) return { canDelete: false, canUse: false, quietDelete: false, canRemake: false, note: null };
   const r = f.reason ?? "";
   const alreadyUse = f.decision === "use";
   const canUse = !f.ok && !f.forced && !alreadyUse && !NEVER_FORCE.has(r);
   const quietDelete = r === "outside_the_room_recording" || r === "mostly_outside_the_room_recording";
-  return { canDelete: true, canUse, quietDelete, note: alreadyUse ? USE_NOTE : null };
+  const canRemake = usedAfterReport(f, reportMadeAt);
+  return { canDelete: true, canUse, quietDelete, canRemake, note: alreadyUse && (canRemake || reportMadeAt === undefined) ? USE_NOTE : null };
+}
+
+/** What lesson_monitor_start_now answered to "Make the report again", in words. */
+export function remakeText(j: unknown): { text: string; bad: boolean } {
+  const o = isObj(j) ? j : null;
+  if (o && o.ok === true) return { text: "The old report is deleted. The new one, with this file, starts within a few minutes.", bad: false };
+  switch (o ? o.reason : null) {
+    case "running": return { text: "The lesson is being transcribed right now. Try again when that is done.", bad: true };
+    case "audio_gone": return { text: "The lesson's audio has already been deleted, so the report cannot be made again.", bad: true };
+    case "class_off": return { text: "The lesson monitor is switched off for this class, so the report was kept.", bad: true };
+    default: return { text: "Could not do that; try again in a minute.", bad: true };
+  }
 }
 
 export function deleteResultText(deletedChunks: unknown, keptChunks: unknown): string {

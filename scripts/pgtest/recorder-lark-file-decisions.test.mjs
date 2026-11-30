@@ -1,5 +1,5 @@
 // A Lark file the voice engine left out waits for the teacher's decision:
-// supabase/migrations/20261130180000_lark_file_decisions.sql (owner, 30 Nov 2026: the engine leaves a wrong file out
+// supabase/migrations/20261130200000_lark_file_decisions.sql (owner, 30 Nov 2026: the engine leaves a wrong file out
 // and says so; the recording is KEPT until the teacher decides; "Delete it" really deletes that file's audio; "Use it
 // anyway" makes the engine include it).
 //

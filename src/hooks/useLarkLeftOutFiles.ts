@@ -81,3 +81,17 @@ export function useLarkDeleteFile(sessionId: string) {
     onSettled: () => { void qc.invalidateQueries({ queryKey: larkLeftOutKey(sessionId) }); },
   });
 }
+
+/** "Make the report again": the lesson monitor replaces the report with one made with the files as decided now.
+ *  lesson_monitor_start_now (20261130190000) checks who may and refuses while the monitor is working on the lesson. */
+export function useLarkRemakeReport(sessionId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (recordingId: string): Promise<unknown> => {
+      const { data, error } = await (supabase as any).rpc("lesson_monitor_start_now", { p_recording: recordingId, p_replace_report: true });
+      if (error) return { ok: false, reason: "error" };
+      return data;
+    },
+    onSettled: () => { void qc.invalidateQueries({ queryKey: larkLeftOutKey(sessionId) }); },
+  });
+}

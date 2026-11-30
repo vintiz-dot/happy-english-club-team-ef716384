@@ -9,7 +9,7 @@
 //
 // WHAT IT DELETES. Only the audio OBJECTS of the chunks the database says lie
 // WHOLLY inside the file (`wholly = true`; the chunk rule in
-// 20261130180000_lark_file_decisions.sql). A chunk the file only partly covers
+// 20261130200000_lark_file_decisions.sql). A chunk the file only partly covers
 // holds good audio of another file and is kept (it goes with the lesson's
 // normal deletion). A chunk ROW is never touched. A path that is not exactly
 // `{class}/{recording}/{track}/<one name>` is refused and nothing is removed.

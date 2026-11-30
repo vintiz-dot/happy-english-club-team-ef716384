@@ -249,7 +249,7 @@ def copies_of_other_lessons(api, rid: str, files: dict) -> dict:
 # ------------------------------------------------------------------ the teacher's decision on a left-out file
 # Owner, 30 Nov 2026: a file left out is KEPT until the teacher decides on the lesson report page. "Delete it" removes
 # the audio of the chunks lying wholly inside the file (recorder-lark-file-delete); "Use it anyway" makes the engine
-# include it. Table recorder_lark_file_decisions (20261130180000); the SQL function recorder_lark_file_chunks holds
+# include it. Table recorder_lark_file_decisions (20261130200000); the SQL function recorder_lark_file_chunks holds
 # THE CHUNK RULE, mirrored here with the same arithmetic.
 def file_decisions(api, rid: str) -> dict:
     """{track: {file name: {"decision", "deleted_at", "deleted_seqs"}}}. {} when the table cannot be read (the

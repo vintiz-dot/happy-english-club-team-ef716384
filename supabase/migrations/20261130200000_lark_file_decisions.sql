@@ -48,7 +48,7 @@
 -- removed still takes ordinary updates; recorder_lark_finish answers already_complete without recounting; the
 -- retention list and recorder_mark_audio_deleted count objects under the prefix, never chunk rows.
 --
--- PASTE: in the Supabase SQL editor, after 20261130170000_cover_from_counts_late_stopped.sql. Idempotent. It refuses
+-- PASTE: in the Supabase SQL editor, after 20261130190000_lesson_monitor_hold_and_start_now.sql (either order works). Idempotent. It refuses
 -- to install (nothing changed) when the class recorder, the R2 helpers (20261127090000), the Lark tracks
 -- (20261128120000) or the lesson monitor pilot is missing, or when recorder_transcribed_audio_deletable is not the
 -- function this file was written against. Then deploy the edge function recorder-lark-file-delete.

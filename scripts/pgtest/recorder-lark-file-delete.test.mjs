@@ -4,7 +4,7 @@
 // remote import stubbed and run in Node against small fakes: the two stores
 // (Supabase Storage + R2 through the hec-files Worker), and the three database
 // functions it calls, which here follow the migration's contract
-// (20261130180000_lark_file_decisions.sql): decide as the CALLER (refusals as
+// (20261130200000_lark_file_decisions.sql): decide as the CALLER (refusals as
 // `LARK_FILE: <code>`), chunks by the chunk rule, mark_deleted service-role only
 // and refused while an object is still present.
 // Checked: 401 without a token; every refusal maps to its status and deletes

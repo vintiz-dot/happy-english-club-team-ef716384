@@ -43,7 +43,16 @@ eq("mostly outside: use offered, delete quiet", [act({ reason: "mostly_outside_t
 eq("too short and not_in_track: no use", [act({ reason: "track_too_short" }).canUse, act({ reason: "not_in_track" }).canUse], [false, false]);
 eq("plain not-ok is not quiet", act({ reason: "no_line" }).quietDelete, false);
 const used = act({ reason: "no_line", decision: "use" });
-eq("already use: no use button, note shown", [used.canUse, used.canDelete, used.note], [false, true, "It goes into the report when the lesson is processed again."]);
+eq("already use: no use button, note shown", [used.canUse, used.canDelete, used.note], [false, true, "It goes into the report when the report is made again."]);
+const rec = (f, made) => L.readLeftOutFiles({ recordings: [{ recording_id: "r1", report_made_at: made, files: [{ track: "mic1", file: "a.wav", ok: false, reason: "no_line", ...f }] }] })[0];
+{ const r = rec({ decision: "use", decided_at: "2026-11-30T10:00:00Z" }, "2026-11-30T09:00:00Z"); const a = L.actionsFor(r.files[0], false, r.reportMadeAt);
+  eq("use after the report: remake offered, note shown", [a.canRemake, a.note], [true, "It goes into the report when the report is made again."]); }
+{ const r = rec({ decision: "use", decided_at: "2026-11-30T08:00:00Z" }, "2026-11-30T09:00:00Z"); const a = L.actionsFor(r.files[0], false, r.reportMadeAt);
+  eq("use before the report (remade since): no remake, no note", [a.canRemake, a.note], [false, null]); }
+{ const r = rec({ decision: "delete", decided_at: "2026-11-30T10:00:00Z" }, "2026-11-30T09:00:00Z"); eq("delete decision: no remake", L.actionsFor(r.files[0], false, r.reportMadeAt).canRemake, false); }
+{ const r = rec({ decision: "use", decided_at: "2026-11-30T10:00:00Z" }, "2026-11-30T09:00:00Z"); eq("audio deleted: no remake", L.actionsFor(r.files[0], true, r.reportMadeAt).canRemake, false); }
+eq("remake answers", [L.remakeText({ ok: true, replaced: true }).bad, L.remakeText({ ok: false, reason: "running" }).text, L.remakeText(null).bad],
+  [false, "The lesson is being transcribed right now. Try again when that is done.", true]);
 eq("forced ok line: no use button", act({ ok: true, forced_by_teacher: true }).canUse, false);
 eq("deleted: nothing", [act({ reason: "no_line", deleted_at: "2026-11-30T10:00:00Z" }).canDelete, act({ reason: "no_line", deleted_at: "x" }).canUse], [false, false]);
 eq("audio already deleted: nothing", [act({ reason: "no_line" }, true).canDelete, act({ reason: "no_line" }, true).canUse], [false, false]);
