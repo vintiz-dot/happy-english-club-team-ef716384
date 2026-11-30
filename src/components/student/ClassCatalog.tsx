@@ -187,9 +187,12 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
                       Request Pending
                     </Button>
                   ) : (
+                    // C2 STU (R5 m18): an outline button on every card, so a catalogue of four is not four primaries;
+                    // the one filled button is the request dialog's Send
                     <Button
                       className="min-h-hec-target w-full"
                       size="sm"
+                      variant="outline"
                       onClick={() => setSelectedClass(cls)}
                     >
                       <Send className="h-4 w-4 mr-2" />
