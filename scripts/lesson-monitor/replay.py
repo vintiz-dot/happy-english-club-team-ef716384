@@ -113,12 +113,12 @@ def taps_as_truth(marks: list[dict], duration_s: float) -> list[dict]:
 
 # ------------------------------------------------------------------ the engine on arrays
 def run_engine(room: np.ndarray, teacher: np.ndarray | None, mics: dict[str, np.ndarray], embedders: dict, prints: dict,
-               seats: attribute.Seats, roster, meta: dict | None = None, log=print) -> dict:
+               seats: attribute.Seats, roster, meta: dict | None = None, log=print, files: dict | None = None) -> dict:
     t0 = time.time()
     n = len(room)
     aligned, fits = {}, {}
     for m, x in sorted(mics.items()):
-        f = align.align_track(m, room, x, SR, (meta or {}).get(m))
+        f = align.align_files(m, room, x, SR, (files or {}).get(m), (meta or {}).get(m))
         fits[m] = f
         if f.ok:
             aligned[m] = align.apply(x, SR, f, n)[0]
@@ -126,6 +126,8 @@ def run_engine(room: np.ndarray, teacher: np.ndarray | None, mics: dict[str, np.
     for m, f in fits.items():
         log(f"  {m}: {'ok' if f.ok else 'REJECTED ' + str(f.reason)}  offset {f.offset_s}  drift {f.drift_ppm} ppm  "
             f"residual {f.residual_ms} ms  windows {f.inliers}/{f.windows}  {f.method}")
+        for ln in f.files or []:
+            log(f"    {ln['file']}: {'ok, room ' + str(ln['room_from_s']) + '-' + str(ln['room_to_s']) + ' s' if ln['ok'] else 'left out (' + str(ln['reason']) + ')'}")
     if not aligned:
         return {"results": [], "fits": fits, "timing": {"align": round(t_align)}}
     tracks = {"room": room, **aligned}
@@ -251,7 +253,8 @@ def main(argv=None) -> int:
                                      voice.SETTINGS["enrol_min_s"], exclude_rid=a.recording)
         print(f"lesson {len(room) / SR / 60:.1f} min, {len(mics)} mic track(s), {sum(len(v) for v in prints.get(voice.SETTINGS['shown_model'], {}).values())} "
               f"voiceprint samples, models: {', '.join(embs)}")
-        res = run_engine(room, teacher, mics, embs, prints, seats, roster)
+        res = run_engine(room, teacher, mics, embs, prints, seats, roster,
+                         files=multimic.mic_files(api, a.recording) if not a.dir else None)
         if truth is None:
             truth = taps_as_truth(marks, len(room) / SR)
             print(f"truth: {len(truth)} tapped turns from the speaking board")

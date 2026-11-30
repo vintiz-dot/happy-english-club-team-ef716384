@@ -175,6 +175,72 @@ def test_piecewise_never_rescues_an_unrelated_track():
     assert not f.ok and not f.knots
 
 
+def joined(parts):
+    """A transmitter's files joined end to end, and the import's file list for them (source.files)."""
+    files, off = [], 0
+    for i, p in enumerate(parts):
+        files.append({"name": f"F{i:04d}.WAV", "offset_ms": round(off / SR * 1000), "duration_ms": round(len(p) / SR * 1000)})
+        off += len(p)
+    return np.concatenate(parts).astype(np.float32), files
+
+
+def test_a_wrong_file_in_the_middle_is_left_out_and_the_files_after_it_keep_their_times():
+    """Owner, 30 Nov 2026: a stray file picked with the right ones used to push every later file out of place."""
+    room, mic = room_and_mic(30.0, 0.0)
+    cut = 250 * SR                                            # the transmitter split its recording here
+    wrong = voice(120, SR, 99) + hiss(120 * SR, 0.004, 11)   # 2 minutes from somewhere else
+    track, files = joined([mic[:cut], wrong, mic[cut:]])
+    f = align.align_files("mic1", room, track, SR, files)
+    assert f.ok and f.method == "per-file" and len(f.pieces) == 2, f
+    assert [ln["ok"] for ln in f.files] == [True, False, True]
+    assert f.files[1]["file"] == "F0001.WAV" and f.files[1]["reason"]
+    assert abs(float(f.mic_time(100.0)) - 130.0) < 0.01          # first file: mic = 30 s ahead of the room
+    assert abs(float(f.mic_time(400.0)) - (120.0 + 430.0)) < 0.01  # after the stray 120 s: still the right moment
+    y, cov = align.apply(track, SR, f, len(room))
+    t, k1, k2, cl, _ = lesson(600, True, 0)
+    expect = 0.5 * t + 1.0 * k1 + 0.1 * k2 + cl
+    fr = lambda v: np.sqrt(np.mean(v[: len(v) // 80 * 80].reshape(-1, 80) ** 2, axis=1))  # noqa: E731
+    a, b = 350 * SR, 500 * SR
+    assert np.corrcoef(fr(y[a:b]), fr(expect[a:b]))[0, 1] > 0.97
+    assert cov[100] and cov[400]
+    assert f.summary()["pieces"] == 2 and len(f.summary()["files"]) == 3
+
+
+def test_every_file_right_lines_up_like_one_track():
+    room, mic = room_and_mic(12.0, 40.0)
+    track, files = joined([mic[: 200 * SR], mic[200 * SR: 420 * SR], mic[420 * SR:]])
+    f = align.align_files("mic2", room, track, SR, files)
+    assert f.ok and all(ln["ok"] for ln in f.files) and len(f.pieces) == 3, f.files
+    for t_ in (50.0, 300.0, 500.0):
+        assert abs(float(f.mic_time(t_)) - (12.0 + (1 + 40e-6) * t_)) < 0.01
+
+
+def test_a_stray_fraction_of_a_second_file_is_left_out_quietly():
+    """The pilot's transmitter 1 carried two files of 0.1 s and 0.3 s before the lesson."""
+    room, mic = room_and_mic(5.0, 0.0)
+    stray = hiss(int(0.11 * SR), 0.004, 3)
+    track, files = joined([stray, mic])
+    f = align.align_files("mic3", room, track, SR, files)
+    assert f.ok and [ln["ok"] for ln in f.files] == [False, True]
+    assert f.files[0]["reason"] == "track_too_short"
+    assert abs(float(f.mic_time(200.0)) - (0.11 + 205.0)) < 0.01
+
+
+def test_only_wrong_files_reject_the_transmitter():
+    room, _ = room_and_mic(0.0, 0.0)
+    w1 = voice(300, SR, 77) + hiss(300 * SR, 0.004, 5)
+    w2 = voice(300, SR, 78) + hiss(300 * SR, 0.004, 6)
+    track, files = joined([w1, w2])
+    f = align.align_files("mic4", room, track, SR, files)
+    assert not f.ok and f.reason == "no_file_matches" and not any(ln["ok"] for ln in f.files)
+
+
+def test_one_file_is_aligned_whole_as_before():
+    room, mic = room_and_mic(20.0, 10.0)
+    f = align.align_files("mic1", room, mic, SR, [{"name": "only.WAV", "offset_ms": 0, "duration_ms": round(len(mic) / SR * 1000)}])
+    assert f.ok and f.method != "per-file" and f.pieces is None
+
+
 def test_align_all_report_part():
     room, mic = room_and_mic(5.0, 0.0)
     other = voice(600, SR, 77)

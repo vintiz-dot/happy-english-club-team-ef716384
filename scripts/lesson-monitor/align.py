@@ -64,9 +64,22 @@ class Fit:
     claps: dict = field(default_factory=dict)
     # Piecewise fits only: [(room time, lag)] in room-time order; mic_time = t + lag(t), held flat past the ends.
     knots: list | None = None
+    # Per-file fits only (align_files): [(room start s, room end s, file offset in the track s, the file's Fit)].
+    # mic_time is NaN outside every piece: no audio of this transmitter belongs there.
+    pieces: list | None = None
+    # Per-file fits only: one line per file of the transmitter (name, ok, reason, room span), for the report.
+    files: list | None = None
 
     def mic_time(self, t):
         t = np.asarray(t, dtype=np.float64)
+        if self.pieces:
+            flat = np.atleast_1d(t)
+            out = np.full(flat.shape, np.nan)
+            for a, b, off, f in self.pieces:
+                m = (flat >= a) & (flat < b)
+                if m.any():
+                    out[m] = off + f.mic_time(flat[m])
+            return out.reshape(t.shape) if t.shape else out[0]
         if self.knots:
             kt = np.array([k[0] for k in self.knots])
             kl = np.array([k[1] for k in self.knots])
@@ -76,6 +89,9 @@ class Fit:
     def summary(self) -> dict:
         d = asdict(self)
         d["knots"] = len(self.knots) if self.knots else 0  # the report keeps the count, not the map
+        d["pieces"] = len(self.pieces) if self.pieces else 0
+        if not self.files:
+            d.pop("files", None)
         for k in ("offset_s",):
             if d[k] is not None:
                 d[k] = round(d[k], 4)
@@ -424,27 +440,97 @@ def apply(sig: np.ndarray, sr: int, fit: Fit, n_out: int, block_s: float = 60.0)
     secs = int(np.ceil(n_out / sr))
     cov = np.zeros(secs, dtype=bool)
     blk = int(block_s * sr)
-    src = np.arange(len(sig))
+    last = len(sig) - 1
     for a in range(0, n_out, blk):
         b = min(n_out, a + blk)
         pos = fit.mic_time(np.arange(a, b, dtype=np.float64) / sr) * sr
-        lo = max(0, int(np.floor(pos[0])) - 2)
-        hi = min(len(sig), int(np.ceil(pos[-1])) + 3)
-        if hi <= lo:
+        # NaN where a per-file fit has no file (and outside the track): silence there, not covered.
+        inside = np.isfinite(pos) & (pos >= 0) & (pos <= last)
+        if not inside.any():
             continue
-        inside = (pos >= 0) & (pos <= len(sig) - 1)
-        out[a:b] = np.where(inside, np.interp(pos, src[lo:hi], sig[lo:hi]), 0.0).astype(np.float32)
+        p = pos[inside]
+        i0 = np.minimum(np.floor(p).astype(np.int64), max(last - 1, 0))
+        fr = (p - i0).astype(np.float32)
+        i1 = np.minimum(i0 + 1, last)
+        blockv = np.zeros(b - a, dtype=np.float32)
+        blockv[inside] = sig[i0] * (1.0 - fr) + sig[i1] * fr
+        out[a:b] = blockv
         idx = np.nonzero(inside)[0]
-        if len(idx):
-            cov[(a + idx[0]) // sr: (a + idx[-1]) // sr + 1] = True
+        cov[(a + idx) // sr] = True
     return out, cov
 
 
+FILE_OVERLAP_S = 2.0  # two files may share this much room time (a crystal's drift); more and one of them is wrong
+
+
+def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: list[dict] | None,
+                meta_offset_s: float | None = None, s: dict = SETTINGS, should_stop=None) -> Fit:
+    """One transmitter whose track is SEVERAL files joined end to end (owner, 30 Nov 2026): each file is lined up
+    with the room on its own, so a wrong file picked with the right ones (another lesson, a stray recording) is
+    left out and named, and the files after it keep their own times instead of being pushed later by its length.
+
+    files: the track's `source.files` ([{name, offset_ms, duration_ms}], the import's layout). With fewer than two
+    files this is align_track on the whole track, as before. A file that does not line up is dropped with its
+    reason (a fraction-of-a-second stray file is "track_too_short"); two files claiming the same room time keep the
+    better-fitting one. The transmitter is used when at least one file lines up; the report lists every file."""
+    usable = [f for f in (files or []) if isinstance(f, dict) and f.get("offset_ms") is not None and f.get("duration_ms")]
+    if len(usable) < 2:
+        return align_track(name, ref, sig, sr, meta_offset_s, s, should_stop)
+    room_s = len(ref) / sr
+    grid = np.arange(0.0, room_s, 1.0)
+    found = []
+    lines = []
+    for i, f in enumerate(sorted(usable, key=lambda f: float(f["offset_ms"]))):
+        off = float(f["offset_ms"]) / 1000.0
+        dur = float(f["duration_ms"]) / 1000.0
+        a, b = int(round(off * sr)), min(len(sig), int(round((off + dur) * sr)))
+        line = {"file": str(f.get("name") or f"file {i + 1}")[:80], "ok": False, "reason": None, "room_from_s": None,
+                "room_to_s": None}
+        lines.append(line)
+        if b - a <= 0:
+            line["reason"] = "not_in_track"
+            continue
+        # a short file gets windows closer together, so a 2-minute last file still has enough to agree
+        sf = dict(s, hop_s=min(s["hop_s"], max(10.0, dur / 8.0)))
+        g = None if meta_offset_s is None else float(meta_offset_s) - off
+        fit = align_track(f"{name}:{i + 1}", ref, sig[a:b], sr, g, sf, should_stop)
+        if not fit.ok:
+            line["reason"] = fit.reason
+            continue
+        mt = fit.mic_time(grid)
+        inside = (mt >= 0) & (mt <= dur)
+        if not inside.any():
+            line["reason"] = "outside_the_lesson"
+            continue
+        found.append((fit, off, float(grid[inside].min()), float(grid[inside].max()) + 1.0, line))
+    kept = []
+    for fit, off, ra, rb, line in sorted(found, key=lambda x: (-x[0].inliers, x[0].residual_ms or 0.0)):
+        if any(min(rb, kb) - max(ra, ka) > FILE_OVERLAP_S for _, _, ka, kb, _ in kept):
+            line["reason"] = "overlaps_another_file"
+            continue
+        line.update(ok=True, room_from_s=round(ra, 1), room_to_s=round(rb, 1),
+                    offset_s=round(fit.offset_s, 4), drift_ppm=round(fit.drift_ppm, 2), residual_ms=round(fit.residual_ms, 2))
+        kept.append((fit, off, ra, rb, line))
+    if not kept:
+        return Fit(name, False, reason="no_file_matches", method="per-file", files=lines,
+                   windows=sum(x[0].windows for x in found))
+    kept.sort(key=lambda x: x[2])
+    pieces = [(ra, rb, off, fit) for fit, off, ra, rb, _ in kept]
+    first = kept[0]
+    return Fit(name, True, offset_s=float(first[1] + first[0].offset_s),
+               drift_ppm=float(np.median([k[0].drift_ppm for k in kept])),
+               residual_ms=float(max(k[0].residual_ms for k in kept)),
+               windows=sum(k[0].windows for k in kept), inliers=sum(k[0].inliers for k in kept),
+               method="per-file", pieces=pieces, files=lines)
+
+
 def align_all(ref: np.ndarray, mics: dict[str, np.ndarray], sr: int, meta: dict | None = None,
-              s: dict = SETTINGS) -> tuple[dict[str, Fit], dict]:
-    """{track: Fit} and the report's alignment part: per track ok/offset/drift/residual, and why a track was left out."""
+              s: dict = SETTINGS, files: dict | None = None) -> tuple[dict[str, Fit], dict]:
+    """{track: Fit} and the report's alignment part: per track ok/offset/drift/residual, and why a track was left out.
+    files: {track: source.files} when known; a track of several files is lined up file by file (align_files)."""
     meta = meta or {}
-    fits = {k: align_track(k, ref, v, sr, meta.get(k), s) for k, v in sorted(mics.items())}
+    files = files or {}
+    fits = {k: align_files(k, ref, v, sr, files.get(k), meta.get(k), s) for k, v in sorted(mics.items())}
     part = {"reference": "room", "tracks": {k: f.summary() for k, f in fits.items()},
             "rejected": {k: f.reason for k, f in fits.items() if not f.ok}}
     return fits, part

@@ -157,6 +157,23 @@ def meta_offsets(api, rid: str, row: dict, window) -> dict:
     return out
 
 
+def mic_files(api, rid: str) -> dict:
+    """{track: the import's file list (source.files: name, offset_ms, duration_ms)} so align.align_files can line up
+    each file of a transmitter on its own. {} when the tracks cannot be read (then each track is aligned whole)."""
+    from supa import ApiError
+    try:
+        rows = api.select("class_recording_tracks", {"recording_id": f"eq.{rid}", "track": f"in.({','.join(MICS)})",
+                                                     "select": "track,source"}) or []
+    except ApiError:
+        return {}
+    out = {}
+    for r in rows:
+        src = r.get("source") if isinstance(r.get("source"), dict) else {}
+        if isinstance(src.get("files"), list):
+            out[r["track"]] = src["files"]
+    return out
+
+
 # ------------------------------------------------------------------ download + align
 def _download_track(api, chunks: list[dict], path: Path, guard) -> int:
     import audio
@@ -205,6 +222,7 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
     room = _read(room_wav)
     n = len(room)
     meta = meta_offsets(api, rid, row, window)
+    files = mic_files(api, rid)
     fits, aligned, parts = {}, {}, {}
     nbytes = 0
     for m, cs in lists.items():
@@ -214,10 +232,14 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
         if stop and stop():
             raise Stopped()
         try:
-            f = align.align_track(m, room, x, SR, meta.get(m), should_stop=stop)
+            f = align.align_files(m, room, x, SR, files.get(m), meta.get(m), should_stop=stop)
         except InterruptedError:
             raise Stopped()
         fits[m] = f
+        left_out = [ln for ln in (f.files or []) if not ln.get("ok")]
+        if f.files and left_out:  # file names only (the transmitter's own names): no child, no content
+            log(f"{rid} lark: {m} left out {len(left_out)} of {len(f.files)} file(s): "
+                + ", ".join(f"{ln['file']} ({ln['reason']})" for ln in left_out)[:300])
         if f.ok:
             y, _ = align.apply(x, SR, f, n)
             _write(folder / f"{m}_aligned16k.wav", y)
