@@ -117,5 +117,127 @@ ok("the just-sent task is not to do", !ids(g.late).includes("h9") && !ids(g.next
 console.log("query key");
 ok("key is shared with the other screens that read this list", JSON.stringify(m.studentHomeworkKey("s1")) === '["student-assignments","s1"]');
 
+console.log("came from Home (C2 STU, R5 m1)");
+ok("the Home link's state says so", m.cameFromHome(m.FROM_HOME) === true);
+ok("the list's own push does not", m.cameFromHome({ hecHomeworkOpened: true }) === false);
+ok("no state, or another page's, does not", m.cameFromHome(null) === false && m.cameFromHome(undefined) === false && m.cameFromHome({ hecFromHome: "yes" }) === false);
+
+// ---- the homework draft (src/lib/homeworkDraft.ts), C2 STU / QA-ENGINEERING-2 ----
+// React is stood in for by a tiny hook runner: refs keep their value between renders, effects run when their deps
+// change and their cleanups run on the next run or on unmount, timers are real (the debounce is not awaited here).
+const store = new Map();
+const storage = {
+  get length() { return store.size; },
+  key: (i) => [...store.keys()][i] ?? null,
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => { store.set(k, String(v)); },
+  removeItem: (k) => { store.delete(k); },
+};
+globalThis.window = { setTimeout, clearTimeout, localStorage: storage };
+const hooks = { refs: [], deps: [], cleanups: [], i: 0, e: 0, pending: [] };
+globalThis.__hecDraftReact = {
+  useRef: (v) => { const k = hooks.i++; if (!hooks.refs[k]) hooks.refs[k] = { current: v }; return hooks.refs[k]; },
+  useCallback: (f, deps) => {
+    const k = hooks.i++;
+    const prev = hooks.refs[k];
+    if (prev && prev.deps.length === deps.length && prev.deps.every((d, j) => Object.is(d, deps[j]))) return prev.f;
+    hooks.refs[k] = { f, deps };
+    return f;
+  },
+  useState: (v) => { const k = hooks.i++; if (!hooks.refs[k]) hooks.refs[k] = { s: typeof v === "function" ? v() : v }; return [hooks.refs[k].s, () => {}]; },
+  useEffect: (f, deps) => {
+    const k = hooks.e++;
+    const prev = hooks.deps[k];
+    if (prev && deps && prev.length === deps.length && prev.every((d, j) => Object.is(d, deps[j]))) return;
+    hooks.deps[k] = deps;
+    hooks.pending.push(k, f);
+  },
+};
+const draftSrc = readFileSync(resolve(repo, "src/lib/homeworkDraft.ts"), "utf8").replace(
+  /^import \{([^}]*)\} from "react";$/m,
+  (_, names) => `const {${names}} = globalThis.__hecDraftReact;`,
+);
+const draftOut = resolve(tmpdir(), `homeworkDraft.${process.pid}.mjs`);
+writeFileSync(draftOut, (await transform(draftSrc, { loader: "ts", format: "esm" })).code);
+const d = await import(pathToFileURL(draftOut).href);
+const render = (props) => {
+  hooks.i = 0; hooks.e = 0; hooks.pending = [];
+  const api = d.useHomeworkDraft(props);
+  for (let j = 0; j < hooks.pending.length; j += 2) {
+    const k = hooks.pending[j];
+    hooks.cleanups[k]?.();
+    const c = hooks.pending[j + 1]();
+    hooks.cleanups[k] = typeof c === "function" ? c : undefined;
+  }
+  return api;
+};
+const unmount = () => { for (const c of hooks.cleanups) c?.(); hooks.refs = []; hooks.deps = []; hooks.cleanups = []; };
+const KEY = d.homeworkDraftKey("stu-1", "hw-1");
+const DAY = 24 * 60 * 60 * 1000;
+
+console.log("draft: nothing is written back after the hand-in was saved");
+{
+  store.clear();
+  const props = { studentId: "stu-1", homeworkId: "hw-1", text: "<p>I read pages 42 and 43.</p>", photoName: "page.jpg", baseline: "", enabled: true };
+  const api = render(props);
+  ok("the chosen photo's name is kept at once", d.parseDraft(store.get(KEY) ?? null)?.photoName === "page.jpg");
+  api.clear(); // the upsert answered without an error
+  ok("clear() removes the draft", !store.has(KEY));
+  render(props); // a re-render while the early-bonus check still runs (the form is still up, the photo still chosen)
+  unmount(); // the child closes the sheet now: the close flushes
+  ok("closing during the early-bonus check writes nothing back", !store.has(KEY), store.get(KEY) ?? "");
+}
+{
+  store.clear();
+  const props = { studentId: "stu-1", homeworkId: "hw-1", text: "<p>Sent</p>", photoName: "page.jpg", baseline: "", enabled: true };
+  const api = render(props);
+  api.clear();
+  render({ ...props, photoName: null }); // onSuccess takes the photo off the form
+  render({ ...props, photoName: null, enabled: false }); // and the saved result replaces the form
+  unmount();
+  ok("taking the sent photo off and showing the result writes nothing", !store.has(KEY));
+}
+{
+  store.clear();
+  const props = { studentId: "stu-1", homeworkId: "hw-1", text: "<p>Sent</p>", photoName: null, baseline: "<p>Sent</p>", enabled: true };
+  const api = render(props);
+  api.clear();
+  render({ ...props, text: "<p>Sent, and one more line.</p>" }); // "Change my answer", then typing
+  unmount();
+  ok("a change after the hand-in is a draft again", d.parseDraft(store.get(KEY) ?? null)?.text === "<p>Sent, and one more line.</p>");
+}
+{
+  store.clear();
+  const props = { studentId: "stu-1", homeworkId: "hw-1", text: "<p>Sent</p>", photoName: "page.jpg", baseline: "", enabled: true };
+  const api = render(props);
+  api.clear();
+  render({ ...props, photoName: "another.jpg" });
+  ok("another photo chosen after the hand-in is a draft again", d.parseDraft(store.get(KEY) ?? null)?.photoName === "another.jpg");
+  unmount();
+}
+
+console.log("draft: expiry and pruning");
+{
+  const now = Date.UTC(2026, 10, 30, 10, 0, 0);
+  const fresh = { text: "<p>a</p>", photoName: null, savedAt: now - 13 * DAY };
+  const old = { text: "<p>a</p>", photoName: null, savedAt: now - 15 * DAY };
+  ok("a 13-day-old draft is restored", d.draftToRestore(fresh, null, now) === fresh);
+  ok("a 15-day-old draft is dropped", d.draftToRestore(old, null, now) === null);
+  ok("a draft with no time on it is dropped", d.draftToRestore({ ...fresh, savedAt: 0 }, null, now) === null);
+  ok("a draft older than the saved hand-in is still dropped", d.draftToRestore(fresh, new Date(now - DAY).toISOString(), now) === null);
+  store.clear();
+  const put = (stu, hwId, savedAt) => store.set(d.homeworkDraftKey(stu, hwId), JSON.stringify({ text: "<p>x</p>", photoName: null, savedAt }));
+  put("stu-1", "hw-keep", now - DAY);
+  put("stu-1", "hw-gone", now - DAY);
+  put("stu-1", "hw-old", now - 20 * DAY);
+  put("stu-2", "hw-gone", now - DAY); // a sibling's draft on the same device
+  store.set("selected_student_id", "stu-1");
+  const dropped = d.pruneDrafts("stu-1", ["hw-keep", "hw-old"], now, storage);
+  ok("prune drops the homework no longer listed and the expired one", dropped === 2 && !store.has(d.homeworkDraftKey("stu-1", "hw-gone")) && !store.has(d.homeworkDraftKey("stu-1", "hw-old")));
+  ok("prune keeps a listed, fresh draft", store.has(d.homeworkDraftKey("stu-1", "hw-keep")));
+  ok("prune leaves another child's drafts and other keys alone", store.has(d.homeworkDraftKey("stu-2", "hw-gone")) && store.get("selected_student_id") === "stu-1");
+  ok("prune with no storage does nothing", d.pruneDrafts("stu-1", [], now, null) === 0);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
