@@ -356,6 +356,13 @@ const base = () => ({
   ok("each region link carries a visible cue", /<ChevronDown aria-hidden="true"/.test(links));
   ok("the failed state prints no migration path; the database's words sit behind Details",
     !/supabase\/migrations|SQL editor/.test(obs) && /Details for the developer/.test(obs) && /if it keeps failing, tell the developer/.test(obs));
+  // C3 (R6 Minor 7): no command line on the page, on the stale or missing path either.
+  const enrol = readFileSync(resolve(repo, "src/components/admin/voice/EnrolmentSection.tsx"), "utf8");
+  ok("no command line is printed on the page (stale, missing, enrolment)",
+    !/<code>voice_admin/.test(obs) && !/\(voice_admin\.py/.test(enrol) && /The lesson monitor publishes them after each run\. If none arrives, tell the developer\./.test(obs));
+  // C3 (R6-ADMIN N5, owner 30 Nov 2026): a section is never held back until scrolled into view.
+  const sections = ["ModelsSection", "ReliabilitySection", "VerificationSection"].map((n) => readFileSync(resolve(repo, `src/components/admin/voice/${n}.tsx`), "utf8"));
+  ok("the models, reliability and verification charts show as soon as their data is ready (no DataReveal)", sections.every((s) => !/<DataReveal|import \{ DataReveal \}/.test(s)));
 }
 
 // ---------------------------------------------------------------- the migration

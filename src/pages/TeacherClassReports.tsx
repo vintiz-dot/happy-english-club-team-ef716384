@@ -213,10 +213,17 @@ export default function TeacherClassReports() {
 
   const lifts = needsMe.length + heldNone.length > 0;
   const restTitle = isAdmin ? "Lessons" : lifts ? "Your other lessons" : "Your lessons";
+  // The search example is this person's own (C3, R6 Minor 11): the first word of their latest lesson's class and its
+  // day, short enough not to be cut at 390 px.
+  const first = allRows[0];
+  const example = first
+    ? `e.g. ${(first.className || "").split(/\s+/)[0] || "a class"} or ${lessonDay(first.date).replace(/\s\d{4}$/, "")}`
+    : "e.g. a class or a date";
 
   return (
     <Layout title="Lesson reports">
-      <Page variant="reading">
+      {/* One width and one left edge with the lesson workspace and the lesson monitor (C3, R6 Minor 10). */}
+      <Page variant="reading" className="max-w-4xl">
         <PageHeader
           title="Lesson reports"
           description={isAdmin
@@ -239,7 +246,7 @@ export default function TeacherClassReports() {
               query={query}
               onQueryChange={(v) => setFilter("q", v)}
               searchLabel="Find a lesson by class or date"
-              placeholder="e.g. Flyers or 28 Nov"
+              placeholder={example}
               resultCount={rows.length}
               formatResultCount={(n) => (n === 1 ? "1 lesson" : `${n} lessons`)}
               onReset={filtered ? () => setParams((prev) => { const p = new URLSearchParams(prev); p.delete("q"); p.delete("class"); return p; }, { replace: true }) : undefined}

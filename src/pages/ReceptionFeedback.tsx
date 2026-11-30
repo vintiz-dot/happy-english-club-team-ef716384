@@ -9,8 +9,13 @@
  * that disappears on the first keystroke), the chosen "I am a..." as an ink outline with a check (the filled dark
  * fill is kept for Send alone), `<main>`, and the message field marked invalid when it is the reason Send refused.
  * The insert, its columns and its rules are unchanged.
+ *
+ * Aurelia C3 (R6 Minor 8): "I am a..." starts with nothing chosen. The column has no "not said" value (NOT NULL,
+ * default 'parent'), so Send asks in place, in both languages, rather than store a parent for a visitor who skipped
+ * it. The choice is a real radio group (native radios, arrow keys between them). After Send, focus moves to the
+ * thank-you message.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, CheckCircle2, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -35,6 +40,7 @@ interface Bi { en: string; vi: string }
 
 const WORDS = {
   tooShort: { en: "Please write a few words.", vi: "Vui lòng viết vài dòng." },
+  chooseRelation: { en: "Please choose who you are: parent, student, visitor or other.", vi: "Vui lòng chọn bạn là: phụ huynh, học sinh, khách hay khác." },
   busyServer: { en: "Many messages just arrived. Please try again in a few minutes.", vi: "Vừa có nhiều góp ý gửi đến. Vui lòng thử lại sau vài phút." },
   failed: { en: "Could not send. Please try again.", vi: "Không gửi được, vui lòng thử lại." },
   kept: { en: "Your words are kept.", vi: "Lời bạn viết vẫn còn đó." },
@@ -52,7 +58,8 @@ function Two({ en, vi, viClassName }: Bi & { viClassName?: string }) {
 
 export default function ReceptionFeedback() {
   const [name, setName] = useState("");
-  const [relation, setRelation] = useState("parent");
+  // Nothing chosen until the visitor chooses (C3): "" is never sent (Send asks first).
+  const [relation, setRelation] = useState("");
   const [rating, setRating] = useState(0);
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
@@ -64,9 +71,17 @@ export default function ReceptionFeedback() {
   const [sendFailed, setSendFailed] = useState(false);
   // The message itself was the reason Send refused (too short): the field is marked invalid.
   const messageInvalid = error === WORDS.tooShort;
+  // No "I am a..." chosen was the reason: the group is marked invalid.
+  const relationInvalid = error === WORDS.chooseRelation;
+  const doneRef = useRef<HTMLDivElement>(null);
+  // The form unmounts on success: focus goes to the thank-you message, not to the page body.
+  useEffect(() => {
+    if (sent) doneRef.current?.focus();
+  }, [sent]);
 
   const send = async () => {
     if (message.trim().length < 2) { setSendFailed(false); setError(WORDS.tooShort); return; }
+    if (!RELATIONS.some((r) => r.value === relation)) { setSendFailed(false); setError(WORDS.chooseRelation); return; }
     setBusy(true); setError(null); setSendFailed(false);
     // No .select(): the sender may add a row but not read it back.
     const { error } = await db.from("reception_feedback").insert({
@@ -90,7 +105,7 @@ export default function ReceptionFeedback() {
         </header>
 
         {sent ? (
-          <div role="status" className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface px-5 py-10 text-center">
+          <div ref={doneRef} tabIndex={-1} role="status" className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface px-5 py-10 text-center outline-none">
             <CheckCircle2 className="mx-auto h-12 w-12 text-hec-leaf" aria-hidden />
             <p className="text-hec-h3 text-hec-ink">Thank you. The centre has your message.</p>
             <p lang="vi" className="text-hec-small text-hec-ink-soft">Cảm ơn bạn. Trung tâm đã nhận được góp ý của bạn.</p>
@@ -121,7 +136,7 @@ export default function ReceptionFeedback() {
                 setName("");
                 setContact("");
                 setMayShow(false);
-                setRelation("parent");
+                setRelation("");
                 setError(null);
                 setSendFailed(false);
               }}
@@ -157,7 +172,9 @@ export default function ReceptionFeedback() {
                 className={cn("min-h-[9rem] text-hec-body", messageInvalid && "border-hec-danger")} />
             </div>
 
-            <fieldset className="space-y-1.5">
+            {/* A single choice, as a real radio group (C3): native radios inside each card, arrow keys between them,
+                nothing chosen until the visitor chooses. The card shows the keyboard focus of its radio. */}
+            <fieldset className="space-y-1.5" aria-describedby={relationInvalid ? "fb-error" : undefined}>
               <legend className="text-hec-body font-medium text-hec-ink">
                 <Two en="I am a..." vi="Tôi là..." />
               </legend>
@@ -165,15 +182,19 @@ export default function ReceptionFeedback() {
                 {RELATIONS.map((r) => {
                   const on = relation === r.value;
                   return (
-                    <button key={r.value} type="button" aria-pressed={on} onClick={() => setRelation(r.value)}
+                    <label key={r.value}
                       className={cn(
-                        "inline-flex min-h-hec-target items-center gap-2 rounded-hec-md border px-4 py-2 text-left text-hec-small transition-colors duration-hec-hover ease-hec",
+                        "inline-flex min-h-hec-target cursor-pointer items-center gap-2 rounded-hec-md border px-4 py-2 text-left text-hec-small transition-colors duration-hec-hover ease-hec",
                         on ? "border-2 border-hec-ink bg-hec-surface font-semibold text-hec-ink" : "border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-sunken",
-                        FOCUS,
+                        relationInvalid && !on && "border-hec-danger",
+                        "[&:has(:focus-visible)]:outline [&:has(:focus-visible)]:outline-2 [&:has(:focus-visible)]:outline-offset-2 [&:has(:focus-visible)]:outline-hec-ring",
                       )}>
+                      <input type="radio" name="fb-relation" value={r.value} checked={on} className="sr-only"
+                        aria-invalid={relationInvalid || undefined}
+                        onChange={() => { setRelation(r.value); if (relationInvalid) setError(null); }} />
                       {on ? <Check aria-hidden="true" className="h-4 w-4 shrink-0" /> : null}
                       <Two en={r.en} vi={r.vi} viClassName="text-hec-caption" />
-                    </button>
+                    </label>
                   );
                 })}
               </div>

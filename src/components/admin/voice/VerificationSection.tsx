@@ -24,7 +24,6 @@ import {
   Tr,
   chartTheme,
 } from "@/components/aurelia";
-import { DataReveal } from "@/components/fx";
 import { dayjs } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import { WEEK_PERIODS, verificationView, type Overview, type SectionDiagnostic, type VerificationView, type WeekPeriod } from "@/lib/voiceAdmin";
@@ -33,7 +32,8 @@ import { ANCHOR_CLASS, Note, SectionFacts, anchorOf, count, day, gateFigure, gat
 /**
  * The weeks chart over a chosen period (Aurelia C1 LI): 4, 8 or the overview's 12 weeks. Changing the period
  * moves the bars through the chart kit's own data transition (chartTheme().animationProps: `data` duration,
- * none under reduced motion or motion level "off"); the chart is revealed once (DataReveal) and never replays.
+ * none under reduced motion or motion level "off"). The chart is visible as soon as its data is ready, never held
+ * back until it is scrolled into view (owner, 30 Nov 2026: no section may look empty while its data is ready).
  */
 function WeekChart({ o, v12 }: { o: Overview; v12: VerificationView }) {
   const [period, setPeriod] = useState<WeekPeriod>(12);
@@ -68,7 +68,6 @@ function WeekChart({ o, v12 }: { o: Overview; v12: VerificationView }) {
           </button>
         ))}
       </div>
-    <DataReveal id="voice-verification-weeks">
       <ChartFrame
         title="Voice groups, by week of the lesson"
         unit="groups"
@@ -90,7 +89,6 @@ function WeekChart({ o, v12 }: { o: Overview; v12: VerificationView }) {
           <Bar dataKey="answered" name="Answered" fill={t.series[3]} radius={[4, 4, 0, 0]} {...t.animationProps} />
         </BarChart>
       </ChartFrame>
-    </DataReveal>
     </div>
   );
 }

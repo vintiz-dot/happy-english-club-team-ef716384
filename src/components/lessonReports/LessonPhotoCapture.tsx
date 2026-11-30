@@ -1,9 +1,14 @@
 import { useRef, useState } from "react";
-import { Camera, ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { Camera, ImagePlus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { ErrorState, FOCUS } from "@/components/aurelia";
+import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
+import { serverDetail } from "@/lib/lessonWorkspace";
+import { cn } from "@/lib/utils";
 import { PHOTO_KINDS, useAddLessonPhotos, useDeleteLessonPhoto, useLessonPhotos, type LessonPhoto } from "@/hooks/useLessonReport";
 
 /**
@@ -12,6 +17,10 @@ import { PHOTO_KINDS, useAddLessonPhotos, useDeleteLessonPhoto, useLessonPhotos,
  * database decides; anyone else's upload is refused). Each photo is shrunk in
  * the browser before upload. Staff only: a family sees a photo only if the
  * teacher shares it in an approved report.
+ *
+ * Aurelia C3 (R6 Major 1, the Report region): hec type and tokens, shaped loading, busy said in words (no spinner),
+ * Delete asked in a named dialog that stays open until the server answers, failures in the house's words with the
+ * server's own behind "Details", 44 px targets, captions that wrap. The upload and the delete calls are unchanged.
  */
 export default function LessonPhotoCapture({ sessionId, classId, compact = false }: { sessionId: string; classId: string; compact?: boolean }) {
   const photos = useLessonPhotos(sessionId);
@@ -21,26 +30,38 @@ export default function LessonPhotoCapture({ sessionId, classId, compact = false
   const [caption, setCaption] = useState("");
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
+  /** Photos that could not be added on the last try: how many, and what the server said (for "Details"). */
+  const [addFailure, setAddFailure] = useState<{ count: number; added: number; detail: string | null } | null>(null);
+  const [toDelete, setToDelete] = useState<LessonPhoto | null>(null);
+  const [deleteFailure, setDeleteFailure] = useState<{ detail: string | null } | null>(null);
 
   const onFiles = async (list: FileList | null) => {
     const files = Array.from(list ?? []);
     if (!files.length) return;
+    setAddFailure(null);
     try {
       const { added, failed } = await add.mutateAsync({ files, kind, caption });
       if (added) toast.success(added === 1 ? "Photo added" : `${added} photos added`);
-      for (const f of failed.slice(0, 3)) toast.error(f);
+      if (failed.length) setAddFailure({ count: failed.length, added, detail: failed.slice(0, 5).join("\n") });
       if (added) setCaption("");
-    } catch (e: any) {
-      toast.error(e?.message ?? "The photo could not be added");
+    } catch (e: unknown) {
+      setAddFailure({ count: files.length, added: 0, detail: serverDetail(e) });
     } finally {
       if (camera.current) camera.current.value = "";
       if (library.current) library.current.value = "";
     }
   };
 
-  const onDelete = async (p: LessonPhoto) => {
-    if (!window.confirm("Delete this photo?")) return;
-    try { await remove.mutateAsync(p); } catch (e: any) { toast.error(e?.message ?? "The photo could not be deleted"); }
+  const confirmDelete = async () => {
+    const p = toDelete;
+    if (!p) return;
+    setDeleteFailure(null);
+    try {
+      await remove.mutateAsync(p);
+    } catch (e: unknown) {
+      setDeleteFailure({ detail: serverDetail(e) });
+      throw new Error("The photo is still there. Close this to see the details, then try again.");
+    }
   };
 
   const label = (k: string) => PHOTO_KINDS.find((x) => x.value === k)?.label ?? k;
@@ -48,7 +69,7 @@ export default function LessonPhotoCapture({ sessionId, classId, compact = false
   return (
     <div className="space-y-3">
       {!compact && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-hec-small text-hec-ink-soft">
           Photos of the screen, whiteboard, worksheets or materials help write this lesson's report. Staff only until you share one in an approved report.
         </p>
       )}
@@ -63,12 +84,12 @@ export default function LessonPhotoCapture({ sessionId, classId, compact = false
           value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="Caption" />
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={() => camera.current?.click()} disabled={add.isPending}>
-          {add.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Camera className="h-4 w-4 mr-2" />}
-          Take photo
+        <Button type="button" onClick={() => camera.current?.click()} disabled={add.isPending} aria-busy={add.isPending || undefined}>
+          <Camera aria-hidden="true" className="h-4 w-4" />
+          {add.isPending ? "Adding the photos…" : "Take photo"}
         </Button>
         <Button type="button" variant="outline" onClick={() => library.current?.click()} disabled={add.isPending}>
-          <ImagePlus className="h-4 w-4 mr-2" /> Upload photos
+          <ImagePlus aria-hidden="true" className="h-4 w-4" /> Upload photos
         </Button>
         <input ref={camera} type="file" accept="image/*" capture="environment" multiple className="hidden"
           onChange={(e) => void onFiles(e.target.files)} />
@@ -76,31 +97,70 @@ export default function LessonPhotoCapture({ sessionId, classId, compact = false
           onChange={(e) => void onFiles(e.target.files)} />
       </div>
 
+      {addFailure && (
+        <div role="alert" className="space-y-1 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-ink">
+          <p className="font-medium text-hec-danger">
+            {addFailure.count === 1 ? "A photo could not be added." : `${addFailure.count} photos could not be added.`}
+          </p>
+          <p>
+            {addFailure.added > 0 ? `${addFailure.added === 1 ? "One was" : `${addFailure.added} were`} saved. ` : "None was saved. "}
+            Try {addFailure.count === 1 ? "it" : "them"} again; if it keeps failing, tell the office.
+          </p>
+          <ServerDetails detail={addFailure.detail} />
+        </div>
+      )}
+      {deleteFailure && !toDelete && (
+        <div role="alert" className="space-y-1 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-ink">
+          <p className="font-medium text-hec-danger">A photo could not be deleted. It is still there.</p>
+          <ServerDetails detail={deleteFailure.detail} />
+        </div>
+      )}
+
       {photos.isLoading ? (
-        <p className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Loading photos…</p>
+        <div role="status" aria-live="polite">
+          <span className="sr-only">Loading this lesson's photos</span>
+          <div aria-hidden="true" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {[0, 1, 2].map((i) => <span key={i} className="hec-skeleton block h-36 rounded-hec-md bg-hec-sunken" />)}
+          </div>
+        </div>
       ) : photos.error ? (
-        <p className="text-sm text-muted-foreground">Lesson photos are not available yet.</p>
+        <ErrorState title="This lesson's photos could not be loaded" body="Nothing was changed."
+          onRetry={() => void photos.refetch()} retrying={photos.isFetching} />
       ) : (photos.data ?? []).length === 0 ? (
-        <p className="text-sm text-muted-foreground">No photos for this lesson yet.</p>
+        <p className="text-hec-small text-hec-ink-soft">No photos for this lesson yet.</p>
       ) : (
-        <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {(photos.data ?? []).map((p) => (
-            <li key={p.id} className="relative rounded-md border overflow-hidden bg-muted">
+            <li key={p.id} className="relative overflow-hidden rounded-hec-md border border-hec-line bg-hec-sunken">
               {p.url ? <img src={p.url} alt={p.caption || label(p.kind)} className="h-28 w-full object-cover" loading="lazy" />
                 : <div className="h-28 w-full" />}
-              <div className="p-1.5 text-xs">
-                <span className="font-medium">{label(p.kind)}</span>
-                {p.caption && <span className="block truncate text-muted-foreground">{p.caption}</span>}
+              <div className="space-y-0.5 p-2 text-hec-caption">
+                <span className="block font-medium text-hec-ink">{label(p.kind)}</span>
+                {p.caption && <span className="block break-words text-hec-ink-soft">{p.caption}</span>}
               </div>
-              <button type="button" onClick={() => void onDelete(p)} disabled={remove.isPending}
-                className="absolute right-1 top-1 rounded bg-background/90 p-1 text-destructive hover:bg-background"
-                aria-label="Delete photo">
-                <Trash2 className="h-4 w-4" />
+              <button type="button" onClick={() => { setDeleteFailure(null); setToDelete(p); }} disabled={remove.isPending}
+                className={cn(
+                  "absolute right-1 top-1 inline-flex min-h-hec-target min-w-hec-target items-center justify-center rounded-hec-md bg-hec-raised/90 text-hec-danger transition-colors duration-hec-hover ease-hec hover:bg-hec-raised disabled:opacity-50",
+                  FOCUS,
+                )}
+                aria-label={`Delete photo: ${p.caption || label(p.kind)}`}>
+                <Trash2 aria-hidden="true" className="h-4 w-4" />
               </button>
             </li>
           ))}
         </ul>
       )}
+
+      <ConfirmDestructiveDialog
+        open={!!toDelete}
+        onOpenChange={(open) => { if (!open) setToDelete(null); }}
+        title="Delete this photo?"
+        description={toDelete ? `${label(toDelete.kind)}${toDelete.caption ? `: ${toDelete.caption}` : ""}. It is removed from this lesson's photos.` : ""}
+        keepLabel="Keep the photo"
+        actionLabel="Delete the photo"
+        busyLabel="Deleting…"
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

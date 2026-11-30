@@ -24,7 +24,6 @@ import {
   chartTheme,
   type ChartSeries,
 } from "@/components/aurelia";
-import { DataReveal } from "@/components/fx";
 import { cn } from "@/lib/utils";
 import {
   VOICE_RULES,
@@ -80,7 +79,9 @@ function SweepCurve({ o }: { o: Overview }) {
         : `No model has ${VOICE_RULES.fewAnswers} answers yet (the most is ${most} of ${VOICE_RULES.fewAnswers}), so no curve is drawn.`
       : `Wrong among named at each threshold, against the ${VOICE_RULES.wrongPctLimit}% bar. ${s.models.map(describe).join("; ")}.`;
   return (
-    <DataReveal id="voice-models-sweep">
+    // Visible as soon as its data is ready (owner, 30 Nov 2026: no section looks empty while its data is ready);
+    // the lines still draw in place through the kit's own transition (chartTheme().animationProps).
+    <div>
       <ChartFrame
         title="Wrong among named, by threshold"
         unit="% of groups named"
@@ -131,7 +132,7 @@ function SweepCurve({ o }: { o: Overview }) {
       {s.models.length > 0 ? (
         <Note className="mt-2">A point is left out where fewer than 5 groups would be named at that threshold.</Note>
       ) : null}
-    </DataReveal>
+    </div>
   );
 }
 

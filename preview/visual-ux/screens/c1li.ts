@@ -17,7 +17,22 @@
 //                   failed      the recorder abandoned the recording
 //                   reportfail  the monitor report read fails
 //                   recordfail  (C2) the reads behind "What was recorded" fail: class list, attendance, points, taps,
-//                               saved transcripts
+//                               saved transcripts (see it as the office: &viewer=admin, then scroll to "What was recorded")
+//                   planfail    (C3) only the lesson plan's read fails: What was recorded raises no alert (it shows no
+//                               plan); the Report region's "What this lesson covered" says it could not be loaded
+//                 &report= (C3, R6 Major 1; with &view=report) the Report region's states:
+//                   none        no draft yet ("No draft yet ... press Build report", Build report filled)
+//                   loading     the draft's read never answers (shaped skeleton)
+//                   loadfail    the draft's read fails (error with Try again)
+//                   building    the draft is being written (said in words, Build busy in words, no spinner)
+//                   failed      the build failed with no earlier draft (house words, the server's behind Details)
+//                   problems    a draft with an undecided name suggestion and an empty quiz (two things to fix; the
+//                               phone bar shows the first and "Show me")
+//                   ready       nothing to fix (Approve opens the dialog listing what goes out)
+//                   approved    as ready, and approved yesterday (the header badge in Hanoi time; Approve again)
+//                 &approve=refuse  the approval is refused (the dialog stays open: "It did not work." + house words; on
+//                                  closing, the page's error with Details holding the database's words)
+//                 &build=refuse    building again is refused (the same, for Build a new draft / Build report)
 //   c1li-monitor  /teacher/lesson-reports: one report linked to the lesson, one recording linked to none;
 //                 &report=lmr-1 | lmr-2 opens it (the page's own ?report=)
 //   c1li-voices   /admin?tab=voices, &diag=populated (default) | stale | missing | partial | engine-quiet | fail (C2)
@@ -93,8 +108,62 @@ function lessonCase(): DbPart {
     // C2 (R5 Major 3): the reads behind "What was recorded" fail (the class list, attendance, points, taps, saved
     // transcripts); the lesson, the workspace and the monitor's report still read. Never "none" on the page.
     fail.push("enrollments", "attendance", "point_transactions", "lesson_speaker_marks", "class_transcripts");
+  } else if (c === "planfail") {
+    // C3 (R6 Minor 3): only the lesson plan fails. The record names no read it does not show.
+    fail.push("session_lesson_plans");
   }
-  return { ...base, tables: t, fail };
+
+  // C3 (R6 Major 1): the Report region's states (&report=), the approval's and the build's answers.
+  const pause: string[] = [...(base.pause ?? [])];
+  const report = param("report");
+  const draft0 = (t.lesson_report_drafts ?? [])[0];
+  const body0 = (draft0?.body ?? {}) as Record<string, any>;
+  const withBody = (patch: Record<string, unknown>) => (draft0 ? [{ ...draft0, body: { ...body0, ...patch } }] : []);
+  const QUIZ = {
+    title: "Sea animals quiz",
+    questions: [
+      { id: "q1", kind: "choice", prompt: "A dolphin can ___.", prompt_vi: "", options: ["swim", "fly"], answer: "swim", explain: "Dolphins swim.", explain_vi: "", objective: 0 },
+      { id: "q2", kind: "gap", prompt: "A penguin can't ___.", prompt_vi: "", options: [], answer: "fly", accept: [], explain: "Penguins swim, they do not fly.", explain_vi: "", objective: 1 },
+    ],
+  };
+  if (report === "none") t.lesson_report_drafts = [];
+  else if (report === "loading") pause.push("lesson_report_drafts");
+  else if (report === "loadfail") fail.push("lesson_report_drafts");
+  else if (report === "building") t.lesson_report_drafts = draft0 ? [{ ...draft0, status: "building", finished_at: null }] : [];
+  else if (report === "failed") {
+    t.lesson_report_drafts = draft0 ? [{ ...draft0, status: "failed", body: null, error: "upstream model overloaded (529); stopped after 3 tries" }] : [];
+  } else if (report === "problems") {
+    const kids = Array.isArray(body0.students) ? body0.students : [];
+    t.lesson_report_drafts = withBody({
+      students: kids.map((s: Record<string, unknown>, i: number) => (i === 0
+        ? { ...s, name_moments: [{ t: 312, quote: "Can a dolphin fly? No, it can't!", why: "the teacher said the child's name just before", decision: null }] }
+        : s)),
+    });
+  } else if (report === "ready" || report === "approved") t.lesson_report_drafts = withBody({ quiz: QUIZ });
+  if (report === "approved") {
+    t.lesson_reports = [{ id: "lr-preview-1", session_id: LESSON_ID, approved_at: iso(-1, 21), review_homework_id: null, photo_ids: [] }];
+  }
+
+  return {
+    ...base,
+    tables: t,
+    fail,
+    pause,
+    rpcs: {
+      ...(base.rpcs ?? {}),
+      // approve_lesson_report answers { report_id, homework_id }; &approve=refuse answers as the database would refuse.
+      approve_lesson_report: () => (param("approve") === "refuse"
+        ? { __error: { message: "new row violates row-level security policy for table \"lesson_reports\"", code: "42501" } }
+        : { report_id: "lr-preview-1", homework_id: null }),
+    },
+    functions: {
+      ...(base.functions ?? {}),
+      // lesson-report-draft answers { status, run }; &build=refuse answers a 429 with the function's own sentence.
+      "lesson-report-draft": () => (param("build") === "refuse"
+        ? { httpError: [429, { error: "This lesson already had 3 draft runs today. Try again tomorrow." }] }
+        : { data: { status: "building", run: 2 }, error: null }),
+    },
+  };
 }
 
 function monitorCase(): DbPart {

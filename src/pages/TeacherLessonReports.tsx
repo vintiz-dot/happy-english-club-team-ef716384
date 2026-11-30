@@ -5,7 +5,7 @@ import Layout from "@/components/Layout";
 import {
   EmptyState, ErrorState, FOCUS, Page, PageHeader, SkeletonCard, SkeletonRows, SkeletonText, StatusBadge, TextLink,
 } from "@/components/aurelia";
-import { lessonDay } from "@/lib/lessonWorkspace";
+import { lessonDay, playRejection } from "@/lib/lessonWorkspace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -211,7 +211,9 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
           {WORDING_AUDIO_GONE}
         </p>
       )}
-      {player.error && <p className="text-hec-small text-hec-danger" role="alert">{player.error}</p>}
+      {player.error === WORDING_PLAY_HELD
+        ? <p className="text-hec-small text-hec-ink" role="status" aria-live="polite">{player.error}</p>
+        : player.error && <p className="text-hec-small text-hec-danger" role="alert">{player.error}</p>}
       {!view.ok && <p className="rounded-hec-md border border-hec-warn/40 bg-hec-warn-tint p-3 text-hec-small text-hec-warn">This report is in a shape this screen does not know; some parts may be missing.</p>}
 
       <section className={cn(card, "space-y-3")} aria-label="Summary">
@@ -330,6 +332,8 @@ function Timeline({ line }: { line: string }) {
 }
 
 const WORDING_AUDIO_GONE = "This lesson's audio has been deleted: it is kept only until 3 hours after the report is made. The times below can no longer be played.";
+/** A Play the browser held back (C3): an instruction, said in ink, not a failure. */
+const WORDING_PLAY_HELD = "The browser held the sound back. Press the time again.";
 
 type Player = ReturnType<typeof usePlayer>;
 function usePlayer(recordingId: string | null, offsetS: number) {
@@ -340,21 +344,40 @@ function usePlayer(recordingId: string | null, offsetS: number) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => () => { if (url.current) URL.revokeObjectURL(url.current); }, []);
   const stopAt = useRef<number | null>(null);
+  /** The part the element holds (C3): pressing a time in it again plays at once, inside the tap. */
+  const loadedPath = useRef<string | null>(null);
   const play = async (t: number, until?: number) => {
     setError(null);
     if (gone) { setError(WORDING_AUDIO_GONE); return; }
     const hit = chunkAt(chunks.data ?? [], offsetS, t);
     if (!hit || !ref.current) { setError("The recording of this moment is no longer kept."); return; }
+    const failed = "The recording of this moment could not be played. Its audio may already have been deleted.";
     try {
-      const blob = await downloadChunk(hit.path);
-      if (url.current) URL.revokeObjectURL(url.current);
-      url.current = URL.createObjectURL(blob);
-      ref.current.src = url.current;
+      if (loadedPath.current !== hit.path || !ref.current.src) {
+        loadedPath.current = null;
+        const blob = await downloadChunk(hit.path);
+        if (url.current) URL.revokeObjectURL(url.current);
+        url.current = URL.createObjectURL(blob);
+        ref.current.src = url.current;
+        loadedPath.current = hit.path;
+      }
       ref.current.currentTime = hit.at;
       stopAt.current = until !== undefined ? hit.at + Math.max(0.5, until - t) : null;
-      await ref.current.play();
     } catch {
-      setError("The recording of this moment could not be played. Its audio may already have been deleted.");
+      // The download (or the part's set-up) failed: the audio may be gone.
+      loadedPath.current = null;
+      setError(failed);
+      return;
+    }
+    try {
+      await ref.current.play();
+    } catch (e: unknown) {
+      // C3 (R6 Minor 5): a start the browser refused is not deleted audio; the part stays loaded for the next press.
+      const why = playRejection(e);
+      if (why === "aborted") return;
+      if (why === "held") { setError(WORDING_PLAY_HELD); return; }
+      loadedPath.current = null;
+      setError(failed);
     }
   };
   const onTime = () => {

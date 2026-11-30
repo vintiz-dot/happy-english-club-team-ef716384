@@ -501,6 +501,38 @@ export const authCopy = {
   },
   // Claim: "your earlier try may have gone through" gets its own way to sign in (Minor 10)
   "claim.signInNow": { en: "Sign in now", vi: "Đăng nhập ngay", draft: true },
+
+  // ---------------------------------------------------------------- Aurelia C3: the reset page's account in one line
+  // R6 Minor 2: above the fields, one line names the account; the way out waits behind "Not your account?", so the
+  // form's submit stays in the first phone screen.
+  "reset.forAccountShort": { en: "For {email}", vi: "Cho tài khoản {email}", draft: true },
+  "reset.forThisDeviceShort": {
+    en: "For the account signed in on this device",
+    vi: "Cho tài khoản đang đăng nhập trên thiết bị này",
+    draft: true,
+  },
+  "reset.notYouToggle": { en: "Not your account?", vi: "Không phải tài khoản của bạn?", draft: true },
+  "reset.notYouSteps": {
+    en: "Do not change it here. Go to your home page, sign out from the menu under your picture, then open your reset link again.",
+    vi: "Đừng đổi ở đây. Hãy về trang chính, đăng xuất trong menu dưới ảnh của bạn, rồi mở lại đường dẫn đặt lại.",
+    draft: true,
+  },
+  // QA-ENGINEERING-3 Minor 4: another tab signed in as someone else (or out) while the form was open.
+  "reset.accountChanged": {
+    en: "The account on this device changed to {email}. The passwords you typed were cleared. Check before you save.",
+    vi: "Tài khoản trên thiết bị này đã đổi sang {email}. Mật khẩu bạn vừa nhập đã được xoá. Hãy kiểm tra trước khi lưu.",
+    draft: true,
+  },
+  "reset.accountChangedNoEmail": {
+    en: "The account on this device changed. The passwords you typed were cleared. Check before you save.",
+    vi: "Tài khoản trên thiết bị này đã thay đổi. Mật khẩu bạn vừa nhập đã được xoá. Hãy kiểm tra trước khi lưu.",
+    draft: true,
+  },
+  "reset.accountSignedOut": {
+    en: "This device is no longer signed in, so no password can be changed here. The passwords you typed were cleared. Open your reset link again.",
+    vi: "Thiết bị này không còn đăng nhập, nên không thể đổi mật khẩu ở đây. Mật khẩu bạn vừa nhập đã được xoá. Hãy mở lại đường dẫn đặt lại.",
+    draft: true,
+  },
 } as const satisfies Record<string, CopyEntry>;
 
 export type AuthCopyKey = keyof typeof authCopy;

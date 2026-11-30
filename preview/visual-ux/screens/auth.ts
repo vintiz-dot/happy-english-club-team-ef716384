@@ -29,6 +29,16 @@
 //               with &recovery=0 (no session) it offers "Request a new link".
 //   feedback    the school's lockup, the question as a label above the field, stacked EN/VI on Send and the errors;
 //               Send with an empty message marks the field invalid and says why in English and Vietnamese.
+// C3 LI (R6 Minors 2, 8; QA-ENGINEERING-3 Minor 4):
+//   auth-reset  the recovery arrives as PASSWORD_RECOVERY, so ONE line names the account above the fields ("For
+//               preview@example.invalid" + VI) and "Not your account?" is not offered; the Update password button is in
+//               the first 390 x 844 screen. A failed link in the PHONE FRAME needs its query URL-encoded inside q:
+//               /phone.html?w=390&h=844&q=screen%3Dauth-reset%26recovery%3D0%26error%3Daccess_denied%26error_code%3Dotp_expired
+//               (unencoded, the &error= parts go to the frame, not the page, and the capture shows the form).
+//               The account changing while the form is open cannot be shown here: the fake auth client sends no
+//               SIGNED_IN for another user (docs/project-aurelia/status/C3-LI.md, Needs the lead).
+//   feedback    "I am a..." starts with nothing chosen; Send with a message and no choice asks "Please choose who you
+//               are" in English and Vietnamese, the four choices outlined in red, and sends nothing.
 import { STATE, day, param } from "../helpers";
 import type { ScreenDef } from "./types";
 
