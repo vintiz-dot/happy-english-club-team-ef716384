@@ -142,7 +142,9 @@ const classes = src("src/components/teacher/HomeworkGradingClasses.tsx");
 const home = src("src/pages/TeacherDashboard.tsx");
 ok("the home counts over the grading list's own classes (one read, one cache key)",
   /export const GRADING_CLASS_IDS_KEY = "homework-grading-class-ids";/.test(classes) && /useGradingClassIds\(\)/.test(home) && /useGradingClassIds\(\)/.test(grading)
-  && /\.or\("submission_type\.is\.null,submission_type\.neq\.video"\)/.test(home));
+  && /\.or\("submission_type\.is\.null,submission_type\.neq\.video", \{ referencedTable: "homeworks" \}\)/.test(home)
+  // QA-ENGINEERING-3 Minor 3: one counted read joined to its homework, never a list of every homework id
+  && /homeworks!inner\(class_id, submission_type\)/.test(home) && !/\.in\("homework_id", homeworkIds\)/.test(home));
 ok("the home's hero links carry the class (and the lesson where the page takes it)",
   /\/teacher\/resources\?class=\$\{encodeURIComponent\(l\.class_id\)\}/.test(home)
   && /\/teacher\/assignments\?tab=grade&class=\$\{encodeURIComponent\(l\.class_id\)\}&session=\$\{encodeURIComponent\(l\.id\)\}/.test(home)

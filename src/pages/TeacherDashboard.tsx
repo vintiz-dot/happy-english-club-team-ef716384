@@ -234,21 +234,15 @@ function TeacherDashboardInner() {
     queryFn: async () => {
       if (classIds.length === 0) return 0;
 
-      const { data: homeworks, error: hwError } = await supabase
-        .from("homeworks")
-        .select("id")
-        .in("class_id", classIds)
-        // Not video homework (NULL is ordinary homework: neq alone would drop it).
-        .or("submission_type.is.null,submission_type.neq.video");
-      if (hwError) throw hwError;
-
-      const homeworkIds = homeworks?.map((h) => h.id) || [];
-      if (homeworkIds.length === 0) return 0;
-
+      // QA-ENGINEERING-3 Minor 3: one counted read joined to its homework, instead of every homework id of every
+      // class the teacher ever taught (capped at 1,000 rows and sent back as a very long id list, so a long-serving
+      // teacher saw an error or an undercount). Same tables and filters; the count is the server's.
       const { count, error: countError } = await supabase
         .from("homework_submissions")
-        .select("*", { count: "exact", head: true })
-        .in("homework_id", homeworkIds)
+        .select("id, homeworks!inner(class_id, submission_type)", { count: "exact", head: true })
+        .in("homeworks.class_id", classIds)
+        // Not video homework (NULL is ordinary homework: neq alone would drop it).
+        .or("submission_type.is.null,submission_type.neq.video", { referencedTable: "homeworks" })
         .not("submitted_at", "is", null)
         .or("grade.is.null,grade.eq.");
       if (countError) throw countError;
