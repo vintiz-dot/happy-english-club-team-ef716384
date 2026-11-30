@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { BadgeCheck, CircleDashed, CircleHelp, GraduationCap, Hand, Layers, Lock, Mic, Sparkles, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
-  CLASS_MEANING, CLASS_WORD, KIND_MEANING, KIND_WORD, SPEAKER_CLASSES, reportsOpenFor, speakerClassOf,
+  CLASS_MEANING, CLASS_WORD, KIND_MEANING, SPEAKER_CLASSES, chipWords, reportsOpenFor, speakerClassOf,
   type LineSpeaker, type SpeakerClass, type SpeakerKind,
 } from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
@@ -61,7 +61,8 @@ export const CLASS_ICON: Record<SpeakerClass, LucideIcon> = {
 
 const CLASS_EDGE: Record<SpeakerClass, string> = {
   confirmed: "border border-solid border-hec-ink-soft text-hec-ink",
-  suggested: "border border-dashed border-hec-line-strong text-hec-ink-soft",
+  // 1.5 px in the faint ink, so the dashes read as a shape, not a hairline (R5 Major 2).
+  suggested: "border-[1.5px] border-dashed border-hec-ink-faint text-hec-ink-soft",
   unknown: "border border-dotted border-hec-line-strong text-hec-ink-soft",
   overlap: "border-[3px] border-double border-hec-line-strong text-hec-ink-soft",
 };
@@ -76,25 +77,29 @@ export function ClassMark({ cls, className }: { cls: SpeakerClass; className?: s
   );
 }
 
-/** The speaker chip on a transcript line: icon + word (+ the name only for a person's own answer or tap). */
+/**
+ * The speaker chip on a transcript line: the kind's swatch and icon, then its words (chipWords). Only what a person
+ * confirmed is a bare name or a bare "Teacher"; the computer's guess reads "Maybe Zoe (computer's guess)", the
+ * teacher's lapel alone "Teacher (lapel, not confirmed)", a mic group "A child at mic 2 (not named)", and the rest
+ * "Not known" or "Several voices", ON the chip, for everyone (Aurelia C2, R5 Major 2). The edge repeats the class.
+ */
 export function SpeakerChip({ speaker }: { speaker: LineSpeaker }) {
   const Icon = KIND_ICON[speaker.kind];
-  const word = KIND_WORD[speaker.kind];
   const cls = speakerClassOf(speaker);
-  const showsName = speaker.kind === "named" || speaker.kind === "tapped" || speaker.kind === "suggested";
+  const words = chipWords(speaker);
   // The class sets the edge and the ink: a person's answer solid, the computer's dashed, not known dotted,
   // several voices double. The colour that ties the chip to the strip above is the kind's own swatch.
   return (
     <span
+      data-speaker-class={cls}
       className={cn("inline-flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-hec-sm bg-hec-surface px-1.5 py-0.5 text-hec-caption", CLASS_EDGE[cls])}
       title={`${CLASS_WORD[cls]}. ${KIND_MEANING[speaker.kind]}`}
     >
       <KindSwatch kind={speaker.kind} className="h-2.5 w-2.5" />
       <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 whitespace-normal break-words">
-        {showsName ? <>{speaker.label}<span className="sr-only">, {word.toLowerCase()}</span></> : speaker.kind === "mic" ? speaker.label : word}
-        {/* The class in words for a screen reader: "Pip?" alone must never read as a name. */}
-        <span className="sr-only"> ({CLASS_WORD[cls].toLowerCase()})</span>
+        {words.visible}
+        {words.srExtra ? <span className="sr-only">{words.srExtra}</span> : null}
       </span>
     </span>
   );

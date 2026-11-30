@@ -469,6 +469,36 @@ export const authCopy = {
   // whose password the page would change, beside the account's login
   "reset.account": { en: "Account", vi: "Tài khoản", draft: true },
   "reset.toHome": { en: "Go to my home page", vi: "Về trang chủ của tôi", draft: true },
+
+  // ---------------------------------------------------------------- Aurelia C2 (R5 Major 5): the reset page names the account
+  // Above the form: the account the session holds, which is the one whose password changes (a recovery link's or the
+  // signed-in person's). On a shared family phone this is how the second parent sees it is not their account.
+  "reset.forAccount": {
+    en: "You are signed in as {email}. The new password is for this account.",
+    vi: "Bạn đang đăng nhập bằng {email}. Mật khẩu mới dành cho tài khoản này.",
+    draft: true,
+  },
+  "reset.forThisDevice": {
+    en: "The new password is for the account signed in on this device.",
+    vi: "Mật khẩu mới dành cho tài khoản đang đăng nhập trên thiết bị này.",
+    draft: true,
+  },
+  "reset.notYou": {
+    en: "Not your account? Do not change it here. Go to your home page, sign out from the menu under your picture, then open your reset link again.",
+    vi: "Không phải tài khoản của bạn? Đừng đổi ở đây. Hãy về trang chính, đăng xuất trong menu dưới ảnh của bạn, rồi mở lại đường dẫn đặt lại.",
+    draft: true,
+  },
+  // The link failed while this device is signed in: the sign-in page would only send them home, so it says the way.
+  "reset.expiredSignedIn": {
+    en: "This device is signed in as {email}. To ask for a new link for another account, sign out first (the menu under your picture), then choose Forgot password on the sign-in page.",
+    vi: "Thiết bị này đang đăng nhập bằng {email}. Để yêu cầu đường dẫn mới cho tài khoản khác, hãy đăng xuất trước (menu dưới ảnh của bạn), rồi chọn Quên mật khẩu ở trang đăng nhập.",
+    draft: true,
+  },
+  "reset.expiredSignedInNoEmail": {
+    en: "This device is signed in to an account. To ask for a new link for another account, sign out first (the menu under your picture), then choose Forgot password on the sign-in page.",
+    vi: "Thiết bị này đang đăng nhập vào một tài khoản. Để yêu cầu đường dẫn mới cho tài khoản khác, hãy đăng xuất trước (menu dưới ảnh của bạn), rồi chọn Quên mật khẩu ở trang đăng nhập.",
+    draft: true,
+  },
   // Claim: "your earlier try may have gone through" gets its own way to sign in (Minor 10)
   "claim.signInNow": { en: "Sign in now", vi: "Đăng nhập ngay", draft: true },
 } as const satisfies Record<string, CopyEntry>;

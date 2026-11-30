@@ -168,8 +168,8 @@ const GROUPS = [
 const mv = W.monitorView({ body: BODY, groups: GROUPS, nameOf });
 eq("status ok for the known schema", mv.status, "ok");
 eq("kinds per line", mv.lines.map((l) => l.speaker.kind), ["teacher", "named", "tapped", "suggested", "several", "mic", "unknown", "teacher", "unknown"]);
-eq("labels: a name only for named and tapped; a guess is a question", mv.lines.map((l) => l.speaker.label),
-  ["Teacher", "Bee", "Max", "Zoe?", "Several voices", "A child at mic 2", "Not known", "Teacher", "Not known"]);
+eq("labels: a bare name only for named and tapped; the computer's say so in words (C2)", mv.lines.map((l) => l.speaker.label),
+  ["Teacher (lapel, not confirmed)", "Bee", "Max", "Maybe Zoe (computer's guess)", "Several voices", "A child at mic 2 (not named)", "Not known", "Teacher", "Not known"]);
 ok("the computer's guess for a named group never shows (Max suggested, Bee named)", mv.lines[1].speaker.label === "Bee");
 eq("a mic group carries its seated children as a hint only", [mv.lines[5].speaker.seated, mv.lines[5].speaker.label.includes("Zoe")], [["Zoe", "Ann"], false]);
 eq("an answered 'don't know' stays unknown even with a seat hint", [mv.lines[8].speaker.kind, mv.lines[8].speaker.seated], ["unknown", []]);
@@ -617,7 +617,7 @@ console.log("=== C1 LI: the code keeps its promises ===");
   ok("the opened mark still goes through useReport, only for a report never opened", /useReport\(needsMark \? reportId : null\)/.test(wsx) && /d\.report\.firstOpenedAt === null/.test(wsx));
   ok("the workspace itself reaches no table or function (only the URL changes)", !/supabase|\.rpc\(|\.from\("/.test(wsx));
   ok("?t= is cued without playing or downloading", /cue\(t\)/.test(wsx) && /const cue = useCallback/.test(audio) && !/downloadChunk/.test(audio.slice(audio.indexOf("const cue = useCallback"), audio.indexOf("const play = useCallback"))));
-  ok("the playhead is the element's own currentTime", /lessonTimeOf\(cs, off, loaded\.current, el\.currentTime\)/.test(audio));
+  ok("the playhead is the element's own currentTime", /lessonTimeOf\(cs, off, loaded\.current, a\.currentTime\)/.test(audio));
   ok("the scrubber's arrows move 5 s, Page keys 30 s", /onKeyDown=\{onScrubKey\}/.test(panel) && /STEP_S = 5, PAGE_S = 30/.test(panel));
   ok("no seekable time without playable audio (plain text with the reason)", /canSeek \? \(/.test(tp) && /noSeekReason \?\? "Times cannot be played"/.test(tp));
   ok("a link's moment without audio is marked, not a playhead", /position === null && canSeek === false/.test(tp));
@@ -627,9 +627,130 @@ console.log("=== C1 LI: the code keeps its promises ===");
   ok("'Answer this voice' only for groups Who spoke has a row for, unanswered", /answerable=\{openGroups\}/.test(wsx) && /rows\.filter\(\(g\) => !g\.answer\)/.test(wsx) && /open\.has\(line\.speaker\.group\)/.test(tp));
   ok("the legend and the filter count the lines with no time too", /classCounts\(\[\.\.\.\(view\?\.lines \?\? \[\]\), \.\.\.\(view\?\.untimed \?\? \[\]\)\]\)/.test(tp));
   ok("VoiceGroups gets the pilot's spans and plays a span to its end", /spans=\{spans\}/.test(wsx) && /audio\.seek\(t, true, until\)/.test(wsx));
-  ok("What was recorded never stands over nothing", /allQuiet && \(/.test(record) && /Nothing from these sources for this lesson yet/.test(record));
+  ok("What was recorded never stands over nothing (said only when every read answered, C2)",
+    /quietWhenEmpty && states\.allEmpty === "empty" && \(/.test(record) && /Nothing from these sources for this lesson yet/.test(record));
   ok("a failed record read offers Retry", /onRetry=\{\(\) => void q\.refetch\(\)\}/.test(record));
   ok("names are never cut in the record", !/\btruncate\b/.test(record));
+}
+
+// ------------------------------------------------------------------ Aurelia C2 (R5 review)
+const read2 = (f) => { try { return readFileSync(resolve(repo, f), "utf8"); } catch { return ""; } };
+console.log("=== C2 Major 2: the four kinds apart in VISIBLE words on the chip ===");
+{
+  const vis = mv.lines.map((l) => W.chipWords(l.speaker).visible);
+  const guess = mv.lines[3].speaker, lapel = mv.lines[0].speaker, teacher = mv.lines[7].speaker;
+  ok("a guess's visible words say it is the computer's guess", /computer's guess/.test(W.chipWords(guess).visible));
+  ok("a guess never shows as the bare name, nor as 'Name?'", W.chipWords(guess).visible !== "Zoe" && !/^Zoe\?$/.test(W.chipWords(guess).visible));
+  eq("a guess carries no screen-reader-only class words (the visible words already say it)", W.chipWords(guess).srExtra, null);
+  ok("the lapel alone reads 'lapel, not confirmed' in visible words", /lapel, not confirmed/.test(W.chipWords(lapel).visible));
+  ok("a lapel-only teacher chip differs from a teacher-confirmed one", W.chipWords(lapel).visible !== W.chipWords(teacher).visible && W.chipWords(teacher).visible === "Teacher");
+  // Every chip of the computer's class carries a qualifier a sighted teacher can read.
+  ok("every chip the computer decided says so visibly", mv.lines.filter((l) => W.speakerClassOf(l.speaker) === "suggested")
+    .every((l) => /computer's guess|not confirmed|not named/.test(W.chipWords(l.speaker).visible)));
+  ok("every unknown chip reads 'Not known'; every overlap chip 'Several voices'",
+    mv.lines.filter((l) => W.speakerClassOf(l.speaker) === "unknown").every((l) => W.chipWords(l.speaker).visible === "Not known")
+    && mv.lines.filter((l) => W.speakerClassOf(l.speaker) === "overlap").every((l) => W.chipWords(l.speaker).visible === "Several voices"));
+  ok("a confirmed chip never carries a computer qualifier", mv.lines.filter((l) => W.speakerClassOf(l.speaker) === "confirmed")
+    .every((l) => !/guess|not confirmed|not named|Not known|Several voices/.test(W.chipWords(l.speaker).visible)));
+  ok("a confirmed name tells a screen reader who confirmed it", /confirmed by a person/.test(W.chipWords(mv.lines[1].speaker).srExtra ?? ""));
+  eq("the chips of the four classes never share visible words across classes",
+    (() => { const by = {}; mv.lines.forEach((l, i) => { (by[vis[i]] ??= new Set()).add(W.speakerClassOf(l.speaker)); }); return Object.values(by).every((s) => s.size === 1); })(), true);
+  const kinds = read2("src/components/lessonWorkspace/speakerKinds.tsx");
+  ok("SpeakerChip renders chipWords' visible words, not a bare label or kind word", /const words = chipWords\(speaker\)/.test(kinds) && /\{words\.visible\}/.test(kinds) && !/showsName/.test(kinds));
+  ok("the strip's legend says the lapel alone is the computer's too", /teacher's lapel microphone carried/.test(read2("src/components/lessonWorkspace/SpeakerStrip.tsx")));
+  ok("untimed lines say '(may not be speech)' as timed rows do", (read2("src/components/lessonWorkspace/TranscriptPlayer.tsx").match(/\(may not be speech\)<span className="sr-only">/g) ?? []).length >= 2);
+}
+
+console.log("=== C2 Major 1: the player follows its element across parts ===");
+{
+  const F = (o = {}) => ({ paused: false, ended: false, readyState: 4, hasNext: true, switching: false, ...o });
+  const R = (event, status, facts) => W.mediaEventReaction(event, status, F(facts));
+  eq("the end of a part with another after it: load the next and keep playing", R("ended", "playing", { ended: true, paused: true }), { status: null, loop: "stop", next: true, failed: false });
+  eq("the end of the last part: paused, the loop stops", R("ended", "playing", { ended: true, paused: true, hasNext: false }), { status: "paused", loop: "stop", next: false, failed: false });
+  eq("the pause the element fires at a part's end changes nothing (ended decides)", R("pause", "playing", { ended: true, paused: true }), { status: null, loop: null, next: false, failed: false });
+  eq("a pause the player did not ask for (headset, OS): paused, loop stops", R("pause", "playing", { paused: true }), { status: "paused", loop: "stop", next: false, failed: false });
+  eq("the player's own pause while swapping parts changes nothing", R("pause", "loading", { paused: true, switching: true }), { status: null, loop: null, next: false, failed: false });
+  eq("a pause after Pause was pressed changes nothing", R("pause", "paused", { paused: true }), { status: null, loop: null, next: false, failed: false });
+  eq("an outside pause while buffering: paused", R("pause", "loading", { paused: true }).status, "paused");
+  eq("buffering: loading", R("waiting", "playing").status, "loading");
+  eq("stalled with data buffered: nothing changes", R("stalled", "playing", { readyState: 4 }).status, null);
+  eq("stalled and starved: loading", R("stalled", "playing", { readyState: 2 }).status, "loading");
+  eq("playing again after buffering: playing, the loop starts", R("playing", "loading"), { status: "playing", loop: "start", next: false, failed: false });
+  eq("a play from outside (headset) after a pause: playing", R("playing", "paused").status, "playing");
+  eq("'playing' while the player swaps parts waits for the player", R("playing", "loading", { switching: true }), { status: null, loop: null, next: false, failed: false });
+  eq("an error mid-play: said, the loop stops", R("error", "playing", { paused: true }), { status: "error", loop: "stop", next: false, failed: true });
+  eq("an error while the player loads a part is that load's to report", R("error", "loading", { switching: true }).status, null);
+  eq("every element event the hook binds has a rule", W.MEDIA_EVENTS.slice().sort(), ["ended", "error", "pause", "playing", "stalled", "waiting"]);
+
+  const P = (o) => W.playFrom({ loaded: 0, hasSrc: true, needsSeek: false, ended: false, hasNext: true, position: 42, duration: 300, ...o });
+  eq("Play resumes the element where it stopped", P({}), { resume: true });
+  eq("after a cue (?t= or a seek that could not load) Play loads the head's moment", P({ needsSeek: true }), { resume: false, at: 42 });
+  eq("with no part loaded yet (a cold load or a reload) Play loads the head's moment", P({ loaded: -1, hasSrc: false }), { resume: false, at: 42 });
+  eq("after the last part ended Play starts the lesson again", P({ ended: true, hasNext: false, position: 300 }), { resume: false, at: 0 });
+  eq("an ended part with more after it (the next did not load) Play loads the head's moment", P({ ended: true, hasNext: true }), { resume: false, at: 42 });
+  eq("a head at the very end starts again from 0:00", P({ loaded: -1, hasSrc: false, position: 300 }), { resume: false, at: 0 });
+  eq("no head yet: from the start", P({ loaded: -1, hasSrc: false, position: null }), { resume: false, at: 0 });
+
+  const audio = read2("src/hooks/useLessonAudio.ts");
+  const panel = read2("src/components/lessonWorkspace/RecordingPanel.tsx");
+  ok("the element is held by a callback ref that keeps it in state", /const ref = useCallback\(\(node: HTMLAudioElement \| null\) => \{\s*elRef\.current = node;\s*setEl\(node\);/.test(audio));
+  ok("the element's events are bound in an effect keyed on the element", /el\.addEventListener\(name, handler\)/.test(audio) && /\}, \[el, loadChunk, setStatus, startAudioLoop\]\);/.test(audio));
+  ok("no listener is bound by an effect that runs only on mount", !/\}, \[loadChunk\]\);/.test(audio) && !/ref\.current/.test(audio));
+  ok("the bound events are the rule's own list", /MEDIA_EVENTS\.map/.test(audio) && /mediaEventReaction\(name, statusRef\.current/.test(audio));
+  ok("Play asks playFrom where to start", /const from = playFrom\(/.test(audio));
+  ok("the panel mounts the one <audio> with the hook's ref", /<audio ref=\{audio\.ref\}/.test(panel));
+  ok("Pause during a part's download stops it starting afterwards", /if \(statusRef\.current === "loading"\) \{ token\.current\+\+; needsSeek\.current = true; \}/.test(audio));
+  ok("a part that broke mid-play is reloaded by the next Play, not resumed", /if \(r\.failed\) \{ setError\(AUDIO_WORDS\.failed\); loaded\.current = -1; \}/.test(audio));
+  eq("…which playFrom then reads as 'load the head's moment'", P({ loaded: -1, hasSrc: true }), { resume: false, at: 42 });
+}
+
+console.log("=== C2 Major 3: a failed read in What was recorded is not 'none' ===");
+{
+  const has0 = { talk: false, children: false, transcript: false };
+  const ok0 = W.recordPartStates({ failed: [], has: has0 });
+  eq("every read answered, nothing found: each part empty, and the record may say nothing came", [ok0.parts, ok0.allEmpty, ok0.failedWords],
+    [{ talk: "empty", children: "empty", transcript: "empty" }, "empty", []]);
+  const att = W.recordPartStates({ failed: ["attendance", "points"], has: { talk: false, children: true, transcript: false } });
+  eq("attendance and points failed: named in words", att.failedWords, ["attendance", "points"]);
+  eq("…children still shown (their rows come from the class list), other parts empty, no 'nothing came'", [att.parts, att.allEmpty],
+    [{ talk: "empty", children: "shown", transcript: "empty" }, null]);
+  const enr = W.recordPartStates({ failed: ["enrolments"], has: has0 });
+  eq("the class list failed: Each child could not be read, never 'none'", enr.parts.children, "failed");
+  eq("…and the all-empty sentence is withheld", enr.allEmpty, null);
+  const mon = W.recordPartStates({ failed: ["monitor"], has: has0 });
+  eq("the monitor's report failed: talk and transcript could not be read", [mon.parts.talk, mon.parts.transcript, mon.parts.children], ["failed", "failed", "empty"]);
+  const legacy = W.recordPartStates({ failed: null, has: has0 });
+  eq("a hook that does not report failures: unknown, never 'empty'", [legacy.parts, legacy.allEmpty],
+    [{ talk: "unknown", children: "unknown", transcript: "unknown" }, "unknown"]);
+  const odd = W.recordPartStates({ failed: ["something_new", "toString"], has: has0 });
+  ok("a failed read this file does not know still counts, in every empty part", Object.values(odd.parts).every((s) => s === "failed") && odd.failedWords.includes("another source"));
+  eq("a part with content is shown whatever failed", W.recordPartStates({ failed: ["monitor", "transcripts"], has: { talk: true, children: true, transcript: true } }).parts,
+    { talk: "shown", children: "shown", transcript: "shown" });
+  eq("listWords", [W.listWords([]), W.listWords(["a"]), W.listWords(["a", "b"]), W.listWords(["a", "b", "c"])], ["", "a", "a and b", "a, b and c"]);
+  const record = read2("src/components/lessonReports/LessonRecord.tsx");
+  ok("the record reads the hook's failed list and decides with recordPartStates", /failedReads\(d\)/.test(record) && /recordPartStates\(\{ failed, has:/.test(record));
+  ok("a failed part is shown even in the workspace's quiet mode", /states\.parts\[p\] === "failed" \|\| !quietWhenEmpty/.test(record));
+  ok("the failed reads are said with Retry", /Some of what was recorded could not be read/.test(record) && /onRetry=\{\(\) => void q\.refetch\(\)\}/.test(record));
+  ok("without the hook's failures the all-empty line does not claim absence", /none was found, or this login could not read it/.test(record));
+  ok("the record is on Aurelia parts (no shadcn Badge or Button)", !/@\/components\/ui\/(badge|button)/.test(record) && !/\bEMPTY\b/.test(record));
+  ok("with failures not reported, parts left out are not claimed empty", /Parts not shown here had nothing found, or could not be read by this login/.test(record));
+  ok("the admin's source line never says 'no' for a read that failed or was not reported", /failedSet\.has\(source\) \? "could not be read" : failed === null \? "none found" : "no"/.test(record));
+}
+
+console.log("=== C2 Minors 16-17: readable dates, the pilot reader's rows and history ===");
+{
+  eq("lessonDay", [W.lessonDay("2026-11-29"), W.lessonDay("2026-01-05"), W.lessonDay("2026-11-29T10:00:00Z"), W.lessonDay("29/11/2026"), W.lessonDay("2026-13-01"), W.lessonDay(null)],
+    ["29 Nov 2026", "5 Jan 2026", "29 Nov 2026", "29/11/2026", "2026-13-01", ""]);
+  ok("the list's search finds the shown form and the stored form", W.lessonMatches({ className: "Flyers Comets", date: "2026-11-28" }, "28 nov")
+    && W.lessonMatches({ className: "Flyers Comets", date: "2026-11-28" }, "2026-11-28"));
+  const mon = read2("src/pages/TeacherLessonReports.tsx");
+  ok("monitor rows name the class from the pilot classes already read (no new read)", /classNames\.get\(r\.class_id\)/.test(mon) && /new Map\(pilot\.map\(\(c\) => \[c\.class_id, c\.class_name\]\)\)/.test(mon));
+  ok("'Not linked to a lesson' is inside the row's button, not grey text that looks pressable", /Not linked to a lesson: opens here/.test(mon) && !/Not linked to a lesson: read here/.test(mon));
+  ok("'All monitor reports' goes back over the entry the list opened (marked in history state)", /\{ state: \{ \[FROM_LIST\]: true \} \}/.test(mon) && /navigate\(-1\)/.test(mon));
+  ok("opening a report shows a shaped skeleton, not a spinner", !/Loader2/.test(mon) && /label="Opening the monitor report"/.test(mon));
+  ok("dates are readable on the list, the monitor and the review page",
+    /lessonDay\(r\.date\)/.test(read2("src/pages/TeacherClassReports.tsx")) && /lessonDay\(r\.session_date\)/.test(mon) && /lessonDay\(L\.date\)/.test(read2("src/pages/TeacherLessonReportReview.tsx")));
+  ok("Rebuild is an outline action; Build report stays the primary", /variant=\{row \? "outline" : "default"\}/.test(read2("src/pages/TeacherLessonReportReview.tsx")));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -19,6 +19,16 @@
 //               the toast "Your password is saved and you are signed in."; &claim=nonet / down say the server was not
 //               reached (Try again); &claim=bad says the code is not valid: three different sentences (A4).
 //   every screen of this file shows the one school mark (the gold HEC logo, no white disc) beside the name.
+// C2 LI-AUTH (R5 Major 5, Minor 15):
+//   auth-reset  the form names the account the session holds: "You are signed in as preview@example.invalid. The new
+//               password is for this account.", "Not your account? ..." and "Go to my home page".
+//               &error=access_denied&error_code=otp_expired&error_description=... (the provider's failed link, in the
+//               query as PKCE reports it; the preview keeps the query, not a hash): the expired state and NEVER the form,
+//               whatever the session; none of the address's text is shown. With the default recovery (a session arrives
+//               after 600 ms) it adds "This device is signed in as preview@example.invalid ..." and "Go to my home page";
+//               with &recovery=0 (no session) it offers "Request a new link".
+//   feedback    the school's lockup, the question as a label above the field, stacked EN/VI on Send and the errors;
+//               Send with an empty message marks the field invalid and says why in English and Vietnamese.
 import { STATE, day, param } from "../helpers";
 import type { ScreenDef } from "./types";
 

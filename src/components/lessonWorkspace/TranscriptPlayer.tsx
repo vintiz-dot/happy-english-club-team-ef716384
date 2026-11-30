@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageSquareQuote } from "lucide-react";
+import { ChevronRight, MessageSquareQuote } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EmptyState, Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
@@ -310,12 +310,22 @@ export function TranscriptPlayer({
         <>
           {view.lines.length ? (
             <>
-              <SpeakerClassLegend counts={counts} className="mb-4" />
-              <p className="mb-2 text-hec-caption text-hec-ink-soft">
-                Grey and "(unsure)": {WORDING.uncertainLine} "(may not be speech)": {WORDING.fadedLine}
-              </p>
-              {filters.length > 2 ? (
-                <div role="group" aria-label="Show lines of one kind" className="mb-3 flex flex-wrap gap-2">
+              {/* One legend, not three (R5 Minor 7): the filter row below names each kind with its mark and its count;
+                  what the kinds mean, and what grey and faded lines mean, open on request. */}
+              <details className="group mb-3">
+                <summary className={cn("inline-flex min-h-hec-target cursor-pointer list-none items-center gap-1 rounded-hec-sm px-1 text-hec-small font-medium text-hec-brass underline-offset-2 hover:underline [&::-webkit-details-marker]:hidden", FOCUS)}>
+                  <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform duration-hec-hover ease-hec group-open:rotate-90 motion-reduce:transition-none" />
+                  What the kinds of speaker mean
+                </summary>
+                <div className="mt-2 space-y-3 border-l-2 border-hec-line pl-4">
+                  <SpeakerClassLegend />
+                  <p className="text-hec-caption text-hec-ink-soft">
+                    Grey and "(unsure)": {WORDING.uncertainLine} "(may not be speech)": {WORDING.fadedLine}
+                  </p>
+                </div>
+              </details>
+              {filters.length > 1 ? (
+                <div role="group" aria-label="Kinds of speaker: show lines of one kind" className="mb-3 flex flex-wrap gap-2">
                   {filters.map((f) => (
                     <button
                       key={f.value}
@@ -386,7 +396,8 @@ export function TranscriptPlayer({
                     <SpeakerChip speaker={l.speaker} />
                     <span className={cn("min-w-0 flex-1 basis-48 break-words", l.faded && "opacity-60")}>
                       {l.text}
-                      {l.uncertain ? <span className="ml-1 text-hec-caption text-hec-ink-soft">(unsure)</span> : null}
+                      {l.uncertain ? <span className="ml-1 text-hec-caption text-hec-ink-soft">(unsure)<span className="sr-only"> {WORDING.uncertainLine}</span></span> : null}
+                      {l.faded ? <span className="ml-1 text-hec-caption text-hec-ink-soft">(may not be speech)<span className="sr-only"> {WORDING.fadedLine}</span></span> : null}
                     </span>
                   </li>
                 ))}

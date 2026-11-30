@@ -5,9 +5,10 @@
  * rendered for anyone but an administrator.
  */
 import { useEffect, useMemo, useRef } from "react";
-import { ErrorState, Page, PageHeader, SkeletonCard, SkeletonRows, SkeletonText, StatusBadge } from "@/components/aurelia";
+import { ErrorState, FOCUS, Page, PageHeader, SkeletonCard, SkeletonRows, SkeletonText, StatusBadge } from "@/components/aurelia";
 import { useMotionLevel } from "@/components/fx";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { VOICE_RULES, VOICE_SECTIONS, sectionDiagnostics, snapshotAge, type Overview, type VoiceSectionId } from "@/lib/voiceAdmin";
 import { EnrolmentSection } from "./EnrolmentSection";
 import { HealthSection } from "./HealthSection";
@@ -15,8 +16,8 @@ import { ModelsSection } from "./ModelsSection";
 import { PrivacySection } from "./PrivacySection";
 import { ReliabilitySection } from "./ReliabilitySection";
 import { VerificationSection } from "./VerificationSection";
-import { VoiceSectionLinks, goToSection } from "./VoiceSectionLinks";
-import { when } from "./voiceKit";
+import { BackToRegions, VoiceSectionLinks, goToSection } from "./VoiceSectionLinks";
+import { BASIS_NOTE, when } from "./voiceKit";
 
 export interface VoiceObservatoryProps {
   overview: Overview | undefined;
@@ -90,15 +91,21 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
       ) : null}
 
       {!isLoading && (isError || !o) ? (
+        // C2 (R5 Minor 12): what to do in words; the database's own message behind "Details" for the developer; the
+        // set-up instruction lives in the docs (docs/project-aurelia/status/C2-LI-AUTH.md), not on the page.
         <ErrorState
           title="The voice figures could not be read"
           body={
             <>
-              <span className="block">
-                Nothing was changed. If this page has never worked, paste <code>supabase/migrations/20261126090000_voice_admin_overview.sql</code>{" "}
-                in the Supabase SQL editor (after 20261124120000), then try again.
-              </span>
-              {errorMessage(error) ? <span className="mt-1 block">The database said: {errorMessage(error)}</span> : null}
+              <span className="block">Nothing was changed. Try again; if it keeps failing, tell the developer.</span>
+              {errorMessage(error) ? (
+                <details className="mt-2">
+                  <summary className={cn("inline-flex min-h-hec-target cursor-pointer items-center rounded-hec-sm text-hec-small font-medium text-hec-ink", FOCUS)}>
+                    Details for the developer
+                  </summary>
+                  <span className="mt-1 block break-words">The database said: {errorMessage(error)}</span>
+                </details>
+              ) : null}
             </>
           }
           onRetry={onRefresh}
@@ -116,13 +123,16 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
               To publish them, run <code>voice_admin.py publish</code> on the lesson monitor's computer (each processing run also does it).
             </p>
           ) : null}
+          {/* What the figures rest on, said once for the page (C2, R5 Minor 10), not under every region. */}
+          <p className="max-w-prose text-hec-small text-hec-ink-soft">{BASIS_NOTE}</p>
           <VoiceSectionLinks diagnostics={diags} />
-          <ReliabilitySection o={o} diag={diag("reliability")} />
-          <VerificationSection o={o} diag={diag("verification")} />
-          <EnrolmentSection o={o} diag={diag("enrolment")} />
-          <ModelsSection o={o} diag={diag("models")} />
-          <HealthSection o={o} diag={diag("health")} />
-          <PrivacySection />
+          {/* Each region ends with a way back to the list of regions (C2, R5 Minor 10). */}
+          <div><ReliabilitySection o={o} diag={diag("reliability")} /><BackToRegions /></div>
+          <div><VerificationSection o={o} diag={diag("verification")} /><BackToRegions /></div>
+          <div><EnrolmentSection o={o} diag={diag("enrolment")} /><BackToRegions /></div>
+          <div><ModelsSection o={o} diag={diag("models")} /><BackToRegions /></div>
+          <div><HealthSection o={o} diag={diag("health")} /><BackToRegions /></div>
+          <div><PrivacySection /><BackToRegions /></div>
         </>
       ) : null}
     </Page>

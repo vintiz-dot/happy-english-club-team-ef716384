@@ -16,7 +16,7 @@ import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspa
 import { ReportStage, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
 import { Download } from "lucide-react";
 import { mmss } from "@/lib/lessonMonitor";
-import { backTargetOf } from "@/lib/lessonWorkspace";
+import { backTargetOf, lessonDay } from "@/lib/lessonWorkspace";
 import {
   approvalProblems, buildApproval, readDraft, type Draft, type Met, type QuizKind, type QuizQuestion, type Review,
 } from "@/lib/lessonReportApproval";
@@ -424,7 +424,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           </TextLink>
           <PageHeader
             title="Lesson report"
-            description={L ? `${L.class_name} · ${L.date} · ${String(L.start_time).slice(0, 5)}-${String(L.end_time).slice(0, 5)}` : lesson.isLoading ? "Loading…" : "Lesson not found"}
+            description={L ? `${L.class_name} · ${lessonDay(L.date)} · ${String(L.start_time).slice(0, 5)}-${String(L.end_time).slice(0, 5)}` : lesson.isLoading ? "Loading…" : "Lesson not found"}
             meta={(
               <>
                 <LessonLifecycleChip sessionId={sessionId} />
@@ -436,7 +436,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
             actions={(approved.data || canEdit) ? (
               <>
                 {canEdit && (
-                  <Button onClick={() => onBuild()} disabled={buildDraft.isPending || row?.status === "building"}>
+                  // "Build report" is the page's first task when there is no draft; "Rebuild" is a secondary action
+                  // (outline), so on a phone Play stays the one filled control on Recording (C2, R5 Minor 9).
+                  <Button variant={row ? "outline" : "default"} onClick={() => onBuild()} disabled={buildDraft.isPending || row?.status === "building"}>
                     {buildDraft.isPending || row?.status === "building" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                       : row ? <RefreshCw className="h-4 w-4 mr-2" /> : <Sparkles className="h-4 w-4 mr-2" />}
                     {row ? "Rebuild" : "Build report"}

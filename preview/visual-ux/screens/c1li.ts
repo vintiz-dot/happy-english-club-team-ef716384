@@ -16,9 +16,11 @@
 //                   uploading   still uploading
 //                   failed      the recorder abandoned the recording
 //                   reportfail  the monitor report read fails
+//                   recordfail  (C2) the reads behind "What was recorded" fail: class list, attendance, points, taps,
+//                               saved transcripts
 //   c1li-monitor  /teacher/lesson-reports: one report linked to the lesson, one recording linked to none;
 //                 &report=lmr-1 | lmr-2 opens it (the page's own ?report=)
-//   c1li-voices   /admin?tab=voices, &diag=populated (default) | stale | missing | partial | engine-quiet
+//   c1li-voices   /admin?tab=voices, &diag=populated (default) | stale | missing | partial | engine-quiet | fail (C2)
 //                 (+ #voice-models etc. to land on a region)
 import { ME } from "../fixtures";
 import { STUDENTS } from "../adminFixtures";
@@ -87,6 +89,10 @@ function lessonCase(): DbPart {
     t.lesson_monitor_voice_groups = [];
   } else if (c === "reportfail") {
     fail.push("lesson_monitor_reports");
+  } else if (c === "recordfail") {
+    // C2 (R5 Major 3): the reads behind "What was recorded" fail (the class list, attendance, points, taps, saved
+    // transcripts); the lesson, the workspace and the monitor's report still read. Never "none" on the page.
+    fail.push("enrollments", "attendance", "point_transactions", "lesson_speaker_marks", "class_transcripts");
   }
   return { ...base, tables: t, fail };
 }
@@ -171,7 +177,9 @@ function voiceOverview() {
 
 function voicesCase(): DbPart {
   const base = ADMIN_SCREENS["admin-voices"].build();
-  return { ...base, rpcs: { ...(base.rpcs ?? {}), lesson_monitor_voice_overview: voiceOverview } };
+  // C2: &diag=fail makes the overview read fail (the failed state's words and its Details disclosure).
+  const fail = param("diag") === "fail" ? [...(base.fail ?? []), "rpc:lesson_monitor_voice_overview"] : base.fail;
+  return { ...base, fail, rpcs: { ...(base.rpcs ?? {}), lesson_monitor_voice_overview: voiceOverview } };
 }
 
 const viewer = param("viewer");

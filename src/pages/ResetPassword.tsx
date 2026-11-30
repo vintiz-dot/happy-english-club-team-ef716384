@@ -3,7 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { CheckCircle, KeyRound, LinkIcon } from "lucide-react";
+import { CheckCircle, KeyRound, LinkIcon, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FOCUS } from "@/components/student/nova/ivory";
 import { authCopy } from "@/lib/copy/auth";
@@ -63,6 +63,9 @@ const ResetPassword = () => {
   const [urlError] = useState(linkErrorFromUrl);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [gaveUp, setGaveUp] = useState<"expired" | "slow" | null>(null);
+  // Aurelia C2 (R5 Major 5): the account the session holds, as the session already holds it (no new call): the
+  // page says whose password the form changes. null = not known (a session without an e-mail).
+  const [account, setAccount] = useState<string | null>(null);
   const doneRef = useRef<HTMLDivElement>(null);
 
   // Wait for Supabase to process the recovery token from the URL hash.
@@ -71,9 +74,11 @@ const ResetPassword = () => {
   // can call updateUser.
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event) => {
+      (event, session) => {
         if (event === "PASSWORD_RECOVERY") {
           setReady(true);
+          // C2: read from the session the event carries; nothing else is called.
+          setAccount(session?.user?.email ?? null);
         }
       },
     );
@@ -83,6 +88,8 @@ const ResetPassword = () => {
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) {
         setReady(true);
+        // C2: the e-mail of the session getSession returned (a recovery event's, when it came first, is the same).
+        setAccount((a) => a ?? data.session?.user?.email ?? null);
       }
       // Read only: the answer has come (with or without a session).
       setSessionChecked(true);
@@ -144,9 +151,14 @@ const ResetPassword = () => {
   const requestNewLink = () => navigate("/auth", { state: { mode: "forgot" } });
 
   // ---- The link cannot be used: said by name, with one way on ----
-  const linkState: "expired" | "slow" | null = ready ? null : urlError ? "expired" : gaveUp;
+  // C2 (R5 Major 5): a link the provider reported as failed (an `error` / `error_description` in the hash or the
+  // query) is said as such WHATEVER session this device holds: a signed-in session never turns a failed link into
+  // "Choose a new password" for that session's account.
+  const linkState: "expired" | "slow" | null = urlError ? "expired" : ready ? null : gaveUp;
   if (linkState) {
     const expired = linkState === "expired";
+    // Signed in here while the link failed: the sign-in page would only send them home, so the way on is said.
+    const signedInHere = expired && ready;
     return (
       <AuthFrame>
         <div role="alert" className="space-y-6">
@@ -157,11 +169,24 @@ const ResetPassword = () => {
             title={<BiLine k={expired ? "reset.expiredTitle" : "reset.slowTitle"} viClassName="mt-1 font-sans text-hec-small" />}
             sub={<BiLine k={expired ? "reset.expiredBody" : "reset.slowBody"} viClassName="text-hec-caption" />}
           />
+          {signedInHere ? (
+            <p className="text-hec-small text-hec-ink">
+              {account
+                ? <BiLine k="reset.expiredSignedIn" vars={{ email: account }} viClassName="text-hec-caption" />
+                : <BiLine k="reset.expiredSignedInNoEmail" viClassName="text-hec-caption" />}
+            </p>
+          ) : null}
         </div>
         <div className="mt-8 space-y-3">
-          <Button type="button" onClick={requestNewLink} className="h-auto w-full whitespace-normal py-3">
-            <BiLine k="reset.requestNew" className="text-center" viClassName="text-hec-caption text-current font-normal" />
-          </Button>
+          {signedInHere ? (
+            <Button type="button" onClick={() => navigate("/dashboard")} className="h-auto w-full whitespace-normal py-3">
+              <BiLine k="reset.toHome" className="text-center" viClassName="text-hec-caption text-current font-normal" />
+            </Button>
+          ) : (
+            <Button type="button" onClick={requestNewLink} className="h-auto w-full whitespace-normal py-3">
+              <BiLine k="reset.requestNew" className="text-center" viClassName="text-hec-caption text-current font-normal" />
+            </Button>
+          )}
           {!expired ? (
             <Button
               type="button"
@@ -247,6 +272,23 @@ const ResetPassword = () => {
         title={<BiLine k="reset.title" viClassName="mt-1 font-sans text-hec-small" />}
         sub={<BiLine k="reset.sub" viClassName="text-hec-caption" />}
       />
+
+      {/* C2 (R5 Major 5): whose password this changes, before the first field. The e-mail is the session's own; it
+          wraps, never cut. "Not your account?" says the way out in words (this page signs nobody out). */}
+      <div className="mb-6 space-y-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3">
+        <p className="flex items-start gap-2 text-hec-small text-hec-ink">
+          <UserRound aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
+          {account
+            ? <BiLine k="reset.forAccount" vars={{ email: account }} viClassName="text-hec-caption" />
+            : <BiLine k="reset.forThisDevice" viClassName="text-hec-caption" />}
+        </p>
+        <p className="pl-6 text-hec-caption text-hec-ink-soft">
+          <BiLine k="reset.notYou" viClassName="text-hec-caption" />
+        </p>
+        <button type="button" onClick={() => navigate("/dashboard")} className={cn(LINK_BUTTON, "ml-5")}>
+          <BiLine k="reset.toHome" viClassName="text-hec-caption font-normal" />
+        </button>
+      </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* New password: no placeholder (dots in an empty field read as a saved password); the rule beneath. */}

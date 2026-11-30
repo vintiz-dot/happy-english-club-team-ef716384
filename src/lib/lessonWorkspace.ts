@@ -599,11 +599,39 @@ export function canAnswerLine(s: { kind: SpeakerKind; by?: SpeakerBasis; group: 
   return !!s.group && (s.kind === "suggested" || s.kind === "mic" || (s.kind === "unknown" && s.by !== "person"));
 }
 
+/**
+ * What a speaker chip SHOWS, in visible words (Aurelia C2, R5 Major 2): only what a person confirmed is a bare name
+ * or a bare "Teacher"; everything the computer decided says so on the chip itself, not only in a tooltip or to a
+ * screen reader. "Maybe Zoe (computer's guess)", never "Zoe?" (which a teacher scanning the transcript reads as Zoe).
+ */
+export const CHIP_WORDS = {
+  teacherByPerson: "Teacher",
+  teacherByLapel: "Teacher (lapel, not confirmed)",
+  guess: (name: string) => `Maybe ${name} (computer's guess)`,
+  mic: (mic: string) => `A child at ${mic} (not named)`,
+} as const;
+
+/**
+ * The chip's words: `visible` is what every sighted reader sees; `srExtra` is said only to a screen reader, and only
+ * where the visible words do not already carry the class (a confirmed name says who confirmed it).
+ */
+export function chipWords(s: { kind: SpeakerKind; by?: SpeakerBasis; label: string }): { visible: string; srExtra: string | null } {
+  const cls = speakerClassOf(s);
+  if (cls === "confirmed") {
+    const how = s.kind === "named" || s.kind === "tapped" ? `, ${KIND_WORD[s.kind].toLowerCase()}` : "";
+    return { visible: s.label, srExtra: `${how} (${CLASS_WORD.confirmed.toLowerCase()})` };
+  }
+  return { visible: s.label, srExtra: null };
+}
+
 export interface LineSpeaker {
   kind: SpeakerKind;
   /** Who decided it: a person, the computer, or nobody (speakerClassOf reads it). */
   by: SpeakerBasis;
-  /** What the chip says: a name only for "named" and "tapped"; "Name?" for a guess; never a name otherwise. */
+  /**
+   * What the chip says (CHIP_WORDS): a bare name only for "named" and "tapped", a bare "Teacher" only for the
+   * teacher's own answer; a guess, the lapel alone and a mic group say in words that they are the computer's.
+   */
   label: string;
   /** Seated children of the line's mic group: a hint for "mic", never shown as the speaker. */
   seated: string[];
@@ -745,12 +773,15 @@ export function lineSpeaker(
   const mic = hint?.mic ?? trackMic;
   const base = { seated: [] as string[], mic, group: v.group };
   if (g?.answer === "child" && g.student_id) return { ...base, kind: "named", by: "person", label: nameOf(g.student_id) };
-  if (g?.answer === "teacher" || teacherMic) return { ...base, kind: "teacher", by: g?.answer === "teacher" ? "person" : "computer", label: "Teacher" };
+  if (g?.answer === "teacher" || teacherMic) {
+    const byPerson = g?.answer === "teacher";
+    return { ...base, kind: "teacher", by: byPerson ? "person" : "computer", label: byPerson ? CHIP_WORDS.teacherByPerson : CHIP_WORDS.teacherByLapel };
+  }
   if (v.tapped) return { ...base, kind: "tapped", by: "person", label: nameOf(v.tapped) };
   if (g?.answer === "several") return { ...base, kind: "several", by: "person", label: KIND_WORD.several };
-  if (g && !g.answer && g.suggested_student) return { ...base, kind: "suggested", by: "computer", label: `${nameOf(g.suggested_student)}?` };
+  if (g && !g.answer && g.suggested_student) return { ...base, kind: "suggested", by: "computer", label: CHIP_WORDS.guess(nameOf(g.suggested_student)) };
   if (g?.answer !== "unknown" && hint && hint.mic) {
-    return { ...base, kind: "mic", by: "computer", label: `A child at ${hint.mic}`, seated: hint.seated.map(nameOf) };
+    return { ...base, kind: "mic", by: "computer", label: CHIP_WORDS.mic(hint.mic), seated: hint.seated.map(nameOf) };
   }
   return { ...base, kind: "unknown", by: g?.answer === "unknown" ? "person" : "none", label: KIND_WORD.unknown };
 }
@@ -1012,16 +1043,34 @@ export function backTargetOf(state: unknown): { to: string; label: string } {
   return { to: "/teacher/class-reports", label: "All lesson reports" };
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * A lesson's date as people read it, "29 Nov 2026", from the stored "2026-11-29" (Aurelia C2, R5 Minor 17: the same
+ * form as Admin > Voices). Read as a calendar date, never through a time zone. Anything else is returned unchanged.
+ * Search keeps matching the stored form (lessonMatches).
+ */
+export function lessonDay(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  if (!m) return iso ?? "";
+  const month = Number(m[2]);
+  if (month < 1 || month > 12) return iso ?? "";
+  return `${Number(m[3])} ${MONTHS[month - 1]} ${m[1]}`;
+}
+
 /** Case and Vietnamese marks folded, for the lesson list's search. */
 export function foldText(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 }
 
-/** The lesson list's search: every word of the query is in the class name or the date (YYYY-MM-DD). */
+/**
+ * The lesson list's search: every word of the query is in the class name or the date, as stored (YYYY-MM-DD) or as
+ * shown ("29 Nov 2026", C2).
+ */
 export function lessonMatches(row: { className: string; date: string }, query: string): boolean {
   const words = foldText(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const hay = foldText(`${row.className} ${row.date}`);
+  const hay = foldText(`${row.className} ${row.date} ${lessonDay(row.date)}`);
   return words.every((w) => hay.includes(w));
 }
 
@@ -1038,6 +1087,163 @@ export function chunkIndexAt(chunks: RoomChunk[], offsetS: number, t: number): {
 export function lessonTimeOf(chunks: RoomChunk[], offsetS: number, index: number, atS: number): number {
   const c = chunks[index];
   return c ? c.t_start_ms / 1000 + atS - offsetS : 0;
+}
+
+/** The player's status, as useLessonAudio keeps it. */
+export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
+
+/** The `<audio>` element's events the player listens to, wherever the element is mounted. */
+export type MediaEventName = "ended" | "pause" | "playing" | "waiting" | "stalled" | "error";
+export const MEDIA_EVENTS: MediaEventName[] = ["ended", "pause", "playing", "waiting", "stalled", "error"];
+
+export interface MediaFacts {
+  /** The element's own `paused`, `ended` and `readyState` when the event arrived. */
+  paused: boolean;
+  ended: boolean;
+  readyState: number;
+  /** Another part of the recording follows the one loaded. */
+  hasNext: boolean;
+  /** The player itself is swapping parts (it paused the element to download the next one). */
+  switching: boolean;
+}
+
+export interface MediaReaction {
+  /** The status to show now, or null to keep it. */
+  status: PlayerStatus | null;
+  /** The frame loop that follows `currentTime`: start it, stop it, or leave it. */
+  loop: "start" | "stop" | null;
+  /** Load the next part from its start and keep playing. */
+  next: boolean;
+  /** Say that the recording could not be played. */
+  failed: boolean;
+}
+
+const KEEP: MediaReaction = { status: null, loop: null, next: false, failed: false };
+
+/**
+ * What the player does when its `<audio>` element reports an event (Aurelia C2, R5 Major 1). The status follows the
+ * ELEMENT, not the button last pressed: a pause the player did not ask for (a headset, the phone's lock screen, the
+ * operating system) shows Play; a part that ends carries on into the next part; buffering shows as loading; an
+ * error mid-play says so. The player's own pauses (Pause, a seek to another part, the end of a voice's span) have
+ * already set the status, so their `pause` events change nothing.
+ */
+export function mediaEventReaction(event: MediaEventName, status: PlayerStatus, f: MediaFacts): MediaReaction {
+  switch (event) {
+    case "ended":
+      return f.hasNext ? { ...KEEP, loop: "stop", next: true } : { ...KEEP, status: "paused", loop: "stop" };
+    case "pause":
+      // At the end of a part the element fires `pause` and then `ended`: `ended` decides.
+      if (f.ended || f.switching) return KEEP;
+      return status === "playing" || status === "loading" ? { ...KEEP, status: "paused", loop: "stop" } : KEEP;
+    case "waiting":
+      return !f.paused && status === "playing" ? { ...KEEP, status: "loading" } : KEEP;
+    case "stalled":
+      // `stalled` fires while data is still buffered too; only an element that cannot go on is loading.
+      return !f.paused && status === "playing" && f.readyState < 3 ? { ...KEEP, status: "loading" } : KEEP;
+    case "playing":
+      if (f.paused || f.switching) return KEEP;
+      return status === "playing" ? { ...KEEP, loop: "start" } : { ...KEEP, status: "playing", loop: "start" };
+    case "error":
+      if (f.switching) return KEEP; // the part being loaded reports its own failure
+      return status === "playing" || status === "loading" ? { status: "error", loop: "stop", next: false, failed: true } : KEEP;
+    default:
+      return KEEP;
+  }
+}
+
+/**
+ * Where Play starts (Aurelia C2, R5 Major 1): the element resumes where it stopped when it holds the part at the
+ * head; otherwise the head's moment is loaded and played. After the last part has ended, Play starts the lesson
+ * again from 0:00 (an ended element would otherwise replay only its own part).
+ */
+export function playFrom(s: {
+  loaded: number; hasSrc: boolean; needsSeek: boolean; ended: boolean; hasNext: boolean;
+  position: number | null; duration: number | null;
+}): { resume: true } | { resume: false; at: number } {
+  if (s.loaded >= 0 && s.hasSrc && !s.needsSeek && !s.ended) return { resume: true };
+  if (s.ended && !s.hasNext && !s.needsSeek) return { resume: false, at: 0 };
+  const at = s.position ?? 0;
+  return { resume: false, at: s.duration != null && at >= s.duration ? 0 : Math.max(0, at) };
+}
+
+// ---------------------------------------------------------------- "What was recorded": a failed read is not "none"
+
+/** The reads behind "What was recorded" (useSessionClassReport), named as that hook names them in `failed`. */
+export type RecordSource =
+  | "approved" | "draft" | "plan" | "monitor" | "marks" | "enrolments" | "attendance" | "points" | "sessions" | "transcripts" | "twins" | "notes";
+export type RecordPart = "talk" | "children" | "transcript";
+
+/**
+ * The reads whose failure can leave each part of "What was recorded" EMPTY (the rows of "Each child" come from the
+ * class list alone; attendance, points and notes only fill them in). A failed read that leaves a part incomplete
+ * rather than empty is named by the alert at the top of the record.
+ */
+export const RECORD_PART_SOURCES: Record<RecordPart, RecordSource[]> = {
+  talk: ["monitor", "marks", "transcripts", "sessions"],
+  children: ["enrolments"],
+  transcript: ["monitor", "transcripts", "sessions"],
+};
+
+export const RECORD_SOURCE_WORD: Record<RecordSource, string> = {
+  approved: "the approved report",
+  draft: "the draft report",
+  plan: "the lesson plan",
+  monitor: "the lesson monitor's report",
+  marks: "who's-speaking taps",
+  enrolments: "the class list",
+  attendance: "attendance",
+  points: "points",
+  sessions: "the class's lessons that week",
+  transcripts: "saved transcripts",
+  twins: "the check for one recording filed under two classes",
+  notes: "the report's notes on each child",
+};
+
+/**
+ * shown: the part has something. empty: every read behind it answered, and with nothing. failed: it is empty and a
+ * read behind it failed ("could not be read", never "none"). unknown: it is empty and the reads do not say whether
+ * they failed (a hook older than C2): said as "none was found, or this login could not read it".
+ */
+export type RecordPartState = "shown" | "empty" | "failed" | "unknown";
+
+export interface RecordStates {
+  parts: Record<RecordPart, RecordPartState>;
+  /** The failed reads in words, in a fixed order (empty when none failed or failures are not reported). */
+  failedWords: string[];
+  /**
+   * Every part empty: "empty" only when every read answered (then "nothing came from these sources" is true);
+   * "unknown" when failures are not reported; null when a part shows something or a read failed.
+   */
+  allEmpty: "empty" | "unknown" | null;
+}
+
+/** "a", "a and b", "a, b and c". */
+export function listWords(words: string[]): string {
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+const isRecordSource = (f: string): f is RecordSource => Object.prototype.hasOwnProperty.call(RECORD_SOURCE_WORD, f);
+
+export function recordPartStates(input: { failed: readonly string[] | null; has: Record<RecordPart, boolean> }): RecordStates {
+  const known = input.failed !== null;
+  const failed = new Set(input.failed ?? []);
+  const order = Object.keys(RECORD_SOURCE_WORD) as RecordSource[];
+  const failedWords = order.filter((s) => failed.has(s)).map((s) => RECORD_SOURCE_WORD[s]);
+  // A name the hook reports that this file does not know still counts as a failed read, and may have emptied any part.
+  const unknownFailure = (input.failed ?? []).some((f) => !isRecordSource(f));
+  if (unknownFailure) failedWords.push("another source");
+  const parts = {} as Record<RecordPart, RecordPartState>;
+  for (const p of Object.keys(RECORD_PART_SOURCES) as RecordPart[]) {
+    parts[p] = input.has[p] ? "shown"
+      : !known ? "unknown"
+        : RECORD_PART_SOURCES[p].some((s) => failed.has(s)) || unknownFailure ? "failed" : "empty";
+  }
+  const states = Object.values(parts);
+  // "Nothing came from these sources" only when every read answered: one failed read anywhere withholds it.
+  const allEmpty = states.every((s) => s === "empty") && failedWords.length === 0 ? "empty"
+    : states.every((s) => s === "unknown") ? "unknown" : null;
+  return { parts, failedWords: [...new Set(failedWords)], allEmpty };
 }
 
 /** Who may see per-child speaking seconds: staff (the app's role check, useAuth().role). */
