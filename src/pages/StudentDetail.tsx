@@ -1,5 +1,4 @@
-import { useParams, Link } from "react-router-dom";
-import { carry } from "@/components/fx/Carry";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
@@ -10,11 +9,11 @@ import { FamilyTuitionExplainer } from "@/components/admin/FamilyTuitionExplaine
 import { StudentAttendanceTab } from "@/components/student/StudentAttendanceTab";
 import { StudentDiscountsTab } from "@/components/admin/discount/StudentDiscountsTab";
 import { StudentAccountInfo } from "@/components/student/StudentAccountInfo";
-import { ClassLeaderboardShared } from "@/components/shared/ClassLeaderboardShared";
 import { StudentEnrollmentsTab } from "@/components/student/StudentEnrollmentsTab";
+import { StudentEditDrawer } from "@/components/admin/StudentEditDrawer";
 import { Button } from "@/components/ui/button";
 import { getAvatarUrl } from "@/lib/avatars";
-import { Link as LinkIcon } from "lucide-react";
+import { Link as LinkIcon, Pencil } from "lucide-react";
 import { useState } from "react";
 import { StudentLinkDialog } from "@/components/admin/StudentLinkDialog";
 import { StudentProfileEdit } from "@/components/student/StudentProfileEdit";
@@ -26,34 +25,50 @@ import { CefrDefensePanel } from "@/components/cefr/CefrDefensePanel";
 import { CefrDraftsCard } from "@/components/cefr/CefrDraftsCard";
 import { LearningJourneyCard } from "@/components/student/LearningJourneyCard";
 import { useAuth } from "@/hooks/useAuth";
-import {
-  Page,
-  PageHeader,
-  Section,
-  StatusBadge,
-  UnderlineTabs,
-  UnderlineTabsContent,
-} from "@/components/aurelia";
+import { Page, Section, UnderlineTabs, UnderlineTabsContent, type Tone } from "@/components/aurelia";
 import {
   ProfileLoadFailed,
   ProfileNotFound,
   ProfileSkeleton,
   initialsOf,
   isNoRow,
+  shortDate,
   useTabParam,
 } from "@/components/admin/profile/profileKit";
+import {
+  ArrivalBeat,
+  FACT_LINK,
+  FactValue,
+  ProfileArrival,
+  ProfileHeader,
+  SignInValue,
+  type ProfileFact,
+} from "@/components/admin/profile/ProfileHeader";
+import {
+  ageOn,
+  currentClassesOf,
+  studentDecisions,
+  type DecisionAction,
+} from "@/components/admin/profile/profileDecisions";
+import { FROM_PARAM, returnLink } from "@/components/admin/profile/returnPath";
 
-/** Tab ids, in order. `/students/:id?tab=<id>` opens a profile on a tab; no parameter opens "overview". */
+/** Tab ids. `/students/:id?tab=<id>` opens a profile on a tab; no parameter opens "overview". */
 const STUDENT_TABS = ["overview", "enrollments", "tuition", "attendance", "reports", "discounts", "account"] as const;
 
+/**
+ * The tabs in the order every profile follows (Aurelia C1): the overview; who
+ * the record belongs with (enrolments); time (attendance); money (tuition,
+ * discounts); documents (reports); the account last. The ids are unchanged, so
+ * every old `?tab=` link opens the same tab.
+ */
 const TAB_ITEMS = [
   { value: "overview", label: "Overview" },
   // "Enrolments", as the shell's breadcrumb says it (src/lib/breadcrumbs.ts).
   { value: "enrollments", label: "Enrolments" },
-  { value: "tuition", label: "Tuition" },
   { value: "attendance", label: "Attendance" },
-  { value: "reports", label: "Reports" },
+  { value: "tuition", label: "Tuition" },
   { value: "discounts", label: "Discounts" },
+  { value: "reports", label: "Reports" },
   { value: "account", label: "Account" },
 ];
 
@@ -66,8 +81,14 @@ function one(value: any): any {
 const StudentDetail = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const [params] = useSearchParams();
   const [showLinkDialog, setShowLinkDialog] = useState(false);
+  // The one edit drawer of the page: the header's "Edit details", the Overview's
+  // "Change family" and the decision line's "Add it" all open it.
+  const [editOpen, setEditOpen] = useState(false);
   const [tab, setTab] = useTabParam(STUDENT_TABS, "overview");
+  // The way back: the filtered student list this profile was opened from, else the plain list.
+  const back = returnLink("students", params.get(FROM_PARAM));
 
   const {
     data: student,
@@ -101,6 +122,9 @@ const StudentDetail = () => {
 
       // If student has linked_user_id, get the user's email
       let linkedUserEmail = null;
+      // The same call as before; only whether it answered is kept, so the header can say
+      // "the address could not be loaded" instead of reading as "not linked" (Aurelia C1).
+      let linkedUserLookupFailed = false;
       if (data?.linked_user_id) {
         const response = await supabase.functions.invoke('manage-admin-users', {
           body: { action: 'listUsers' }
@@ -111,10 +135,12 @@ const StudentDetail = () => {
           if (linkedUser) {
             linkedUserEmail = linkedUser.email;
           }
+        } else {
+          linkedUserLookupFailed = true;
         }
       }
 
-      return { ...data, linkedUserEmail };
+      return { ...data, linkedUserEmail, linkedUserLookupFailed };
     },
     enabled: !!id,
   });
@@ -138,100 +164,137 @@ const StudentDetail = () => {
   if (!student) {
     return (
       <Layout>
-        <ProfileNotFound what="student" listTo="/students" listLabel="Back to students" />
+        <ProfileNotFound what="student" listTo={back.to} listLabel={back.label} />
       </Layout>
     );
   }
 
   // The classes the child is in now: an enrolment with no end, or one that ends today or later.
   const todayIso = new Date().toISOString().slice(0, 10);
-  const currentClasses: { id: string; name: string }[] = [];
-  for (const enrollment of (student.enrollments || []) as any[]) {
-    const ended = enrollment.end_date && String(enrollment.end_date) < todayIso;
-    const cls = one(enrollment.class);
-    if (!ended && cls?.id && !currentClasses.some((c) => c.id === cls.id)) {
-      currentClasses.push({ id: cls.id, name: cls.name || "Class" });
-    }
-  }
+  const currentClasses = currentClassesOf(student.enrollments as any[], todayIso);
+  const decisions = studentDecisions(student as any, todayIso);
 
   const firstClassId: string | null = one(((student.enrollments || [])[0] as any)?.class)?.id ?? null;
 
+  const status: { tone: Tone; label: string } = student.is_active
+    ? { tone: "success", label: "Active" }
+    : {
+        tone: "neutral",
+        label: shortDate((student as any).deactivated_at) ? `Inactive since ${shortDate((student as any).deactivated_at)}` : "Inactive",
+      };
+  const classCount = currentClasses.length;
+  const classWords = `${classCount} ${classCount === 1 ? "class" : "classes"}`;
+  const summary = student.is_active
+    ? classCount === 0
+      ? "In no class now"
+      : `In ${classWords} now`
+    : classCount > 0
+      ? `Still enrolled in ${classWords}`
+      : undefined;
+  const age = ageOn(student.date_of_birth, todayIso);
+
+  // Key facts: only what this page has read. The contact details are in the Overview's Details.
+  const facts: ProfileFact[] = [
+    {
+      id: "classes",
+      label: "Classes now",
+      value:
+        currentClasses.length > 0 ? (
+          <FactValue>
+            {currentClasses.map((c, i) => (
+              <span key={c.id}>
+                {i > 0 ? ", " : ""}
+                <Link to={`/admin/classes/${c.id}`} className={FACT_LINK}>
+                  {c.name}
+                </Link>
+              </span>
+            ))}
+          </FactValue>
+        ) : (
+          <FactValue quiet>None</FactValue>
+        ),
+    },
+    {
+      id: "family",
+      label: "Family",
+      value: student.family?.id ? (
+        <FactValue>
+          <Link to={`/families/${student.family.id}`} className={FACT_LINK}>
+            {student.family.name}
+          </Link>
+        </FactValue>
+      ) : (
+        <FactValue quiet>Not in a family</FactValue>
+      ),
+    },
+    {
+      id: "sign-in",
+      label: "Own sign-in",
+      value: (
+        <SignInValue
+          linked={!!student.linked_user_id}
+          email={student.linkedUserEmail}
+          lookupFailed={student.linkedUserLookupFailed}
+        />
+      ),
+    },
+    {
+      id: "dob",
+      label: "Date of birth",
+      value: shortDate(student.date_of_birth) ? (
+        <FactValue>{shortDate(student.date_of_birth)}</FactValue>
+      ) : (
+        <FactValue quiet>Not recorded</FactValue>
+      ),
+      hint: age !== null ? `Age ${age}` : undefined,
+    },
+  ];
+
+  const onDecision = (action: DecisionAction) => {
+    if (action.kind === "tab") setTab(action.tab);
+    else if (action.kind === "edit") setEditOpen(true);
+    else if (action.kind === "link") setShowLinkDialog(true);
+  };
+
   return (
     <Layout title={student.full_name}>
-      {/* Round 3 (review finding 9): room for the floating tools button on a phone, and the page's own
-          bottom padding kept from 640 px up (sm:pb-0 had removed it). */}
-      <Page variant="workspace" className="pb-24 sm:pb-16">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          {/* Round 3 (ruling M4): the photo lives here once, with a quiet "Change photo" under it
-              (the Overview no longer shows a second, larger avatar with a filled button). */}
-          <div className="flex shrink-0 flex-row items-center gap-3 sm:mt-2 sm:flex-col sm:items-start sm:gap-1">
-            <Avatar className="h-14 w-14 shrink-0 ring-1 ring-hec-line">
-              <AvatarImage src={getAvatarUrl(student.avatar_url) || undefined} alt="" className="object-cover" />
-              <AvatarFallback className="bg-hec-sunken text-hec-h3 text-hec-ink-soft">
-                {initialsOf(student.full_name)}
-              </AvatarFallback>
-            </Avatar>
-            <ProfilePictureUpload
-              variant="quiet"
-              studentId={student.id}
-              currentAvatarUrl={student.avatar_url}
-              studentName={student.full_name}
-              onUploaded={() => void refetch()}
-            />
-          </div>
-          <PageHeader
-            className="min-w-0 flex-1"
+      {/* Room for the floating tools button on a phone, and the page's own bottom padding from 640 px up.
+          The entrance is the header's (ProfileArrival), so the Page's own is off. */}
+      <Page variant="workspace" enter={false} className="pb-24 sm:pb-16">
+        <ProfileArrival key={student.id} id={`student:${student.id}`}>
+          <ProfileHeader
+            back={back}
             eyebrow="Student"
-            title={
-              <span
-                style={{ viewTransitionName: carry(`student-${student.id}`) }}
-                className="inline-block max-w-full"
-              >
-                {student.full_name}
-              </span>
+            name={student.full_name}
+            carryName={`student-${student.id}`}
+            avatar={
+              // The photo lives here once, with a quiet "Change photo" under it.
+              <div className="flex flex-row items-center gap-3 sm:flex-col sm:items-start sm:gap-1">
+                <Avatar className="h-14 w-14 shrink-0 ring-1 ring-hec-line">
+                  <AvatarImage src={getAvatarUrl(student.avatar_url) || undefined} alt="" className="object-cover" />
+                  <AvatarFallback className="bg-hec-sunken text-hec-h3 text-hec-ink-soft">
+                    {initialsOf(student.full_name)}
+                  </AvatarFallback>
+                </Avatar>
+                <ProfilePictureUpload
+                  variant="quiet"
+                  studentId={student.id}
+                  currentAvatarUrl={student.avatar_url}
+                  studentName={student.full_name}
+                  onUploaded={() => void refetch()}
+                />
+              </div>
             }
-            description={
-              <StatusBadge tone={student.is_active ? "success" : "neutral"}>
-                {student.is_active ? "Active" : "Inactive"}
-              </StatusBadge>
-            }
-            meta={
-              <>
-                <span className="min-w-0">
-                  <span className="text-hec-ink-faint">Classes </span>
-                  {currentClasses.length > 0 ? (
-                    currentClasses.map((c, i) => (
-                      <span key={c.id}>
-                        {i > 0 ? ", " : ""}
-                        <Link to={`/admin/classes/${c.id}`} className="text-hec-ink underline-offset-4 hover:underline">
-                          {c.name}
-                        </Link>
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-hec-ink">None now</span>
-                  )}
-                </span>
-                <span className="min-w-0">
-                  <span className="text-hec-ink-faint">Family </span>
-                  {student.family?.id ? (
-                    <Link to={`/families/${student.family.id}`} className="text-hec-ink underline-offset-4 hover:underline">
-                      {student.family.name}
-                    </Link>
-                  ) : (
-                    <span className="text-hec-ink">No family</span>
-                  )}
-                </span>
-                {student.linked_user_id && student.linkedUserEmail ? (
-                  <span className="min-w-0 break-all">
-                    <span className="text-hec-ink-faint">Login </span>
-                    <span className="text-hec-ink">{student.linkedUserEmail}</span>
-                  </span>
-                ) : null}
-              </>
-            }
+            status={status}
+            summary={summary}
+            facts={facts}
             actions={
               <>
+                {/* The page's one filled action: every fact an admin can change here is changed in this drawer. */}
+                <Button onClick={() => setEditOpen(true)}>
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  Edit details
+                </Button>
                 <AIReportDialog
                   studentId={student.id}
                   studentName={student.full_name}
@@ -243,92 +306,72 @@ const StudentDetail = () => {
                 </Button>
               </>
             }
+            decisions={decisions}
+            onDecision={onDecision}
           />
-        </div>
 
-        <UnderlineTabs label="Student sections" items={TAB_ITEMS} value={tab} onValueChange={setTab}>
-          <UnderlineTabsContent value="overview" className="space-y-8">
-            <StudentOverviewTab student={student} />
+          <ArrivalBeat index={4}>
+            <UnderlineTabs label="Student sections" items={TAB_ITEMS} value={tab} onValueChange={setTab}>
+              <UnderlineTabsContent value="overview" className="space-y-8">
+                {/* Classes, details, family, points and each class's board (once). */}
+                <StudentOverviewTab student={student} onEdit={() => setEditOpen(true)} />
 
-            {/* AI-maintained journey profile + language trajectory */}
-            <LearningJourneyCard studentId={student.id} />
-            <CefrGrowthChart studentId={student.id} />
-            {/* AI-suggested levels: on the chart only once approved. */}
-            <CefrDraftsCard studentId={student.id} />
-            <CefrDefensePanel
-              studentId={student.id}
-              classId={(() => {
-                const e = (student.enrollments || [])[0];
-                const c = e?.class ? (Array.isArray(e.class) ? e.class[0] : e.class) : null;
-                return c?.id ?? null;
-              })()}
-            />
+                {/* The level chart, the AI-maintained journey and the level drafts, as one part of the page.
+                    AI-suggested levels reach the chart only once a teacher approves them (CefrDraftsCard). */}
+                <Section
+                  title="Level and learning"
+                  description="The level chart, the learning journey, suggested levels waiting for a teacher, and the level defence."
+                >
+                  <div className="grid min-w-0 gap-6 xl:grid-cols-2 xl:items-start">
+                    <CefrGrowthChart studentId={student.id} />
+                    <LearningJourneyCard studentId={student.id} />
+                    <CefrDraftsCard studentId={student.id} />
+                    <CefrDefensePanel studentId={student.id} classId={firstClassId} />
+                  </div>
+                </Section>
+              </UnderlineTabsContent>
 
-            {/* Read-only: this is a profile page, not a place to award points. */}
-            {student.enrollments && student.enrollments.length > 0 && (
-              <Section title="Class rankings" size="md">
-                <div className="space-y-6">
-                  {student.enrollments.map((enrollment: any) => {
-                    // Safely extract class data - handle both array and object responses
-                    const classData = enrollment.class
-                      ? (Array.isArray(enrollment.class) ? enrollment.class[0] : enrollment.class)
-                      : null;
+              <UnderlineTabsContent value="enrollments" className="space-y-8">
+                <StudentEnrollmentsTab studentId={student.id} />
+              </UnderlineTabsContent>
 
-                    if (!classData?.id) {
-                      console.warn('Enrollment missing class ID:', enrollment);
-                      return null;
-                    }
+              <UnderlineTabsContent value="attendance" className="space-y-8">
+                <StudentAttendanceTab studentId={student.id} />
+              </UnderlineTabsContent>
 
-                    return (
-                      <div key={enrollment.id} className="space-y-2">
-                        <h3 className="whitespace-normal break-words text-hec-h3 font-medium text-hec-ink">{classData.name || 'Class'}</h3>
-                        {/* No currentStudentId: on an admin's page the board must not call this child "(you)" (review R1 minor 13). */}
-                        <ClassLeaderboardShared classId={classData.id} />
-                      </div>
-                    );
-                  }).filter(Boolean)}
+              <UnderlineTabsContent value="tuition" className="space-y-8">
+                <StudentTuitionTab studentId={student.id} />
+                <FamilyTuitionExplainer studentId={student.id} />
+              </UnderlineTabsContent>
+
+              <UnderlineTabsContent value="discounts" className="space-y-8">
+                <StudentDiscountsTab studentId={student.id} />
+              </UnderlineTabsContent>
+
+              <UnderlineTabsContent value="reports" className="space-y-8">
+                <ExamReportsManager
+                  fixedStudentId={student.id}
+                  isAdmin={true}
+                  currentUserId={user?.id}
+                  title="Exam reports"
+                />
+              </UnderlineTabsContent>
+
+              <UnderlineTabsContent value="account" className="space-y-8">
+                <div className="grid gap-8 lg:grid-cols-2">
+                  <Section title="Edit profile" size="md" divided={false}>
+                    <StudentProfileEdit studentId={student.id} />
+                  </Section>
+                  <Section title="Account information" size="md" divided={false}>
+                    <StudentAccountInfo studentId={student.id} />
+                  </Section>
                 </div>
-              </Section>
-            )}
-          </UnderlineTabsContent>
+              </UnderlineTabsContent>
+            </UnderlineTabs>
+          </ArrivalBeat>
+        </ProfileArrival>
 
-          <UnderlineTabsContent value="enrollments" className="space-y-8">
-            <StudentEnrollmentsTab studentId={student.id} />
-          </UnderlineTabsContent>
-
-          <UnderlineTabsContent value="tuition" className="space-y-8">
-            <StudentTuitionTab studentId={student.id} />
-            <FamilyTuitionExplainer studentId={student.id} />
-          </UnderlineTabsContent>
-
-          <UnderlineTabsContent value="attendance" className="space-y-8">
-            <StudentAttendanceTab studentId={student.id} />
-          </UnderlineTabsContent>
-
-          <UnderlineTabsContent value="reports" className="space-y-8">
-            <ExamReportsManager
-              fixedStudentId={student.id}
-              isAdmin={true}
-              currentUserId={user?.id}
-              title="Exam reports"
-            />
-          </UnderlineTabsContent>
-
-          <UnderlineTabsContent value="discounts" className="space-y-8">
-            <StudentDiscountsTab studentId={student.id} />
-          </UnderlineTabsContent>
-
-          <UnderlineTabsContent value="account" className="space-y-8">
-            <div className="grid gap-8 lg:grid-cols-2">
-              <Section title="Edit profile" size="md" divided={false}>
-                <StudentProfileEdit studentId={student.id} />
-              </Section>
-              <Section title="Account information" size="md" divided={false}>
-                <StudentAccountInfo studentId={student.id} />
-              </Section>
-            </div>
-          </UnderlineTabsContent>
-        </UnderlineTabs>
+        <StudentEditDrawer student={student} open={editOpen} onOpenChange={setEditOpen} />
 
         <StudentLinkDialog
           open={showLinkDialog}
