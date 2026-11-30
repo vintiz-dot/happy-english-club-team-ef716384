@@ -346,6 +346,9 @@ const base = () => ({
   eq("enrolment over a stale snapshot: the seconds' age says out of date, the consent list stays live", [enOld.state, enOld.published.stale], ["live", true]);
   eq("ageWords", [M.ageWords(0.5), M.ageWords(1), M.ageWords(10), M.ageWords(72), M.ageWords(null)], ["less than an hour ago", "1 hour ago", "10 hours ago", "3 days ago", null]);
   ok("a quiet engine has its own neutral word, never 'Out of date'", /quiet: \{ word: "No recent run", tone: "neutral"/.test(kit));
+  ok("a live region with out-of-date published seconds warns, on its link and in its facts",
+    /if \(d\.state === "live" && d\.published\?\.stale\) return \{ word: "Counted live; seconds out of date", tone: "warn"/.test(kit)
+    && /const s = diagnosticState\(d\)/.test(kit) && /diagnosticState\(d\)/.test(links));
   ok("the basis is said once for the page, not under every region",
     /\{BASIS_NOTE\}/.test(obs) && (obs.match(/BASIS_NOTE/g) ?? []).length === 2 && !/BASIS_WORDS/.test(kit) && !/What they rest on/.test(kit));
   ok("each region's facts give an age, not the publish time again", /ageWords\(d\.ageHours\)/.test(kit) && !/`\$\{at\}\$\{age/.test(kit));
