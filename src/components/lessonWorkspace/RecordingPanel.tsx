@@ -247,7 +247,10 @@ export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", d
               : copied === "no" ? "This browser did not allow copying. The address bar holds the same link."
                 : ""}
           </p>
-          {audio.error ? <p role="alert" className="text-hec-small text-hec-danger">{audio.error}</p> : null}
+          {/* A Play the browser held back is an instruction, not a failure (C3, R6 Minor 5): said in ink, politely. */}
+          {audio.error === AUDIO_WORDS.held ? (
+            <p role="status" aria-live="polite" className="text-hec-small text-hec-ink">{audio.error}</p>
+          ) : audio.error ? <p role="alert" className="text-hec-small text-hec-danger">{audio.error}</p> : null}
         </div>
       ) : null}
     </Section>
