@@ -13,6 +13,12 @@
  * when nothing else is open). The teacher's PDF is a quiet secondary.
  * For a student, "Back to Home" sits beside it. When the page hands in the LIVE list's item (`live`), the dialog stays
  * on the saved result after a hand-in (read back from that list); otherwise it closes after the moment, as before.
+ *
+ * C2 STU (30 Nov 2026, R5): the quiet way back says where it goes: "Back to Home" only when the child came from Home
+ * (`backTo="home"`), else "Back to my homework", which is the dialog's own close (m1). The sheet opens with focus on
+ * its title, not on the first button (the PDF, with a brass ring on the phone, m2), and "Next homework" puts focus
+ * on the new title (m3). It enters and leaves in the overlay time (280 ms, not 500 / 420 ms), and at once when the
+ * child's motion setting is Off (m8; the shared sheet keeps its own timing for every other screen).
  */
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -32,6 +38,7 @@ import { Disclosure } from "@/components/fx/Disclosure";
 import { pressClass } from "@/components/fx/Pressable";
 import { BUTTON, BUTTON_QUIET, FOCUS } from "@/components/student/nova/ivory";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useMotionLevel } from "@/components/fx/motion";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
 import { calmState, dateLine } from "./homework/homeworkLook";
@@ -48,6 +55,8 @@ interface HomeworkDetailDialogProps {
   live?: boolean;
   /** the student's own sign-in: where "Back to Home" goes (not given = no such link, e.g. a parent) */
   homeHref?: string;
+  /** where the quiet way back goes: Home (the child came from Home) or the homework list (this dialog's close) */
+  backTo?: "home" | "list";
   /** what to do after this one, by the home's rule, for "Next homework" after a hand-in (null: nothing else open) */
   nextHomework?: { id: string } | null;
   onOpenNext?: (hw: any) => void;
@@ -59,6 +68,18 @@ interface HomeworkDetailDialogProps {
 
 /** The one filled button of the dialog. */
 const PRIMARY = cn(BUTTON, pressClass, "bg-hec-action text-hec-on-action hover:bg-hec-action/90");
+
+/**
+ * The sheet's and the dialog's entrance and exit in the overlay time (Aurelia contract s.3: 280 ms), zeroed by the
+ * device's reduced-motion request through the token; Off in the child's own setting is at once. Arbitrary values, so
+ * tailwind-merge replaces the shared sheet's `duration-500` / `duration-300` instead of keeping both.
+ */
+const OVERLAY_TIME =
+  "data-[state=open]:duration-[var(--hec-motion-overlay)] data-[state=closed]:duration-[var(--hec-motion-overlay)]";
+const OVERLAY_NOW = "data-[state=open]:duration-0 data-[state=closed]:duration-0";
+
+/** The quiet way back at the foot: it may wrap (never cut) and leaves the primary the room it needs. */
+const BACK = cn(BUTTON_QUIET, pressClass, "min-w-0 max-w-[48%] shrink whitespace-normal px-3 text-left text-hec-small leading-tight");
 
 /** A numbered step: the number (or a tick for a result), a heading, then the content. */
 function Step({ n, title, children }: { n: number; title: React.ReactNode; children: React.ReactNode }) {
@@ -93,6 +114,7 @@ export default function HomeworkDetailDialog({
   onClose,
   live = false,
   homeHref,
+  backTo = "home",
   nextHomework = null,
   onOpenNext,
   listFailed = false,
@@ -107,6 +129,14 @@ export default function HomeworkDetailDialog({
   const [sendSlot, setSendSlot] = useState<HTMLDivElement | null>(null);
   const [phase, setPhase] = useState<SubmissionPhase | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  // the title takes focus when the sheet opens and when "Next homework" swaps the item (R5 m2, m3)
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const motionLevel = useMotionLevel();
+  const overlayTime = motionLevel === "off" ? OVERLAY_NOW : OVERLAY_TIME;
+  const focusTitle = (e: Event) => {
+    e.preventDefault();
+    titleRef.current?.focus({ preventScroll: true });
+  };
   // Home and Homework list the same query: refresh it whenever this closes, so the list is right on return.
   const closeAndRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ["student-assignments", studentId] });
@@ -158,6 +188,8 @@ export default function HomeworkDetailDialog({
     setShowWhat(!(getHomeworkStatus(homework) === "graded" && !isReadOnly));
     // (the answer box is keyed by the homework, so it mounts again and reports its own state: "loading" first)
     scroller.current?.scrollTo({ top: 0 });
+    // the button that was pressed is gone with the old answer box: focus goes to the new homework's title
+    titleRef.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [homework.id]);
 
@@ -187,11 +219,11 @@ export default function HomeworkDetailDialog({
             <StatusBadge tone={state.tone} icon={!isReadOnly && state.tone === "warn" ? Clock : undefined}>{en(state.badge)}</StatusBadge>
           </div>
           {isMobile ? (
-            <SheetTitle className="mt-3 break-words font-display text-hec-h2 font-medium text-hec-ink sm:text-hec-h1 [[data-hec-scale=young]_&]:font-bold">
+            <SheetTitle ref={titleRef} tabIndex={-1} className="mt-3 break-words font-display text-hec-h2 font-medium text-hec-ink outline-none sm:text-hec-h1 [[data-hec-scale=young]_&]:font-bold">
               {homework.title}
             </SheetTitle>
           ) : (
-            <DialogTitle className="mt-3 break-words font-display text-hec-h1 font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold">
+            <DialogTitle ref={titleRef} tabIndex={-1} className="mt-3 break-words font-display text-hec-h1 font-medium text-hec-ink outline-none [[data-hec-scale=young]_&]:font-bold">
               {homework.title}
             </DialogTitle>
           )}
@@ -355,13 +387,24 @@ export default function HomeworkDetailDialog({
         )
         : null
     : null;
-  // "See what's next" already goes Home: the quiet link is not said twice
-  const homeLink =
-    homeHref && !(onSavedResult && !(nextHomework && onOpenNext)) ? (
-      <Link to={homeHref} className={cn(BUTTON_QUIET, pressClass, "shrink-0 px-3 text-hec-small")}>
-        <Bi k="hwd.home" viClassName="text-hec-caption" />
-      </Link>
-    ) : null;
+  // The quiet way back (a student only). From Home: "Back to Home", except when the primary is already "See what's
+  // next" (which goes Home: not said twice). Otherwise: "Back to my homework", which closes this and shows the list.
+  const goesHome = !!homeHref && backTo === "home";
+  const homeLink = !homeHref
+    ? null
+    : goesHome
+      ? !(onSavedResult && !(nextHomework && onOpenNext))
+        ? (
+          <Link to={homeHref} className={BACK}>
+            <Bi k="hwd.home" viClassName="text-hec-caption" />
+          </Link>
+        )
+        : null
+      : (
+        <button type="button" onClick={closeAndRefresh} className={BACK}>
+          <Bi k="hwd.backList" viClassName="text-hec-caption" />
+        </button>
+      );
   const showFoot = !isReadOnly && (phase === "form" || !!nextAction || !!homeLink);
   const foot = showFoot ? (
     <div className="shrink-0 border-t border-hec-line bg-hec-raised px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-4">
@@ -379,7 +422,11 @@ export default function HomeworkDetailDialog({
       <Sheet open={true} onOpenChange={(open) => !open && closeAndRefresh()}>
         <SheetContent
           side="bottom"
-          className="flex h-[94dvh] max-h-[94dvh] flex-col gap-0 overflow-hidden rounded-t-hec-lg border-0 p-0 [&>button.absolute]:hidden"
+          onOpenAutoFocus={focusTitle}
+          className={cn(
+            "flex h-[94dvh] max-h-[94dvh] flex-col gap-0 overflow-hidden rounded-t-hec-lg border-0 p-0 [&>button.absolute]:hidden",
+            overlayTime,
+          )}
         >
           {/* Header scrolls with the page, so a long title never pins a third of the screen. */}
           <div
@@ -401,7 +448,13 @@ export default function HomeworkDetailDialog({
 
   return (
     <Dialog open={true} onOpenChange={(open) => !open && closeAndRefresh()}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-hec-lg p-0 sm:max-w-2xl [&>button.absolute]:hidden">
+      <DialogContent
+        onOpenAutoFocus={focusTitle}
+        className={cn(
+          "flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-hec-lg p-0 sm:max-w-2xl [&>button.absolute]:hidden",
+          overlayTime,
+        )}
+      >
         {header}
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">{body}</div>
         {foot}
