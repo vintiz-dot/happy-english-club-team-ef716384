@@ -51,7 +51,7 @@ import VideoHomeworkSubmission, { useVideoHomework } from "@/components/video-ho
 import LessonQuizPlayer, { useLessonQuiz } from "@/components/homework/LessonQuizPlayer";
 
 /** Which state the written answer box is in, so the dialog can put the right actions at its foot. */
-export type SubmissionPhase = "form" | "waiting" | "result" | "graded" | "other";
+export type SubmissionPhase = "loading" | "form" | "waiting" | "result" | "graded" | "other";
 
 interface HomeworkSubmissionProps {
   homeworkId: string;
@@ -124,8 +124,10 @@ export default function HomeworkSubmission(props: HomeworkSubmissionProps) {
   const { data: quiz, isLoading: quizLoading } = useLessonQuiz(props.homeworkId, props.studentId);
   const kind = isLoading || quizLoading ? "loading" : quiz ? "quiz" : video?.submission_type === "video" ? "video" : "written";
   const { onPhaseChange } = props;
+  // the written form reports its own states; while the lookups run it is "loading", a quiz or a video is "other"
   useEffect(() => {
-    if (kind === "quiz" || kind === "video") onPhaseChange?.("other");
+    if (kind === "loading") onPhaseChange?.("loading");
+    else if (kind === "quiz" || kind === "video") onPhaseChange?.("other");
   }, [kind, onPhaseChange]);
   // a skeleton the size of the answer box (not nothing), so the dialog does not jump when the lookups end
   if (kind === "loading") return <SkeletonText lines={4} label={en("hwd.preparing")} />;
