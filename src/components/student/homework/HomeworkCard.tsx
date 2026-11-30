@@ -37,7 +37,8 @@ export function HomeworkCard({ homework, onOpen, compact = false, index = 0 }: P
   const files = homework.homework_files?.length || 0;
   const className = homework.classes?.name || en("hwl.classFallback");
 
-  // the one brass button of a screen belongs to the first open homework
+  // the one filled button of a screen belongs to the first open homework. C3 STU (R6): in ink, the colour of every
+  // other student primary (Home's hero, the sheet's foot), no longer brass
   const hero = index === 0 && state.open;
   return (
     <article className={cn(surfaceClass("plain", "sm"), "flex flex-col gap-3", pressable)}>
@@ -95,12 +96,12 @@ export function HomeworkCard({ homework, onOpen, compact = false, index = 0 }: P
           className={cn(
             "inline-flex min-h-hec-target flex-1 items-center justify-center gap-2 rounded-hec-md px-6 text-hec-body font-medium transition-colors duration-hec-hover ease-hec",
             hero
-              ? "bg-hec-brass-fill text-hec-on-brass hover:bg-hec-brass-fill/90"
+              ? "bg-hec-action text-hec-on-action hover:bg-hec-action/90"
               : "border border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-sunken",
             FOCUS,
           )}
         >
-          <Bi k={state.cta} viClassName={hero ? "text-hec-on-brass/80" : undefined} />
+          <Bi k={state.cta} viClassName={hero ? "text-hec-on-action/80" : undefined} />
           <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
         </button>
         {!compact && homework.body && (
