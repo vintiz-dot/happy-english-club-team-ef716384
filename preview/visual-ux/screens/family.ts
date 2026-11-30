@@ -185,7 +185,15 @@ export const FAMILY_SCREENS: Record<string, ScreenDef> = {
         // a held lesson nobody marked for Khôi (another child's save made it Held): not attended, said once
         mark(4, FAMILY_CHILD_ID, "Present", 3, null),
         mark(5, FAMILY_CHILD_ID, "Late", 13), mark(6, FAMILY_CHILD_ID, "Present", 15),
-        ...(ONE ? [] : [mark(7, SECOND_CHILD_ID, "Present", 2), mark(8, SECOND_CHILD_ID, "Present", 9), mark(9, SECOND_CHILD_ID, "Present", 4, null)]),
+        ...(ONE
+          ? []
+          : [
+              mark(7, SECOND_CHILD_ID, "Present", 2), mark(8, SECOND_CHILD_ID, "Present", 9),
+              // an untouched seed on a held lesson: not counted, said
+              mark(9, SECOND_CHILD_ID, "Present", 4, null),
+              // nobody's mark but WITH the evidence note (an award proved she was in the room): counted as attended
+              { ...mark(11, SECOND_CHILD_ID, "Present", 11, null), notes: "Auto-marked from evidence: a made-up award in class" },
+            ]),
         // a lesson later today, seeded: never shown
         mark(10, FAMILY_CHILD_ID, "Present", 0, null, "Scheduled"),
       ];
