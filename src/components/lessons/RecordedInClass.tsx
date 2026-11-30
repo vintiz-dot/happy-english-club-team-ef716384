@@ -9,6 +9,7 @@ import {
   type RecordedLessonAction, type RecordedLessonInput, type RecordedLessonMonitor, type RecordedLessonState,
 } from "@/lib/recordedLessonState";
 import { LarkImport } from "@/components/recorder/LarkImport";
+import { MicMapBoard } from "@/components/recorder/MicMapBoard";
 
 /**
  * "Recorded in class": every lesson the Class recorder has touched in the last three weeks, with
@@ -201,7 +202,9 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
                   )}
                 </span>
                 {larkFor === r.id && r.scheduled_start && r.scheduled_end && (
-                  <div className="basis-full">
+                  <div className="basis-full space-y-3">
+                    {/* Owner, 30 Nov 2026: the seating chart beside the mics - as set in class, or set here if it was not. */}
+                    {r.session_id && <MicMapBoard sessionId={r.session_id} classId={r.class_id} afterClass />}
                     <LarkImport recordingId={r.id} scheduledStart={r.scheduled_start} scheduledEnd={r.scheduled_end} onClose={() => { setLarkFor(null); void q.refetch(); }} />
                   </div>
                 )}
