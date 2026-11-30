@@ -15,7 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatVND } from "@/lib/money";
-import { monthKey } from "@/lib/date";
+import { dayjs, monthKey } from "@/lib/date";
 import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
 import { showSeal } from "@/components/fx/showSeal";
 
@@ -59,6 +59,9 @@ interface AllocationPreview {
 
 export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentModalProps) {
   const [loading, setLoading] = useState(false);
+  // Why the last press did not record, said inside the dialog as well as the toast (C1).
+  // Display only: set beside the existing toast.error, cleared on the next press and on close.
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [loadingBalances, setLoadingBalances] = useState(false);
   const [families, setFamilies] = useState<Family[]>([]);
   const [selectedFamilyId, setSelectedFamilyId] = useState<string>("");
@@ -243,6 +246,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     }
 
     setLoading(true);
+    setSubmitError(null);
     try {
       const payload = {
         familyId: selectedFamilyId,
@@ -277,6 +281,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     } catch (error: any) {
       console.error("Error posting smart family payment:", error);
       toast.error(error.message || "Failed to process payment");
+      setSubmitError(error?.message || "Failed to process payment");
     } finally {
       setLoading(false);
     }
@@ -297,6 +302,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
 
   const handleClose = () => {
     resetForm();
+    setSubmitError(null);
     onClose();
   };
 
@@ -568,6 +574,20 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                 </Alert>
               )}
             </>
+          )}
+
+          {/* smart-family-payment sends no retry key from this form, so a request that got no
+              answer may still have been recorded: the panel says to check before pressing again. */}
+          {submitError && !loading && (
+            <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
+              <p className="font-medium text-hec-danger">The payment was not confirmed as recorded.</p>
+              <p className="mt-1 text-hec-ink-soft">{submitError}</p>
+              <p className="mt-1 text-hec-ink-soft">
+                Before pressing Record again, check the family's payments for{" "}
+                {dayjs(`${formData.month}-01`).format("MMMM YYYY")} in Finance &gt; Recorded: if this one is there,
+                do not enter it again.
+              </p>
+            </div>
           )}
 
           <DialogFooter className="sm:flex-wrap">
