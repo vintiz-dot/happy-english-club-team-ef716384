@@ -82,6 +82,10 @@ const Auth = () => {
   // the previous person's page. The one exception is an explicit OAuth
   // `?next=` for the agent-integration consent screen.
   const afterAuth = () => oauthNext ?? "/dashboard";
+  // C1: that same return destination travels with the person to the access-card page and back, so a parent who
+  // arrived from the consent screen and sets a password with the card still lands where they were going. Only the
+  // already-checked same-origin path (oauthReturnPath) is passed on, never the raw parameter.
+  const nextSearch = oauthNext ? `?next=${encodeURIComponent(oauthNext)}` : "";
 
   useEffect(() => {
     if (user) {
@@ -125,7 +129,8 @@ const Auth = () => {
       if (data.temporaryPassword && data.email) {
         toast.success(
           `Admin account created!\n\nEmail: ${data.email}\nTemporary Password: ${data.temporaryPassword}\n\nPlease save these credentials and change the password immediately!`,
-          { duration: 30000 }
+          // C1: the Vietnamese beneath (presentation only; the toast's own text and duration are as they were)
+          { duration: 30000, description: authCopy["toast.bootstrapDone"].vi }
         );
         setEmail(data.email);
         setShowBootstrap(false);
@@ -134,7 +139,7 @@ const Auth = () => {
         throw new Error("Bootstrap failed - no credentials returned from server");
       }
     } catch (error: any) {
-      toast.error("Bootstrap failed: " + error.message);
+      toast.error("Bootstrap failed: " + error.message, { description: authCopy["toast.bootstrapFailed"].vi });
     } finally {
       setBootstrapping(false);
     }
@@ -495,7 +500,7 @@ const Auth = () => {
       {mode !== "signup" && (
         <div className="mt-8 border-t border-hec-line pt-6">
           <Link
-            to="/claim"
+            to={`/claim${nextSearch}`}
             className={cn(
               "flex min-h-hec-target items-center gap-3 rounded-hec-lg border border-hec-line bg-hec-surface px-4 py-3 shadow-hec-1 transition-shadow duration-hec-hover ease-hec hover:shadow-hec-2",
               FOCUS,
