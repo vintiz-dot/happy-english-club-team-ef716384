@@ -46,7 +46,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { ArrowLeft, CalendarDays, ChevronDown, CircleAlert, Download, MessageSquare, PenLine, Star, Undo2, Video } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChevronDown, CircleAlert, Download, MessageSquare, PenLine, SlidersHorizontal, Star, Undo2, Video } from "lucide-react";
 import { HomeworkVideosDialog } from "@/components/video-homework/VideoReviewQueue";
 import { RichTextView } from "@/components/rich-text";
 import { dayjs } from "@/lib/date";
@@ -61,6 +61,7 @@ import { Disclosure } from "@/components/fx/Disclosure";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState, ErrorState, FilterBar, SkeletonRows, StatusBadge, Surface, FOCUS, NAME } from "@/components/aurelia";
 import { ASSIGNMENT_CLASSES_KEY } from "@/components/assignments/ClassSelector";
+import { isVideoWork, useGradingClassIds } from "@/components/teacher/HomeworkGradingClasses";
 import {
   defaultSortFor,
   gradingFiltered,
@@ -86,6 +87,8 @@ interface HomeworkGradingListProps {
    * own failure (both start from the same `teachers` read), so the picker can leave the message to it.
    */
   renderClassControl?: (opts: { listFailed: boolean }) => ReactNode;
+  /** The name of the class `classFilter` names, for the phone's folded "Filters" summary (C2 TCH, R5 Major 4). */
+  classLabel?: string | null;
 }
 
 type View = GradingView;
@@ -115,53 +118,9 @@ const WAITING_SELECT = `
           homeworks!inner(title, class_id, submission_type, classes!inner(name))
         `;
 
-/** A submission whose homework is video homework (only the To grade read knows; elsewhere false). */
-function isVideoWork(submission: any): boolean {
-  return submission?.homeworks?.submission_type === "video";
-}
-
-/**
- * The classes whose homework this teacher (or TA) grades. The same reads as
- * before; a failed read now throws (an error state) instead of reading as
- * "no classes" and so "nothing to grade".
- */
-async function fetchGradingClassIds(userId: string): Promise<string[]> {
-  // Try teacher first
-  const { data: teacher, error: teacherError } = await supabase
-    .from("teachers")
-    .select("id")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (teacherError) throw teacherError;
-
-  if (teacher) {
-    const { data: teacherSessionsData, error } = await supabase
-      .from("sessions")
-      .select("class_id")
-      .eq("teacher_id", teacher.id);
-    if (error) throw error;
-    return Array.from(new Set(teacherSessionsData?.map((s) => s.class_id) || []));
-  }
-
-  // Try TA
-  const { data: ta, error: taError } = await supabase
-    .from("teaching_assistants")
-    .select("id")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (taError) throw taError;
-
-  if (!ta) return [];
-
-  const { data: spData, error } = await supabase
-    .from("session_participants")
-    .select("sessions!inner(class_id)")
-    .eq("teaching_assistant_id", ta.id)
-    .eq("participant_type", "teaching_assistant");
-  if (error) throw error;
-
-  return Array.from(new Set((spData || []).map((sp: any) => sp.sessions?.class_id).filter(Boolean))) as string[];
-}
+// `isVideoWork` and the class read (`fetchGradingClassIds`, the same reads as before, same cache key) moved to
+// HomeworkGradingClasses.tsx in C2 TCH, so the teacher home counts "to grade" over the same classes and the same
+// rule as this list (R5 Minor 1, QA-ENGINEERING-2).
 
 const VIEWS: { value: View; label: string }[] = [
   { value: "waiting", label: "To grade" },
@@ -174,12 +133,31 @@ function handedIn(iso: string | null | undefined): string {
   return iso ? format(new Date(iso), "d MMM yyyy") : "";
 }
 
-export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, renderClassControl }: HomeworkGradingListProps) {
+export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, renderClassControl, classLabel }: HomeworkGradingListProps) {
   // ---------- the list's filters and the open work, in the address ----------
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const filters = readGradingFilters(searchParams);
+  // The typed search is NOT in the address (C2 TCH, R5 Minor 8 and QA-ENGINEERING-2): what a teacher types is
+  // usually a child's name, and an address lands in the browser's history and, on a reload, in the server's request
+  // log. It lives in this list's own state: opening a piece of work and coming Back keeps it (the list stays
+  // mounted); a reload or another page starts without it. View, order, page and class stay in the address.
+  // An old link's `?q=` is read once as the starting search and then taken out of the address.
+  const [q, setQ] = useState(() => readGradingFilters(searchParams).q);
+  useEffect(() => {
+    if (!searchParams.has("q")) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("q");
+        return next;
+      },
+      { replace: true, state: location.state },
+    );
+    // Once, on arrival: a later address never carries a search this list wrote.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const filters = { ...readGradingFilters(searchParams), q };
   const view: View = filters.view;
   // Filter changes replace the entry (Back leaves the list, as the tabs do); opening work pushes one.
   const setFilters = (change: Parameters<typeof withGradingFilters>[1]) =>
@@ -196,22 +174,6 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
   useEffect(() => {
     if (awaitingUrl && urlSubmissionId === awaitingUrl) setAwaitingUrl(null);
   }, [awaitingUrl, urlSubmissionId]);
-  // The search box keeps its own text (the address follows it a moment later, see above); a search that
-  // arrives from the address itself (Back, Forward, a reset) is put back into the box.
-  const [qInput, setQInput] = useState(filters.q);
-  const writtenQ = useRef<string[]>([]);
-  const writeQ = (q: string) => {
-    setQInput(q);
-    writtenQ.current.push(q.trim() === "" ? "" : q.slice(0, SEARCH_MAX));
-  };
-  useEffect(() => {
-    const i = writtenQ.current.indexOf(filters.q);
-    if (i >= 0) {
-      writtenQ.current = writtenQ.current.slice(i + 1);
-      return;
-    }
-    setQInput(filters.q);
-  }, [filters.q]);
   // A link naming work that is no longer waiting (graded since, or not this teacher's): said once, not opened.
   const [staleLink, setStaleLink] = useState<false | "gone" | "beyond">(false);
   const [grade, setGrade] = useState("");
@@ -238,11 +200,8 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
   const prevWaiting = useRef<number | null>(null);
   const level = useMotionLevel();
 
-  const classIdsQuery = useQuery({
-    queryKey: ["homework-grading-class-ids", user?.id],
-    queryFn: () => fetchGradingClassIds(user!.id),
-    enabled: !!user,
-  });
+  // The same read and cache key as before, now shared with the teacher home's count (HomeworkGradingClasses.tsx).
+  const classIdsQuery = useGradingClassIds();
   const classIds = classIdsQuery.data;
 
   // "To grade": handed in (submitted_at set) and no grade, oldest first, in the query itself.
@@ -289,6 +248,9 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
   const moreWaiting = (waitingQuery.data ?? []).length > WAITING_LIMIT;
   const waiting = waitingAll.filter(inClass);
   const videoWaiting = waiting.filter(isVideoWork).length;
+  // What "to grade" counts, here and on the teacher home: written work waiting, video left out (it is reviewed
+  // in the video review and counted there as videos). The list still SHOWS video rows, with "Review the video".
+  const textWaiting = waiting.length - videoWaiting;
 
   const latest: any[] = latestQuery.data ?? [];
   const latestFiltered = latest.filter((submission: any) => {
@@ -704,7 +666,7 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
   const listFiltered = gradingFiltered(filters) || classFiltered;
   // Search, order and class back to the defaults, in one change of the address (the view stays).
   const resetFilters = () => {
-    writeQ("");
+    setQ("");
     setSearchParams(
       (prev) => {
         const next = withGradingFilters(prev, { q: "", sort: defaultSortFor(view) });
@@ -716,19 +678,32 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
       { replace: true },
     );
   };
-  const changeSearch = (q: string) => {
-    writeQ(q);
-    setFilters({ q });
+  // The search is this list's own state (never the address); a new search starts on page 1.
+  const changeSearch = (next: string) => {
+    setQ(next.slice(0, SEARCH_MAX));
+    if (searchParams.has("page")) setFilters({ page: 1 });
   };
   const clearSearch = () => changeSearch("");
 
+  // ---------- a phone folds the class and the order behind one button (C2 TCH, R5 Major 4) ----------
+  // Below sm only Search stays out; "Filters (N on)" names what is chosen ("Every class · oldest first") and opens
+  // the two pickers. From sm both pickers are always there, as before. No animation: it opens at once.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersOn = (classFiltered ? 1 : 0) + (filters.sort !== defaultSortFor(view) ? 1 : 0);
+  const classWords = classFiltered
+    ? classLabel ||
+      (waitingAll.find((s: any) => s.homeworks?.class_id === classFilter)?.homeworks?.classes?.name as string | undefined) ||
+      "One class"
+    : "Every class";
+  const filtersSummary = `${classWords} · ${orderWords}`;
+
   const filterBar = (
     <FilterBar
-      query={qInput}
+      query={q}
       onQueryChange={changeSearch}
       searchLabel="Search"
       placeholder="Child, homework or class"
-      // The waiting summary below says the count; the bar speaks only for a search.
+      // The waiting summary above says the count; the bar speaks only for a search.
       resultCount={!loading && !failed && searching ? shown.length : undefined}
       formatResultCount={(n) =>
         `${n.toLocaleString("en-US")} of ${inView.length.toLocaleString("en-US")} ${n === 1 ? "matches" : "match"} the search`
@@ -736,29 +711,76 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
       onReset={listFiltered ? resetFilters : undefined}
       resetLabel="Reset filters"
     >
-      {/* Only the class read is shared with the picker; its Retry below refreshes the picker too. */}
-      {renderClassControl ? renderClassControl({ listFailed: classIdsQuery.isError }) : null}
-      <div className="w-full space-y-2 sm:w-48">
-        <label htmlFor="grading-order" className="block text-hec-small font-medium text-hec-ink">Order</label>
-        <Select value={filters.sort} onValueChange={(value) => setFilters({ sort: value as GradingSort })}>
-          <SelectTrigger id="grading-order" className="min-h-hec-target w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="oldest">Oldest first</SelectItem>
-            <SelectItem value="newest">Newest first</SelectItem>
-          </SelectContent>
-        </Select>
+      {/* Phone only: one button for the class and the order, its summary in words. */}
+      <button
+        type="button"
+        aria-expanded={filtersOpen}
+        aria-controls="grading-filters"
+        onClick={() => setFiltersOpen((open) => !open)}
+        className={cn(
+          "inline-flex min-h-hec-target w-full items-center justify-between gap-3 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 py-2 text-left text-hec-small text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken sm:hidden",
+          FOCUS,
+        )}
+      >
+        <span className="flex min-w-0 items-start gap-2">
+          <SlidersHorizontal className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+          <span className="min-w-0">
+            <span className="font-semibold">{filtersOn > 0 ? `Filters (${filtersOn} on)` : "Filters"}</span>
+            <span className={cn(NAME, "block text-hec-caption text-hec-ink-soft")}>{filtersSummary}</span>
+          </span>
+        </span>
+        <ChevronDown className={cn("h-4 w-4 shrink-0 text-hec-ink-soft", filtersOpen && "rotate-180")} aria-hidden="true" />
+      </button>
+      {/* `contents` from sm: the pickers sit in the bar's row as they always did. On a phone they are shown only
+          while the button above is open. */}
+      <div id="grading-filters" className={cn(filtersOpen ? "contents" : "hidden", "sm:contents")}>
+        {/* Only the class read is shared with the picker; its Retry below refreshes the picker too. */}
+        {renderClassControl ? renderClassControl({ listFailed: classIdsQuery.isError }) : null}
+        <div className="w-full space-y-2 sm:w-48">
+          <label htmlFor="grading-order" className="block text-hec-small font-medium text-hec-ink">Order</label>
+          <Select value={filters.sort} onValueChange={(value) => setFilters({ sort: value as GradingSort })}>
+            <SelectTrigger id="grading-order" className="min-h-hec-target w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="oldest">Oldest first</SelectItem>
+              <SelectItem value="newest">Newest first</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
     </FilterBar>
   );
+
+  // The waiting summary, in words. "To grade" counts written work only (the teacher home's count is the same:
+  // same classes, video left out); videos waiting are said after it, as the video review's. Shown ABOVE the
+  // filters so a phone reads the answer first (R5 Major 4).
+  const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+  const waitingSentence =
+    view !== "waiting"
+      ? `From the latest 100 submissions, ${orderWords}.`
+      : !waitingQuery.isSuccess
+        ? ""
+        : (moreWaiting
+            ? classFiltered
+              ? `At least ${plural(textWaiting, "piece", "pieces")} of work in this class (the oldest ${WAITING_LIMIT.toLocaleString("en-US")} across your classes were checked), ${orderWords}.`
+              : `More than ${WAITING_LIMIT.toLocaleString("en-US")} pieces of work are waiting. The oldest ${WAITING_LIMIT.toLocaleString("en-US")} are shown, ${orderWords}.`
+            : textWaiting === 0
+              ? videoWaiting > 0
+                ? "No written work is waiting for a grade."
+                : ""
+              : `${plural(textWaiting, "piece", "pieces")} of work waiting for a grade${classFiltered ? " in this class" : ""}, ${orderWords}.`) +
+          (videoWaiting > 0
+            ? ` Also ${plural(videoWaiting, "video", "videos")} for the video review, listed here too.`
+            : "");
 
   const viewBar = (
     <div className="space-y-4">
       <div role="group" aria-label="Which submissions to show" className="flex flex-wrap gap-2">
         {VIEWS.map((item) => {
           const active = view === item.value;
-          const count = item.value === "waiting" && waitingQuery.isSuccess ? waiting.length : undefined;
+          // Written work only, the same as the teacher home's "N to grade" (R5 Minor 1); videos are said in words.
+          const count = item.value === "waiting" && waitingQuery.isSuccess ? textWaiting : undefined;
           return (
             <button
               key={item.value}
@@ -785,24 +807,9 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
           );
         })}
       </div>
-      {filterBar}
       {/* The waiting summary. Not a live region: the filter bar's count speaks for a search, the chips for a view. */}
-      <p className="text-hec-small text-hec-ink-soft">
-        {view === "waiting"
-          ? waitingQuery.isSuccess
-            ? (moreWaiting
-                ? classFiltered
-                  ? `At least ${waiting.length.toLocaleString("en-US")} in this class (the oldest ${WAITING_LIMIT.toLocaleString("en-US")} across your classes were checked), ${orderWords}.`
-                  : `More than ${WAITING_LIMIT.toLocaleString("en-US")} pieces of work are waiting for a grade. The oldest ${WAITING_LIMIT.toLocaleString("en-US")} are shown, ${orderWords}.`
-                : waiting.length === 0
-                  ? ""
-                  : `${waiting.length.toLocaleString("en-US")} ${waiting.length === 1 ? "piece" : "pieces"} of work waiting for a grade${classFiltered ? " in this class" : ""}, ${orderWords}.`) +
-              (videoWaiting > 0
-                ? ` ${videoWaiting.toLocaleString("en-US")} of ${videoWaiting === 1 ? "them is a video" : "them are videos"}, reviewed in the video review.`
-                : "")
-            : ""
-          : `From the latest 100 submissions, ${orderWords}.`}
-      </p>
+      {waitingSentence ? <p className="text-hec-small text-hec-ink-soft">{waitingSentence}</p> : null}
+      {filterBar}
       {staleLink ? (
         <p role="status" className="flex items-start gap-2 text-hec-small text-hec-ink">
           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />

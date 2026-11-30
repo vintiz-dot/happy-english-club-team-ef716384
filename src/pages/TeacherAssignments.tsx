@@ -68,19 +68,28 @@ export default function TeacherAssignments() {
     setSearchParams((prev) => withClass(prev, next === "all" ? null : next), { replace: true });
   };
 
+  // The chosen class's name, for the grading list's folded "Filters" summary on a phone.
+  const selectedClassName =
+    selectedClassId === "all" ? null : (myClasses ?? []).find((c) => c.id === selectedClassId)?.name ?? null;
+  // On the Grade tab a chosen class is undone by the filter bar's "Reset filters"; the note then offers no second
+  // button for the same thing (R5 Minor 15). A link that could not be used keeps its own way out.
+  const noteClear = tab === "grade" && note.kind === "class" ? undefined : () => changeClass("all");
+
   return (
     <Layout title="Assignments">
-      <Page variant="workspace">
+      {/* No entrance: a teacher opens this page every day (R5 Minor 7; teacher motion budget 200 ms). */}
+      <Page variant="workspace" enter={false}>
         <PageHeader
           eyebrow="Homework"
           title="Assignments"
-          description="Set homework for your classes and grade what children hand in."
+          // Left out on a phone, so the work to grade starts on the first screen (R5 Major 4).
+          description={<span className="hidden sm:inline">Set homework for your classes and grade what children hand in.</span>}
         />
 
         <PageContextNote
           note={note}
           what={tab === "grade" ? "the grading list" : "this page"}
-          onClear={() => changeClass("all")}
+          onClear={noteClear}
         />
 
         <UnderlineTabs
@@ -103,6 +112,7 @@ export default function TeacherAssignments() {
           <UnderlineTabsContent value="grade" className="space-y-6">
             <HomeworkGradingList
               classFilter={selectedClassId}
+              classLabel={selectedClassName}
               onShowAllClasses={() => changeClass("all")}
               renderClassControl={({ listFailed }) => (
                 <ClassSelector

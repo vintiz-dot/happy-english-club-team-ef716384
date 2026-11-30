@@ -71,6 +71,7 @@ import {
   registerWaiting,
 } from "@/components/teacher/day/lessonState";
 import { registerHref } from "@/components/teacher/day/LessonActions";
+import { useGradingClassIds } from "@/components/teacher/HomeworkGradingClasses";
 
 export default function TeacherDashboard() {
   return (
@@ -202,18 +203,19 @@ function TeacherDashboardInner() {
   // What "My classes" shows: the list, plus today's classes it did not return (named as such).
   const shownClasses = [...(teacherClasses ?? []), ...missingToday].sort((a, b) => a.name.localeCompare(b.name));
 
-  // Ungraded homework across those classes. Same two reads as before (homeworks by class, then a head
-  // count of submitted work); the class list now comes from the one class read instead of every
-  // session the teacher ever had (that read was capped at 1000 rows and lost classes).
+  // Ungraded homework. Same two reads as before (homeworks by class, then a head count of submitted work).
   // C1 TCH-DAY (R1 m1, R2: the count included video work): it counts what the grading list offers to grade,
   // with the grading list's own filters (HomeworkGradingList's "To grade" read: handed in, `submitted_at`
   // set, and no grade or an empty one), and leaves out video homework (`homeworks.submission_type =
   // 'video'`, the list's isVideoWork), which is graded in the video review and counted below as videos to
-  // review. Same two tables; a filter changed, nothing written.
-  const classIds = (teacherClasses ?? []).map((c) => c.id);
+  // review. C2 TCH (R5 Minor 1, QA-ENGINEERING-2 item 3): over the grading list's OWN classes too (its class
+  // read, shared through HomeworkGradingClasses, one cached request), so "N to grade" here is the list's "To
+  // grade N" (it counts written work only now as well). Same tables; the class source changed, nothing written.
+  const gradingClasses = useGradingClassIds();
+  const classIds = gradingClasses.data ?? [];
   const pendingQuery = useQuery({
     queryKey: ["teacher-pending-grading", user?.id, classIds.join(",")],
-    enabled: !!user && teacherClasses !== undefined,
+    enabled: !!user && gradingClasses.data !== undefined,
     queryFn: async () => {
       if (classIds.length === 0) return 0;
 
@@ -459,15 +461,15 @@ function TeacherDashboardInner() {
 
         {/* Ungraded homework */}
         <li className="py-3">
-          {classesQuery.isError ? (
-            // The count is made from the class list; without it there is nothing to count (never a skeleton forever).
+          {gradingClasses.isError ? (
+            // The count is made from the grading classes; without them there is nothing to count (never a skeleton forever).
             <div className="space-y-1">
               <p className="text-hec-small text-hec-danger">Homework to grade: your classes did not load, so it could not be counted.</p>
-              <TextLink onClick={() => void classesQuery.refetch()}>
-                {classesQuery.isFetching ? "Trying again…" : "Try again"}
+              <TextLink onClick={() => void gradingClasses.refetch()}>
+                {gradingClasses.isFetching ? "Trying again…" : "Try again"}
               </TextLink>
             </div>
-          ) : pendingQuery.isPending || classesQuery.isPending ? (
+          ) : pendingQuery.isPending || gradingClasses.isPending ? (
             <SkeletonText lines={1} label="Counting homework to grade" />
           ) : pendingQuery.isError ? (
             <div className="space-y-1">
@@ -481,22 +483,14 @@ function TeacherDashboardInner() {
               <p className="text-hec-body font-medium text-hec-ink tabular-nums">
                 {pendingGrading} homework submission{pendingGrading === 1 ? "" : "s"} to grade
               </p>
-              {classListIncomplete && (
-                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; the list may be incomplete.</p>
-              )}
-              {/* TeacherAssignments reads ?tab=grade: this lands on its Grade tab. */}
+              {/* TeacherAssignments reads ?tab=grade: this lands on its Grade tab, whose "To grade" counts the same
+                  work over the same classes (the "may be incomplete" note went with the old class source). */}
               <TextLink to="/teacher/assignments?tab=grade" arrow>Grade homework</TextLink>
             </div>
           ) : (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-hec-small text-hec-ink-soft">No homework waiting to be graded.</p>
-                {/* No Seal on a count that may be incomplete. */}
-                <Seal show={sealed && !classListIncomplete} label="All graded" size={28} visibleLabel />
-              </div>
-              {classListIncomplete && (
-                <p className="text-hec-small text-hec-ink-soft">Counted in the classes that loaded; the list may be incomplete.</p>
-              )}
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-hec-small text-hec-ink-soft">No homework waiting to be graded.</p>
+              <Seal show={sealed} label="All graded" size={28} visibleLabel />
             </div>
           )}
         </li>
