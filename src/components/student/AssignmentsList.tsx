@@ -84,7 +84,7 @@ export default function AssignmentsList({ studentId }: AssignmentsListProps) {
                   {assignment.due_date ? (
                     <StatusBadge tone={pastDue ? "danger" : "neutral"} icon={Calendar}>
                       {pastDue ? "Past due · " : "Due "}
-                      {format(new Date(assignment.due_date), "MMM d, yyyy")}
+                      {format(new Date(assignment.due_date), "d MMM yyyy")}
                     </StatusBadge>
                   ) : (
                     <StatusBadge tone="neutral">No due date</StatusBadge>
