@@ -23,34 +23,50 @@ export const DIRECTORY_PATH: Record<Directory, string> = {
   families: "/families",
 };
 
-/** The query parameters each directory keeps its search and filters in. */
+/** The query parameters each directory keeps its search and filters in (what makes it "filtered"). */
 export const DIRECTORY_FILTER_PARAMS: Record<Directory, readonly string[]> = {
-  students: ["q", "sort", "class", "inactive", "nodob"],
+  students: ["q", "class", "inactive", "nodob"],
   teachers: ["q", "archived"],
   families: ["q"],
+};
+
+/** Parameters that change only how the rows are shown (the order): carried back, but not a filter. */
+export const DIRECTORY_VIEW_PARAMS: Record<Directory, readonly string[]> = {
+  students: ["sort"],
+  teachers: [],
+  families: [],
 };
 
 /** The parameter a profile reads its way back from. */
 export const FROM_PARAM = "from";
 
-/** True when this query string holds at least one of the directory's search or filter parameters. */
-export function isFilteredDirectory(directory: Directory, search: string): boolean {
+const hasAny = (names: readonly string[], search: string): boolean => {
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
-  return DIRECTORY_FILTER_PARAMS[directory].some((name) => {
+  return names.some((name) => {
     const value = params.get(name);
     return value !== null && value !== "";
   });
+};
+
+/** True when this query string holds at least one of the directory's search or filter parameters. */
+export function isFilteredDirectory(directory: Directory, search: string): boolean {
+  return hasAny(DIRECTORY_FILTER_PARAMS[directory], search);
+}
+
+/** True when the list differs from the plain one in any way worth returning to: a filter, or the order. */
+export function isChangedDirectory(directory: Directory, search: string): boolean {
+  return isFilteredDirectory(directory, search) || hasAny(DIRECTORY_VIEW_PARAMS[directory], search);
 }
 
 /**
  * The address a directory row opens. `directorySearch` is the directory's own
- * query string as it is now (`location.search`). Filtered: the profile path plus
- * `?from=<directory path + query>`. Not filtered: the profile path alone (the
- * address every other link in the app uses).
+ * query string as it is now (`location.search`). Filtered or re-sorted: the
+ * profile path plus `?from=<directory path + query>`. Otherwise the profile path
+ * alone (the address every other link in the app uses).
  */
 export function profileHref(directory: Directory, id: string, directorySearch: string): string {
   const base = `${DIRECTORY_PATH[directory]}/${id}`;
-  if (!isFilteredDirectory(directory, directorySearch)) return base;
+  if (!isChangedDirectory(directory, directorySearch)) return base;
   const query = directorySearch.startsWith("?") ? directorySearch : `?${directorySearch}`;
   return `${base}?${FROM_PARAM}=${encodeURIComponent(`${DIRECTORY_PATH[directory]}${query}`)}`;
 }
