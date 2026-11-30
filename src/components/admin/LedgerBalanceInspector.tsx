@@ -78,6 +78,14 @@ export function LedgerBalanceInspector() {
   }, []);
 
   useEffect(() => {
+    // A new student starts with no account chosen (C1): the last student's
+    // accounts, entries and balance never sit under the new name, nor can one
+    // of their payments be reversed from it. Display state only.
+    setAccounts([]);
+    setSelectedAccount("");
+    setEntries([]);
+    setEntriesError(null);
+    setAccountsError(null);
     if (selectedStudent) {
       loadAccounts();
     }
@@ -359,7 +367,7 @@ export function LedgerBalanceInspector() {
           <SkeletonRows rows={4} figure label="Loading the ledger entries" />
         )}
 
-        {selectedAccount && !entriesError && !loading && (
+        {selectedAccount && !accountsError && !entriesError && !loading && (
           <>
             {/* Ink, not a coloured badge: a sign on a ledger balance is not "overdue" or "paid". */}
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-hec-md border border-hec-line bg-hec-sunken p-4">
