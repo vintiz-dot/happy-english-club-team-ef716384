@@ -26,6 +26,10 @@ import { RECORD_PART_SOURCES, RECORD_SOURCE_WORD, listWords, recordPartStates, t
  * sources" is said only when every read answered. A hook that does not report failures yet is read as "not known":
  * an empty part then says "none was found, or this login could not read it", never "none".
  * On Aurelia parts: StatusBadge, links and buttons with the system's focus ring and 44 px targets, hec type sizes.
+ *
+ * Aurelia C3 (R6 Minors 3-4): the alert names only reads this record shows something from (the lesson plan is the
+ * Report region's; the approved report and the draft are named as the report's notes on each child). The office's
+ * source line says "none", never a bare "no", and the lesson monitor's as "only the lesson's teacher can open it".
  */
 const part = "min-w-0 space-y-3 border-t border-hec-line pt-4";
 const SHOWN = 300;
@@ -105,8 +109,9 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
   const states = recordPartStates({ failed, has: { talk: !noTalk, children: !noKids, transcript: !noTranscript } });
   const failedSet = new Set(failed ?? []);
   const sourcesOf = (p: RecordPart) => RECORD_PART_SOURCES[p].filter((s) => failedSet.has(s)).map((s) => RECORD_SOURCE_WORD[s]);
-  // The admin's source line: "no" only when the read answered; a failed read, or one not reported, says so.
-  const found = (yes: boolean, source: string) => (yes ? "yes" : failedSet.has(source) ? "could not be read" : failed === null ? "none found" : "no");
+  // The admin's source line: "none" only when the read answered; a failed read, or one not reported, says so (C3: "none",
+  // never a bare "no").
+  const found = (yes: boolean, source: string) => (yes ? "yes" : failedSet.has(source) ? "could not be read" : failed === null ? "none found" : "none");
   // A part is rendered when it has something, when its read failed, or (outside the workspace) to say it is empty.
   const showPart = (p: RecordPart) => states.parts[p] === "shown" || states.parts[p] === "failed" || !quietWhenEmpty;
   // Turns of a pasted transcript that carry no time: said, never given a made-up one.
@@ -277,12 +282,14 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
           )}
 
           {role === "admin" && (
+            // The office never reads a lesson monitor report (RLS gives it to the lesson's own teacher, by design), so
+            // its absence here says who can open it, not that there is none (C3, R6 Minor 4).
             <p className="text-hec-caption text-hec-ink-soft">
-              Sources found for this lesson: approved report {found(d.sources.approved, "approved")},
-              draft {found(d.sources.draft, "draft")},
-              lesson monitor {found(d.sources.monitor, "monitor")},
-              saved transcript {found(d.sources.transcript, "transcripts")},
-              who's-speaking taps {found(d.sources.taps, "marks")}.
+              Sources found for this lesson: approved report: {found(d.sources.approved, "approved")};
+              draft: {found(d.sources.draft, "draft")};
+              lesson monitor: {d.sources.monitor ? "yes" : failedSet.has("monitor") ? "could not be read" : "only the lesson's teacher can open it"};
+              saved transcript: {found(d.sources.transcript, "transcripts")};
+              who's-speaking taps: {found(d.sources.taps, "marks")}.
             </p>
           )}
         </>
