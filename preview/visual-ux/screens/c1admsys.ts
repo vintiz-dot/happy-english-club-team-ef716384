@@ -96,6 +96,12 @@ export const C1_ADMSYS_SCREENS: Record<string, ScreenDef> = {
     role: "admin", path: "/admin", query: { tab: "automation", sub: "approvals" }, name: ADMIN, pressTab: "sub",
     build: () => sysWorld(() => {}, { tables: { change_approval_queue: QUEUE() }, rpcs: approvalRpcs(true) }),
   },
+  // C2 ADM (R5 Major R1): where Reception's "Open access cards" lands: Data > Sign-in accounts, "Student access and
+  // recovery" first. Data's tab is in the address (?sub=); ?sub=bogus shows Export and import and drops the parameter.
+  "c2-data-access-cards": {
+    role: "admin", path: "/admin", query: { tab: "data", sub: "users" }, name: ADMIN,
+    build: () => sysWorld(() => {}),
+  },
   "c1-admsys-data-import": {
     role: "admin", path: "/admin", query: { tab: "data" }, name: ADMIN,
     build: () => sysWorld(() => {}, {
