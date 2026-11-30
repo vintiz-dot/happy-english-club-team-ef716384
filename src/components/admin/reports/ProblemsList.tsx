@@ -15,6 +15,7 @@ import { manageSession } from "@/components/admin/session-guard/api";
 import { approveClosedBill } from "@/components/admin/reports/approveClosedBill";
 import { keepAsCharged, type CheckProblems } from "@/hooks/useCheckProblems";
 import { monthName, type Problem, type ProblemAction } from "@/lib/checkProblems";
+import { CHECKS_ORDER } from "@/lib/copy/payrollReports";
 
 /**
  * The top of Reports > Checks: every problem the red badge counts, each with what is wrong,
@@ -33,7 +34,7 @@ const AREA: Record<Problem["area"], { word: string; icon: LucideIcon }> = {
  * `primary`: only the first problem on the screen gets a filled button (R2 m10:
  * three dark buttons in view). Every other card's actions are outline. Display only.
  */
-function ProblemCard({ p, busy, run, primary = false }: { p: Problem; busy: string | null; run: (p: Problem, a: ProblemAction, reason?: string) => Promise<void>; primary?: boolean }) {
+function ProblemCard({ p, busy, run, primary = false, position }: { p: Problem; busy: string | null; run: (p: Problem, a: ProblemAction, reason?: string) => Promise<void>; primary?: boolean; position: number }) {
   const [reason, setReason] = useState("");
   const [approving, setApproving] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -55,12 +56,21 @@ function ProblemCard({ p, busy, run, primary = false }: { p: Problem; busy: stri
 
   return (
     <li className="space-y-4 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2 text-hec-caption font-semibold uppercase tracking-wider text-hec-ink-soft">
-          <AreaIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
-          {area.word}
+      <div className="flex min-w-0 items-start gap-3">
+        {/* Its place in the order to work them (the list is an <ol>, so a screen reader hears it too). */}
+        <span
+          aria-hidden="true"
+          className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-hec-line-strong text-hec-small font-semibold tabular-nums text-hec-ink"
+        >
+          {position}
+        </span>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-2 text-hec-caption font-semibold uppercase tracking-wider text-hec-ink-soft">
+            <AreaIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
+            {area.word}
+          </div>
+          <h3 className="min-w-0 whitespace-normal break-words text-hec-body font-semibold text-hec-ink">{p.title}</h3>
         </div>
-        <h3 className="min-w-0 whitespace-normal break-words text-hec-body font-semibold text-hec-ink">{p.title}</h3>
       </div>
 
       <p className="text-hec-small text-hec-ink">
@@ -153,6 +163,9 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [shown, setShown] = useState(20);
+  // "Check again" after a check could not run: the same refresh a fix runs
+  // (the hook's own query keys), nothing else.
+  const [rechecking, setRechecking] = useState(false);
   // The last answer a fix button got, in words, beside the toast that carries it.
   const [answer, setAnswer] = useState<{ tone: "success" | "info" | "warning" | "error"; text: string } | null>(null);
   const say = {
@@ -241,6 +254,10 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
   // A check that could not run is a note, never a number, and never a clean bill of health:
   // the all-clear appears only when every check ran and found nothing.
   const incomplete = checks.notes.length > 0;
+  const checkAgain = () => {
+    setRechecking(true);
+    void refresh().finally(() => setRechecking(false));
+  };
   const couldNotRun = incomplete && (
     <Notice tone="neutral">
       <p className="font-medium">
@@ -249,6 +266,12 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
       <ul className="list-disc space-y-1 pl-5">
         {checks.notes.map((n) => <li key={n}>{n}</li>)}
       </ul>
+      <div className="pt-2">
+        <Button variant="outline" className="min-h-hec-target w-full gap-2 sm:w-auto" disabled={rechecking || !!busy} onClick={checkAgain}>
+          {rechecking && <Loader2 aria-hidden className="h-4 w-4 motion-safe:animate-spin" />}
+          {rechecking ? "Checking again..." : "Check again"}
+        </Button>
+      </div>
     </Notice>
   );
 
@@ -288,13 +311,13 @@ export function ProblemsList({ checks }: { checks: CheckProblems }) {
 
   return section(
     <span role="alert">{headline}</span>,
-    `This is everything the red count in the menu stands for. Each problem says why it matters, shows the figures, and has the button that fixes it. Checked ${checks.scope}.`,
+    `${CHECKS_ORDER} Each problem says why it matters, shows the figures, and has the button that fixes it; the first is the one to start with.`,
     <div className="space-y-4">
       {couldNotRun}
       {answerLine}
-      <ol className="space-y-4">
+      <ol className="space-y-4" aria-label={`${checks.total} problem${checks.total === 1 ? "" : "s"}, in the order to work them`}>
         {checks.problems.slice(0, shown).map((p, index) => (
-          <ProblemCard key={p.key} p={p} busy={busy} run={run} primary={index === 0} />
+          <ProblemCard key={p.key} p={p} busy={busy} run={run} primary={index === 0} position={index + 1} />
         ))}
       </ol>
       {checks.problems.length > shown && (
