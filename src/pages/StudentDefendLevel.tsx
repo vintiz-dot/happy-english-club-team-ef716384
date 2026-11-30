@@ -259,17 +259,37 @@ export default function StudentDefendLevel() {
         {next ? viLine(next) : null}
       </>
     ) : undefined;
+  /** What to do after a failure, in the school's words: reload for a stuck send, sign in again, else try again. */
+  const nextStep = (e: unknown): StudentDefendKey => {
+    const kind = e && typeof e === "object" && "kind" in e ? (e as { kind: unknown }).kind : null;
+    return kind === "stuck" ? "defend.toast.stuck" : kind === "signedOut" ? "defend.toast.signedOut" : "defend.toast.tryAgain";
+  };
+  const missingOf = (e: unknown): number =>
+    e && typeof e === "object" && "missing" in e ? Number((e as { missing: unknown }).missing) : 0;
+  /**
+   * C3 STU (R6 N4): the line under a failed start or send's ErrorState. It used to print the error's message, which
+   * can be the server's own words (`invokeDefense` passes the function's `error` through); now the same next step the
+   * toast gives, with the Vietnamese beneath for the bands that read it.
+   */
+  const failBody = (e: unknown) => {
+    const missing = missingOf(e);
+    const k: StudentDefendKey = missing > 0 ? "defend.toast.missing" : nextStep(e);
+    const vars = missing > 0 ? { n: missing } : undefined;
+    return (
+      <>
+        {dEn(k, vars)}
+        {viLine(k, vars)}
+      </>
+    );
+  };
   const failed = (k: StudentDefendKey) => (e: unknown) => {
     console.error("Defend My Level:", e);
-    const missing = e && typeof e === "object" && "missing" in e ? Number((e as { missing: unknown }).missing) : 0;
+    const missing = missingOf(e);
     if (missing > 0) {
       toast.error(dEn("defend.toast.missing", { n: missing }), { description: toastBody("defend.toast.missing", undefined, { n: missing }) });
       return;
     }
-    const kind = e && typeof e === "object" && "kind" in e ? (e as { kind: unknown }).kind : null;
-    const next: StudentDefendKey =
-      kind === "stuck" ? "defend.toast.stuck" : kind === "signedOut" ? "defend.toast.signedOut" : "defend.toast.tryAgain";
-    toast.error(dEn(k), { description: toastBody(k, next) });
+    toast.error(dEn(k), { description: toastBody(k, nextStep(e)) });
   };
 
   const startMutation = useMutation({
@@ -363,12 +383,13 @@ export default function StudentDefendLevel() {
   happened.sort((a, b) => b.at.localeCompare(a.at));
 
   return (
-    <Layout title="Defend My Level">
+    <Layout title={dEn("defend.title")}>
       <Page variant="reading" className={FIT}>
         <PageHeader
           title={
             <>
-              Defend My Level
+              {/* C3 STU (R6 N6): one name in sentence case, from the copy module like its Vietnamese */}
+              {dEn("defend.title")}
               <ViBeneath k="defend.title" show={viBeneath} />
             </>
           }
@@ -549,7 +570,7 @@ export default function StudentDefendLevel() {
                       <ErrorState
                         as="h3"
                         title={en("hwd.failTitle")}
-                        body={(submitMutation.error as Error | null)?.message}
+                        body={failBody(submitMutation.error)}
                         onRetry={() => submitMutation.mutate()}
                         retryLabel={en("hwd.retry")}
                       />
@@ -648,7 +669,7 @@ export default function StudentDefendLevel() {
                       <ErrorState
                         as="h3"
                         title={en("hwd.failTitle")}
-                        body={(startMutation.error as Error | null)?.message}
+                        body={failBody(startMutation.error)}
                         onRetry={() => startMutation.mutate()}
                         retryLabel={en("hwd.retry")}
                       />
