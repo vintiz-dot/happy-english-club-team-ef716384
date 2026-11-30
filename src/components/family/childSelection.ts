@@ -38,6 +38,19 @@ export function addressesChild(pathname: string): boolean {
   return CHILD_ADDRESSED_PATHS.includes(p);
 }
 
+/**
+ * Does this page draw its own child control (C2 FAM, R5 Minor 3: one child control per page)? The family home has its
+ * children's tabs; Tuition (any login it shows a statement to) and, for a family login, the class reports have their
+ * sibling links. There the header switcher steps aside; everywhere else it stays the way to change child.
+ */
+export function drawsOwnChildControl(pathname: string, role: string | null | undefined): boolean {
+  const p = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (p === "/family/dashboard") return true;
+  if (p === "/tuition") return role !== "admin" && role !== "teacher";
+  if (p === "/student/lesson-reports") return role === "family";
+  return false;
+}
+
 /** What the page knows about this login's own children. */
 export type Roster =
   | { status: "pending" }
