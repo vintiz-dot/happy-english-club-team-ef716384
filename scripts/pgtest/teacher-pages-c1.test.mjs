@@ -1,0 +1,125 @@
+// Teacher pages, Project Aurelia C1 TCH-PAGES (src/lib/teacherPageContext.ts), without the pages.
+//
+// Held here: (1) a child's video is found by the child's id, never by a name two children share (R2 N13);
+// (2) the grading list's filters go into the address and come back out the same, the teacher home's
+// `?tab=grade` link is still the default list, and closing the panel returns to the exact filtered list;
+// (3) a page opened for a class or a lesson says which, and says so honestly when the link is not usable;
+// (4) the search finds Vietnamese names typed without accents; the order and the pages are as shown.
+// Every name and id below is made up.
+import { build } from "esbuild";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const out = await build({ entryPoints: [resolve(repo, "src/lib/teacherPageContext.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+const file = join(mkdtempSync(join(tmpdir(), "teacher-pages-c1-")), "module.mjs");
+writeFileSync(file, out.outputFiles[0].text);
+const M = await import(pathToFileURL(file).href);
+
+let pass = 0, fail = 0;
+const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
+const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got) === JSON.stringify(want) ? "" : `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+const P = (s) => new URLSearchParams(s);
+
+// ---------------------------------------------------------------- 1. the child's video, by id (N13)
+console.log("1. the child's video is found by id");
+const videos = [
+  { id: "v1", student_id: "kid-a", students: { full_name: "Nguyễn Minh Anh" } },
+  { id: "v2", student_id: "kid-b", students: { full_name: "Nguyễn Minh Anh" } }, // same name, another child
+  { id: "v3", student_id: "kid-c", students: { full_name: "Trần Gia Bình" } },
+  { id: "v4", students: { full_name: "Nguyễn Minh Anh" } }, // a row without an id
+];
+const f = M.childFirst(videos, "kid-b");
+eq("only the child with that id is marked, not the other child with the same full name", videos.filter(f.isChild).map((v) => v.id), ["v2"]);
+eq("that child's video comes first, the rest keep their order", f.rows.map((v) => v.id), ["v2", "v1", "v3", "v4"]);
+eq("found is true", f.found, true);
+eq("a row with no student_id is never the child's", f.isChild(videos[3]), false);
+const none = M.childFirst(videos, "kid-zz");
+eq("a child with no video: nothing marked, nothing moved, found false", [none.rows.map((v) => v.id), none.found, videos.some(none.isChild)], [["v1", "v2", "v3", "v4"], false, false]);
+const noChild = M.childFirst(videos, undefined);
+eq("no child given: rows as read, nothing marked", [noChild.rows === videos, videos.some(noChild.isChild)], [true, false]);
+eq("an empty id marks nothing", videos.some(M.childFirst(videos, "  ").isChild), false);
+
+// ---------------------------------------------------------------- 2. the grading filters in the address
+console.log("2. grading filters: address round trip");
+eq("the teacher home's link is the default list", M.readGradingFilters(P("tab=grade")), { view: "waiting", q: "", sort: "oldest", page: 1 });
+eq("unknown values fall back to the defaults", M.readGradingFilters(P("tab=grade&view=nope&sort=sideways&page=-3")), { view: "waiting", q: "", sort: "oldest", page: 1 });
+eq("a page that is not a whole number is page 1", M.readGradingFilters(P("page=2.5")).page, 1);
+eq("the latest view is newest first by default", M.readGradingFilters(P("view=latest")).sort, "newest");
+const set = M.withGradingFilters(P("tab=grade&class=cls-1"), { view: "graded", q: "Minh Anh", sort: "oldest", page: 3 });
+eq("written: only what differs from the defaults, other parameters kept", Object.fromEntries(set), { tab: "grade", class: "cls-1", view: "graded", sort: "oldest", q: "Minh Anh", page: "3" });
+eq("read back the same", M.readGradingFilters(set), { view: "graded", q: "Minh Anh", sort: "oldest", page: 3 });
+const back = M.withGradingFilters(set, { view: "waiting" });
+eq("a new view drops its sort and goes to page 1, the search stays", Object.fromEntries(back), { tab: "grade", class: "cls-1", q: "Minh Anh" });
+eq("a new search goes to page 1", M.withGradingFilters(P("tab=grade&page=4"), { q: "an" }).get("page"), null);
+eq("a page change alone keeps the rest", Object.fromEntries(M.withGradingFilters(P("tab=grade&q=an"), { page: 2 })), { tab: "grade", q: "an", page: "2" });
+eq("a blank search is not written", M.withGradingFilters(P("tab=grade&q=an"), { q: "   " }).has("q"), false);
+eq("a long search is cut to the limit", M.readGradingFilters(P(`q=${"x".repeat(300)}`)).q.length, M.SEARCH_MAX);
+eq("reset keeps the tab and the class, drops the filters and the panel", Object.fromEntries(M.withoutGradingFilters(P("tab=grade&class=c&view=graded&q=a&sort=oldest&page=2&submission=s1"))), { tab: "grade", class: "c" });
+eq("the view tab is not a filter; a search or a sort is", [M.gradingFiltered(M.readGradingFilters(P("view=graded"))), M.gradingFiltered(M.readGradingFilters(P("q=a"))), M.gradingFiltered(M.readGradingFilters(P("view=latest&sort=oldest")))], [false, true, true]);
+
+console.log("2b. the open panel and the way back");
+const listUrl = "tab=grade&class=cls-1&view=graded&q=an&page=2";
+const opened = M.withSubmission(P(listUrl), "sub-7");
+eq("opening a piece of work adds only submission", Object.fromEntries(opened), { ...Object.fromEntries(P(listUrl)), submission: "sub-7" });
+eq("the open piece is read back", M.openSubmissionId(opened), "sub-7");
+eq("Back to grading is the exact filtered list", M.hrefOf("/teacher/assignments", M.withoutSubmission(opened)), `/teacher/assignments?${listUrl}`);
+eq("changing a filter keeps the open piece (closing removes it)", M.withGradingFilters(opened, { page: 3 }).get("submission"), "sub-7");
+eq("a junk submission id is ignored", M.openSubmissionId(P("submission=%3Cscript%3E")), null);
+eq("an empty query gives the bare path", M.hrefOf("/teacher/assignments", P("")), "/teacher/assignments");
+
+// ---------------------------------------------------------------- 3. the class and the lesson a page was opened for
+console.log("3. page context");
+eq("class and session read", M.readPageContext(P("class=cls-t1&session=ses-9")), { classId: "cls-t1", sessionId: "ses-9" });
+eq("?lesson= is read as the lesson too", M.readPageContext(P("class=c&lesson=ses-2")).sessionId, "ses-2");
+eq("junk ids are ignored", M.readPageContext(P("class=a%20b&session=%27x%27")), { classId: null, sessionId: null });
+const chosen = M.withClass(P("tab=grade&class=old&session=ses-9&lesson=ses-9&page=3&q=an"), "cls-2");
+eq("picking a class by hand drops the lesson and the page, keeps the rest", Object.fromEntries(chosen), { tab: "grade", class: "cls-2", q: "an" });
+eq("every class removes the class", M.withClass(P("tab=grade&class=c"), null).has("class"), false);
+eq("the address's class wins over the lesson's", M.effectiveClassId({ classId: "a", sessionId: "s" }, "b"), "a");
+eq("with no class, the lesson's class", M.effectiveClassId({ classId: null, sessionId: "s" }, "b"), "b");
+
+const mine = [{ id: "cls-t1", name: "Movers Sparks (Tue/Thu)" }, { id: "cls-t2", name: "Flyers Comets" }];
+const lesson = { date: "2026-12-01", start_time: "17:30:00", class_id: "cls-t1" };
+eq("lesson time in words (the calendar day as stored)", M.lessonWhen(lesson), "Tue 1 Dec at 17:30");
+eq("no time: the day only", M.lessonWhen({ date: "2026-12-06" }), "Sun 6 Dec");
+eq("a bad date says nothing", M.lessonWhen({ date: "06/12/2026" }), null);
+eq("nothing in the address: no note", M.contextNote({ ctx: { classId: null, sessionId: null }, classes: mine }).kind, "none");
+eq("a class of mine: named", M.contextNote({ ctx: { classId: "cls-t2", sessionId: null }, classes: mine }), { kind: "class", className: "Flyers Comets", lesson: null });
+eq("a lesson: its class and its time", M.contextNote({ ctx: { classId: null, sessionId: "s" }, classes: mine, lesson }), { kind: "class", className: "Movers Sparks (Tue/Thu)", lesson: "Tue 1 Dec at 17:30" });
+eq("a lesson of another class than ?class=: the class, without that lesson's time", M.contextNote({ ctx: { classId: "cls-t2", sessionId: "s" }, classes: mine, lesson }), { kind: "class", className: "Flyers Comets", lesson: null });
+eq("a class that is not mine: said, not shown", M.contextNote({ ctx: { classId: "cls-x", sessionId: null }, classes: mine }).kind, "not_yours");
+eq("while my classes load: nothing said yet", M.contextNote({ ctx: { classId: "cls-t1", sessionId: null }, classes: null }).kind, "none");
+eq("a lesson that could not be read", M.contextNote({ ctx: { classId: null, sessionId: "s" }, classes: mine, lesson: "failed" }).kind, "lesson_unread");
+eq("a lesson that was not found", M.contextNote({ ctx: { classId: null, sessionId: "s" }, classes: mine, lesson: null }).kind, "lesson_missing");
+eq("a failed lesson read with a class in the link still shows the class", M.contextNote({ ctx: { classId: "cls-t1", sessionId: "s" }, classes: mine, lesson: "failed" }), { kind: "class", className: "Movers Sparks (Tue/Thu)", lesson: null });
+eq("the sentence for a lesson", M.contextSentence({ kind: "class", className: "Flyers Comets", lesson: "Sat 6 Dec at 09:00" }), "Showing Flyers Comets, the class of your lesson on Sat 6 Dec at 09:00.");
+eq("the sentence for a class", M.contextSentence({ kind: "class", className: "Flyers Comets", lesson: null }), "Showing Flyers Comets only.");
+eq("the sentence when the link is not usable names the page", M.contextSentence({ kind: "not_yours" }, "the grading list"), "The class in the link is not one of yours, so the grading list shows every class.");
+eq("no sentence for none", M.contextSentence({ kind: "none" }), "");
+
+// ---------------------------------------------------------------- 4. search, order, pages
+console.log("4. search, order and pages");
+const row = (name, title, cls, at) => ({ students: { full_name: name }, homeworks: { title, classes: { name: cls } }, submitted_at: at });
+const rows = [
+  row("Nguyễn Hoàng Phương Thảo Nguyên", "Unit 6 reading log", "Movers Sparks", "2026-11-20T11:00:00Z"),
+  row("Đỗ Quang Hải", "Sea animals poster", "Flyers Comets", "2026-11-28T11:00:00Z"),
+  row("Trần Gia Bình", "Unit 6 reading log", "Movers Sparks", null),
+  row("Lê Bảo Chi", "Unit 6 reading log", "Movers Sparks", "2026-11-25T11:00:00Z"),
+];
+eq("a name typed without accents finds it", rows.filter((r) => M.submissionMatches(r, "nguyen thao")).length, 1);
+eq("đ typed as d", rows.filter((r) => M.submissionMatches(r, "do quang")).length, 1);
+eq("every word must match (name and title together)", rows.filter((r) => M.submissionMatches(r, "chi reading")).length, 1);
+eq("the class name is searched too", rows.filter((r) => M.submissionMatches(r, "comets")).length, 1);
+eq("an empty search matches everything", rows.filter((r) => M.submissionMatches(r, "  ")).length, 4);
+eq("oldest first, not handed in last", M.sortByHandedIn(rows, "oldest").map((r) => r.students.full_name[0]), ["N", "L", "Đ", "T"]);
+eq("newest first, not handed in last", M.sortByHandedIn(rows, "newest").map((r) => r.students.full_name[0]), ["Đ", "L", "N", "T"]);
+eq("sorting copies, never changes the read", rows[0].students.full_name.startsWith("Nguyễn"), true);
+eq("page 2 of 57", M.pageWindow(57, 2), { page: 2, totalPages: 3, start: 20, end: 40, rangeLabel: "21–40 of 57" });
+eq("a page past the end shows the last page", M.pageWindow(57, 9).page, 3);
+eq("nothing: one empty page", M.pageWindow(0, 4), { page: 1, totalPages: 1, start: 0, end: 0, rangeLabel: "0" });
+
+console.log(`\nteacher-pages-c1: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
