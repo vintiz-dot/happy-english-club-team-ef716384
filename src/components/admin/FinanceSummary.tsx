@@ -3,13 +3,14 @@ import { DurationVarianceNotice } from "@/components/shared/DurationVarianceNoti
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Lock, AlertTriangle, Eye, EyeOff } from "lucide-react";
+import { Lock, AlertTriangle, Eye, EyeOff, HelpCircle, RotateCw } from "lucide-react";
 import { useFinanceOverview, LOST_REVENUE_THRESHOLD_VND, FinanceMetrics } from "@/hooks/useFinanceOverview";
 import { useEarliestFinanceMonth } from "@/hooks/useEarliestFinanceMonth";
 import { MonthPicker } from "@/components/MonthPicker";
 import { dayjs, monthKey } from "@/lib/date";
 import { formatVND } from "@/lib/money";
-import { Section, Stat, StatRow, SkeletonRows, ErrorState, Money } from "@/components/aurelia";
+import { Section, Stat, StatRow, SkeletonRows, ErrorState, Money, type ActionSpec } from "@/components/aurelia";
+import { FIGURE, type FinanceView } from "@/lib/copy/finance";
 
 
 /** The supporting figures, one step under Owed / Collected and the Net figure (Stat draws text-hec-figure). Size only. */
@@ -20,14 +21,24 @@ function formatClosedDate(iso: string): string {
   return dayjs(iso).format("D MMM YYYY");
 }
 
-export function FinanceSummary({ period }: { period?: { value: string; onChange: (month: string) => void } }) {
+interface FinanceSummaryProps {
+  period?: { value: string; onChange: (month: string) => void };
+  /**
+   * The address of another Finance view for this month (FinanceTab builds it,
+   * keeping the rest of the address). Each figure links to the records behind
+   * it through this; without it the figures carry no link.
+   */
+  viewHref?: (view: FinanceView) => string;
+}
+
+export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   const { data: earliestMonth } = useEarliestFinanceMonth();
   const [localMonth, setLocalMonth] = useState(monthKey);
   const selectedMonth = period?.value ?? localMonth;
   const setSelectedMonth = period?.onChange ?? setLocalMonth;
   const [showLiveOnClosed, setShowLiveOnClosed] = useState(false);
 
-  const { data, isLoading, isError, refetch, isFetching } = useFinanceOverview(selectedMonth);
+  const { data, isLoading, isError, refetch, isFetching, dataUpdatedAt } = useFinanceOverview(selectedMonth);
 
   // Pick the metrics set to display:
   //   - Open month: always live.
@@ -65,12 +76,40 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
     .join(" and ");
   const monthLabel = dayjs(selectedMonth).format("MMMM YYYY");
 
+  // The snapshot read failed (C1): the hook then reports "not closed", which is
+  // not known. No Closed badge, no "open / live" claim: the figures are said to
+  // be live and the month's state unchecked. Close checks again by itself.
+  const snapUnknown = !!data?.snapshotFailed;
+  // Every figure's period in words, with where it came from when that is not plain.
+  const figurePeriod = showingMode === "snapshot"
+    ? `${monthLabel}, as closed`
+    : data?.isClosed || snapUnknown
+      ? `${monthLabel}, live`
+      : monthLabel;
+  // Excused loss is always worked out from the live answer, even for a closed month.
+  const livePeriod = data?.isClosed || snapUnknown ? `${monthLabel}, live` : monthLabel;
+
+  // When the figures were read, and whether the latest read failed after a
+  // first success (react-query keeps the old answer): never shown as fresh.
+  const readAt = dataUpdatedAt ? dayjs(dataUpdatedAt).tz().format("HH:mm") : null;
+  const staleAfterFailure = isError && !!data;
+  const readAgain = () => { void refetch(); };
+
+  // The records behind a figure, in this Finance area for the same month.
+  const linkTo = (view: FinanceView, label: string): ActionSpec | undefined =>
+    viewHref ? { label, to: viewHref(view) } : undefined;
+  // Payroll is its own admin tab with its own month control (it does not read the address).
+  const payrollLink: ActionSpec = {
+    label: selectedMonth === monthKey() ? "Payroll" : `Payroll (choose ${monthLabel} there)`,
+    to: "/admin?tab=payroll",
+  };
+
   return (
     <TooltipProvider>
       <div className="space-y-8">
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0 space-y-2">
             <h2 className="flex flex-wrap items-center gap-2 font-display text-hec-h1 font-medium text-hec-ink">
               Summary, {monthLabel}
               {data?.isClosed && (
@@ -88,6 +127,12 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
                     </p>
                   </TooltipContent>
                 </Tooltip>
+              )}
+              {snapUnknown && (
+                <Badge variant="warning" className="gap-1">
+                  <HelpCircle className="h-3 w-3" aria-hidden />
+                  Closing not checked
+                </Badge>
               )}
               {data?.drift?.hasMaterialDrift && (
                 <Tooltip>
@@ -114,11 +159,33 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
                 </Tooltip>
               )}
             </h2>
-            <p className="mt-1 text-hec-small text-hec-ink-soft">
-              {showingMode === "snapshot"
-                ? "Showing audit-grade snapshot. Toggle to live to inspect drift."
-                : "Showing live values — every session add/cancel is reflected immediately."}
-            </p>
+            {!snapUnknown && (
+              <p className="text-hec-small text-hec-ink-soft">
+                {!data
+                  ? null
+                  : showingMode === "snapshot"
+                    ? `Showing the closing copy (snapshot) saved ${data.closedAt ? formatClosedDate(data.closedAt) : "at the close"}. Toggle to live to inspect drift.`
+                    : data.isClosed
+                      ? "Showing live values for a closed month: worked out now, not what was frozen at the close."
+                      : "Showing live values — every session add/cancel is reflected immediately."}
+              </p>
+            )}
+            {/* When the figures were read; a failed re-read is said, never hidden behind the old answer. */}
+            {data && !staleAfterFailure && (
+              <p className="flex flex-wrap items-center gap-x-2 text-hec-caption tabular-nums text-hec-ink-soft">
+                <span>{isFetching ? "Reading the figures again…" : readAt ? `Read at ${readAt}` : null}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-hec-target gap-1 px-2"
+                  onClick={readAgain}
+                  disabled={isFetching}
+                >
+                  <RotateCw className="h-3.5 w-3.5" aria-hidden />
+                  Read again
+                </Button>
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -142,6 +209,40 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
           </div>
         </div>
 
+        {/* The month's closed state could not be read: said once, in words, with a way to ask again. */}
+        {data && snapUnknown && (
+          <div role="status" className="max-w-prose rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small">
+            <p className="flex items-center gap-2 font-medium text-hec-warn">
+              <HelpCircle className="h-4 w-4 shrink-0" aria-hidden />
+              Could not check whether {monthLabel} is closed
+            </p>
+            <p className="mt-1 text-hec-ink-soft">
+              The figures below are live, worked out now. If the month was closed, its closing copy could not be
+              read, so they may differ from it. Close {monthLabel} checks this again before it saves anything, and
+              stays unavailable while it cannot.
+            </p>
+            <Button variant="outline" size="sm" className="mt-3 min-h-hec-target" onClick={readAgain} disabled={isFetching}>
+              {isFetching ? "Checking again…" : "Check again"}
+            </Button>
+          </div>
+        )}
+
+        {/* The last read failed after an earlier one worked: the earlier figures stay, said to be old. */}
+        {staleAfterFailure && (
+          <div role="alert" className="max-w-prose rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small">
+            <p className="flex items-center gap-2 font-medium text-hec-warn">
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+              {readAt ? `Shown as read at ${readAt}; the latest read failed` : "The latest read failed"}
+            </p>
+            <p className="mt-1 text-hec-ink-soft">
+              These figures may be out of date: anything recorded since then is not in them. Nothing was changed.
+            </p>
+            <Button variant="outline" size="sm" className="mt-3 min-h-hec-target" onClick={readAgain} disabled={isFetching}>
+              {isFetching ? "Reading again…" : "Retry"}
+            </Button>
+          </div>
+        )}
+
         {/* A failed read is never a row of zeros; loading is shaped like the figures. */}
         {isLoading ? (
           <SkeletonRows rows={4} label="Loading the finance summary" />
@@ -156,35 +257,48 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
           <>
             {/* What is owed and what came in answer the page first, at figure
                 size; the rest of the bills sit one step down (R2 craft). The
-                same figures as before, in a new order. */}
+                same figures as before, in a new order. Each says its month,
+                what it adds up (src/lib/copy/finance.ts, from the hook's code)
+                and links to the records behind it for the same month. */}
             <Section title="Owed and collected" size="md" as="h3" divided={false}>
               <div className="space-y-6">
                 <StatRow columns={2} phoneColumns={1}>
                   <Stat
                     label="Outstanding, net of credit"
                     value={formatVND(displayed.totalOutstanding)}
-                    hint="Expected − Collected, so credit and overpayments are already taken off"
+                    period={figurePeriod}
+                    hint={FIGURE.outstanding}
+                    action={linkTo("overview", "Each child's balance")}
                   />
                   <Stat
                     label="Total Collected"
                     value={formatVND(displayed.totalCollected)}
-                    hint={`${displayed.collectionRate}% of expected`}
+                    period={figurePeriod}
+                    hint={FIGURE.collected(displayed.collectionRate, displayed.studentCount)}
+                    action={linkTo("recorded", "The recorded payments")}
                   />
                 </StatRow>
                 <StatRow columns={2} phoneColumns={1} className={SUPPORTING_FIGURES}>
                   <Stat
                     label="Total Expected Revenue"
                     value={formatVND(displayed.totalExpectedRevenue)}
-                    hint={`${displayed.studentCount} student${displayed.studentCount === 1 ? "" : "s"} • includes carry-in`}
+                    period={figurePeriod}
+                    hint={FIGURE.expected(displayed.studentCount)}
+                    action={linkTo("overview", "The bills")}
                   />
                   <Stat
                     label="Lost Revenues"
                     value={`${displayed.lostRevenueCount} student${displayed.lostRevenueCount === 1 ? "" : "s"}`}
+                    period={figurePeriod}
                     hint={
                       <>
-                        <Money amount={displayed.lostRevenueVnd} /> • debt &gt; <Money amount={LOST_REVENUE_THRESHOLD_VND} />
+                        <span className="block">
+                          <Money amount={displayed.lostRevenueVnd} /> • debt &gt; <Money amount={LOST_REVENUE_THRESHOLD_VND} />
+                        </span>
+                        <span className="block">{FIGURE.lost}</span>
                       </>
                     }
+                    action={linkTo("overview", "Who still owes")}
                   />
                 </StatRow>
               </div>
@@ -196,26 +310,32 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
                 <Stat
                   label="Billed (this month)"
                   value={formatVND(displayed.totalTuitionThisMonth)}
+                  period={figurePeriod}
                   hint={
-                    <span className="block space-y-1 tabular-nums">
-                      <span className="block">Gross: <Money amount={displayed.grossTuition} /></span>
-                      <span className="block">Discounts: <span className="whitespace-nowrap">{`−${formatVND(displayed.totalDiscounts)}`}</span></span>
+                    <span className="block space-y-1">
+                      <span className="block tabular-nums">Gross: <Money amount={displayed.grossTuition} /></span>
+                      <span className="block tabular-nums">Discounts: <span className="whitespace-nowrap">{`−${formatVND(displayed.totalDiscounts)}`}</span></span>
+                      <span className="block">{FIGURE.billed}</span>
                     </span>
                   }
+                  action={linkTo("bulk", "This month's invoices")}
                 />
                 <Stat
                   label="Teacher Salary"
                   // calculate-payroll failed: the hook reports 0, which is not the wage bill. Say so instead.
                   value={payrollOut ? <Unavailable /> : formatVND(data?.totalSalaryActual ?? 0)}
+                  period={monthLabel}
                   hint={
                     <span className="block space-y-1">
                       <span className="block tabular-nums">
                         Projected: {payrollOut ? "figure unavailable" : <Money amount={data?.totalSalaryProjected ?? 0} />}
                       </span>
-                      {payrollOut && (
+                      {payrollOut ? (
                         <span className="block text-hec-warn">
                           Payroll could not be calculated. This is not zero.
                         </span>
+                      ) : (
+                        <span className="block">{FIGURE.salary}</span>
                       )}
                       <span className="block">
                         <DurationVarianceNotice
@@ -225,6 +345,7 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
                       </span>
                     </span>
                   }
+                  action={payrollLink}
                 />
 
                 {/* The headline is operating spend, which is what Net Profit
@@ -244,6 +365,7 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
                   label="Expenditures"
                   // The expenditures read failed: the hook reports none, which is not the month's costs.
                   value={opsOut ? <Unavailable /> : formatVND(data?.operatingExpenditures ?? 0)}
+                  period={monthLabel}
                   hint={
                     opsOut ? (
                       <span className="block text-hec-warn">
@@ -251,7 +373,7 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
                       </span>
                     ) : (
                       <span className="block space-y-1">
-                        <span className="block">Operating costs • subtracted from net</span>
+                        <span className="block">{FIGURE.expenditures}</span>
                         {(data?.payrollExpenditures ?? 0) > 0 && (
                           <span className="block tabular-nums">
                             + <Money amount={data?.payrollExpenditures ?? 0} /> payroll booked here, counted once
@@ -261,12 +383,18 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
                       </span>
                     )
                   }
-                  action={opsOut ? { label: isFetching ? "Reading again…" : "Retry", onClick: () => { void refetch(); } } : undefined}
+                  action={
+                    opsOut
+                      ? { label: isFetching ? "Reading again…" : "Retry", onClick: () => { void refetch(); } }
+                      : linkTo("expenditures", "The expenditures")
+                  }
                 />
                 <Stat
                   label="Excused Loss"
                   value={data?.excusedLoss === null ? <Unavailable /> : formatVND(data?.excusedLoss ?? 0)}
-                  hint="Revenue forgone to excused absences • not a cost"
+                  period={livePeriod}
+                  hint={data?.excusedLoss === null ? FIGURE.excusedUnavailable : FIGURE.excused}
+                  action={linkTo("overview", "Each child's bill")}
                 />
               </StatRow>
             </Section>
@@ -284,7 +412,7 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
                 Net Profit, {monthLabel}
               </h3>
               <p className="text-hec-small text-hec-ink-soft">
-                Billed this month less teacher salary and operating costs.
+                {FIGURE.net}
               </p>
               {netOut ? (
                 <div role="status" className="mt-2 space-y-3">
@@ -309,6 +437,12 @@ export function FinanceSummary({ period }: { period?: { value: string; onChange:
                 // while the eight figures above show the live recompute.
                 <p className="mt-1 text-hec-small text-hec-ink-soft">
                   As closed: this figure is from the month's snapshot, not the live values shown above.
+                </p>
+              )}
+              {snapUnknown && (
+                // The hook works the net from the live figures when no snapshot was read.
+                <p className="mt-1 text-hec-small text-hec-ink-soft">
+                  Worked out from the live figures: whether {monthLabel} was closed could not be checked.
                 </p>
               )}
               <p className="mt-2 flex flex-wrap items-baseline gap-x-3 text-hec-ink">
