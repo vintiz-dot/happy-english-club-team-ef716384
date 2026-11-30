@@ -12,7 +12,7 @@
  * empty deck is a designed state. The child is still found by `linked_user_id` (that read is unchanged), so a family
  * or shared login has no deck: the page now says so plainly instead of "ask your teacher".
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -183,50 +183,64 @@ export function SrsReviewDeck() {
     [doneCount, dueCards.length],
   );
 
+  // C1 STU-PAGES: one frame for every state (the heading and a state line), so the deck is never a bare card
+  // on an empty page: loading, failed, no account, finished and the cards all sit under the same title.
+  const frame = (line: ReactNode, children: ReactNode) => (
+    <div className="mx-auto max-w-xl space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="font-display text-hec-h2 font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold">
+          <Bi k="srs.title" />
+        </h2>
+        {line ? <p className="text-hec-small tabular-nums text-hec-ink-soft">{line}</p> : null}
+      </div>
+      {children}
+    </div>
+  );
+
   // One pass: the account lookup and the cards read, shaped like the card they stand in for.
   if (idLoading || isLoading) {
-    return <SkeletonCard lines={3} label={en("srs.loading")} className="mx-auto max-w-xl" />;
+    return frame(null, <SkeletonCard lines={3} label={en("srs.loading")} />);
   }
 
   // A failed read, in the child's words, with the same queries' Retry. Before "no account" and "nothing today".
   if (idError || cardsError) {
     const title = words("vocab.loadFail.title");
     const body = words("vocab.loadFail.body");
-    return (
+    return frame(null, (
       <ErrorState
-        className="mx-auto max-w-xl"
+        as="h3"
         title={<>{title.en}{viBeneath ? <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">{title.vi}</span> : null}</>}
         body={<>{body.en}{viBeneath ? <span lang="vi" className="block">{body.vi}</span> : null}</>}
         onRetry={() => { void (idError ? refetchId() : refetchCards()); }}
         retrying={idFetching || cardsFetching}
       />
-    );
+    ));
   }
 
   // The lookup finished and found no student record for this sign-in (a family or a shared login, or a member of staff).
   // That is a different thing from "no cards due", and it is said as such.
   if (!studentId) {
     const staff = role === "admin" || role === "teacher";
-    return (
+    return frame(null, (
       <EmptyState
         kind="none"
-        as="h2"
+        as="h3"
         title={<Bi k={staff ? "srs.noAccountStaff" : "srs.noAccount"} />}
         body={<></>}
       />
-    );
+    ));
   }
 
   // The finish: one calm sentence. No emoji; the teen band has no picture at all.
   if (!current && !verdict) {
     const line = words(`vocab.${doneCount > 0 ? "finish" : "none"}.${band}` as VocabCopyKey);
-    return (
-      <Surface tone="quiet" padding="lg" className="mx-auto max-w-xl space-y-3 text-center" role="status">
+    return frame(doneCount > 0 ? <Bi k="srs.progressDone" vars={{ done: doneCount }} /> : null, (
+      <Surface tone="quiet" padding="lg" className="space-y-3 text-center" role="status">
         {band !== "teen" && <InkCheck size={big ? 56 : 40} className="mx-auto text-hec-leaf" />}
         <p className={cn("mx-auto max-w-sm font-display font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold", big ? "text-hec-h1" : "text-hec-h2")}>{line.en}</p>
         {viBeneath && <p className="mx-auto max-w-sm text-hec-body text-hec-ink-soft">{line.vi}</p>}
       </Surface>
-    );
+    ));
   }
 
   const shown = verdict ? verdict.card : current!;
@@ -262,17 +276,8 @@ export function SrsReviewDeck() {
   const showAnswer = words("vocab.showAnswer");
   const isVocab = shown.source === "vocab";
 
-  return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="font-display text-hec-h2 font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold">
-          <Bi k="srs.title" />
-        </h2>
-        <p className="text-hec-small tabular-nums text-hec-ink-soft">
-          <Bi k={progress.key} vars={progress.vars} />
-        </p>
-      </div>
-
+  return frame(<Bi k={progress.key} vars={progress.vars} />, (
+    <>
       {/* Flip card: the front is the question, the back is the answer, each labelled in words */}
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
@@ -387,6 +392,6 @@ export function SrsReviewDeck() {
           </span>
         </Button>
       )}
-    </div>
-  );
+    </>
+  ));
 }

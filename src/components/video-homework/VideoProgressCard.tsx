@@ -15,11 +15,22 @@ import { Emoji } from "@/components/student/walls/Emoji";
 import { useWallBand } from "@/components/student/walls/useWallBand";
 import { wallsCopy } from "@/lib/copy/studentWalls";
 
+/** Calm and specific: what the scores did, never "better and better", no emoji. */
 const TREND = {
-  up: { icon: TrendingUp, text: "You're getting better and better!", emoji: " 🚀", tone: "text-hec-leaf" },
-  steady: { icon: Minus, text: "Nice and steady - keep it up!", emoji: " 👍", tone: "text-hec-ink-soft" },
-  down: { icon: TrendingDown, text: "Let's practise a little more together", emoji: " 💪", tone: "text-hec-warn" },
+  up: { icon: TrendingUp, entry: wallsCopy["videos.trend.up"], tone: "text-hec-ink" },
+  steady: { icon: Minus, entry: wallsCopy["videos.trend.steady"], tone: "text-hec-ink-soft" },
+  down: { icon: TrendingDown, entry: wallsCopy["videos.trend.down"], tone: "text-hec-ink-soft" },
 } as const;
+
+/** The grade word as a sentence-case label; the stored value is unchanged. "Needs Help" is shown as practice, not a verdict. */
+const GRADE_LABEL: Record<string, string> = {
+  Superstar: "Superstar",
+  Amazing: "Amazing",
+  "Great Job": "Great job",
+  "Good Try": "Good try",
+  "Keep Trying": "Keep trying",
+  "Needs Help": "More practice",
+};
 
 const TYPE_EMOJI: Record<string, string> = { grammar: "🧩", vocabulary: "📚", pronunciation: "🗣️", syntax: "🧱", other: "✏️" };
 
@@ -61,7 +72,7 @@ export function VideoProgressCard({ studentId }: { studentId: string }) {
       <div className="space-y-4">
         {trend && (
           <p className={`flex items-center gap-2 text-hec-body font-medium ${trend.tone}`}>
-            <trend.icon className="h-4 w-4 shrink-0" /> <span className="min-w-0 break-words">{trend.text}<Emoji>{trend.emoji}</Emoji></span>
+            <trend.icon className="h-4 w-4 shrink-0" /> <span className="min-w-0 break-words"><BiText entry={trend.entry} /></span>
           </p>
         )}
 
@@ -71,7 +82,7 @@ export function VideoProgressCard({ studentId }: { studentId: string }) {
               <span className="min-w-0 break-words">{s.title}</span>
               <span className="flex items-center gap-2 shrink-0">
                 <span className="text-hec-caption tabular-nums text-hec-ink-soft">{dayjs(s.date).format(teen ? "D MMM YYYY" : "MMM D")}</span>
-                <Badge variant="secondary">{gradeForScore(s.score)}</Badge>
+                <Badge variant="secondary">{GRADE_LABEL[gradeForScore(s.score)] ?? gradeForScore(s.score)}</Badge>
               </span>
             </div>
           ))}

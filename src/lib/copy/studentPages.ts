@@ -48,6 +48,16 @@ export const studentPagesCopy = {
   "an.tab.points": { en: "Points", vi: "Điểm", draft: true },
   "an.tab.progress": { en: "Progress", vi: "Tiến bộ", draft: true },
   "an.tab.quests": { en: "Quests", vi: "Nhiệm vụ", draft: true },
+  // C1 STU-PAGES (m10): the analytics pop-up's Homework tab speaks the words of its tab, no "Mission" or "Quest".
+  "an.hw.progress": { en: "Homework progress", vi: "Tiến độ bài tập", draft: true },
+  "an.hw.progressFailed": { en: "Homework progress could not be loaded.", vi: "Chưa tải được tiến độ bài tập.", draft: true },
+  "an.hw.attendance": { en: "Attendance", vi: "Điểm danh", draft: true },
+  "an.hw.list": { en: "Homework list", vi: "Danh sách bài tập", draft: true },
+  "an.hw.done": { en: "Done", vi: "Đã xong", draft: true },
+  "an.hw.rate": { en: "{n}% done", vi: "Đã xong {n}%", draft: true },
+  "an.hw.none": { en: "No homework yet", vi: "Chưa có bài tập", draft: true },
+  "an.hw.noneBody": { en: "New homework will show here.", vi: "Bài tập mới sẽ hiện ở đây.", draft: true },
+
   "board.schoolTop": { en: "{rank} of {of} in the whole school", vi: "Hạng {rank} trên {of} bạn trong cả trường", draft: true },
 
   // Class gallery with no child chosen (ClassWorkGallery)

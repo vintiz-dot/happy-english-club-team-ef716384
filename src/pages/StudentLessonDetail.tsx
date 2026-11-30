@@ -266,12 +266,12 @@ export default function StudentLessonDetail() {
             teacher's words: one heading says it is the computer's notes from the recording, not checked by the
             teacher, and may be wrong. The counted figures are back at the size and place they had before Aurelia
             (small tiles at the top of this block, a553c4d7), labelled as the computer's estimate, and are never the
-            page's lead figure. The level estimate moved here from the page header for the same reason. Same row,
+            page's lead figure. Rows a teacher edited (edited_by_teacher) are titled as checked by the teacher; the counted figures stay labelled as the computer's estimate. No model-made level is shown. Same row,
             same reader; whether a child should see it at all is the owner's decision (status file). */}
         {m && (
           <Section
-            title={<BiText k="lesson.machine.title" />}
-            description={<BiText k="lesson.machine.body" />}
+            title={<BiText k={m.edited_by_teacher ? "lesson.machine.titleChecked" : "lesson.machine.title"} />}
+            description={<BiText k={m.edited_by_teacher ? "lesson.machine.bodyChecked" : "lesson.machine.body"} />}
           >
             <div className="space-y-4">
               <div className="space-y-2">

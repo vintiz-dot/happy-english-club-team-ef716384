@@ -12,10 +12,12 @@
  *     with Retry, nothing invented (no "Level 1", no "0 XP") when the read failed or is still out;
  *   - English with the Vietnamese beneath through `Bi`; the entrance follows the chosen motion level (Calm fades,
  *     Off and reduced motion are instant), not only the OS setting.
+ *
+ * C1 STU-PAGES (m18): the layout is the contract's. A Page with its header (who, and what is kept), the class
+ * catalogue as the one action beside "what you can still open", rows of equal height, Surface instead of Card.
+ * Nothing is read or written differently; the entrance is the Page's own, which follows the motion level.
  */
-import { motion } from "framer-motion";
-import { Card, CardContent } from "@/components/ui/card";
-import { ErrorState, SkeletonCard } from "@/components/aurelia";
+import { Page, PageHeader, Section, Split, Surface, SurfaceLink, ErrorState, SkeletonCard } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { ClassCatalog } from "./ClassCatalog";
 import { LevelProgressRing } from "./LevelProgressRing";
@@ -25,9 +27,7 @@ import { useCopy } from "@/lib/copy/useCopy";
 import type { StudentCopyKey } from "@/lib/copy/student";
 import { useStudentPointsSummary } from "@/hooks/useClassBoard";
 import { useAgeBand } from "@/hooks/useAgeBand";
-import { useMotionLevel } from "@/components/fx/motion";
-import { Link } from "react-router-dom";
-import { BookOpen, Trophy, Zap, FileText, Wallet, Rocket, GraduationCap, type LucideIcon } from "lucide-react";
+import { BookOpen, Trophy, Zap, FileText, Wallet, GraduationCap, type LucideIcon } from "lucide-react";
 
 interface InactiveStudentLandingProps {
   student: {
@@ -44,13 +44,6 @@ export function InactiveStudentLanding({ student, isReturning, studentId }: Inac
   const { en } = useCopy();
   const { band } = useAgeBand();
   const teen = band === "teen";
-  const motionLevel = useMotionLevel();
-  const enter =
-    motionLevel === "full"
-      ? { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const } }
-      : motionLevel === "calm"
-        ? { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.24 } }
-        : { initial: false as const, animate: { opacity: 1 }, transition: { duration: 0 } };
 
   // The server's level (student_points_summary), as on every other screen. Unchanged query.
   const { data: pointsSummary, isError: pointsError, isFetching: pointsFetching, refetch } = useStudentPointsSummary(
@@ -78,129 +71,114 @@ export function InactiveStudentLanding({ student, isReturning, studentId }: Inac
     { icon: GraduationCap, title: "inactive.benefit.lessons", body: "inactive.benefit.lessons.body" },
   ];
 
-  return (
-    <motion.div className="mx-auto max-w-5xl space-y-8" {...enter}>
-      <div className="relative overflow-hidden rounded-hec-lg border border-hec-line bg-hec-surface shadow-hec-1">
-        <div className="relative p-6 md:p-12">
-          {isReturning ? (
-            <div className="flex flex-col items-center gap-8 lg:flex-row">
-              {hero ? (
-                <LevelProgressRing
-                  avatarUrl={student.avatar_url}
-                  name={student.full_name}
-                  level={hero.level}
-                  currentXp={hero.currentXp}
-                  nextLevelXp={hero.nextLevelXp}
-                  progress={hero.progress}
-                  totalXp={pointsSummary?.all_time ?? 0}
-                  size="lg"
-                />
-              ) : !answered && !pointsError ? (
-                <SkeletonCard figure lines={1} label={en("progress.loading")} className="w-56 shrink-0" />
-              ) : null}
-              <div className="min-w-0 flex-1 space-y-3 text-center lg:text-left">
-                <h1 className="font-display text-hec-display font-medium text-hec-ink">
-                  <Bi k="inactive.welcomeBack" vars={{ name }} />
-                </h1>
-                {hero ? (
-                  <p className="text-hec-body text-hec-ink-soft">
-                    <Bi
-                      k={heroTitle ? "inactive.kept" : "inactive.keptTeen"}
-                      vars={{
-                        title: heroTitle ?? "",
-                        level: hero.level,
-                        n: Number(pointsSummary?.all_time ?? 0).toLocaleString(),
-                      }}
-                    />
-                  </p>
-                ) : pointsError ? (
-                  <ErrorState
-                    title={<Bi k="progress.error" />}
-                    onRetry={() => {
-                      void refetch();
-                    }}
-                    retrying={pointsFetching}
-                    retryLabel={en("next.retry")}
-                    retryingLabel={en("next.retrying")}
-                  />
-                ) : null}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-4 text-center">
-              <h1 className="font-display text-hec-display font-medium text-hec-ink">
-                <Bi k="inactive.welcome" vars={{ name }} />
-              </h1>
-              <p className="mx-auto max-w-lg text-hec-body text-hec-ink-soft">
-                <Bi k="inactive.welcome.body" />
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
+  // The header's sentence: what is kept (from an answered read only), or what a class gives.
+  const description = !isReturning ? (
+    <Bi k="inactive.welcome.body" />
+  ) : hero ? (
+    <Bi
+      k={heroTitle ? "inactive.kept" : "inactive.keptTeen"}
+      vars={{
+        title: heroTitle ?? "",
+        level: hero.level,
+        n: Number(pointsSummary?.all_time ?? 0).toLocaleString(),
+      }}
+    />
+  ) : undefined;
 
-      {!isReturning && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {benefits.map((item) => (
-            <Card key={item.title} className="h-full">
-              <CardContent className="space-y-3 p-4 text-center sm:p-6">
-                <item.icon className="mx-auto h-10 w-10 text-hec-ink-soft" aria-hidden />
-                <h2 className="text-hec-h3 font-semibold text-hec-ink">
-                  <Bi k={item.title} />
-                </h2>
-                <p className="text-hec-small text-hec-ink-soft">
-                  <Bi k={item.body} />
-                </p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+  const aside = (
+    <div className="space-y-6">
+      {isReturning &&
+        (hero ? (
+          <Surface tone="quiet" padding="md" className="flex justify-center">
+            <LevelProgressRing
+              avatarUrl={student.avatar_url}
+              name={student.full_name}
+              level={hero.level}
+              currentXp={hero.currentXp}
+              nextLevelXp={hero.nextLevelXp}
+              progress={hero.progress}
+              totalXp={pointsSummary?.all_time ?? 0}
+              size="lg"
+            />
+          </Surface>
+        ) : !answered && !pointsError ? (
+          <SkeletonCard figure lines={1} label={en("progress.loading")} />
+        ) : pointsError ? (
+          <ErrorState
+            title={<Bi k="progress.error" />}
+            onRetry={() => {
+              void refetch();
+            }}
+            retrying={pointsFetching}
+            retryLabel={en("next.retry")}
+            retryingLabel={en("next.retrying")}
+          />
+        ) : null)}
 
-      {isReturning && (
-        <div className="grid gap-4 sm:grid-cols-3">
+      {isReturning ? (
+        <ul className="grid gap-3">
           {tiles.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              className="block min-h-hec-target rounded-hec-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-            >
-              <Card className="group h-full cursor-pointer transition-shadow duration-hec-1 ease-hec hover:shadow-hec-2">
-                <CardContent className="flex items-center gap-4 p-4 sm:p-6">
-                  <div className="shrink-0 rounded-hec-md bg-hec-sunken p-3">
+            <li key={item.to}>
+              <SurfaceLink to={item.to} padding="sm" className="h-full">
+                <span className="flex items-center gap-4">
+                  <span className="shrink-0 rounded-hec-md bg-hec-sunken p-3">
                     <item.icon className="h-6 w-6 text-hec-ink" aria-hidden />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-hec-h3 font-semibold text-hec-ink">
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-hec-h3 font-semibold text-hec-ink">
                       <Bi k={item.title} />
-                    </h2>
-                    <p className="text-hec-small text-hec-ink-soft">
+                    </span>
+                    <span className="block text-hec-small text-hec-ink-soft">
                       <Bi k={item.body} />
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
+                    </span>
+                  </span>
+                </span>
+              </SurfaceLink>
+            </li>
           ))}
-        </div>
+        </ul>
+      ) : (
+        <ul className="space-y-4">
+          {benefits.map((item) => (
+            <li key={item.title} className="flex items-start gap-3">
+              <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-hec-line bg-hec-surface text-hec-ink">
+                <item.icon className="h-5 w-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-hec-body font-medium text-hec-ink">
+                  <Bi k={item.title} />
+                </span>
+                <span className="block text-hec-small text-hec-ink-soft">
+                  <Bi k={item.body} />
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
+    </div>
+  );
 
-      <div className="space-y-4">
-        <div className="flex items-start gap-3">
-          <div className="shrink-0 rounded-hec-md bg-hec-sunken p-3">
-            <Rocket className="h-6 w-6 text-hec-ink-soft" aria-hidden />
-          </div>
-          <div className="min-w-0">
-            <h2 className="font-display text-hec-h1 font-medium text-hec-ink">
-              <Bi k={isReturning ? "inactive.choose" : "inactive.available"} />
-            </h2>
-            <p className="text-hec-small text-hec-ink-soft">
-              <Bi k="inactive.request" />
-            </p>
-          </div>
-        </div>
-        <ClassCatalog studentId={studentId} />
-      </div>
-    </motion.div>
+  return (
+    <Page variant="workspace" className="px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2">
+      <PageHeader
+        title={<Bi k={isReturning ? "inactive.welcomeBack" : "inactive.welcome"} vars={{ name }} />}
+        description={description}
+      />
+      <Split
+        phoneOrder="main-first"
+        ratio="7-5"
+        main={
+          <Section
+            title={<Bi k={isReturning ? "inactive.choose" : "inactive.available"} />}
+            description={<Bi k="inactive.request" />}
+          >
+            <ClassCatalog studentId={studentId} />
+          </Section>
+        }
+        aside={aside}
+        asideLabel={en(isReturning ? "inactive.tile.homework" : "inactive.benefit.lessons")}
+      />
+    </Page>
   );
 }

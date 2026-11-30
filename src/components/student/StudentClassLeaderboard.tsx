@@ -20,9 +20,10 @@ import { StyledClassBoard } from "@/components/leaderboard/StyledClassBoard";
 import { PeriodPicker, THIS_MONTH } from "@/components/leaderboard/PeriodPicker";
 import { useClassMonitor } from "@/hooks/useClassMonitor";
 import { BeforeJoinedError, NoTermError, useClassBoard } from "@/hooks/useClassBoard";
-import { hanoiToday, SERVER_KEY_OF, type PeriodChoice } from "@/lib/leaderboard/board";
+import { hanoiToday, SERVER_KEY_OF, shownPoints, type PeriodChoice } from "@/lib/leaderboard/board";
 import type { BoardCategory } from "@/components/leaderboard/types";
-import { fillPages, studentPagesCopy as P } from "@/lib/copy/studentPages";
+import { BiText } from "@/components/student/band/BiText";
+import { studentPagesCopy as P } from "@/lib/copy/studentPages";
 
 interface StudentClassLeaderboardProps {
   classId: string;
@@ -98,13 +99,19 @@ export function StudentClassLeaderboard({
       {/* STU-PAGES-R2 (ruling 4): the whole-school position is shown only to a child in the school's top ten;
           anyone else sees their own points for the period, with no position. A display rule only: the read and
           the server's ranks are unchanged. */}
-      {self?.centre && (
-        <p className="px-4 pb-2 text-hec-small text-hec-ink-soft sm:px-6">
-          {self.centre.rank <= SCHOOL_TOP
-            ? fillPages(P["board.schoolTop"].en, { rank: ordinal(self.centre.rank), of: self.centre.of })
-            : fillPages(P["an.points"].en, { n: Number(self.total ?? self.points ?? 0) || 0 })}
-          {board?.period?.label ? ` · ${board.period.label}` : ""}
-        </p>
+      {self?.centre && board && (
+        <div className="px-4 pb-2 text-hec-small text-hec-ink-soft sm:px-6">
+          {self.centre.rank <= SCHOOL_TOP ? (
+            <BiText
+              entry={P["board.schoolTop"]}
+              vars={{ rank: ordinal(self.centre.rank), of: self.centre.of }}
+            />
+          ) : (
+            // The same figure the board shows for this child (tab, per-lesson or total).
+            <BiText entry={P["an.points"]} vars={{ n: Math.round(shownPoints(board, self, tab ? SERVER_KEY_OF[tab] : null) * 10) / 10 }} />
+          )}
+          {board.period?.label ? <span className="block">{board.period.label}</span> : null}
+        </div>
       )}
 
       {isLoading ? (

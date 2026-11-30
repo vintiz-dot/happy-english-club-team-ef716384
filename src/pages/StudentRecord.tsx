@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw, Video } from "lucide-react";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
-import { EmptyState, ErrorState, Page, PageHeader, Section, SkeletonRows, StatusBadge, Surface } from "@/components/aurelia";
+import { EmptyState, ErrorState, Page, PageHeader, Section, SkeletonRows, Surface } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchStudentHomework } from "@/lib/studentHomework";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
@@ -26,6 +26,9 @@ interface Task {
 }
 
 /** The shell's <main> already carries the gutters and the top padding (as the home's Pages do). */
+/** A status is a plain line under the title (an icon and its words), never a pill: a pill wrapped inside itself at 1280. */
+const STATUS_LINE = "inline-flex min-w-0 items-start gap-1.5 text-hec-small text-hec-ink-soft";
+
 const FIT = "px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2";
 
 /**
@@ -178,13 +181,13 @@ function TaskRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
         <span className="block break-words text-hec-h3 font-medium text-hec-ink">{task.title}</span>
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {task.status === "approved" && (
-            <StatusBadge tone="success"><BiText always entry={wallsCopy["record.approved"]} /></StatusBadge>
+            <span className={STATUS_LINE}><CheckCircle2 className="h-4 w-4 shrink-0 text-hec-leaf" aria-hidden /><BiText always entry={wallsCopy["record.approved"]} /></span>
           )}
           {task.status === "sent" && (
-            <StatusBadge tone="neutral"><BiText always entry={wallsCopy["record.withTeacher"]} /></StatusBadge>
+            <span className={STATUS_LINE}><BiText always entry={wallsCopy["record.withTeacher"]} /></span>
           )}
           {task.status === "returned" && (
-            <StatusBadge tone="neutral"><BiText always entry={wallsCopy["record.again"]} /></StatusBadge>
+            <span className={STATUS_LINE}><RotateCcw className="h-4 w-4 shrink-0" aria-hidden /><BiText always entry={wallsCopy["record.again"]} /></span>
           )}
           {task.status === "todo" && !task.due && (
             <span className="text-hec-small text-hec-ink-soft"><BiText always entry={wallsCopy["record.ready"]} /></span>
