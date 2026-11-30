@@ -294,6 +294,8 @@ const SUITES = [
   { name: "admin balances", file: "admin-balances.test.mjs", migrations: [] },
   // Aurelia C1 TCH-PAGES (30 Nov 2026): a video matched by child id, the grading filter round trip, class context.
   { name: "teacher pages c1", file: "teacher-pages-c1.test.mjs", migrations: [] },
+  // Aurelia C3 FIN (30 Nov 2026): a family payment with an unclear answer is held until Recorded payments is checked.
+  { name: "family payment guard", file: "family-payment-guard.test.mjs", migrations: [] },
   { name: "lesson report navigation", file: "lesson-report-navigation.test.mjs", migrations: [] },
   { name: "finance and reception navigation", file: "../finance-reception-navigation.test.mjs", migrations: [] },
   { name: "lesson workspace", file: "lesson-workspace.test.mjs", migrations: [] },
