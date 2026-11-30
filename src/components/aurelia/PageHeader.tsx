@@ -27,6 +27,13 @@ export interface PageHeaderProps extends Omit<React.HTMLAttributes<HTMLElement>,
    * (the primary action first); from `sm` they sit in a row, from `lg` to the right.
    */
   actions?: React.ReactNode;
+  /**
+   * Where the actions sit from `lg`. "beside" (default): to the right of the title, as before. "below": on their own
+   * row under the meta, aligned left with it, so a long record name (a child, a teacher, a class) has the full
+   * measure instead of being squeezed into a narrow column beside the buttons (C2, R5 Major P1). Phone and tablet
+   * are the same in both: the actions wrap under the title.
+   */
+  actionsPlacement?: "beside" | "below";
   /** A trail of parent pages, shown above everything else. */
   breadcrumb?: BreadcrumbStep[];
   /** "display" (default, 28-40 px) or "hero" (36-56 px; one per landing page at most). */
@@ -85,13 +92,31 @@ function Crumbs({ steps }: { steps: BreadcrumbStep[] }) {
  */
 export const PageHeader = React.forwardRef<HTMLElement, PageHeaderProps>(
   (
-    { eyebrow, title, description, meta, actions, breadcrumb, size = "display", as = "h1", className, ...rest },
+    {
+      eyebrow,
+      title,
+      description,
+      meta,
+      actions,
+      actionsPlacement = "beside",
+      breadcrumb,
+      size = "display",
+      as = "h1",
+      className,
+      ...rest
+    },
     ref,
   ) => {
+    const below = actionsPlacement === "below";
     return (
       <header ref={ref} className={cn("min-w-0 space-y-4", className)} {...rest}>
         {breadcrumb && breadcrumb.length > 0 ? <Crumbs steps={breadcrumb} /> : null}
-        <div className="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <div
+          className={cn(
+            "flex min-w-0 flex-col",
+            below ? "gap-5" : "gap-6 lg:flex-row lg:items-end lg:justify-between",
+          )}
+        >
           <div className="min-w-0 max-w-3xl space-y-2">
             {eyebrow ? <p className={EYEBROW}>{eyebrow}</p> : null}
             {React.createElement(
@@ -115,7 +140,12 @@ export const PageHeader = React.forwardRef<HTMLElement, PageHeaderProps>(
             ) : null}
           </div>
           {actions ? (
-            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center lg:shrink-0 lg:justify-end [&>*]:w-full sm:[&>*]:w-auto">
+            <div
+              className={cn(
+                "flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center [&>*]:w-full sm:[&>*]:w-auto",
+                below ? "sm:justify-start" : "lg:shrink-0 lg:justify-end",
+              )}
+            >
               {actions}
             </div>
           ) : null}
