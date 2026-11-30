@@ -1,8 +1,10 @@
-Where I am / next step: all findings 1-8 committed on `aurelia/c1-adm-classes` (base `0cce513d`), written, not type-checked or rendered (shared-PC rule). Next: the lead applies "Needs the lead" item 1 (ClassesDirectory query props; without it `ClassesList.tsx` does not type-check), registers the preview screens (item 2), type-checks, and runs the e2e recipe below.
+Where I am / next step: all findings 1-8 and the code-review fixes committed on `aurelia/c1-adm-classes` (base `0cce513d`), written, not type-checked or rendered (shared-PC rule). Next: the lead applies "Needs the lead" 1 (ClassesDirectory query props: the branch type-checks without it, but the directory search reaches the address only with it) and 2 (preview registration), type-checks, and runs the e2e recipe below.
 
 # C1 ADM-CLASSES: class workspace, School Schedule, session dialogs
 
 Suites run here (pure, no migrations): `node scripts/pgtest/money-write-paths.test.mjs` 20/20, `node scripts/pgtest/navigation-reachability.test.mjs` 113/113. Nothing else was run (no tsc, vite, bun, run.mjs).
+
+Code review (`code-review medium`) found five; all handled: (1) `ClassesList` passed props `ClassesDirectory` does not have yet -> now passed by a spread, so the file type-checks before and after the lead's edit; (2) a cancelled lesson opened on the Schedule showed "could not open" after a reload when the one-row read answered first -> that read now honours a lesson opened here; (3) the Schedule calendar read `view`/`date` only at mount -> on the Schedule the address is now the one truth for both (Back, Forward and the menu link can never disagree with it); (4) `showRegisterChip={false}` is not passed by TeacherAttendance -> Needs the lead 3 (not my file); (5) a class-page `?session=` link to a lesson outside the month vanished silently -> it now says "That lesson is not in {month} for this class, so it was not opened". Also: a double press on a lesson adds one history entry, not two.
 
 ## What changed, finding by finding
 
@@ -63,7 +65,7 @@ None changed. Every write and guard call in the touched files is where it was wi
 
 ## Needs the lead
 
-1. **Required for `tsc`** — `src/components/admin/people/ClassesDirectory.tsx` (ADM-PEOPLE's) must take the search as optional controlled props, which `ClassesList.tsx` now passes. Exact edit:
+1. **Needed for the directory search to reach the address** — `src/components/admin/people/ClassesDirectory.tsx` (ADM-PEOPLE's) must take the search as optional controlled props. `ClassesList.tsx` already hands them over by a spread (`{...searchInAddress}`), so the branch type-checks with or without this edit; once it is in, the spread can become plain `query={query} onQueryChange={setQuery}`. Exact edit:
    - in `interface ClassesDirectoryProps` add
      `/** The search, when the screen keeps it (the classes list keeps it in the address). */ query?: string; onQueryChange?: (next: string) => void;`
    - in the parameter list add `query: controlledQuery, onQueryChange,`
