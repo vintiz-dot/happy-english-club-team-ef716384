@@ -16,38 +16,11 @@ import { cn } from "@/lib/utils";
 import { AuthMark } from "./AuthMark";
 import { BiLine } from "./BiLine";
 import { InAppBrowserNote } from "./InAppBrowserNote";
+import { SchoolName } from "./SchoolMark";
 
-/** The school mark exactly as the shell shows it (Layout.tsx header): the round logo with a hairline. */
-export function SchoolMark({ size = "md" }: { size?: "sm" | "md" }) {
-  return (
-    <img
-      src="/favicon.jpg"
-      alt=""
-      width={size === "sm" ? 40 : 48}
-      height={size === "sm" ? 40 : 48}
-      className={cn(
-        "shrink-0 rounded-full border border-hec-line bg-hec-raised object-cover",
-        size === "sm" ? "h-10 w-10" : "h-12 w-12",
-      )}
-    />
-  );
-}
-
-export function SchoolName({ size = "md" }: { size?: "sm" | "md" }) {
-  return (
-    <span className="flex min-w-0 items-center gap-3">
-      <SchoolMark size={size} />
-      <span
-        className={cn(
-          "min-w-0 font-display font-medium text-hec-ink",
-          size === "sm" ? "text-hec-h3" : "text-hec-h2",
-        )}
-      >
-        Happy English Club
-      </span>
-    </span>
-  );
-}
+// C1: the one school mark of the front door and the system screens lives in ./SchoolMark (the gold HEC logo, no
+// white disc); re-exported here so existing imports keep working.
+export { SchoolMark, SchoolName } from "./SchoolMark";
 
 export function AuthFrame({
   children,
