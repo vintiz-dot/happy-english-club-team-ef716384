@@ -269,7 +269,7 @@ const base = () => ({
   // missing: nothing published
   const none = base();
   eq("missing: every published region is 'missing', the database's counts are live, privacy is the code's", states(none),
-    [["reliability", "missing"], ["verification", "live"], ["enrolment", "missing"], ["models", "missing"], ["health", "missing"], ["privacy", "static"]]);
+    [["reliability", "missing"], ["verification", "live"], ["enrolment", "live"], ["models", "missing"], ["health", "missing"], ["privacy", "static"]]);
   ok("missing: no sample is invented for a region with nothing published",
     M.sectionDiagnostics(none, NOW).filter((d) => d.state === "missing" && d.id !== "enrolment").every((d) => d.sample === null));
   eq("missing: enrolment still counts the consent records the database holds", M.sectionDiagnostics(none, NOW)[2].sample, "3 consent records (2 granted); seconds on file not published");
@@ -283,8 +283,8 @@ const base = () => ({
     health: { engine: "lark/1", last_run: "2026-11-29T16:00:00Z", lessons: [{ date: "2026-11-29", at: null, tracks: ["mic1"], residual_ms: { mic1: 4 }, rejected: {}, processing_s: 600 }],
       precision: { basis: "blind", model: "ecapa", chosen: { ...T(1000, 600, 590, 10), threshold: 0.7 }, buckets: {}, best: "ecapa", min_precision: 0.98 } },
   } };
-  eq("populated: within 36 hours every published region is up to date", states(full),
-    [["reliability", "populated"], ["verification", "live"], ["enrolment", "populated"], ["models", "populated"], ["health", "populated"], ["privacy", "static"]]);
+  eq("populated: within 36 hours every published region is up to date (enrolment's consent list is counted live, C2)", states(full),
+    [["reliability", "populated"], ["verification", "live"], ["enrolment", "live"], ["models", "populated"], ["health", "populated"], ["privacy", "static"]]);
   const d = Object.fromEntries(M.sectionDiagnostics(full, NOW).map((x) => [x.id, x]));
   eq("populated: each sample says what it rests on", [d.reliability.sample, d.verification.sample, d.enrolment.sample, d.models.sample, d.health.sample], [
     "600 s named of 1,000 s of answered child speech, blind groups only",
@@ -300,16 +300,16 @@ const base = () => ({
   // stale: published 3 days ago
   const old = { ...full, snapshot: { ...full.snapshot, published_at: "2026-11-27T03:00:00Z" } };
   eq("stale: older than 36 hours, every published region is out of date", states(old).filter(([, s]) => s !== "live" && s !== "static").map(([, s]) => s),
-    ["stale", "stale", "stale", "stale"]);
+    ["stale", "stale", "stale"]);
   // the engine's last run older than 7 days, while the snapshot is fresh
   const quietEngine = { ...full, snapshot: { ...full.snapshot, stats: { ...full.snapshot.stats, health: { ...full.snapshot.stats.health, last_run: "2026-11-20T03:00:00Z" } } } };
   const hq = M.sectionDiagnostics(quietEngine, NOW).find((x) => x.id === "health");
-  eq("health: a fresh snapshot whose engine last ran over 7 days ago is out of date, by the 7-day rule",
-    [hq.state, hq.updatedAt, hq.staleAfterHours], ["stale", "2026-11-20T03:00:00Z", 168]);
+  eq("health: a fresh snapshot whose engine last ran over 7 days ago is quiet, not out of date (C2: no data shows a lesson after that run)",
+    [hq.state, hq.updatedAt, hq.staleAfterHours], ["quiet", "2026-11-20T03:00:00Z", null]);
   // a part missing from a fresh snapshot
   const noHealth = { ...full, snapshot: { ...full.snapshot, stats: { ...full.snapshot.stats, health: undefined } } };
   eq("a fresh snapshot without the health part: reliability and health are missing, the rest up to date", states(noHealth),
-    [["reliability", "missing"], ["verification", "live"], ["enrolment", "populated"], ["models", "populated"], ["health", "missing"], ["privacy", "static"]]);
+    [["reliability", "missing"], ["verification", "live"], ["enrolment", "live"], ["models", "populated"], ["health", "missing"], ["privacy", "static"]]);
   const allBasis = { ...full, snapshot: { ...full.snapshot, stats: { ...full.snapshot.stats, health: { ...full.snapshot.stats.health, precision: { basis: "all", model: "ecapa", chosen: null } } } } };
   ok("fewer than 30 blind groups: the sample says so, never a figure", /Fewer than 30 blind groups/.test(M.sectionDiagnostics(allBasis, NOW)[0].sample));
   const noBasis = { ...full, snapshot: { ...full.snapshot, stats: { ...full.snapshot.stats, health: { ...full.snapshot.stats.health, precision: { model: "ecapa", chosen: null } } } } };
@@ -317,7 +317,7 @@ const base = () => ({
   const zeroNamed = { ...full, snapshot: { ...full.snapshot, stats: { ...full.snapshot.stats, health: { ...full.snapshot.stats.health, precision: { basis: "blind", model: "ecapa", chosen: { ...T(900, 0, 0, 0), threshold: 0.7 } } } } } };
   eq("blind answers but nothing named: the sample agrees with the 'no threshold' verdict, never '0 s named'",
     [M.reliabilityView(zeroNamed).state, M.sectionDiagnostics(zeroNamed, NOW)[0].sample], ["no-threshold", "Blind groups answered; no threshold named any speech within the bar"]);
-  ok("a part missing from a published snapshot is worded as not in it, never as updated then", /Not in the figures published \$\{at\}/.test(readFileSync(resolve(repo, "src/components/admin/voice/voiceKit.tsx"), "utf8")));
+  ok("a part missing from a published snapshot is worded as not in it, never as updated then", /Not in the figures published \$\{age \?\? "at an unknown time"\}/.test(readFileSync(resolve(repo, "src/components/admin/voice/voiceKit.tsx"), "utf8")));
 
   // chart periods
   eq("the weeks chart's periods", [...M.WEEK_PERIODS], [4, 8, 12]);
@@ -333,6 +333,26 @@ const base = () => ({
   ok("each state has its own icon and word", /missing: \{ word: "Not reported"/.test(kit) && /stale: \{ word: "Out of date"/.test(kit) && /populated: \{ word: "Up to date"/.test(kit));
   ok("the section links read nothing and write nothing", !/supabase|\.rpc\(|useQuery/.test(links));
   ok("the facts say no synthetic benchmark is published", /No synthetic benchmark is published to this page/.test(kit));
+
+  // Aurelia C2 (R5 Minors 10-12)
+  const obs = readFileSync(resolve(repo, "src/components/admin/voice/VoiceObservatory.tsx"), "utf8");
+  const en = M.sectionDiagnostics(full, NOW).find((x) => x.id === "enrolment");
+  eq("enrolment: counted live, with the published seconds' own age beside it",
+    [en.state, en.source, en.published.at, Math.round(en.published.ageHours), en.published.stale, en.published.inSnapshot],
+    ["live", "database", "2026-11-29T17:00:00Z", 10, false, true]);
+  const enNone = M.sectionDiagnostics(none, NOW).find((x) => x.id === "enrolment");
+  eq("enrolment with nothing published: still counted live, the seconds said as not published", [enNone.state, enNone.published.at], ["live", null]);
+  const enOld = M.sectionDiagnostics(old, NOW).find((x) => x.id === "enrolment");
+  eq("enrolment over a stale snapshot: the seconds' age says out of date, the consent list stays live", [enOld.state, enOld.published.stale], ["live", true]);
+  eq("ageWords", [M.ageWords(0.5), M.ageWords(1), M.ageWords(10), M.ageWords(72), M.ageWords(null)], ["less than an hour ago", "1 hour ago", "10 hours ago", "3 days ago", null]);
+  ok("a quiet engine has its own neutral word, never 'Out of date'", /quiet: \{ word: "No recent run", tone: "neutral"/.test(kit));
+  ok("the basis is said once for the page, not under every region",
+    /\{BASIS_NOTE\}/.test(obs) && (obs.match(/BASIS_NOTE/g) ?? []).length === 2 && !/BASIS_WORDS/.test(kit) && !/What they rest on/.test(kit));
+  ok("each region's facts give an age, not the publish time again", /ageWords\(d\.ageHours\)/.test(kit) && !/`\$\{at\}\$\{age/.test(kit));
+  ok("each region leads back to the list of regions", (obs.match(/<BackToRegions \/>/g) ?? []).length === 6 && /id=\{REGIONS_ANCHOR\}/.test(links));
+  ok("each region link carries a visible cue", /<ChevronDown aria-hidden="true"/.test(links));
+  ok("the failed state prints no migration path; the database's words sit behind Details",
+    !/supabase\/migrations|SQL editor/.test(obs) && /Details for the developer/.test(obs) && /if it keeps failing, tell the developer/.test(obs));
 }
 
 // ---------------------------------------------------------------- the migration
