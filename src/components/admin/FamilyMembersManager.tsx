@@ -161,7 +161,8 @@ export function FamilyMembersManager({ familyId, onChanged, id }: Props) {
           onReset={typed ? () => { setTyped(""); setSearch(""); } : undefined}
           resetLabel="Clear search"
         />
-        {isLoading ? (
+        {/* An empty answer to the previous search is not this search's answer: wait for it. */}
+        {isLoading || (pending && rows.length === 0) ? (
           <SkeletonRows rows={3} label="Searching students" />
         ) : isError ? (
           <ErrorState
