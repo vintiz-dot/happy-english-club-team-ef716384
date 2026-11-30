@@ -140,8 +140,8 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
   const inFlight = useRef(false);
 
   /** Runs one decision. Resolves to the server's refusal in words, or null when it was done. */
-  const act = async (fn: () => Promise<{ data: any } | { error: ApprovalError }>, done: (d: any) => string): Promise<string | null> => {
-    if (inFlight.current) return null;
+  const act = async (fn: () => Promise<{ data: any } | { error: ApprovalError }>, done: (d: any) => string, inDialog = false): Promise<string | null> => {
+    if (inFlight.current) return "Another decision on this request is still being sent. Wait for it, then try again.";
     inFlight.current = true;
     setBusy(true);
     setMsg(null);
@@ -151,10 +151,16 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
       if ("error" in r) {
         refusal = approvalErrorText(r.error.code, r.error.detail);
         setMsg(refusal);
-      } else setMsg(done(r.data));
-      onChanged();
-      void refetch();
-      void qc.invalidateQueries();
+        // A refusal changed nothing. Inside a confirmation the row stays on screen so the dialog can explain it;
+        // otherwise the list is refreshed as before (the request may no longer be waiting).
+        void refetch();
+        if (!inDialog) { onChanged(); void qc.invalidateQueries(); }
+      } else {
+        setMsg(done(r.data));
+        onChanged();
+        void refetch();
+        void qc.invalidateQueries();
+      }
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -164,7 +170,7 @@ function RequestDetail({ id, row, me, onChanged }: { id: string; row: ApprovalQu
 
   /** The same decision behind a named confirmation: the dialog stays open and says it when the server refused. */
   const confirmed = async (fn: () => Promise<{ data: any } | { error: ApprovalError }>, done: (d: any) => string) => {
-    const refusal = await act(fn, done);
+    const refusal = await act(fn, done, true);
     if (refusal) throw new Error(refusal);
   };
   const [confirmFor, setConfirmFor] = useState<"reject" | "release" | "withdraw" | null>(null);

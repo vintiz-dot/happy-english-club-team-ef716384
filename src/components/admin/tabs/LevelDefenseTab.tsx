@@ -283,8 +283,8 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
       { key: "case", label: "Case waiting for a teacher", n: count(["defended", "not_defended"]) },
       { key: "open", label: "Open to defend", n: count(["open"]) },
       { key: "test", label: "Taking the test", n: count(["test"]) },
-    ].filter((w) => w.n > 0);
-  }, [rows, gaps, defenceUnknown]);
+    ].filter((w) => w.n > 0 || w.key === stateFilter); // the chip that set the filter stays, even at 0, so it can clear it
+  }, [rows, gaps, defenceUnknown, stateFilter]);
 
   const filtered = search !== "" || classFilter !== "all" || stateFilter !== "all";
   const resetFilters = () => {
@@ -439,7 +439,9 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
       <div className="space-y-6">
         {!isLoading && !error && waitingOn.length > 0 ? (
           <section aria-label="Waiting on someone" className="space-y-2">
-            <h2 className="text-hec-small font-semibold text-hec-ink">Waiting on someone</h2>
+            <h2 className="text-hec-small font-semibold text-hec-ink">
+              Waiting on someone <span className="font-normal text-hec-ink-soft">(all classes; a case is counted while no defence is open and no test is running)</span>
+            </h2>
             <div className="flex flex-wrap gap-2">
               {waitingOn.map((w) => (
                 <Button
