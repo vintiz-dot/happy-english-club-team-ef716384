@@ -82,7 +82,7 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
   const { role } = useAuth();
 
   const tab = searchParams.get("tab");
-  const crumbs = useMemo(() => buildCrumbs(location.pathname, tab, location.search, title), [location.pathname, tab, location.search, title]);
+  const crumbs = useMemo(() => buildCrumbs(location.pathname, tab, location.search, title, role), [location.pathname, tab, location.search, title, role]);
   // The key the person's own keyboard has: the command symbol on Apple devices, Ctrl elsewhere.
   const shortcut = useMemo(() => shortcutLabel(), []);
 

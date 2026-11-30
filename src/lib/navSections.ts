@@ -57,7 +57,8 @@ export const TEACHER_GROUPS: NavGroup[] = [{
   id: "teacher",
   sections: [
     // "Home" in every role (was "Dashboard"); /dashboard sends a teacher to /teacher/dashboard.
-    one("Home", "/dashboard", "Home", "dashboard", ["/teacher/dashboard", "/teacher/dashboard?*"]),
+    // A teacher's class page is opened from the home's lessons, so it lights Home (R4-TEACHER-DAILY Minor 9).
+    one("Home", "/dashboard", "Home", "dashboard", ["/teacher/dashboard", "/teacher/dashboard?*", "/teacher/classes/*"]),
     {
       id: "schedule-attendance", label: "Schedule & attendance", icon: "CalendarDays",
       // The register is what a teacher opens this section for (inventory A4 P3).
@@ -110,7 +111,7 @@ export const TEACHER_GROUPS: NavGroup[] = [{
       ],
     },
     // Kept a single page: the recorder runs during lessons, so no tab strip is drawn above it.
-    one("Record & transcripts", "/teacher/recorder", "Mic", REC, ["/teacher/recorder?*"]),
+    one("Record & transcripts", "/teacher/recorder", "Mic", REC, ["/teacher/recorder?*", "/teacher/recorder/*"]),
     one("Leaderboard", "/teacher/leaderboards", "Trophy", "points award"),
     one("Payroll", "/teacher/payroll", "PiggyBank"),
   ],
@@ -137,7 +138,7 @@ export const ADMIN_GROUPS: NavGroup[] = [
     one("Enrolment changes", "/classes", "UserCheck", "enrolments enrollment enrol enroll manager move or end enrolments class transfer end changes", ["/classes?*"]),
     one("Schedule", "/schedule", "CalendarDays", "calendar lessons timetable", ["/schedule?*"]),
     one("Lesson reports", "/teacher/class-reports", "ClipboardList", "class report lesson report", ["/teacher/lesson-report/*"]),
-    one("Record & transcripts", "/teacher/recorder", "Mic", REC, ["/teacher/recorder?*"]),
+    one("Record & transcripts", "/teacher/recorder", "Mic", REC, ["/teacher/recorder?*", "/teacher/recorder/*"]),
     one("Who's speaking", "/teacher/speakers", "MessagesSquare", SPEAKERS, ["/teacher/speakers/*"]),
     one("Voices", "/admin?tab=voices", "AudioLines", "voiceprints voice groups lesson monitor"),
     one("Audit clips", "/admin?tab=audit-clips", "FileAudio", "lesson monitor audit clips"),
@@ -187,7 +188,8 @@ export const ADMIN_GROUPS: NavGroup[] = [
 export const PALETTE_SHORTCUTS: Record<NavRole, NavMember[]> = {
   teacher: [
     { label: "Grade homework", path: "/teacher/assignments?tab=grade", icon: "BookOpenCheck", keywords: "grading submissions to grade marking" },
-    { label: "Homework calendar", path: "/teacher/assignments?tab=calendar", icon: "CalendarDays", keywords: "assignments due dates" },
+    // "Homework calendar" (?tab=calendar) removed: that tab is hidden for teachers since TCH-GRADING round 2 and
+    // the address falls back to Create, so the shortcut opened the wrong tab (R1-TEACHER-PAGES m9).
     { label: "Transcripts", path: "/teacher/recorder?tab=transcripts", icon: "FileAudio", keywords: "paste transcript meeting" },
   ],
   admin: [

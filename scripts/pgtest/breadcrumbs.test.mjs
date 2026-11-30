@@ -52,6 +52,9 @@ eq("enrolment changes uses its menu name", B.buildCrumbs("/classes/", null), [{ 
 eq("a teacher's class: Teacher and Classes go to the teacher dashboard", B.buildCrumbs("/teacher/classes/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/teacher/dashboard", "/teacher/dashboard", null]);
 eq("an admin's class: Admin, then Classes on the classes tab", B.buildCrumbs("/admin/classes/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/admin", "/admin?tab=classes", null]);
 eq("a lesson report: back to the list of lesson reports", B.buildCrumbs("/teacher/lesson-report/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/teacher/dashboard", "/teacher/class-reports", null]);
+// R2-LESSON-INTELLIGENCE F12: an admin on a page under /teacher starts from the admin's Home, not "Teacher".
+eq("an admin's lesson report: Home (admin), then the list", B.buildCrumbs("/teacher/lesson-report/abc-1234567890abcdef1234", null, "", undefined, "admin").map((c) => [c.label, c.href ?? null]), [["Home", "/admin"], ["Lesson report", "/teacher/class-reports"], ["Detail", null]]);
+eq("a teacher's lesson report keeps Teacher", B.buildCrumbs("/teacher/lesson-report/abc-1234567890abcdef1234", null, "", undefined, "teacher").map((c) => c.label)[0], "Teacher");
 eq("a level with no page is plain text", B.buildCrumbs("/watch/sometoken", null).map((c) => c.href ?? null), [null, null]);
 // A page's own name stands for the id in its address (R4-ADMIN-HOME: the class page read "Detail").
 eq("a class page is called by the class's name", B.buildCrumbs("/admin/classes/abc-1234567890abcdef1234", null, "", "Movers Sparks").map((c) => c.label), ["Home", "Classes", "Movers Sparks"]);

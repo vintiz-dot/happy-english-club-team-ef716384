@@ -132,7 +132,7 @@ function prettifySegment(seg: string): string {
  * page's own name (the class, the child, the family, the teacher): it labels the id in the address, which otherwise
  * reads "Detail".
  */
-export function buildCrumbs(pathname: string, tab: string | null, search = "", name?: string): Crumb[] {
+export function buildCrumbs(pathname: string, tab: string | null, search = "", name?: string, role?: string | null): Crumb[] {
   if (pathname.replace(/\/+$/, "") === "/classes") return [{ label: "Enrolment changes" }];
   // A home page is one crumb, "Home" (it used to read "Admin", or "Teacher > Home").
   if (isHomePage(pathname, tab)) return [{ label: "Home" }];
@@ -144,6 +144,12 @@ export function buildCrumbs(pathname: string, tab: string | null, search = "", n
   let acc = "";
   for (const [i, seg] of segments.entries()) {
     acc += `/${seg}`;
+    // An admin on a page under /teacher (lesson reports, record & transcripts, who's speaking) starts from
+    // the admin's own Home, not "Teacher" and the teacher dashboard (R2-LESSON-INTELLIGENCE F12).
+    if (i === 0 && seg === "teacher" && role === "admin" && segments.length > 1) {
+      crumbs.push({ label: "Home", href: "/admin" });
+      continue;
+    }
     const named = routeSegs[i]?.startsWith(":") && !!ownName;
     // A page that passes its kind as its title ("Lesson report") already has that crumb: the id adds nothing.
     if (named && crumbs.length > 0 && crumbs[crumbs.length - 1].label === ownName) continue;
