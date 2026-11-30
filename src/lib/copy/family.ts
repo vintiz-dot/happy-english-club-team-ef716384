@@ -206,6 +206,25 @@ export const familyCopy = {
   "assistant.suggest.progress": { en: "How is my child doing this month?", vi: "Tháng này con tôi học thế nào?", draft: true },
   "assistant.suggest.lastLesson": { en: "What did they learn in the last lesson?", vi: "Buổi học vừa rồi con học gì?", draft: true },
   "assistant.suggest.homework": { en: "Is there any homework?", vi: "Con có bài tập về nhà không?", draft: true },
-  "assistant.suggest.invoice": { en: "Explain this month's invoice", vi: "Giải thích hóa đơn tháng này", draft: true },} as const satisfies Record<string, CopyEntry>;
+  "assistant.suggest.invoice": { en: "Explain this month's invoice", vi: "Giải thích hóa đơn tháng này", draft: true },
+
+  // ---- Aurelia C1 FAM (30 Nov 2026): the page is anchored to a named child; the address names it (?student=)
+  // The age tells two siblings whose names start alike apart (with the full name); the date of birth is never shown.
+  "child.age": { en: "Age {n}", vi: "{n} tuổi", draft: true },
+  "child.switch": { en: "Your children", vi: "Các con", draft: true },
+  // A link (?student=) naming a child this account does not have: never shown, and said so.
+  "link.notThisAccount": { en: "The link you opened names a child who is not on this account, so that child is not shown.", vi: "Đường link bạn mở có tên một bé không thuộc tài khoản này, nên không hiển thị bé đó.", draft: true },
+  "link.unconfirmed": { en: "We could not check which child this link is for", vi: "Chưa kiểm tra được đường link này dành cho con nào", draft: true },
+  "link.unconfirmedBody": { en: "Nothing is shown until this account's children have been read. Try again in a moment.", vi: "Trang chưa hiển thị gì cho đến khi đọc được danh sách các con của tài khoản. Vui lòng thử lại sau ít phút.", draft: true },
+  "link.loadingChild": { en: "Finding which child this page is for", vi: "Đang xác định trang này dành cho con nào", draft: true },
+  // Spoken when the child on the page changes (a polite live region; the page's heading changes with it).
+  "reports.showing": { en: "Showing {name}'s class reports", vi: "Đang xem báo cáo buổi học của {name}", draft: true },
+  // The register (Minor 3): a held lesson whose only row is the seeded "Present" nobody made is not counted as attended.
+  "att.unmarked": { en: "{n} held lessons have no mark from the teacher yet, so they are not counted here.", vi: "Có {n} buổi học đã diễn ra nhưng giáo viên chưa điểm danh, nên chưa được tính ở đây.", draft: true },
+  "att.unmarkedOne": { en: "1 held lesson has no mark from the teacher yet, so it is not counted here.", vi: "Có 1 buổi học đã diễn ra nhưng giáo viên chưa điểm danh, nên chưa được tính ở đây.", draft: true },
+  // The tuition row on the portrait says its period.
+  "needs.tuitionMonth": { en: "Tuition for {month}", vi: "Học phí tháng {month}", draft: true },
+  "needs.tuitionMonthNote": { en: "Open to see {name}'s amount for {month}.", vi: "Mở để xem số tiền tháng {month} của {name}.", draft: true },
+} as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;
