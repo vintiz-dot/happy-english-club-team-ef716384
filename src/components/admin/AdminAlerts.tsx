@@ -657,7 +657,7 @@ export function useDecisions(): Decisions {
     });
     const slots: LeadSlot<DecisionRow>[] = [
       {
-        name: "balances to check",
+        name: "the balances to check",
         status: balancesLoading ? "pending" : balancesFailed ? "failed" : "ready",
         rows: balanceRows,
       },
@@ -666,15 +666,15 @@ export function useDecisions(): Decisions {
         status: checksLoading ? "pending" : checksTotal === 0 && checksNotes > 0 ? "failed" : "ready",
         rows: checksR ? [checksR] : [],
       },
-      queueSlot("bills needing review", "q-review", queuesData?.review),
-      queueSlot("open audit items", "q-recon", queuesData?.recon),
-      queueSlot("enrolment requests", "q-enrol", queuesData?.enrol),
+      queueSlot("the bills needing review", "q-review", queuesData?.review),
+      queueSlot("the open audit items", "q-recon", queuesData?.recon),
+      queueSlot("the enrolment requests", "q-enrol", queuesData?.enrol),
       {
-        name: "ungraded work and attendance",
+        name: "the ungraded work and attendance",
         status: alertsLoading ? "pending" : alertsFailed ? "failed" : "ready",
         rows: alertRows,
       },
-      queueSlot("reception feedback", "q-feedback", queuesData?.feedback),
+      queueSlot("the reception feedback", "q-feedback", queuesData?.feedback),
     ];
     return { rows: out, lead: chooseLead(slots, canLead) };
   }, [
