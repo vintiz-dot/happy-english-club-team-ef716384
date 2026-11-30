@@ -32,12 +32,16 @@ export function useTabParam(ids: readonly string[], fallback: string): [string, 
   const unknown = raw !== null && !ids.includes(raw);
   // An unknown `?tab=` (an old link, a typo) is taken out of the address with
   // `replace`, so the URL says what is on screen (Aurelia ADM r2, ruling 8).
+  // Built from the address as it is NOW (not this render's copy), so a clean-up written in the same tick by another
+  // hook (an old `?from=`, useProfileReturn) is not undone.
   React.useEffect(() => {
     if (!unknown) return;
-    const copy = new URLSearchParams(params);
+    const copy = new URLSearchParams(window.location.search);
+    const current = copy.get("tab");
+    if (current === null || ids.includes(current)) return;
     copy.delete("tab");
     setParams(copy, { replace: true, state });
-  }, [unknown, params, setParams, state]);
+  }, [unknown, ids, setParams, state]);
   const setTab = React.useCallback(
     (next: string) => {
       const copy = new URLSearchParams(params);
