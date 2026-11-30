@@ -179,7 +179,24 @@ export const authCopy = {
     draft: true,
   },
   "toast.passwordUpdated": { en: "Password updated successfully!", vi: "Đã cập nhật mật khẩu.", draft: true },
-  "toast.allSet": { en: "You're all set!", vi: "Đã xong, bạn đã vào tài khoản.", draft: true },
+  // C1 (A4): success is said as what happened, distinct from every failure: the password is saved AND you are in.
+  "toast.allSet": {
+    en: "Your password is saved and you are signed in.",
+    vi: "Mật khẩu của bạn đã được lưu và bạn đã đăng nhập.",
+    draft: true,
+  },
+  // C1: the first-admin set-up, Vietnamese beneath its English toasts
+  "toast.bootstrapDone": {
+    en: "Admin account created",
+    vi: "Đã tạo tài khoản quản trị. Hãy lưu lại thông tin đăng nhập ở trên và đổi mật khẩu ngay.",
+    draft: true,
+  },
+  "toast.bootstrapFailed": {
+    en: "Bootstrap failed",
+    vi: "Chưa thiết lập được tài khoản quản trị đầu tiên. Hãy thử lại; nếu vẫn lỗi, hãy xem thông báo bằng tiếng Anh ở trên.",
+    draft: true,
+  },
+  "toast.passwordChanged": { en: "Password changed", vi: "Đã đổi mật khẩu.", draft: true },
 
   // ---------------------------------------------------------------- arriving from the access-card page
   "arrive.saved": {
@@ -290,6 +307,13 @@ export const authCopy = {
   "claim.matchLive": { en: "The passwords match.", vi: "Hai mật khẩu đã khớp.", draft: true },
   "claim.submit": { en: "Set my password", vi: "Đặt mật khẩu", draft: true },
   "claim.busy": { en: "Setting up...", vi: "Đang thiết lập...", draft: true },
+  // C1 (A4): the second step of a successful claim, said apart from the first, so success is never confused with
+  // a failure or with a page that hangs: the code was accepted and the password saved; now the sign-in.
+  "claim.signingIn": {
+    en: "Password saved. Signing you in...",
+    vi: "Đã lưu mật khẩu. Đang đăng nhập cho bạn...",
+    draft: true,
+  },
   "claim.private": {
     en: "Only you will know this password. The school cannot see it. The code works once.",
     vi: "Chỉ bạn biết mật khẩu này, nhà trường không xem được. Mã chỉ dùng được một lần.",
@@ -403,6 +427,36 @@ export const authCopy = {
   "notFound.home": { en: "Go to my home page", vi: "Về trang chính", draft: true },
   "notFound.back": { en: "Go back", vi: "Quay lại", draft: true },
   "notFound.signIn": { en: "Go to sign in", vi: "Đến trang đăng nhập", draft: true },
+  // C1: what the person can do next, beside the buttons
+  "notFound.next": {
+    en: "Your home page has everything this account can open: start from there.",
+    vi: "Trang chính của bạn có mọi trang tài khoản này được mở: hãy bắt đầu từ đó.",
+    draft: true,
+  },
+  "notFound.nextSignedOut": {
+    en: "Sign in first: your home page then shows everything you can open.",
+    vi: "Hãy đăng nhập trước: sau đó trang chính sẽ cho bạn thấy mọi trang bạn được mở.",
+    draft: true,
+  },
+
+  // ---------------------------------------------------------------- change password (account menu)
+  // C1: the dialog in English with the Vietnamese beneath, like the rest of the front door. Its rule stays the
+  // 6 characters it always checked (A17: each screen states its own rule; owner's decision).
+  "change.title": { en: "Change password", vi: "Đổi mật khẩu", draft: true },
+  "change.sub": {
+    en: "Choose a new password for the account you are signed in to.",
+    vi: "Chọn mật khẩu mới cho tài khoản bạn đang đăng nhập.",
+    draft: true,
+  },
+  "change.new": { en: "New password", vi: "Mật khẩu mới", draft: true },
+  "change.confirm": { en: "Type the new password again", vi: "Nhập lại mật khẩu mới", draft: true },
+  "change.submit": { en: "Change password", vi: "Đổi mật khẩu", draft: true },
+  "change.busy": { en: "Changing...", vi: "Đang đổi...", draft: true },
+  "change.failedNext": {
+    en: "Try again. If it keeps failing, sign out, sign in again, then change it.",
+    vi: "Hãy thử lại. Nếu vẫn không được, hãy đăng xuất, đăng nhập lại rồi đổi mật khẩu.",
+    draft: true,
+  },
 
   // ---------------------------------------------------------------- Aurelia AUTH round 3 (R2-AUTH)
   // The reset page opened while simply signed in (no reset link): the new-password form is not shown (item 14, G2).
