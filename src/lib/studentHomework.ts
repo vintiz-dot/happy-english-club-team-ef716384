@@ -29,6 +29,15 @@ export const OLD_MISS_DAYS = 30;
 /** The exact homework, opened on the homework page (`?homework=<id>` is the open dialog there). */
 export const homeworkHref = (id: string) => `/student/assignments?homework=${encodeURIComponent(id)}`;
 
+/**
+ * The history state a link from Home carries with homeworkHref (C2 STU, R5 m1), so the open homework's way back says
+ * "Back to Home" only when the child came from Home; from the list (or anywhere else) it is "Back to my homework".
+ * It lives on the history entry, so a reload and "Next homework" (which replaces the entry with the same state) keep it.
+ */
+export const FROM_HOME = { hecFromHome: true } as const;
+export const cameFromHome = (state: unknown): boolean =>
+  !!state && typeof state === "object" && (state as { hecFromHome?: unknown }).hecFromHome === true;
+
 /** The one react-query key for this list. Other screens already use it with the same shape. */
 export const studentHomeworkKey = (studentId: string | null | undefined) =>
   ["student-assignments", studentId] as const;
