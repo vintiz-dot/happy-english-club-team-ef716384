@@ -1,4 +1,4 @@
-In progress
+Aurelia final review ready: integrated candidate `60ace62e` (30 Nov 2026), waiting on an independent review.
 
 ## Aurelia final review ready: the integrated candidate (30 Nov 2026)
 
