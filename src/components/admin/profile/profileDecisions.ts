@@ -10,14 +10,21 @@
  * drawer, open the link dialog).
  */
 
+/**
+ * History state a decision's link hands the page it opens: a directory's search (never put in the address, C2), or
+ * the way back to this page (`returnState` of class/returnPath, C3).
+ */
+export type DecisionState = { directorySearch: string } | { returnTo: { href: string; label: string } };
+
 /** What pressing an item's action does, decided by the page. */
 export type DecisionAction =
   | { kind: "tab"; tab: string; label: string }
   | { kind: "edit"; label: string }
   | { kind: "link"; label: string }
   | { kind: "add-child"; label: string }
-  /** `state`: history state for the page it opens (a directory's search: never put in the address, C2). */
-  | { kind: "route"; to: string; label: string; state?: { directorySearch: string } };
+  /** Brings the page's own Balance section into view (the family page, C3). */
+  | { kind: "balance"; label: string }
+  | { kind: "route"; to: string; label: string; state?: DecisionState };
 
 export interface Decision {
   /** Stable key. */
@@ -292,4 +299,47 @@ export function familyDecisions(family: FamilyRowForDecisions): Decision[] {
     });
   }
   return out;
+}
+
+/**
+ * The family's balance as the page's FIRST decision (C3, R6 Major F1): the home calls this family the school's first
+ * decision, so the page it opens says the same thing in its own "Needs a decision", which a phone shows before the
+ * contact facts. Built only from the server's answer the page already read (`familyBalanceOf` found a row); the
+ * amount arrives already formatted by the caller (`formatVND`), so nothing is priced here. Shown for an inactive
+ * family too: money owed is still a decision after the record closes.
+ *
+ *   amountText    "4.200.000 ₫", the server's figure
+ *   period        "owed from bills before November 2026" (`owedPeriod`)
+ *   owingNames    the answer's `child_names` ("A, B"), or null
+ *   owing         the family's children the answer names (`owingMembers`), in the family's order
+ *   backTo        the way back to this family, handed to the child's bills
+ *
+ * One named child: "Open <child>'s bills" (their Tuition tab). Otherwise: "See each child's bills", which brings the
+ * page's Balance section (one link per child) into view.
+ */
+export function familyBalanceDecision(args: {
+  amountText: string;
+  period: string;
+  owingNames: string | null;
+  owing: Array<{ id: string; full_name: string | null }>;
+  backTo: { href: string; label: string };
+}): Decision {
+  const single = args.owing.length === 1 ? args.owing[0] : null;
+  const singleName = single && typeof single.full_name === "string" ? single.full_name.trim() : "";
+  const owingNames = args.owingNames?.trim() ?? "";
+  // "Owing: <names>" only when the action does not already name that one child.
+  const owingLine = owingNames && !(singleName && owingNames === singleName) ? ` Owing: ${owingNames}.` : "";
+  return {
+    id: "balance",
+    text: `${args.amountText} ${args.period}, for the family.${owingLine}`,
+    action:
+      single && singleName
+        ? {
+            kind: "route",
+            to: `/students/${single.id}?tab=tuition`,
+            label: `Open ${singleName}'s bills`,
+            state: { returnTo: { href: args.backTo.href, label: args.backTo.label } },
+          }
+        : { kind: "balance", label: "See each child's bills" },
+  };
 }
