@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { getAvatarUrl } from "@/lib/avatars";
 import { HEIC_MESSAGE, avatarUploadFile } from "@/lib/avatarFile";
 import { useCopy } from "@/lib/copy/useCopy";
+import type { StudentCopyKey } from "@/lib/copy/student";
 
 /**
  * A refusal in this page's own words (a check made before anything is sent, or the HEIC line of avatarFile.ts), as
@@ -85,7 +86,8 @@ export function ProfilePictureUpload({
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.error || 'Failed to upload profile picture');
+        // the answer's status travels with it, so the toast can say which kind of refusal it was (C3 STU, R6 N4)
+        throw Object.assign(new Error(result.error || 'Failed to upload profile picture'), { status: response.status });
       }
 
       return result;
@@ -99,11 +101,18 @@ export function ProfilePictureUpload({
       onUploaded?.();
     },
     // C3 STU (R6 N4): the checks this page makes before sending say themselves; anything the server answered goes to
-    // the console, and the child (or the staff member) reads what failed and what to do.
+    // the console, and the child (or the staff member) reads what failed and what to do: a refused picture (400: no
+    // file, HEIC, type or size, update-student-avatar) says which pictures work; a lost sign-in (401) says to sign in
+    // again; anything else is the connection line.
     onError: (error: unknown) => {
       console.error("Profile picture not uploaded:", error);
-      if (isOwnWords(error)) toast.error(error.message);
-      else toast.error(en("fail.photo"), beneath ? { description: vi("fail.photo") } : undefined);
+      if (isOwnWords(error)) {
+        toast.error(error.message);
+        return;
+      }
+      const status = error && typeof error === "object" && "status" in error ? Number((error as { status: unknown }).status) : 0;
+      const k: StudentCopyKey = status === 400 ? "fail.photoKind" : status === 401 ? "fail.signedOut" : "fail.photo";
+      toast.error(en(k), beneath ? { description: vi(k) } : undefined);
     },
   });
 
