@@ -275,10 +275,13 @@ def process_one(api, row: dict, model, step0: dict, keep_local: bool, prog=None)
             return code
         use_teacher = not any(p.endswith("_teacher") for p in problems)
         has_mics = any(by.get(m) for m in LARK_MICS)  # the Lark transmitters (28 Nov 2026); none = the old path exactly
+        if has_mics:  # a file the teacher deleted (30 Nov 2026): its chunks are never located nor downloaded
+            _lark_mark_deleted(api, rid, by)
         locate = getattr(api, "locate", None)
         if locate is not None:  # where each chunk lives (R2 or Supabase): a few requests now, none per chunk
             locate([c["storage_path"] for t in ("room", "teacher") if t == "room" or use_teacher for c in by[t]]
-                   + ([c["storage_path"] for m in LARK_MICS for c in by.get(m) or []] if has_mics else []))
+                   + ([c["storage_path"] for m in LARK_MICS for c in by.get(m) or [] if not c.get("deleted")]
+                      if has_mics else []))
         window = plan.lesson_window(row)
         room = audio.TrackJoiner(window, pc.out(folder / "room16k.wav"))
         teacher = audio.TrackJoiner(window, pc.out(folder / "teacher16k.wav") if has_mics and use_teacher else None)
@@ -499,6 +502,24 @@ def _lark_segment_calibration(rid: str, answers: list, blind_keys: set) -> None:
         multimic.segment_calibration(rid, answers, blind_keys)
     except Exception as e:  # noqa: BLE001
         pc.log(f"voices: segment calibration skipped: error_{type(e).__name__.lower()}"[:120])
+
+
+def _lark_mark_deleted(api, rid: str, by: dict) -> int:
+    """The teacher's "Delete it" on a left-out Lark file (recorder_lark_file_decisions, 30 Nov 2026): that file's
+    chunks are marked deleted in `by` BEFORE anything is located or downloaded. Their audio is gone from the server,
+    and asking for it would refuse the whole lesson as audio_gone; they are silence on the timeline instead. A
+    database without the decisions table marks nothing (as before). Returns how many chunks were marked."""
+    import multimic
+    try:
+        gone = multimic.mark_deleted(api, rid, by)
+    except Exception as e:  # noqa: BLE001  never stops a lesson: nothing marked, as before this change
+        pc.log(f"{rid} lark: deleted files not read: error_{type(e).__name__.lower()}"[:120])
+        return 0
+    n = sum(1 for m in LARK_MICS for c in by.get(m) or [] if c.get("deleted"))
+    if gone:
+        pc.log(f"{rid} lark: {n} chunk(s) of {sum(1 for v in gone.values() if v)} track(s) deleted by the teacher; "
+               "not located or downloaded")
+    return n
 
 
 def _lark_prepare(api, row, by, window, folder: Path, guard, use_teacher: bool):

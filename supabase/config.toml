@@ -281,6 +281,10 @@ verify_jwt = true
 [functions.recorder-retention]
 verify_jwt = true
 
+# A teacher deletes one left-out Lark file's audio; the database decides who may (the caller's own rpc).
+[functions.recorder-lark-file-delete]
+verify_jwt = true
+
 
 # Class work gallery: serves an approved share's file; the database decides who may (work_share_file).
 [functions.work-gallery-file]

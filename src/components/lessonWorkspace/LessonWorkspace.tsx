@@ -7,6 +7,7 @@ import {
 } from "@/components/aurelia";
 import { useMotionLevel } from "@/components/fx";
 import LessonRecord from "@/components/lessonReports/LessonRecord";
+import LarkLeftOutFiles from "@/components/lessonReports/LarkLeftOutFiles";
 import { VoiceGroups } from "@/components/lessonMonitor/VoiceGroups";
 import { useAuth } from "@/hooks/useAuth";
 import { useLessonWorkspace, type LessonWorkspaceData } from "@/hooks/useLessonWorkspace";
@@ -342,6 +343,7 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
               )}
               <WhatWasRecorded sessionId={sessionId} supersededByMonitor={visible && !!view0 && view0.lines.length > 0}
                 monitorHidden={!visible} />
+              <LarkLeftOutFiles sessionId={sessionId} />
             </div>
           ) : null)}
           {pilotLink}

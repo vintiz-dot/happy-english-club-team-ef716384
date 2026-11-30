@@ -21,7 +21,7 @@ residual of a few ms is the room, not an error: attribution works on 100 ms fram
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
 
@@ -481,10 +481,36 @@ def apply(sig: np.ndarray, sr: int, fit: Fit, n_out: int, block_s: float = 60.0)
 
 
 FILE_OVERLAP_S = 2.0  # two files may share this much room time (a crystal's drift); more and one of them is wrong
+OUTSIDE_ROOM_S = 60.0  # a left-out file sharing less than this with the room recording has nothing to line up against
+
+
+def _shifted(fit: Fit, by_s: float) -> Fit:
+    """`fit` (the whole track's) read as one file's own time: mic_time moved earlier by the file's place in the track."""
+    if fit.knots:
+        return replace(fit, offset_s=(fit.offset_s or 0.0) - by_s, knots=[(t, lag - by_s) for t, lag in fit.knots],
+                       files=None, pieces=None)
+    return replace(fit, offset_s=fit.offset_s - by_s, files=None, pieces=None)
+
+
+def _one_file(name, ref, sig, sr, usable, meta_offset_s, s, should_stop, forced) -> Fit:
+    """A track of one file: align_track on the whole track, as before; but a file the caller leaves out (a copy of
+    another lesson's file, a file the teacher deleted) is never used, and a file the teacher said to use that does
+    not line up has nothing to follow (no other file of the transmitter)."""
+    f0 = usable[0] if usable else None
+    nm = str((f0 or {}).get("name") or "file 1")[:80]
+    if f0 is not None and f0.get("excluded"):
+        line = {"file": nm, "ok": False, "reason": str(f0["excluded"])[:40], "room_from_s": None, "room_to_s": None}
+        return Fit(name, False, reason=line["reason"], method="per-file", files=[line])
+    fit = align_track(name, ref, sig, sr, meta_offset_s, s, should_stop)
+    if not fit.ok and f0 is not None and str(f0.get("name")) in forced:
+        fit.files = [{"file": nm, "ok": False, "reason": "no_lined_up_file_to_follow", "forced_reason": fit.reason,
+                      "room_from_s": None, "room_to_s": None}]
+    return fit
 
 
 def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: list[dict] | None,
-                meta_offset_s: float | None = None, s: dict = SETTINGS, should_stop=None) -> Fit:
+                meta_offset_s: float | None = None, s: dict = SETTINGS, should_stop=None,
+                forced: set | None = None) -> Fit:
     """One transmitter whose track is SEVERAL files joined end to end (owner, 30 Nov 2026): each file is lined up
     with the room on its own, so a wrong file picked with the right ones (another lesson, a stray recording) is
     left out and named, and the files after it keep their own times instead of being pushed later by its length.
@@ -492,10 +518,18 @@ def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: lis
     files: the track's `source.files` ([{name, offset_ms, duration_ms}], the import's layout). With fewer than two
     files this is align_track on the whole track, as before. A file that does not line up is dropped with its
     reason (a fraction-of-a-second stray file is "track_too_short"); two files claiming the same room time keep the
-    better-fitting one. The transmitter is used when at least one file lines up; the report lists every file."""
+    better-fitting one. The transmitter is used when at least one file lines up; the report lists every file.
+    A file carrying "excluded" (a copy of another lesson's file, a file the teacher deleted) is never used.
+
+    forced: names of files the teacher said to use anyway (recorder_lark_file_decisions 'use', 30 Nov 2026). Such a
+    file that does not line up is placed where it would sit if it simply followed the nearest file that did (no
+    shift), as a real piece of the fit; its line says ok, forced_by_teacher and forced_reason (why it did not line
+    up). It never pushes out a file that lined up on its own (then: overlaps_another_file); with no file lined up
+    to follow it is left out as no_lined_up_file_to_follow."""
+    forced = {str(x) for x in (forced or ())}
     usable = [f for f in (files or []) if isinstance(f, dict) and f.get("offset_ms") is not None and f.get("duration_ms")]
     if len(usable) < 2:
-        return align_track(name, ref, sig, sr, meta_offset_s, s, should_stop)
+        return _one_file(name, ref, sig, sr, usable, meta_offset_s, s, should_stop, forced)
     room_s = len(ref) / sr
     grid = np.arange(0.0, room_s, 1.0)
     # 30 Nov 2026, Sun Class: a 30-minute file on its own rarely finds its first rough match (the loudness pattern of
@@ -518,6 +552,7 @@ def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: lis
                 "room_to_s": None}
         # a short file gets windows closer together, so a 2-minute last file still has enough to agree
         specs.append({"i": i, "off": off, "dur": dur, "a": a, "b": b, "line": line, "fit": None,
+                      "forced": f.get("name") is not None and str(f.get("name")) in forced,
                       "s": dict(s, hop_s=min(s["hop_s"], max(10.0, dur / 8.0)))})
 
     def place(sp, fit) -> bool:
@@ -567,46 +602,100 @@ def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: lis
             if not place(sp, align_track(f"{name}:{sp['i'] + 1}", ref, sig[sp["a"]:sp["b"]], sr, None, sp["s"],
                                          should_stop, first_guesses=cands, own_guesses=False)):
                 sp["line"]["reason"] = before  # the file's own first failure says more than the last retry's
+    def follow(sp, base):
+        """Where sp would sit in room time if it simply followed the nearest file of `base`: the lag (track time -
+        room time) that file has at its edge, no shift. (room start, room end, lag)."""
+        nb = min(base, key=lambda o: abs(o["off"] - sp["off"]))
+        edge = nb["rb"] if sp["off"] > nb["off"] else nb["ra"]
+        lag = float(np.asarray(nb["fit"].mic_time(edge))) + nb["off"] - edge
+        ra = sp["off"] - lag
+        return ra, ra + sp["dur"], lag
+
     # A file left out next to files that lined up: where would it sit if it simply followed them? Almost all of it
     # outside the room recording (Sun Class: the laptop stopped at minute 92, the transmitters ran on) means it is
     # not a wrong file, only one with nothing to line up against: said so, so nobody deletes good class audio.
+    # The live Sun Class run (30 Nov 2026): three files straddling the room's end (about 205 s of a 30-minute file
+    # inside the room) failed for lack of shared windows, not for being wrong: less than half of a file inside the
+    # room is "mostly_outside_the_room_recording" (60 s or more inside) or "outside_the_room_recording" (less).
     good = [o for o in specs if o["fit"] is not None]
     for sp in specs:
         if sp.get("excluded") or sp["fit"] is not None or not good \
                 or sp["line"]["reason"] in ("not_in_track", "track_too_short"):
             continue
-        nb = min(good, key=lambda o: abs(o["off"] - sp["off"]))
-        lag = lambda t: float(np.asarray(nb["fit"].mic_time(t))) + nb["off"] - t  # noqa: E731  track time - room time
-        edge = nb["rb"] if sp["off"] > nb["off"] else nb["ra"]
-        ra = sp["off"] - lag(edge)
-        rb = ra + sp["dur"]
-        if max(0.0, min(rb, room_s) - max(ra, 0.0)) < 60.0:
-            sp["line"]["reason"] = "outside_the_room_recording"
+        ra, rb, _ = follow(sp, good)
+        shared = max(0.0, min(rb, room_s) - max(ra, 0.0))
+        if shared < OUTSIDE_ROOM_S or shared < 0.5 * sp["dur"]:
+            sp["line"]["reason"] = ("outside_the_room_recording" if shared < OUTSIDE_ROOM_S
+                                    else "mostly_outside_the_room_recording")
             sp["line"]["room_from_s"], sp["line"]["room_to_s"] = round(ra, 1), round(rb, 1)
     lines = [sp["line"] for sp in specs]
-    found = [(sp["fit"], sp["off"], sp["ra"], sp["rb"], sp["line"]) for sp in specs if sp["fit"] is not None]
+    found = [sp for sp in specs if sp["fit"] is not None]
     kept = []
-    for fit, off, ra, rb, line in sorted(found, key=lambda x: (-x[0].inliers, x[0].residual_ms or 0.0)):
-        if any(min(rb, kb) - max(ra, ka) > FILE_OVERLAP_S for _, _, ka, kb, _ in kept):
-            line["reason"] = "overlaps_another_file"
+    for sp in sorted(found, key=lambda o: (-o["fit"].inliers, o["fit"].residual_ms or 0.0)):
+        if any(min(sp["rb"], k["rb"]) - max(sp["ra"], k["ra"]) > FILE_OVERLAP_S for k in kept):
+            sp["line"]["reason"] = "overlaps_another_file"
             continue
-        line.update(ok=True, room_from_s=round(ra, 1), room_to_s=round(rb, 1),
-                    offset_s=round(fit.offset_s, 4), drift_ppm=round(fit.drift_ppm, 2), residual_ms=round(fit.residual_ms, 2))
-        kept.append((fit, off, ra, rb, line))
+        fit = sp["fit"]
+        sp["line"].update(ok=True, reason=None, room_from_s=round(sp["ra"], 1), room_to_s=round(sp["rb"], 1),
+                          offset_s=round(fit.offset_s, 4), drift_ppm=round(fit.drift_ppm, 2),
+                          residual_ms=round(fit.residual_ms, 2))
+        kept.append(sp)
+    use_anyway = [sp for sp in specs if sp["forced"] and not sp.get("excluded") and sp["fit"] is None
+                  and sp["b"] - sp["a"] > 0]
     if not kept:
         if whole.ok:  # no file lines up alone but the transmitter does as a whole: as before this change
-            whole.files = lines
-            return whole
+            return _whole_without_left_out(name, whole, specs, grid, lines)
+        for sp in use_anyway:
+            sp["line"].update(forced_reason=sp["line"]["reason"], reason="no_lined_up_file_to_follow")
         return Fit(name, False, reason="no_file_matches", method="per-file", files=lines,
-                   windows=sum(x[0].windows for x in found))
-    kept.sort(key=lambda x: x[2])
-    pieces = [(ra, rb, off, fit) for fit, off, ra, rb, _ in kept]
-    first = kept[0]
-    return Fit(name, True, offset_s=float(first[1] + first[0].offset_s),
-               drift_ppm=float(np.median([k[0].drift_ppm for k in kept])),
-               residual_ms=float(max(k[0].residual_ms for k in kept)),
-               windows=sum(k[0].windows for k in kept), inliers=sum(k[0].inliers for k in kept),
+                   windows=sum(o["fit"].windows for o in found))
+    # "Use it anyway" (the teacher, 30 Nov 2026): a file that did not line up follows the nearest file that did, as
+    # a real piece, unless it would take room time from a file that lined up on its own (that one is kept).
+    pinned = []
+    for sp in sorted(use_anyway, key=lambda o: o["off"]):
+        sp["line"]["forced_reason"] = sp["line"]["reason"]
+        ra, rb, lag = follow(sp, kept)
+        if any(min(rb, k["rb"]) - max(ra, k["ra"]) > FILE_OVERLAP_S for k in kept + pinned):
+            sp["line"]["reason"] = "overlaps_another_file"
+            continue
+        sp.update(fit=Fit(f"{name}:{sp['i'] + 1}", True, offset_s=lag - sp["off"], drift_ppm=0.0, method="forced"),
+                  ra=ra, rb=rb)
+        sp["line"].update(ok=True, reason=None, forced_by_teacher=True, room_from_s=round(ra, 1),
+                          room_to_s=round(rb, 1), offset_s=round(lag - sp["off"], 4))
+        pinned.append(sp)
+    pieces = [(o["ra"], o["rb"], o["off"], o["fit"]) for o in sorted(kept + pinned, key=lambda o: o["ra"])]
+    first = min(kept, key=lambda o: o["ra"])  # the figures are the files that lined up; a forced piece has none
+    return Fit(name, True, offset_s=float(first["off"] + first["fit"].offset_s),
+               drift_ppm=float(np.median([k["fit"].drift_ppm for k in kept])),
+               residual_ms=float(max(k["fit"].residual_ms for k in kept)),
+               windows=sum(k["fit"].windows for k in kept), inliers=sum(k["fit"].inliers for k in kept),
                method="per-file", pieces=pieces, files=lines)
+
+
+def _whole_without_left_out(name: str, whole: Fit, specs: list, grid: np.ndarray, lines: list) -> Fit:
+    """No file lines up alone but the transmitter does as a whole: the whole track's fit is used, as before 30 Nov
+    2026, except that a file left out on purpose (a copy of another lesson's file, a file the teacher deleted) is cut
+    out of it. A file the teacher said to use is in it, and its line says so."""
+    pieces = []
+    for sp in specs:
+        if sp.get("excluded") or sp["b"] - sp["a"] <= 0:
+            continue
+        ft = _shifted(whole, sp["off"])
+        mt = np.asarray(ft.mic_time(grid))
+        inside = (mt >= 0) & (mt <= sp["dur"])
+        if not inside.any():
+            continue
+        ra, rb = float(grid[inside].min()), float(grid[inside].max()) + 1.0
+        pieces.append((ra, rb, sp["off"], ft))
+        if sp["forced"]:
+            sp["line"].update(ok=True, forced_by_teacher=True, forced_reason=sp["line"]["reason"], reason=None,
+                              room_from_s=round(ra, 1), room_to_s=round(rb, 1))
+    if not any(sp.get("excluded") for sp in specs):
+        whole.files = lines
+        return whole
+    if not pieces:
+        return Fit(name, False, reason="no_file_matches", method="per-file", files=lines, windows=whole.windows)
+    return replace(whole, method=whole.method + "+files", pieces=sorted(pieces, key=lambda p: p[0]), files=lines)
 
 
 def align_all(ref: np.ndarray, mics: dict[str, np.ndarray], sr: int, meta: dict | None = None,
