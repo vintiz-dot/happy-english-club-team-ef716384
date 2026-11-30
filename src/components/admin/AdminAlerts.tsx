@@ -1,19 +1,23 @@
 /**
  * Admin home > Needs a decision.
  *
- * The reads and the arithmetic below are unchanged (overdue balances are
- * still worked out here from every past bill: see the status file, "Needs
- * backend"). Only the presentation changed: the rows are grouped by kind
- * (Money, Admissions, Teaching, Front desk), each with an icon, what it is,
- * the figure exactly as before and where to act.
+ * The rows are grouped by kind (Money, Admissions, Teaching, Front desk), each with an icon, what it is, its figure
+ * and where to act. Counts are ITEMS: a row about one family or child is 1, a queue is its count; a group's number
+ * is the sum of its rows and is left out when any of them is unknown. A failed read is never an all-clear, and a
+ * count that could not be read says "unavailable".
  *
- * Round 2: Reports > Checks is a Money row, read through the hook the menu's
- * Reports badge reads (useCheckProblems), so the two numbers are one. Counts
- * are ITEMS: a row about one family is 1, a queue is its count; a group's
- * number is the sum of its rows and is left out when any of them is unknown.
- * Overdue says "may be overdue" in the warn tone, because the browser's sum
- * does not read the carry balances. A failed read is never an all-clear, and
- * a count that could not be read says "unavailable".
+ * C1 AUTH-HOME (KNOWN_ISSUES A15, the owner's server read of 29 Nov 2026): the balances are the SERVER's answer,
+ * `public.admin_balances_to_check()` (migration 20261130110000), read as the signed-in admin through
+ * `readBalancesToCheck` (src/lib/adminBalances.ts). It replaced this file downloading every past bill and every
+ * family and netting them in the browser, which ignored the carried balances (a family in credit could read as
+ * overdue) and had to hedge every row as an estimate. Each amount is shown exactly as returned, through `Money`, in the
+ * server's order (largest first); nothing here adds, nets or rounds it. Loading is the list's skeleton, a failed
+ * read an ErrorState with Retry (never "no balances"), an empty answer says "No balances to check", and the period
+ * and the rule are said in words beside the Money group.
+ *
+ * Every row about one record opens THAT record: a family's page, a child's profile on its Tuition tab (balances)
+ * or its Attendance tab (low attendance). The home's "Start here" row is chosen here too (`lead`, from
+ * home/leadException.ts) and rendered by home/LeadException.tsx; the list leaves it out when it is shown above.
  */
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -23,13 +27,14 @@ import {
   AlertTriangle,
   BookOpen,
   ChevronRight,
+  CircleCheck,
   ClipboardCheck,
-  DollarSign,
   ListChecks,
   MessageSquare,
   Scale,
   UserPlus,
   UserX,
+  Wallet,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -38,43 +43,58 @@ import { useCheckProblems } from "@/hooks/useCheckProblems";
 import { EmptyState, ErrorState, FOCUS, Money, NAME, SkeletonRows, StatusBadge } from "@/components/aurelia";
 import { useHanoiDayKey } from "@/components/admin/home/useHanoiDay";
 import { readAllPages } from "@/components/admin/home/readAllPages";
+import { chooseLead, type Lead, type LeadSlot, type LeadSlotStatus } from "@/components/admin/home/leadException";
+import {
+  balanceAction,
+  balanceSentence,
+  balancesDefinition,
+  monthName,
+  owedPeriod,
+  readBalancesToCheck,
+  unpaidWords,
+  type BalanceToCheck,
+  type BalancesToCheck,
+} from "@/lib/adminBalances";
 
 interface Alert {
   id: string;
-  type: "overdue" | "ungraded" | "attendance";
+  type: "ungraded" | "attendance";
   severity: "high" | "medium" | "low";
   title: string;
   detail: string;
   icon: typeof AlertTriangle;
   link?: string;
   /**
-   * How many things this one row stands for (a row about one family is 1; the
+   * How many things this one row stands for (a row about one child is 1; the
    * ungraded row is its submission count). Presentation only: it feeds the
    * row's figure, the group's sum and the header's total.
    */
   count: number;
-  /**
-   * Overdue rows only, for the row's own layout: the figures the sum below
-   * already worked out, carried as they are (no new arithmetic). `amount` is
-   * the unpaid balance as computed today, `months` the number of past months
-   * with any bill, `owing` the children whose own balance is above 0.
-   */
-  amount?: number;
-  months?: number;
-  owing?: string[];
 }
 
-/** "1 billed month", "3 billed months". */
-const billedMonths = (n: number) => `${n} billed month${n === 1 ? "" : "s"}`;
+/**
+ * The balances to check, from the server (see the file's header). Keyed on the Hanoi day like the rest of the home,
+ * so it is read again at Hanoi midnight (the function counts "before this month" on the same clock).
+ */
+export function useBalancesToCheck(day: string) {
+  return useQuery<BalancesToCheck>({
+    queryKey: ["admin-balances-to-check", day],
+    // The one rpc, through the narrow wrapper (types.ts does not list the function yet: "Needs the lead").
+    // `(supabase.rpc as any)(fn)` is still a method call on the client, so `this` is kept.
+    queryFn: () => readBalancesToCheck((fn) => (supabase.rpc as any)(fn)),
+    staleTime: 5 * 60 * 1000,
+  });
+}
 
 /**
- * Overdue balances, ungraded work and low attendance. Shared with the home's header sentence.
+ * Ungraded work and low attendance. Shared with the home's header sentence.
  *
- * Round 5 (R4-ADMIN-HOME, rulings A2 and A3): "today" and "this month" are the Hanoi day the agenda uses
- * (`useHanoiDayKey`, passed in by useDecisions), and the day is in the query key, so the list moves to the new day at
- * Hanoi midnight with the agenda instead of staying on the device's yesterday. The past bills and the month's Present
- * marks are read in full, a page of 1000 at a time (readAllPages): same tables, columns and filters, ordered by id so
- * the pages join; a failed page fails the read.
+ * "Today" and "this month" are the Hanoi day the agenda uses (`useHanoiDayKey`, passed in by useDecisions), and the
+ * day is in the query key, so the list moves to the new day at Hanoi midnight with the agenda. The month's Present
+ * marks are read in full, a page of 1000 at a time (readAllPages); a failed page fails the read.
+ *
+ * C1: the overdue estimate that used to open this read (every past bill and every family) is gone: the balances
+ * are the server's (`useBalancesToCheck`).
  */
 export function useAdminAlerts(day: string) {
   return useQuery({
@@ -86,106 +106,7 @@ export function useAdminAlerts(day: string) {
       const currentMonth = day.slice(0, 7);
       const results: Alert[] = [];
 
-      // 1. Overdue payments: compute net balance across ALL historical invoices per student
-      //    Then net within families so sibling overpayments offset debts.
-      const [{ data: allInvoices, error: invErr }, { data: allFamilies, error: famErr }] = await Promise.all([
-        readAllPages<any>((from, to) =>
-          supabase
-            .from("invoices")
-            .select("student_id, month, total_amount, recorded_payment, students:student_id(full_name, family_id)")
-            .lt("month", currentMonth)
-            .order("id", { ascending: true })
-            .range(from, to),
-        ),
-        supabase
-          .from("families")
-          .select("id, name"),
-      ]);
-
-      if (invErr) throw invErr;
-      if (famErr) throw famErr;
-
-      const familyNameMap = new Map<string, string>();
-      for (const f of allFamilies || []) {
-        familyNameMap.set(f.id, f.name);
-      }
-
-      // Per-student totals
-      const studentTotals = new Map<string, { name: string; familyId: string | null; charged: number; paid: number; months: Set<string> }>();
-      for (const inv of allInvoices || []) {
-        const student = inv.students as any;
-        const name = student?.full_name || "Unknown";
-        const familyId = student?.family_id || null;
-        const existing = studentTotals.get(inv.student_id);
-        if (existing) {
-          existing.charged += inv.total_amount || 0;
-          existing.paid += inv.recorded_payment || 0;
-          existing.months.add(inv.month);
-        } else {
-          studentTotals.set(inv.student_id, {
-            name,
-            familyId,
-            charged: inv.total_amount || 0,
-            paid: inv.recorded_payment || 0,
-            months: new Set([inv.month]),
-          });
-        }
-      }
-
-      // Group by family, net balances within each family
-      const familyGroups = new Map<string, { students: { id: string; name: string; netDebt: number; months: Set<string> }[]; netBalance: number }>();
-
-      for (const [sid, info] of studentTotals) {
-        const netDebt = info.charged - info.paid;
-        if (info.familyId) {
-          const group = familyGroups.get(info.familyId) || { students: [], netBalance: 0 };
-          group.students.push({ id: sid, name: info.name, netDebt, months: info.months });
-          group.netBalance += netDebt; // negative if overpaid
-          familyGroups.set(info.familyId, group);
-        } else {
-          // No family — individual alert if they owe
-          if (netDebt > 0) {
-            results.push({
-              id: `overdue-${sid}`,
-              type: "overdue",
-              severity: info.months.size >= 2 ? "high" : "medium",
-              title: info.name,
-              detail: `Bills show ${formatVND(netDebt)} unpaid over ${billedMonths(info.months.size)}.`,
-              icon: DollarSign,
-              link: `/students/${sid}`,
-              count: 1,
-              amount: netDebt,
-              months: info.months.size,
-            });
-          }
-        }
-      }
-
-      // Family-level alerts (only when family net balance > 0)
-      for (const [familyId, group] of familyGroups) {
-        if (group.netBalance <= 0) continue; // balanced or overpaid
-        const familyName = familyNameMap.get(familyId) || "Family";
-        const owingStudents = group.students.filter((s) => s.netDebt > 0);
-        const allMonths = new Set(group.students.flatMap((s) => [...s.months]));
-        const detail = owingStudents.length > 0
-          ? `${owingStudents.map((s) => s.name).join(", ")}: bills show ${formatVND(group.netBalance)} unpaid, net for the family, over ${billedMonths(allMonths.size)}.`
-          : `Bills show ${formatVND(group.netBalance)} unpaid over ${billedMonths(allMonths.size)}.`;
-        results.push({
-          id: `overdue-family-${familyId}`,
-          type: "overdue",
-          severity: allMonths.size >= 2 ? "high" : "medium",
-          title: familyName,
-          detail,
-          icon: DollarSign,
-          link: `/families/${familyId}`,
-          count: 1,
-          amount: group.netBalance,
-          months: allMonths.size,
-          owing: owingStudents.map((s) => s.name),
-        });
-      }
-
-      // 2. Ungraded homework submissions (older than 3 days)
+      // 1. Ungraded homework submissions (older than 3 days)
       const threeDaysAgo = now.subtract(3, "day").toISOString();
       const { count: ungradedCount, error: ungradedErr } = await supabase
         .from("homework_submissions")
@@ -207,7 +128,7 @@ export function useAdminAlerts(day: string) {
         });
       }
 
-      // 3. Students with low attendance this month (< 50% of held sessions)
+      // 2. Students with low attendance this month (< 50% of held sessions)
       const monthStart = `${currentMonth}-01`;
       const { data: heldSessions, error: heldErr } = await supabase
         .from("sessions")
@@ -269,14 +190,16 @@ export function useAdminAlerts(day: string) {
           // Create individual alerts for up to 3 students, then a summary
           if (lowAttendance.length <= 3) {
             for (const student of lowAttendance) {
+              // C1: the row names the child (its full name is the title) and opens that child's attendance, the
+              // record the reason is about, not just the profile.
               results.push({
                 id: `low-att-${student.id}`,
                 type: "attendance",
                 severity: "medium",
-                title: `${student.name} — low attendance`,
-                detail: "Present at fewer than half of this month's held lessons",
+                title: student.name,
+                detail: "Low attendance: present at fewer than half of this month's held lessons",
                 icon: UserX,
-                link: `/students/${student.id}`,
+                link: `/students/${encodeURIComponent(student.id)}?tab=attendance`,
                 count: 1,
               });
             }
@@ -296,16 +219,8 @@ export function useAdminAlerts(day: string) {
         }
       }
 
-      // Round 5 (R4 Minor): the balances are listed by the amount unpaid on the bills, largest first, not by how long the
-      // account has been billed (that ranked account age as if it were lateness). A presentation order over values
-      // already worked out; the other rows keep their order. Groups are shown apart, so the two lists never mix.
       const severityOrder = { high: 0, medium: 1, low: 2 };
-      const overdue = results.filter((r) => r.type === "overdue").sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0));
-      const others = results
-        .filter((r) => r.type !== "overdue")
-        .sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
-
-      return [...overdue, ...others];
+      return results.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -316,8 +231,8 @@ export function useAdminAlerts(day: string) {
  * fails shows as "unavailable" and is never mistaken for zero.
  */
 export function useAdminQueues(month: string) {
-  // Round 5 (A2): the Hanoi month the agenda's day is in (passed in), in the key, so on the 1st "Bills needing
-  // review" moves to the new month with the rest of the home.
+  // The Hanoi month the agenda's day is in (passed in), in the key, so on the 1st "Bills needing review" moves to
+  // the new month with the rest of the home.
   return useQuery({
     queryKey: ["admin-alerts-queues", month],
     queryFn: async () => {
@@ -344,20 +259,20 @@ export function useAdminQueues(month: string) {
 }
 
 type QueueData = { month: string; review: number | null; recon: number | null; feedback: number | null; enrol: number | null };
-type GroupKey = "money" | "admissions" | "teaching" | "front-desk";
+export type GroupKey = "money" | "admissions" | "teaching" | "front-desk";
 
 /** Where the Reports badge in the menu opens when it has problems (Layout's Reports entry): the same page. */
 const CHECKS_LINK = "/admin?tab=reports&view=checks";
 
 /**
- * One row of the decision list, whatever it came from (an alert, a review
- * queue, Reports > Checks).
+ * One row of the decision list, whatever it came from (a balance, a review
+ * queue, Reports > Checks, an alert).
  *
  * `count` is how many things the row stands for: 1 for a row about one family,
  * the queue's count for a queue. null when it is not known: `pending` says it
  * is still being read, otherwise it could not be read.
  */
-interface DecisionRow {
+export interface DecisionRow {
   id: string;
   group: GroupKey;
   icon: typeof AlertTriangle;
@@ -365,10 +280,17 @@ interface DecisionRow {
   title: ReactNode;
   detail?: ReactNode;
   badge?: ReactNode;
-  /** A "may be overdue" balance (one family or child): the Money heading carries its caveat. */
-  overdue?: boolean;
+  /** A balance to check (one family or child, from the server). The Money group then says what a balance is. */
+  balance?: boolean;
+  /** The row is about ONE record (a family, a child): the "Start here" block shows no figure for it. */
+  single?: boolean;
   /**
-   * The figure column. Absent on a row that is about one thing. Text, because
+   * A line that informs and asks nothing ("No balances to check"): no figure, not counted in a group's number, never
+   * the lead, and it does not stop the list from being an all-clear.
+   */
+  info?: boolean;
+  /**
+   * The figure column. Absent on an informing line. Text, because
    * the checks row prints it exactly as the menu's Reports badge does ("99+").
    */
   figure?: number | string;
@@ -381,6 +303,8 @@ interface DecisionRow {
   action?: string;
   /** The detail in words, for the row's accessible name, when `detail` is not plain text. */
   spoken?: string;
+  /** The whole accessible name, when the row composes its own (a balance: `balanceSentence`). */
+  label?: string;
 }
 
 /**
@@ -389,7 +313,8 @@ interface DecisionRow {
  * review, 2, November 2026 bills, Review". The figure column stays as it is on
  * screen; only the name is composed.
  */
-function rowName(r: DecisionRow): string {
+export function rowName(r: DecisionRow): string {
+  if (r.label) return r.label;
   const parts: string[] = [];
   if (typeof r.title === "string") parts.push(r.title);
   if (r.figure !== undefined) parts.push(String(r.figure));
@@ -442,98 +367,15 @@ function queueRowsOf(queues: QueueData): DecisionRow[] {
 /** The verb on an alert's row: what following its link does. */
 function alertAction(a: Alert): string {
   if (!a.link) return "";
-  if (a.type === "overdue") return "Check the bills";
+  if (a.link.includes("?tab=attendance")) return "Open attendance";
   if (a.link.startsWith("/students/")) return "Open the student";
   if (a.link === "/students") return "Open students";
   if (a.link.startsWith("/admin?tab=assignments")) return "Review";
   return "Open";
 }
 
-/*
- * Overdue is worked out in the browser (see useAdminAlerts): for each child,
- * every bill of a month BEFORE this one, its `total_amount` minus its
- * `recorded_payment`, added up, then netted across the children of one family
- * (so an overpayment on one bill, or by a sibling, IS counted against a debt).
- * What it leaves out: this month's bill, and any money that never reached a
- * bill's `recorded_payment` (for example a settlement from before Settle Bill
- * was removed, which stays in the ledger only). The family's own page reads the
- * bills' carry balances and may therefore show a different figure. Round 5
- * (R4 4(c), ruling A1): the caveat says exactly that, and that this page made
- * the estimate; the earlier "carried credit is not counted" named the wrong
- * cause. The row says "may be overdue" in the warn tone, never a verdict in
- * red, and sends the reader to the bills to check. The caveat is said ONCE,
- * beside the Money heading (OVERDUE_CAVEAT), not on every row.
- *
- * Each row: the family's or child's full name, the balance as computed today,
- * and how long the family has been billed ("billed for 3 months"), as plain
- * secondary text. That number is every past month with any bill: it measures
- * how long the account has existed, NOT how late the family is, so it carries
- * no emphasis and is never worded as lateness (R3 minor). Months unpaid need
- * the server read (status file, Needs backend).
- */
-const OVERDUE_CAVEAT =
-  "Estimated by this page from past months' bills minus the payments recorded on them, netted within each family; this month's bill and any money never recorded on a bill are left out, so the family's page may show a different balance.";
-
-/** "billed for 1 month", "billed for 3 months": how long the bills go back, not lateness. */
-const billedFor = (n: number) => `billed for ${n} month${n === 1 ? "" : "s"}`;
-
-function overdueDetail(a: Alert): ReactNode {
-  if (a.amount === undefined || a.months === undefined) return a.detail;
-  return (
-    <>
-      <span className="block">
-        <Money amount={a.amount} /> unpaid on the bills
-        {a.owing && a.owing.length > 0 ? ", net for the family" : ""}
-      </span>
-      {/* Round 5 (R4 Minor): its own line with no separator, so no line ever starts (or ends) on a lone "·". */}
-      <span className="block">
-        <span className="sr-only">, </span>
-        {billedFor(a.months)}
-      </span>
-      {a.owing && a.owing.length > 0 ? (
-        <span className={cn(NAME, "block text-hec-ink-faint")}>{a.owing.join(", ")}</span>
-      ) : null}
-    </>
-  );
-}
-
-/** The overdue row's badge and detail in words, for its accessible name (the same values the row shows). */
-function overdueSpoken(a: Alert): string {
-  if (a.amount === undefined || a.months === undefined) return `may be overdue, ${a.detail}`;
-  const family = a.owing && a.owing.length > 0;
-  return [
-    "may be overdue",
-    `${formatVND(a.amount)} unpaid on the bills${family ? ", net for the family" : ""}`,
-    billedFor(a.months),
-    family ? (a.owing as string[]).join(", ") : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
+/** Every Teaching row carries its number in the figure column, like the queues (a single child's row: 1). */
 function alertRow(a: Alert): DecisionRow {
-  if (a.type === "overdue") {
-    return {
-      id: a.id,
-      group: "money",
-      icon: a.icon,
-      iconClass: "text-hec-warn",
-      title: a.title,
-      detail: overdueDetail(a),
-      overdue: true,
-      spoken: overdueSpoken(a),
-      badge: <StatusBadge tone="warn">May be overdue</StatusBadge>,
-      // Round 5 (R4 Minor, one rule for a one-item row): every row about one thing shows "1", balances included,
-      // as the single child's low-attendance row already does, so the figures a reader sees add up to the header.
-      figure: a.count,
-      count: a.count,
-      link: a.link,
-      action: a.link ? alertAction(a) : undefined,
-    };
-  }
-  // Every Teaching row carries its number in the figure column, like the queues, including a
-  // single child's low-attendance row (1): the header's total is then exactly the sum of the
-  // figures a reader can see (R3 minor). Since round 5 the balances carry their 1 too.
   return {
     id: a.id,
     group: "teaching",
@@ -541,11 +383,97 @@ function alertRow(a: Alert): DecisionRow {
     iconClass: "text-hec-ink-soft",
     title: a.title,
     detail: a.detail,
+    single: a.type === "attendance" && a.count === 1,
     figure: a.count,
     count: a.count,
     link: a.link,
     action: a.link ? alertAction(a) : undefined,
   };
+}
+
+/**
+ * One balance's lines, the server's values as given: the amount (Money, never animated) and the period it covers,
+ * how long it has been unpaid, and for a family the children who owe. Names are never cut.
+ */
+function balanceDetail(b: BalanceToCheck, thisMonth: string): ReactNode {
+  const unpaid = unpaidWords(b);
+  return (
+    <>
+      <span className="block">
+        <Money amount={b.amount} /> {owedPeriod(thisMonth)}
+        {b.kind === "family" ? ", for the family" : ""}
+      </span>
+      {unpaid ? <span className="block">{unpaid}</span> : null}
+      {b.owingChildren ? <span className={cn(NAME, "block text-hec-ink-faint")}>{b.owingChildren}</span> : null}
+    </>
+  );
+}
+
+/** A balance as a decision row: the record's full name, the reason in words, the exact record it opens. */
+function balanceRow(b: BalanceToCheck, thisMonth: string): DecisionRow {
+  return {
+    id: `balance-${b.key}`,
+    group: "money",
+    icon: Wallet,
+    iconClass: "text-hec-warn",
+    title: b.name,
+    badge: <StatusBadge tone="warn">Unpaid</StatusBadge>,
+    detail: balanceDetail(b, thisMonth),
+    balance: true,
+    single: true,
+    // One rule for a row about one thing (R4): it shows "1", so the figures a reader sees add up to the header.
+    figure: 1,
+    count: 1,
+    link: b.link,
+    action: balanceAction(b.kind),
+    label: balanceSentence(b, formatVND(b.amount), thisMonth),
+  };
+}
+
+/** The balances part of the list, in every state of the server's answer that is not loading or failed. */
+function balanceRowsOf(data: BalancesToCheck, thisMonth: string): DecisionRow[] {
+  const rows = data.rows.map((b) => balanceRow(b, thisMonth));
+  if (data.mayBeCut) {
+    rows.push({
+      id: "balance-cut",
+      group: "money",
+      icon: Wallet,
+      iconClass: "text-hec-ink-faint",
+      title: "Not every balance may be listed",
+      detail: "The answer reached the most rows the server sends at once, so the list may stop short. Finance shows every bill.",
+      count: null,
+      muted: true,
+      link: "/admin?tab=finance",
+      action: "Open Finance",
+    });
+  }
+  if (data.unreadable > 0) {
+    const n = data.unreadable;
+    rows.push({
+      id: "balance-unreadable",
+      group: "money",
+      icon: Wallet,
+      iconClass: "text-hec-ink-faint",
+      title: `${n} ${n === 1 ? "balance" : "balances"} could not be shown`,
+      detail: "The answer gave a row with no name, no record or no amount, so it is not listed as a figure.",
+      count: null,
+      muted: true,
+    });
+  }
+  if (data.rows.length === 0 && !data.mayBeCut && data.unreadable === 0) {
+    const month = monthName(thisMonth);
+    rows.push({
+      id: "balance-none",
+      group: "money",
+      icon: CircleCheck,
+      iconClass: "text-hec-leaf",
+      title: "No balances to check",
+      detail: `No family, and no child without a family, owes money from bills before ${month ?? "this month"}.`,
+      count: 0,
+      info: true,
+    });
+  }
+  return rows;
 }
 
 /**
@@ -640,11 +568,17 @@ function checksRow(checks: ChecksState): DecisionRow | null {
   return null;
 }
 
+/** May this row be the home's "Start here"? Verified, about something, and it opens a record. */
+const canLead = (r: DecisionRow): boolean =>
+  !!r.link && !r.muted && !r.pending && !r.info && r.count !== null && r.count > 0;
+
 export interface Decisions {
-  /** The alerts' first read is under way: nothing is listed yet. */
+  /** The first reads (balances, alerts) are under way: nothing is listed yet. */
   loading: boolean;
-  /** The alerts could not be read: never an all-clear, never a total. */
+  /** Ungraded work and attendance could not be read: never an all-clear, never a total. */
   alertsFailed: boolean;
+  /** The balances to check could not be read: never "no balances", never a total. */
+  balancesFailed: boolean;
   rows: DecisionRow[];
   /** Something is still being read (the review queues or the checks). */
   pending: boolean;
@@ -652,24 +586,32 @@ export interface Decisions {
   unavailable: boolean;
   /** The number of ITEMS (the sum of the rows' counts); null whenever any of it is unknown. */
   total: number | null;
-  /**
-   * How many of `total` are "may be overdue" balances (one family or child a
-   * row, so no figure on the row). The header names them apart, so the figures
-   * a reader can see add up to the rest.
-   */
+  /** How many of `total` are balances to check (one family or child a row). The header names them apart. */
   balances: number;
+  /** The home's "Start here" row (home/leadException.ts). */
+  lead: Lead<DecisionRow>;
+  /** The Hanoi month ("YYYY-MM") the balances are counted before. */
+  thisMonth: string;
   retry: () => void;
   retrying: boolean;
+  retryBalances: () => void;
+  retryingBalances: boolean;
+  retryAlerts: () => void;
+  retryingAlerts: boolean;
 }
 
 /** The decision list's rows and totals. Shared by the list and the home's header sentence. */
 export function useDecisions(): Decisions {
-  // the same Hanoi day as the agenda (round 5, A2): it changes at Hanoi midnight and nowhere else
+  // the same Hanoi day as the agenda: it changes at Hanoi midnight and nowhere else
   const day = useHanoiDayKey();
+  const thisMonth = day.slice(0, 7);
+  const balances = useBalancesToCheck(day);
   const alerts = useAdminAlerts(day);
-  const queues = useAdminQueues(day.slice(0, 7));
+  const queues = useAdminQueues(thisMonth);
   const checks = useCheckProblems(true);
 
+  const balancesFailed = balances.isError;
+  const balancesData = balances.data;
   const alertsFailed = alerts.isError;
   const alertsData = alerts.data;
   const queuesData = queues.data;
@@ -677,12 +619,20 @@ export function useDecisions(): Decisions {
   const checksLoading = checks.isLoading;
   const checksTotal = checks.total;
   const checksNotes = checks.notes.length;
+  const balancesLoading = balances.isLoading;
+  const alertsLoading = alerts.isLoading;
 
-  // The rows are rebuilt only when what they are made of changes (not on every render of a reader).
-  const rows = useMemo(() => {
-    const out: DecisionRow[] = [];
-    if (!alertsFailed) for (const a of alertsData ?? []) out.push(alertRow(a));
-    if (queuesData) out.push(...queueRowsOf(queuesData));
+  // The rows are rebuilt only when what they are made of changes (not on every render of a reader). Their order is
+  // the order of importance inside each group: balances, Reports > Checks, then the review queues.
+  const { rows, lead } = useMemo(() => {
+    const balanceRows = !balancesFailed && balancesData ? balanceRowsOf(balancesData, thisMonth) : [];
+    const checksR = checksRow({ isLoading: checksLoading, total: checksTotal, notes: checksNotes });
+    const queueRows = queuesData ? queueRowsOf(queuesData) : [];
+    const alertRows = !alertsFailed ? (alertsData ?? []).map(alertRow) : [];
+
+    const out: DecisionRow[] = [...balanceRows];
+    if (checksR) out.push(checksR);
+    if (queuesData) out.push(...queueRows);
     else if (queuesFailed) {
       out.push({
         id: "q-all",
@@ -695,37 +645,85 @@ export function useDecisions(): Decisions {
         muted: true,
       });
     }
-    const c = checksRow({ isLoading: checksLoading, total: checksTotal, notes: checksNotes });
-    if (c) out.push(c);
-    return out;
-  }, [alertsFailed, alertsData, queuesData, queuesFailed, checksLoading, checksTotal, checksNotes]);
+    out.push(...alertRows);
 
-  const pending = alerts.isLoading || (!queuesData && !queuesFailed) || checksLoading;
+    // "Start here": the reads in the order of importance; a read still running above the first candidate holds it.
+    const queueStatus = (count: number | null | undefined): LeadSlotStatus =>
+      queuesData ? (count === null ? "failed" : "ready") : queuesFailed ? "failed" : "pending";
+    const queueSlot = (name: string, id: string, count: number | null | undefined): LeadSlot<DecisionRow> => ({
+      name,
+      status: queueStatus(count),
+      rows: queueRows.filter((r) => r.id === id),
+    });
+    const slots: LeadSlot<DecisionRow>[] = [
+      {
+        name: "the balances to check",
+        status: balancesLoading ? "pending" : balancesFailed ? "failed" : "ready",
+        rows: balanceRows,
+      },
+      {
+        name: "Reports > Checks",
+        status: checksLoading ? "pending" : checksTotal === 0 && checksNotes > 0 ? "failed" : "ready",
+        rows: checksR ? [checksR] : [],
+      },
+      queueSlot("the bills needing review", "q-review", queuesData?.review),
+      queueSlot("the open audit items", "q-recon", queuesData?.recon),
+      queueSlot("the enrolment requests", "q-enrol", queuesData?.enrol),
+      {
+        name: "the ungraded work and attendance",
+        status: alertsLoading ? "pending" : alertsFailed ? "failed" : "ready",
+        rows: alertRows,
+      },
+      queueSlot("the reception feedback", "q-feedback", queuesData?.feedback),
+    ];
+    return { rows: out, lead: chooseLead(slots, canLead) };
+  }, [
+    balancesFailed, balancesData, balancesLoading, thisMonth,
+    alertsFailed, alertsData, alertsLoading,
+    queuesData, queuesFailed,
+    checksLoading, checksTotal, checksNotes,
+  ]);
+
+  const pending = balancesLoading || alertsLoading || (!queuesData && !queuesFailed) || checksLoading;
   const unavailable = rows.some((r) => r.count === null && !r.pending);
   const total =
-    alertsFailed || pending || unavailable ? null : rows.reduce((sum, r) => sum + (r.count ?? 0), 0);
+    alertsFailed || balancesFailed || pending || unavailable
+      ? null
+      : rows.reduce((sum, r) => sum + (r.info ? 0 : r.count ?? 0), 0);
 
   return {
-    loading: alerts.isLoading,
+    loading: balancesLoading || alertsLoading,
     alertsFailed,
+    balancesFailed,
     rows,
     pending,
     unavailable,
     total,
-    balances: rows.filter((r) => r.overdue).length,
+    balances: rows.filter((r) => r.balance).length,
+    lead,
+    thisMonth,
     retry: () => {
+      void balances.refetch();
       void alerts.refetch();
       void queues.refetch();
     },
-    retrying: alerts.isFetching || queues.isFetching,
+    retrying: balances.isFetching || alerts.isFetching || queues.isFetching,
+    retryBalances: () => {
+      void balances.refetch();
+    },
+    retryingBalances: balances.isFetching,
+    retryAlerts: () => {
+      void alerts.refetch();
+    },
+    retryingAlerts: alerts.isFetching,
   };
 }
 
 /**
  * The home reads the decisions ONCE: the provider runs useDecisions and the
- * header sentence and the list read its answer. The provider's children are
- * made by the page, so when a count arrives only those two readers render
- * again, not the whole home.
+ * header sentence, the "Start here" block and the list read its answer. The
+ * provider's children are made by the page, so when a count arrives only those
+ * readers render again, not the whole home.
  */
 const DecisionsContext = createContext<Decisions | null>(null);
 
@@ -739,12 +737,17 @@ export function useDecisionsFromHome(): Decisions | null {
   return useContext(DecisionsContext);
 }
 
-const GROUPS: { key: GroupKey; title: string }[] = [
+export const GROUPS: { key: GroupKey; title: string }[] = [
   { key: "money", title: "Money" },
   { key: "admissions", title: "Admissions" },
   { key: "teaching", title: "Teaching" },
   { key: "front-desk", title: "Front desk" },
 ];
+
+/** A group's name, for the "Start here" block's eyebrow. */
+export function groupTitle(key: GroupKey): string {
+  return GROUPS.find((g) => g.key === key)?.title ?? "";
+}
 
 /**
  * The quiet caption that heads a group of rows ("MONEY 9", and Today's
@@ -778,7 +781,7 @@ function RowBody({ row }: { row: DecisionRow }) {
       <Icon aria-hidden className={cn("mt-0.5 h-5 w-5 self-start", row.iconClass)} />
       <span className="min-w-0">
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className={cn(NAME, "text-hec-body font-medium", row.muted ? "text-hec-ink-soft" : "text-hec-ink")}>
+          <span className={cn(NAME, "text-hec-body font-medium", row.muted || row.info ? "text-hec-ink-soft" : "text-hec-ink")}>
             {row.title}
           </span>
           {row.badge}
@@ -787,7 +790,7 @@ function RowBody({ row }: { row: DecisionRow }) {
           <span className="mt-0.5 block break-words text-hec-small tabular-nums text-hec-ink-soft">{row.detail}</span>
         ) : null}
       </span>
-      {/* The figure column: right-aligned tabular digits in a fixed width, empty on a row about one thing. */}
+      {/* The figure column: right-aligned tabular digits in a fixed width, empty on an informing line. */}
       <span className="whitespace-nowrap text-right text-hec-h3 font-semibold tabular-nums text-hec-brass">
         {row.figure !== undefined ? row.figure : null}
       </span>
@@ -804,64 +807,91 @@ function RowBody({ row }: { row: DecisionRow }) {
   );
 }
 
-/** A group's number: the sum of its rows' counts, or none when any of them is unknown. */
+/** A group's number: the sum of its rows' counts (informing lines aside), or none when any of them is unknown. */
 function groupSum(rows: DecisionRow[]): number | null {
   let sum = 0;
+  let counted = 0;
   for (const r of rows) {
+    if (r.info) continue;
     if (r.count === null) return null;
     sum += r.count;
+    counted++;
   }
-  return sum;
+  return counted > 0 ? sum : null;
 }
 
-/** The decision list. Inside the home it reads the page's one DecisionsProvider; anywhere else it reads its own. */
-export function AdminAlerts() {
+/**
+ * The decision list. Inside the home it reads the page's one DecisionsProvider; anywhere else it reads its own.
+ * `leadShownAbove`: the home shows the "Start here" row above, so the list leaves it out (said once, not twice);
+ * each group's number then counts the rows listed under it.
+ */
+export function AdminAlerts({ leadShownAbove = false }: { leadShownAbove?: boolean }) {
   const fromHome = useDecisionsFromHome();
-  return fromHome ? <DecisionList d={fromHome} /> : <AdminAlertsOnItsOwn />;
+  return fromHome ? <DecisionList d={fromHome} leadShownAbove={leadShownAbove} /> : <AdminAlertsOnItsOwn />;
 }
 
 function AdminAlertsOnItsOwn() {
   const d = useDecisions();
-  return <DecisionList d={d} />;
+  return <DecisionList d={d} leadShownAbove={false} />;
 }
 
-function DecisionList({ d }: { d: Decisions }) {
+function DecisionList({ d, leadShownAbove }: { d: Decisions; leadShownAbove: boolean }) {
+  const leadId = leadShownAbove && d.lead.state === "chosen" ? d.lead.row.id : null;
   const groups = useMemo(
     () =>
-      GROUPS.map((g) => ({ ...g, rows: d.rows.filter((r) => r.group === g.key) })).filter((g) => g.rows.length > 0),
-    [d.rows],
+      GROUPS.map((g) => ({ ...g, rows: d.rows.filter((r) => r.group === g.key && r.id !== leadId) })).filter(
+        (g) => g.rows.length > 0,
+      ),
+    [d.rows, leadId],
   );
 
   if (d.loading) return <SkeletonRows rows={4} figure={false} label="Checking what needs a decision" />;
 
-  const errorBlock = d.alertsFailed ? (
-    <ErrorState
-      title="The alerts could not be checked"
-      body="This is not an all-clear: overdue balances, ungraded work and attendance were not read. Nothing was changed."
-      onRetry={d.retry}
-      retrying={d.retrying}
-    />
-  ) : null;
+  const failures = (
+    <>
+      {d.balancesFailed ? (
+        <ErrorState
+          title="The balances to check could not be read"
+          body="This is not an all-clear: no family's balance was read, so none is listed. Nothing was changed."
+          onRetry={d.retryBalances}
+          retrying={d.retryingBalances}
+        />
+      ) : null}
+      {d.alertsFailed ? (
+        <ErrorState
+          title="Ungraded work and attendance could not be checked"
+          body="This is not an all-clear: they were not read. Nothing was changed."
+          onRetry={d.retryAlerts}
+          retrying={d.retryingAlerts}
+        />
+      ) : null}
+    </>
+  );
 
-  const allClear = !d.alertsFailed && !d.pending && !d.unavailable && d.rows.length === 0;
+  const anyFailed = d.balancesFailed || d.alertsFailed;
+  const asksSomething = d.rows.some((r) => !r.info);
+  const allClear = !anyFailed && !d.pending && !d.unavailable && !asksSomething;
 
   if (allClear) {
     return (
       <EmptyState
         compact
         title="Nothing needs a decision"
-        body="No balances that may be overdue, no work ungraded for more than three days, no low attendance this month, every review queue is empty and Reports > Checks found no problems."
+        body={`No balances to check from bills before ${monthName(d.thisMonth) ?? "this month"}, no work ungraded for more than three days, no low attendance this month, every review queue is empty and Reports > Checks found no problems.`}
       />
     );
   }
 
+  // Everything that asks something is the "Start here" row above, and nothing else is waiting or unread.
+  const onlyTheLead = !anyFailed && !d.pending && groups.every((g) => g.rows.every((r) => r.info));
+
   return (
     <div className="min-w-0 space-y-8">
-      {errorBlock}
+      {failures}
       {groups.map((g) => {
         const sum = groupSum(g.rows);
-        // The overdue caveat, said once for the group, on the heading's line (it wraps under it when narrow).
-        const caveat = g.rows.some((r) => r.overdue) ? OVERDUE_CAVEAT : null;
+        // What a balance is, said once for the group, on the heading's line (it wraps under it when narrow).
+        const definition = g.rows.some((r) => r.balance || r.id === "balance-none") ? balancesDefinition(d.thisMonth) : null;
         return (
           <div key={g.key} className="min-w-0">
             <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -869,7 +899,7 @@ function DecisionList({ d }: { d: Decisions }) {
                 {g.title}
                 {sum !== null ? <span className="tabular-nums text-hec-ink-faint">{sum}</span> : null}
               </h3>
-              {caveat ? <p className="min-w-0 text-hec-caption text-hec-ink-faint">{caveat}</p> : null}
+              {definition ? <p className="min-w-0 max-w-prose text-hec-caption text-hec-ink-soft">{definition}</p> : null}
             </div>
             <ul className="mt-2 divide-y divide-hec-line border-y border-hec-line">
               {g.rows.map((r) => (
@@ -889,7 +919,8 @@ function DecisionList({ d }: { d: Decisions }) {
           </div>
         );
       })}
-      {d.pending && !d.alertsFailed ? (
+      {onlyTheLead ? <p className="text-hec-small text-hec-ink-soft">Nothing else is waiting for a decision.</p> : null}
+      {d.pending && !anyFailed ? (
         <p role="status" className="text-hec-small text-hec-ink-soft">Still reading some counts…</p>
       ) : null}
     </div>

@@ -26,7 +26,8 @@
  * password IS saved and which login to use (lead's ruling 3).
  */
 import { useRef, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
+import { oauthReturnPath } from "@/lib/oauth-return-path";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,7 +38,7 @@ import { authCopy, type AuthCopyKey } from "@/lib/copy/auth";
 import { BRASS_LINK, SUBMIT_DISABLED } from "@/components/auth/recipes";
 import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
-import { BiLine, authText, type BiText } from "@/components/auth/BiLine";
+import { BiLine, authEn, authText, type BiText } from "@/components/auth/BiLine";
 import type { ClaimArrivalState } from "@/components/auth/claimArrival";
 
 const MIN_PASSWORD = 6;
@@ -193,10 +194,25 @@ const CLAIM_LINK = BRASS_LINK;
 
 export default function ClaimAccess() {
   const navigate = useNavigate();
+  const location = useLocation();
+  // C1: the sign-in page's return destination, when it sent one (`?next=`, the agent-integration consent screen).
+  // Checked by the same helper the sign-in page uses (a same-origin path only, never another site) and passed on to
+  // every link back to sign-in; after a successful claim the parent lands there instead of the home page. With no
+  // `?next=`, everything goes where it always went.
+  // A value the helper refuses comes back as "/": that is no destination, so it is not carried and the claim ends on
+  // the dashboard as before.
+  const nextParam = new URLSearchParams(location.search).get("next");
+  const checkedNext = nextParam ? oauthReturnPath(nextParam) : null;
+  const oauthNext = checkedNext && checkedNext !== "/" ? checkedNext : null;
+  const nextSearch = oauthNext ? `?next=${encodeURIComponent(oauthNext)}` : "";
+  const signInTo = { pathname: "/auth", search: nextSearch };
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+  // C1 (A4): which step a successful claim is on, said apart from every failure: the code is being checked and the
+  // password saved, then (the function said yes) the sign-in. Presentation only.
+  const [phase, setPhase] = useState<"saving" | "signingIn">("saving");
   const [failure, setFailure] = useState<ClaimFailure | null>(null);
   // An earlier try in this visit got no answer: it may have gone through and used the code.
   const lostEarlier = useRef(false);
@@ -218,6 +234,7 @@ export default function ClaimAccess() {
     }
 
     setBusy(true);
+    setPhase("saving");
     // True once the function has answered that the password is set.
     let saved = false;
     try {
@@ -239,6 +256,7 @@ export default function ClaimAccess() {
       }
       saved = data?.success === true;
       savedEmail.current = saved && typeof data?.email === "string" && data.email ? data.email : null;
+      if (saved) setPhase("signingIn");
 
       // Sign them straight in — a locked-out parent should not have to
       // remember what to do next.
@@ -252,12 +270,13 @@ export default function ClaimAccess() {
         const state: ClaimArrivalState = {
           claimArrival: { saved, email: typeof data?.email === "string" && data.email ? data.email : null },
         };
-        navigate("/auth", { state });
+        navigate(signInTo, { state });
         return;
       }
 
-      toast.success("You're all set!", { description: authCopy["toast.allSet"].vi });
-      navigate("/dashboard");
+      // C1 (A4): success said as what happened (saved AND signed in), in both languages.
+      toast.success(authCopy["toast.allSet"].en, { description: authCopy["toast.allSet"].vi });
+      navigate(oauthNext ?? "/dashboard");
     } catch {
       // Nothing here throws on a normal answer. After the function said the password is set, the truth is
       // "saved, not signed in"; before that, no usable answer came back.
@@ -328,7 +347,7 @@ export default function ClaimAccess() {
         {codeError?.extra ? (
           <p className="-mt-4">
             <Link
-              to="/auth"
+              to={signInTo}
               state={{ claimArrival: { saved: false, email: null } } satisfies ClaimArrivalState}
               className={cn(CLAIM_LINK, "underline")}
             >
@@ -404,7 +423,7 @@ export default function ClaimAccess() {
                 </Button>
               ) : failure?.kind === "savedNotSignedIn" ? (
                 <Link
-                  to="/auth"
+                  to={signInTo}
                   // the password is saved: the sign-in page says so and fills in the login (Minor 2)
                   state={{ claimArrival: { saved: true, email: savedEmail.current } } satisfies ClaimArrivalState}
                   className={cn(CLAIM_LINK, "px-1 underline")}
@@ -419,14 +438,23 @@ export default function ClaimAccess() {
         <Button
           type="submit"
           disabled={busy || !code.trim() || !password || !confirm}
+          // one stable name (the step is announced once, by the status region below, not again as a new name)
+          aria-label={authEn("claim.submit")}
+          aria-busy={busy || undefined}
           className={cn("h-auto min-h-12 w-full whitespace-normal py-3", SUBMIT_DISABLED)}
         >
           <BiLine
-            k={busy ? "claim.busy" : "claim.submit"}
+            k={busy ? (phase === "signingIn" ? "claim.signingIn" : "claim.busy") : "claim.submit"}
             className="text-center"
             viClassName="text-hec-caption text-current font-normal"
           />
         </Button>
+        {/* C1 (A4): each step of a claim that is going well is announced, apart from the failures above (which are
+            alerts in their own fields): "Setting up", then "Password saved. Signing you in". Always mounted, so a
+            screen reader hears the change. */}
+        <p role="status" aria-live="polite" className="sr-only">
+          {busy ? <BiLine k={phase === "signingIn" ? "claim.signingIn" : "claim.busy"} /> : null}
+        </p>
 
         <p className="flex items-start gap-2 text-hec-caption text-hec-ink-soft">
           <ShieldCheck aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
@@ -440,7 +468,7 @@ export default function ClaimAccess() {
         </p>
         <p className="flex flex-wrap items-center gap-x-2">
           <BiLine k="claim.already" viClassName="text-hec-caption" />
-          <Link to="/auth" className={cn(CLAIM_LINK, "px-1 underline")}>
+          <Link to={signInTo} className={cn(CLAIM_LINK, "px-1 underline")}>
             <BiLine k="claim.signIn" viClassName="text-hec-caption font-normal text-hec-brass" />
           </Link>
         </p>

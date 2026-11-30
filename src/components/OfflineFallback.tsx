@@ -16,6 +16,8 @@ import { WifiOff, RefreshCw } from "lucide-react";
 import { shellCopy } from "@/lib/copy/shell";
 // the one focus-ring recipe (round 3, R2-AUTH Minor 12); ivory.ts imports nothing, so this screen stays standalone
 import { FOCUS } from "@/components/student/nova/ivory";
+// router-free and theme-free (React and `cn` only), so it can render here
+import { SchoolName } from "@/components/auth/SchoolMark";
 
 export function OfflineFallback() {
   const [stillOffline, setStillOffline] = useState(false);
@@ -36,6 +38,11 @@ export function OfflineFallback() {
   return (
     <div data-hec-theme="ivory" className="grid min-h-screen place-items-center bg-hec-paper px-4 py-8 text-hec-ink">
       <main className="w-full max-w-md space-y-6">
+        {/* C1: the school's mark and name, as on every front-door and system screen (the picture stays out of the
+            way if it cannot load offline; the name still says whose screen this is). */}
+        <div className="border-b border-hec-line pb-6">
+          <SchoolName size="sm" />
+        </div>
         <span className="flex h-12 w-12 items-center justify-center rounded-full border border-hec-line bg-hec-sunken">
           <WifiOff aria-hidden="true" className="h-6 w-6 text-hec-ink-soft" />
         </span>
