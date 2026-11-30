@@ -16,11 +16,69 @@ import {
   Td,
   Th,
   Thead,
+  StatusBadge,
   Tr,
 } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
+
+const dateOf = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
+
+/**
+ * The last requests an admin decided, so a request that left the queue can still be found. Read separately from the
+ * queue and never blocking it: if this read fails the queue is unaffected and a line says the history is missing.
+ * The row records when it was decided and the account that decided it (resolved_by, an id); that account's name is
+ * not read here, so "who" shows only that an administrator decided.
+ */
+function RecentlyDecided() {
+  const q = useQuery({
+    queryKey: ["admin-enrollment-requests-decided"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("enrollment_requests" as any)
+        .select("id, status, resolved_at, resolved_by, students(full_name), classes(name)")
+        .neq("status", "pending")
+        .order("resolved_at", { ascending: false, nullsFirst: false })
+        .limit(8);
+      if (error) throw error;
+      return (data as any[]) || [];
+    },
+  });
+  if (q.isLoading) return <SkeletonRows rows={2} label="Loading decided requests" />;
+  if (q.isError) {
+    return (
+      <p role="alert" className="text-hec-small text-hec-ink-soft">
+        The list of decided requests could not be loaded. The waiting requests are not affected.{" "}
+        <button type="button" className="min-h-hec-target underline underline-offset-2" onClick={() => { void q.refetch(); }}>Try again</button>
+      </p>
+    );
+  }
+  const rows = q.data ?? [];
+  if (rows.length === 0) return null;
+  return (
+    <section aria-labelledby="enrol-decided" className="space-y-2 border-t border-hec-line pt-4">
+      <h2 id="enrol-decided" className="text-hec-h3 font-medium text-hec-ink">Recently decided</h2>
+      <ul className="divide-y divide-hec-line">
+        {rows.map((r: any) => (
+          <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+            <p className="min-w-0 flex-1 basis-60 text-hec-small text-hec-ink">
+              <span className="font-medium">{r.students?.full_name ?? "A child"}</span>
+              {" for "}{r.classes?.name ?? "a class"}
+              <span className="block text-hec-ink-soft">
+                {r.resolved_at ? "Decided on " + dateOf(r.resolved_at) : "Decision date not recorded"}
+                {r.resolved_by ? " by an administrator" : ""}
+              </span>
+            </p>
+            <StatusBadge tone={r.status === "approved" ? "success" : "neutral"}>
+              {r.status === "approved" ? "Approved and enrolled" : r.status === "declined" ? "Declined" : String(r.status)}
+            </StatusBadge>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export function EnrollmentRequestsManager() {
   const { toast } = useToast();
@@ -60,6 +118,7 @@ export function EnrollmentRequestsManager() {
         : "The request has been declined.",
     });
     queryClient.invalidateQueries({ queryKey: ["admin-enrollment-requests"] });
+    queryClient.invalidateQueries({ queryKey: ["admin-enrollment-requests-decided"] });
     queryClient.invalidateQueries({ queryKey: ["students"] });
   };
 
@@ -132,7 +191,12 @@ export function EnrollmentRequestsManager() {
   }
 
   if (!requests || requests.length === 0) {
-    return <EmptyState kind="none" title="No request is waiting" body="When a family asks for a class, the request appears here to approve or decline." />;
+    return (
+      <div className="space-y-6">
+        <EmptyState kind="none" title="No request is waiting" body="When a family asks for a class, the request appears here to approve or decline." />
+        <RecentlyDecided />
+      </div>
+    );
   }
 
   const approveButton = (req: any) => (
@@ -231,6 +295,7 @@ export function EnrollmentRequestsManager() {
           });
         }}
       />
+      <RecentlyDecided />
       <MoneyInputDialog
         guard={money.guard}
         names={Object.fromEntries((requests ?? []).map((r: any) => [r.student_id, r.students?.full_name ?? "A child"]))}
