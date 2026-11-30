@@ -4,8 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { flushSync } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
+import { profileHref } from "@/components/admin/profile/returnPath";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { StaleRows } from "@/components/admin/people/StaleRows";
 import { RowMoreMenu, focusRowMore } from "@/components/admin/people/RowMoreMenu";
@@ -88,6 +89,11 @@ export function StudentsList({
   onSummary,
 }: StudentsListProps) {
   const queryClient = useQueryClient();
+  // Aurelia C1: a row opened from a filtered list carries the list's address, so the
+  // profile's "Back to students (filtered)" returns to this exact search. The rows are
+  // inert while typed text is not yet in the address, so the address is what is shown.
+  const location = useLocation();
+  const hrefOf = (studentId: string) => profileHref("students", studentId, location.search);
   // Carry: the pressed row's name travels to the profile heading. Only that row holds the name.
   const carryNavigate = useCarryNavigate();
   const [carrying, setCarrying] = useState<string | null>(null);
@@ -283,7 +289,7 @@ export function StudentsList({
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     flushSync(() => setCarrying(studentId));
-    carryNavigate(`/students/${studentId}`);
+    carryNavigate(hrefOf(studentId));
   };
 
   // Ruling 2: a row's action comes from THAT ROW's own `is_active`, never from
@@ -389,7 +395,7 @@ export function StudentsList({
                       </Avatar>
                       <div className="min-w-0">
                         <Link
-                          to={`/students/${student.id}`}
+                          to={hrefOf(student.id)}
                           onClick={(e) => open(e, student.id)}
                           style={carrying === student.id ? { viewTransitionName: carry(`student-${student.id}`) } : undefined}
                           className={DIRECTORY_NAME_LINK}
@@ -421,7 +427,7 @@ export function StudentsList({
           {shown.map((student) => (
             <RowItem
               key={student.id}
-              to={`/students/${student.id}`}
+              to={hrefOf(student.id)}
               title={student.full_name}
               leading={
                 <Avatar className="h-10 w-10">
@@ -432,14 +438,20 @@ export function StudentsList({
                 </Avatar>
               }
               trailing={
-                // The word only where it differs from what the default list implies (finding 11).
-                !student.is_active ? <StatusBadge tone="neutral">Inactive</StatusBadge> : undefined
+                // The word only where it differs from what the default list implies (finding 11). An active
+                // row's "More" sits here, beside the name, above the row's link (review R2: it was stranded
+                // under the fields); an inactive row keeps its worded "Reactivate" under them.
+                !student.is_active ? (
+                  <StatusBadge tone="neutral">Inactive</StatusBadge>
+                ) : (
+                  <span className="relative z-10 inline-flex">{rowAction(student)}</span>
+                )
               }
               fields={[
                 { label: "Classes", value: classNames(student) || "Not enrolled" },
                 { label: "Family", value: (student.families as any)?.name || "No family" },
               ]}
-              actions={rowAction(student)}
+              actions={!student.is_active ? rowAction(student) : undefined}
             />
           ))}
         </RowList>
