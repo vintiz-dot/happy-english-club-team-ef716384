@@ -2,13 +2,16 @@ import { useEffect, useState, useRef } from "react";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { shellCopy } from "@/lib/copy/shell";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { loadMyStudents, clearShellCache } from "@/hooks/useShellQueries";
+import { givenName } from "@/components/family/weekSentence";
+import { CHILD_PARAM, searchWithChild } from "@/components/family/childSelection";
+import { ageLine } from "@/components/family/SiblingLinks";
 
 function PickerWords({ entry, viClassName }: { entry: { en: string; vi: string }; viClassName: string }) {
   return (
@@ -24,6 +27,7 @@ export default function ProfilePicker() {
   const { user, role } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const [students, setStudents] = useState<any[] | null>(null);
   const [loading, setLoading] = useState(true);
   const hasAutoSelectedRef = useRef(false);
@@ -144,29 +148,49 @@ export default function ProfilePicker() {
             </DialogPrimitive.Description>
           </div>
           <ul className="space-y-2">
-            {students.map((student) => (
-              <li key={student.id}>
-                <button
-                  type="button"
-                  className="flex min-h-14 w-full items-center gap-3 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 py-3 text-left transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-                  onClick={() => {
-                    setStudentId(student.id);
-                    queryClient.invalidateQueries({ queryKey: ["assignment-calendar"] });
-                    queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
-                  }}
-                >
-                  <span
-                    aria-hidden
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-hec-sunken font-display text-hec-h3 font-medium text-hec-ink-soft"
+            {students.map((student) => {
+              // Aurelia C1 FAM: the initial is the given name's (the last word, as on the portrait), not the family
+              // name's ("L" for every Lê child); the age under the full name tells siblings whose names start alike apart.
+              const initial = (givenName(String(student.full_name || "")) || "?").charAt(0).toUpperCase();
+              const age = ageLine(student.date_of_birth);
+              return (
+                <li key={student.id}>
+                  <button
+                    type="button"
+                    className="flex min-h-14 w-full items-center gap-3 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 py-3 text-left transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                    onClick={() => {
+                      // A page that names its child in the address (?student=) is given the chosen child too, so the
+                      // address and the page agree (replace: choosing is not a step to go Back to).
+                      if (params.has(CHILD_PARAM)) {
+                        const search = searchWithChild(params, student.id);
+                        if (search !== null) setParams(new URLSearchParams(search), { replace: true });
+                      }
+                      setStudentId(student.id);
+                      queryClient.invalidateQueries({ queryKey: ["assignment-calendar"] });
+                      queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
+                    }}
                   >
-                    {String(student.full_name || "?").trim().charAt(0).toUpperCase()}
-                  </span>
-                  <span className="min-w-0 flex-1 whitespace-normal break-words text-balance text-hec-body font-medium text-hec-ink">
-                    {student.full_name}
-                  </span>
-                </button>
-              </li>
-            ))}
+                    <span
+                      aria-hidden
+                      className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-hec-sunken font-display text-hec-h3 font-medium text-hec-ink-soft"
+                    >
+                      {initial}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block whitespace-normal break-words text-balance text-hec-body font-medium text-hec-ink">
+                        {student.full_name}
+                      </span>
+                      {age ? (
+                        <span className="block text-hec-caption tabular-nums text-hec-ink-soft">
+                          {age.en}
+                          <span lang="vi" className="text-hec-ink-faint"> · {age.vi}</span>
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {canLeave && (
             <button
