@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { FOCUS } from "@/components/aurelia";
 import { useMotionLevel } from "@/components/fx";
 import { VOICE_SECTIONS, type SectionDiagnostic, type VoiceSectionId } from "@/lib/voiceAdmin";
-import { DIAGNOSTIC_STATE } from "./voiceKit";
+import { diagnosticState } from "./voiceKit";
 
 /** Move to a region: scroll (smooth only at motion level "full") and put focus on it. Keeps the router's state. */
 export function goToSection(anchor: string, smooth: boolean): boolean {
@@ -59,7 +59,7 @@ export function VoiceSectionLinks({ diagnostics, className }: { diagnostics: Sec
       <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {VOICE_SECTIONS.map((s, i) => {
           const d = by.get(s.id);
-          const st = d ? DIAGNOSTIC_STATE[d.state] : null;
+          const st = d ? diagnosticState(d) : null;
           const Icon = st?.icon ?? null;
           return (
             <li key={s.id} className="min-w-0">
