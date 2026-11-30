@@ -1,37 +1,66 @@
-import { useState } from "react";
+/**
+ * The classes a child can ask to join: the one task of a child whose classes have ended (InactiveStudentLanding) or
+ * who has none yet (DemoDashboard). Each open class with its teacher, ages, days and time, and a request to join.
+ *
+ * C3 STU (30 Nov 2026, R6 N2), presentation only. The reads (classes, the catalogue's teacher function with its table
+ * fallback, the child's pending requests) and the one write (the enrollment_requests insert) are unchanged, except
+ * that a failed classes read now fails instead of reading as "no classes":
+ *   loading  two cards' shapes (no spinner)
+ *   failed   an ErrorState with Retry, in the school's words (never the server's)
+ *   empty    "No classes are open for joining right now", and who to ask
+ *   ready    the cards, as before, on the Aurelia surface, in sentence case, English with the Vietnamese beneath for
+ *            the bands that read it. No card entrance of its own: the page's entrance follows the motion level.
+ * The request's toasts go through sonner with the student copy; the server's message goes to the console only.
+ */
+import { useId, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { useToast } from "@/hooks/use-toast";
-import { motion } from "framer-motion";
-import { Calendar, Clock, User, Send, CheckCircle, Loader2 } from "lucide-react";
+import { EmptyState, ErrorState, SkeletonCard, Surface } from "@/components/aurelia";
+import { pressClass } from "@/components/fx/Pressable";
+import { Bi } from "@/components/student/band/Bi";
+import { BADGE_NEUTRAL, BUTTON, BUTTON_SECONDARY } from "@/components/student/nova/ivory";
+import { useCopy } from "@/lib/copy/useCopy";
+import type { StudentCopyKey } from "@/lib/copy/student";
+import { cn } from "@/lib/utils";
+import { CalendarDays, CheckCircle2, Clock, Send, User } from "lucide-react";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** The Vietnamese short day names, as the rest of the student pages write them (dueWords.ts). */
+const DAY_NAMES_VI = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+
+/** The dialog's one filled button (the cards' buttons are outline: one primary per screen). */
+const PRIMARY = cn(BUTTON, pressClass, "bg-hec-action text-hec-on-action hover:bg-hec-action/90");
+const SECONDARY = cn(BUTTON_SECONDARY, pressClass);
 
 interface ClassCatalogProps {
   studentId: string;
 }
 
 export function ClassCatalog({ studentId }: ClassCatalogProps) {
-  const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { en, vi, beneath } = useCopy();
+  const messageId = useId();
   const [selectedClass, setSelectedClass] = useState<any>(null);
   const [message, setMessage] = useState("");
 
+  // A toast in the student copy: the Vietnamese beneath only for the bands that read it.
+  const sayLine = (k: StudentCopyKey) => (beneath ? { description: vi(k) } : undefined);
+
   // Fetch active classes with teacher info
-  const { data: classes, isLoading } = useQuery({
+  const { data: classes, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["class-catalog"],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("classes")
         .select("id, name, schedule_template, default_teacher_id, default_session_length_minutes, curriculum, age_range, description, visibility_settings")
         .eq("is_active", true)
         .order("name");
 
+      // C3 STU (R6 N2): a failed read is said as one (with Retry), never drawn as an empty catalogue.
+      if (error) throw error;
       if (!data) return [];
 
       // Fetch teacher names + bios for classes that have default teachers
@@ -87,6 +116,11 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
 
   const pendingClassIds = new Set((existingRequests || []).map((r: any) => r.class_id));
 
+  const closeDialog = () => {
+    setSelectedClass(null);
+    setMessage("");
+  };
+
   const requestMutation = useMutation({
     mutationFn: async ({ classId, msg }: { classId: string; msg: string }) => {
       const { error } = await supabase
@@ -99,140 +133,170 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast({ title: "Request sent", description: "The admin will review your request shortly." });
+      toast.success(en("cat.sent"), sayLine("cat.sent"));
       queryClient.invalidateQueries({ queryKey: ["enrollment-requests", studentId] });
-      setSelectedClass(null);
-      setMessage("");
+      closeDialog();
     },
-    onError: (err: any) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    onError: (err: unknown) => {
+      // the server's own words stay in the console; the child is told what to do (R6 N4)
+      console.error("Class request not sent:", err);
+      toast.error(en("cat.sendFailed"), sayLine("cat.sendFailed"));
     },
   });
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-hec-ink-soft" />
+      <div role="status" aria-live="polite">
+        <span className="sr-only">{en("cat.loading")}</span>
+        <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2">
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
+        </div>
       </div>
     );
   }
 
+  if (isError) {
+    return (
+      <ErrorState
+        title={<Bi k="cat.errorTitle" />}
+        body={<Bi k="cat.errorBody" />}
+        onRetry={() => {
+          void refetch();
+        }}
+        retrying={isFetching}
+        retryLabel={en("next.retry")}
+        retryingLabel={en("next.retrying")}
+      />
+    );
+  }
+
+  if (!classes || classes.length === 0) {
+    return <EmptyState kind="none" title={<Bi k="cat.emptyTitle" />} body={<Bi k="cat.emptyBody" />} />;
+  }
+
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {classes?.map((cls, i) => {
+      <ul className="grid gap-4 sm:grid-cols-2">
+        {classes.map((cls) => {
           const isPending = pendingClassIds.has(cls.id);
           const uniqueDays = [...new Set(cls.slots.map((s: any) => s.dayOfWeek))].sort() as number[];
 
           return (
-            <motion.div
-              key={cls.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.24, delay: Math.min(i, 6) * 0.03 }}
-            >
-              <Card className="group relative h-full overflow-hidden">
-                <CardContent className="relative space-y-4 p-4 sm:p-5">
-                  <div className="min-w-0">
-                    <h3 className="whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink">{cls.name}</h3>
-                    {cls.teacherName && (
-                      <p className="mt-1 flex items-start gap-1.5 text-hec-small text-hec-ink-soft">
-                        <User className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span className="min-w-0 whitespace-normal break-words">{cls.teacherName}</span>
-                      </p>
-                    )}
-                    {cls.teacherBio && (
-                      <p className="mt-1 line-clamp-2 text-hec-caption text-hec-ink-soft">{cls.teacherBio}</p>
-                    )}
-                  </div>
+            <Surface key={cls.id} as="li" tone="plain" padding="md" className="flex h-full flex-col gap-4">
+              <div className="min-w-0">
+                <h3 className="whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink">{cls.name}</h3>
+                {cls.teacherName && (
+                  <p className="mt-1 flex items-start gap-1.5 text-hec-small text-hec-ink-soft">
+                    <User className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 whitespace-normal break-words">{cls.teacherName}</span>
+                  </p>
+                )}
+                {cls.teacherBio && (
+                  <p className="mt-1 line-clamp-2 text-hec-caption text-hec-ink-soft">{cls.teacherBio}</p>
+                )}
+              </div>
 
-                  {/* Class metadata */}
-                  {(cls.showDescription && (cls as any).description) && (
-                    <p className="text-hec-small text-hec-ink-soft">{(cls as any).description}</p>
+              {/* Class metadata */}
+              {(cls.showDescription && (cls as any).description) && (
+                <p className="text-hec-small text-hec-ink-soft">{(cls as any).description}</p>
+              )}
+              {((cls.showCurriculum && (cls as any).curriculum) || (cls.showAgeRange && (cls as any).age_range)) && (
+                <div className="flex flex-wrap gap-2">
+                  {cls.showCurriculum && (cls as any).curriculum && (
+                    <span className={cn(BADGE_NEUTRAL, "whitespace-normal break-words")}>{(cls as any).curriculum}</span>
                   )}
-                  <div className="flex flex-wrap gap-2">
-                    {cls.showCurriculum && (cls as any).curriculum && (
-                      <Badge variant="secondary" className="text-hec-caption">{(cls as any).curriculum}</Badge>
-                    )}
-                    {cls.showAgeRange && (cls as any).age_range && (
-                      <Badge variant="secondary" className="text-hec-caption">Ages {(cls as any).age_range}</Badge>
-                    )}
-                  </div>
+                  {cls.showAgeRange && (cls as any).age_range && (
+                    <span className={BADGE_NEUTRAL}>
+                      <Bi k="cat.ages" vars={{ range: (cls as any).age_range }} viClassName="text-hec-caption" />
+                    </span>
+                  )}
+                </div>
+              )}
 
-                  {/* Schedule */}
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-hec-small font-medium text-hec-ink">
-                      <Calendar className="h-3.5 w-3.5 text-hec-ink-soft" />
-                      Schedule
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {uniqueDays.map(day => (
-                        <Badge key={day} variant="secondary" className="text-hec-caption">
-                          {DAY_NAMES[day]}
-                        </Badge>
+              {/* When the class meets */}
+              {(uniqueDays.length > 0 || cls.slots.length > 0) && (
+                <div className="space-y-2">
+                  <p className="flex items-start gap-1.5 text-hec-small font-medium text-hec-ink">
+                    <CalendarDays className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+                    <Bi k="cat.when" viClassName="text-hec-caption" />
+                  </p>
+                  {uniqueDays.length > 0 && (
+                    <ul className="flex flex-wrap gap-1.5">
+                      {uniqueDays.map((day) => (
+                        <li key={day} className={cn(BADGE_NEUTRAL, "flex-col items-center gap-0 tabular-nums")}>
+                          <span>{DAY_NAMES[day] ?? ""}</span>
+                          {beneath && <span lang="vi" className="text-hec-caption font-normal">{DAY_NAMES_VI[day] ?? ""}</span>}
+                        </li>
                       ))}
-                    </div>
-                    {cls.slots.length > 0 && (
-                      <div className="flex items-center gap-1.5 text-hec-caption tabular-nums text-hec-ink-soft">
-                        <Clock className="h-3 w-3" />
-                        {cls.slots[0].startTime?.slice(0, 5)} – {cls.slots[0].endTime?.slice(0, 5)}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* CTA */}
-                  {isPending ? (
-                    <Button disabled className="min-h-hec-target w-full" variant="secondary" size="sm">
-                      <CheckCircle className="h-4 w-4 mr-2" />
-                      Request Pending
-                    </Button>
-                  ) : (
-                    // C2 STU (R5 m18): an outline button on every card, so a catalogue of four is not four primaries;
-                    // the one filled button is the request dialog's Send
-                    <Button
-                      className="min-h-hec-target w-full"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setSelectedClass(cls)}
-                    >
-                      <Send className="h-4 w-4 mr-2" />
-                      Request to Join
-                    </Button>
+                    </ul>
                   )}
-                </CardContent>
-              </Card>
-            </motion.div>
+                  {cls.slots.length > 0 && (
+                    <p className="flex items-center gap-1.5 text-hec-caption tabular-nums text-hec-ink-soft">
+                      <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      {cls.slots[0].startTime?.slice(0, 5)} – {cls.slots[0].endTime?.slice(0, 5)}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* The one action of a card */}
+              <div className="mt-auto">
+                {isPending ? (
+                  <p className="flex min-h-hec-target items-center gap-2 text-hec-small font-medium text-hec-ink">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-hec-leaf" aria-hidden="true" />
+                    <Bi k="cat.pending" viClassName="text-hec-caption" />
+                  </p>
+                ) : (
+                  // C2 STU (R5 m18): an outline button on every card, so a catalogue of four is not four primaries;
+                  // the one filled button is the request dialog's Send
+                  <button type="button" className={cn(SECONDARY, "w-full")} onClick={() => setSelectedClass(cls)}>
+                    <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <Bi k="cat.request" viClassName="text-hec-caption" />
+                  </button>
+                )}
+              </div>
+            </Surface>
           );
         })}
-      </div>
+      </ul>
 
-      {/* Confirmation Dialog */}
-      <Dialog open={!!selectedClass} onOpenChange={() => { setSelectedClass(null); setMessage(""); }}>
+      {/* The request: the class named in full, an optional message, Cancel and Send */}
+      <Dialog open={!!selectedClass} onOpenChange={(open) => { if (!open) closeDialog(); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="whitespace-normal break-words">Join {selectedClass?.name}?</DialogTitle>
-            <DialogDescription>
-              Send a request to the admin. They'll review it and get back to you!
+            <DialogTitle className="whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink">
+              <Bi k="cat.dialogTitle" vars={{ name: selectedClass?.name ?? "" }} />
+            </DialogTitle>
+            <DialogDescription className="text-hec-small text-hec-ink-soft">
+              <Bi k="cat.dialogBody" />
             </DialogDescription>
           </DialogHeader>
-          <Textarea
-            placeholder="Add a message (optional)..."
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            maxLength={200}
-            className="resize-none"
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setSelectedClass(null); setMessage(""); }}>
-              Cancel
-            </Button>
-            <Button
+          <div className="space-y-2">
+            <label htmlFor={messageId} className="block text-hec-small font-medium text-hec-ink">
+              <Bi k="cat.message" viClassName="text-hec-caption" />
+            </label>
+            <Textarea
+              id={messageId}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              maxLength={200}
+              className="resize-none"
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <button type="button" className={SECONDARY} onClick={closeDialog}>
+              <Bi k="cat.cancel" viClassName="text-hec-caption" />
+            </button>
+            <button
+              type="button"
+              className={PRIMARY}
               onClick={() => requestMutation.mutate({ classId: selectedClass.id, msg: message })}
               disabled={requestMutation.isPending}
             >
-              {requestMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Send className="h-4 w-4 mr-2" />}
-              Send Request
-            </Button>
+              <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {requestMutation.isPending ? en("cat.sending") : <Bi k="cat.send" viClassName="text-hec-on-action/80 text-hec-caption" />}
+            </button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
