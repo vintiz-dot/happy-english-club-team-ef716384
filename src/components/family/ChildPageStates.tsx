@@ -9,12 +9,53 @@
  *  - ChildLinkNote: the address named a child this page does not list (another family's, or the parent's own child
  *    who has left: the roster lists children studying now); says who is shown instead, never "not on this account".
  *  - ChildNamePlaceholder: the heading's place while the list is read (identity first: a name is never guessed).
+ *  - ChildHeading: the page's anchor, the same on both pages (R5 reports' Design consistency): what the page is in a
+ *    quiet sentence-case line (English over Vietnamese), then the child's full name in the display serif, never cut.
  */
+import type { ReactNode } from "react";
 import { RotateCw } from "lucide-react";
 import { ErrorState } from "@/components/aurelia";
-import { FOCUS } from "@/components/aurelia/shared";
+import { FOCUS, NAME } from "@/components/aurelia/shared";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { cn } from "@/lib/utils";
+
+export function ChildHeading({
+  lead,
+  title,
+  description,
+  announce,
+}: {
+  /** what the page is ("Tuition for November 2026", "Daily class reports"), English over Vietnamese */
+  lead: ReactNode;
+  /** the child's full name (or the page's title when no child is named, or a placeholder while waiting) */
+  title: ReactNode;
+  description?: ReactNode;
+  /** said once by a polite live region (after a real switch of child); empty otherwise */
+  announce?: string;
+}) {
+  return (
+    <header className="min-w-0 space-y-2">
+      <p className="text-hec-body text-hec-ink-soft">{lead}</p>
+      <h1 className={cn(NAME, "font-display text-hec-display font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold")}>
+        {title}
+      </h1>
+      {description ? <div className="max-w-prose pt-1 text-hec-body text-hec-ink-soft">{description}</div> : null}
+      <p className="sr-only" aria-live="polite">
+        {announce ?? ""}
+      </p>
+    </header>
+  );
+}
+
+/** The links' row held while the list of children is read (when this login is known to have two or more). */
+export function SiblingLinksPlaceholder() {
+  return (
+    <div aria-hidden="true" className="flex gap-6 py-2 shadow-[inset_0_-1px_0_0_hsl(var(--hec-line))]">
+      <span className="hec-skeleton block h-9 w-32 rounded-hec-sm bg-hec-sunken" />
+      <span className="hec-skeleton block h-9 w-28 rounded-hec-sm bg-hec-sunken" />
+    </div>
+  );
+}
 
 export function ChildUnconfirmed({
   linked,
