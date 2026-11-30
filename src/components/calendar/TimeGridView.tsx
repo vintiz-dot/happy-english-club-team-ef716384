@@ -35,6 +35,8 @@ const SLOT_MIN = 30;
 const SLOT_H = 32;
 const PX_PER_MIN = SLOT_H / SLOT_MIN;
 const GUTTER = "3.5rem";
+/** The grid box is never shorter than this (px): the day row and about six half-hours. */
+const MIN_BOX = 288;
 
 /** The `FOCUS` ring of docs/DESIGN_SYSTEM.md s.15. */
 const FOCUS =
@@ -195,16 +197,35 @@ function EventBlock({
       {showMeta && (
         <div
           className={cn(
-            "truncate text-hec-caption leading-tight tabular-nums",
+            // C3 (R6 Minor): the line wraps between its parts instead of cutting "· 2 marked" to "· 2 …" in a
+            // narrow box; each part stays whole. If the wrapped line no longer fits the box, the fitting above
+            // drops it (it is still in the accessible name), as for any line.
+            "whitespace-normal text-hec-caption leading-tight tabular-nums",
             variance
               ? "font-medium text-hec-warn"
               : "text-hec-ink-soft",
           )}
         >
           {/* Rendered as before (one string here moved the dash by a sub-pixel); metaText is the same text. */}
-          {formatTime(event.start_time)}–{formatTime(event.end_time)}
-          {variance ? ` (${formatSignedMinutes(variance.deltaMinutes)})` : ""}
-          {event.enrolled_count ? ` · ${event.enrolled_count} marked` : ""}
+          <span className="whitespace-nowrap">
+            {formatTime(event.start_time)}–{formatTime(event.end_time)}
+          </span>
+          {variance ? (
+            <>
+              {" "}
+              <span className="whitespace-nowrap">{`(${formatSignedMinutes(variance.deltaMinutes)})`}</span>
+            </>
+          ) : (
+            ""
+          )}
+          {event.enrolled_count ? (
+            <>
+              {" "}
+              <span className="whitespace-nowrap">{`· ${event.enrolled_count} marked`}</span>
+            </>
+          ) : (
+            ""
+          )}
         </div>
       )}
       {" "}
@@ -292,7 +313,8 @@ export default function TimeGridView({
   // lesson of the whole week, so a Saturday-morning class put the grid's top hours before the evening
   // lessons people come for, below the fold. The grid is its own scroll box (the day row stays on top,
   // the hours on the left) and opens 30 minutes above today's first lesson when today is shown and has
-  // one, else above the first lesson shown; a phone also opens at today's column. Once per period shown
+  // one, else the next day's that has one (C3), else above the first lesson shown; a phone also opens at
+  // that day's column. Once per period shown
   // (week or day) and size: a refetch, a filter or the minute tick never moves it, and the person's own
   // scrolling is never fought. An instant jump, not an animation.
   const firstDayKey = days[0]?.format("YYYY-MM-DD");
@@ -300,6 +322,36 @@ export default function TimeGridView({
   const todayKey = todayIndex >= 0 ? days[todayIndex].format("YYYY-MM-DD") : undefined;
   const anchorKey = `${firstDayKey}:${days.length}:${isMobile ? "phone" : "wide"}`;
   const anchoredFor = useRef<string | null>(null);
+
+  // The box is as tall as the room left on the first screen below its top (C3, R6 Major S1). It used to be
+  // `max(26rem, 70vh)`: when the whole time window fitted that box, nothing scrolled, the opening above had
+  // nothing to move, and today's 17:30 lessons sat at y 882 of a 900 px screen under the empty 13:00 rows.
+  // Sized to the room left, the box scrolls inside itself and the opening puts today's first lesson right
+  // under the day row, on the first screen. Never below MIN_BOX (a day row and about six half-hours) nor above
+  // the old cap; measured from the document's top, so a scrolled page measures the same. Set before the
+  // opening below runs (same commit, declared first), and again when the window's width, or its height by
+  // more than a phone's address bar, changes. A style on the element: no re-render, and nothing animates.
+  const lastFit = useRef<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const fit = (force: boolean) => {
+      const el = scrollRef.current;
+      if (!el || typeof window === "undefined") return;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const last = lastFit.current;
+      if (!force && last && last.w === w && Math.abs(last.h - h) < 120) return;
+      lastFit.current = { w, h };
+      const docTop = el.getBoundingClientRect().top + window.scrollY;
+      const room = Math.round(h - docTop - 16);
+      const cap = Math.round(Math.max(416, h * 0.7));
+      el.style.maxHeight = `${Math.max(MIN_BOX, Math.min(room, cap))}px`;
+    };
+    fit(true);
+    const onResize = () => fit(false);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || anchoredFor.current === anchorKey) return;
@@ -308,14 +360,26 @@ export default function TimeGridView({
     if (first === null) return;
     anchoredFor.current = anchorKey;
     el.scrollTop = Math.max(0, (first - 30 - startMin) * PX_PER_MIN);
-    if (isMobile && todayIndex > 0) el.scrollLeft = todayIndex * colMinWidth;
-  }, [anchorKey, events, todayKey, startMin, isMobile, todayIndex, colMinWidth]);
+    // A phone opens at today's column, or at the next day with a lesson when today has none (the same day
+    // `openingMinutes` took its time from).
+    let openIndex = todayIndex;
+    if (todayIndex >= 0) {
+      for (let i = todayIndex; i < days.length; i++) {
+        if (events.some((e) => e.date === days[i].format("YYYY-MM-DD"))) {
+          openIndex = i;
+          break;
+        }
+      }
+    }
+    if (isMobile && openIndex > 0) el.scrollLeft = openIndex * colMinWidth;
+  }, [anchorKey, events, todayKey, startMin, isMobile, todayIndex, colMinWidth, days]);
 
   return (
     <div
       ref={scrollRef}
       // The grid scrolls inside its own box (both ways on a phone); the box is never taller than most of
-      // the screen, so the page around it still scrolls past it.
+      // the screen, so the page around it still scrolls past it. The class is the first paint's height; the
+      // room left on the screen replaces it before the first paint (above).
       className="max-h-[max(26rem,70vh)] overflow-auto"
     >
       <div style={{ minWidth: isMobile ? days.length * colMinWidth + 56 : undefined }}>
@@ -329,11 +393,14 @@ export default function TimeGridView({
           {days.map((day) => {
             const isToday = day.isSame(now, "day");
             const count = (byDate[day.format("YYYY-MM-DD")] || []).length;
+            // C3 (R6 Minor): the count is worded, on screen and in the button's name ("Mon 30 2" before).
+            const countWords = count === 0 ? "No lessons" : count === 1 ? "1 lesson" : `${count} lessons`;
             return (
               <button
                 key={day.format("YYYY-MM-DD")}
                 type="button"
                 onClick={() => onOpenDay?.(day.format("YYYY-MM-DD"))}
+                aria-label={`${day.format("dddd D MMMM")}${isToday ? ", today" : ""}: ${countWords.toLowerCase()}. Open the day`}
                 className={cn(
                   "flex min-h-hec-target min-w-0 flex-col items-center gap-1 rounded-hec-sm py-2 transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken/60",
                   "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hec-ring",
@@ -352,9 +419,8 @@ export default function TimeGridView({
                 >
                   {day.format("D")}
                 </span>
-                <span className="text-hec-caption tabular-nums text-hec-ink-faint">
-                  {count > 0 ? `${count}` : "—"}
-                </span>
+                {/* Wraps under the number in a narrow column (a week at 768 px), never cut. */}
+                <span className="px-1 text-center text-hec-caption leading-tight tabular-nums text-hec-ink-faint">{countWords}</span>
               </button>
             );
           })}
