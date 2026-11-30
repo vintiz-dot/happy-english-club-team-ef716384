@@ -847,20 +847,22 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
                   e.target.value = "";
                 }}
               />
-              {!embedded && <Button
+              {/* Owner, 1 Dec 2026: offered again on the merged page, for a lesson (or its start) recorded on a phone
+                  when the class recorder did not record it (Mars, 30 Nov). Whisper transcribes it; pick the lesson. */}
+              <Button
                 variant="outline"
                 className="gap-2"
                 disabled={!classId || audioUploadMutation.isPending}
                 onClick={() => audioFileRef.current?.click()}
-                title={!classId ? "Choose a class first" : "Upload the raw class recording — Whisper transcribes it"}
+                title={!classId ? "Choose a class first" : "Upload an audio recording (for example from a phone) — Whisper transcribes it"}
               >
                 {audioUploadMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Mic className="h-4 w-4" />
                 )}
-                Upload recording
-              </Button>}
+                {embedded ? "Upload a phone recording (audio)" : "Upload recording"}
+              </Button>
             </div>
 
             {audioProgress && (
@@ -883,6 +885,9 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
                 produces (read it through first and fix anything wrong). "Analyze transcript" then sends only that text, not the audio,
                 to the analysis service, and makes a draft that only the class's staff can see. Pick the lesson it belongs to and
                 the lesson report reads this text exactly as it reads the recorder's transcript.
+                {" "}When the class recorder missed a lesson or its start, upload the phone's recording instead (audio up to 25 MB,
+                about 45-60 minutes of a voice memo): it is transcribed by OpenAI's Whisper and analysed the same way. Pick the
+                lesson; if the class recorder started late, the lesson report puts this part before the recorder's.
               </p>
             ) : (
               <p className="text-hec-caption text-hec-ink-soft -mt-1">
