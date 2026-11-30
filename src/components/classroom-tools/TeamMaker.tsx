@@ -119,15 +119,9 @@ function TeamCard({
         <span className={ivory ? cn("font-display font-medium", big ? "text-hec-h1" : "text-hec-h3") : cn("studio-title", big ? "text-2xl" : "text-base")}>
           {TEAM_NAMES[index] ?? `Team ${index + 1}`}
         </span>
+        {/* The Ivory branch only: useIvory() is true on every route (TCH-CLASSROOM s.7), so the other was dead. */}
         <span
-          className={
-            ivory
-              ? cn("shrink-0 rounded-full bg-hec-raised px-2 py-1 font-semibold leading-none tabular-nums text-hec-ink", big ? "text-hec-small" : "text-hec-caption")
-              : cn(
-                  "rounded-full bg-[hsl(0_0%_100%/0.45)] px-2 py-0.5 font-bold tabular-nums dark:bg-[hsl(0_0%_0%/0.25)]",
-                  big ? "text-sm" : "text-[0.6875rem]",
-                )
-          }
+          className={cn("shrink-0 rounded-full bg-hec-raised px-2 py-1 font-semibold leading-none tabular-nums text-hec-ink", big ? "text-hec-small" : "text-hec-caption")}
         >
           {members.length}
         </span>

@@ -303,9 +303,7 @@ export function ReadingTheoryScoreEntry({
 
           {/* Students List */}
           <div className="flex-1 flex flex-col min-h-0">
-            <div className={ivory
-              ? `${RT_GRID_IVORY} py-2 bg-hec-sunken border border-b-0 border-hec-line rounded-t-hec-md text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft`
-              : "grid grid-cols-[1fr,80px,100px,60px] gap-2 px-2 py-2 bg-muted/50 rounded-t-lg text-sm font-medium text-muted-foreground"}>
+            <div className={`${RT_GRID_IVORY} py-2 bg-hec-sunken border border-b-0 border-hec-line rounded-t-hec-md text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft`}>
               <span className={ivory ? "col-span-3 sm:col-span-1" : undefined}>Student</span>
               <span className="text-center">Current</span>
               <span className="text-center">{mode === "add" ? "Add (points)" : "New total (points)"}</span>
@@ -352,7 +350,7 @@ export function ReadingTheoryScoreEntry({
                         </div>
 
                         {/* Current Score */}
-                        <div className={ivory ? "text-center text-hec-small text-hec-ink-soft tabular-nums" : "text-center text-sm text-muted-foreground font-mono"}>
+                        <div className="text-center text-hec-small text-hec-ink-soft tabular-nums">
                           {student.currentScore}
                         </div>
 

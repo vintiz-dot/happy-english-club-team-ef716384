@@ -336,7 +336,7 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
                   }`}
                 >
                   <div className={ivory ? "text-hec-small font-semibold text-hec-ink" : "font-medium text-sm"}>{cat.label}</div>
-                  <div className={ivory ? "text-hec-caption text-hec-ink-soft" : "text-xs text-muted-foreground"}>{cat.desc}</div>
+                  <div className="text-hec-caption text-hec-ink-soft">{cat.desc}</div>
                 </button>
               ))}
             </div>
@@ -420,7 +420,7 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
                       </SelectItem>
                     ))
                   ) : (
-                    <div className={ivory ? "p-4 text-center text-hec-small text-hec-ink-soft" : "p-4 text-center text-sm text-muted-foreground"}>
+                    <div className="p-4 text-center text-hec-small text-hec-ink-soft">
                       No homework assignments found for this class
                     </div>
                   )}
@@ -481,7 +481,7 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
                 onClick={() => setPointsQuick(1)}
                 className={ivory ? "h-14 flex flex-col gap-1" : "h-14 flex flex-col"}
               >
-                <Plus className={ivory ? "h-4 w-4 text-hec-leaf" : "h-4 w-4 text-green-600"} />
+                <Plus className="h-4 w-4 text-hec-leaf" aria-hidden="true" />
                 <span className={ivory ? "text-hec-small font-semibold tabular-nums" : "text-xs mt-1"}>+1</span>
               </Button>
               <Button
@@ -491,7 +491,7 @@ export function ManualPointsDialog({ classId, trigger, isAdmin = false }: Manual
                 onClick={() => setPointsQuick(10)}
                 className={ivory ? "h-14 flex flex-col gap-1" : "h-14 flex flex-col"}
               >
-                <Plus className={ivory ? "h-4 w-4 text-hec-leaf" : "h-4 w-4 text-green-600"} />
+                <Plus className="h-4 w-4 text-hec-leaf" aria-hidden="true" />
                 <span className={ivory ? "text-hec-small font-semibold tabular-nums" : "text-xs mt-1"}>+10</span>
               </Button>
             </div>
