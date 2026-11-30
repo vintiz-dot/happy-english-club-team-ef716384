@@ -4,7 +4,47 @@ Scores are structured judgments by independent reviewer agents (never the builde
 
 **No interface has reached its bar.** That is the honest headline. What the numbers do show is in the last section.
 
-## Every interface, as last reviewed (30 Nov 2026)
+## Continuation round C1: R5 independent reviews (30 Nov 2026, of the candidate on main after checkpoints 1-4)
+
+Fresh reviewer agents (Opus), none of them a builder, from 123 rendered screenshots (`scratchpad/aurelia-cont-shots/r5`, made-up data, reduced motion forced) and the code at `9650495d`+. Files: `reviews/R5-STUDENT.md`, `R5-FAMILY.md`, `R5-TEACHER.md`, `R5-ADMIN.md`, `R5-FINANCE.md`, `R5-LI-AUTH.md`, and the engineering review `QA-ENGINEERING-2.md` (0 Blockers, 1 Major fixed by the lead in `acb94164`, 8 Minors routed). **No interface reached its bar; no Blocker anywhere.** Corrective round C2 (one builder per portal) is working from these files.
+
+| Interface | Bar | Before C1 (latest) | R5 | Majors open at R5 |
+|---|---|---|---|---|
+| Student home, teen and junior | 95 | 77 (R4) | 81 | hand-in moment under the sheet; grade moment behind the sheet |
+| Student home, young and early | 95 | 77 (R4) | 84 | as above |
+| Homework journey (list, sheet, hand-in, saved result, retry) | 90 | 70.6 (R2) | 76 | as above |
+| Lessons, a lesson, class reports (student) | 90 | 78 (R2) | 78 | - |
+| Student other pages (work, gallery, videos, schedule, Defend, Record, vocabulary, not in a class) | 90 | 68 / 73 (R2) | 73.4 | schedule breaks at 390 px |
+| Family home | 95 | 80 (R4) | 80 | - |
+| Child's learning portrait | 95 | 79 (R4) | 81 | - |
+| Family tuition statement | 90 | 86 (R2) | 82 | no child named when the roster read fails |
+| Family class reports and sibling switch | 90 | - | 79 | as above |
+| Family navigation | 90 | 77 (R4) | 81 | - |
+| Teacher home | 95 | 83 (R4) | 86 | - |
+| Attendance page | 95 | 81 (R4) | 86 | - |
+| Register sheet | 95 | 75 (R4) | 80 | focus in the search box; 2.5 children per phone screen |
+| Assignments and grading | 90 | 77 (R2) | 80 | grading shows no work in a phone's first screen |
+| Class page, in-lesson tools, materials | 90 | 74 / 77 (R2) | 74 | class context passed by one link only |
+| Teacher navigation | 90 | 80 (R4) | 83 | - |
+| Administrator home | 95 | 81 (R4) | 79 | "unpaid in N months" can name a paid debt; stale balances after a payment; family link lands without a balance |
+| Directories and profiles | 90 | 80 / 66 (R2) | 75 | long names squeezed beside actions at 1280 |
+| Class workspace, Schedule, session dialogs | 90 | 70 / 66 (R2) | 70 | lesson list hidden until scrolled; Schedule's first screen shows no lesson |
+| Reception, requests, approvals, Level Defence, data | 90 | 71 / 74 (R2) | 70 | access-card link to a missing tab; "… ago" date in US order |
+| Admin navigation | 90 | 81 (R4) | 83 | - |
+| Finance overview and tuition lists | 90 | 68 (R2) | 72 | Summary and Recorded name different figures alike; a child priced in error left out silently; phone first screen without figures |
+| Payment dialogs and recorded payments | 90 | 75 (R2) | 71 | batch "Failed" after no answer invites a double payment; close with failures shows success |
+| Admin payroll and month lock | 90 | 83 (R2) | 74 | Payroll link drops months outside its window; "open" said when not known; frozen total not shown |
+| Teacher's own payroll page | 90 | 83 (R2) | 80 | - |
+| Reports and Checks | 90 | 76 / 79 (R2) | 74 | Executive and Summary net profit from different sources, said to be the same |
+| Lesson workspace | 95 | 75 (R2) | 77 | the player stops after the first part on a reload; a voice guess printed like a name; failed reads said as "none" |
+| Lesson reports list and pilot reader | 90 | 70 (R2) | 77 | menu highlight lost on a filtered list (fixed by the lead, `4ddd7818`) |
+| Voice recognition administration | 95 | 78 (R2) | 82 | - |
+| Sign-in, reset, claim | 92 | 82 / 80 (R2) | 86.6 | the reset page never says which account it changes |
+| System screens and the public feedback form | 92 | 80 (R2) | 79 | - |
+
+Where scores went down (payments 75 -> 71, payroll 83 -> 74, family statement 86 -> 82, admin home 81 -> 79), the reviews name new truth findings in what C1 added (more figures now carry definitions and links, so mismatches between them became visible) rather than regressions of existing behaviour; each is in the C2 builders' briefs.
+
+## Every interface, as last reviewed before C1 (30 Nov 2026)
 
 "Rounds" is how many build-and-correct rounds the area has had. A dash means not reviewed in that pass.
 
