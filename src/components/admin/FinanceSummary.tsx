@@ -102,7 +102,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
     queryFn: async () => {
       const { data: rows, error } = await supabase.from("students").select("id, full_name").in("id", unpricedIds);
       if (error) throw error;
-      const byId = new Map((rows ?? []).map((r: { id: string; full_name: string }) => [r.id, r.full_name]));
+      const byId = new Map((rows ?? []).map((r: { id: string; full_name: string }): [string, string] => [r.id, r.full_name]));
       return unpricedIds.map((id) => byId.get(id) ?? null);
     },
   });

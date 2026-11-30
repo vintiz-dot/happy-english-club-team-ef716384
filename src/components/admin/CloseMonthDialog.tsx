@@ -54,7 +54,7 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
     queryFn: async () => {
       const { data, error } = await supabase.from("students").select("id, full_name").in("id", failedIds);
       if (error) throw error;
-      const byId = new Map((data ?? []).map((r: { id: string; full_name: string }) => [r.id, r.full_name]));
+      const byId = new Map((data ?? []).map((r: { id: string; full_name: string }): [string, string] => [r.id, r.full_name]));
       return failedIds.map((id) => byId.get(id) ?? null);
     },
   });
