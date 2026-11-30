@@ -1,26 +1,39 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { CalendarDays, ChevronDown } from "lucide-react";
 import Layout from "@/components/Layout";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
 import AttendanceDrawer from "@/components/admin/class/AttendanceDrawer";
+import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
 import { DaySection } from "@/components/teacher/day/DaySection";
 import { dayjs } from "@/lib/date";
 import { useTodayLessons, type DayLesson } from "@/hooks/useTodayLessons";
 import { TodayRegisterList } from "@/components/teacher/day/TodayRegisterList";
+import { useRegisterNotes } from "@/components/teacher/day/RegisterNote";
 import { lessonState, registerWaiting } from "@/components/teacher/day/lessonState";
 
 /**
  * Attendance, the same task every day: TODAY'S registers first, as large rows
- * in the order they need the teacher; then the calendar for every other day,
- * a second region below.
+ * in the order they need the teacher; then, on request, the calendar for every
+ * other day, a second region below.
  *
  * "Mark attendance" on the home links here with ?session=<id>. When that lesson
  * is one of today's, THIS page opens it from today's list (one register sheet,
- * and today's list rereads when it closes); otherwise the calendar opens it as
- * before (initialSessionId), for a lesson of another day. Either way the
+ * and today's list rereads when the save succeeds); otherwise the calendar opens
+ * it as before (initialSessionId), for a lesson of another day. Either way the
  * parameter is dropped when the sheet closes. The contract (?session opens that
  * register once) is unchanged.
+ *
+ * Today is read ONCE on arrival (C1 TCH-DAY, R4 Minor 12): the calendar, whose
+ * own ranged read includes today, mounts only when it is asked for ("Show other
+ * days", kept in the URL as ?calendar=open so Back and a reload keep it), when
+ * ?session names a lesson of another day, or when today's read failed (it can
+ * still open a register then). And closing the register no longer rereads today
+ * on top of the save's own refresh of the day's lists.
+ *
+ * Beside each row's roster action, what this device knows about its register
+ * (saving, still saving, not saved, changes kept, saved at): useRegisterNotes.
  *
  * Motion: none. No page entrance, nothing between two marks (teacher budget:
  * nothing above 200 ms on this page).
@@ -40,6 +53,14 @@ export default function TeacherAttendance() {
   }, []);
 
   const todayLessons = today.data ?? [];
+  // A register that has closed (24 hours after its lesson) is not asked to save kept marks.
+  const notes = useRegisterNotes(
+    todayLessons.map((l) => l.id),
+    (id) => {
+      const l = todayLessons.find((x) => x.id === id);
+      return !!l && lessonState(l, now).registerOpen;
+    },
+  );
 
   // ?session=<id> for a lesson of today (not cancelled): opened here, once.
   const linkedToday = sessionParam && today.isSuccess
@@ -56,6 +77,26 @@ export default function TeacherAttendance() {
   const calendarSessionId = !sessionParam || today.isPending || linkedToday || openedFor.current === sessionParam
     ? undefined
     : sessionParam;
+
+  // Other days: shown when asked for (in the URL, so Back and a reload keep it), and always when a link names a
+  // lesson of another day or today's read failed (the calendar can still open a register then).
+  const calendarAsked = searchParams.get("calendar") === "open";
+  const calendarForced = !!calendarSessionId || today.isError;
+  // Once forced open it stays open until the teacher hides it: a register opened from the calendar must not
+  // vanish mid-edit because today's read recovered or the link was dropped.
+  const [calendarLatched, setCalendarLatched] = useState(false);
+  useEffect(() => {
+    if (calendarForced) setCalendarLatched(true);
+  }, [calendarForced]);
+  const calendarShown = calendarAsked || calendarForced || calendarLatched;
+  const toggleCalendar = () => {
+    const next = new URLSearchParams(searchParams);
+    if (calendarShown) {
+      next.delete("calendar");
+      setCalendarLatched(false);
+    } else next.set("calendar", "open");
+    setSearchParams(next, { replace: true });
+  };
 
   const dropSessionParam = () => {
     if (!searchParams.has("session")) return;
@@ -105,6 +146,7 @@ export default function TeacherAttendance() {
               lessons={todayLessons}
               now={now}
               openId={open?.id ?? null}
+              notes={notes}
               onOpen={(lesson) => setOpen(todayLessons.find((l) => l.id === lesson.id) ?? null)}
             />
           </section>
@@ -123,13 +165,14 @@ export default function TeacherAttendance() {
             <EmptyState
               compact
               title="No lessons today"
-              body="There is no register to mark today. Registers for other days are in the calendar below."
+              body="There is no register to mark today. Registers for other days are under Other days below."
             />
           ) : (
             <TodayRegisterList
               lessons={todayLessons}
               now={now}
               openId={open?.id ?? null}
+              notes={notes}
               onOpen={(lesson) => setOpen(todayLessons.find((l) => l.id === lesson.id) ?? null)}
             />
           )}
@@ -140,9 +183,28 @@ export default function TeacherAttendance() {
         <DaySection
           title="Other days"
           className="mt-4"
-          description="Earlier and later lessons. Tap one to open its register; a register can be marked up to 24 hours after its lesson ends."
+          description="Earlier and later lessons. A register can be marked up to 24 hours after its lesson ends."
+          action={
+            calendarForced ? undefined : (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-hec-target"
+                aria-expanded={calendarShown}
+                aria-controls="attendance-other-days"
+                onClick={toggleCalendar}
+              >
+                <CalendarDays aria-hidden="true" />
+                {calendarShown ? "Hide other days" : "Show other days"}
+                <ChevronDown aria-hidden="true" className={calendarShown ? "rotate-180" : undefined} />
+              </Button>
+            )
+          }
         >
-          <GlobalCalendar role="teacher" initialSessionId={calendarSessionId} />
+          <div id="attendance-other-days">
+            {/* No "N need attendance" chip here: the queue above already counts today's registers (R4 Minor 5). */}
+            {calendarShown && <GlobalCalendar role="teacher" initialSessionId={calendarSessionId} showRegisterChip={false} />}
+          </div>
         </DaySection>
       </Page>
 
@@ -152,8 +214,8 @@ export default function TeacherAttendance() {
           onClose={() => {
             setOpen(null);
             dropSessionParam();
-            // The register may have flipped the lesson to Held: reread today's list.
-            void today.refetch();
+            // No reread here: a save that succeeded already refreshed today's lists (the register's
+            // invalidation of the day key), and closing without saving changed nothing on the server.
           }}
         />
       )}

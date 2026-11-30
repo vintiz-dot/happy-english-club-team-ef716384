@@ -19,7 +19,7 @@ import { ClipboardCheck, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
-import type { LessonState } from "./lessonState";
+import { REGISTER_ACTIONS, REGISTER_WORDS, registerOpensAt, type LessonState } from "./lessonState";
 
 export interface LessonActionsProps {
   sessionId: string;
@@ -59,13 +59,13 @@ export function LessonActions({ sessionId, state, emphasis = "secondary", stretc
   const register = state.registerOpen ? (
     marked && emphasis !== "primary" ? (
       <TextLink key="register" to={registerHref(sessionId)} className="whitespace-nowrap">
-        Check marks
+        {REGISTER_ACTIONS.check}
       </TextLink>
     ) : (
       <Button key="register" asChild variant={filled === "register" ? "default" : "outline"} className={width}>
         <Link to={registerHref(sessionId)}>
           <ClipboardCheck aria-hidden="true" />
-          {marked ? "Check marks" : "Mark attendance"}
+          {marked ? REGISTER_ACTIONS.check : REGISTER_ACTIONS.mark}
         </Link>
       </Button>
     )
@@ -75,7 +75,7 @@ export function LessonActions({ sessionId, state, emphasis = "secondary", stretc
     // A held lesson whose window has closed needs nothing here.
     <p key="register" className="inline-flex min-h-hec-target items-center gap-2 text-hec-small tabular-nums text-hec-ink-soft">
       <ClipboardCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
-      {state.window.notYet ? `Register opens at ${state.opensAt}` : "Register closed (24 hours after the lesson)"}
+      {state.window.notYet ? registerOpensAt(state.opensAt) : `${REGISTER_WORDS.closed} (24 hours after the lesson)`}
     </p>
   );
 

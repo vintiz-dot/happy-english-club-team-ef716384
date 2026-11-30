@@ -16,6 +16,13 @@
  * button (one thumb target; its action is a label inside it). A cancelled
  * lesson is visible, not a button, and says there is no register.
  *
+ * Beside a row's roster action, what THIS device knows about its register
+ * (C1 TCH-DAY): "Saving", "Still saving", "Not saved" (what failed; the row
+ * then opens the register to try again with the same marks), "N changes not
+ * saved" (marks kept on this device) and "Saved at 14:32" (only after the
+ * server answered). The words are lessonState's, the same as the home's and
+ * the register sheet's.
+ *
  * Which registers can be opened, what "needs you" counts and every time rule
  * are lessonState / registerWaiting / registerWindow's, unchanged. The time a
  * register was saved is not in today's read, so it is not shown.
@@ -28,7 +35,16 @@ import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
 import { KIND_ICON, type DayTimelineLesson } from "./DayTimeline";
 import { StateChange } from "./StateChange";
-import { lessonState, registerWaiting, type LessonState } from "./lessonState";
+import { RegisterNoteBadge } from "./RegisterNote";
+import {
+  REGISTER_ACTIONS,
+  REGISTER_WORDS,
+  lessonState,
+  registerOpensAt,
+  registerWaiting,
+  type LessonState,
+  type RegisterNote,
+} from "./lessonState";
 
 type Dayjs = ReturnType<typeof dayjs>;
 
@@ -66,23 +82,28 @@ function needsRank(state: LessonState): number {
   return state.kind === "unmarked" ? 0 : 1;
 }
 
-/** The sentence beside the state, in plain words. */
+/**
+ * The sentence beside the state, in plain words (lessonState's vocabulary: "not marked" = nobody saved this
+ * register; "not saved" is kept for this device's marks, said by the note).
+ */
 function sentenceFor(lesson: DayTimelineLesson, state: LessonState): string {
   if (state.kind === "cancelled") return "No register for a cancelled lesson.";
   if (state.held) return state.registerOpen ? "You can still check or change the marks." : "";
-  if (state.kind === "unmarked") return `Finished at ${lesson.end_time.slice(0, 5)}. Not saved yet.`;
+  // The badge already says "Register not marked".
+  if (state.kind === "unmarked") return `Finished at ${lesson.end_time.slice(0, 5)}.`;
   if (state.kind === "in_progress") {
-    return state.registerOpen ? "Open now. Not saved yet." : `Register opens at ${state.opensAt}.`;
+    return state.registerOpen ? `Register open. ${REGISTER_WORDS.notMarked}.` : `${registerOpensAt(state.opensAt)}.`;
   }
-  if (state.kind === "upcoming") return `Register opens at ${state.opensAt}.`;
-  return state.registerOpen ? "Register open." : "Register closed.";
+  if (state.kind === "upcoming") return `${registerOpensAt(state.opensAt)}.`;
+  return state.registerOpen ? "Register open." : `${REGISTER_WORDS.closed}.`;
 }
 
-/** The row's one action, as words (the whole row is the button). */
-function actionFor(state: LessonState): string {
-  if (state.held) return state.registerOpen ? "Check marks" : "View register";
-  if (registerWaiting(state)) return "Mark attendance";
-  return "View register";
+/** The row's one action, as words (the whole row is the button). A failed save or kept marks name their own. */
+function actionFor(state: LessonState, note?: RegisterNote): string {
+  if (note?.action) return note.action;
+  if (state.held) return state.registerOpen ? REGISTER_ACTIONS.check : REGISTER_ACTIONS.view;
+  if (registerWaiting(state)) return REGISTER_ACTIONS.mark;
+  return REGISTER_ACTIONS.view;
 }
 
 export function TodayRegisterList<T extends DayTimelineLesson>({
@@ -90,12 +111,15 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
   now,
   onOpen,
   openId,
+  notes,
 }: {
   lessons: T[];
   now: Dayjs;
   onOpen: (lesson: T) => void;
   /** The lesson whose register sheet is open now: its row is marked current. */
   openId?: string | null;
+  /** What this device knows about each register's save, by lesson id (useRegisterNotes). */
+  notes?: Record<string, RegisterNote>;
 }) {
   // The read is already in start order; each group keeps it (stable sort).
   const rows = lessons.map((lesson, i) => ({ lesson, i, state: lessonState(lesson, now) }));
@@ -118,11 +142,13 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
     </span>
   );
 
-  const badge = (state: LessonState) => {
+  const badge = (state: LessonState, lessonId: string) => {
     const cancelled = state.kind === "cancelled";
     const Icon = cancelled ? Ban : state.held ? CircleCheck : KIND_ICON[state.kind];
     return (
-      <StateChange stateKey={`${state.held ? "held" : state.kind}:${state.registerOpen ? "open" : "shut"}`}>
+      // Remembered per lesson: a row that moves into "Done today" after its save still fades its new state in
+      // once (it mounts in another list), and never on a revisit (R4 Minor 8).
+      <StateChange stateKey={`${state.held ? "held" : state.kind}:${state.registerOpen ? "open" : "shut"}`} memoryId={`lesson:${lessonId}`}>
         <StatusBadge tone={state.tone} icon={Icon}>
           {state.word}
         </StatusBadge>
@@ -135,13 +161,16 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
       {lesson.class_name}
     </span>
   );
-  /** The whole row's spoken name (the row is one button): class, time, state, action. */
-  const spoken = (lesson: T, state: LessonState, action: string) =>
-    `${lesson.class_name}, ${lesson.start_time.slice(0, 5)} to ${lesson.end_time.slice(0, 5)}. ${state.word}. ${action}`;
+  /** The whole row's spoken name (the row is one button): class, time, state, this device's note, action. */
+  const spoken = (lesson: T, state: LessonState, action: string) => {
+    const note = notes?.[lesson.id];
+    return `${lesson.class_name}, ${lesson.start_time.slice(0, 5)} to ${lesson.end_time.slice(0, 5)}. ${state.word}.${note ? ` ${note.word}.` : ""} ${action}`;
+  };
 
   /** A full row: "Needs you" and "Later today". */
   const renderRow = ({ lesson, state }: { lesson: T; state: LessonState }, tone: "needs" | "later") => {
-    const action = actionFor(state);
+    const note = notes?.[lesson.id];
+    const action = actionFor(state, note);
     const filled = lesson.id === firstWaitingId;
     const sentence = sentenceFor(lesson, state);
     const current = !!openId && openId === lesson.id;
@@ -164,9 +193,15 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
           <span className="min-w-0 space-y-1.5">
             {classLine(lesson)}
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {badge(state)}
+              {badge(state, lesson.id)}
               {sentence && <span className="text-pretty text-hec-small tabular-nums text-hec-ink-soft">{sentence}</span>}
             </span>
+            {note && (
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <RegisterNoteBadge note={note} lessonId={lesson.id} />
+                {note.sentence && <span className="text-pretty text-hec-small text-hec-ink-soft">{note.sentence}</span>}
+              </span>
+            )}
           </span>
           <span
             aria-hidden="true"
@@ -199,7 +234,8 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
             register" (R4 Minor 10: "Kindy / Sunbeams" broke); side by side from sm. */}
         <span className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
           {classLine(lesson)}
-          {badge(state)}
+          {badge(state, lesson.id)}
+          {notes?.[lesson.id] && <RegisterNoteBadge note={notes[lesson.id]} lessonId={lesson.id} />}
         </span>
       </>
     );
@@ -208,12 +244,12 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
         <li key={lesson.id}>
           <div className={cn(DONE_GRID, "min-h-hec-target gap-y-1 px-4 py-2 sm:px-5")}>
             {line}
-            <span className="text-right text-hec-small text-hec-ink-soft">No register</span>
+            <span className="text-right text-hec-small text-hec-ink-soft">{REGISTER_WORDS.noRegister}</span>
           </div>
         </li>
       );
     }
-    const action = actionFor(state);
+    const action = actionFor(state, notes?.[lesson.id]);
     return (
       <li key={lesson.id}>
         <button
@@ -250,7 +286,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
             </h3>
             <p className="text-hec-small tabular-nums text-hec-ink-soft">
               {[
-                late > 0 ? `${late} finished, not saved` : null,
+                late > 0 ? `${late} finished, ${REGISTER_WORDS.notMarked.toLowerCase()}` : null,
                 openNow > 0 ? `${openNow} open now` : null,
               ]
                 .filter(Boolean)

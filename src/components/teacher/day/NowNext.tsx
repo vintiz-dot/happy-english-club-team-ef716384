@@ -13,18 +13,31 @@
  * Motion: none on arrival. When the lesson's state changes while the page is
  * open (it starts, its register opens, it is saved) the state fades in once
  * (StateChange, 200 ms, off at reduced motion) and a screen reader hears it.
+ *
+ * Beside the state, what this device knows about the register's save (C1
+ * TCH-DAY): saving, still saving, not saved, changes kept, saved at. Under the
+ * actions, when the page passes them, quiet links that carry this lesson's
+ * class to its other places (materials, homework); the page leaves them out
+ * for a teaching assistant, who sees what they saw before.
  * Presentational: the page passes the lessons.
  */
 import { useRef } from "react";
 import { Link } from "react-router-dom";
-import { StatusBadge, Surface } from "@/components/aurelia";
+import { StatusBadge, Surface, TextLink } from "@/components/aurelia";
 import { LiveDot } from "@/components/fx/LiveDot";
 import { NowLine } from "@/components/fx/NowLine";
 import { dayjs } from "@/lib/date";
 import { LessonActions } from "./LessonActions";
 import { KIND_ICON, type DayTimelineLesson } from "./DayTimeline";
 import { StateChange } from "./StateChange";
-import { pickFocus } from "./lessonState";
+import { RegisterNoteBadge } from "./RegisterNote";
+import { pickFocus, type RegisterNote } from "./lessonState";
+
+/** A quiet link from the hero lesson to another place, carrying its class or lesson. */
+export interface LessonLink {
+  label: string;
+  to: string;
+}
 
 type Dayjs = ReturnType<typeof dayjs>;
 
@@ -38,7 +51,19 @@ function endOfDayLine(hour: number): string {
   return "No more classes today. Have a good evening.";
 }
 
-export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: Dayjs }) {
+export function NowNext<T extends DayTimelineLesson>({
+  lessons,
+  now,
+  notes,
+  linksFor,
+}: {
+  lessons: T[];
+  now: Dayjs;
+  /** What this device knows about each register's save, by lesson id (useRegisterNotes). */
+  notes?: Record<string, RegisterNote>;
+  /** Quiet links for the hero lesson (its class's materials, homework); none when it returns null. */
+  linksFor?: (lesson: T) => LessonLink[] | null;
+}) {
   const focus = pickFocus(lessons, now);
   // The state shown when the card mounted: a later, different state is announced once.
   const stateKey = focus ? `${focus.lesson.id}:${focus.state.held ? "held" : focus.state.kind}:${focus.state.registerOpen ? "open" : "shut"}` : "none";
@@ -76,6 +101,8 @@ export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: D
   const start = lesson.start_time.slice(0, 5);
   const end = lesson.end_time.slice(0, 5);
   const headingId = `now-${lesson.id}`;
+  const note = notes?.[lesson.id];
+  const links = state.kind === "cancelled" ? null : linksFor?.(lesson) ?? null;
 
   return (
     <Surface as="section" tone="raised" padding="md" className="relative overflow-hidden" aria-labelledby={headingId}>
@@ -103,11 +130,15 @@ export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: D
             </span>
             {countdown && <span className="text-hec-small tabular-nums text-hec-ink-soft">{countdown}</span>}
           </p>
-          <StateChange stateKey={stateKey}>
-            <StatusBadge tone={state.tone} icon={Icon}>
-              {state.word}
-            </StatusBadge>
-          </StateChange>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <StateChange stateKey={stateKey}>
+              <StatusBadge tone={state.tone} icon={Icon}>
+                {state.word}
+              </StatusBadge>
+            </StateChange>
+            {note && <RegisterNoteBadge note={note} lessonId={lesson.id} />}
+          </span>
+          {note?.sentence && <p className="text-pretty text-hec-small text-hec-ink-soft">{note.sentence}</p>}
           {!state.registerOpen && state.window.notYet && !state.held && (
             <p className="text-hec-small tabular-nums text-hec-ink-soft">
               The register opens at {state.opensAt}, 5 minutes after the lesson starts.
@@ -115,7 +146,18 @@ export function NowNext({ lessons, now }: { lessons: DayTimelineLesson[]; now: D
           )}
         </div>
         {/* The page's one filled button lives here; the timeline below repeats this lesson without its buttons. */}
-        <LessonActions sessionId={lesson.id} state={state} emphasis="primary" stretch className="sm:shrink-0 sm:justify-end" />
+        <div className="flex flex-col gap-1 sm:shrink-0 2xl:items-end">
+          <LessonActions sessionId={lesson.id} state={state} emphasis="primary" stretch className="sm:justify-end" />
+          {links && links.length > 0 && (
+            <p className="flex flex-wrap items-center gap-x-4 2xl:justify-end">
+              {links.map((l) => (
+                <TextLink key={l.to} to={l.to}>
+                  {l.label}
+                </TextLink>
+              ))}
+            </p>
+          )}
+        </div>
       </div>
       {live && <NowLine start={lesson.start_time} end={lesson.end_time} />}
     </Surface>

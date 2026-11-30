@@ -29,8 +29,10 @@ import { showSeal } from "@/components/fx/showSeal";
 import { useAttendanceProof } from "@/hooks/useAttendanceProof";
 import { ProofLock } from "@/components/attendance/ProofLock";
 import { nextStatus, refusedBatchText, refusedStudentIds, statusIsLockedOut } from "@/lib/attendanceProof";
-import { EmptyState, ErrorState, SkeletonRows, StatusBadge } from "@/components/aurelia";
-import { HELD_WORD } from "@/components/teacher/day/lessonState";
+import { EmptyState, ErrorState, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
+import { HELD_WORD, LESSON_WORDS, REGISTER_WORDS, SLOW_SENTENCE, changesNotSaved, savedAt } from "@/components/teacher/day/lessonState";
+import { SLOW_SAVE_MS, makeDraft, readDraft, restoreDraft, sessionStore, setOutcome, writeDraft, type Marks } from "@/lib/registerDraft";
+import { schoolHm, useRegisterOutcome } from "@/components/teacher/day/RegisterNote";
 import {
   Dialog,
   DialogContent,
@@ -149,15 +151,29 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     },
   });
 
+  // The marks the register's read returned, by child: the server's side of every comparison below.
+  const serverMarksOf = (list: Array<{ id: string; status: string }>): Marks =>
+    Object.fromEntries(list.map((s) => [s.id, s.status]));
+
+  // Read by the save (it runs with the closure of the render that called it) and by the unmount guard.
+  const attendanceRef = useRef(attendance);
+  attendanceRef.current = attendance;
+  const heldRefusedRef = useRef(false);
+  // The marks sent by the last save, and the stored marks they were sent over (to tell, after a failure, whether
+  // the server took them after all: then the register reads back exactly what was sent).
+  const sentRef = useRef<{ entries: Marks; base: Marks } | null>(null);
+  // restoredCount is said only for marks put back when the sheet opened, not on a later re-read.
+  const seededOnce = useRef(false);
+  const mountedRef = useRef(true);
   useEffect(() => {
-    if (students) {
-      const attendanceMap: Record<string, string> = {};
-      students.forEach((student: any) => {
-        attendanceMap[student.id] = student.status;
-      });
-      setAttendance(attendanceMap);
-    }
-  }, [students]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  // A mark changed by the teacher: the kept copy on this device follows (written after the change is on screen).
+  const [dirty, setDirty] = useState(0);
+  const markDirty = () => setDirty((n) => n + 1);
 
   // After a refused or partly kept save: show the marks the register really holds.
   const showSavedMarks = async () => {
@@ -177,15 +193,26 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       });
       // D4: an old billed lesson answers 409 with its reason and next step.
       if (error) throw new Error(await functionRefusalText(error, "Failed to save attendance"));
+      // The server took these marks: the copy kept on this device goes (C1 TCH-DAY). Only a mark changed while
+      // this save was on its way stays kept, as not saved. Storage only; the call above is unchanged.
+      writeDraft(sessionStore(), session.id, makeDraft(session.id, attendanceRef.current, entries, Date.now()));
       // D4 step 3A (review N-2): the marks are saved; a refused Held flip is said.
       const notHeld = heldRefusedText(data);
+      heldRefusedRef.current = notHeld !== null;
       if (notHeld) toast.warning(notHeld);
       // Children kept because of proof in class: say so; the register reload below shows the saved mark.
       const kept = refusedBatchText(data, (id) => students?.find((s: any) => s.id === id)?.full_name);
       if (kept && refusedStudentIds(data).length) await showSavedMarks();
       return kept && refusedStudentIds(data).length ? kept : null;
     },
+    // What the rows on the home and the attendance page say beside this register (memory only, no write).
+    onMutate: (entries: Record<string, string>) => {
+      sentRef.current = { entries: { ...entries }, base: serverMarksOf((students || []) as Array<{ id: string; status: string }>) };
+      setOutcome(session.id, { kind: "saving", since: Date.now() });
+    },
     onSuccess: (kept) => {
+      // "Saved" only now, after the server answered.
+      setOutcome(session.id, { kind: "saved", at: Date.now(), heldRefused: heldRefusedRef.current });
       queryClient.invalidateQueries({ queryKey: ["attendance-proof", session?.id] });
       queryClient.invalidateQueries({ queryKey: ["session-students", session?.id] });
       queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
@@ -198,8 +225,11 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to save attendance");
-      // Put every control back to the mark the register actually holds.
-      void showSavedMarks();
+      setOutcome(session.id, { kind: "failed", at: Date.now(), message: error?.message || "Failed to save attendance" });
+      // The teacher's marks stay on screen and kept on this device, so Try again sends the same marks (C1 TCH-DAY;
+      // they used to be put back to the stored ones). The register is read again so what the server holds is
+      // known: if it took the marks after all, or someone saved meanwhile, the server's mark wins (restoreDraft).
+      void refetchStudents();
       queryClient.invalidateQueries({ queryKey: ["attendance-proof", session?.id] });
     },
   });
@@ -229,6 +259,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       toast.success("Teacher swapped");
       queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
       queryClient.invalidateQueries({ queryKey: ["enhanced-class-sessions"] });
+      // Today's lists (the lesson may have left this teacher's day). Cache only.
+      queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
       setSwappingTeacher(false);
     },
     onError: (err: any, newTeacherId: string) => {
@@ -240,9 +272,13 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     },
   });
 
+  // Save, then close. Returns false when the sheet was closed by hand while the save was on its way (the row on
+  // the page says "Saved at" then): no second close, and no Seal over whatever page is open by then.
   const saveAllAttendance = async () => {
     await saveAllMutation.mutateAsync(attendance);
+    if (!mountedRef.current) return false;
     onClose();
+    return true;
   };
 
   // What a screen reader hears after a mark changes: "<child's name>: <state>" and nothing else, in a
@@ -266,6 +302,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       ...prev,
       [studentId]: nextStatus(prev[studentId] || "Present", proof.locked(studentId)),
     }));
+    markDirty();
     if (name) announce(`${name}: ${next}`);
   };
 
@@ -279,6 +316,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       return;
     }
     setAttendance((prev) => ({ ...prev, [studentId]: status }));
+    markDirty();
     if (name) announce(`${name}: ${status}`);
   };
 
@@ -375,24 +413,115 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   
   const canEdit = session.status !== 'Canceled' && (role === "admin" || (role === "teacher" && canMarkAttendance));
 
-  // Save, then the Seal. saveAllAttendance is unchanged: it throws when the save fails or is refused,
-  // so the Seal is reached only after a save that succeeded (the sheet has closed by then, hence showSeal).
+  // ---- Marks kept on this device (C1 TCH-DAY, R4 Minor 12: Back lost changed marks) ----
+  // Seeded from the register's read, and ONLY from a read that succeeded (this runs only with its rows; a
+  // failed read hides the list and Save, as before). Where this register can be changed here, the marks this
+  // device kept and did not save (Back, a close, a reload) are put back: only for a child still in the read,
+  // whose stored mark has not changed since, and never a mark the proof lock refuses. They show as not saved.
+  const [restoredCount, setRestoredCount] = useState(0);
+  useEffect(() => {
+    if (!students) return;
+    const server = serverMarksOf(students as Array<{ id: string; status: string }>);
+    const store = sessionStore();
+    const draft = canEdit ? readDraft(store, session.id, Date.now()) : null;
+    const first = !seededOnce.current;
+    seededOnce.current = true;
+    if (!draft) {
+      setAttendance(server);
+      if (first) setRestoredCount(0);
+      return;
+    }
+    const r = restoreDraft(draft, server, (id, mark) => !(proof.locked(id) && statusIsLockedOut(mark)));
+    setAttendance(r.marks);
+    // "Kept on this device from earlier" only for what came back when the sheet opened.
+    if (first) setRestoredCount(r.restored.length);
+    // A kept mark that could not come back is not offered again.
+    if (r.dropped.length > 0) writeDraft(store, session.id, makeDraft(session.id, r.marks, server, draft.at));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [students, canEdit]);
+
+  // Every change the teacher makes is kept on this device until the server takes it (or the marks are the
+  // server's again, when the kept copy goes).
+  useEffect(() => {
+    if (dirty === 0 || !students || !canEdit) return;
+    const server = serverMarksOf(students as Array<{ id: string; status: string }>);
+    writeDraft(sessionStore(), session.id, makeDraft(session.id, attendanceRef.current, server, Date.now()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty]);
+
+  // The proof lock, for marks that came back from this device before the proof read answered: a child with
+  // proof of being in class is never Absent or Excused by any path, so such a kept mark goes back to the
+  // stored one and the reason is shown under the child (the same rule as setMark).
+  useEffect(() => {
+    if (!students) return;
+    const server = serverMarksOf(students as Array<{ id: string; status: string }>);
+    const current = attendanceRef.current;
+    const refused = Object.keys(current).filter(
+      (id) => current[id] !== server[id] && proof.locked(id) && statusIsLockedOut(current[id]),
+    );
+    if (refused.length === 0) return;
+    const next = { ...current };
+    for (const id of refused) next[id] = server[id];
+    setAttendance(next);
+    markDirty();
+    showRefusal(refused[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proof.map]);
+
+  // Back to what the register holds: the changes on screen and the kept copy go (nothing is written).
+  const discardChanges = () => {
+    if (students) setAttendance(serverMarksOf(students as Array<{ id: string; status: string }>));
+    writeDraft(sessionStore(), session.id, null);
+    setRestoredCount(0);
+    announce("Changes discarded. The marks are the ones the register holds.");
+  };
+
+  // This tab's last save of this register (also set by a save made before the sheet was last closed).
+  const outcome = useRegisterOutcome(session.id);
+  const saving = saveAllMutation.isPending || outcome?.kind === "saving";
+  // Saving for longer than SLOW_SAVE_MS says so; every control stays usable meanwhile.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!saving) {
+      setSlow(false);
+      return;
+    }
+    const since = outcome?.kind === "saving" ? outcome.since : Date.now();
+    const t = window.setTimeout(() => setSlow(true), Math.max(0, SLOW_SAVE_MS - (Date.now() - since)));
+    return () => window.clearTimeout(t);
+  }, [saving, outcome]);
+  // After a failure the register is read again: when it now holds exactly what was sent (and that was a change),
+  // the server took the marks after all, and "Not saved" would be untrue.
+  const tookAfterAll = (() => {
+    const sent = sentRef.current;
+    if (!sent || !students) return false;
+    const server = serverMarksOf(students as Array<{ id: string; status: string }>);
+    const ids = Object.keys(sent.entries);
+    return ids.some((id) => sent.entries[id] !== sent.base[id]) && ids.every((id) => server[id] === sent.entries[id]);
+  })();
+  // The last save from this device did not go through, and its marks are still here to send again.
+  const failure =
+    !saving && outcome?.kind === "failed" && (unsavedCount > 0 || (saveAllMutation.isError && !tookAfterAll)) ? outcome : null;
+
+  // Save, then the Seal. It throws when the save fails or is refused, so the Seal is reached only after a
+  // save that succeeded (the sheet has closed by then, hence showSeal), and only if the sheet was still open.
   const saveAndSeal = async () => {
+    let closedHere = false;
     try {
-      await saveAllAttendance();
+      closedHere = await saveAllAttendance();
     } catch {
       // Said by the mutation's onError (toast) and by the status line; the sheet stays open.
       return;
     }
-    showSeal("Register complete");
+    if (closedHere) showSeal("Register complete");
   };
 
   // THE CLOSE RULE (lead, round 3). Saving happens ONLY from the sheet's own Save button, pressed on
   // purpose. Closing never saves:
   //  - no marks changed since the load (or the last save): it just closes, even on a register never saved
   //    (the status line, the attendance page and the home already say it is not saved);
-  //  - at least one mark changed: it asks once, "Keep editing" (focused; what Escape does) or
-  //    "Close without saving". No button in that question saves.
+  //  - at least one mark changed: it asks once, "Keep editing" (focused; what Escape does), "Close without
+  //    saving" (the changes stay kept on this device, C1 TCH-DAY) or "Discard changes". No button there saves.
   // Every way out goes through requestClose or leaveTo: the sheet's X, Escape and the scrim
   // (Sheet onOpenChange), and the links inside the sheet (they would navigate away). A reload or a
   // closed tab gets the browser's own "Leave site?" question while marks are changed.
@@ -402,7 +531,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const closeNeedsAsk =
-    canEdit && !studentsLoading && !studentsFailed && !saveAllMutation.isPending && unsavedCount > 0;
+    canEdit && !studentsLoading && !studentsFailed && !saving && unsavedCount > 0;
   const requestClose = () => {
     if (closeNeedsAsk) {
       setPendingNav(null);
@@ -422,8 +551,11 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     setConfirmClose(false);
     setPendingNav(null);
   };
-  const closeWithoutSaving = () => {
+  // Closing without saving keeps the changes on this device (shown as not saved when the register opens again);
+  // discarding puts the stored marks back. Neither saves.
+  const closeWithoutSaving = (discard: boolean) => {
     const to = pendingNav;
+    if (discard) writeDraft(sessionStore(), session.id, null);
     setConfirmClose(false);
     setPendingNav(null);
     onClose();
@@ -716,7 +848,17 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                 {ivory ? (
                   <>
                     <span className="flex min-w-[9rem] flex-1 items-center gap-2">
-                      <span className="min-w-0 whitespace-normal break-words hyphens-none text-hec-body font-medium text-hec-ink">{student.full_name}</span>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="min-w-0 whitespace-normal break-words hyphens-none text-hec-body font-medium text-hec-ink">{student.full_name}</span>
+                        {/* This child's mark on screen is not the stored one yet (changed here, or kept on this device
+                            from earlier): said in words, not only by the Save bar's count. */}
+                        {canEdit && attendance[student.id] !== undefined && attendance[student.id] !== student.status && (
+                          <span className="inline-flex items-center gap-1 text-hec-caption font-medium text-hec-warn">
+                            <CircleDashed className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                            {REGISTER_WORDS.failed}
+                          </span>
+                        )}
+                      </span>
                       {proof.reason(student.id) && <ProofLock reason={proof.reason(student.id)!} />}
                     </span>
                     {/* Present / Absent / Excused side by side, icon and word each; the chosen one raised and
@@ -785,63 +927,85 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
                   every mark); a failed save is said by the alert below. */}
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
               <div className="min-w-0 flex-1 space-y-1 sm:space-y-1.5">
+              {/* The words are lessonState's (one set for the home, the attendance page and this sheet, C1 TCH-DAY):
+                  "Register not marked" / "Lesson held" for the lesson, "N changes not saved" for marks on this
+                  device, "Saving" / "Still saving" / "Not saved" for the save itself. */}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {saveAllMutation.isPending ? (
-                  <StatusBadge tone="neutral" icon={Hourglass}>Saving</StatusBadge>
-                ) : saveAllMutation.isError ? (
-                  <StatusBadge tone="danger" icon={CircleAlert}>Not saved</StatusBadge>
+                {saving ? (
+                  <StatusBadge tone="neutral" icon={Hourglass}>{slow ? REGISTER_WORDS.slow : REGISTER_WORDS.saving}</StatusBadge>
+                ) : failure ? (
+                  <StatusBadge tone="danger" icon={CircleAlert}>{REGISTER_WORDS.failed}</StatusBadge>
                 ) : isFutureSession ? (
-                  <StatusBadge tone="neutral" icon={CircleDashed}>Lesson not started</StatusBadge>
-                ) : notSavedYet ? (
-                  <StatusBadge tone="warn" icon={CircleDashed}>Not saved yet</StatusBadge>
+                  <StatusBadge tone="neutral" icon={CircleDashed}>{LESSON_WORDS.upcoming}</StatusBadge>
                 ) : unsavedCount > 0 ? (
-                  <StatusBadge tone="warn" icon={CircleDashed}>Changes not saved</StatusBadge>
+                  <StatusBadge tone="warn" icon={CircleDashed}>{changesNotSaved(unsavedCount)}</StatusBadge>
+                ) : notSavedYet ? (
+                  <StatusBadge tone="warn" icon={CircleDashed}>{LESSON_WORDS.unmarked}</StatusBadge>
                 ) : registerSaved ? (
                   <StatusBadge tone="success" icon={CircleCheck}>{HELD_WORD}</StatusBadge>
                 ) : null}
                 {tally && <span className="text-hec-small font-medium tabular-nums text-hec-ink">{tally}</span>}
               </div>
-              <p className="text-hec-caption tabular-nums text-hec-ink-soft sm:text-hec-small">
-                {saveAllMutation.isPending ? (
-                  "Saving the register…"
+              <p className="text-pretty text-hec-caption tabular-nums text-hec-ink-soft sm:text-hec-small">
+                {saving ? (
+                  // Said in the sentence too, so a slow save is never a silent spinner; Save is the only thing waiting.
+                  slow ? SLOW_SENTENCE : "Saving the register…"
+                ) : failure ? (
+                  <span className="font-medium text-hec-ink">Your marks are still here, not saved. Try again sends them again.</span>
                 ) : isFutureSession ? (
                   // An admin before the lesson starts: the lesson cannot be held yet, so "saved" cannot be told.
                   unsavedCount > 0
-                    ? `${unsavedCount} change${unsavedCount === 1 ? "" : "s"} not saved. The lesson has not started, so saving does not mark it held.`
+                    ? "The lesson has not started, so saving does not mark it held."
                     : "The lesson has not started, so saving records the marks but does not mark it held."
                 ) : notSavedYet ? (
                   <span className="font-medium text-hec-ink">
                     {unsavedCount > 0
-                      ? `${unsavedCount} change${unsavedCount === 1 ? "" : "s"} of yours. Save records the register and marks the lesson held.`
+                      ? "Save records the register and marks the lesson held."
                       : "Save records these marks and marks the lesson held."}
                   </span>
                 ) : unsavedCount > 0 ? (
-                  <span className="font-medium text-hec-ink">
-                    {`${unsavedCount} change${unsavedCount === 1 ? "" : "s"} not saved yet.`}
-                  </span>
+                  <span className="font-medium text-hec-ink">Save the register to record them.</span>
                 ) : registerSaved ? (
                   // Held may come from an admin or the Stars sync, not a person's register here: so it says
-                  // what is true, the lesson is held, not "saved" by someone (R3 review, Finding 7).
-                  "The lesson is held. Nothing changed since the register was loaded."
+                  // what is true, the lesson is held, not "saved" by someone (R3 review, Finding 7). A save from
+                  // this device that the server answered is named as such.
+                  outcome?.kind === "saved"
+                    ? `The lesson is held. ${savedAt(schoolHm(outcome.at))} from this device.`
+                    : "The lesson is held. Nothing changed since the register was loaded."
                 ) : (
                   "No child is enrolled on this date, so there are no marks to record."
+                )}
+                {/* Marks on screen that are not the stored ones can be put back (nothing is written). */}
+                {unsavedCount > 0 && !saving && (
+                  <>
+                    {" "}
+                    {restoredCount > 0 && (
+                      <span>{`${restoredCount === 1 ? "One mark was" : `${restoredCount} marks were`} kept on this device from earlier.`} </span>
+                    )}
+                    <TextLink onClick={discardChanges}>Discard changes</TextLink>
+                  </>
                 )}
               </p>
               </div>
               <Button
                 onClick={() => void saveAndSeal()}
-                disabled={saveAllMutation.isPending}
+                // Also while a save from an earlier opening of this register is still on its way: never two at once.
+                disabled={saving}
                 className="min-h-hec-target w-full sm:w-auto sm:min-w-[12rem] sm:shrink-0"
               >
                 <Save className="h-4 w-4 mr-2" />
-                {saveAllMutation.isPending ? "Saving…" : "Save the register"}
+                {/* After a failure the one button is the retry: the same Save, sending the marks still on screen. */}
+                {saving ? "Saving…" : failure ? "Try again" : "Save the register"}
               </Button>
               </div>
-              {saveAllMutation.isError && !saveAllMutation.isPending && (
+              {/* What failed, in words (the button above is Try again): the marks stay on screen (they are no longer
+                  put back to the stored ones after a failure). Also shown when the sheet opens again after a save
+                  from this device failed, while its marks are still kept here. */}
+              {failure && (
                 <p role="alert" className="flex items-start gap-2 text-hec-small font-medium text-hec-danger">
                   <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                   <span className="min-w-0">
-                    Not saved: {(saveAllMutation.error as Error | null)?.message || "Failed to save attendance"}. The marks shown are the ones the register holds.
+                    {`Not saved at ${schoolHm(failure.at)}: ${failure.message.replace(/[.\s]+$/, "")}.`}
                   </span>
                 </p>
               )}
@@ -895,13 +1059,16 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           }}
         >
           <DialogHeader>
-            <DialogTitle>You changed marks and have not saved them</DialogTitle>
+            <DialogTitle>Your changes are not saved</DialogTitle>
             <DialogDescription>
-              {`${unsavedCount} change${unsavedCount === 1 ? "" : "s"} to this register will be lost if you close now. Nothing is saved until you press Save the register.`}
+              {`${changesNotSaved(unsavedCount)}. If you close, they stay on this device and show as not saved when you open this register again. Nothing is saved until you press Save the register.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" onClick={closeWithoutSaving}>
+            <Button type="button" variant="outline" onClick={() => closeWithoutSaving(true)}>
+              Discard changes
+            </Button>
+            <Button type="button" variant="outline" onClick={() => closeWithoutSaving(false)}>
               Close without saving
             </Button>
             <Button ref={keepEditingRef} type="button" onClick={keepEditing}>
@@ -935,6 +1102,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
             queryClient.invalidateQueries({ queryKey: ["session-tas", session?.id] });
             queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
             queryClient.invalidateQueries({ queryKey: ["enhanced-class-sessions"] });
+            queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
           }}
         />
       )}

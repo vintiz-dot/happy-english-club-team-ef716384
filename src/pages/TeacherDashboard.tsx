@@ -8,6 +8,13 @@
  *
  * Every read says when it failed: a failed read is never "no lessons today"
  * or "0 to grade".
+ *
+ * C1 TCH-DAY: beside each register's roster action, what this device knows
+ * about its save (saving, still saving, not saved, changes kept, saved at;
+ * useRegisterNotes, no read). The hero lesson's quiet links carry its class to
+ * its materials and its homework (teachers only: a teaching assistant sees what
+ * they saw before). The words are lessonState's, the same as the attendance
+ * page's and the register sheet's.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
@@ -51,11 +58,18 @@ import {
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { Seal } from "@/components/fx/Seal";
 import { useTeacherClasses } from "@/hooks/useTeacherClasses";
-import { DAY_LESSONS_KEY, useTodayLessons } from "@/hooks/useTodayLessons";
-import { NowNext } from "@/components/teacher/day/NowNext";
+import { DAY_LESSONS_KEY, useTodayLessons, type DayLesson } from "@/hooks/useTodayLessons";
+import { NowNext, type LessonLink } from "@/components/teacher/day/NowNext";
 import { DayTimeline } from "@/components/teacher/day/DayTimeline";
 import { DaySection } from "@/components/teacher/day/DaySection";
-import { lessonState, pickFocus, registerWaiting } from "@/components/teacher/day/lessonState";
+import { useRegisterNotes } from "@/components/teacher/day/RegisterNote";
+import {
+  REGISTER_ACTIONS,
+  REGISTER_WORDS,
+  lessonState,
+  pickFocus,
+  registerWaiting,
+} from "@/components/teacher/day/lessonState";
 import { registerHref } from "@/components/teacher/day/LessonActions";
 
 export default function TeacherDashboard() {
@@ -68,6 +82,10 @@ export default function TeacherDashboard() {
 
 // "Pending Grading" as it stood on the last visit, for the "All graded" Seal. A number only, never a name.
 const pendingSeenKey = (userId: string | undefined) => `hec-pending-grading-seen:${userId ?? "signed-out"}`;
+// The count's meaning changed on 30 Nov 2026 (C1 TCH-DAY: video work and graded rows are no longer in it). The
+// key stays; its value now carries this mark, and a number saved before it is never compared with the new count,
+// so "All graded" never celebrates a change of filter.
+const PENDING_SEEN_FORMAT = "v2:";
 
 function greetingFor(hour: number): string {
   if (hour < 12) return "Good morning";
@@ -139,6 +157,27 @@ function TeacherDashboardInner() {
   // Today's lessons (one shared hook; a failed read is an error, not an empty day).
   const today = useTodayLessons();
   const lessons = today.data ?? [];
+  // This device's word on each register's save, beside its roster action (memory and the kept draft; no read).
+  // A register that has closed (24 hours after its lesson) is not asked to save kept marks.
+  const notes = useRegisterNotes(
+    lessons.map((l) => l.id),
+    (id) => {
+      const l = lessons.find((x) => x.id === id);
+      return !!l && lessonState(l, now).registerOpen;
+    },
+  );
+  // The hero lesson's other places, carrying its class (query parameters those pages read: the class page's
+  // ?tab=roster; the assignments page's ?tab=grade, with &class= for its filter once that page reads it, see
+  // C1-TCH-DAY "Needs the lead"). Teachers only, and only once the profile says so: a teaching assistant sees
+  // no new action. (No materials link: the class page's Materials tab only points to Resources, which has no
+  // class filter.)
+  const lessonLinks =
+    teacherProfile?.staffType === "teacher"
+      ? (l: DayLesson): LessonLink[] => [
+          { label: "Class roster", to: `/teacher/classes/${l.class_id}?tab=roster` },
+          { label: "Homework to grade", to: `/teacher/assignments?tab=grade&class=${l.class_id}` },
+        ]
+      : undefined;
 
   // The teacher's classes: one read (roster + current cover), shared with the class page's cache.
   const classesQuery = useTeacherClasses();
@@ -166,6 +205,11 @@ function TeacherDashboardInner() {
   // Ungraded homework across those classes. Same two reads as before (homeworks by class, then a head
   // count of submitted work); the class list now comes from the one class read instead of every
   // session the teacher ever had (that read was capped at 1000 rows and lost classes).
+  // C1 TCH-DAY (R1 m1, R2: the count included video work): it counts what the grading list offers to grade,
+  // with the grading list's own filters (HomeworkGradingList's "To grade" read: handed in, `submitted_at`
+  // set, and no grade or an empty one), and leaves out video homework (`homeworks.submission_type =
+  // 'video'`, the list's isVideoWork), which is graded in the video review and counted below as videos to
+  // review. Same two tables; a filter changed, nothing written.
   const classIds = (teacherClasses ?? []).map((c) => c.id);
   const pendingQuery = useQuery({
     queryKey: ["teacher-pending-grading", user?.id, classIds.join(",")],
@@ -176,7 +220,9 @@ function TeacherDashboardInner() {
       const { data: homeworks, error: hwError } = await supabase
         .from("homeworks")
         .select("id")
-        .in("class_id", classIds);
+        .in("class_id", classIds)
+        // Not video homework (NULL is ordinary homework: neq alone would drop it).
+        .or("submission_type.is.null,submission_type.neq.video");
       if (hwError) throw hwError;
 
       const homeworkIds = homeworks?.map((h) => h.id) || [];
@@ -186,7 +232,8 @@ function TeacherDashboardInner() {
         .from("homework_submissions")
         .select("*", { count: "exact", head: true })
         .in("homework_id", homeworkIds)
-        .eq("status", "submitted");
+        .not("submitted_at", "is", null)
+        .or("grade.is.null,grade.eq.");
       if (countError) throw countError;
 
       return count || 0;
@@ -204,7 +251,8 @@ function TeacherDashboardInner() {
     if (before === null) {
       try {
         const saved = window.localStorage.getItem(pendingSeenKey(user?.id));
-        before = saved === null ? null : Number(saved);
+        const n = saved !== null && saved.startsWith(PENDING_SEEN_FORMAT) ? Number(saved.slice(PENDING_SEEN_FORMAT.length)) : NaN;
+        before = Number.isFinite(n) ? n : null;
       } catch {
         before = null;
       }
@@ -213,7 +261,7 @@ function TeacherDashboardInner() {
     else if (before !== null && before > 0) setSealed(true);
     pendingBefore.current = pendingGrading;
     try {
-      window.localStorage.setItem(pendingSeenKey(user?.id), String(pendingGrading));
+      window.localStorage.setItem(pendingSeenKey(user?.id), `${PENDING_SEEN_FORMAT}${pendingGrading}`);
     } catch {
       /* storage blocked: the Seal then plays only for a change seen on screen */
     }
@@ -328,7 +376,7 @@ function TeacherDashboardInner() {
     />
   ) : (
     <div className="space-y-8">
-      <NowNext lessons={lessons} now={now} />
+      <NowNext lessons={lessons} now={now} notes={notes} linksFor={lessonLinks} />
       {/* Phones: "Needs you" comes after the whole day, so its counts are said here, in one line, right
           after the card (the order stays now, the day, needs you). Only counts from reads that succeeded;
           nothing when there is nothing to report. The link moves focus to the list, not only the view. */}
@@ -348,7 +396,7 @@ function TeacherDashboardInner() {
           divided={false}
           action={<TextLink to="/teacher/attendance" arrow>Open attendance</TextLink>}
         >
-          <DayTimeline lessons={lessons} now={now} focusId={focus?.lesson.id ?? null} />
+          <DayTimeline lessons={lessons} now={now} focusId={focus?.lesson.id ?? null} notes={notes} />
         </DaySection>
       )}
     </div>
@@ -375,15 +423,20 @@ function TeacherDashboardInner() {
                     <p className="text-hec-small text-hec-ink">
                       <span className="font-semibold [hyphens:none]">{lesson.class_name}</span>
                       <span className="text-hec-ink-soft">
+                        {/* lessonState's words: "not marked" = nobody saved this register yet. */}
                         {state.kind === "unmarked"
-                          ? `, finished ${lesson.end_time.slice(0, 5)}, not saved`
-                          : ", in progress, open now, not saved"}
+                          ? `, finished ${lesson.end_time.slice(0, 5)}, ${REGISTER_WORDS.notMarked.toLowerCase()}`
+                          : `, in progress, register open, ${REGISTER_WORDS.notMarked.toLowerCase()}`}
+                        {/* This device's word on its save (saving, not saved, changes kept), when there is one. */}
+                        {notes[lesson.id] ? ` · ${notes[lesson.id].word}` : ""}
                       </span>
                     </p>
                     {/* On a wide screen the day's rows beside this list (and the card above) hold the same link,
                         so it is not repeated here (R4 Minor 3: five "Mark attendance" for two registers). On a
                         phone this list comes after the day, so the link stays. */}
-                    <TextLink to={registerHref(lesson.id)} arrow className="lg:hidden">Mark attendance</TextLink>
+                    <TextLink to={registerHref(lesson.id)} arrow className="lg:hidden">
+                      {notes[lesson.id]?.action ?? REGISTER_ACTIONS.mark}
+                    </TextLink>
                   </li>
                 ))}
               </ul>

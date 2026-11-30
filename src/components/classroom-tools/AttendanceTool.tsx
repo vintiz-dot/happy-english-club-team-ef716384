@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { useIvory } from "@/hooks/useIvory";
 import AttendanceDrawer from "@/components/admin/class/AttendanceDrawer";
 import { useTodayLessons } from "@/hooks/useTodayLessons";
-import { lessonState } from "@/components/teacher/day/lessonState";
+import { LESSON_WORDS, REGISTER_WORDS, lessonState } from "@/components/teacher/day/lessonState";
 import {
   QuietButton,
   Stage,
@@ -192,9 +192,9 @@ export function AttendanceTool() {
                       ) : countsFailed ? (
                         <span className={ivory ? "text-hec-ink-soft" : "text-ink-faint"}>Count unavailable</span>
                       ) : cancelled ? (
-                        <span className={ivory ? "text-hec-ink-soft" : "text-ink-faint"}>Cancelled</span>
+                        <span className={ivory ? "text-hec-ink-soft" : "text-ink-faint"}>{LESSON_WORDS.cancelled}</span>
                       ) : (
-                        <span className={ivory ? "text-hec-ink-soft" : "text-ink-faint"}>Not marked</span>
+                        <span className={ivory ? "text-hec-ink-soft" : "text-ink-faint"}>{REGISTER_WORDS.notMarked}</span>
                       )}
                     </div>
                   </button>

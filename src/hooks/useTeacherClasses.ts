@@ -12,8 +12,9 @@
  * reads that cache for the class name while the class page loads (the Carry
  * from the dashboard), and it expects an array of { id, name }.
  *
- * Read only. Note: fetchAccessibleClasses does not report a failed read (it
- * returns what it got); see the TCH-DAILY status file, "Needs the lead".
+ * Read only. Since 29 Nov 2026 fetchAccessibleClasses THROWS on a failed read,
+ * so a failed roster or cover read is this query's error state, never a shorter
+ * list (this note used to say the opposite).
  */
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";

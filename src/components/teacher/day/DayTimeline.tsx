@@ -23,7 +23,8 @@ import { StatusBadge } from "@/components/aurelia";
 import { dayjs } from "@/lib/date";
 import { LessonActions } from "./LessonActions";
 import { StateChange } from "./StateChange";
-import { lessonState, type DayLessonLike, type LessonKind } from "./lessonState";
+import { RegisterNoteBadge } from "./RegisterNote";
+import { REGISTER_WORDS, lessonState, type DayLessonLike, type LessonKind, type RegisterNote } from "./lessonState";
 
 type Dayjs = ReturnType<typeof dayjs>;
 
@@ -52,11 +53,14 @@ export function DayTimeline({
   lessons,
   now,
   focusId,
+  notes,
 }: {
   lessons: DayTimelineLesson[];
   now: Dayjs;
   /** The lesson shown in the NOW / NEXT card: its row has no buttons. */
   focusId?: string | null;
+  /** What this device knows about each register's save, by lesson id (useRegisterNotes): beside the state. */
+  notes?: Record<string, RegisterNote>;
 }) {
   return (
     <ol aria-label="Today's lessons" className="divide-y divide-hec-line border-y border-hec-line">
@@ -82,17 +86,21 @@ export function DayTimeline({
               <h3 className="min-w-0 whitespace-normal break-words text-balance text-hec-body font-semibold text-hec-ink [hyphens:none]">
                 {lesson.class_name}
               </h3>
-              <StateChange stateKey={`${state.held ? "held" : state.kind}:${state.registerOpen ? "open" : "shut"}`}>
-                <StatusBadge tone={state.tone} icon={icon}>
-                  {state.word}
-                </StatusBadge>
-              </StateChange>
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {/* Remembered per lesson (the attendance page's rows share it): a change fades in once, never on a revisit. */}
+                <StateChange stateKey={`${state.held ? "held" : state.kind}:${state.registerOpen ? "open" : "shut"}`} memoryId={`lesson:${lesson.id}`}>
+                  <StatusBadge tone={state.tone} icon={icon}>
+                    {state.word}
+                  </StatusBadge>
+                </StateChange>
+                {notes?.[lesson.id] && <RegisterNoteBadge note={notes[lesson.id]} lessonId={lesson.id} />}
+              </span>
             </div>
             <div className="col-start-2 min-w-0 sm:col-start-auto sm:justify-self-end">
               {isFocus ? (
                 <p className="text-hec-small text-hec-ink-soft sm:text-right">Shown above</p>
               ) : cancelled ? (
-                <p className="text-hec-small text-hec-ink-soft sm:text-right">No register</p>
+                <p className="text-hec-small text-hec-ink-soft sm:text-right">{REGISTER_WORDS.noRegister}</p>
               ) : (
                 <LessonActions sessionId={lesson.id} state={state} emphasis="secondary" className="sm:justify-end" />
               )}
