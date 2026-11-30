@@ -97,7 +97,15 @@ export function PayrollTab() {
   const selectedMonth = urlMonth ?? monthKey();
   // This month and the five before it, in Hanoi's calendar, plus the month in
   // the address when it is another one, newest first.
-  const monthValues = Array.from({ length: 6 }, (_, i) => dayjs().tz().startOf("month").subtract(i, "month").format("YYYY-MM"));
+  const bookableMonths = Array.from({ length: 6 }, (_, i) => dayjs().tz().startOf("month").subtract(i, "month").format("YYYY-MM"));
+  // Closing, reopening, carrying and "Add to Expenditures" are offered only for the
+  // months the picker offered before C2 (this month and the five before it). Any other
+  // month opened from the address is read-only (C3, QA-ENGINEERING-3): booking a month
+  // from before payroll rows carried a source_key (20261021092000) would add a second
+  // set of payroll costs instead of updating the first. A `disabled`, never a new rule
+  // for the write itself; reading any month is unchanged.
+  const writable = bookableMonths.includes(selectedMonth);
+  const monthValues = [...bookableMonths];
   if (!monthValues.includes(selectedMonth)) monthValues.push(selectedMonth);
   const monthOptions = monthValues
     .sort()
@@ -292,6 +300,7 @@ export function PayrollTab() {
     periodFailed: periodFailed && !periodLoaded,
     closed: isClosed,
     anyEarned: !!payrollData?.some((p) => p.totalEarned > 0),
+    outsideWindow: !writable,
   });
 
   // The "vs schedule" cell, shared by the table and the phone list. Same
@@ -377,7 +386,7 @@ export function PayrollTab() {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={() => addToExpendituresMutation.mutateAsync().catch(() => {})} variant="outline" size="sm" className="min-h-hec-target" disabled={figuresUnsafe || !bookingAllowed || addToExpendituresMutation.isPending || !payrollData?.some(p => p.totalEarned > 0)}>
+            <Button onClick={() => addToExpendituresMutation.mutateAsync().catch(() => {})} variant="outline" size="sm" className="min-h-hec-target" disabled={!writable || figuresUnsafe || !bookingAllowed || addToExpendituresMutation.isPending || !payrollData?.some(p => p.totalEarned > 0)}>
               <Receipt className="h-4 w-4 mr-2" aria-hidden="true" />
               Add to Expenditures
             </Button>
@@ -428,6 +437,7 @@ export function PayrollTab() {
         <>
           <PayrollMonthLock
             month={selectedMonth}
+            writable={writable}
             liveReady={!!payrollData}
             live={(payrollData ?? []).map((p) => ({
               id: p.staff.id,
@@ -754,22 +764,40 @@ export function PayrollTab() {
                           )}
                         </dd>
                       </div>
-                      {sentFrozenLines && (
-                        <div className="flex items-baseline justify-between gap-4">
-                          <dt className="min-w-0 text-hec-ink-soft">Paid at the close</dt>
-                          <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(paidAtCloseTotal)}</dd>
-                        </div>
+                      {/* A closed month ends on what was paid, last and largest under the ink
+                          rule, with today's figure a plain line above it (C3, R6 Minor 8). The
+                          same two figures as before, in that order. */}
+                      {sentFrozenLines && monthState === "closed" ? (
+                        <>
+                          <div className="flex items-baseline justify-between gap-4">
+                            <dt className="min-w-0 text-hec-ink-soft">Total Earned, worked out today</dt>
+                            <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(grandTotalEarned)}</dd>
+                          </div>
+                          <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
+                            <dt className="min-w-0 font-semibold">{PAYROLL_PAID_AT_CLOSE.label}</dt>
+                            <dd className="shrink-0 whitespace-nowrap text-hec-h2 font-semibold tabular-nums">{formatVND(paidAtCloseTotal)}</dd>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          {sentFrozenLines && (
+                            <div className="flex items-baseline justify-between gap-4">
+                              <dt className="min-w-0 text-hec-ink-soft">Paid at the close</dt>
+                              <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(paidAtCloseTotal)}</dd>
+                            </div>
+                          )}
+                          <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
+                            <dt className="min-w-0 font-semibold">
+                              {monthState === "closed"
+                                ? "Total Earned, worked out today"
+                                : monthState === "open"
+                                  ? "Total Earned"
+                                  : "Total Earned (closing not checked)"}
+                            </dt>
+                            <dd className="shrink-0 whitespace-nowrap text-hec-h2 font-semibold tabular-nums">{formatVND(grandTotalEarned)}</dd>
+                          </div>
+                        </>
                       )}
-                      <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
-                        <dt className="min-w-0 font-semibold">
-                          {monthState === "closed"
-                            ? "Total Earned, worked out today"
-                            : monthState === "open"
-                              ? "Total Earned"
-                              : "Total Earned (closing not checked)"}
-                        </dt>
-                        <dd className="shrink-0 whitespace-nowrap text-hec-h2 font-semibold tabular-nums">{formatVND(grandTotalEarned)}</dd>
-                      </div>
                     </dl>
                   </Surface>
                 </div>
