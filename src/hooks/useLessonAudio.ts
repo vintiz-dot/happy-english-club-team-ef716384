@@ -136,6 +136,8 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
   const simClock = useRef<{ at: number; pos: number } | null>(null);
   /** Lesson second to pause at (a voice group's span), or null. */
   const stopAt = useRef<number | null>(null);
+  /** The span's end kept while the browser held a start back (C3): the Play that follows still stops there. */
+  const heldStop = useRef<number | null>(null);
   /** The head was placed by `cue` (or a seek that could not load): the next Play goes there, not to the element's old spot. */
   const needsSeek = useRef(false);
   const [status, setStatusState] = useState<LessonAudioStatus>("idle");
@@ -262,8 +264,9 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
           if (why === "failed") throw refused;
           if (mine !== token.current) return;
           inFlight.current = 0;
-          // Held by the browser: said, and the next Play starts the loaded part (playFrom resumes it).
-          if (why === "held") setError(AUDIO_WORDS.held);
+          // Held by the browser: said, and the next Play starts the loaded part (playFrom resumes it), still
+          // stopping at a voice's span end.
+          if (why === "held") { setError(AUDIO_WORDS.held); heldStop.current = stopAt.current; }
           setStatus("paused");
           return;
         }
@@ -287,6 +290,7 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
 
   const seek = useCallback((t: number, autoplay?: boolean, until?: number) => {
     setError(null);
+    heldStop.current = null;
     const { mode: m, duration: d, offsetS: off, chunks: cs } = live.current;
     const target = clamp(t, d);
     const play = autoplay ?? statusRef.current === "playing";
@@ -327,6 +331,7 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
     stopLoop();
     simClock.current = null;
     stopAt.current = null;
+    heldStop.current = null;
     needsSeek.current = true;
     setError(null);
     setPosition(clamp(t, d));
@@ -338,7 +343,9 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
     const { mode: m } = live.current;
     const head = positionRef.current;
     setError(null);
-    stopAt.current = null;
+    // A Play after the browser held a span's start back still stops at the span's end; any other Play plays on.
+    stopAt.current = heldStop.current;
+    heldStop.current = null;
     if (m === "simulated") {
       const start = head ?? 0;
       const d = live.current.duration;
@@ -365,7 +372,7 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
         // Interrupted by the player's own pause: that pause has already said where it stands.
         if (why === "aborted") return;
         // Held by the browser (C3): said as such; the element still holds its part, so the next Play resumes it.
-        if (why === "held") { setError(AUDIO_WORDS.held); setStatus("paused"); return; }
+        if (why === "held") { setError(AUDIO_WORDS.held); heldStop.current = stopAt.current; setStatus("paused"); return; }
         setError(AUDIO_WORDS.failed);
         setStatus("error");
       });
@@ -376,6 +383,7 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
 
   const pause = useCallback(() => {
     stopAt.current = null;
+    heldStop.current = null;
     if (live.current.mode === "simulated") {
       simClock.current = null;
       stopLoop();
@@ -454,6 +462,7 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
     stopLoop();
     simClock.current = null;
     stopAt.current = null;
+    heldStop.current = null;
     needsSeek.current = false;
     loaded.current = -1;
     setStatus("idle");
