@@ -24,7 +24,6 @@ import {
   Tr,
   chartTheme,
 } from "@/components/aurelia";
-import { DataReveal } from "@/components/fx";
 import { BUCKET_MIN_NAMED_S, VOICE_RULES, modelComparison, reliabilityView, type Overview, type ReliabilityView, type SectionDiagnostic } from "@/lib/voiceAdmin";
 import { ANCHOR_CLASS, Note, SectionFacts, anchorOf, secs, when } from "./voiceKit";
 
@@ -63,7 +62,9 @@ function BucketChart({ r }: { r: ReliabilityView }) {
       ? `At threshold ${r.threshold === null ? "–" : r.threshold.toFixed(2)} no length band has ${BUCKET_MIN_NAMED_S} s named yet.`
       : `Wrong among named, by length of speech, against the ${r.limitPct}% bar. ${parts.join("; ")}.`;
   return (
-    <DataReveal id="voice-reliability-buckets">
+    // Visible as soon as its data is ready (owner, 30 Nov 2026: no section looks empty while its data is ready);
+    // the bars still grow in place through the kit's own transition (chartTheme().animationProps).
+    <div>
       <ChartFrame
         title="Wrong among named, by length of speech"
         unit="% of named seconds"
@@ -93,7 +94,7 @@ function BucketChart({ r }: { r: ReliabilityView }) {
           <Bar dataKey="wrong" name="Wrong among named" fill={t.series[0]} radius={[4, 4, 0, 0]} {...t.animationProps} />
         </BarChart>
       </ChartFrame>
-    </DataReveal>
+    </div>
   );
 }
 
