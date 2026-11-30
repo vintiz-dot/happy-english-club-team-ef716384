@@ -40,10 +40,9 @@ const QUIET_ACTION = cn(
 );
 
 /** What an empty part says, by why it is empty (quietWhenEmpty hides "empty" and "unknown"; never "failed"). */
-const EMPTY_WORDS: Record<Exclude<RecordPartState, "shown">, string> = {
+const EMPTY_WORDS: Record<Exclude<RecordPartState, "shown" | "failed">, string> = {
   empty: "None for this lesson.",
   unknown: "None found, or this login could not read it.",
-  failed: "Could not be read.",
 };
 
 /** The reads `useSessionClassReport` reports as failed, or null while it does not report them. */
@@ -71,7 +70,10 @@ function PartEmpty({ state, sources }: { state: Exclude<RecordPartState, "shown"
     return (
       <p className="flex items-start gap-2 text-hec-small text-hec-danger">
         <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>{sources.length ? `${listWords(sources).replace(/^./, (c) => c.toUpperCase())} could not be read.` : EMPTY_WORDS.failed} This is not "none".</span>
+        <span>
+          {sources.length ? `${listWords(sources).replace(/^./, (c) => c.toUpperCase())} could not be read` : "This could not be read"}, so
+          whether this lesson has any is not known. Try again above.
+        </span>
       </p>
     );
   }
@@ -131,7 +133,7 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
           </div>
           {states.failedWords.length > 0 && (
             <ErrorState title="Some of what was recorded could not be read"
-              body={`Could not be read: ${listWords(states.failedWords)}. What is shown below may be incomplete; a part that could not be read is not "none". The lesson report itself is not affected.`}
+              body={`Could not be read: ${listWords(states.failedWords)}. What is shown below may be incomplete, and nothing here means there is none. The lesson report itself is not affected.`}
               onRetry={() => void q.refetch()} retrying={q.isFetching} />
           )}
           {quietWhenEmpty && states.allEmpty === "empty" && (
