@@ -12,7 +12,7 @@ import {
   FROM_PARAM,
   legacyFromMemory,
   readDirectoryMemory,
-  rememberDirectory,
+  rememberDirectoryLeft,
   returnLink,
   type Directory,
   type ReturnLink,
@@ -27,20 +27,30 @@ export function useProfileReturn(directory: Directory): ReturnLink {
   if (held.current === null || held.current.path !== location.pathname) {
     held.current = {
       path: location.pathname,
-      link: returnLink(directory, { state: location.state, from, memory: readDirectoryMemory(directory) }),
+      link: returnLink(directory, {
+        state: location.state,
+        from,
+        memory: readDirectoryMemory(directory),
+        path: location.pathname,
+      }),
     };
   }
 
-  // An old `?from=`: remember what it asked for, then take it out of the address (replace; the tab and the history
-  // state are kept). Nothing else in the app reads it.
+  // An old `?from=`: remember what it asked for (as the list left for this profile, so a reload still goes back to
+  // it), then take it out of the address (replace; the tab and the history state are kept). Built from the address
+  // as it is NOW, not this render's copy: the unknown-tab clean-up (useTabParam) may have written in the same tick,
+  // and starting from the older copy would put back what it took out. Nothing else in the app reads `from`.
+  const path = location.pathname;
+  const state = location.state;
   useEffect(() => {
     if (from === null) return;
     const old = legacyFromMemory(directory, from);
-    if (old) rememberDirectory(directory, old.query, old.search);
-    const copy = new URLSearchParams(params);
+    if (old) rememberDirectoryLeft(directory, old.query, old.search, path);
+    const copy = new URLSearchParams(window.location.search);
+    if (!copy.has(FROM_PARAM)) return;
     copy.delete(FROM_PARAM);
-    setParams(copy, { replace: true, state: location.state });
-  }, [from, directory, params, setParams, location.state]);
+    setParams(copy, { replace: true, state });
+  }, [from, directory, path, setParams, state]);
 
   return held.current.link;
 }
