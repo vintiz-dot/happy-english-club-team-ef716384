@@ -85,7 +85,8 @@ const Auth = () => {
   // C1: that same return destination travels with the person to the access-card page and back, so a parent who
   // arrived from the consent screen and sets a password with the card still lands where they were going. Only the
   // already-checked same-origin path (oauthReturnPath) is passed on, never the raw parameter.
-  const nextSearch = oauthNext ? `?next=${encodeURIComponent(oauthNext)}` : "";
+  // (a refused value comes back as "/": no destination to carry)
+  const nextSearch = oauthNext && oauthNext !== "/" ? `?next=${encodeURIComponent(oauthNext)}` : "";
 
   useEffect(() => {
     if (user) {
