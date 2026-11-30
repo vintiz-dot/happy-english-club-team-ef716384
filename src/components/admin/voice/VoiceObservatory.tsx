@@ -120,7 +120,8 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
               {o.snapshot
                 ? `The lesson monitor's figures are older than ${VOICE_RULES.staleHours} hours, so the seconds of voice, the models' figures and the engine's health may be out of date.`
                 : "The lesson monitor has not published its figures yet, so the seconds of voice, the models' figures and the engine's health are not known."}{" "}
-              To publish them, run <code>voice_admin.py publish</code> on the lesson monitor's computer (each processing run also does it).
+              {/* C3 (R6 Minor 7): no command line on the page; the command is in docs/project-aurelia/status/C3-LI.md. */}
+              The lesson monitor publishes them after each run. If none arrives, tell the developer.
             </p>
           ) : null}
           {/* What the figures rest on, said once for the page (C2, R5 Minor 10), not under every region. */}
