@@ -53,6 +53,8 @@ const rec = (f, made) => L.readLeftOutFiles({ recordings: [{ recording_id: "r1",
 { const r = rec({ decision: "use", decided_at: "2026-11-30T10:00:00Z" }, "2026-11-30T09:00:00Z"); eq("audio deleted: no remake", L.actionsFor(r.files[0], true, r.reportMadeAt).canRemake, false); }
 eq("remake answers", [L.remakeText({ ok: true, replaced: true }).bad, L.remakeText({ ok: false, reason: "running" }).text, L.remakeText(null).bad],
   [false, "The lesson is being transcribed right now. Try again when that is done.", true]);
+eq("remake refusals", [L.remakeText({ ok: false, reason: "not_allowed" }).text, L.remakeText({ ok: false, reason: "refused" }).bad],
+  ["Only the lesson's teacher or an admin can do this.", true]);
 eq("forced ok line: no use button", act({ ok: true, forced_by_teacher: true }).canUse, false);
 eq("deleted: nothing", [act({ reason: "no_line", deleted_at: "2026-11-30T10:00:00Z" }).canDelete, act({ reason: "no_line", deleted_at: "x" }).canUse], [false, false]);
 eq("audio already deleted: nothing", [act({ reason: "no_line" }, true).canDelete, act({ reason: "no_line" }, true).canUse], [false, false]);

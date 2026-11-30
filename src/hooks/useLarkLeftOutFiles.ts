@@ -89,7 +89,7 @@ export function useLarkRemakeReport(sessionId: string) {
   return useMutation({
     mutationFn: async (recordingId: string): Promise<unknown> => {
       const { data, error } = await (supabase as any).rpc("lesson_monitor_start_now", { p_recording: recordingId, p_replace_report: true });
-      if (error) return { ok: false, reason: "error" };
+      if (error) return { ok: false, reason: (error as any).code === "42501" ? "not_allowed" : "error" };
       return data;
     },
     onSettled: () => { void qc.invalidateQueries({ queryKey: larkLeftOutKey(sessionId) }); },

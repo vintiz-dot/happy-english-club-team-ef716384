@@ -146,6 +146,9 @@ export function remakeText(j: unknown): { text: string; bad: boolean } {
     case "running": return { text: "The lesson is being transcribed right now. Try again when that is done.", bad: true };
     case "audio_gone": return { text: "The lesson's audio has already been deleted, so the report cannot be made again.", bad: true };
     case "class_off": return { text: "The lesson monitor is switched off for this class, so the report was kept.", bad: true };
+    case "not_readable": case "refused": case "not_a_lesson":
+      return { text: "The lesson monitor will not make a report for this recording, so the report was kept.", bad: true };
+    case "not_allowed": return { text: "Only the lesson's teacher or an admin can do this.", bad: true };
     default: return { text: "Could not do that; try again in a minute.", bad: true };
   }
 }
