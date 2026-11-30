@@ -15,6 +15,14 @@
  *       laptop screen; from `lg` the class runs and the points chart sit beside the month (Split 8 + 4).
  *   m11 homework submissions are read for this month's homework only (`.in("homework_id", ...)`), not for all time.
  *   m15 a family sign-in reads about the chosen child ("Châu's classes", "Châu's next class").
+ *
+ * C2 STU (R5 M3, m10, 30 Nov 2026): on a phone (below sm, cells about 45 px) the day holds only its number and its
+ * icons, so nothing spills out of it: "Absent" is no longer printed in the cell (it broke as "Absen" / "t" at 390 px);
+ * the cell keeps the danger tint and the CircleAlert, and under the month one line per absent day says the word in
+ * full ("Absent · Mon 16 Nov", Vietnamese beneath). From sm the 64 px cells print the word as before. "Today" is
+ * drawn INSIDE its day (a brass ring inside the cell and a brass line under the number) instead of a label lifted
+ * over the row above, and is said with the day's marks in the day button's name. Dates read "Mon 30 Nov" as
+ * everywhere else, and "Today" / "Tomorrow" carry their Vietnamese.
  */
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -46,6 +54,7 @@ import { useCopy } from "@/lib/copy/useCopy";
 import type { CopyEntry } from "@/lib/copy/student";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
 import { useAgeBand } from "@/hooks/useAgeBand";
+import { viShortDate } from "@/components/student/home/dueWords";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 
 interface StudentScheduleCalendarProps {
@@ -71,7 +80,7 @@ const MARK_ORDER: Mark[] = ["Absent", "Late", "Excused", "Present"];
 
 export function StudentScheduleCalendar({ studentId, withHeader = false }: StudentScheduleCalendarProps) {
   const { en } = useCopy();
-  const { band } = useAgeBand();
+  const { band, viBeneath } = useAgeBand();
   const { family, childName } = useChildAudience();
   // G2: the early band sees no streak numbers (R1-STUDENT-PAGES minor 11).
   const early = band === "early";
@@ -341,6 +350,15 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
   })();
   const isThisMonth = selectedMonth === monthKey();
 
+  // M3: the absent days of the month shown, said in full under the grid on a phone (the cells are too small for
+  // the word). From the same marks the cells draw; nothing is counted or summed.
+  const absentDays = data?.byDate
+    ? Object.keys(data.byDate)
+        .filter((d) => d.slice(0, 7) === selectedMonth && markShown(d) && data.byDate[d].marks.includes("Absent"))
+        .sort()
+    : [];
+  const viOn = viBeneath || family;
+
   // m15: a family sign-in reads about the chosen child, by name when the shell's list has it.
   const nextEntry: CopyEntry = !family ? P["sched.next"] : childName ? P["sched.nextFamily"] : P["sched.nextNoName"];
   const titleEntry: CopyEntry = !family ? P["sched.title"] : childName ? P["sched.titleFamily"] : P["sched.titleFamilyNoName"];
@@ -430,27 +448,43 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
           const info = data?.byDate[day];
           const hasContent = info && (info.sessions.length > 0 || info.homeworks.length > 0);
           const icons = dayIcons(day);
-          // One mark that day: its short word is printed in the day. Absent always (the red carries its word), the
-          // others from sm, where there is room.
+          // One mark that day: its short word is printed in the day from sm, where there is room. On a phone the
+          // icon (with its word for a screen reader) stays, and an absent day is said in full under the grid (M3).
           const oneMark = isCurrentMonth && info && markShown(day) && info.marks.length === 1 ? info.marks[0] : null;
+          // the day button's name: the date, "Today", and what the day shows (its own text is not read: it has a name)
+          const dayName = [
+            djDay.format("dddd D MMMM"),
+            isToday ? P["sched.today"].en : null,
+            ...(isCurrentMonth ? icons.map((i) => i.word) : []),
+          ]
+            .filter(Boolean)
+            .join(". ");
 
           const cellContent = (
             <div
               className={cn(
-                "relative flex aspect-square min-h-hec-target flex-col items-center justify-center rounded-hec-md border border-transparent text-hec-caption transition-colors duration-hec-hover ease-hec sm:aspect-auto sm:h-16",
+                "relative flex aspect-square min-h-hec-target min-w-0 flex-col items-center justify-center overflow-hidden rounded-hec-md border border-transparent text-hec-caption transition-colors duration-hec-hover ease-hec sm:aspect-auto sm:h-16",
                 isCurrentMonth && getDayBg(day),
-                isToday && "ring-2 ring-hec-brass ring-offset-1 ring-offset-hec-paper",
+                // inside the cell, so it never reaches the days beside it or the row above
+                isToday && "ring-2 ring-inset ring-hec-brass",
                 hasContent && isCurrentMonth && "cursor-pointer hover:shadow-hec-2",
               )}
             >
-              {isToday && (
-                <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-hec-sm bg-hec-paper px-1 text-hec-caption font-medium text-hec-brass">
-                  {P["sched.today"].en}
-                </span>
-              )}
-              <span className={cn("text-hec-small font-semibold tabular-nums", isCurrentMonth ? "text-hec-ink" : "text-hec-ink-faint")}>
+              <span
+                className={cn(
+                  "text-hec-small font-semibold tabular-nums",
+                  isCurrentMonth ? "text-hec-ink" : "text-hec-ink-faint",
+                  isToday && "border-b-2 border-hec-brass",
+                )}
+              >
                 {djDay.date()}
               </span>
+              {isToday && (
+                <span className="sr-only">
+                  {P["sched.today"].en}
+                  {viOn ? <span lang="vi"> ({P["sched.today"].vi})</span> : null}.{" "}
+                </span>
+              )}
               {icons.length > 0 && isCurrentMonth && (
                 <span className={cn("mt-0.5 flex gap-0.5", oneMark === "Absent" ? "text-hec-danger" : "text-hec-ink-soft")}>
                   {icons.slice(0, 3).map(({ Icon, word }, i) => (
@@ -463,7 +497,8 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
                   aria-hidden="true"
                   className={cn(
                     "max-w-full break-words px-0.5 text-center text-hec-caption leading-tight",
-                    oneMark === "Absent" ? "font-medium text-hec-danger" : "hidden text-hec-ink-soft sm:block",
+                    "hidden sm:block",
+                    oneMark === "Absent" ? "font-medium text-hec-danger" : "text-hec-ink-soft",
                   )}
                 >
                   {MARK_LOOK[oneMark].short.en}
@@ -481,14 +516,22 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  aria-label={djDay.format("dddd D MMMM")}
+                  aria-label={dayName}
                   className="w-full rounded-hec-md p-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
                 >
                   {cellContent}
                 </button>
               </PopoverTrigger>
               <PopoverContent className="pointer-events-auto w-72 space-y-3 p-4 text-hec-small">
-                <p className="font-display text-hec-h3 font-semibold text-hec-ink">{djDay.format("ddd, MMM D")}{isToday ? ` · ${P["sched.today"].en}` : ""}</p>
+                <p className="font-display text-hec-h3 font-semibold text-hec-ink">
+                  {djDay.format("ddd D MMM")}
+                  {isToday ? (
+                    <>
+                      {" · "}
+                      <BiText entry={P["sched.today"]} always={family} viClassName="text-hec-caption" />
+                    </>
+                  ) : null}
+                </p>
 
                 {/* Sessions, each with what the register says (no mark: nothing is said) */}
                 {info!.sessions.length > 0 && (
@@ -514,7 +557,11 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
                           {isFuture && (
                             <div className="flex flex-wrap items-center gap-2 text-hec-caption text-hec-ink">
                               <span>{s.teacherName}</span>
-                              {djDay.diff(dayjs(), "day") === 1 && <StatusBadge tone="neutral" icon={CalendarDays}>{P["sched.tomorrow"].en}</StatusBadge>}
+                              {djDay.diff(dayjs(), "day") === 1 && (
+                                <StatusBadge tone="neutral" icon={CalendarDays}>
+                                  <BiText entry={P["sched.tomorrow"]} always={family} viClassName="text-hec-caption" />
+                                </StatusBadge>
+                              )}
                             </div>
                           )}
                         </div>
@@ -568,6 +615,27 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
           );
         })}
       </div>
+
+      {/* M3: on a phone the absent days are said in full here (the cells are too small for the word) */}
+      {absentDays.length > 0 && (
+        <ul className="space-y-1.5 sm:hidden" aria-label={P["sched.mark.absent"].en}>
+          {absentDays.map((d) => (
+            <li key={d} className="flex items-start gap-2 text-hec-small">
+              <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-hec-danger" aria-hidden="true" />
+              <span className="min-w-0 break-words">
+                <span className="tabular-nums text-hec-ink">
+                  <span className="font-medium text-hec-danger">{P["sched.mark.absent"].en}</span> · {dayjs(d).format("ddd D MMM")}
+                </span>
+                {viOn && (
+                  <span lang="vi" className="block text-hec-caption tabular-nums text-hec-ink-soft">
+                    {P["sched.mark.absent"].vi} · {viShortDate(d)}
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {/* Legend: icon and word for everything a day can show. Absent is red here too, with its word. */}
       <ul className="flex flex-wrap items-start gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">
