@@ -19,7 +19,7 @@
  * No React, no router, no data. Storage reads and writes are guarded: private windows and blocked storage simply
  * fall back to the plain directory.
  */
-import { readReturnTo } from "@/components/admin/class/returnPath";
+import { backState, readReturnTo, type ReturnTo } from "@/components/admin/class/returnPath";
 
 export type Directory = "students" | "teachers" | "families";
 
@@ -179,8 +179,14 @@ export interface ReturnLink {
   label: string;
   /** The link restores a search or a filter. */
   filtered: boolean;
-  /** History state for the link (the search, when it goes back to a searched directory). */
-  state?: { directorySearch: string };
+  /**
+   * History state for the link: the search, when it goes back to a searched directory; or, when it goes back to the
+   * page that opened this one, that page's own way back (C3: so Home -> family -> child -> family still says "Back to
+   * Home").
+   */
+  state?: { directorySearch: string } | { returnTo: ReturnTo };
+  /** The way back this page was opened with (history state `returnTo`), for links that leave it and should return. */
+  origin?: ReturnTo;
 }
 
 /** An old `?from=` value, when it is the directory's own path (alone or with a query); else null. */
@@ -216,7 +222,10 @@ export function returnLink(
   sources: { state?: unknown; from?: string | null; memory?: DirectoryMemory | null; path?: string } = {},
 ): ReturnLink {
   const cameFrom = readReturnTo(sources.state);
-  if (cameFrom) return { to: cameFrom.href, label: `Back to ${cameFrom.label}`, filtered: false };
+  if (cameFrom) {
+    const state = backState(cameFrom);
+    return { to: cameFrom.href, label: `Back to ${cameFrom.label}`, filtered: false, origin: cameFrom, ...(state ? { state } : {}) };
+  }
   const old = legacyFrom(directory, sources.from);
   if (old) return directoryLink(directory, old);
   const memory = sources.memory;

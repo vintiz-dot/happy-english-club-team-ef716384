@@ -59,6 +59,12 @@ interface GlobalCalendarProps {
   keepInAddress?: boolean;
   /** False where the page already counts the registers waiting (the teacher's attendance page). */
   showRegisterChip?: boolean;
+  /**
+   * The calendar of the one class in `classId` (a class page; C3, teacher R6 Major 3): no Class or Teacher filter,
+   * the length chip for admins only, the other filters folded behind "Filters", so the class's lessons, today's or
+   * the next, are on the first screen. Pair it with `showRegisterChip={false}` where the page counts registers.
+   */
+  singleClass?: boolean;
 }
 
 /** The history state of an entry this calendar pushed for an opened lesson. */
@@ -146,6 +152,7 @@ const GlobalCalendar = ({
   initialSessionId,
   keepInAddress = false,
   showRegisterChip = true,
+  singleClass = false,
 }: GlobalCalendarProps) => {
   const [selectedSession, setSelectedSession] = useState<any>(null);
   const selectedRef = useRef<any>(null);
@@ -505,6 +512,8 @@ const GlobalCalendar = ({
         initialDate={wantsDeepLink && linked?.date ? linked.date : undefined}
         keepInAddress={keepInAddress}
         showRegisterChip={showRegisterChip}
+        // Only with a class to be the one of (a teacher's or admin's diary keeps every filter).
+        singleClass={singleClass && !!classId}
       />
       </div>
 

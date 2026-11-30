@@ -12,19 +12,43 @@
 //   c1-family-three        a family of three: one inactive, one with a sibling-discount hold, no sign-in, 5 % override
 //   c1-family-empty        an active family with no children, its login a different address from its e-mail
 //
+// C3 ADM (R6): every screen here also answers `admin_balances_to_check()` (the family page reads it), so the family
+// pages show a READY balance instead of the failed state R6 captured: the family of three owes 2.750.000 ₫ from two
+// children (its first decision says so and offers "See each child's bills"). &balances=none|failed as on the home.
+//   c3-student-leaving     N1: the long-named child whose only class ends in 5 days: "In class now" shows the class
+//                          with "Leaves on <date>" (it showed "Every enrolment has an end date" under "In 1 class now")
+//   c3-student-later       N1: the same child enrolled only from 10 days on: "Starting later" with "Starts on <date>"
+//   c3-family-two-owing    F1: the family of three (opened directly, so "Back to families"): its balance is the first line
+//                          of Needs a decision, before the facts on a phone, with "See each child's bills"
+//
 // C2 ADM (QA-ENGINEERING-2 Minor 7): a directory's search is no longer written to the address and a profile link no
 // longer carries `?from=`. The `q` and `from` queries below are now OLD LINKS: the page opens with what they name,
 // remembers it for this tab, and takes them out of the address at once (replace). So after these screens load the
 // address shows only `sort=` (students) or nothing; "Back to students (filtered)" still returns to the search.
 import { STUDENTS } from "../adminFixtures";
 import { ME } from "../fixtures";
-import { day } from "../helpers";
+import { day, param } from "../helpers";
 import { LONG, adminWorld } from "./adminWorld";
 import type { DbPart, ScreenDef } from "./types";
 
 const ADMIN = "Cô Nguyễn Thị Lan (admin)";
 
 type World = ReturnType<typeof adminWorld>;
+
+/**
+ * `admin_balances_to_check()` as the function returns it (RETURNS TABLE, largest first), for the family pages here
+ * (C3): the family of three owes from two children; the Hoàng family from its long-named child. Made-up amounts.
+ * &balances=none: an empty answer; &balances=failed: the call is refused (an ErrorState, never "nothing owed").
+ */
+function balancesAnswer(): any {
+  const v = param("balances");
+  if (v === "none") return [];
+  if (v === "failed") return { __error: { message: "permission denied for function admin_balances_to_check", code: "42501", details: null, hint: null } };
+  return [
+    { family_id: "fam-2", student_id: null, display_name: "Gia đình Hoàng", child_names: LONG.full_name, payable_vnd: 4_200_000, months_unpaid: 3, oldest_unpaid_month: null },
+    { family_id: FAM3.id, student_id: null, display_name: FAM3.name, child_names: `${THREE[0].full_name}, ${THREE[1].full_name}`, payable_vnd: 2_750_000, months_unpaid: 2, oldest_unpaid_month: null },
+  ];
+}
 
 /** The admin world, edited in place by `edit`, plus the signed-in admin's profile row. */
 function c1World(edit: (w: World) => void = () => {}, extra: Partial<DbPart> = {}): DbPart {
@@ -36,9 +60,22 @@ function c1World(edit: (w: World) => void = () => {}, extra: Partial<DbPart> = {
       ...w.tables,
       profiles: [{ id: ME.userId, display_name: ADMIN, avatar_url: null, cefr_level: null, school_class: null, created_at: "2025-08-01T08:00:00Z", updated_at: "2026-01-01T08:00:00Z" }],
     },
-    rpcs: w.rpcs,
+    rpcs: { ...(w.rpcs ?? {}), admin_balances_to_check: () => balancesAnswer() },
     functions: w.functions,
   };
+}
+
+// ---- N1: the long-named child whose only class ends soon, or starts later ------------------------------------
+function longChildLeaving(w: World) {
+  const s = w.tables.students.find((r) => r.id === LONG.id);
+  // only the class running now, ending in 5 days (the ended archived class stays, under "Ended")
+  for (const e of s?.enrollments ?? []) if (e.end_date === null) e.end_date = day(5);
+  for (const e of w.tables.enrollments) if (e.student_id === LONG.id && e.end_date === null) e.end_date = day(5);
+}
+function longChildLater(w: World) {
+  const s = w.tables.students.find((r) => r.id === LONG.id);
+  for (const e of s?.enrollments ?? []) if (e.end_date === null) e.start_date = day(10);
+  for (const e of w.tables.enrollments) if (e.student_id === LONG.id && e.end_date === null) e.start_date = day(10);
 }
 
 /** The student directory's address as the list writes it (URLSearchParams encoding). */
@@ -158,5 +195,15 @@ export const C1_PROFILE_SCREENS: Record<string, ScreenDef> = {
   },
   "c1-family-empty": {
     role: "admin", path: `/families/${FAM_EMPTY.id}`, name: ADMIN, build: () => c1World(addFamilies),
+  },
+  // C3 ADM (R6 N1, F1): see the header.
+  "c3-student-leaving": {
+    role: "admin", path: `/students/${LONG.id}`, name: ADMIN, build: () => c1World(longChildLeaving),
+  },
+  "c3-student-later": {
+    role: "admin", path: `/students/${LONG.id}`, name: ADMIN, build: () => c1World(longChildLater),
+  },
+  "c3-family-two-owing": {
+    role: "admin", path: `/families/${FAM3.id}`, name: ADMIN, build: () => c1World(addFamilies),
   },
 };

@@ -25,7 +25,7 @@ import {
   Tr,
 } from "@/components/aurelia";
 import { Fact, FactList, shortDate } from "@/components/admin/profile/profileKit";
-import { currentClassesOf, hanoiToday } from "@/components/admin/profile/profileDecisions";
+import { currentClassesOf, hanoiToday, upcomingClassesOf } from "@/components/admin/profile/profileDecisions";
 
 export function StudentOverviewTab({
   student,
@@ -110,15 +110,39 @@ export function StudentOverviewTab({
   /** A joined class can come back as an object or a one-item array. */
   const classOf = (enrollment: any): any =>
     Array.isArray(enrollment?.class) ? enrollment.class[0] ?? null : enrollment?.class ?? null;
-  // Round 3 (ruling M4): each enrolment is said once. An open enrolment (no end
-  // date) is told inside its class below ("Enrolled since", rate, discount);
-  // an enrolment with an end date is listed under "Ended or ending".
-  const openEnrollmentsFor = (classId: string) =>
-    enrollments.filter((e: any) => !e.end_date && classOf(e)?.id === classId);
-  const datedEnrollments = enrollments.filter((e: any) => !!e.end_date);
-  // An enrolment that ends today or later (the profile header's rule for "in class now"), on the Hanoi day.
+  // "In class now" uses the profile header's rule and the header's rows (Aurelia C3, R6 Major N1): an
+  // enrolment that has started and has no end, or ends today or later, on the Hanoi day
+  // (`currentClassesOf`). It used to list only enrolments with no end date, so a child leaving on
+  // 5 Dec read "Every enrolment has an end date" under a header saying "In 1 class now".
+  // Round 3 (ruling M4) still holds: each enrolment is said once. One running now is told inside its
+  // class ("Enrolled since", "Leaves on", rate, discount); one that starts later under "Starting later";
+  // the rest (ended before today) under "Ended".
   const todayIso = hanoiToday();
-  const endingLater = datedEnrollments.some((e: any) => String(e.end_date).slice(0, 10) >= todayIso);
+  const dayOfRow = (value: unknown): string | null => (value ? String(value).slice(0, 10) : null);
+  const isRunningNow = (e: any): boolean => {
+    const start = dayOfRow(e.start_date);
+    const end = dayOfRow(e.end_date);
+    return (start === null || start <= todayIso) && (end === null || end >= todayIso);
+  };
+  const isStartingLater = (e: any): boolean => {
+    const start = dayOfRow(e.start_date);
+    const end = dayOfRow(e.end_date);
+    return start !== null && start > todayIso && (end === null || end >= start);
+  };
+  const nowClasses = currentClassesOf(enrollments, todayIso);
+  const laterClasses = upcomingClassesOf(enrollments, todayIso);
+  const nowRowsFor = (classId: string) => enrollments.filter((e: any) => isRunningNow(e) && classOf(e)?.id === classId);
+  const laterRowsFor = (classId: string) =>
+    enrollments.filter((e: any) => isStartingLater(e) && classOf(e)?.id === classId);
+  // Everything not told inside a class above or below: ended before today (or a row whose class
+  // could not be read, so it is never dropped).
+  const otherEnrollments = enrollments.filter(
+    (e: any) => !((isRunningNow(e) || isStartingLater(e)) && classOf(e)?.id),
+  );
+  const allOthersEnded = otherEnrollments.every((e: any) => {
+    const end = dayOfRow(e.end_date);
+    return end !== null && end < todayIso;
+  });
   const discountWords = (enrollment: any) =>
     enrollment.discount_type ? (
       <span className="tabular-nums">
@@ -139,86 +163,132 @@ export function StudentOverviewTab({
   // details, the family's siblings, points and each class's board, once. Both
   // columns start at the same line. Every read is as before, less the second
   // board per class (see "Points and rankings").
-  const classesNow = (
-      <Section title="In class now" divided={false}>
-        {classesQuery.isLoading ? (
-          <SkeletonRows rows={2} label="Loading the classes" />
-        ) : classesQuery.isError ? (
-          <ErrorState
-            title="The classes could not be loaded"
-            body="Nothing was changed."
-            onRetry={() => void classesQuery.refetch()}
-            retrying={classesQuery.isFetching}
-          />
-        ) : enrolledClasses && enrolledClasses.length > 0 ? (
-          <div className="space-y-8">
-            {enrolledClasses.map((cls: any) => {
-              const pattern =
-                describePattern(parseWeeklySlots(cls.schedule_template)) ??
-                (cls.default_session_length_minutes ? `${cls.default_session_length_minutes} min` : null);
-              return (
-                <div key={cls.id} className="space-y-3">
-                  <h3 className="whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink [hyphens:none]">
-                    <Link to={`/admin/classes/${cls.id}`} className="underline-offset-4 hover:underline">
-                      {cls.name}
-                    </Link>
-                  </h3>
-                  {cls.showDescription && cls.description && (
-                    <p className="max-w-prose text-hec-small text-hec-ink-soft">{cls.description}</p>
-                  )}
-                  <FactList className="sm:grid-cols-2 xl:grid-cols-4">
-                    {cls.teacherName ? <Fact label="Teacher">{cls.teacherName}</Fact> : null}
-                    {cls.showCurriculum && cls.curriculum ? <Fact label="Curriculum">{cls.curriculum}</Fact> : null}
-                    {cls.showAgeRange && cls.age_range ? <Fact label="Ages">{cls.age_range}</Fact> : null}
-                    {/* A class running 2h on Wednesday and 90m on Saturday would otherwise
-                        advertise a single wrong number: the pattern is shown whole. */}
-                    {pattern ? <Fact label="Pattern">{pattern}</Fact> : null}
-                    {openEnrollmentsFor(cls.id).map((enrollment: any) => (
-                      <Fact key={`since-${enrollment.id}`} label="Enrolled since" numeric>
-                        {shortDate(enrollment.start_date)}
-                      </Fact>
-                    ))}
-                    {openEnrollmentsFor(cls.id).slice(0, 1).map((enrollment: any) => (
-                      <Fact key={`rate-${enrollment.id}`} label="Session rate" numeric>
-                        <Money amount={classOf(enrollment)?.session_rate_vnd} />
-                      </Fact>
-                    ))}
-                    {openEnrollmentsFor(cls.id).map((enrollment: any) =>
-                      discountWords(enrollment) ? (
-                        <Fact key={`discount-${enrollment.id}`} label="Discount">
-                          {discountWords(enrollment)}
-                        </Fact>
-                      ) : null,
-                    )}
-                  </FactList>
-                  {cls.teacherBio && (
-                    <p className="max-w-prose border-l-2 border-hec-line pl-3 text-hec-small italic text-hec-ink-soft">
-                      {cls.teacherBio}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        ) : endingLater ? (
-          // This part lists enrolments with no end date; one that ends later is still a class the
-          // child is in (the header counts it), so the empty words must not say "not in a class".
-          <EmptyState
-            kind="none"
-            compact
-            title="Every enrolment has an end date"
-            body="They are listed under Ended or ending. Extend one on the Enrolments tab."
-          />
-        ) : (
-          <EmptyState kind="none" compact title="Not in a class now" body="Enrol the child on the Enrolments tab." />
-        )}
-      </Section>
+  // The class's own details (curriculum, ages, pattern, description, teacher's note) come from the
+  // tab's class read, which covers enrolments with no end date. A class the child is in through a
+  // dated enrolment is still shown, from the profile's rows (name, teacher, rate, dates), so the
+  // section never waits for, or depends on, that second read.
+  const detailsById = new Map<string, any>((enrolledClasses ?? []).map((c: any): [string, any] => [c.id, c]));
+  const classBlock = (cls: { id: string; name: string }, rows: any[], when: "now" | "later") => {
+    const details = detailsById.get(cls.id) ?? null;
+    const firstRow = rows[0];
+    const rowClass = classOf(firstRow);
+    const pattern = details
+      ? describePattern(parseWeeklySlots(details.schedule_template)) ??
+        (details.default_session_length_minutes ? `${details.default_session_length_minutes} min` : null)
+      : null;
+    // The details read applies the class's visibility settings to the teacher; without it, the
+    // teacher is the profile row's (as "Ended" shows it).
+    const teacherName = details ? details.teacherName : rowClass?.default_teacher?.full_name || null;
+    return (
+      <div key={cls.id} className="space-y-3">
+        <h3 className="whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink [hyphens:none]">
+          <Link to={`/admin/classes/${cls.id}`} className="underline-offset-4 hover:underline">
+            {details?.name || cls.name}
+          </Link>
+        </h3>
+        {details?.showDescription && details.description ? (
+          <p className="max-w-prose text-hec-small text-hec-ink-soft">{details.description}</p>
+        ) : null}
+        <FactList className="sm:grid-cols-2 xl:grid-cols-4">
+          {teacherName ? <Fact label="Teacher">{teacherName}</Fact> : null}
+          {details?.showCurriculum && details.curriculum ? <Fact label="Curriculum">{details.curriculum}</Fact> : null}
+          {details?.showAgeRange && details.age_range ? <Fact label="Ages">{details.age_range}</Fact> : null}
+          {/* A class running 2h on Wednesday and 90m on Saturday would otherwise
+              advertise a single wrong number: the pattern is shown whole. */}
+          {pattern ? <Fact label="Pattern">{pattern}</Fact> : null}
+          {rows.map((enrollment: any) => (
+            <Fact key={`start-${enrollment.id}`} label={when === "now" ? "Enrolled since" : "Starts on"} numeric>
+              {shortDate(enrollment.start_date)}
+            </Fact>
+          ))}
+          {rows.map((enrollment: any) => {
+            const end = dayOfRow(enrollment.end_date);
+            return end ? (
+              <Fact key={`end-${enrollment.id}`} label="Leaves on" numeric>
+                {shortDate(end)}
+                {end === todayIso ? " (today)" : ""}
+              </Fact>
+            ) : null;
+          })}
+          {firstRow ? (
+            <Fact label="Session rate" numeric>
+              <Money amount={rowClass?.session_rate_vnd} />
+            </Fact>
+          ) : null}
+          {rows.map((enrollment: any) =>
+            discountWords(enrollment) ? (
+              <Fact key={`discount-${enrollment.id}`} label="Discount">
+                {discountWords(enrollment)}
+              </Fact>
+            ) : null,
+          )}
+        </FactList>
+        {details?.teacherBio ? (
+          <p className="max-w-prose border-l-2 border-hec-line pl-3 text-hec-small italic text-hec-ink-soft">
+            {details.teacherBio}
+          </p>
+        ) : null}
+      </div>
+    );
+  };
+  // Shown under the classes when the details read failed: the classes stay, only their extra facts are missing.
+  // Only when it would have given details for a class shown here (it reads enrolments with no end date).
+  const detailsCoverShown = [
+    ...nowClasses.map((cls) => nowRowsFor(cls.id)),
+    ...laterClasses.map((cls) => laterRowsFor(cls.id)),
+  ].some((rows) => rows.some((e: any) => !e.end_date));
+  const detailsFailed = classesQuery.isError && detailsCoverShown ? (
+    <ErrorState
+      title="Each class's curriculum, ages and pattern could not be loaded"
+      body="The classes above are from the child's enrolments. Nothing was changed."
+      onRetry={() => void classesQuery.refetch()}
+      retrying={classesQuery.isFetching}
+    />
+  ) : null;
+  // The details read covers only enrolments with no end date: its skeleton shows only while it is reading details
+  // for a class shown here (a class reached only through a dated enrolment gets none, so nothing waits for it).
+  const awaitingDetails = (rowsOf: (classId: string) => any[], list: Array<{ id: string }>) =>
+    classesQuery.isLoading && list.some((cls) => rowsOf(cls.id).some((e: any) => !e.end_date));
+  const detailsLoading = (rowsOf: (classId: string) => any[], list: Array<{ id: string }>) =>
+    awaitingDetails(rowsOf, list) ? <SkeletonRows rows={1} label="Loading each class's details" /> : null;
+  const laterList = (
+    <div className="space-y-8">{laterClasses.map((cls) => classBlock(cls, laterRowsFor(cls.id), "later"))}</div>
   );
+  const classesNow =
+    nowClasses.length > 0 ? (
+      <Section title="In class now" divided={false}>
+        <div className="space-y-8">
+          {nowClasses.map((cls) => classBlock(cls, nowRowsFor(cls.id), "now"))}
+          {detailsLoading(nowRowsFor, nowClasses)}
+          {detailsFailed}
+        </div>
+      </Section>
+    ) : laterClasses.length > 0 ? (
+      // Not in a class today, but enrolled in one that starts later: that is the section, not an empty state.
+      <Section title="Starting later" divided={false}>
+        <div className="space-y-8">
+          {laterList}
+          {detailsLoading(laterRowsFor, laterClasses)}
+          {detailsFailed}
+        </div>
+      </Section>
+    ) : (
+      <Section title="In class now" divided={false}>
+        <EmptyState kind="none" compact title="Not in a class now" body="Enrol the child on the Enrolments tab." />
+      </Section>
+    );
+  // A class starting later, beside classes running now, gets its own section after them.
+  const startingLater =
+    nowClasses.length > 0 && laterClasses.length > 0 ? (
+      <Section title="Starting later" size="md">
+        {laterList}
+      </Section>
+    ) : null;
 
   // The classes of the points and the boards: the header's rule ("in class now": started, and no end
   // or an end today or later), from the profile's own enrolment rows. So a child leaving at the end of
   // the month keeps their board until then, and a class left long ago shows none.
-  const boardClasses = currentClassesOf(enrollments, todayIso);
+  const boardClasses = nowClasses;
   const pointsAndRankings =
     boardClasses.length > 0 ? (
       <Section title="Points and rankings">
@@ -254,12 +324,13 @@ export function StudentOverviewTab({
         main={
           <>
             {classesNow}
-            {/* Enrolments with an end date, as the profile query loaded them (the open ones are told above). */}
-            {datedEnrollments.length > 0 ? (
-              <Section title="Ended or ending" size="md">
+            {startingLater}
+            {/* Enrolments not told inside a class above: ended before today, as the profile query loaded them. */}
+            {otherEnrollments.length > 0 ? (
+              <Section title={allOthersEnded ? "Ended" : "Other enrolments"} size="md">
                 <>
                   <div className="hidden sm:block">
-                    <Table caption="Enrolments of this student with an end date">
+                    <Table caption={allOthersEnded ? "Enrolments of this student that have ended" : "Other enrolments of this student"}>
                       <Thead>
                         <tr>
                           <Th>Class</Th>
@@ -270,7 +341,7 @@ export function StudentOverviewTab({
                         </tr>
                       </Thead>
                       <Tbody>
-                        {datedEnrollments.map((enrollment: any) => (
+                        {otherEnrollments.map((enrollment: any) => (
                           <Tr key={enrollment.id}>
                             <Td>{enrollment.class?.name}</Td>
                             <Td>{enrollment.class?.default_teacher?.full_name || "Not set"}</Td>
@@ -301,7 +372,7 @@ export function StudentOverviewTab({
                     </Table>
                   </div>
                   <RowList className="sm:hidden">
-                    {datedEnrollments.map((enrollment: any) => (
+                    {otherEnrollments.map((enrollment: any) => (
                       <RowItem
                         key={enrollment.id}
                         title={enrollment.class?.name || "Class"}

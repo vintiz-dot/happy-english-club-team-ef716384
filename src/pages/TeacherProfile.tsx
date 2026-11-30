@@ -152,7 +152,7 @@ const TeacherProfile = () => {
   if (!teacher) {
     return (
       <Layout>
-        <ProfileNotFound what="teacher" listTo={back.to} listLabel={back.label} />
+        <ProfileNotFound what="teacher" listTo={back.to} listLabel={back.label} listState={back.state} />
       </Layout>
     );
   }

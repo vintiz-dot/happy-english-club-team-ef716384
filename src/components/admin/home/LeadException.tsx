@@ -72,6 +72,7 @@ function LeadBlock({
   skipped: string[];
   /** The month the balances are counted before, when this block must say what a balance is; else null. */
   definitionMonth: string | null;
+  /** When the lead's own read was answered; null when the list below already says it for the same read. */
   readAt: { at: number; refreshing: boolean } | null;
 }) {
   const { user } = useAuth();
@@ -140,15 +141,15 @@ export function LeadException() {
   const lead = d.lead.row;
   // What a balance is, said ONCE on the page: here when the lead is the only balance (the list says it under its
   // Money caption whenever another balance is listed there).
-  const definitionMonth = lead.balance && !d.rows.some((r) => r.balance && r.id !== lead.id) ? d.thisMonth : null;
+  const listShowsBalances = d.rows.some((r) => (r.balance || r.id === "balance-none") && r.id !== lead.id);
+  const definitionMonth = lead.balance && !listShowsBalances ? d.thisMonth : null;
+  // When it was read, also once per read (C3, R6 Minor): a balance's time is the list's when the list shows balances
+  // (the same read, with its own "Checking again…" announcement), so the lead leaves it out. Another read's time stays
+  // here and is announced: it is a different read from the list's.
+  const ownReadAt = readAtOfRow(d, lead);
+  const readAt = lead.balance && listShowsBalances ? null : ownReadAt;
   // keyed by the row: a different lead is a new block (its emphasis does not replay the same day: useFirstArrival)
   return (
-    <LeadBlock
-      key={lead.id}
-      row={lead}
-      skipped={d.lead.skipped}
-      definitionMonth={definitionMonth}
-      readAt={readAtOfRow(d, lead)}
-    />
+    <LeadBlock key={lead.id} row={lead} skipped={d.lead.skipped} definitionMonth={definitionMonth} readAt={readAt} />
   );
 }

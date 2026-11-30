@@ -26,6 +26,7 @@ import {
   ChevronRight,
   Grid3X3,
   List,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,7 @@ import MonthView from "./MonthView";
 import TimeGridView from "./TimeGridView";
 import CalendarFilters, {
   EMPTY_FILTERS,
+  filtersHaveContent,
   hasActiveFilters,
   type CalendarFilterValue,
 } from "./CalendarFilters";
@@ -100,6 +102,12 @@ interface PremiumCalendarProps {
    * by default and remembered per viewer, so it never pushes the lessons off the first screen (C2, R5 Major S1).
    */
   legend?: React.ReactNode;
+  /**
+   * The calendar of ONE class (a class page; C3, teacher R6 Major 3): no Class or Teacher filter, the lesson-length
+   * chip for admins only, and the remaining filters folded behind one "Filters" button, so the class's lessons are
+   * on the first screen. The caller also passes `showRegisterChip={false}` where the page counts registers itself.
+   */
+  singleClass?: boolean;
 }
 
 /** The viewer's own choice to keep the key open (a per-viewer convenience; storage may be blocked). */
@@ -208,10 +216,17 @@ export default function PremiumCalendar({
   keepInAddress = false,
   showRegisterChip = true,
   legend,
+  singleClass = false,
 }: PremiumCalendarProps) {
   const isMobile = useIsMobile();
   const level = useMotionLevel();
   const keyId = useId();
+  // C3 (R6 Major S1): on a phone, and on a page about one class, the filters fold behind one "Filters (n on)"
+  // button beside the view switch (as Students does); the register and lesson-length chips stay in the open, and
+  // only when they have something to say. Closed on arrival; the choice is not remembered.
+  const foldFilters = isMobile || singleClass;
+  const filtersId = useId();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [keyOpen, setKeyOpen] = useState<boolean>(readKeyOpen);
   const toggleKey = () =>
     setKeyOpen((open) => {
@@ -409,6 +424,27 @@ export default function PremiumCalendar({
   const allFiltered = inRange.length > 0 && visible.length === 0;
   const clearFilters = () => setFilters(EMPTY_FILTERS);
 
+  // The filters, once, for every place they are drawn.
+  const showVarianceChip = isAdmin || !singleClass;
+  const filterProps = {
+    classes: classOptions,
+    teachers: teacherOptions,
+    statuses: statusOptions,
+    value: filters,
+    onChange: setFilters,
+    actionableCount,
+    varianceCount,
+    colorFor,
+    showRegisterChip,
+    fixedClass: singleClass,
+    showVarianceChip,
+  };
+  const choicesToFold = foldFilters && filtersHaveContent({ ...filterProps, part: "choices" });
+  // "Filters (2 on)": how many kinds of the panel's own filter are on (a class, a teacher, a state). The register
+  // and length filters are their chips in the open, pressed, so they are not counted here.
+  const filtersOn =
+    (filters.classes.length > 0 ? 1 : 0) + (filters.teachers.length > 0 ? 1 : 0) + (filters.statuses.length > 0 ? 1 : 0);
+
   return (
     <DndContext
       sensors={sensors}
@@ -417,7 +453,8 @@ export default function PremiumCalendar({
       onDragEnd={handleDragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <div className={cn("space-y-3", className)}>
+      {/* data-calendar-root: the time grid watches this box to fit itself to the room left on the first screen. */}
+      <div data-calendar-root="" className={cn("space-y-3", className)}>
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -478,6 +515,7 @@ export default function PremiumCalendar({
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="View" className="flex items-center gap-1 rounded-hec-md bg-hec-sunken p-1">
             {VIEWS.map(({ key, label, icon }) => (
               <Button
@@ -502,19 +540,40 @@ export default function PremiumCalendar({
               </Button>
             ))}
           </div>
+          {choicesToFold ? (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-expanded={filtersOpen}
+              aria-controls={filtersId}
+              onClick={() => setFiltersOpen((open) => !open)}
+              // Beside the view switch on one row at 390 px (about 330 px together); open or shut is aria-expanded
+              // and the raised fill, the panel below says the rest.
+              className={cn("min-h-hec-target gap-2", (filtersOn > 0 || filtersOpen) && "border-hec-brass bg-hec-sunken")}
+            >
+              <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+              <span className="whitespace-nowrap">{filtersOn > 0 ? `Filters (${filtersOn} on)` : "Filters"}</span>
+            </Button>
+          ) : null}
+          </div>
         </div>
 
-        <CalendarFilters
-          classes={classOptions}
-          teachers={teacherOptions}
-          statuses={statusOptions}
-          value={filters}
-          onChange={setFilters}
-          actionableCount={actionableCount}
-          varianceCount={varianceCount}
-          colorFor={colorFor}
-          showRegisterChip={showRegisterChip}
-        />
+        {foldFilters ? (
+          <>
+            {/* In the open: only the chips that say something needs doing (registers not marked, a wrong length). */}
+            <CalendarFilters {...filterProps} part="alerts" />
+            {choicesToFold ? (
+              // While shut it takes no room, not even the column's gap.
+              <Disclosure id={filtersId} open={filtersOpen} className={cn("-mx-1", !filtersOpen && "!mt-0")}>
+                <div className="px-1 py-1">
+                  <CalendarFilters {...filterProps} part="choices" />
+                </div>
+              </Disclosure>
+            ) : null}
+          </>
+        ) : (
+          <CalendarFilters {...filterProps} />
+        )}
 
         <div className="flex flex-wrap items-center gap-2 text-hec-caption text-hec-ink-soft" aria-live="polite">
           {/* While the first read is under way there is no count to give (never a believable 0). */}

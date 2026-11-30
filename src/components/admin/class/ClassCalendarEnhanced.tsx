@@ -297,27 +297,33 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
         </div>
       )}
 
-      {/* One header row: the month, the view, the one action (Aurelia ADM r2 craft pass: no boxed card around it). */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        {/* On a phone the month has its own line under the arrows, whole ("November / 2026" split between
-            them before, C2 R5 Minor); from sm it sits between them. */}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="icon" aria-label="Previous month" onClick={() => setMonth(subMonths(month, 1))}>
-            <ChevronLeft className="h-5 w-5" />
-          </Button>
-          <Button variant="outline" onClick={() => setMonth(new Date())}>Today</Button>
-          <h2 className="order-last basis-full whitespace-nowrap font-display text-hec-h2 font-medium text-hec-ink sm:order-none sm:basis-auto sm:min-w-52 sm:text-center">
-            {format(month, "MMMM yyyy")}
-          </h2>
-          <Button variant="outline" size="icon" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}>
-            <ChevronRight className="h-5 w-5" />
-          </Button>
-        </div>
+      {/* One header row: the month, the view, the one action (Aurelia ADM r2 craft pass: no boxed card around it).
+          C3 (R6 Minor): on a phone it was four rows before the first lesson (arrows, month, view, Add). Now the month
+          is the first line, the arrows and the List/Month switch share the second, and "Add a lesson" takes the full
+          width of the third. From sm: arrows with the month between them on the left, the switch and Add on the
+          right, as before. One flat row whose items reorder, so the reading order stays month, arrows, view, Add. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+        <h2 className="order-first basis-full whitespace-nowrap font-display text-hec-h2 font-medium text-hec-ink sm:order-none sm:basis-auto sm:min-w-52 sm:text-center">
+          {format(month, "MMMM yyyy")}
+        </h2>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Previous month"
+          className="sm:-order-1"
+          onClick={() => setMonth(subMonths(month, 1))}
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </Button>
+        <Button variant="outline" className="sm:-order-1" onClick={() => setMonth(new Date())}>Today</Button>
+        <Button variant="outline" size="icon" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}>
+          <ChevronRight className="h-5 w-5" />
+        </Button>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center gap-3 max-sm:contents">
           {/* View toggle; the kit's moving brass line follows the choice (which is aria-pressed and the
               filled button, never the line alone). */}
-          <div className="flex overflow-hidden rounded-hec-md border border-hec-line-strong" role="group" aria-label="View">
+          <div className="flex overflow-hidden rounded-hec-md border border-hec-line-strong max-sm:ml-auto" role="group" aria-label="View">
             <Button
               variant={viewMode === "cards" ? "secondary" : "ghost"}
               size="sm"
@@ -341,7 +347,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
               <TabIndicator layoutId={`class-calendar-view-${classId}`} active={viewMode === "month"} className="bottom-0" />
             </Button>
           </div>
-          <Button onClick={() => setAddSessionDate(new Date())}>
+          <Button className="max-sm:basis-full" onClick={() => setAddSessionDate(new Date())}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Add a lesson
           </Button>
@@ -350,14 +356,15 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
 
       {/* The month in three figures, as facts, not tiles. */}
       {/* Rows centred, not on a baseline: the "Show" button's 44 px target sat its word lower than the figure
-          beside it (C2, R5 Minor). */}
+          beside it (C2, R5 Minor). C3 (R6 Minor): the lesson count reads as one line, "Lessons this month 2", with
+          the parenthesis under it on a phone (it split the label and the value into two narrow columns). */}
       <dl className="flex flex-wrap items-center gap-x-8 gap-y-3 text-hec-small">
-        <div className="flex min-h-hec-target items-center gap-2">
-          <dt className="text-hec-ink-soft">Lessons this month</dt>
-          <dd className="font-medium tabular-nums text-hec-ink">
+        <div className="min-w-0 max-sm:basis-full sm:flex sm:min-h-hec-target sm:items-center sm:gap-2">
+          <dt className="inline text-hec-ink-soft">Lessons this month</dt>{" "}
+          <dd className="inline font-medium tabular-nums text-hec-ink">
             {isLoading || isError ? "-" : monthStats.total}
             {!isLoading && !isError && monthStats.off > 0 ? (
-              <span className="font-normal text-hec-ink-soft"> (not counting {monthStats.off} cancelled or holiday)</span>
+              <span className="block font-normal text-hec-ink-soft sm:inline"> (not counting {monthStats.off} cancelled or holiday)</span>
             ) : null}
           </dd>
         </div>

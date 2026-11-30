@@ -27,7 +27,7 @@ import { ClassMonitorCard } from "@/components/admin/class/ClassMonitorCard";
 import { ClassAdminActions } from "@/components/admin/class/ClassAdminActions";
 import { parseWeeklySlots, type WeeklySlot } from "@/lib/classSchedule";
 import { useTabParam } from "@/components/admin/profile/profileKit";
-import { classesDirectoryHref, readReturnTo, returnState } from "@/components/admin/class/returnPath";
+import { backState, classesDirectoryHref, readReturnTo, returnState } from "@/components/admin/class/returnPath";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -117,7 +117,8 @@ const ClassDetail = () => {
   if (!id) return null;
 
   // The profiles' way-back recipe (one for the record pages, C2 R5 Minor): a quiet 44 px link with an arrow icon.
-  const backToClasses = <BackLink to={back.href} label={`Back to ${back.label}`} />;
+  // The page it goes back to gets its own way back again (C3: the way back stacks, as on the profiles).
+  const backToClasses = <BackLink to={back.href} label={`Back to ${back.label}`} state={backState(cameFrom)} />;
 
   // PostgREST answers PGRST116 when .single() finds no row.
   const notFound = isError && (error as { code?: string } | null)?.code === "PGRST116";
@@ -174,7 +175,8 @@ const ClassDetail = () => {
 
   return (
     <Layout title={classData.name}>
-      <Page variant="workspace">
+      {/* Room at the end for the floating tools button on a phone, as on the profiles (C3, R6 Minor). */}
+      <Page variant="workspace" className="pb-24 sm:pb-16">
         {/* One breadcrumb: the shell's top bar draws it for this route (src/lib/breadcrumbs.ts). The
             visible way back sits above the title: to the list as it was left (search kept), not to a
             fresh one (Aurelia C1). */}
@@ -223,8 +225,9 @@ const ClassDetail = () => {
                 enrolment discount or on chosen days, or to see and end enrolments across every class, use
                 Enrolment changes.
               </p>
+              {/* With this page's own way back, so Enrolment changes can hand it back (C3). */}
               <Button asChild variant="outline" className="min-h-hec-target w-full shrink-0 sm:w-auto">
-                <Link to="/classes" state={returnState(here, classData.name)}>
+                <Link to="/classes" state={returnState(here, classData.name, cameFrom)}>
                   Open Enrolment changes
                 </Link>
               </Button>

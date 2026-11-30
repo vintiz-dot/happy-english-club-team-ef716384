@@ -11,7 +11,8 @@
  * The leaderboards, champions, courses and figures are live from HEC; nothing
  * here prices or ranks anything. The TV reads it all through reception-feed.
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useMotionLevel } from "@/components/fx/motion";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -141,10 +142,35 @@ const blank = (): Partial<Item> => ({ kind: "announcement", title_en: "", title_
 const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
 const nullIfBlank = (s: string | null | undefined) => (s && s.trim() ? s.trim() : null);
 
+/** The Feedback panel's section, which "Review the messages" brings into view and focuses. */
+const FEEDBACK_PANEL_ID = "reception-feedback-panel";
+
 export default function ReceptionTab() {
   const qc = useQueryClient();
   // The tab strip is controlled so the desk queue can open the Feedback tab.
   const [view, setView] = useState("content");
+  // C3 (R6 Major N4): "Review the messages" used to switch a tab strip that sat below the desk rows (off a phone's
+  // screen, at a desktop's fold), so the press looked dead. It now opens the tab, then, once the panel is drawn,
+  // brings the strip to the top of the screen and moves focus to the Feedback panel (its heading is its name).
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [revealFeedback, setRevealFeedback] = useState(0);
+  const revealHandled = useRef(0);
+  const motionLevel = useMotionLevel();
+  useEffect(() => {
+    if (revealFeedback === revealHandled.current || view !== "feedback") return;
+    revealHandled.current = revealFeedback;
+    const reduce =
+      motionLevel !== "full" ||
+      (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    tabsRef.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    document.getElementById(FEEDBACK_PANEL_ID)?.focus({ preventScroll: true });
+    // Only on a press: switching tabs by hand never scrolls or moves focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealFeedback, view]);
+  const openFeedback = () => {
+    setView("feedback");
+    setRevealFeedback((n) => n + 1);
+  };
 
   // Enrolment requests waiting: a head count of the rows an admin would decide on that page.
   const waiting = useQuery({
@@ -219,9 +245,13 @@ export default function ReceptionTab() {
       <DeskQueue
         enrolment={{ count: waiting.data, failed: waiting.isError, loading: waiting.isLoading, retry: () => { void waiting.refetch(); } }}
         feedbackWaiting={awaitingApproval}
-        onOpenFeedback={() => setView("feedback")}
+        unread={pending}
+        onOpenFeedback={openFeedback}
       />
       <UnderlineTabs
+        ref={tabsRef}
+        // Room above the strip for the shell's top bar when it is brought into view.
+        className="scroll-mt-20"
         label="Reception display"
         value={view}
         onValueChange={setView}
@@ -229,7 +259,17 @@ export default function ReceptionTab() {
         items={[
           { value: "content", label: "On the screen", count: data.items.length },
           { value: "highlights", label: "Class highlights" },
-          { value: "feedback", label: "Feedback", count: pending > 0 ? pending : undefined },
+          {
+            value: "feedback",
+            // C3 (R6 Minor): the count says what it counts, so it does not read against the desk's "to approve".
+            label: pending > 0 ? (
+              <>
+                Feedback <span className="whitespace-nowrap tabular-nums text-hec-ink-faint">· {pending} unread</span>
+              </>
+            ) : (
+              "Feedback"
+            ),
+          },
           { value: "screen", label: "The screen" },
         ]}
       >
@@ -261,9 +301,11 @@ export default function ReceptionTab() {
  * read says so (and offers a retry); it never reads as "none waiting". Access cards have no queue to count: they are
  * issued on request, so that row is a way in, not a number.
  */
-function DeskQueue({ enrolment, feedbackWaiting, onOpenFeedback }: {
+function DeskQueue({ enrolment, feedbackWaiting, unread, onOpenFeedback }: {
   enrolment: { count: number | undefined; failed: boolean; loading: boolean; retry: () => void };
   feedbackWaiting: number;
+  /** Messages not read yet, whether or not they may go on the screen (the Feedback tab's count). */
+  unread: number;
   onOpenFeedback: () => void;
 }) {
   const rowClass = "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3";
@@ -288,9 +330,10 @@ function DeskQueue({ enrolment, feedbackWaiting, onOpenFeedback }: {
           <div className="min-w-0 flex-1 basis-60">
             <p className="font-medium text-hec-ink">Feedback waiting for approval</p>
             <p className="text-hec-small text-hec-ink-soft">
+              {/* C3 (R6 Minor): both counts, each named, so "1 to approve" and the tab's "2 unread" agree. */}
               {feedbackWaiting === 0
-                ? "No message waits to go on the screen. Only messages whose sender agreed to show them can. Unread messages are in the Feedback tab."
-                : <><span className="tabular-nums font-medium text-hec-ink">{feedbackWaiting}</span> {feedbackWaiting === 1 ? "message" : "messages"} the sender agreed to show on the screen, not approved yet.</>}
+                ? <>No message waits to go on the screen. Only messages whose sender agreed to show them can.{unread > 0 ? <> <span className="tabular-nums font-medium text-hec-ink">{unread}</span> unread in the Feedback tab.</> : " Unread messages are in the Feedback tab."}</>
+                : <><span className="tabular-nums font-medium text-hec-ink">{feedbackWaiting}</span> to approve for the screen (the sender agreed to show {feedbackWaiting === 1 ? "it" : "them"}); <span className="tabular-nums font-medium text-hec-ink">{unread}</span> unread in all.</>}
             </p>
           </div>
           {/* One filled button in the list (C2, R5 Minor): only the first row with something waiting. */}
@@ -326,10 +369,28 @@ function DeskQueue({ enrolment, feedbackWaiting, onOpenFeedback }: {
 }
 
 function ScreenStatus({ settings }: { settings: Settings | null }) {
-  const seen = settings?.last_seen_at ? new Date(settings.last_seen_at) : null;
+  // C3 (R6 Minor): the chip ages. It was worked out once at load, so "Screen on now" stayed on a desk page left open
+  // all morning after the TV dropped. The screen's last check-in (that one column of the row this page already
+  // reads) is read again every minute while the page is open and in front; each answer re-renders the chip, so the
+  // minutes are worked out afresh, and a TV that comes back reads "on" again.
+  const seenRead = useQuery({
+    queryKey: [...KEY, "screen-seen"],
+    enabled: !!settings,
+    retry: false,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data: row, error: e } = await db.from("reception_settings").select("last_seen_at").eq("id", true).maybeSingle();
+      if (e) throw e;
+      return ((row as { last_seen_at?: string | null } | null)?.last_seen_at ?? null) as string | null;
+    },
+  });
+  // Reading the answer's time makes each minute's answer re-render the chip, even when the value is unchanged.
+  void seenRead.dataUpdatedAt;
+  const lastSeen = seenRead.data !== undefined ? seenRead.data : settings?.last_seen_at ?? null;
+  const seen = lastSeen ? new Date(lastSeen) : null;
   const minutes = seen && !Number.isNaN(seen.getTime()) ? Math.round((Date.now() - seen.getTime()) / 60000) : null;
   const live = minutes !== null && minutes <= 10;
-  const when = whenOf(settings?.last_seen_at);
+  const when = whenOf(lastSeen);
   // "Screen on now"; "Screen last checked in 25 min ago" under two hours; else "... at 10:00 today" / "... on 29 Nov
   // at 18:42" (C2 R2: it read "<date> ago" in the browser's own order).
   const words =
@@ -838,6 +899,10 @@ function FeedbackPanel({ feedback, onChange }: { feedback: Feedback[]; onChange:
 
   return (
     <Section
+      // Focused (not tabbable) when the desk's "Review the messages" opens it: a screen reader hears its heading.
+      id={FEEDBACK_PANEL_ID}
+      tabIndex={-1}
+      className="rounded-hec-sm focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
       title="Feedback from visitors"
       description="Visitors can send a message using the HEC feedback form. You can approve a message for the reception screen when its sender has agreed to share it."
       divided={false}

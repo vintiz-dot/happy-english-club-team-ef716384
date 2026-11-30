@@ -36,8 +36,10 @@ import {
 } from "@/components/aurelia";
 import { BalancesDefinition, ReadAt, useBalancesToCheck } from "@/components/admin/AdminAlerts";
 import { useHanoiDayKey } from "@/components/admin/home/useHanoiDay";
-import { OWED_BEFORE, familyBalanceOf, monthName, owingMembers } from "@/lib/adminBalances";
-import { returnState } from "@/components/admin/class/returnPath";
+import { OWED_BEFORE, familyBalanceOf, monthName, owedPeriod, owingMembers } from "@/lib/adminBalances";
+import { formatVND } from "@/lib/money";
+import { useMotionLevel } from "@/components/fx/motion";
+import { returnState, type ReturnTo } from "@/components/admin/class/returnPath";
 import { hanoiToday } from "@/components/admin/profile/profileDecisions";
 import {
   ProfileLoadFailed,
@@ -53,11 +55,13 @@ import {
   SignInValue,
   type ProfileFact,
 } from "@/components/admin/profile/ProfileHeader";
-import { familyDecisions, type DecisionAction } from "@/components/admin/profile/profileDecisions";
+import { familyBalanceDecision, familyDecisions, type DecisionAction } from "@/components/admin/profile/profileDecisions";
 import { useProfileReturn } from "@/components/admin/profile/useProfileReturn";
 
 /** The "Add a child" section, which the decision line's "Add a child" takes the admin to. */
 const ADD_CHILD_ID = "family-add-child";
+/** The Balance section, which the decision line's "See each child's bills" takes the admin to. */
+const BALANCE_ID = "family-balance";
 
 /** TextLink's look for a link that carries history state (TextLink takes none): brass, 44 px, the focus ring. */
 const STATE_LINK = cn(
@@ -76,15 +80,25 @@ interface Member {
  * The family's balance (C2, R5 Major H2): the home's "Open the family" lands here, so the figure the home showed is
  * on this page, read from the SAME server answer (`admin_balances_to_check()`, the home's query key, read again on
  * arrival), with its month, who owes it, a link to each owing child's bills, and when it was read. Nothing is priced
- * or added here; a failed read says so and is never "nothing owed".
+ * or added here; a failed read says so and is never "nothing owed". The page reads the answer once and hands it
+ * here and to its "Needs a decision" (C3, R6 Major F1), so both say the same figure.
  */
-function FamilyBalance({ familyId, members, backTo }: { familyId: string; members: Member[]; backTo: { href: string; label: string } }) {
-  const day = useHanoiDayKey();
+function FamilyBalance({
+  q,
+  day,
+  members,
+  billsState,
+  familyId,
+}: {
+  q: ReturnType<typeof useBalancesToCheck>;
+  day: string;
+  familyId: string;
+  members: Member[];
+  /** History state for a child's bills: the way back to this family (and the family's own way back). */
+  billsState: { returnTo: ReturnTo };
+}) {
   const thisMonth = day.slice(0, 7);
   const month = monthName(thisMonth);
-  // The home's answer (same key); read again here once it is half a minute old, and on focus. Its time is said.
-  const q = useBalancesToCheck(day, { everyMount: false });
-  const billsState = returnState(backTo.href, backTo.label);
 
   let body: ReactNode;
   if (q.isLoading) {
@@ -160,8 +174,10 @@ function FamilyBalance({ familyId, members, backTo }: { familyId: string; member
     }
   }
 
+  // No description: the body already says "bills before <month>" (it said it three times, R6 F1). The section takes
+  // focus (not the tab order) when the page's decision "See each child's bills" brings it into view.
   return (
-    <Section title="Balance" description={month ? `From bills before ${month}, as the home's Start here counts it.` : undefined}>
+    <Section id={BALANCE_ID} tabIndex={-1} title="Balance" className={cn("scroll-mt-20 rounded-hec-sm", FOCUS)}>
       {body}
     </Section>
   );
@@ -233,6 +249,12 @@ const FamilyDetail = () => {
   });
   const siblingHolds = holdsRead?.holds;
   const holdsFailed = holdsRead?.failed === true;
+
+  // The family's balance: the home's answer (same key), read again here once it is half a minute old, and on focus.
+  // Read once for the page: the Balance section and the first "Needs a decision" both show it (C3, R6 F1).
+  const balanceDay = useHanoiDayKey();
+  const balancesQ = useBalancesToCheck(balanceDay, { everyMount: false });
+  const motionLevel = useMotionLevel();
 
 
   const {
@@ -310,7 +332,7 @@ const FamilyDetail = () => {
   if (!family) {
     return (
       <Layout>
-        <ProfileNotFound what="family" listTo={back.to} listLabel={back.label} />
+        <ProfileNotFound what="family" listTo={back.to} listLabel={back.label} listState={back.state} />
       </Layout>
     );
   }
@@ -400,10 +422,35 @@ const FamilyDetail = () => {
     },
   ];
 
-  const decisions = familyDecisions(family);
+  // The balance comes FIRST among the decisions when the server's answer lists this family (C3, R6 Major F1): the
+  // home's Start here sends the admin here for it, and on a phone the decision line sits before the contact facts.
+  // Nothing while the answer is loading or failed: the Balance section says those states.
+  // Every link that leaves for a child carries the way back to this family, and this family's own way back with it
+  // (C3, R6 Minor: back from the child, the family still says "Back to Home" when Home opened it).
+  const familyReturn = returnState(`/families/${family.id}`, family.name, back.origin);
+  const found = balancesQ.data && !balancesQ.isError ? familyBalanceOf(balancesQ.data, family.id) : null;
+  const balanceDecision =
+    found && found.state === "found"
+      ? familyBalanceDecision({
+          amountText: formatVND(found.balance.amount),
+          period: owedPeriod(balanceDay.slice(0, 7)),
+          owingNames: found.balance.owingChildren,
+          owing: owingMembers(found.balance.owingChildren, members),
+          backTo: familyReturn.returnTo,
+        })
+      : null;
+  const decisions = [...(balanceDecision ? [balanceDecision] : []), ...familyDecisions(family)];
   const onDecision = (action: DecisionAction) => {
     if (action.kind === "link") setShowLinkDialog(true);
-    else if (action.kind === "add-child") {
+    else if (action.kind === "balance") {
+      // The Balance section into view, and focus on it, so a screen reader hears "Balance" and the links follow.
+      const section = document.getElementById(BALANCE_ID);
+      const reduce =
+        motionLevel !== "full" ||
+        (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      section?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+      section?.focus({ preventScroll: true });
+    } else if (action.kind === "add-child") {
       // To the "Add a child" section's search field (focus brings it into view).
       const section = document.getElementById(ADD_CHILD_ID);
       const field = section?.querySelector<HTMLInputElement>('input[type="search"]');
@@ -439,9 +486,11 @@ const FamilyDetail = () => {
           <ArrivalBeat index={4} className="space-y-8 lg:space-y-12">
             {/* First under the header: the balance the home's "Open the family" was about (C2 H2). */}
             <FamilyBalance
+              q={balancesQ}
+              day={balanceDay}
               familyId={family.id}
               members={members}
-              backTo={{ href: `/families/${family.id}`, label: family.name }}
+              billsState={familyReturn}
             />
 
             <Section
@@ -470,7 +519,7 @@ const FamilyDetail = () => {
                                   phone rows (RowItem) take no history state yet: Needs the lead. */}
                               <Link
                                 to={`/students/${student.id}`}
-                                state={returnState(`/families/${family.id}`, family.name)}
+                                state={familyReturn}
                                 className={DIRECTORY_NAME_LINK}
                               >
                                 {student.full_name}

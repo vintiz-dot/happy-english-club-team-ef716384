@@ -104,10 +104,13 @@ export function ProfileNotFound({
   what,
   listTo,
   listLabel,
+  listState,
 }: {
   what: string;
   listTo: string;
   listLabel: string;
+  /** The way back's history state (a directory's search, or the page it returns to's own way back; C3). */
+  listState?: unknown;
 }) {
   return (
     <Page variant="reading">
@@ -117,7 +120,7 @@ export function ProfileNotFound({
         body={`It may have been removed, or you may not be allowed to see it.`}
         action={
           <Button asChild variant="outline">
-            <Link to={listTo}>{listLabel}</Link>
+            <Link to={listTo} state={listState}>{listLabel}</Link>
           </Button>
         }
       />

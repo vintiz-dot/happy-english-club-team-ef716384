@@ -121,17 +121,34 @@ export function readAtTime(updatedAt: number | null | undefined): string | null 
 
 /**
  * "As read at 10:42", or "As read at 10:42. Checking again…" while a fresh read runs over the shown answer. Quiet
- * caption text; the "checking" part is announced politely once.
+ * caption text; the "checking" part is announced politely once. `announce={false}` keeps the words and drops the live
+ * region, for a second time line on a screen that already announces (C3, R6 Minor: Start here and the Money list
+ * both said "Checking again…" aloud on every arrival).
  */
-export function ReadAt({ at, refreshing, className }: { at: number | null | undefined; refreshing?: boolean; className?: string }) {
+export function ReadAt({
+  at,
+  refreshing,
+  className,
+  announce = true,
+}: {
+  at: number | null | undefined;
+  refreshing?: boolean;
+  className?: string;
+  announce?: boolean;
+}) {
   const time = readAtTime(at);
   if (!time) return null;
+  const checking = refreshing ? <span className="whitespace-nowrap">. Checking again…</span> : null;
   return (
     <p className={cn("text-hec-caption tabular-nums text-hec-ink-soft", className)}>
       <span className="whitespace-nowrap">As read at {time}</span>
-      <span role="status" aria-live="polite">
-        {refreshing ? <span className="whitespace-nowrap">. Checking again…</span> : null}
-      </span>
+      {announce ? (
+        <span role="status" aria-live="polite">
+          {checking}
+        </span>
+      ) : (
+        checking
+      )}
     </p>
   );
 }
@@ -837,13 +854,16 @@ export function BalancesDefinition({ thisMonth, className }: { thisMonth: string
     <div className={cn("min-w-0 max-w-prose text-hec-caption text-hec-ink-soft", className)}>
       <p className="text-pretty">
         {balancesDefinitionShort(thisMonth)}{" "}
+        {/* C3 (R6 Minor): the button's padding gives the 44 px target and an equal negative margin takes it back out
+            of the line (an inline-flex 44 px box made the second line 44 px tall and left "credit." alone above a
+            gap). The words stay together. */}
         <button
           type="button"
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((v) => !v)}
           className={cn(
-            "inline-flex min-h-hec-target items-center rounded-hec-sm font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline",
+            "-my-[0.875rem] inline-block whitespace-nowrap rounded-hec-sm py-[0.875rem] font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline",
             FOCUS,
           )}
         >
