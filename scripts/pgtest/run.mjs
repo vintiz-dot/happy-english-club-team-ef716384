@@ -288,6 +288,8 @@ const SUITES = [
   { name: "family learning navigation", file: "family-learning-navigation.test.mjs", migrations: [] },
   // Aurelia C1 FAM (30 Nov 2026): ?student= resolved against the family's own children; a late answer never paints.
   { name: "family child switch", file: "family-child-switch.test.mjs", migrations: [] },
+  // Aurelia C1 TCH-DAY (30 Nov 2026): unsaved register marks kept and restored only onto a good read; one set of words.
+  { name: "register draft", file: "register-draft.test.mjs", migrations: [] },
   { name: "lesson report navigation", file: "lesson-report-navigation.test.mjs", migrations: [] },
   { name: "finance and reception navigation", file: "../finance-reception-navigation.test.mjs", migrations: [] },
   { name: "lesson workspace", file: "lesson-workspace.test.mjs", migrations: [] },

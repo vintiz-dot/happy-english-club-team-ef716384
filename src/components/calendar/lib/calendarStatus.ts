@@ -1,7 +1,7 @@
 import { dayjs, nowBangkok } from "@/lib/date";
 import { getSessionDisplayStatus, type SessionStatus } from "@/lib/sessionStatus";
 import { getDurationVariance } from "@/lib/sessionDuration";
-import { HELD_WORD } from "@/components/teacher/day/lessonState";
+import { HELD_WORD, UNMARKED_WORD } from "@/components/teacher/day/lessonState";
 import { AlertTriangle, Ban, CalendarCheck, CalendarClock, CircleCheck, Sun, type LucideIcon } from "lucide-react";
 import type { Tone } from "@/components/aurelia";
 
@@ -9,10 +9,9 @@ import type { Tone } from "@/components/aurelia";
  * The words of the teacher's day (src/components/teacher/day/lessonState.ts) for the same states, so
  * the register queue, the register sheet and every calendar say one thing (Aurelia R4-TEACHER-DAILY
  * Minor 5: "Needs attendance", "started, attendance not taken" and "Held" were a third vocabulary).
- * HELD_WORD is imported; lessonState does not export its "unmarked" word, so it is repeated here,
- * letter for letter, until it does.
+ * Both words come from lessonState (src/lib/copy/teacherDay.ts, C1 TCH-DAY), never repeated here.
  */
-export const REGISTER_NOT_MARKED = "Register not marked";
+export const REGISTER_NOT_MARKED = UNMARKED_WORD;
 export const LESSON_HELD = HELD_WORD;
 
 export interface CalendarEvent {
