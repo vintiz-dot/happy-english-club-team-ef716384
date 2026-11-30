@@ -13,10 +13,10 @@ const src = readFileSync(resolve(repo, "src/lib/recordedLessonState.ts"), "utf8"
 ok("imports nothing", !/^\s*import\s/m.test(src));
 const out = join(mkdtempSync(join(tmpdir(), "rls-")), "s.mjs");
 writeFileSync(out, (await transform(src, { loader: "ts", format: "esm" })).code);
-const { recordedLessonState: S, canAddLarkMics: LARK } = await import(pathToFileURL(out).href);
+const { recordedLessonState: S, canAddLarkMics: LARK, hanoiClock, startNowMessage } = await import(pathToFileURL(out).href);
 
 const base = { status: "complete", audioDeleted: false, hasReport: false, run: null, recordedS: 3000, lessonS: 3600 };
-eq("complete, no report: queued for tonight", [S(base).key, S(base).tone, S(base).canPaste], ["queued", "wait", true]);
+eq("complete, no report: queued", [S(base).key, S(base).tone, S(base).canPaste], ["queued", "wait", true]);
 eq("a report: ready, nothing to paste", [S({ ...base, hasReport: true }).key, S({ ...base, hasReport: true }).canPaste], ["ready", false]);
 ok("a report with the audio gone says so", /deleted from the server\./.test(S({ ...base, hasReport: true, audioDeleted: true }).text));
 // 30 Nov 2026: audio that was saved is transcribed even when the recording was stopped late or never finished.
@@ -43,7 +43,40 @@ eq("a third of the lesson recorded: queued but flagged", [S({ ...base, recordedS
 ok("the flag says how much", /Only 20 of 60 minutes/.test(S({ ...base, recordedS: 1200 }).text));
 eq("audio deleted and no report: gone, paste offered", [S({ ...base, audioDeleted: true }).key, S({ ...base, audioDeleted: true }).canPaste], ["gone", true]);
 eq("refused by the laptop (admin sees it)", S({ ...base, run: { outcome: "refused", reason: "audio_gone" } }).key, "refused");
-eq("failed run retries tonight", S({ ...base, run: { outcome: "failed", reason: "oom" } }).key, "retry");
+eq("a failed run: retry", S({ ...base, run: { outcome: "failed", reason: "oom" } }).key, "retry");
 eq("chunks unreadable: no invented amount", /Only/.test(S({ ...base, recordedS: null }).text), false);
+// 30 Nov 2026: the monitor runs on the school's server within minutes, not at night on a laptop; the teacher holds a
+// lesson for its Lark mics and starts it (lesson_monitor_recording_states / _start_now, 20261130190000).
+ok("no laptop and no tonight anywhere in the wording", !/laptop|tonight/i.test(src.replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, "")));
+ok("queued says it starts within a few minutes", /In the queue: transcription starts within a few minutes./.test(S(base).text), S(base).text);
+eq("without the monitor's states: no start button (the migration may not be pasted)", S(base).action, null);
+const M = { holdUntil: null, running: false, importing: false, micTracks: 0, reportMicTracks: 0, monitorOn: true };
+eq("with them: Transcribe now", [S({ ...base, monitor: M }).key, S({ ...base, monitor: M }).action], ["queued", "now"]);
+const held = { ...base, monitor: { ...M, holdUntil: "2026-11-30T09:40:00Z" } };
+eq("held: waiting for the mics, Done button, no paste", [S(held).key, S(held).tone, S(held).action, S(held).canPaste], ["held", "wait", "done", false]);
+ok("held says Waiting for your Lark mics and when it starts by itself (Hanoi time)", /^Waiting for your Lark mics. Press "Done, transcribe now" when every transmitter is added; otherwise it starts by itself at 16:40./.test(S(held).text), S(held).text);
+ok("held while an import runs says so", /^Adding your Lark mics now./.test(S({ ...held, monitor: { ...held.monitor, importing: true } }).text));
+ok("a late stop that is held keeps its note", /stopped after the lesson window/.test(S({ ...late, monitor: held.monitor }).text));
+const running = { ...base, monitor: { ...M, running: true } };
+eq("running: Transcribing now, no button, no paste", [S(running).key, S(running).text, S(running).action, S(running).canPaste], ["running", "Transcribing now.", null, false]);
+ok("running while held: the mics are not in this one", /not in this transcript: when it is ready, transcribe it again with the mics/.test(S({ ...base, monitor: { ...M, running: true, holdUntil: "2026-11-30T09:40:00Z" } }).text));
+eq("running beats a failed run an admin sees", S({ ...running, run: { outcome: "failed", reason: "oom" } }).key, "running");
+const off = { ...base, monitor: { ...M, monitorOn: false } };
+eq("monitor off for the class: said plainly, paste offered", [S(off).key, S(off).tone, S(off).canPaste, S(off).action], ["off", "bad", true, null]);
+eq("a teacher-requested rerun reads as queued again (admin)", [S({ ...base, monitor: M, run: { outcome: "failed", reason: "rerun_requested" } }).key, /transcribed again: it starts within a few minutes/.test(S({ ...base, run: { outcome: "failed", reason: "rerun_requested" } }).text)], ["queued", true]);
+eq("a failed run offers Transcribe now (with the states)", [S({ ...base, monitor: M, run: { outcome: "failed", reason: "oom" } }).action, S({ ...base, run: { outcome: "failed", reason: "oom" } }).action], ["now", null]);
+const rep = { ...base, hasReport: true };
+eq("a report, no mics added, not held: no button", S({ ...rep, monitor: M }).action, null);
+eq("a report and held: Transcribe again with the mics", [S({ ...rep, monitor: held.monitor }).key, S({ ...rep, monitor: held.monitor }).action], ["ready", "again"]);
+ok("…which says the audio is kept until then", /press "Transcribe again with the mics". The audio is kept for that until 16:40./.test(S({ ...rep, monitor: held.monitor }).text), S({ ...rep, monitor: held.monitor }).text);
+eq("a report made before 2 mics were added: again, and says how many", [S({ ...rep, monitor: { ...M, micTracks: 2 } }).action, /2 Lark mics were added after it was transcribed/.test(S({ ...rep, monitor: { ...M, micTracks: 2 } }).text)], ["again", true]);
+eq("a report that used every mic: no button", S({ ...rep, monitor: { ...M, micTracks: 4, reportMicTracks: 4 } }).action, null);
+eq("a report, audio deleted: never again", S({ ...rep, audioDeleted: true, monitor: { ...M, micTracks: 2 } }).action, null);
+eq("a report while the monitor is switched off: no button", S({ ...rep, monitor: { ...held.monitor, monitorOn: false } }).action, null);
+eq("a report of a recording that cannot take mics (uploading): no button", S({ ...rep, status: "uploading", monitor: held.monitor }).action, null);
+eq("Hanoi clock", [hanoiClock("2026-11-30T17:05:00Z"), hanoiClock(null), hanoiClock("nope")], ["00:05", "", ""]);
+eq("start now answers in words", [startNowMessage({ ok: true, replaced: false }), startNowMessage({ ok: false, reason: "has_report" }), startNowMessage({ ok: false, reason: "running" })?.slice(0, 30), startNowMessage(null)?.slice(0, 20)],
+  ["Transcription starts within a few minutes.", null, "It is being transcribed now. W", "Something went wrong"]);
+ok("every refusal has its own sentence", ["audio_gone", "class_off", "not_readable", "refused"].every((r) => startNowMessage({ ok: false, reason: r }) !== startNowMessage({ ok: false, reason: "x" })));
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

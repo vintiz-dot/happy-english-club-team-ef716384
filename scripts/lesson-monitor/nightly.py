@@ -65,6 +65,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pilot_common as pc  # noqa: E402
 import plan  # noqa: E402
 import report  # noqa: E402
+import rerun_requests  # noqa: E402
 import voiceprints  # noqa: E402
 
 # The voice step (24 Nov 2026). None = off: the voiceprint migration (20261124120000) is not pasted,
@@ -965,6 +966,7 @@ def finite_numbers(body) -> list[str]:
 
 
 _SEEN: set[str] = set()  # --watch only: recordings this run has already taken up
+_RERUN_HONOURED: set = set()  # --watch only: (recording, request time) of the teacher's requests already acted on
 _BATCH_WORK = [0]  # lessons handled (processed or refused) by the batch just run; main() reads it for --stop-after-done
 
 
@@ -976,6 +978,9 @@ def _run_batch(api, a, step0, model, progress, transcribe):
     until = plan.next_until(now, a.until) if not a.watch else now + timedelta(days=3650)
     tonight = plan.choose_tonight(pending, now, a.max_lessons if not a.watch else 1000, until)
     if a.watch:
+        # A teacher's "Transcribe again" / "Done, transcribe now" on a lesson this run already took (rerun_requests.py).
+        for rid in rerun_requests.readmit(api, pending, _SEEN, _RERUN_HONOURED):
+            pc.log(f"{rid} asked to be transcribed again")
         # --watch looks every few minutes: a lesson already handled (or refused) in this run is not tried or logged again.
         tonight.refuse = [(r, why) for r, why in tonight.refuse if r["recording_id"] not in _SEEN]
         tonight.process = [r for r in tonight.process if r["recording_id"] not in _SEEN]
