@@ -6,6 +6,9 @@
  *
  * Renders nothing for a family with one child (no switcher noise). It reads nothing: the page hands it the roster it
  * already holds (useShellQueries), and the page decides which child is shown (childSelection.ts).
+ *
+ * C2 FAM: on Tuition and the class reports this row is the page's ONE child control (the header switcher steps aside
+ * there, ProfileSwitcher); the page keeps it at the same place in its tree through a switch, so focus stays on it.
  */
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -59,25 +62,32 @@ export function SiblingLinks({
             </>
           );
           const shape = "relative flex min-h-hec-target min-w-0 max-w-full flex-col justify-center rounded-hec-sm px-1 py-2 text-left";
+          // C2 FAM (R5 Minor 4): every child is the SAME kind of element, a link (the child on screen links to its own
+          // address, `aria-current="page"`), so the link a keyboard user activated is still the focused element after
+          // the switch (WCAG 2.4.3); it used to become a <span> and focus fell to the page. Following the current one
+          // changes nothing (the same address, replaced).
           return (
             <li key={kid.id} className="min-w-0 max-w-full">
-              {current ? (
-                // The child on screen: not a link to itself; its state is said in words to a screen reader.
-                <span aria-current="page" className={cn(shape, "text-hec-ink")}>
-                  {body}
+              <Link
+                to={{ pathname: location.pathname, search: `?${searchWithChild(location.search, kid.id) ?? location.search.replace(/^\?/, "")}` }}
+                aria-current={current ? "page" : undefined}
+                className={cn(
+                  shape,
+                  current ? "text-hec-ink" : "text-hec-ink-soft hover:text-hec-ink",
+                  "transition-colors duration-hec-hover ease-hec",
+                  FOCUS,
+                  "focus-visible:outline-offset-[-2px]",
+                )}
+              >
+                {body}
+                {current ? (
+                  // its state in words, for a screen reader (the brass rule is not colour alone either: it is a mark)
                   <span className="sr-only">
                     {" "}
                     ({familyCopy["switcher.viewing"].en} · <span lang="vi">{familyCopy["switcher.viewing"].vi}</span>)
                   </span>
-                </span>
-              ) : (
-                <Link
-                  to={{ pathname: location.pathname, search: `?${searchWithChild(location.search, kid.id) ?? location.search.replace(/^\?/, "")}` }}
-                  className={cn(shape, "text-hec-ink-soft transition-colors duration-hec-hover ease-hec hover:text-hec-ink", FOCUS, "focus-visible:outline-offset-[-2px]")}
-                >
-                  {body}
-                </Link>
-              )}
+                ) : null}
+              </Link>
             </li>
           );
         })}
