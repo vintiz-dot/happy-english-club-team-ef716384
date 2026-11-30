@@ -1,15 +1,17 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ChevronRight, Mic, RotateCw } from "lucide-react";
 import Layout from "@/components/Layout";
 import {
-  EmptyState, ErrorState, FOCUS, Page, PageHeader, Section, SkeletonRows, StatusBadge, SurfaceLink, type Tone,
+  EmptyState, ErrorState, FOCUS, FilterBar, Page, PageHeader, Section, SkeletonRows, StatusBadge, surfaceClass, type Tone,
 } from "@/components/aurelia";
 import ClassReportDownloadButton from "@/components/lessonReports/ClassReportDownload";
 import { MonitorStrip } from "@/components/lessonWorkspace/MonitorStrip";
 import { useRecordingRows } from "@/components/lessonWorkspace/recordingRows";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { lessonMatches } from "@/lib/lessonWorkspace";
 import { cn } from "@/lib/utils";
 
 /**
@@ -25,6 +27,10 @@ import { cn } from "@/lib/utils";
  *
  * LI r3 (ruling 4): a failed read of the caller's teacher or TA rows, the lessons they assist, the drafts or
  * the reports is an error with Retry. It never reads as "No lessons of yours" or "No report yet".
+ *
+ * Aurelia C1 LI: a search (class or date) and a class filter live in the URL (`?q=`, `?class=`), filtering the
+ * rows already read (no query changes). A row opens the lesson workspace with this page's address as router
+ * state, so the workspace's Back returns here with the same search.
  */
 const db = supabase as any;
 const DAYS = 21;
@@ -108,11 +114,29 @@ export default function TeacherClassReports() {
     enabled: !!user?.id,
     staleTime: 30_000,
   });
-  const rows = lessons.data ?? [];
+  const allRows = lessons.data ?? [];
   // The recorder's state of each lesson, for the lesson's own teacher only (Project Aurelia, LI-INTEGRATION).
   const isTeacher = role === "teacher";
-  const recording = useRecordingRows(user?.id, rows.map((r) => r.id), isTeacher && lessons.isSuccess);
+  const recording = useRecordingRows(user?.id, allRows.map((r) => r.id), isTeacher && lessons.isSuccess);
   const recBy = recording.data?.bySession ?? {};
+
+  // The search and the class filter, in the URL so Back from a lesson returns to them (Aurelia C1 LI).
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const query = params.get("q") ?? "";
+  const classNames = useMemo(() => [...new Set(allRows.map((r) => r.className).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [allRows]);
+  const classParam = params.get("class") ?? "";
+  const cls = classNames.includes(classParam) ? classParam : "";
+  const setFilter = (key: "q" | "class", value: string) => {
+    setParams((prev) => {
+      const p = new URLSearchParams(prev);
+      if (value) p.set(key, value); else p.delete(key);
+      return p;
+    }, { replace: true });
+  };
+  const filtered = !!query.trim() || !!cls;
+  const rows = allRows.filter((r) => (!cls || r.className === cls) && lessonMatches(r, query));
+  const from = `${location.pathname}${location.search}`;
 
   // A teacher's question here is "which report needs me": drafts ready to review and drafts that failed; then
   // lessons marked Held with no report started (R2 finding 14; the session's own status, so a lesson not yet
@@ -139,7 +163,9 @@ export default function TeacherClassReports() {
   /** A lesson that needs the teacher: its own card. */
   const renderCard = (r: Row) => (
     <li key={r.id} className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-      <SurfaceLink to={`/teacher/lesson-report/${r.id}`} padding="sm" className="flex flex-1 min-w-0 items-center gap-3">
+      {/* SurfaceLink's own recipe, as a router Link so the row can carry where Back returns to. */}
+      <Link to={`/teacher/lesson-report/${r.id}`} state={{ from }}
+        className={cn(surfaceClass("plain", "sm", true), "flex min-h-hec-target min-w-0 flex-1 items-center gap-3 text-hec-ink")}>
         <div className="min-w-0 flex-1 space-y-1">
           <div className="font-medium text-hec-ink break-words">{r.className || "Lesson"}</div>
           <div className="text-hec-small text-hec-ink-soft tabular-nums">{r.date} · {r.start}-{r.end}</div>
@@ -150,7 +176,7 @@ export default function TeacherClassReports() {
           {recordingLine(r)}
         </div>
         <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-hec-ink-soft" />
-      </SurfaceLink>
+      </Link>
       {r.state === "approved" && (
         <div className="flex items-center sm:shrink-0">
           <ClassReportDownloadButton sessionId={r.id} label="Download reports" />
@@ -162,7 +188,7 @@ export default function TeacherClassReports() {
   /** Every other lesson: a compact row between hairlines, not a card each (the run of identical cards). */
   const renderRow = (r: Row) => (
     <li key={r.id} className="flex flex-col gap-2 py-1 sm:flex-row sm:items-center">
-      <Link to={`/teacher/lesson-report/${r.id}`}
+      <Link to={`/teacher/lesson-report/${r.id}`} state={{ from }}
         className={cn("flex min-h-hec-target min-w-0 flex-1 items-center gap-3 rounded-hec-sm px-1 py-2 transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
@@ -204,11 +230,35 @@ export default function TeacherClassReports() {
           <SkeletonRows rows={5} label="Loading your lessons" />
         ) : lessons.error ? (
           <ErrorState title="Your lessons could not be loaded" body="Nothing was changed." onRetry={() => void lessons.refetch()} retrying={lessons.isFetching} />
-        ) : rows.length === 0 ? (
+        ) : allRows.length === 0 ? (
           <EmptyState kind="none" title={isAdmin ? `No lessons in the last ${DAYS} days` : `No lessons of yours in the last ${DAYS} days`}
             body={isAdmin ? "A lesson appears here on its day, with its report's state." : "A lesson you teach or assist appears here on its day, with its report's state."} />
         ) : (
           <>
+            <FilterBar
+              query={query}
+              onQueryChange={(v) => setFilter("q", v)}
+              searchLabel="Find a lesson"
+              placeholder="Class name or date, e.g. 2026-11-28"
+              resultCount={rows.length}
+              formatResultCount={(n) => (n === 1 ? "1 lesson" : `${n} lessons`)}
+              onReset={filtered ? () => setParams((prev) => { const p = new URLSearchParams(prev); p.delete("q"); p.delete("class"); return p; }, { replace: true }) : undefined}
+            >
+              {classNames.length > 1 ? (
+                <label className="min-w-0 space-y-2">
+                  <span className="block text-hec-small font-medium text-hec-ink">Class</span>
+                  <select value={cls} onChange={(e) => setFilter("class", e.target.value)}
+                    className={cn("min-h-hec-target w-full rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-body text-hec-ink sm:w-64", FOCUS)}>
+                    <option value="">Every class</option>
+                    {classNames.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </label>
+              ) : null}
+            </FilterBar>
+            {rows.length === 0 ? (
+              <EmptyState kind="filtered" title="No lesson matches this search"
+                body={`None of ${isAdmin ? "the" : "your"} ${allRows.length} lessons of the last ${DAYS} days matches. Reset the filters to see them all.`} />
+            ) : null}
             {recording.isError || recording.data?.incomplete ? (
               // The recorder's lines are extra; their failure is said, never read as "not recorded".
               <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-hec-small text-hec-ink-soft">
