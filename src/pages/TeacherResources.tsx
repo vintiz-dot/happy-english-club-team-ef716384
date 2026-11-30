@@ -1,5 +1,8 @@
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
+import { PageContextNote, useLessonContext } from "@/components/teacher/PageContext";
+import { contextNote, effectiveClassId, readPageContext, withClass } from "@/lib/teacherPageContext";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import {
@@ -78,7 +81,8 @@ function typeOf(resource: Resource): { word: string; Icon: LucideIcon } {
 
 export default function TeacherResources() {
   const { data: resources = [], isLoading, isError, refetch, isFetching } = useTeacherResources();
-  const { data: classes = [] } = useClasses();
+  const classesQuery = useClasses();
+  const classes = classesQuery.data ?? [];
   const deleteMutation = useDeleteResource();
 
   // Filters
@@ -86,7 +90,40 @@ export default function TeacherResources() {
   const [bloomFilter, setBloomFilter] = useState<string>("all");
   const [pypFilter, setPypFilter] = useState<string>("all");
   const [visFilter, setVisFilter] = useState<string>("all");
+  // "For class" (C1, 30 Nov 2026): the resources made for one class, from the class ids each resource already
+  // carries (no new read). A lesson link (`?class=` / `?session=`) starts it on that class and says so; picking a
+  // class by hand, or resetting, drops the link.
+  const [classFilter, setClassFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkCtx = readPageContext(searchParams);
+  const { lesson: linkLesson } = useLessonContext(linkCtx.sessionId);
+  const linkClassId = effectiveClassId(linkCtx, linkLesson && linkLesson !== "failed" ? linkLesson.class_id : null);
+  const linkNote = contextNote({ ctx: linkCtx, classes: classesQuery.isSuccess ? classes : null, lesson: linkLesson });
+  const linkApplied = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkClassId || linkApplied.current === linkClassId) return;
+    if (!classes.some((c) => c.id === linkClassId)) return;
+    linkApplied.current = linkClassId;
+    setClassFilter(linkClassId);
+    setPage(1);
+  }, [linkClassId, classes]);
+  const clearLink = () => {
+    if (linkCtx.classId || linkCtx.sessionId) setSearchParams((prev) => withClass(prev, null), { replace: true });
+  };
+  const pickClass = (id: string) => {
+    setClassFilter(id);
+    setPage(1);
+    clearLink();
+  };
+  // The classes offered: those the teacher's resources are for, and the link's class (so its empty list can show).
+  const classOptions = useMemo(() => {
+    const used = new Set<string>();
+    for (const r of resources) for (const id of r.class_ids || []) used.add(id);
+    if (classFilter !== "all") used.add(classFilter);
+    return classes.filter((c) => used.has(c.id));
+  }, [resources, classes, classFilter]);
 
   // Dialogs
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -113,8 +150,11 @@ export default function TeacherResources() {
     if (visFilter !== "all") {
       result = result.filter((r) => r.visibility === visFilter);
     }
+    if (classFilter !== "all") {
+      result = result.filter((r) => (r.class_ids || []).includes(classFilter));
+    }
     return result;
-  }, [resources, bloomFilter, pypFilter, visFilter]);
+  }, [resources, bloomFilter, pypFilter, visFilter, classFilter]);
 
   // Fuzzy search
   const searched = useResourceSearch(filtered, query);
@@ -151,13 +191,16 @@ export default function TeacherResources() {
   };
 
 
-  const anyFilter = bloomFilter !== "all" || pypFilter !== "all" || visFilter !== "all" || query.trim() !== "";
+  const anyFilter =
+    bloomFilter !== "all" || pypFilter !== "all" || visFilter !== "all" || classFilter !== "all" || query.trim() !== "";
   const resetFilters = () => {
     setQuery("");
     setBloomFilter("all");
     setPypFilter("all");
     setVisFilter("all");
+    setClassFilter("all");
     setPage(1);
+    clearLink();
   };
   const openUpload = () => {
     setEditResource(null);
@@ -186,12 +229,18 @@ export default function TeacherResources() {
       />
     );
   } else if (paged.length === 0) {
+    const onlyClass = classFilter !== "all" && bloomFilter === "all" && pypFilter === "all" && visFilter === "all" && query.trim() === "";
+    const filteredClassName = classes.find((c) => c.id === classFilter)?.name;
     listBody = (
       <EmptyState
         kind="filtered"
-        title="No resource matches"
-        body="Try a different search or clear the filters."
-        action={<Button variant="outline" className="min-h-hec-target" onClick={resetFilters}>Clear the filters</Button>}
+        title={onlyClass && filteredClassName ? `No resource is for ${filteredClassName} yet` : "No resource matches"}
+        body={
+          onlyClass
+            ? "Resources appear here once you choose this class for them (Add a resource, step 3)."
+            : "Try a different search or clear the filters."
+        }
+        action={<Button variant="outline" className="min-h-hec-target" onClick={resetFilters}>{onlyClass ? "Show every class" : "Clear the filters"}</Button>}
       />
     );
   } else {
@@ -312,6 +361,8 @@ export default function TeacherResources() {
           }
         />
 
+        <PageContextNote note={linkNote} what="the list" onClear={() => pickClass("all")} />
+
         {/* ---- Filters ---- */}
         {!isError ? (
           <FilterBar
@@ -323,7 +374,21 @@ export default function TeacherResources() {
             formatResultCount={(n) => (n === 1 ? "1 resource" : `${n} resources`)}
             onReset={anyFilter ? resetFilters : undefined}
           >
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-1">
+                <Label htmlFor="resources-filter-class" className="text-hec-caption text-hec-ink-soft">For class</Label>
+                <Select value={classFilter} onValueChange={pickClass}>
+                  <SelectTrigger id="resources-filter-class" className="w-full">
+                    <SelectValue placeholder="For class" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Every class</SelectItem>
+                    {classOptions.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="space-y-1">
                 <Label htmlFor="resources-filter-bloom" className="text-hec-caption text-hec-ink-soft">Bloom's level</Label>
                 <Select value={bloomFilter} onValueChange={(v) => { setBloomFilter(v); setPage(1); }}>

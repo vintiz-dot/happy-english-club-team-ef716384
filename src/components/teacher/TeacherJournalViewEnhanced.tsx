@@ -1,5 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PageContextNote, useLessonContext } from "@/components/teacher/PageContext";
+import { contextNote, effectiveClassId, readPageContext, withClass } from "@/lib/teacherPageContext";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { getStaffClassIdsForUser } from "@/hooks/useStaffProfile";
@@ -37,6 +40,10 @@ interface JournalEntry {
 
 export function TeacherJournalViewEnhanced() {
   const { user } = useAuth();
+  // C1 (30 Nov 2026): opened from a lesson (`?class=` / `?session=`), the journal opens on Class journals for
+  // that class when it is one of the classes listed here, and says so; picking another class drops the link.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkCtx = readPageContext(searchParams);
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<Class[]>([]);
   // A failed read of the pickers is shown as a failure, never as an empty picker.
@@ -49,8 +56,31 @@ export function TeacherJournalViewEnhanced() {
   const [viewingEntry, setViewingEntry] = useState<JournalEntry | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [justSaved, setJustSaved] = useState(false);
-  const [activeTab, setActiveTab] = useState<"student" | "class" | "private">("student");
+  const [activeTab, setActiveTab] = useState<"student" | "class" | "private">(() =>
+    linkCtx.classId || linkCtx.sessionId ? "class" : "student",
+  );
   const { toast } = useToast();
+
+  const { lesson: linkLesson } = useLessonContext(linkCtx.sessionId);
+  const linkClassId = effectiveClassId(linkCtx, linkLesson && linkLesson !== "failed" ? linkLesson.class_id : null);
+  const linkNote = contextNote({
+    ctx: linkCtx,
+    classes: pickersLoading || pickersFailed ? null : classes,
+    lesson: linkLesson,
+  });
+  const linkApplied = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkClassId || linkApplied.current === linkClassId) return;
+    if (!classes.some((c) => c.id === linkClassId)) return;
+    linkApplied.current = linkClassId;
+    setSelectedClassId(linkClassId);
+    setActiveTab("class");
+  }, [linkClassId, classes]);
+  const clearLink = () => setSearchParams((prev) => withClass(prev, null), { replace: true });
+  const pickClass = (id: string) => {
+    setSelectedClassId(id);
+    if (linkCtx.classId || linkCtx.sessionId) clearLink();
+  };
 
   useEffect(() => {
     void loadPickers();
@@ -182,6 +212,17 @@ export function TeacherJournalViewEnhanced() {
         </div>
       ) : null}
       {pickerNote}
+      <PageContextNote
+        note={linkNote}
+        what="the journal"
+        instead="no class is chosen yet"
+        clearLabel="Clear the link"
+        onClear={() => {
+          // The link's class goes with the link, back to "Choose a class".
+          if (linkApplied.current && selectedClassId === linkApplied.current) setSelectedClassId("");
+          clearLink();
+        }}
+      />
       <UnderlineTabs
         label="Journal kinds"
         value={activeTab}
@@ -236,7 +277,7 @@ export function TeacherJournalViewEnhanced() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0 flex-1 space-y-2 sm:max-w-sm">
               <Label htmlFor="journal-class-picker">Class</Label>
-              <Select value={selectedClassId} onValueChange={setSelectedClassId}>
+              <Select value={selectedClassId} onValueChange={pickClass}>
                 <SelectTrigger id="journal-class-picker">
                   <SelectValue placeholder="Select a class" />
                 </SelectTrigger>

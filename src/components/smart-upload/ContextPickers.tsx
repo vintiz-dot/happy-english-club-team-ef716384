@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { ErrorState, Section } from "@/components/aurelia";
@@ -13,11 +14,16 @@ interface ContextPickersProps {
   onRetryClasses?: () => void;
   classes: ClassOption[];
   students: StudentOption[];
+  /** Why the class is already chosen (a lesson link), said under the picker; null when the teacher chose it. */
+  classHint?: string | null;
+  /** A link that could not be used, said above the pickers (the page's note). */
+  notice?: ReactNode;
 }
 
 /** Step 1: the class and the child (presentational: the page owns the state). */
 export function ContextPickers({
   classId, setClassId, studentId, setStudentId, classesLoading, classesFailed, onRetryClasses, classes, students,
+  classHint = null, notice = null,
 }: ContextPickersProps) {
   return (
     <Section
@@ -27,6 +33,7 @@ export function ContextPickers({
       title="1. Choose the class and the child"
       description="Every photo you add below is filed under this class."
     >
+      {notice ? <div className="mb-4">{notice}</div> : null}
       {classesFailed ? (
         <ErrorState
           title="Your classes could not be loaded"
@@ -42,13 +49,18 @@ export function ContextPickers({
               onValueChange={(v) => { setClassId(v); setStudentId(""); }}
               disabled={classesLoading || classes.length === 0}
             >
-              <SelectTrigger id="smart-upload-class">
+              <SelectTrigger id="smart-upload-class" aria-describedby={classHint ? "smart-upload-class-hint" : undefined}>
                 <SelectValue placeholder={classesLoading ? "Loading your classes" : "Select a class"} />
               </SelectTrigger>
               <SelectContent>
                 {classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
               </SelectContent>
             </Select>
+            {classHint ? (
+              <p id="smart-upload-class-hint" className="text-hec-small text-hec-ink-soft">
+                {classHint} Change it if the photos are from another class.
+              </p>
+            ) : null}
             {/* An empty picker can be legitimate (not assigned to any class), and an unexplained
                 dead dropdown reads as a broken page. */}
             {!classesLoading && classes.length === 0 && (

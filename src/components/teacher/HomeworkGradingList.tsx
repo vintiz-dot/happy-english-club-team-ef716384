@@ -22,8 +22,18 @@
  * child's video first), the panel refuses it, and "Grade the next one" skips
  * it. Its grade is written by `approve_video_feedback`, with the points, error
  * log, skill score and CEFR point, in one transaction.
+ *
+ * C1 (30 Nov 2026): the list's filters live in the address (view, search,
+ * order, page; the class is the page's `?class=`), and so does the piece of
+ * work open in the panel (`?submission=`, a history entry of its own). Back,
+ * Escape, the panel's close and "Back to grading" all return to the exact
+ * filtered list; a reload reopens the same list (and the same open work while
+ * it is still waiting). The rules: src/lib/teacherPageContext.ts. Search and
+ * order are applied in the browser to the rows already read; every read and
+ * every write is the one it was.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -36,27 +46,52 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { CalendarDays, ChevronDown, CircleAlert, Download, MessageSquare, PenLine, Star, Undo2, Video } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChevronDown, CircleAlert, Download, MessageSquare, PenLine, Star, Undo2, Video } from "lucide-react";
 import { HomeworkVideosDialog } from "@/components/video-homework/VideoReviewQueue";
 import { RichTextView } from "@/components/rich-text";
 import { dayjs } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import { HomeworkPdfDownload } from "@/components/homework/HomeworkPdfDownload";
-import { PagedListControls, usePagedList } from "@/components/shared/PagedListControls";
+import { HOMEWORK_PAGE_SIZE, PagedListControls } from "@/components/shared/PagedListControls";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { InkCheck } from "@/components/fx/InkCheck";
 import { showSeal } from "@/components/fx/showSeal";
 import { useMotionLevel } from "@/components/fx/motion";
 import { Disclosure } from "@/components/fx/Disclosure";
-import { EmptyState, ErrorState, SkeletonRows, StatusBadge, Surface, FOCUS, NAME } from "@/components/aurelia";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { EmptyState, ErrorState, FilterBar, SkeletonRows, StatusBadge, Surface, FOCUS, NAME } from "@/components/aurelia";
+import { ASSIGNMENT_CLASSES_KEY } from "@/components/assignments/ClassSelector";
+import {
+  defaultSortFor,
+  gradingFiltered,
+  openSubmissionId,
+  pageWindow,
+  readGradingFilters,
+  SEARCH_MAX,
+  sortByHandedIn,
+  submissionMatches,
+  withGradingFilters,
+  withoutSubmission,
+  withSubmission,
+  type GradingSort,
+  type GradingView,
+} from "@/lib/teacherPageContext";
 
 interface HomeworkGradingListProps {
   classFilter?: string;
   /** Shown as the way out of a class filter that matched nothing. */
   onShowAllClasses?: () => void;
+  /**
+   * The page's class picker, drawn in this list's filter bar. `listFailed` is true while this list shows its
+   * own failure (both start from the same `teachers` read), so the picker can leave the message to it.
+   */
+  renderClassControl?: (opts: { listFailed: boolean }) => ReactNode;
 }
 
-type View = "waiting" | "graded" | "not_submitted" | "all";
+type View = GradingView;
+
+/** Marks the history entry the list pushed for an open piece of work, so closing the panel steps back to it. */
+const PANEL_STATE = { gradingPanel: true } as const;
 
 /** Rows the "To grade" view reads at most; one more is asked for, to know whether more are waiting. */
 const WAITING_LIMIT = 500;
@@ -139,9 +174,46 @@ function handedIn(iso: string | null | undefined): string {
   return iso ? format(new Date(iso), "d MMM yyyy") : "";
 }
 
-export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: HomeworkGradingListProps) {
-  const [view, setView] = useState<View>("waiting");
-  const [selectedSubmission, setSelectedSubmission] = useState<any>(null);
+export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, renderClassControl }: HomeworkGradingListProps) {
+  // ---------- the list's filters and the open work, in the address ----------
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const filters = readGradingFilters(searchParams);
+  const view: View = filters.view;
+  // Filter changes replace the entry (Back leaves the list, as the tabs do); opening work pushes one.
+  const setFilters = (change: Parameters<typeof withGradingFilters>[1]) =>
+    setSearchParams((prev) => withGradingFilters(prev, change), { replace: true });
+  const setView = (next: View) => setFilters({ view: next });
+  const urlSubmissionId = openSubmissionId(searchParams);
+  // The row last opened in the panel. The panel is open while the address names that same row, so Back (which
+  // drops `submission`) closes it, and Forward opens it again. The router applies an address change a moment
+  // later (it uses a transition), so a row this list has just opened counts as open until the address names it.
+  const [panelRow, setPanelRow] = useState<any>(null);
+  const [awaitingUrl, setAwaitingUrl] = useState<string | null>(null);
+  const selectedSubmission: any =
+    panelRow && (urlSubmissionId === panelRow.id || awaitingUrl === panelRow.id) ? panelRow : null;
+  useEffect(() => {
+    if (awaitingUrl && urlSubmissionId === awaitingUrl) setAwaitingUrl(null);
+  }, [awaitingUrl, urlSubmissionId]);
+  // The search box keeps its own text (the address follows it a moment later, see above); a search that
+  // arrives from the address itself (Back, Forward, a reset) is put back into the box.
+  const [qInput, setQInput] = useState(filters.q);
+  const writtenQ = useRef<string[]>([]);
+  const writeQ = (q: string) => {
+    setQInput(q);
+    writtenQ.current.push(q.trim() === "" ? "" : q.slice(0, SEARCH_MAX));
+  };
+  useEffect(() => {
+    const i = writtenQ.current.indexOf(filters.q);
+    if (i >= 0) {
+      writtenQ.current = writtenQ.current.slice(i + 1);
+      return;
+    }
+    setQInput(filters.q);
+  }, [filters.q]);
+  // A link naming work that is no longer waiting (graded since, or not this teacher's): said once, not opened.
+  const [staleLink, setStaleLink] = useState<false | "gone" | "beyond">(false);
   const [grade, setGrade] = useState("");
   const [feedback, setFeedback] = useState("");
   const [points, setPoints] = useState("");
@@ -159,7 +231,9 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
   const [justGradedId, setJustGradedId] = useState<string | null>(null);
   // Every submission graded while this page is open: never offered again as "next" while the refetch is on its way.
   const gradedHere = useRef<Set<string>>(new Set());
+  // The work open in the panel now (read by the save's onSuccess, which runs with an older render's closure).
   const openId = useRef<string | null>(null);
+  openId.current = selectedSubmission?.id ?? null;
   const pendingSeal = useRef<string | null>(null);
   const prevWaiting = useRef<number | null>(null);
   const level = useMotionLevel();
@@ -215,9 +289,6 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
   const moreWaiting = (waitingQuery.data ?? []).length > WAITING_LIMIT;
   const waiting = waitingAll.filter(inClass);
   const videoWaiting = waiting.filter(isVideoWork).length;
-  // Read by the save's onSuccess, which runs with the closure of the render that called mutate.
-  const waitingRef = useRef<any[]>(waiting);
-  waitingRef.current = waiting;
 
   const latest: any[] = latestQuery.data ?? [];
   const latestFiltered = latest.filter((submission: any) => {
@@ -227,8 +298,29 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
     return true;
   });
 
-  const shown = view === "waiting" ? waiting : latestFiltered;
-  const paged = usePagedList(shown);
+  // The teacher's search and order, over the rows already read (no new request).
+  const inView: any[] = view === "waiting" ? waiting : latestFiltered;
+  const searching = filters.q.trim() !== "";
+  const shown: any[] = useMemo(
+    () => sortByHandedIn(inView.filter((s: any) => submissionMatches(s, filters.q)), filters.sort),
+    // inView is rebuilt every render; these are what it is made of.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [waitingQuery.data, latestQuery.data, classFilter, view, filters.q, filters.sort],
+  );
+  // "Grade the next one" follows the list as the teacher sees it: this search and this order. Read by the save's
+  // onSuccess, which runs with the closure of the render that called mutate.
+  const nextCandidates: any[] = view === "waiting" ? shown : waiting;
+  const waitingRef = useRef<any[]>(nextCandidates);
+  waitingRef.current = nextCandidates;
+  const windowed = pageWindow(shown.length, filters.page, HOMEWORK_PAGE_SIZE);
+  const paged = {
+    page: windowed.page,
+    totalPages: windowed.totalPages,
+    total: shown.length,
+    rangeLabel: windowed.rangeLabel,
+    slice: shown.slice(windowed.start, windowed.end),
+    setPage: (page: number) => setFilters({ page }),
+  };
 
   // What kind of work a row is. Only the To grade read carries the homework's
   // submission_type, so a row in the other views is looked up there; a row the
@@ -244,11 +336,16 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
 
   // The existing video review for one homework (the same dialog as the
   // assignment's "Review videos"); the child's own video is marked in it.
-  const [videoReview, setVideoReview] = useState<{ homeworkId: string; studentName: string } | null>(null);
+  // The child is found there by `student_id` (the submission row carries it), never by name (R2 N13).
+  const [videoReview, setVideoReview] = useState<{ homeworkId: string; studentId: string | null; studentName: string } | null>(null);
   const openVideoReview = (submission: any) => {
     const homeworkId = submission?.homework_id ?? null;
     if (!homeworkId) return;
-    setVideoReview({ homeworkId, studentName: submission?.students?.full_name ?? "" });
+    setVideoReview({
+      homeworkId,
+      studentId: typeof submission?.student_id === "string" ? submission.student_id : null,
+      studentName: submission?.students?.full_name ?? "",
+    });
   };
 
   const resetForm = () => {
@@ -262,7 +359,12 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
     setReverseDone(false);
   };
 
-  const openSubmission = (submission: any) => {
+  /**
+   * Open a piece of work in the panel. From the list it is a new history entry (Back closes the panel and the
+   * list is as it was); "Grade the next one" replaces it, so Back still goes to the list, not to the work
+   * just graded.
+   */
+  const openSubmission = (submission: any, how: "push" | "replace" = "push") => {
     // The text panel refuses video work (R2 ruling M1) and work whose kind it cannot tell.
     if (kindOf(submission) === "video") {
       closePanel();
@@ -272,17 +374,77 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
     if (kindOf(submission) !== "text") return;
     resetForm();
     setSaved(null);
-    openId.current = submission.id;
+    setStaleLink(false);
     // Keep the To grade row (it carries submission_type), so the panel's own check stays true while it is open.
-    setSelectedSubmission(waitingById.get(submission.id) ?? submission);
+    const row = waitingById.get(submission.id) ?? submission;
+    setPanelRow(row);
+    setAwaitingUrl(row.id);
+    openId.current = row.id;
+    if (how === "replace") {
+      setSearchParams((prev) => withSubmission(prev, row.id), { replace: true, state: location.state });
+    } else {
+      setSearchParams((prev) => withSubmission(prev, row.id), { state: PANEL_STATE });
+    }
   };
 
+  // The work being closed while the step back is on its way (the address still names it for a moment), so the
+  // link effect below does not open it again.
+  const closingId = useRef<string | null>(null);
+
+  /** Back to grading: the exact filtered list. A step back when the list pushed the entry, else the same list. */
   const closePanel = () => {
     openId.current = null;
-    setSelectedSubmission(null);
     setSaved(null);
     setConfirmReverse(false);
+    setPanelRow(null);
+    setAwaitingUrl(null);
+    if (!urlSubmissionId) return;
+    closingId.current = urlSubmissionId;
+    if ((location.state as { gradingPanel?: boolean } | null)?.gradingPanel) navigate(-1);
+    else setSearchParams((prev) => withoutSubmission(prev), { replace: true });
   };
+
+  // A link (or a reload) naming a piece of work: open it once the waiting work is read, if it is still waiting
+  // and written work; a video goes to the video review; anything else is said, not opened.
+  useEffect(() => {
+    if (!urlSubmissionId) {
+      closingId.current = null;
+      return;
+    }
+    // While this list's own opening is on its way to the address, the address still names the work before it.
+    if (awaitingUrl) return;
+    if (panelRow?.id === urlSubmissionId || closingId.current === urlSubmissionId) return;
+    if (!waitingQuery.isSuccess) return;
+    const row = (waitingQuery.data ?? []).find((s: any) => s.id === urlSubmissionId);
+    if (row && !isVideoWork(row)) {
+      resetForm();
+      setSaved(null);
+      setStaleLink(false);
+      setPanelRow(row);
+      return;
+    }
+    if (row) openVideoReview(row);
+    // With more than 500 waiting, only the oldest 500 were read: the work may be waiting among the rest.
+    else setStaleLink((waitingQuery.data ?? []).length > WAITING_LIMIT ? "beyond" : "gone");
+    setSearchParams((prev) => withoutSubmission(prev), { replace: true });
+    // Only the address and the read decide this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlSubmissionId, waitingQuery.isSuccess, waitingQuery.data, awaitingUrl]);
+
+  // Back (or anything that drops `submission`) closed the panel: a confirm opened from it closes with it, and the
+  // panel forgets what was typed and saved, so Forward opens it again only through the link check above (fresh,
+  // and only while the work is still waiting).
+  useEffect(() => {
+    if (selectedSubmission) return;
+    setConfirmReverse(false);
+    if (panelRow) {
+      setPanelRow(null);
+      setSaved(null);
+      resetForm();
+    }
+    // Only the panel's closing decides this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSubmission]);
 
   const invalidateLists = () => {
     queryClient.invalidateQueries({ queryKey: ["all-homework-submissions"] });
@@ -529,14 +691,70 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
   const loading = classIdsQuery.isPending || (classIds !== undefined && activeQuery.isPending);
   const failed = classIdsQuery.isError || activeQuery.isError;
   const retry = () => {
-    if (classIdsQuery.isError) void classIdsQuery.refetch();
-    else void activeQuery.refetch();
+    if (classIdsQuery.isError) {
+      void classIdsQuery.refetch();
+      // The class picker above starts from the same `teachers` read and left its message to this one: one Try
+      // again for one failure (R2 N4). Cache only: the picker's own query runs again.
+      void queryClient.invalidateQueries({ queryKey: ASSIGNMENT_CLASSES_KEY });
+    } else void activeQuery.refetch();
   };
   const retrying = classIdsQuery.isFetching || activeQuery.isFetching;
   const classFiltered = !!classFilter && classFilter !== "all";
+  const orderWords = filters.sort === "oldest" ? "oldest first" : "newest first";
+  const listFiltered = gradingFiltered(filters) || classFiltered;
+  // Search, order and class back to the defaults, in one change of the address (the view stays).
+  const resetFilters = () => {
+    writeQ("");
+    setSearchParams(
+      (prev) => {
+        const next = withGradingFilters(prev, { q: "", sort: defaultSortFor(view) });
+        next.delete("class");
+        next.delete("session");
+        next.delete("lesson");
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  const changeSearch = (q: string) => {
+    writeQ(q);
+    setFilters({ q });
+  };
+  const clearSearch = () => changeSearch("");
+
+  const filterBar = (
+    <FilterBar
+      query={qInput}
+      onQueryChange={changeSearch}
+      searchLabel="Search"
+      placeholder="Child, homework or class"
+      // The waiting summary below says the count; the bar speaks only for a search.
+      resultCount={!loading && !failed && searching ? shown.length : undefined}
+      formatResultCount={(n) =>
+        `${n.toLocaleString("en-US")} of ${inView.length.toLocaleString("en-US")} ${n === 1 ? "matches" : "match"} the search`
+      }
+      onReset={listFiltered ? resetFilters : undefined}
+      resetLabel="Reset filters"
+    >
+      {/* Only the class read is shared with the picker; its Retry below refreshes the picker too. */}
+      {renderClassControl ? renderClassControl({ listFailed: classIdsQuery.isError }) : null}
+      <div className="w-full space-y-2 sm:w-48">
+        <label htmlFor="grading-order" className="block text-hec-small font-medium text-hec-ink">Order</label>
+        <Select value={filters.sort} onValueChange={(value) => setFilters({ sort: value as GradingSort })}>
+          <SelectTrigger id="grading-order" className="min-h-hec-target w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="oldest">Oldest first</SelectItem>
+            <SelectItem value="newest">Newest first</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    </FilterBar>
+  );
 
   const viewBar = (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div role="group" aria-label="Which submissions to show" className="flex flex-wrap gap-2">
         {VIEWS.map((item) => {
           const active = view === item.value;
@@ -567,22 +785,34 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
           );
         })}
       </div>
-      <p className="text-hec-small text-hec-ink-soft" aria-live="polite">
+      {filterBar}
+      {/* The waiting summary. Not a live region: the filter bar's count speaks for a search, the chips for a view. */}
+      <p className="text-hec-small text-hec-ink-soft">
         {view === "waiting"
           ? waitingQuery.isSuccess
             ? (moreWaiting
                 ? classFiltered
-                  ? `At least ${waiting.length.toLocaleString("en-US")} in this class (the oldest ${WAITING_LIMIT.toLocaleString("en-US")} across your classes were checked), oldest first.`
-                  : `More than ${WAITING_LIMIT.toLocaleString("en-US")} pieces of work are waiting for a grade. The oldest ${WAITING_LIMIT.toLocaleString("en-US")} are shown, oldest first.`
+                  ? `At least ${waiting.length.toLocaleString("en-US")} in this class (the oldest ${WAITING_LIMIT.toLocaleString("en-US")} across your classes were checked), ${orderWords}.`
+                  : `More than ${WAITING_LIMIT.toLocaleString("en-US")} pieces of work are waiting for a grade. The oldest ${WAITING_LIMIT.toLocaleString("en-US")} are shown, ${orderWords}.`
                 : waiting.length === 0
                   ? ""
-                  : `${waiting.length.toLocaleString("en-US")} ${waiting.length === 1 ? "piece" : "pieces"} of work waiting for a grade${classFiltered ? " in this class" : ""}, oldest first.`) +
+                  : `${waiting.length.toLocaleString("en-US")} ${waiting.length === 1 ? "piece" : "pieces"} of work waiting for a grade${classFiltered ? " in this class" : ""}, ${orderWords}.`) +
               (videoWaiting > 0
                 ? ` ${videoWaiting.toLocaleString("en-US")} of ${videoWaiting === 1 ? "them is a video" : "them are videos"}, reviewed in the video review.`
                 : "")
             : ""
-          : "The latest 100 submissions, newest first."}
+          : `From the latest 100 submissions, ${orderWords}.`}
       </p>
+      {staleLink ? (
+        <p role="status" className="flex items-start gap-2 text-hec-small text-hec-ink">
+          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
+          <span className="min-w-0">
+            {staleLink === "beyond"
+              ? `The work in the link is not among the oldest ${WAITING_LIMIT.toLocaleString("en-US")} waiting, so it was not opened. It can be opened from this list once older work is graded.`
+              : "The work in the link is not waiting for a grade any more (it may have been graded), so it was not opened."}
+          </span>
+        </p>
+      ) : null}
     </div>
   );
 
@@ -596,6 +826,15 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
         body="Nothing was changed. This is not the same as having nothing to grade."
         onRetry={retry}
         retrying={retrying}
+      />
+    );
+  } else if (shown.length === 0 && searching && inView.length > 0) {
+    body = (
+      <EmptyState
+        kind="filtered"
+        title="Nothing matches the search"
+        body="Try fewer words, or part of the child's name. Accents are not needed."
+        action={<Button variant="outline" onClick={clearSearch}>Clear the search</Button>}
       />
     );
   } else if (shown.length === 0) {
@@ -832,15 +1071,18 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
                 </div>
               ) : (
                 <p className="text-hec-body text-hec-ink-soft">
-                  Nothing else is waiting for a grade{classFiltered ? " in this class" : ""}.
+                  {searching && view === "waiting"
+                    ? "Nothing else waiting matches the search."
+                    : `Nothing else is waiting for a grade${classFiltered ? " in this class" : ""}.`}
                 </p>
               )}
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                 <Button variant="outline" autoFocus={!savedNext} className="w-full sm:w-auto" onClick={closePanel}>
-                  Back to the list
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  Back to grading
                 </Button>
                 {savedNext ? (
-                  <Button autoFocus className="w-full sm:w-auto" onClick={() => openSubmission(savedNext)}>
+                  <Button autoFocus className="w-full sm:w-auto" onClick={() => openSubmission(savedNext, "replace")}>
                     Grade the next one
                   </Button>
                 ) : null}
@@ -857,7 +1099,8 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
               </DialogHeader>
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                 <Button variant="outline" className="w-full sm:w-auto" onClick={closePanel}>
-                  Back to the list
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  Back to grading
                 </Button>
                 <Button
                   autoFocus
@@ -949,7 +1192,7 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
                     aria-describedby={gradeError ? "grade-error grade-help" : "grade-help"}
                     className="text-hec-body"
                   />
-                  <p id="grade-help" className="text-hec-caption text-hec-ink-soft">Press Enter to save. Escape closes without saving.</p>
+                  <p id="grade-help" className="text-hec-caption text-hec-ink-soft">Press Enter to save. Escape goes back to grading without saving.</p>
                   {gradeError ? (
                     <p id="grade-error" className="flex items-center gap-1 text-hec-caption text-hec-danger">
                       <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1002,9 +1245,16 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
                   />
                 </div>
 
-                <Button type="submit" disabled={!grade || gradeMutation.isPending} className="w-full">
-                  {gradeMutation.isPending ? "Saving..." : "Save grade"}
-                </Button>
+                <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                  {/* The way back to the exact filtered list, named, beside the save (C1). Nothing is saved. */}
+                  <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={closePanel}>
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    Back to grading
+                  </Button>
+                  <Button type="submit" disabled={!grade || gradeMutation.isPending} className="w-full sm:flex-1">
+                    {gradeMutation.isPending ? "Saving..." : "Save grade"}
+                  </Button>
+                </div>
 
                 {/* Rare actions, away from the primary button. */}
                 <div className="border-t border-hec-line pt-2">
@@ -1125,6 +1375,7 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses }: H
 
       <HomeworkVideosDialog
         homeworkId={videoReview?.homeworkId ?? null}
+        focusStudentId={videoReview?.studentId ?? null}
         focusStudentName={videoReview?.studentName}
         onClose={() => {
           setVideoReview(null);

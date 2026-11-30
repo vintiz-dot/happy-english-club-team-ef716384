@@ -352,7 +352,7 @@ export function ReadingTheoryScoreEntry({
                         </div>
 
                         {/* Current Score */}
-                        <div className={ivory ? "text-center text-hec-small text-hec-ink-soft tabular-nums" : "text-center text-sm text-muted-foreground font-mono"}>
+                        <div className="text-center text-hec-small text-hec-ink-soft tabular-nums">
                           {student.currentScore}
                         </div>
 

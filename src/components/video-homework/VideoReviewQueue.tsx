@@ -7,11 +7,12 @@
  */
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Hourglass, Video } from "lucide-react";
+import { Hourglass, UserRound, Video } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { dayjs } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import { videoDb } from "@/lib/video/recorder";
+import { childFirst } from "@/lib/teacherPageContext";
 import { EmptyState, ErrorState, Section, SkeletonRows, StatusBadge, FOCUS, NAME } from "@/components/aurelia";
 import { VideoReviewPanel } from "./VideoReviewPanel";
 
@@ -21,7 +22,9 @@ export function useVideoQueue(filter?: { homeworkId?: string }) {
     queryFn: async () => {
       let q = videoDb
         .from("video_submissions")
-        .select("id, status, processing_stage, submitted_at, attempt, students(full_name), homeworks(title), video_analyses(overall_score, teacher_attention)")
+        // student_id (C1, 30 Nov 2026): one more column of the same table, so the grading list's "Review the
+        // video" finds the child by id; a name two children share marked both (R2 N13).
+        .select("id, status, processing_stage, submitted_at, attempt, student_id, students(full_name), homeworks(title), video_analyses(overall_score, teacher_attention)")
         .order("submitted_at", { ascending: true });
       q = filter?.homeworkId ? q.eq("homework_id", filter.homeworkId) : q.in("status", ["uploaded", "processing", "ready_for_review", "failed"]);
       const { data, error } = await q;
@@ -51,14 +54,16 @@ function VideoState({ v, score }: { v: any; score: number | null | undefined }) 
   return <StatusBadge tone="neutral">{String(v.status ?? "").replace(/_/g, " ")}</StatusBadge>;
 }
 
-export function VideoRow({ v, onOpen }: { v: any; onOpen: () => void }) {
+export function VideoRow({ v, onOpen, marked = false }: { v: any; onOpen: () => void; marked?: boolean }) {
   const analysis = Array.isArray(v.video_analyses) ? v.video_analyses[0] : v.video_analyses;
   return (
     <button
       type="button"
       onClick={onOpen}
       className={cn(
-        "flex min-h-hec-target w-full flex-wrap items-start gap-2 rounded-hec-md border border-hec-line bg-hec-surface p-3 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60",
+        "flex min-h-hec-target w-full flex-wrap items-start gap-2 rounded-hec-md border bg-hec-surface p-3 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60",
+        // The child the teacher came from: a stronger edge AND the words "This child" (never the edge alone).
+        marked ? "border-hec-action" : "border-hec-line",
         FOCUS,
       )}
     >
@@ -70,6 +75,7 @@ export function VideoRow({ v, onOpen }: { v: any; onOpen: () => void }) {
         </p>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {marked ? <StatusBadge tone="neutral" icon={UserRound}>This child</StatusBadge> : null}
         {analysis?.teacher_attention ? <StatusBadge tone="warn">Needs your attention</StatusBadge> : null}
         <VideoState v={v} score={analysis?.overall_score} />
       </div>
@@ -165,23 +171,28 @@ export function VideoReviewQueue({
 
 /**
  * Every video sent for one homework, for the assignment's "Review videos" button
- * and the grading list's "Review the video". `focusStudentName` (display only)
- * puts that child's videos first and marks them; the read is the same.
+ * and the grading list's "Review the video". `focusStudentId` (display only)
+ * puts that child's videos first and marks them, matched by the child's id and
+ * never by name: two children of a class can share a full name (R2 N13).
+ * `focusStudentName` is only the name said in the sentence. The read is the same.
  */
 export function HomeworkVideosDialog({
   homeworkId,
   onClose,
+  focusStudentId,
   focusStudentName,
 }: {
   homeworkId: string | null;
   onClose: () => void;
+  focusStudentId?: string | null;
   focusStudentName?: string;
 }) {
   const { data: raw = [], isLoading, isError, refetch, isFetching } = useVideoQueue({ homeworkId: homeworkId ?? undefined });
   const [open, setOpen] = useState<string | null>(null);
-  const isFocus = (v: any) => !!focusStudentName && v?.students?.full_name === focusStudentName;
-  const data = focusStudentName ? [...raw.filter(isFocus), ...raw.filter((v) => !isFocus(v))] : raw;
-  const focusFound = !!focusStudentName && raw.some(isFocus);
+  const focus = childFirst(raw, focusStudentId);
+  const isFocus = focus.isChild;
+  const data = focus.rows;
+  const focusFound = focus.found;
   return (
     <Dialog open={!!homeworkId} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[85dvh] w-[calc(100vw-2rem)] max-w-xl overflow-y-auto">
@@ -189,8 +200,10 @@ export function HomeworkVideosDialog({
           <DialogTitle>Videos for this homework</DialogTitle>
           <DialogDescription className="break-words">
             {focusFound
-              ? `${focusStudentName}'s video is first. Open it to check the AI draft, then approve. Nothing reaches the family until you approve.`
-              : "Oldest first. Nothing reaches the family until you approve a video."}
+              ? `${focusStudentName || "This child"}'s video is first and marked "This child". Open it to check the AI draft, then approve. Nothing reaches the family until you approve.`
+              : focusStudentId && !isLoading && !isError
+                ? `No video from ${focusStudentName || "this child"} is here yet. Oldest first. Nothing reaches the family until you approve a video.`
+                : "Oldest first. Nothing reaches the family until you approve a video."}
           </DialogDescription>
         </DialogHeader>
         {isLoading ? (
@@ -208,7 +221,7 @@ export function HomeworkVideosDialog({
           <ul className="space-y-2">
             {data.map((v) => (
               <li key={v.id} aria-current={isFocus(v) ? "true" : undefined}>
-                <VideoRow v={v} onOpen={() => setOpen(v.id)} />
+                <VideoRow v={v} onOpen={() => setOpen(v.id)} marked={isFocus(v)} />
               </li>
             ))}
           </ul>
