@@ -215,15 +215,19 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
     };
   };
 
-  // The open lesson, from the address. A lesson that is not in this month's rows (an old link) opens
-  // nothing, and its parameter is taken out once the month has answered.
+  // The open lesson, from the address. A lesson that is not in this month's rows (an old or hand-made
+  // link: a lesson opened here always carries its month) opens nothing: once the month has answered, its
+  // parameter is taken out and the page says so, with no extra read.
   const selectedSession = useMemo(
     () => (urlSession ? (sessions ?? []).find((s: any) => s.id === urlSession) ?? null : null),
     [urlSession, sessions],
   );
+  const [lessonNotShown, setLessonNotShown] = useState(false);
   useEffect(() => {
     if (!urlSession || !sessions || isFetching) return;
-    if (!sessions.some((s: any) => s.id === urlSession)) patchSearch(navigate, { session: null });
+    if (sessions.some((s: any) => s.id === urlSession)) return;
+    setLessonNotShown(true);
+    patchSearch(navigate, { session: null });
   }, [urlSession, sessions, isFetching, navigate]);
 
   const openSession = (session: any) => {
@@ -268,6 +272,23 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
 
   return (
     <div className="space-y-6">
+      {lessonNotShown && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-hec-md border border-hec-line bg-hec-sunken p-4 text-hec-body text-hec-ink"
+        >
+          <p>That lesson is not in {format(month, "MMMM yyyy")} for this class, so it was not opened. Pick it from the calendar.</p>
+          <Button
+            type="button"
+            variant="ghost"
+            className="min-h-hec-target shrink-0 text-hec-ink-soft"
+            onClick={() => setLessonNotShown(false)}
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
+
       {/* One header row: the month, the view, the one action (Aurelia ADM r2 craft pass: no boxed card around it). */}
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
