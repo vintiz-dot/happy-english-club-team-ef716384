@@ -66,16 +66,19 @@ export const FIGURE = {
     `For each of the ${n} billed student${n === 1 ? "" : "s"}: this month's charge, plus debt carried in, less credit carried in.`,
   lost: "Students who still owe more than the threshold after this month's payments; the amount is what they still owe.",
   billed: "This month's charges after discounts, before anything carried in.",
-  salary: "What calculate-payroll works out for every teacher and assistant this month.",
+  salary: "What Payroll reports for every teacher and assistant this month: worked out now, or the figures paid once payroll is closed.",
   expenditures: "Every expenditure dated this month, less the payroll rows (counted once, under Teacher Salary).",
   excused: "Tuition not charged for lessons marked Excused, each at the child's own lesson price. Not a cost.",
   excusedUnavailable: "Figure unavailable: at least one child's answer did not list its excused lessons.",
   net: "Billed this month less teacher salary and operating costs.",
 } as const;
 
-/** Where the figures came from, said beside the month. */
+/**
+ * Where a Summary figure came from, said after its month ("November 2026, as closed"):
+ * the month's closing copy, a live read, or Payroll's own figure (frozen once payroll closes).
+ */
 export const SOURCE = {
-  live: "live, worked out now",
   snapshot: "as closed",
-  unchecked: "live; whether the month is closed could not be checked",
+  live: "live",
+  payroll: "from Payroll",
 } as const;

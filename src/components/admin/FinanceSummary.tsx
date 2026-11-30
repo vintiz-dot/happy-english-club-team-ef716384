@@ -10,7 +10,7 @@ import { MonthPicker } from "@/components/MonthPicker";
 import { dayjs, monthKey } from "@/lib/date";
 import { formatVND } from "@/lib/money";
 import { Section, Stat, StatRow, SkeletonRows, ErrorState, Money, type ActionSpec } from "@/components/aurelia";
-import { FIGURE, type FinanceView } from "@/lib/copy/finance";
+import { FIGURE, SOURCE, type FinanceView } from "@/lib/copy/finance";
 
 
 /** The supporting figures, one step under Owed / Collected and the Net figure (Stat draws text-hec-figure). Size only. */
@@ -81,13 +81,17 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   // be live and the month's state unchecked. Close checks again by itself.
   const snapUnknown = !!data?.snapshotFailed;
   // Every figure's period in words, with where it came from when that is not plain.
+  // A closed (or unchecked) month says, figure by figure, which are the closing copy and which are not.
+  const sourceMatters = !!data?.isClosed || snapUnknown;
   const figurePeriod = showingMode === "snapshot"
-    ? `${monthLabel}, as closed`
-    : data?.isClosed || snapUnknown
-      ? `${monthLabel}, live`
+    ? `${monthLabel}, ${SOURCE.snapshot}`
+    : sourceMatters
+      ? `${monthLabel}, ${SOURCE.live}`
       : monthLabel;
-  // Excused loss is always worked out from the live answer, even for a closed month.
-  const livePeriod = data?.isClosed || snapUnknown ? `${monthLabel}, live` : monthLabel;
+  // Excused loss and expenditures are always read live, even for a closed month.
+  const livePeriod = sourceMatters ? `${monthLabel}, ${SOURCE.live}` : monthLabel;
+  // Teacher salary is Payroll's own figure (frozen once payroll closes), not the tuition snapshot's.
+  const payrollPeriod = sourceMatters ? `${monthLabel}, ${SOURCE.payroll}` : monthLabel;
 
   // When the figures were read, and whether the latest read failed after a
   // first success (react-query keeps the old answer): never shown as fresh.
@@ -324,7 +328,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                   label="Teacher Salary"
                   // calculate-payroll failed: the hook reports 0, which is not the wage bill. Say so instead.
                   value={payrollOut ? <Unavailable /> : formatVND(data?.totalSalaryActual ?? 0)}
-                  period={monthLabel}
+                  period={payrollPeriod}
                   hint={
                     <span className="block space-y-1">
                       <span className="block tabular-nums">
@@ -365,7 +369,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                   label="Expenditures"
                   // The expenditures read failed: the hook reports none, which is not the month's costs.
                   value={opsOut ? <Unavailable /> : formatVND(data?.operatingExpenditures ?? 0)}
-                  period={monthLabel}
+                  period={livePeriod}
                   hint={
                     opsOut ? (
                       <span className="block text-hec-warn">
