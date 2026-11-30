@@ -12,7 +12,8 @@ export const familyTuitionCopy = {
 
   // ---- Aurelia FIN-TUITION: the statement (src/pages/Tuition.tsx, family and student view)
   "tuition.title": { en: "Tuition", vi: "Học phí", draft: true },
-  "tuition.chooseChild": { en: "Choose a child first, with the name at the top of the page.", vi: "Vui lòng chọn tên con ở đầu trang trước.", draft: true },
+  // C2 FAM: the child's names are the links above the heading (the header switcher steps aside on this page).
+  "tuition.chooseChild": { en: "Choose a child from the names above.", vi: "Vui lòng chọn tên con ở phía trên.", draft: true },
   "tuition.loading": { en: "Loading the bill for {month}", vi: "Đang tải hóa đơn tháng {month}", draft: true },
   "tuition.failed.title": { en: "The bill for {month} could not be loaded", vi: "Chưa tải được hóa đơn tháng {month}", draft: true },
   "tuition.failed.body": {
@@ -73,6 +74,12 @@ export const familyTuitionCopy = {
 
   // ---- Aurelia C1 FAM: spoken (a polite live region) when the child or month on the page changes.
   "tuition.showing": { en: "Showing {name}'s tuition", vi: "Đang xem học phí của {name}", draft: true },
+
+  // ---- Aurelia C2 FAM (R5 Minor 8): the lesson list's state words with their Vietnamese. calculate-tuition lists a
+  // billed lesson by its register mark (Present, Late, Absent, Excused; those words are familyCopy att.*) or as
+  // Scheduled when it has not happened yet; "Held" is an older answer's word.
+  "tuition.session.Scheduled": { en: "Scheduled", vi: "Đã lên lịch", draft: true },
+  "tuition.session.Held": { en: "Held", vi: "Đã học", draft: true },
 
   // The bill's state, Vietnamese under the existing English word (lib/tuitionStatus getIvoryTuitionStatusBadge decides it).
   "tuition.state.settled": { en: "Settled", vi: "Đã thanh toán", draft: true },
