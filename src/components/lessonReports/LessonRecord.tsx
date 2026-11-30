@@ -103,6 +103,8 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
   const states = recordPartStates({ failed, has: { talk: !noTalk, children: !noKids, transcript: !noTranscript } });
   const failedSet = new Set(failed ?? []);
   const sourcesOf = (p: RecordPart) => RECORD_PART_SOURCES[p].filter((s) => failedSet.has(s)).map((s) => RECORD_SOURCE_WORD[s]);
+  // The admin's source line: "no" only when the read answered; a failed read, or one not reported, says so.
+  const found = (yes: boolean, source: string) => (yes ? "yes" : failedSet.has(source) ? "could not be read" : failed === null ? "none found" : "no");
   // A part is rendered when it has something, when its read failed, or (outside the workspace) to say it is empty.
   const showPart = (p: RecordPart) => states.parts[p] === "shown" || states.parts[p] === "failed" || !quietWhenEmpty;
   // Turns of a pasted transcript that carry no time: said, never given a made-up one.
@@ -142,6 +144,13 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
             <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
               <CircleDashed aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
               <span>Nothing from these sources is shown for this lesson: none was found, or this login could not read it.</span>
+            </p>
+          )}
+          {/* Some parts shown, others hidden, and the reads do not say whether they failed: the hidden ones are not
+              claimed to be empty. */}
+          {quietWhenEmpty && states.allEmpty === null && Object.values(states.parts).includes("unknown") && (
+            <p className="text-hec-caption text-hec-ink-soft">
+              Parts not shown here had nothing found, or could not be read by this login.
             </p>
           )}
 
@@ -267,11 +276,11 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
 
           {role === "admin" && (
             <p className="text-hec-caption text-hec-ink-soft">
-              Sources found for this lesson: approved report {d.sources.approved ? "yes" : failedSet.has("approved") ? "could not be read" : "no"},
-              draft {d.sources.draft ? "yes" : failedSet.has("draft") ? "could not be read" : "no"},
-              lesson monitor {d.sources.monitor ? "yes" : failedSet.has("monitor") ? "could not be read" : "no"},
-              saved transcript {d.sources.transcript ? "yes" : failedSet.has("transcripts") ? "could not be read" : "no"},
-              who's-speaking taps {d.sources.taps ? "yes" : failedSet.has("marks") ? "could not be read" : "no"}.
+              Sources found for this lesson: approved report {found(d.sources.approved, "approved")},
+              draft {found(d.sources.draft, "draft")},
+              lesson monitor {found(d.sources.monitor, "monitor")},
+              saved transcript {found(d.sources.transcript, "transcripts")},
+              who's-speaking taps {found(d.sources.taps, "marks")}.
             </p>
           )}
         </>
