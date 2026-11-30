@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Ban, CircleHelp, CircleX, EyeOff, Hourglass } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -81,6 +81,13 @@ const VOICE_GROUPS_FRAME = cn(
   "[&_[data-voice-group]]:rounded-none [&_[data-voice-group]]:border-x-0 [&_[data-voice-group]]:border-t-0 [&_[data-voice-group]]:border-b",
   "[&_[data-voice-group]]:border-hec-line [&_[data-voice-group]]:bg-transparent [&_[data-voice-group]]:px-0 [&_[data-voice-group]]:pb-4",
 );
+
+/**
+ * VoiceGroups (the pilot's file, unchanged) drawn again only when its own props change (Aurelia C3, R6 Minor 8): the
+ * playhead re-renders the workspace about 20 times a second while a voice plays, and every prop given here is stable
+ * between those frames (memoised rows, lines, roster, names, hints, spans and the play callback below).
+ */
+const StableVoiceGroups = memo(VoiceGroups);
 
 /**
  * The incoming region fades in at duration-hec-tab; nothing else moves. Off at motion level "off" and under
@@ -261,6 +268,13 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
     }, { replace: true });
   }, []);
   const seek = (t: number) => { audio.seek(t, true); writeMoment(t); };
+  // A voice group's span, played to its end: one function while playback is possible (C3), so Who spoke's list is
+  // not drawn again with every frame of the playhead.
+  const audioSeek = audio.seek;
+  const playSpan = useMemo(
+    () => (audio.canSeek ? (t: number, until?: number) => audioSeek(t, true, until) : undefined),
+    [audio.canSeek, audioSeek],
+  );
 
   // Paused at a moment (by the person, by leaving for a region with no player, or at a span's end): that moment.
   const lastStatus = useRef(audio.status);
@@ -423,9 +437,11 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
     return () => { list.removeEventListener("scroll", check); window.removeEventListener("resize", check); };
   }, [view]);
 
+  // The lesson's own regions sit on a sunken track (C3, R5 Minor 9 / R6): the shell's section strip above is an open
+  // underline row on the page, so the two rows no longer read as one menu twice. Same tabs, keys and underline.
   return (
     <UnderlineTabs ref={tabsRef} label="Lesson report regions" value={view} onValueChange={changeView} items={items}
-      listClassName={cn("gap-x-4 sm:gap-x-6",
+      listClassName={cn("gap-x-4 rounded-hec-md bg-hec-sunken px-3 shadow-none sm:gap-x-6",
         tabsClipped && "[-webkit-mask-image:linear-gradient(to_right,black_calc(100%_-_2.5rem),transparent)] [mask-image:linear-gradient(to_right,black_calc(100%_-_2.5rem),transparent)]")}>
       {/* The player stays mounted (it holds the <audio>); it shows above the regions that can seek. */}
       {visible ? (
@@ -510,8 +526,8 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
                       ? "A child is named only by your answer; the computer's guess stays a question until then."
                       : "Every voice group of this lesson has an answer. Change one if it is wrong."}>
                     <div ref={groupsRef} className={VOICE_GROUPS_FRAME}>
-                      <VoiceGroups reportId={reportId} rows={groupsQ.data} voices={voices} lines={pilotView.lines} kids={roster}
-                        nameOf={nameOf} play={audio.canSeek ? (t, until) => audio.seek(t, true, until) : undefined} hints={hints} spans={spans} />
+                      <StableVoiceGroups reportId={reportId} rows={groupsQ.data} voices={voices} lines={pilotView.lines} kids={roster}
+                        nameOf={nameOf} play={playSpan} hints={hints} spans={spans} />
                     </div>
                   </Section>
                 ) : (
