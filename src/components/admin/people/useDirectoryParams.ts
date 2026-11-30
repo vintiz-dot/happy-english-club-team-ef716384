@@ -20,6 +20,7 @@ import {
   readDirectoryMemory,
   readDirectorySearch,
   rememberDirectory,
+  rememberDirectoryLeft,
   queryWithout,
   type Directory,
 } from "@/components/admin/profile/returnPath";
@@ -99,15 +100,17 @@ export function useSearchText(name: string = "q", pauseMs: number = 300, directo
     if (legacySeen) update({ [name]: null });
   }, [legacySeen, name, update]);
 
-  // A link that hands this list a search while it is already open: a new entry ("PUSH"), never this list's own
-  // replace (its writes keep the state, so the handed value would otherwise come back over what was typed since).
+  // A link to this list while it is already open (a new entry, "PUSH"; never this list's own replace, whose writes
+  // keep the state): the search it hands over, else an old `?q=` it carries, else none. So the menu's plain link
+  // to the same list clears the box, as a plain address did before.
   const handedNow = readDirectorySearch(location.state);
   const entry = location.key;
   useEffect(() => {
-    if (navigation !== "PUSH" || handedNow === null) return;
-    setText(handedNow);
-    setAsked(handedNow);
-  }, [entry, navigation, handedNow]);
+    if (navigation !== "PUSH") return;
+    const next = handedNow ?? legacy ?? "";
+    setText(next);
+    setAsked(next);
+  }, [entry, navigation, handedNow, legacy]);
 
   // The pause before what is typed is asked for.
   useEffect(() => {
@@ -122,6 +125,16 @@ export function useSearchText(name: string = "q", pauseMs: number = 300, directo
   useEffect(() => {
     if (directory) rememberDirectory(directory, filters, asked);
   }, [directory, filters, asked]);
+
+  // As the list closes: the page it was left for (React Router has already put that address in the bar) and the box
+  // as it stood, typed text included (a row can be opened before the pause), so only that profile offers "Back to
+  // students (filtered)", and it brings back exactly what was on screen.
+  const leaving = useRef({ filters, text });
+  leaving.current = { filters, text };
+  useEffect(() => {
+    if (!directory) return;
+    return () => rememberDirectoryLeft(directory, leaving.current.filters, leaving.current.text, window.location.pathname);
+  }, [directory]);
 
   // `also`: other parameters to change in the SAME write. React Router's setter does not queue: two writes in one
   // tick would each start from the same address, and the second would undo the first.
