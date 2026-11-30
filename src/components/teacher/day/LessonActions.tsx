@@ -19,11 +19,17 @@ import { ClipboardCheck, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
-import { REGISTER_ACTIONS, REGISTER_WORDS, registerOpensAt, type LessonState } from "./lessonState";
+import { REGISTER_ACTIONS, REGISTER_WORDS, registerOpensAt, type LessonState, type RegisterNote } from "./lessonState";
 
 export interface LessonActionsProps {
   sessionId: string;
   state: LessonState;
+  /**
+   * What this device knows about the register's save (useRegisterNotes). When it names its own action (a failed
+   * save: "Open and try again"; marks kept: "Finish marking"), the register button says that, as the attendance
+   * page's row does for the same register (C2 TCH, R5 Minor 2).
+   */
+  note?: RegisterNote | null;
   /** "primary": one filled button (the NOW card). "secondary": all quiet (timeline rows). Default "secondary". */
   emphasis?: "primary" | "secondary";
   /** Stack full width on a phone (the NOW card). */
@@ -44,9 +50,11 @@ export function reportOffered(state: LessonState): boolean {
   return state.kind !== "cancelled" && state.kind !== "upcoming";
 }
 
-export function LessonActions({ sessionId, state, emphasis = "secondary", stretch = false, className }: LessonActionsProps) {
+export function LessonActions({ sessionId, state, note, emphasis = "secondary", stretch = false, className }: LessonActionsProps) {
   if (state.kind === "cancelled") return null;
   const marked = state.held;
+  // The register's own word, unless this device's note names another (a failed save, marks kept on this device).
+  const registerWord = note?.action ?? (marked ? REGISTER_ACTIONS.check : REGISTER_ACTIONS.mark);
   const showReport = reportOffered(state);
   // Which one is filled (primary emphasis only): the report once marked, else an OPEN register.
   const filled: "register" | "report" | null =
@@ -57,15 +65,15 @@ export function LessonActions({ sessionId, state, emphasis = "secondary", stretc
   // (R4 consistency). In a row of the day it is a quiet link, so a held lesson is not as loud as a waiting
   // register (R4 Minor 2); the outlined button stays for a register that still needs marking.
   const register = state.registerOpen ? (
-    marked && emphasis !== "primary" ? (
+    marked && emphasis !== "primary" && !note?.action ? (
       <TextLink key="register" to={registerHref(sessionId)} className="whitespace-nowrap">
-        {REGISTER_ACTIONS.check}
+        {registerWord}
       </TextLink>
     ) : (
       <Button key="register" asChild variant={filled === "register" ? "default" : "outline"} className={width}>
         <Link to={registerHref(sessionId)}>
           <ClipboardCheck aria-hidden="true" />
-          {marked ? REGISTER_ACTIONS.check : REGISTER_ACTIONS.mark}
+          {registerWord}
         </Link>
       </Button>
     )
