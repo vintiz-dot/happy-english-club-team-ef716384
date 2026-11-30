@@ -237,7 +237,7 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
                         {mission.due_date && (
                           <span className="flex items-center gap-1 tabular-nums">
                             <Clock className="h-3 w-3" aria-hidden="true" />
-                            Due: {format(new Date(mission.due_date), "MMM d, yyyy")}
+                            Due: {format(new Date(mission.due_date), "d MMM yyyy")}
                           </span>
                         )}
                         {isDueSoon && status === "active" && <span className="font-medium text-hec-warn">Due soon</span>}
