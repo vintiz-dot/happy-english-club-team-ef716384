@@ -161,7 +161,12 @@ export default function TeacherVocabularyAudit() {
     setSelectedClass(id);
     if (linkCtx.classId || linkCtx.sessionId) setSearchParams((prev) => withClass(prev, null), { replace: true });
   };
-  const clearLink = () => setSearchParams((prev) => withClass(prev, null), { replace: true });
+  // "Clear the link": the link and its class go, back to the first class (the page's own start, as before).
+  const clearLink = () => {
+    const linked = linkApplied.current ?? linkCtx.classId;
+    if (linked && selectedClass === linked && classes.length > 0) setSelectedClass(classes[0].id);
+    setSearchParams((prev) => withClass(prev, null), { replace: true });
+  };
 
   // ── Load teacher's classes ──
   useEffect(() => {

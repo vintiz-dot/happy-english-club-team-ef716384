@@ -217,7 +217,11 @@ export function TeacherJournalViewEnhanced() {
         what="the journal"
         instead="no class is chosen yet"
         clearLabel="Clear the link"
-        onClear={clearLink}
+        onClear={() => {
+          // The link's class goes with the link, back to "Choose a class".
+          if (linkApplied.current && selectedClassId === linkApplied.current) setSelectedClassId("");
+          clearLink();
+        }}
       />
       <UnderlineTabs
         label="Journal kinds"
