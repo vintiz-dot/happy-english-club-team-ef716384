@@ -66,8 +66,12 @@ function RecentlyDecided() {
               <span className="font-medium">{r.students?.full_name ?? "A child"}</span>
               {" for "}{r.classes?.name ?? "a class"}
               <span className="block text-hec-ink-soft">
-                {r.resolved_at ? "Decided on " + dateOf(r.resolved_at) : "Decision date not recorded"}
-                {r.resolved_by ? " by an administrator" : ""}
+                {/* R5 Minor: "Decision date not recorded by an administrator" read as if nobody recorded it. */}
+                {r.resolved_at
+                  ? `Decided on ${dateOf(r.resolved_at)}${r.resolved_by ? " by an administrator" : ""}`
+                  : r.resolved_by
+                    ? "Decided by an administrator; the date was not recorded"
+                    : "Decided; the date was not recorded"}
               </span>
             </p>
             <StatusBadge tone={r.status === "approved" ? "success" : "neutral"}>
@@ -120,6 +124,10 @@ export function EnrollmentRequestsManager() {
     queryClient.invalidateQueries({ queryKey: ["admin-enrollment-requests"] });
     queryClient.invalidateQueries({ queryKey: ["admin-enrollment-requests-decided"] });
     queryClient.invalidateQueries({ queryKey: ["students"] });
+    // C2 H3: the counts of waiting requests elsewhere, so the home's queue and Reception's "Next at the desk" do not
+    // still show this request when the admin goes back (both are react-query keys owned by those screens).
+    queryClient.invalidateQueries({ queryKey: ["admin-alerts-queues"] });
+    queryClient.invalidateQueries({ queryKey: ["reception", "enrolment-waiting"] });
   };
 
   // D4 step 3B (G-13): approving enrols through the checked path as the
