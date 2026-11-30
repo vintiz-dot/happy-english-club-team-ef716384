@@ -700,6 +700,8 @@ console.log("=== C2 Major 1: the player follows its element across parts ===");
   ok("Play asks playFrom where to start", /const from = playFrom\(/.test(audio));
   ok("the panel mounts the one <audio> with the hook's ref", /<audio ref=\{audio\.ref\}/.test(panel));
   ok("Pause during a part's download stops it starting afterwards", /if \(statusRef\.current === "loading"\) \{ token\.current\+\+; needsSeek\.current = true; \}/.test(audio));
+  ok("a part that broke mid-play is reloaded by the next Play, not resumed", /if \(r\.failed\) \{ setError\(AUDIO_WORDS\.failed\); loaded\.current = -1; \}/.test(audio));
+  eq("…which playFrom then reads as 'load the head's moment'", P({ loaded: -1, hasSrc: true }), { resume: false, at: 42 });
 }
 
 console.log("=== C2 Major 3: a failed read in What was recorded is not 'none' ===");
@@ -731,6 +733,24 @@ console.log("=== C2 Major 3: a failed read in What was recorded is not 'none' ==
   ok("the failed reads are said with Retry", /Some of what was recorded could not be read/.test(record) && /onRetry=\{\(\) => void q\.refetch\(\)\}/.test(record));
   ok("without the hook's failures the all-empty line does not claim absence", /none was found, or this login could not read it/.test(record));
   ok("the record is on Aurelia parts (no shadcn Badge or Button)", !/@\/components\/ui\/(badge|button)/.test(record) && !/\bEMPTY\b/.test(record));
+  ok("with failures not reported, parts left out are not claimed empty", /Parts not shown here had nothing found, or could not be read by this login/.test(record));
+  ok("the admin's source line never says 'no' for a read that failed or was not reported", /failedSet\.has\(source\) \? "could not be read" : failed === null \? "none found" : "no"/.test(record));
+}
+
+console.log("=== C2 Minors 16-17: readable dates, the pilot reader's rows and history ===");
+{
+  eq("lessonDay", [W.lessonDay("2026-11-29"), W.lessonDay("2026-01-05"), W.lessonDay("2026-11-29T10:00:00Z"), W.lessonDay("29/11/2026"), W.lessonDay("2026-13-01"), W.lessonDay(null)],
+    ["29 Nov 2026", "5 Jan 2026", "29 Nov 2026", "29/11/2026", "2026-13-01", ""]);
+  ok("the list's search finds the shown form and the stored form", W.lessonMatches({ className: "Flyers Comets", date: "2026-11-28" }, "28 nov")
+    && W.lessonMatches({ className: "Flyers Comets", date: "2026-11-28" }, "2026-11-28"));
+  const mon = read2("src/pages/TeacherLessonReports.tsx");
+  ok("monitor rows name the class from the pilot classes already read (no new read)", /classNames\.get\(r\.class_id\)/.test(mon) && /new Map\(pilot\.map\(\(c\) => \[c\.class_id, c\.class_name\]\)\)/.test(mon));
+  ok("'Not linked to a lesson' is inside the row's button, not grey text that looks pressable", /Not linked to a lesson: opens here/.test(mon) && !/Not linked to a lesson: read here/.test(mon));
+  ok("'All monitor reports' goes back over the entry the list opened (marked in history state)", /\{ state: \{ \[FROM_LIST\]: true \} \}/.test(mon) && /navigate\(-1\)/.test(mon));
+  ok("opening a report shows a shaped skeleton, not a spinner", !/Loader2/.test(mon) && /label="Opening the monitor report"/.test(mon));
+  ok("dates are readable on the list, the monitor and the review page",
+    /lessonDay\(r\.date\)/.test(read2("src/pages/TeacherClassReports.tsx")) && /lessonDay\(r\.session_date\)/.test(mon) && /lessonDay\(L\.date\)/.test(read2("src/pages/TeacherLessonReportReview.tsx")));
+  ok("Rebuild is an outline action; Build report stays the primary", /variant=\{row \? "outline" : "default"\}/.test(read2("src/pages/TeacherLessonReportReview.tsx")));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
