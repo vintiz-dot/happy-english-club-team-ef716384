@@ -212,11 +212,11 @@ export const familyCopy = {
   // The age tells two siblings whose names start alike apart (with the full name); the date of birth is never shown.
   "child.age": { en: "Age {n}", vi: "{n} tuổi", draft: true },
   "child.switch": { en: "Your children", vi: "Các con", draft: true },
-  // A link (?student=) naming a child the roster does not list: never shown, and said so. C2 FAM (R5 Minor 1): the
-  // roster lists only the children studying now, so the parent's own child who has LEFT reads the same as another
-  // family's; the sentence is true for both (it says what the page lists and who is shown), never "not on this account".
-  "link.notShown": { en: "The link you opened is for a child this page cannot show: it lists only the children on this account who study at the school now. Showing {name} instead. For a child who has left, the school office can help with their records.", vi: "Trang này không hiển thị được bé trong đường link bạn mở: trang chỉ liệt kê các con trong tài khoản này đang học tại trung tâm. Đang hiển thị {name}. Với bé đã nghỉ học, văn phòng trung tâm có thể hỗ trợ về hồ sơ của bé.", draft: true },
-  "link.notShownNone": { en: "The link you opened is for a child this page cannot show: it lists only the children on this account who study at the school now.", vi: "Trang này không hiển thị được bé trong đường link bạn mở: trang chỉ liệt kê các con trong tài khoản này đang học tại trung tâm.", draft: true },
+  // A link (?student=) naming a child the page does not list: never shown, and said so. C2 FAM (R5 Minor 1): true for
+  // another family's child AND for the parent's own child who has left, never "not on this account". C3 FAM (R6 Minor
+  // 9): two short sentences; why, and what the office can do, sit behind a "Why?" line (link.why*).
+  "link.notShown": { en: "The link you opened is for a child this page cannot show. Showing {name} instead.", vi: "Trang này không hiển thị được bé trong đường link bạn mở. Đang hiển thị {name}.", draft: true },
+  "link.notShownNone": { en: "The link you opened is for a child this page cannot show.", vi: "Trang này không hiển thị được bé trong đường link bạn mở.", draft: true },
   "link.unconfirmed": { en: "We could not check which child this link is for", vi: "Chưa kiểm tra được đường link này dành cho con nào", draft: true },
   // C2 FAM (R5 Major 1): no child is named, so no child's figures or reports are shown.
   "link.unconfirmedBody": { en: "The list of this account's children could not be loaded, so nothing about a child is shown until it is. Try again in a moment.", vi: "Chưa tải được danh sách các con của tài khoản này, nên trang chưa hiển thị thông tin của con nào. Vui lòng thử lại sau ít phút.", draft: true },
@@ -246,6 +246,26 @@ export const familyCopy = {
   "att.unmarkedMany": { en: "{n} held lessons have no mark from the teacher yet, so they are not counted here. The latest: {days}.", vi: "Có {n} buổi học đã diễn ra nhưng giáo viên chưa điểm danh, nên chưa được tính ở đây. Gần nhất: {days}.", draft: true },
   // the last join of a short list of days ("Tue 24 Nov and Thu 26 Nov"); spaces are added by the code
   "list.and": { en: "and", vi: "và", draft: true },
+
+  // ---- Aurelia C3 FAM (30 Nov 2026)
+  // R6 Minor 9: the link note's reason, behind a "Why?" line. On the class reports (children studying now only):
+  "link.why": { en: "Why?", vi: "Vì sao?", draft: true },
+  "link.whyBody": { en: "This page lists only the children on this account who study at the school now. If the link is for your child who has left, the school office can help with their records.", vi: "Trang này chỉ liệt kê các con trong tài khoản này đang học tại trung tâm. Nếu đường link là của con bạn đã nghỉ học, văn phòng trung tâm có thể hỗ trợ về hồ sơ của con.", draft: true },
+  // ...and on Tuition, which also lists a child who has left while a bill of theirs holds money (R6 Major 2):
+  "link.whyBodyTuition": { en: "This page lists the children on this account who study at the school now, and a child who has left while a bill of theirs still holds a charge or a payment. If the link is for your child, the school office can help.", vi: "Trang này liệt kê các con trong tài khoản này đang học tại trung tâm, và con đã nghỉ học nếu hóa đơn của con vẫn còn khoản phí hoặc khoản thanh toán. Nếu đường link là của con bạn, văn phòng trung tâm có thể hỗ trợ.", draft: true },
+  // R6 Minor 7: the one "choose a child" sentence of Tuition and the class reports (a parent is addressed, not a child).
+  "child.chooseAbove": { en: "Choose a child from the names above.", vi: "Vui lòng chọn tên con ở phía trên.", draft: true },
+  // R6 Major 2: Tuition's quiet part for this family's children who have left with a bill holding money.
+  "left.title": { en: "Children who have left", vi: "Các con đã nghỉ học", draft: true },
+  "left.body": { en: "A bill of theirs still holds a charge or a payment.", vi: "Hóa đơn của các con vẫn còn khoản phí hoặc khoản thanh toán.", draft: true },
+  // {month} "September 2026" in English, "09/2026" in Vietnamese
+  "left.latest": { en: "Bill for {month}", vi: "Hóa đơn tháng {month}", draft: true },
+  "left.more": { en: "and {n} more", vi: "và {n} tháng khác", draft: true },
+  // said under the name when the page shows a child who has left
+  "left.shown": { en: "{name} has left the school; this is their bill for {month}.", vi: "{name} đã nghỉ học tại trung tâm; đây là hóa đơn tháng {month} của con.", draft: true },
+  // R6 Minor 8 (Homework, Schedule): the header's child control when the list of children could not be read, so a
+  // page that relies on it is never left with an unnamed child and no word about it.
+  "switcher.failed": { en: "Children could not be loaded", vi: "Chưa tải được danh sách các con", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;
