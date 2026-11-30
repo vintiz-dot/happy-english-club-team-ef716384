@@ -16,7 +16,7 @@ import { buildClassColorMap, getClassColor, type ClassColor } from "@/lib/classC
 import { EmptyState, SkeletonRows } from "@/components/aurelia";
 import { TabIndicator } from "@/components/fx/TabIndicator";
 import { motionDur, useMotionLevel } from "@/components/fx/motion";
-import { patchSearch } from "./lib/searchState";
+import { patchSearch, readDayParam } from "./lib/searchState";
 import {
   CalendarDays,
   CalendarRange,
@@ -53,6 +53,7 @@ import {
 import {
   cursorLabel,
   openingState,
+  readViewParam,
   stepCursor,
   usePersistedView,
   useVisibleRange,
@@ -173,25 +174,41 @@ export default function PremiumCalendar({
   const navigate = useNavigate();
   const [addressParams] = useSearchParams();
   const viewRowId = useId();
-  // With keepInAddress, the address's view and date win on arrival (a reload, Back from a lesson);
-  // otherwise exactly as before: the remembered view, and today. GlobalCalendar starts its first read
-  // from the same openingState, so that read asks for the dates shown.
+  // Without keepInAddress, exactly as before: the remembered view and today, held here. With it (the
+  // Schedule) the address is the one truth for both: `?view=` (else the remembered view) and `?date=`
+  // (else today), so Back, Forward, a reload or the menu's own link to /schedule always show what the
+  // address says. A change writes the address (replace) from the address as it is at that moment, so two
+  // quick presses of Next both count. GlobalCalendar starts its first read from the same openingState.
   const [opening] = useState(() => openingState(keepInAddress, addressParams));
-  const [, storeView] = usePersistedView("week");
-  const [view, setViewState] = useState<CalendarViewType>(opening.view);
+  const [storedView, storeView] = usePersistedView(opening.view);
+  const [localView, setLocalView] = useState<CalendarViewType>(opening.view);
+  const [localCursor, setLocalCursor] = useState(opening.cursor);
+  const addressView = keepInAddress ? readViewParam(addressParams.get("view")) : null;
+  const addressDay = keepInAddress ? readDayParam(addressParams.get("date")) : null;
+  const addressCursor = useMemo(() => (addressDay ? dayjs(addressDay) : nowBangkok()), [addressDay]);
+  const view: CalendarViewType = keepInAddress ? addressView ?? storedView : localView;
+  const cursor = keepInAddress ? addressCursor : localCursor;
+
   const setView = useCallback(
     (next: CalendarViewType) => {
-      setViewState(next);
       storeView(next);
+      if (keepInAddress) patchSearch(navigate, { view: next });
+      else setLocalView(next);
     },
-    [storeView],
+    [keepInAddress, navigate, storeView],
   );
-  const [cursor, setCursor] = useState(opening.cursor);
-  useEffect(() => {
-    if (!keepInAddress) return;
-    const isToday = cursor.isSame(nowBangkok(), "day");
-    patchSearch(navigate, { view, date: isToday ? null : cursor.format("YYYY-MM-DD") });
-  }, [keepInAddress, view, cursor, navigate]);
+  const setCursor = useCallback(
+    (next: dayjs.Dayjs | ((current: dayjs.Dayjs) => dayjs.Dayjs)) => {
+      if (!keepInAddress) {
+        setLocalCursor(next);
+        return;
+      }
+      const latestDay = readDayParam(new URLSearchParams(window.location.search).get("date"));
+      const value = typeof next === "function" ? next(latestDay ? dayjs(latestDay) : nowBangkok()) : next;
+      patchSearch(navigate, { date: value.isSame(nowBangkok(), "day") ? null : value.format("YYYY-MM-DD") });
+    },
+    [keepInAddress, navigate],
+  );
   const focusedDate = useRef<string | null>(null);
   useEffect(() => {
     if (!initialDate || focusedDate.current === initialDate) return;
@@ -277,14 +294,14 @@ export default function PremiumCalendar({
 
   const go = useCallback(
     (direction: 1 | -1) => setCursor((c) => stepCursor(view, c, direction)),
-    [view],
+    [view, setCursor],
   );
-  const goToday = useCallback(() => setCursor(nowBangkok()), []);
+  const goToday = useCallback(() => setCursor(nowBangkok()), [setCursor]);
 
   const openDay = useCallback((dateStr: string) => {
     setCursor(dayjs(dateStr));
     setView("day");
-  }, [setView]);
+  }, [setCursor, setView]);
 
   /* -- drag to reschedule ------------------------------------------------ */
 
