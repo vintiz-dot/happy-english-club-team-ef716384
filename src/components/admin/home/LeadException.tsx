@@ -27,6 +27,7 @@ import { ease, motionDur, useMotionLevel } from "@/components/fx/motion";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { groupTitle, rowName, useDecisionsFromHome, type DecisionRow } from "@/components/admin/AdminAlerts";
+import { balancesDefinition } from "@/lib/adminBalances";
 import { joinNames } from "./leadException";
 
 /** The same frame in every state, so nothing jumps when the lead arrives. */
@@ -49,7 +50,7 @@ function LeadSkeleton() {
   );
 }
 
-function LeadBlock({ row, skipped }: { row: DecisionRow; skipped: string[] }) {
+function LeadBlock({ row, skipped, definition }: { row: DecisionRow; skipped: string[]; definition: string | null }) {
   const { user } = useAuth();
   const titleId = useId();
   // Its own once-a-day record (the greeting's Welcome keeps "admin-home"), so the emphasis plays on the first day's
@@ -83,6 +84,7 @@ function LeadBlock({ row, skipped }: { row: DecisionRow; skipped: string[] }) {
             {row.badge}
           </div>
           {row.detail ? <div className="max-w-prose text-hec-body tabular-nums text-hec-ink-soft">{row.detail}</div> : null}
+          {definition ? <p className="max-w-prose text-hec-caption text-hec-ink-soft">{definition}</p> : null}
           {skipped.length > 0 ? (
             <p className="max-w-prose text-hec-small text-hec-ink-soft">
               Put first without {joinNames(skipped)}: {others} could not be read, so something more urgent may be
@@ -109,6 +111,11 @@ export function LeadException() {
   if (!d) return null;
   if (d.loading || d.lead.state === "pending") return <LeadSkeleton />;
   if (d.lead.state === "none") return null;
+  const lead = d.lead.row;
+  // What a balance is, said ONCE on the page: here when the lead is the only balance (the list says it beside its
+  // Money caption whenever another balance is listed there).
+  const definition =
+    lead.balance && !d.rows.some((r) => r.balance && r.id !== lead.id) ? balancesDefinition(d.thisMonth) : null;
   // keyed by the row: a different lead is a new block (its emphasis does not replay the same day: useFirstArrival)
-  return <LeadBlock key={d.lead.row.id} row={d.lead.row} skipped={d.lead.skipped} />;
+  return <LeadBlock key={lead.id} row={lead} skipped={d.lead.skipped} definition={definition} />;
 }
