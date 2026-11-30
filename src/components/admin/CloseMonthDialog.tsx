@@ -144,12 +144,14 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
       // from the close is permanent until closed again. Display only: the close,
       // its body and its answer are unchanged. The re-close choice is cleared, so
       // Try again saves only the students with no closing copy yet.
+      // insertedCount is every copy written, re-closed ones included (supersededCount
+      // counts the older copies they replaced), so it alone is how many were saved.
       if ((Number(res?.failedCount) || 0) > 0) {
         toast.warning(
-          `${formatMonthLabel(month)} was closed for ${(Number(res.insertedCount) || 0) + (Number(res.supersededCount) || 0)} students; ${res.failedCount} could not be saved. See the dialog.`,
+          `${formatMonthLabel(month)} was closed for ${Number(res.insertedCount) || 0} students; ${res.failedCount} could not be saved. See the dialog.`,
         );
         setPartialClose({
-          saved: (Number(res.insertedCount) || 0) + (Number(res.supersededCount) || 0),
+          saved: Number(res.insertedCount) || 0,
           skipped: Number(res.skippedCount) || 0,
           failedCount: Number(res.failedCount) || 0,
           failedIds: Array.isArray(res.failed) ? res.failed.map((f) => String(f.studentId)) : [],
