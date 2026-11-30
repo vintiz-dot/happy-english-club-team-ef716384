@@ -33,6 +33,7 @@ import {
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { MAX_VIDEO_BYTES, VIDEO_BUCKET, looksLikeDriveLink, uploadForTv, uploadPhotoForTv, videoExt } from "@/lib/receptionMedia";
 import { parseYoutubeId } from "@/lib/auditClips";
+import { dayjs, nowBangkok } from "@/lib/date";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,6 +80,30 @@ const KINDS: { value: Kind; label: string; hint: string }[] = [
   { value: "photo", label: "Photo", hint: "A full-screen photo with a caption. Needs an image." },
   { value: "course", label: "Programme feature", hint: "A spotlight card for a programme, on top of the live class list." },
 ];
+/**
+ * When something happened, on the school's clock (Hanoi, 24 hours, day before month), in the house style, never the
+ * browser's own order (C2, R5 Major R2: "11/30/2026, 10:00:00 AM ago"; on 1 December a Vietnamese reader takes
+ * "12/1/2026" for 12 January). Null when the value is not a time.
+ *   phrase  "at 10:00 today", "yesterday at 18:42", "on 29 Nov at 18:42", "on 29 Nov 2025 at 18:42"
+ *   stamp   "Today, 10:00", "Yesterday, 18:42", "29 Nov, 18:42", "29 Nov 2025, 18:42"
+ *   time    "10:00"
+ */
+function whenOf(at: string | null | undefined): { phrase: string; stamp: string; time: string } | null {
+  if (!at) return null;
+  const t = dayjs(at);
+  if (!t.isValid()) return null;
+  const h = t.tz();
+  const now = nowBangkok();
+  const time = h.format("HH:mm");
+  const day = h.format("YYYY-MM-DD");
+  if (day === now.format("YYYY-MM-DD")) return { phrase: `at ${time} today`, stamp: `Today, ${time}`, time };
+  if (day === now.subtract(1, "day").format("YYYY-MM-DD")) {
+    return { phrase: `yesterday at ${time}`, stamp: `Yesterday, ${time}`, time };
+  }
+  const date = h.format(h.year() === now.year() ? "D MMM" : "D MMM YYYY");
+  return { phrase: `on ${date} at ${time}`, stamp: `${date}, ${time}`, time };
+}
+
 /** A YYYY-MM-DD day in the house short form ("27 Nov 2026"); anything else is shown as it is. */
 const dayLabel = (day: string) => {
   const d = new Date(`${day.slice(0, 10)}T00:00:00`);
@@ -266,14 +291,23 @@ function DeskQueue({ enrolment, feedbackWaiting, onOpenFeedback }: {
                 : <><span className="tabular-nums font-medium text-hec-ink">{feedbackWaiting}</span> {feedbackWaiting === 1 ? "message" : "messages"} the sender agreed to show on the screen, not approved yet.</>}
             </p>
           </div>
-          <Button variant={feedbackWaiting ? "default" : "outline"} className="min-h-hec-target" onClick={onOpenFeedback}>Review the messages</Button>
+          {/* One filled button in the list (C2, R5 Minor): only the first row with something waiting. */}
+          <Button
+            variant={feedbackWaiting && !(enrolment.count && !enrolment.failed) ? "default" : "outline"}
+            className="min-h-hec-target"
+            onClick={onOpenFeedback}
+          >
+            Review the messages
+          </Button>
         </li>
         <li className={rowClass}>
           <div className="min-w-0 flex-1 basis-60">
             <p className="font-medium text-hec-ink">Access cards</p>
-            <p className="text-hec-small text-hec-ink-soft">Issued when a family asks. Open Data, then Student and parent logins, to issue or print one.</p>
+            {/* C2 (R5 Major R1): the card tool is "Student access and recovery" in Data > Sign-in accounts; the link
+                opens that tab (Data's tab is in the address now), not Export and import. */}
+            <p className="text-hec-small text-hec-ink-soft">Issued when a family asks. Opens Data &gt; Sign-in accounts, Student access and recovery, to issue or print one.</p>
           </div>
-          <Button asChild variant="outline" className="min-h-hec-target"><Link to="/admin?tab=data">Open access cards</Link></Button>
+          <Button asChild variant="outline" className="min-h-hec-target"><Link to="/admin?tab=data&sub=users">Open access cards</Link></Button>
         </li>
         <li className={rowClass}>
           <div className="min-w-0 flex-1 basis-60">
@@ -291,13 +325,20 @@ function DeskQueue({ enrolment, feedbackWaiting, onOpenFeedback }: {
 
 function ScreenStatus({ settings }: { settings: Settings | null }) {
   const seen = settings?.last_seen_at ? new Date(settings.last_seen_at) : null;
-  const minutes = seen ? Math.round((Date.now() - seen.getTime()) / 60000) : null;
+  const minutes = seen && !Number.isNaN(seen.getTime()) ? Math.round((Date.now() - seen.getTime()) / 60000) : null;
   const live = minutes !== null && minutes <= 10;
-  return (
-    <StatusBadge tone={live ? "success" : "neutral"}>
-      {seen ? (live ? "Screen on now" : `Screen last checked in ${minutes! < 120 ? `${minutes} min` : seen.toLocaleString()} ago`) : "Screen has not checked in yet"}
-    </StatusBadge>
-  );
+  const when = whenOf(settings?.last_seen_at);
+  // "Screen on now"; "Screen last checked in 25 min ago" under two hours; else "... at 10:00 today" / "... on 29 Nov
+  // at 18:42" (C2 R2: it read "<date> ago" in the browser's own order).
+  const words =
+    minutes === null || !when
+      ? "Screen has not checked in yet"
+      : live
+        ? "Screen on now"
+        : minutes < 120
+          ? `Screen last checked in ${minutes} min ago`
+          : `Screen last checked in ${when.phrase}`;
+  return <StatusBadge tone={live ? "success" : "neutral"}>{words}</StatusBadge>;
 }
 
 // ------------------------------------------------------------------ content
@@ -816,7 +857,7 @@ function FeedbackPanel({ feedback, onChange }: { feedback: Feedback[]; onChange:
                       {Array.from({ length: f.rating }, (_, i) => <Star key={i} className="h-3.5 w-3.5 fill-current" aria-hidden />)}
                     </span>
                   ) : null}
-                  <time className="tabular-nums text-hec-ink-soft sm:ml-auto" dateTime={f.created_at}>{new Date(f.created_at).toLocaleString()}</time>
+                  <time className="tabular-nums text-hec-ink-soft sm:ml-auto" dateTime={f.created_at}>{whenOf(f.created_at)?.stamp ?? f.created_at}</time>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {!f.approved_at && <StatusBadge tone="neutral">Unread</StatusBadge>}
@@ -897,7 +938,11 @@ function TvPowerCard({ settings, onChange }: { settings: Settings; onChange: () 
       divided={false}
       action={
         <StatusBadge tone={helperLive ? "success" : "neutral"}>
-          {helperLive ? "Reception computer connected" : helperSeen ? `Reception computer last seen ${helperSeen.toLocaleString()}` : "Reception computer not connected"}
+          {helperLive
+            ? "Reception computer connected"
+            : helperSeen && whenOf(settings.helper_seen_at)
+              ? `Reception computer last seen ${whenOf(settings.helper_seen_at)!.phrase}`
+              : "Reception computer not connected"}
         </StatusBadge>
       }
     >
@@ -918,7 +963,7 @@ function TvPowerCard({ settings, onChange }: { settings: Settings; onChange: () 
         {!pending && settings.tv_command_result && (
           <p className="text-hec-small text-hec-ink-soft">
             Last: {COMMAND_LABEL[settings.tv_command ?? ""] ?? settings.tv_command} · {settings.tv_command_result}
-            {settings.tv_command_done_at ? ` (${new Date(settings.tv_command_done_at).toLocaleTimeString()})` : ""}
+            {whenOf(settings.tv_command_done_at) ? ` (${whenOf(settings.tv_command_done_at)!.stamp})` : ""}
           </p>
         )}
         {expired && <p role="alert" className="text-hec-small text-hec-danger">The reception computer did not pick up the last command within 15 minutes. Check it is switched on and signed in.</p>}
