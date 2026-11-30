@@ -8,7 +8,7 @@ import { CircleCheck, CircleDashed, Clock, Database, FileCode, type LucideIcon }
 import { StatusBadge, type Tone } from "@/components/aurelia";
 import { dayjs } from "@/lib/date";
 import { cn } from "@/lib/utils";
-import { VOICE_SECTIONS, type Gate, type SectionDiagnostic, type VoiceSectionId } from "@/lib/voiceAdmin";
+import { VOICE_SECTIONS, ageWords, type Gate, type SectionDiagnostic, type VoiceSectionId } from "@/lib/voiceAdmin";
 
 /** The figure for a Stat or a cell: "4.2%", or why there is none. */
 export function gateText(g: Gate): string {
@@ -77,39 +77,52 @@ export const DIAGNOSTIC_STATE: Record<SectionDiagnostic["state"], { word: string
   missing: { word: "Not reported", tone: "neutral", icon: CircleDashed },
   stale: { word: "Out of date", tone: "warn", icon: Clock },
   populated: { word: "Up to date", tone: "neutral", icon: CircleCheck },
+  // C2 (R5 Minor 11): the engine has not run for a week; neutral, never "out of date" by itself.
+  quiet: { word: "No recent run", tone: "neutral", icon: Clock },
   live: { word: "Counted live", tone: "neutral", icon: Database },
   static: { word: "From the code", tone: "neutral", icon: FileCode },
 };
 
-const BASIS_WORDS: Record<SectionDiagnostic["basis"], string> = {
-  classroom: "Classroom validation: teachers' answers to voice groups in recorded lessons. No synthetic benchmark is published to this page.",
-  counts: "Counts the lesson monitor and the database keep. Not a benchmark of any kind.",
-  code: "Written from the page's code and the database's rules; no figures.",
-};
+/**
+ * What the page's figures rest on, said ONCE under the page header (C2, R5 Minor 10: it was repeated under every
+ * region). Each region's facts keep to its state, its sample and its age.
+ */
+export const BASIS_NOTE =
+  "Reliability, Verification and Models are classroom validation: teachers' answers to voice groups in recorded lessons. Enrolment and Health are counts the lesson monitor and the database keep, not a benchmark. No synthetic benchmark is published to this page.";
 
-const SOURCE_WORDS: Record<SectionDiagnostic["source"], string> = {
-  published: "The lesson monitor's published figures",
-  database: "The school's database",
-  code: "This page's code",
-};
-
-function updatedWords(d: SectionDiagnostic): string {
-  if (d.state === "live") return "Counted by the database each time this page is read.";
-  if (d.state === "static") return "Changes only when the page's code does.";
-  const at = when(d.updatedAt);
-  if (!at) return "Never: nothing has been published yet.";
-  // A snapshot exists but this part is not in it: say that, never as if the part were updated then.
-  if (d.state === "missing") return `Not in the figures published ${at}.`;
-  const age = d.ageHours !== null ? (d.ageHours < 1 ? "less than an hour ago" : d.ageHours < 48 ? `${Math.round(d.ageHours)} hours ago` : `${Math.round(d.ageHours / 24)} days ago`) : null;
-  const rule = d.staleAfterHours !== null
-    ? (d.staleAfterHours % 24 === 0 && d.staleAfterHours >= 48 ? `${d.staleAfterHours / 24} days` : `${d.staleAfterHours} hours`)
-    : null;
-  return `${at}${age ? `, ${age}` : ""}${rule ? `. Out of date after ${rule}.` : "."}`;
+/** "N hours" or "N days" for a freshness rule. */
+function ruleWords(h: number): string {
+  return h % 24 === 0 && h >= 48 ? `${h / 24} days` : `${h} hours`;
 }
 
 /**
- * Under a region's heading: its state (missing / out of date / up to date / live / from the code), where its
- * figures come from and whether they are classroom validation, the sample they rest on, and when they were made.
+ * When a region's figures were made, as an AGE (the page header already gives the publish time once, C2 Minor 10).
+ * The engine's last run, which is not the publish time, keeps its date.
+ */
+function updatedWords(d: SectionDiagnostic): string {
+  if (d.state === "live") {
+    const p = d.published;
+    if (!p) return "Counted by the database each time this page is read.";
+    const age = ageWords(p.ageHours);
+    const seconds = !p.at ? "The seconds of voice on file are not published yet."
+      : !p.inSnapshot ? `The seconds of voice on file are not in the figures published ${age ?? "at an unknown time"}.`
+        : `The seconds of voice on file were published ${age ?? "at an unknown time"}${p.stale ? ", out of date" : ""}.`;
+    return `Consent counted by the database each time this page is read. ${seconds}`;
+  }
+  if (d.state === "static") return "Changes only when the page's code does.";
+  if (!d.updatedAt || !when(d.updatedAt)) return "Never: nothing has been published yet.";
+  const age = ageWords(d.ageHours);
+  // A snapshot exists but this part is not in it: say that, never as if the part were updated then.
+  if (d.state === "missing") return `Not in the figures published ${age ?? "at an unknown time"}.`;
+  if (d.state === "quiet") return `The engine last ran ${when(d.updatedAt)}, ${age ?? "at an unknown time"}. That is not out of date by itself: a week with no recorded lesson has nothing to process.`;
+  const rule = d.staleAfterHours !== null ? ruleWords(d.staleAfterHours) : null;
+  const by = d.source === "published" ? "Published by the lesson monitor" : "Made";
+  return `${by} ${age ?? "at an unknown time"}${rule ? `. Out of date after ${rule}.` : "."}`;
+}
+
+/**
+ * Under a region's heading: its state (missing / out of date / up to date / quiet / live / from the code), the
+ * sample its figures rest on, and how old they are (C2: what the page's figures rest on is said once, at the top).
  */
 export function SectionFacts({ d, showState = true }: {
   d: SectionDiagnostic | undefined;
@@ -119,17 +132,13 @@ export function SectionFacts({ d, showState = true }: {
   if (!d) return null;
   const s = DIAGNOSTIC_STATE[d.state];
   return (
-    <dl className={cn("mb-6 grid min-w-0 gap-x-8 gap-y-3 border-y border-hec-line py-3 sm:grid-cols-2", showState ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
+    <dl className={cn("mb-6 grid min-w-0 gap-x-8 gap-y-3 border-y border-hec-line py-3 sm:grid-cols-2", showState ? "xl:grid-cols-3" : "xl:grid-cols-2")}>
       {showState ? (
         <div className="min-w-0">
           <dt className="text-hec-caption text-hec-ink-soft">State of these figures</dt>
           <dd className="mt-1"><StatusBadge tone={s.tone} icon={s.icon}>{s.word}</StatusBadge></dd>
         </div>
       ) : null}
-      <div className="min-w-0">
-        <dt className="text-hec-caption text-hec-ink-soft">What they rest on</dt>
-        <dd className="text-hec-small text-hec-ink">{SOURCE_WORDS[d.source]}. {BASIS_WORDS[d.basis]}</dd>
-      </div>
       <div className="min-w-0">
         <dt className="text-hec-caption text-hec-ink-soft">Sample</dt>
         <dd className="text-hec-small text-hec-ink">{d.sample ?? (d.state === "static" ? "None: this region holds no figures." : "None published")}</dd>
