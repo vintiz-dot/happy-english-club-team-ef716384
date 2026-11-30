@@ -31,7 +31,7 @@ import { NotRecordedNotice, RecordingBar } from "./RecordingBar";
 import { PhoneLinkStatus } from "./PhoneLinkStatus";
 import { SpeakerTapPanel } from "@/components/speakers/SpeakerTapPanel";
 import { MicMapBoard } from "./MicMapBoard";
-import { adopt, askNotifications, attachScreen, CAPTURING_STATES, detachScreen, pressReady, readyFor, resendHeld, sessionFor, sessionState, setLessonLabel, setPrepared, startDay } from "./session";
+import { adopt, askNotifications, attachScreen, CAPTURING_STATES, detachScreen, pressReady, readyFor, resendHeld, sessionFor, sessionState, setLessonLabel, setPrepared, startDay, startRecordingNow } from "./session";
 
 // `stalled` is a capturing state: Stop stays, the screen must not be left (C2 review 2, item 1).
 const CAPTURING: RecorderState[] = CAPTURING_STATES;   // one list, shared with the floating bar (tested)
@@ -70,6 +70,9 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
   const rec = useRef<RecorderLike | null>(null);
   const [state, setState] = useState<RecorderState>("idle");
   const [busy, setBusy] = useState(false);
+  // 30 Nov 2026 (Mars): "Start recording now" and what it could not do.
+  const [startBusy, setStartBusy] = useState(false);
+  const [startNote, setStartNote] = useState<string | null>(null);
   const [devices, setDevices] = useState<ProfileResolution | null>(null);
   const [levels, setLevels] = useState<{ teacher: Level; room: Level } | null>(null);
   const [upload, setUpload] = useState<UploadProgress | null>(null);
@@ -217,6 +220,19 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
     } catch (e: any) {
       showError(e?.code ? e : { code: "internal", message: String(e?.message ?? e) } as RecorderError);
     } finally { setBusy(false); }
+  };
+
+  /** 30 Nov 2026 (Mars): the teacher's click starts the lesson that is on now (see session.startRecordingNow). */
+  const startNow = async () => {
+    setStartBusy(true); setStartNote(null);
+    try {
+      if (!rec.current) await ready(true);
+      else setClicked(true);
+      const why = await startRecordingNow();
+      setStartNote(why);
+    } catch (e: any) {
+      setStartNote(String(e?.message ?? e));
+    } finally { setStartBusy(false); }
   };
 
   // R4-2: arming lives in the session (session.ts armTick), not in this page.
@@ -438,6 +454,18 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
               <Button variant="outline" className="min-h-11" onClick={onSetup}><Settings2 className="h-4 w-4 mr-2" aria-hidden /> Check the microphones</Button>
             ) : null}
           </section>
+
+          {/* 30 Nov 2026 (Mars): the lesson is on and nothing is being recorded - one click starts it now. */}
+          {lesson && phase === "capturing" && !capturing && !notDurable ? (
+            <div className="space-y-2" data-start-now="">
+              <Button size="lg" variant="destructive" className="min-h-14 w-full sm:w-auto text-lg px-8" onClick={() => void startNow()} disabled={startBusy || busy}>
+                {startBusy ? <Loader2 className="h-5 w-5 mr-2 motion-safe:animate-spin" aria-hidden /> : <Mic className="h-5 w-5 mr-2" aria-hidden />}
+                Start recording now
+              </Button>
+              <p className="text-sm text-hec-ink-soft" role={startNote ? "status" : undefined}>{startNote
+                ?? `${lesson.className} is on now and is not being recorded. Press this to start recording the rest of the lesson.`}</p>
+            </div>
+          ) : null}
 
           {(!clicked || !soundOk) && !capturing && !SAVING.includes(state) ? (
             <div className="space-y-2">

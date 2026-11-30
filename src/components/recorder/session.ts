@@ -194,6 +194,8 @@ export interface BarExtra {
    * (gapSec without audio); "not_resumed": it could not go on (reason).
    */
   resume?: { status: "resuming" | "resumed" | "not_resumed"; gapSec?: number; reason?: string } | null;
+  /** 30 Nov 2026: a lesson's recording window is open now and nothing is being captured (offers "Start recording now"). */
+  lessonNow?: boolean;
 }
 
 /** What the bar and the screen say about earlier recordings still on this laptop. */
@@ -207,11 +209,12 @@ export function sendingText(v: SendingView): { text: string; alert: boolean } {
   const pieces = v.total > 0 ? ` (${v.onServer} of ${v.total} pieces there)` : "";
   return { text: `Sending ${which} to the school server${pieces} - keep this tab open`, alert: false };
 }
-export interface BarModel { show: boolean; text: string; redDot: boolean; alert: boolean; stop: boolean; allowSound: boolean }
+export interface BarModel { show: boolean; text: string; redDot: boolean; alert: boolean; stop: boolean; allowSound: boolean; /** 30 Nov 2026: the "Start recording now" button. */ startNow: boolean }
 
 /** What the floating bar says (show false = not drawn). Pure. */
 export function floatingBarModel(state: RecorderState, label: string, attached: boolean, extra: BarExtra = {}): BarModel {
-  const off: BarModel = { show: false, text: "", redDot: false, alert: false, stop: false, allowSound: false };
+  const off: BarModel = { show: false, text: "", redDot: false, alert: false, stop: false, allowSound: false, startNow: false };
+  const now = !!extra.lessonNow;
   if (attached && !extra.fullscreen) return off;
   const what = label ? ` - ${label}` : "";
   const bar = (text: string, o: Partial<BarModel> = {}): BarModel => ({ ...off, show: true, text, allowSound: !!extra.needsClick, ...o });
@@ -226,14 +229,14 @@ export function floatingBarModel(state: RecorderState, label: string, attached: 
       return bar(`NOT RECORDING - the audio stopped${what} - click anywhere on this page`, { alert: true, stop: true });
     case "starting": return bar(`Saving on this laptop - waiting for the school server${what}`, { stop: true });
     case "armed":
-      if (extra.needsClick) return bar(`NOT READY - click "Allow sound" or this lesson is not recorded${what}`, { alert: true });
-      if (extra.startOverdue) return bar(`NOT RECORDING YET${what} - click anywhere on this page; if it still does not start, open the recorder to see why`, { alert: true });
-      if (extra.micsOpen === false) return bar(`Armed${what} - click anywhere on this page once before ${extra.armedAt ?? "the lesson's start"} so the browser lets the recorder open the microphones`);
+      if (extra.needsClick) return bar(now ? `NOT RECORDING${what} - press Start recording now` : `NOT READY - click "Allow sound" or this lesson is not recorded${what}`, { alert: true, startNow: now });
+      if (extra.startOverdue) return bar(`NOT RECORDING YET${what} - press Start recording now; if it still does not start, open the recorder to see why`, { alert: true, startNow: true });
+      if (extra.micsOpen === false) return bar(`Armed${what} - click anywhere on this page once before ${extra.armedAt ?? "the lesson's start"} so the browser lets the recorder open the microphones`, { startNow: now });
       return bar(`Armed${what} - recording starts at ${extra.armedAt ?? "the lesson's start"} by itself`);
     case "stopping": case "uploading": case "finalizing":
       if (extra.refusal) return refused(extra.refusal);
-      if (extra.next && extra.problem) return bar(`NOT armed: ${extra.problem} - open the recorder`, { alert: true });
-      if (extra.next && extra.notArmed) return bar(`Not armed yet - retrying (${extra.notArmed}) - ${extra.next.className}`, { alert: true });
+      if (extra.next && extra.problem) return bar(`NOT armed: ${extra.problem} - open the recorder`, { alert: true, startNow: now });
+      if (extra.next && extra.notArmed) return bar(`Not armed yet - retrying (${extra.notArmed}) - ${extra.next.className}`, { alert: true, startNow: now });
       if (r?.status === "not_resumed") return bar(`The page was reloaded during the lesson and the recording could NOT go on (${r.reason ?? "unknown reason"}): the part recorded is being saved - keep this tab open`, { alert: true });
       return bar(extra.interrupted ? "The page was reloaded during the lesson: the recording so far is being saved - keep this tab open" : "Saving the recording - keep this tab open");
     default:
@@ -241,9 +244,9 @@ export function floatingBarModel(state: RecorderState, label: string, attached: 
       if (!extra.next && extra.sending) { const t = sendingText(extra.sending); return bar(t.text, { alert: t.alert, allowSound: false }); }
       if (!extra.next && extra.saved) return bar(extra.saved, { allowSound: false });
       if (!extra.next) return off;
-      if (extra.problem) return bar(`NOT armed: ${extra.problem} - open the recorder`, { alert: true });
-      if (extra.notArmed) return bar(`Not armed yet - retrying (${extra.notArmed}) - ${extra.next.className} should record from ${extra.next.at}`, { alert: true });
-      if (extra.needsClick) return bar(`Ready for today - click "Allow sound" so ${extra.next.className} can be recorded at ${extra.next.at}`, { alert: true });
+      if (extra.problem) return bar(`NOT armed: ${extra.problem} - open the recorder`, { alert: true, startNow: now });
+      if (extra.notArmed) return bar(`Not armed yet - retrying (${extra.notArmed}) - ${extra.next.className} should record from ${extra.next.at}`, { alert: true, startNow: now });
+      if (extra.needsClick) return bar(now ? `NOT RECORDING - ${extra.next.className} - press Start recording now` : `Ready for today - click "Allow sound" so ${extra.next.className} can be recorded at ${extra.next.at}`, { alert: true, startNow: now });
       return bar(`Ready for today - ${extra.next.className} records from ${extra.next.at} by itself. Keep this tab open.`);
   }
 }
@@ -464,6 +467,55 @@ export async function allowSound() {
   try { const p = await s.rec.prepare(); s.contextRunning = p.contextRunning; s.devicesOk = p.devices.status === "ok"; } catch { /* said by the engine */ }
   redraw();
   void armTick();
+}
+
+/**
+ * Owner, 30 Nov 2026 (Mars): "Start recording now", the teacher's own click, on the bar of any page, on the
+ * recorder screen and on Recorded in class. The lesson was armed, the microphones were not opened (the window was
+ * not in front) and nothing said so where the teacher was looking. The click lets the sound run (inside it), then
+ * begins the armed lesson's capture at once, or arms the lesson whose window is open now and starts it: also one
+ * marked "armed today" that never recorded, or one the teacher stopped (a new recording for the rest of the lesson;
+ * the server decides whether it may). Returns what to tell the teacher when it could not start (null = started or
+ * starting).
+ */
+export async function startRecordingNow(): Promise<string | null> {
+  const s = current;
+  if (!s) return "The recorder is not running in this tab: open the recorder.";
+  if (CAPTURING_STATES.includes(s.state)) return null;
+  try { const p = await s.rec.prepare(); s.contextRunning = p.contextRunning; s.devicesOk = p.devices.status === "ok"; } catch { /* said by the engine */ }
+  redraw();
+  if (current !== s) return "The recorder restarted: press Start recording now again.";
+  if (s.devicesOk === false) return "A microphone is not plugged in: plug it in, or run the microphone check on the recorder.";
+  if (s.state === "armed") {
+    if (s.rec.startNow?.()) return null;
+    return s.day?.armedAt ? `Armed: it starts by itself at ${s.day.armedAt.at}.` : "Armed: it starts by itself at the lesson's start.";
+  }
+  const d = s.day;
+  if (!d) return "Open the recorder and press Ready for today.";
+  const now = d.deps.now();
+  const date = hanoiDate(now);
+  if (!d.lessons || date !== d.date) {
+    try { d.date = date; d.w = await d.deps.window(); d.lessons = await d.deps.lessons(date); d.lessonsAt = now; }
+    catch { return "Today's lessons could not be read: check the internet and try again."; }
+  }
+  // The lesson on now: of those whose window is open, the one that started last (back-to-back, the earlier one is in its grace).
+  const lesson = (d.lessons ?? []).filter((l) => !/cancel/i.test(l.status ?? "") && lessonPhase(l, now, d.w) === "capturing")
+    .sort((a, b) => lessonTimes(b, d.w).start - lessonTimes(a, d.w).start)[0];
+  if (!lesson) return "No lesson is on now: recording starts by itself 5 minutes before the next one.";
+  // The teacher's click outranks "armed today": this lesson is to be armed and started now.
+  const r = readyFor(s.userId, date) ?? { date, armed: [] };
+  r.armed = r.armed.filter((x) => x !== lesson.sessionId);
+  if (r.refused) delete r.refused[lesson.sessionId];
+  writeRaw(s.userId, r);
+  d.retryAt = 0; d.prepareAt = 0; d.refusal = null; d.notArmed = null;
+  for (let i = 0; i < 50 && d.arming; i++) await new Promise((res) => setTimeout(res, 100));
+  await armTick();
+  if (current !== s) return "The recorder restarted: press Start recording now again.";
+  const after = s.state as RecorderState;   // armTick moved it (TypeScript still holds the earlier test)
+  if (CAPTURING_STATES.includes(after)) return null;
+  if (after === "armed") return s.rec.startNow?.() === false ? "Armed, but the microphones did not open yet: click anywhere on this page." : null;
+  return d.refusal ? `Not recorded: ${d.refusal.reason}.` : d.problem ? `Not started: ${d.problem}.` : d.notArmed ? `Not started yet (${d.notArmed}): it keeps trying.`
+    : s.contextRunning !== true ? "The browser has not allowed sound: click Start recording now again." : "Not started: open the recorder to see why.";
 }
 
 export function setLessonLabel(label: string) { if (current) { current.label = label; redraw(); } }
@@ -742,7 +794,27 @@ export function barExtra(): BarExtra {
     sending: sendingView(s),
     saved: savedText(s.userId),
     resume: resumeView(s.resume, Date.now()),
+    lessonNow: lessonNow(s),
   };
+}
+
+/** 30 Nov 2026: a lesson of today is in its recording window now and this engine is not capturing it. */
+function lessonNow(s: Session): boolean {
+  const d = s.day;
+  if (!d?.lessons || CAPTURING_STATES.includes(s.state)) return false;
+  const now = serverNow(s);
+  return d.lessons.some((l) => !/cancel/i.test(l.status ?? "") && lessonPhase(l, now, d.w) === "capturing");
+}
+
+/** What the last "Start recording now" on the bar could not do (said on the bar for a while). */
+let startNote: { text: string; at: number } | null = null;
+let startBusy = false;
+function startFromBar() {
+  if (startBusy) return;
+  startBusy = true; startNote = { text: "Starting...", at: Date.now() }; redraw();
+  void startRecordingNow().then((why) => { startNote = why ? { text: why, at: Date.now() } : null; })
+    .catch(() => { startNote = { text: "Not started: open the recorder to see why.", at: Date.now() }; })
+    .finally(() => { startBusy = false; redraw(); if (typeof setTimeout !== "undefined") setTimeout(redraw, 20_500); });
 }
 
 /** How long after the capture should have begun an armed lesson counts as late to start. */
@@ -833,6 +905,13 @@ function redraw() {
   text.className = "text-sm font-semibold break-words min-w-0";
   text.textContent = `${m.redDot ? "● " : m.alert ? "⚠ " : ""}${m.text}`;
   row.appendChild(text);
+  if (startNote && Date.now() - startNote.at < 20_000 && !m.redDot) {
+    const note = document.createElement("span");
+    note.className = "text-sm break-words min-w-0";
+    note.setAttribute("role", "status");
+    note.textContent = startNote.text;
+    row.appendChild(note);
+  }
   const button = (label: string, cls: string, fn: () => void) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -842,7 +921,8 @@ function redraw() {
     row.appendChild(b);
     return b;
   };
-  if (m.allowSound) button("Allow sound", "bg-background text-foreground", () => { void allowSound(); });
+  if (m.startNow) button(startBusy ? "Starting..." : "Start recording now", "bg-background text-foreground", startFromBar);
+  else if (m.allowSound) button("Allow sound", "bg-background text-foreground", () => { void allowSound(); });
   if (!fullscreenEl()) button("Open the recorder", "ml-auto border border-background", () => { window.history.pushState({}, "", "/teacher/recorder"); window.dispatchEvent(new PopStateEvent("popstate")); });
   if (m.stop) {
     const asking = Date.now() - stopAsk < 8000;
