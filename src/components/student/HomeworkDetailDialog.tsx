@@ -8,8 +8,9 @@
  * no answer box. Nothing here reads or writes beyond what it did: the teacher-name read is the PDF header's.
  *
  * C1 STU-HW (30 Nov 2026): ONE primary action in the dialog, pinned at its foot (44 px, above the phone's safe area):
- * while the answer form is open it is the answer box's own "Write my answer" / "Send to my teacher"; after a hand-in
- * it is "Next homework" (or "See what's next" when nothing else is open). The teacher's PDF is a quiet secondary.
+ * while the answer form is open it is the answer box's own "Write my answer" / "Send to my teacher"; on the saved
+ * result (right after a hand-in, or opening a handed-in homework again) it is "Next homework" (or "See what's next"
+ * when nothing else is open). The teacher's PDF is a quiet secondary.
  * For a student, "Back to Home" sits beside it. When the page hands in the LIVE list's item (`live`), the dialog stays
  * on the saved result after a hand-in (read back from that list); otherwise it closes after the moment, as before.
  */
@@ -334,8 +335,10 @@ export default function HomeworkDetailDialog({
   );
 
   // ---- the pinned foot: the one primary action, and the way back for a student ----
-  const afterHandIn = live && (phase === "result" || phase === "waiting");
-  const nextAction = afterHandIn
+  // On the saved result (just handed in, or opened again after a reload or another day: the same page), the primary
+  // is what to do next.
+  const onSavedResult = live && (phase === "result" || phase === "waiting");
+  const nextAction = onSavedResult
     ? nextHomework && onOpenNext
       ? (
         <button type="button" onClick={() => onOpenNext(nextHomework)} className={cn(PRIMARY, "min-w-0 flex-1 sm:ml-auto sm:flex-none")}>
@@ -354,7 +357,7 @@ export default function HomeworkDetailDialog({
     : null;
   // "See what's next" already goes Home: the quiet link is not said twice
   const homeLink =
-    homeHref && !(afterHandIn && !(nextHomework && onOpenNext)) ? (
+    homeHref && !(onSavedResult && !(nextHomework && onOpenNext)) ? (
       <Link to={homeHref} className={cn(BUTTON_QUIET, pressClass, "shrink-0 px-3 text-hec-small")}>
         <Bi k="hwd.home" viClassName="text-hec-caption" />
       </Link>

@@ -13,7 +13,10 @@
  *            shows the same. "Change my answer" opens the form again.
  * A failed upload or save keeps the text AND the chosen file and says which step failed (English, Vietnamese
  * beneath). Try again re-runs it; when the photo was already uploaded and only the save failed, it is not uploaded a
- * second time (the same stored path is handed in, so nothing is left behind).
+ * second time (the same stored path is handed in, so a retry leaves no second copy). A photo uploaded on a try whose
+ * save failed, which the child then removes or replaces, stays in storage: the browser deletes nothing.
+ * The instructions read keeps its old rule: when it answers with an error the hand-in still goes through, with no
+ * instructions saved, exactly as before.
  *
  * The writes are the ones this form always made, with the same columns and values: the upload under
  * submissions/<homework>/<student>/<time>-<name>, the homework_submissions upsert, and the early-bonus row (its +5 is
@@ -266,10 +269,12 @@ function WrittenHomeworkSubmission({
   const thankMutation = useMutation({
     mutationFn: async () => {
       if (!existingSubmission?.id) return;
-      await supabase.from("feedback_reactions").insert({
+      // the client answers a refusal with { error } (it does not throw): "sent" is said only when it was
+      const { error } = await supabase.from("feedback_reactions").insert({
         submission_id: existingSubmission.id,
         student_id: studentId,
       });
+      if (error) throw error;
     },
     onSuccess: () => {
       setThanked(true);
@@ -366,7 +371,7 @@ function WrittenHomeworkSubmission({
             .maybeSingle();
 
           if (!existingBonus) {
-            await supabase
+            const { error: bonusInsertError } = await supabase
               .from("early_submission_rewards")
               .insert({
                 homework_id: homeworkId,
@@ -376,8 +381,13 @@ function WrittenHomeworkSubmission({
                 // a student's login may not write points itself.
               });
 
-            // STU-PAGES-R2 (ruling 7, minor 16): no emoji and no exclamation in any band.
-            toast.success(studentPagesCopy["streak.earlyBird"].en, { description: studentPagesCopy["streak.earlyBird"].vi });
+            // STU-PAGES-R2 (ruling 7, minor 16): no emoji and no exclamation in any band. Said only when the row
+            // was written (a refused insert answers { error }), so the child is never told of an early bird it lost.
+            if (!bonusInsertError) {
+              toast.success(studentPagesCopy["streak.earlyBird"].en, { description: studentPagesCopy["streak.earlyBird"].vi });
+            } else {
+              console.error("Early bonus not recorded:", bonusInsertError);
+            }
           }
         }
       } catch (bonusError: unknown) {

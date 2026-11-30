@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
@@ -31,6 +31,9 @@ export default function StudentAssignments() {
   // A sibling switch closes the open homework (C1 STU-HW): its id is the other child's, so it would only show "this
   // link doesn't match". The first child arriving (hydration) is not a switch.
   const shownChild = useRef<string | null>(studentId ?? null);
+  // In the render of a switch (before the effect below has dropped the param), the open homework is still the previous
+  // child's: siblings in one class share homework ids, so the new child's list could hold it. It is not opened.
+  const switchedAway = !!shownChild.current && !!studentId && shownChild.current !== studentId;
   useEffect(() => {
     const before = shownChild.current;
     shownChild.current = studentId ?? null;
@@ -50,7 +53,13 @@ export default function StudentAssignments() {
   return (
     <Layout title="Homework">
       {studentId && isHydrated ? (
-        <ChildHomework key={studentId} studentId={studentId} recordVisit={role === "student"} isStudent={role === "student"} />
+        <ChildHomework
+          key={studentId}
+          studentId={studentId}
+          recordVisit={role === "student"}
+          isStudent={role === "student"}
+          ignoreOpen={switchedAway}
+        />
       ) : (
         <Page variant="reading" className="px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2">
           {isHydrated ? (
@@ -62,9 +71,21 @@ export default function StudentAssignments() {
   );
 }
 
-function ChildHomework({ studentId, recordVisit, isStudent }: { studentId: string; recordVisit: boolean; isStudent: boolean }) {
+function ChildHomework({
+  studentId,
+  recordVisit,
+  isStudent,
+  ignoreOpen,
+}: {
+  studentId: string;
+  recordVisit: boolean;
+  isStudent: boolean;
+  /** a sibling switch is under way: the URL's homework is the previous child's */
+  ignoreOpen: boolean;
+}) {
   const [showOldMisses, setShowOldMisses] = useState(false);
   const { recordHomeworkVisit } = useLoginChallenge(studentId);
+  const queryClient = useQueryClient();
 
   // A parent's visit never counts for the child (owner, 29 Nov 2026): only the child's own login records it.
   useEffect(() => {
@@ -78,8 +99,19 @@ function ChildHomework({ studentId, recordVisit, isStudent }: { studentId: strin
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const wantedHomework = searchParams.get(PARAM);
+  const wantedHomework = ignoreOpen ? null : searchParams.get(PARAM);
   const openedHere = (location.state as OpenedState | null)?.hecHomeworkOpened === true;
+
+  // Every close refreshes the list, as the dialog's own close always did, also a close by the browser's Back (which
+  // unmounts the dialog without its close handler). A refresh the dialog already started is reused, not repeated.
+  const wasOpen = useRef<string | null>(wantedHomework);
+  useEffect(() => {
+    const before = wasOpen.current;
+    wasOpen.current = wantedHomework;
+    if (before && !wantedHomework) {
+      void queryClient.invalidateQueries({ queryKey: studentHomeworkKey(studentId) }, { cancelRefetch: false });
+    }
+  }, [wantedHomework, queryClient, studentId]);
 
   const { data: assignments = [], isLoading, isSuccess, isError, refetch, isFetching } = useQuery({
     queryKey: studentHomeworkKey(studentId),

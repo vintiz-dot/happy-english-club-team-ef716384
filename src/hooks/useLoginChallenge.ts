@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { dayjs, nowBangkok, todayKey } from "@/lib/date";
+import { nowBangkok, todayKey } from "@/lib/date";
 import { useToast } from "@/hooks/use-toast";
 import { soundManager } from "@/lib/soundManager";
 
@@ -61,7 +61,8 @@ export function useLoginChallenge(studentId: string | undefined) {
 
       // Get week activity (last 7 days of rewards)
       // Monday of THIS week. (startOf("week") is Sunday, so the old "+1 day" showed next week every Sunday.)
-      const weekStart = dayjs().startOf("isoWeek");
+      // C1 STU-HW: the week of the same Hanoi "today", so today's sticker is always inside the week that is read
+      const weekStart = nowBangkok().startOf("isoWeek");
       const weekDates = Array.from({ length: 7 }, (_, i) => 
         weekStart.add(i, "day").format("YYYY-MM-DD")
       );

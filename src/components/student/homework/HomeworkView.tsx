@@ -264,7 +264,8 @@ export function HomeworkView(p: HomeworkViewProps) {
       homeHref={p.homeHref}
       nextHomework={p.nextHomework ?? null}
       onOpenNext={p.onOpenNext}
-      listFailed={isError}
+      // an earlier failed read keeps react-query's error while the hand-in's own refetch runs: only a settled failure
+      listFailed={isError && !p.isFetching}
       listRetrying={p.isFetching}
       onRetryList={p.refetch}
     />
