@@ -215,15 +215,19 @@ export function TranscriptPlayer({
     bringIntoView(active);
   }, [active, playing, bringIntoView]);
 
-  // A cue, a link, or a seek from another region: show that line once (the rows may mount a frame later).
+  // A cue or a link: show that line ONCE per request. The row may mount a frame later (or after "show the whole
+  // transcript"), so this waits for it, and never scrolls again for the same request (a filter change does not).
   const revealKey = revealAt?.key ?? null;
+  const revealed = useRef<number | null>(null);
   useEffect(() => {
-    if (revealKey === null || revealIndex < 0) return;
-    const id = requestAnimationFrame(() => bringIntoView(revealIndex));
+    if (revealKey === null || revealed.current === revealKey || revealIndex < 0) return;
+    const id = requestAnimationFrame(() => {
+      if (!rows.current.has(revealIndex)) return;
+      revealed.current = revealKey;
+      bringIntoView(revealIndex);
+    });
     return () => cancelAnimationFrame(id);
-    // Only when a new reveal is asked for, not on every tick.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revealKey, revealIndex >= 0, shown.length]);
+  }, [revealKey, revealIndex, shown, bringIntoView]);
 
   const markScroll = () => { userScrolledAt.current = Date.now(); };
   // The page scrolls the transcript on a phone, so a scroll anywhere on the page counts as the person's.
