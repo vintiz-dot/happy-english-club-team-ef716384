@@ -5,10 +5,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { EmptyState, FOCUS, Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { Disclosure } from "@/components/fx";
 import {
-  childSpeakingRows, childSpeakingSummary, clock, isStaffRole, micLabel, type MonitorView,
+  CLASS_WORD, childSpeakingRows, childSpeakingSummary, clock, isStaffRole, micLabel, type MonitorView,
 } from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
-import { MonitorNotice, seconds } from "./speakerKinds";
+import { ClassMark, MonitorNotice, seconds } from "./speakerKinds";
 
 /**
  * Per-child speaking SECONDS from the report's mics part: STAFF ONLY. It renders nothing unless the
@@ -90,6 +90,11 @@ function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by chi
 
   const body = (
       <div className="space-y-5">
+        {/* The same four kinds as the transcript: these seconds are the computer's voice match, never confirmed. */}
+        <p className="flex items-center gap-2 text-hec-small font-semibold text-hec-ink">
+          <ClassMark cls="suggested" />
+          <span>Matched by voice <span className="font-normal text-hec-ink-soft">({CLASS_WORD.suggested.toLowerCase()})</span></span>
+        </p>
         {rows.length ? (
           <ul className="divide-y divide-hec-line" aria-label="Seconds matched to each child by voice, by name">
             {rows.map((c) => (
@@ -112,7 +117,10 @@ function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by chi
         )}
 
         <div className="space-y-2">
-          <p className="text-hec-small font-semibold text-hec-ink">Not attributed to any child</p>
+          <p className="flex items-center gap-2 text-hec-small font-semibold text-hec-ink">
+            <ClassMark cls="unknown" />
+            <span>Not attributed to any child <span className="font-normal text-hec-ink-soft">({CLASS_WORD.unknown.toLowerCase()})</span></span>
+          </p>
           <ul className="space-y-1 text-hec-small text-hec-ink-soft">
             {s.unknownS !== null ? <li>Child speech not matched to anyone: <span className="tabular-nums">{seconds(s.unknownS)}</span>.</li> : null}
             {s.byMic.map((b) => (
@@ -126,7 +134,12 @@ function ChildSpeakingBody({ view, access, nameOf, title = "Speaking time by chi
 
         <ul className="space-y-1 text-hec-caption text-hec-ink-soft">
           {s.teacherS !== null ? <li>Teacher's microphone: <span className="tabular-nums">{seconds(s.teacherS)}</span>.</li> : null}
-          {s.overlapS !== null ? <li>Child speech over the teacher: <span className="tabular-nums">{seconds(s.overlapS)}</span>.</li> : null}
+          {s.overlapS !== null ? (
+            <li className="flex items-start gap-2">
+              <ClassMark cls="overlap" />
+              <span>{CLASS_WORD.overlap}: child speech over the teacher, <span className="tabular-nums">{seconds(s.overlapS)}</span>, counted for no child.</span>
+            </li>
+          ) : null}
           {s.shortShare !== null && s.shortS !== null ? (
             <li>{Math.round(s.shortShare * 100)} % of child speech came in pieces under {s.shortS} s, which a voice alone never names.</li>
           ) : null}

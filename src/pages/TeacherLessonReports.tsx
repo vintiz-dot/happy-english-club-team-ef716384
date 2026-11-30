@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, Loader2, Play, ShieldCheck, Trash2 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { AlertTriangle, ArrowLeft, ChevronDown, ChevronUp, Loader2, Play, ShieldCheck, Trash2, Unlink } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
-import { ErrorState, Page, PageHeader, TextLink } from "@/components/aurelia";
+import { EmptyState, ErrorState, FOCUS, Page, PageHeader, SkeletonRows, TextLink } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -23,15 +23,26 @@ import { VoiceGroups } from "@/components/lessonMonitor/VoiceGroups";
  * (src/lib/lessonMonitor.ts) and shows every uncertainty in the design's
  * words. Nothing here is for families or children, and the database lets
  * nobody else read these rows.
+ *
+ * Aurelia C1 LI: the open report is in the URL (`?report=<id>`), so the browser's Back, a reload and the lesson
+ * workspace's Back all return to it. A report tied to a lesson opens that lesson's workspace (carrying this
+ * address, so its Back comes here); a report with no lesson keeps everything it supports on this page (play,
+ * transcript, naming voices, feedback, delete), and says so. Who may open it is unchanged.
  */
 const card = "rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1";
 const iso = (d: Date) => d.toISOString().slice(0, 10);
+/** TextLink's look, for a router Link that carries state (TextLink takes none). */
+const LINK = `inline-flex min-h-hec-target items-center gap-1 rounded-hec-sm text-hec-small font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline ${FOCUS}`;
+const LIST = "/teacher/lesson-reports";
 
 export default function TeacherLessonReports() {
   const classes = useMyPilotClasses();
   const reports = useMyReports();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const selected = params.get("report");
   const pilot = classes.data ?? [];
+  const open = (id: string) => setParams((prev) => { const p = new URLSearchParams(prev); p.set("report", id); return p; });
+  const back = () => setParams((prev) => { const p = new URLSearchParams(prev); p.delete("report"); return p; });
 
   return (
     <Layout title="Lesson monitor">
@@ -48,14 +59,14 @@ export default function TeacherLessonReports() {
         </p>
 
         {selected ? (
-          <ReportDetail key={selected} id={selected} onBack={() => setSelected(null)} />
+          <ReportDetail key={selected} id={selected} onBack={back} />
         ) : (
           <>
             {reports.isLoading ? (
-              <p role="status" className="text-hec-small text-hec-ink-soft">Loading your monitor reports…</p>
+              <SkeletonRows rows={3} label="Loading your monitor reports" />
             ) : reports.isError ? (
               <ErrorState title="Your monitor reports could not be loaded" onRetry={() => void reports.refetch()} retrying={reports.isFetching} />
-            ) : <ReportList rows={reports.data ?? []} onOpen={setSelected} />}
+            ) : <ReportList rows={reports.data ?? []} onOpen={open} />}
             {classes.isError ? (
               <ErrorState title="Your monitor classes could not be loaded" onRetry={() => void classes.refetch()} retrying={classes.isFetching} />
             ) : classes.isLoading ? (
@@ -75,7 +86,7 @@ export default function TeacherLessonReports() {
 
 function ReportList({ rows, onOpen }: { rows: ReportRow[]; onOpen: (id: string) => void }) {
   if (!rows.length) {
-    return <p className={cn(card, "text-hec-small text-hec-ink-soft")}>No monitor reports are available yet.</p>;
+    return <EmptyState compact kind="none" title="No monitor reports yet" body="A report appears here the morning after a recorded lesson of a monitor class has been processed." />;
   }
   return (
     <ul className="space-y-2" aria-label="Your lesson reports">
@@ -89,10 +100,17 @@ function ReportList({ rows, onOpen }: { rows: ReportRow[]; onOpen: (id: string) 
               {r.reading_minutes !== null && <span className="text-hec-caption text-hec-ink-soft">you noted {r.reading_minutes} min</span>}
             </span>
           </button>
-          {r.session_id && (
-            <TextLink to={`/teacher/lesson-report/${r.session_id}?view=recording`} arrow>
-              Open lesson workspace<span className="sr-only"> for {r.session_date}</span>
-            </TextLink>
+          {r.session_id ? (
+            // The lesson's workspace, carrying this list so its Back returns here.
+            <Link to={`/teacher/lesson-report/${r.session_id}?view=recording`} state={{ from: LIST }} className={LINK}>
+              <span className="min-w-0 whitespace-normal break-words">Open lesson workspace<span className="sr-only"> for {r.session_date}</span></span>
+              <span aria-hidden="true" className="shrink-0">→</span>
+            </Link>
+          ) : (
+            <span className="inline-flex min-h-hec-target items-center gap-1.5 text-hec-caption text-hec-ink-soft">
+              <Unlink aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              Not linked to a lesson: read here
+            </span>
           )}
         </li>
       ))}
@@ -130,15 +148,27 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
   return (
     <article className="space-y-4" aria-label={`Report for the lesson of ${q.data.session_date}`}>
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" onClick={onBack}>All monitor reports</Button>
-        {/* The way back to the lesson's own report page, opened on its recording (Aurelia T11 r2; LI-INTEGRATION). */}
+        <Button variant="outline" onClick={onBack}><ArrowLeft className="h-4 w-4" aria-hidden />All monitor reports</Button>
+        {/* The way to the lesson's own report page, opened on its recording (Aurelia T11 r2; LI-INTEGRATION),
+            carrying this report's address so the workspace's Back returns here (C1 LI). */}
         {q.data.session_id && (
-          <Button variant="link" asChild>
-            <Link to={`/teacher/lesson-report/${q.data.session_id}?view=recording`}>Open lesson workspace</Link>
-          </Button>
+          <Link to={`/teacher/lesson-report/${q.data.session_id}?view=recording`} state={{ from: `${LIST}?report=${encodeURIComponent(id)}` }} className={LINK}>
+            Open lesson workspace
+          </Link>
         )}
         <h2 className="font-display text-hec-h2 text-hec-ink tabular-nums">Lesson of {q.data.session_date}</h2>
       </div>
+      {!q.data.session_id && (
+        // An unlinked recording keeps every action it supports here: nothing is lost by its having no lesson.
+        <p className="flex items-start gap-2 rounded-hec-md bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
+          <Unlink aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            <span className="font-semibold text-hec-ink">This recording is not linked to a lesson,</span> so it has no lesson report page.
+            Everything it supports is on this page: the summary and flags, naming the voices, playing a moment while its audio is kept,
+            the transcript, your feedback for the pilot, and deleting the report.
+          </span>
+        </p>
+      )}
       {player.gone && (
         <p className="rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
           {WORDING_AUDIO_GONE}

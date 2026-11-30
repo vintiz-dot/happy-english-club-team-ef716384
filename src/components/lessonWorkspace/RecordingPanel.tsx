@@ -1,15 +1,18 @@
-import type { KeyboardEvent } from "react";
-import { Archive, Pause, Play, RotateCcw, RotateCw, VolumeX, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Archive, Hourglass, Link2, Pause, Play, RotateCcw, RotateCw, VolumeX, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
+import { ErrorState, Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { mmss } from "@/lib/lessonMonitor";
 import { AUDIO_WORDS, type LessonAudio } from "@/hooks/useLessonAudio";
 
 /**
  * The lesson's recording: play / pause, back and forward 5 s, a scrubber, the time and the speed.
- * Keyboard inside the player: Space plays or pauses, the arrow keys go back or forward 5 s.
- * It shows only what exists: no waveform (no level data is stored), no "processing now".
+ * Keyboard inside the player: Space plays or pauses, the arrow keys go back or forward 5 s; on the scrubber
+ * the arrows move 5 s too (not 1 s), Page Up / Page Down 30 s, Home / End the start and the end.
+ * It shows only what exists: no waveform (no level data is stored), no "processing now". The time and the
+ * scrubber are the audio element's own position (useLessonAudio). While the recording's parts are loading,
+ * or could not be read, it says which, never "no audio".
  * The `<audio>` element is always rendered here, so the hook's end-of-chunk handler can find it.
  */
 export interface RecordingPanelProps {
@@ -26,7 +29,15 @@ export interface RecordingPanelProps {
    * remains" (AUDIO_WORDS.deleted); otherwise it says only that the recording was deleted. Default false.
    */
   transcriptInHand?: boolean;
+  /**
+   * The address of this page at the playhead (with `?t=`), for "Copy a link to this moment". Omit to hide it.
+   * The link opens the same page, so it works only for someone who may open this lesson's report.
+   */
+  linkAt?: (t: number) => string;
 }
+
+/** Seconds the scrubber's keys move: arrows 5 s, Page Up / Down 30 s. */
+const STEP_S = 5, PAGE_S = 30;
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const BTN = cn(
@@ -85,10 +96,13 @@ export function CompactPlayer({ audio, className }: { audio: LessonAudio; classN
   );
 }
 
-export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", divided = true, className, transcriptInHand = false }: RecordingPanelProps) {
+export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", divided = true, className, transcriptInHand = false, linkAt }: RecordingPanelProps) {
   const pos = audio.position ?? 0;
   const dur = audio.duration;
   const playing = audio.status === "playing" || audio.status === "loading";
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+  const copiedTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current); }, []);
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!audio.canSeek) return;
@@ -99,11 +113,40 @@ export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", d
       e.preventDefault();
       audio.toggle();
     } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      // The scrubber (a range input) keeps its own arrow keys.
+      // The scrubber (a range input) answers its own keys below; a select keeps its own.
       if (tag === "SELECT" || tag === "INPUT") return;
       e.preventDefault();
-      audio.seek(pos + (e.key === "ArrowLeft" ? -5 : 5));
+      audio.seek(pos + (e.key === "ArrowLeft" ? -STEP_S : STEP_S));
     }
+  };
+
+  // The scrubber's keys move a few seconds, not one (a 1-second step is too fine to hear a difference).
+  const onScrubKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!audio.canSeek) return;
+    const end = dur ?? null;
+    let next: number | null = null;
+    if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = pos - STEP_S;
+    else if (e.key === "ArrowRight" || e.key === "ArrowUp") next = pos + STEP_S;
+    else if (e.key === "PageDown") next = pos - PAGE_S;
+    else if (e.key === "PageUp") next = pos + PAGE_S;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End" && end !== null) next = Math.max(0, end - 1);
+    if (next === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    audio.seek(Math.max(0, end !== null ? Math.min(next, end) : next));
+  };
+
+  const copyLink = async () => {
+    if (!linkAt) return;
+    const href = linkAt(pos);
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(href); ok = true; }
+    } catch { ok = false; }
+    setCopied(ok ? "yes" : "no");
+    if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopied(null), 6000);
   };
 
   return (
@@ -116,10 +159,21 @@ export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", d
       {audio.mode === "none" ? (
         <Note icon={VolumeX} title="No audio to play" body={AUDIO_WORDS.noChunks} />
       ) : null}
+      {audio.mode === "loading" ? (
+        <p role="status" className="mb-4 flex items-start gap-2 text-hec-small text-hec-ink-soft">
+          <Hourglass aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>Loading the recording's parts. The player appears when they are read.</span>
+        </p>
+      ) : null}
+      {audio.mode === "unreadable" ? (
+        <ErrorState title="The recording's parts could not be read"
+          body="Whether its audio can be played is not known. The transcript and the report are not affected."
+          onRetry={audio.retry} />
+      ) : null}
       {audio.canSeek ? (
         <div
           role="group"
-          aria-label="Lesson recording player. Space plays or pauses; the arrow keys go back or forward 5 seconds."
+          aria-label="Lesson recording player. Space plays or pauses; the arrow keys go back or forward 5 seconds; on the position slider Page Up and Page Down move 30 seconds."
           onKeyDown={onKey}
           className="space-y-3"
         >
@@ -127,7 +181,7 @@ export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", d
             <StatusBadge tone="warn">Preview: no audio, a timer moves the playhead</StatusBadge>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={BTN} onClick={() => audio.seek(pos - 5)} aria-label="Back 5 seconds">
+            <button type="button" className={BTN} onClick={() => audio.seek(pos - STEP_S)} aria-label="Back 5 seconds">
               <RotateCcw aria-hidden="true" className="h-4 w-4" />
               <span className="sr-only sm:not-sr-only">5 s</span>
             </button>
@@ -140,7 +194,7 @@ export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", d
               {playing ? <Pause aria-hidden="true" className="h-5 w-5" /> : <Play aria-hidden="true" className="h-5 w-5" />}
               <span>{playing ? "Pause" : "Play"}</span>
             </button>
-            <button type="button" className={BTN} onClick={() => audio.seek(pos + 5)} aria-label="Forward 5 seconds">
+            <button type="button" className={BTN} onClick={() => audio.seek(pos + STEP_S)} aria-label="Forward 5 seconds">
               <RotateCw aria-hidden="true" className="h-4 w-4" />
               <span className="sr-only sm:not-sr-only">5 s</span>
             </button>
@@ -158,6 +212,8 @@ export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", d
               step={1}
               value={Math.round(pos)}
               onChange={(e) => audio.seek(Number(e.target.value))}
+              onKeyDown={onScrubKey}
+              aria-keyshortcuts="ArrowLeft ArrowRight PageUp PageDown Home End"
               aria-valuetext={`${mmss(pos)} of ${dur != null ? mmss(dur) : "an unknown length"}`}
               className={cn("min-h-hec-target w-full cursor-pointer accent-hec-brass", FOCUS)}
             />
@@ -173,10 +229,22 @@ export function RecordingPanel({ audio, title = "Recording", headingAs = "h3", d
                 {SPEEDS.map((s) => <option key={s} value={String(s)}>{s}x</option>)}
               </select>
             </label>
+            {linkAt && audio.position !== null ? (
+              <button type="button" onClick={() => void copyLink()}
+                className={cn(BTN, "border-transparent bg-transparent text-hec-brass hover:bg-hec-sunken")}>
+                <Link2 aria-hidden="true" className="h-4 w-4" />
+                <span>Copy a link to {mmss(pos)}</span>
+              </button>
+            ) : null}
             {audio.status === "loading" ? (
               <p role="status" className="text-hec-small text-hec-ink-soft">Loading this part of the recording…</p>
             ) : null}
           </div>
+          <p role="status" aria-live="polite" className={cn("text-hec-caption text-hec-ink-soft", !copied && "sr-only")}>
+            {copied === "yes" ? "Link copied. It opens this lesson at that moment, for anyone who may open this report."
+              : copied === "no" ? "This browser did not allow copying. The address bar holds the same link."
+                : ""}
+          </p>
           {audio.error ? <p role="alert" className="text-hec-small text-hec-danger">{audio.error}</p> : null}
         </div>
       ) : null}

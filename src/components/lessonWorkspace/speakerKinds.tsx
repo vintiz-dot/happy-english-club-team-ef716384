@@ -1,7 +1,10 @@
 import type { CSSProperties } from "react";
-import { CircleDashed, CircleHelp, GraduationCap, Hand, Lock, Mic, UserCheck, Users, type LucideIcon } from "lucide-react";
+import { BadgeCheck, CircleDashed, CircleHelp, GraduationCap, Hand, Layers, Lock, Mic, Sparkles, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { KIND_MEANING, KIND_WORD, reportsOpenFor, type LineSpeaker, type SpeakerKind } from "@/lib/lessonWorkspace";
+import {
+  CLASS_MEANING, CLASS_WORD, KIND_MEANING, KIND_WORD, SPEAKER_CLASSES, reportsOpenFor, speakerClassOf,
+  type LineSpeaker, type SpeakerClass, type SpeakerKind,
+} from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
 
 /**
@@ -41,28 +44,82 @@ export function KindSwatch({ kind, className }: { kind: SpeakerKind; className?:
   return <span aria-hidden="true" className={cn("inline-block h-3 w-3 shrink-0 rounded-hec-sm border border-hec-line", f.className, className)} style={f.style} />;
 }
 
+/**
+ * The four classes of speech (confirmed, the computer's, not known, overlapping), each with its own icon and its
+ * own chip edge, so they differ in shape and in words as well as in colour (Aurelia C1 LI, brief s.4):
+ *   confirmed  solid ink edge, ink text, a check
+ *   suggested  dashed edge, soft text, a spark (the computer's)
+ *   unknown    dotted edge, soft text, a dashed circle
+ *   overlap    a double edge (two voices), soft text
+ */
+export const CLASS_ICON: Record<SpeakerClass, LucideIcon> = {
+  confirmed: BadgeCheck,
+  suggested: Sparkles,
+  unknown: CircleDashed,
+  overlap: Layers,
+};
+
+const CLASS_EDGE: Record<SpeakerClass, string> = {
+  confirmed: "border border-solid border-hec-ink-soft text-hec-ink",
+  suggested: "border border-dashed border-hec-line-strong text-hec-ink-soft",
+  unknown: "border border-dotted border-hec-line-strong text-hec-ink-soft",
+  overlap: "border-[3px] border-double border-hec-line-strong text-hec-ink-soft",
+};
+
+/** A small mark of a class: its icon and edge, for legends and filters. */
+export function ClassMark({ cls, className }: { cls: SpeakerClass; className?: string }) {
+  const Icon = CLASS_ICON[cls];
+  return (
+    <span aria-hidden="true" className={cn("inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-hec-sm bg-hec-surface", CLASS_EDGE[cls], className)}>
+      <Icon className="h-3 w-3" />
+    </span>
+  );
+}
+
 /** The speaker chip on a transcript line: icon + word (+ the name only for a person's own answer or tap). */
 export function SpeakerChip({ speaker }: { speaker: LineSpeaker }) {
   const Icon = KIND_ICON[speaker.kind];
   const word = KIND_WORD[speaker.kind];
+  const cls = speakerClassOf(speaker);
   const showsName = speaker.kind === "named" || speaker.kind === "tapped" || speaker.kind === "suggested";
-  // A person's answer (teacher, named, tapped) in ink; the computer's kinds in soft ink. The colour that ties
-  // the chip to the strip above is the kind's own swatch, so the two always match.
-  const tone = speaker.kind === "teacher" || speaker.kind === "named" || speaker.kind === "tapped"
-    ? "text-hec-ink"
-    : "text-hec-ink-soft";
+  // The class sets the edge and the ink: a person's answer solid, the computer's dashed, not known dotted,
+  // several voices double. The colour that ties the chip to the strip above is the kind's own swatch.
   return (
     <span
-      className={cn("inline-flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-hec-sm border border-hec-line bg-hec-surface px-1.5 py-0.5 text-hec-caption", tone,
-        (speaker.kind === "suggested" || speaker.kind === "mic") && "border-dashed")}
-      title={KIND_MEANING[speaker.kind]}
+      className={cn("inline-flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-hec-sm bg-hec-surface px-1.5 py-0.5 text-hec-caption", CLASS_EDGE[cls])}
+      title={`${CLASS_WORD[cls]}. ${KIND_MEANING[speaker.kind]}`}
     >
       <KindSwatch kind={speaker.kind} className="h-2.5 w-2.5" />
       <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 whitespace-normal break-words">
         {showsName ? <>{speaker.label}<span className="sr-only">, {word.toLowerCase()}</span></> : speaker.kind === "mic" ? speaker.label : word}
+        {/* The class in words for a screen reader: "Pip?" alone must never read as a name. */}
+        <span className="sr-only"> ({CLASS_WORD[cls].toLowerCase()})</span>
       </span>
     </span>
+  );
+}
+
+/**
+ * The four classes in words, with the number of lines in each when given. Used above the transcript and
+ * under the strip, so the same four words and marks are read everywhere on the page.
+ */
+export function SpeakerClassLegend({ counts, className }: { counts?: Record<SpeakerClass, number>; className?: string }) {
+  return (
+    <dl className={cn("grid gap-x-6 gap-y-2 sm:grid-cols-2", className)} aria-label="Kinds of speaker">
+      {SPEAKER_CLASSES.map((c) => (
+        <div key={c} className="flex min-w-0 items-start gap-2">
+          <ClassMark cls={c} className="mt-0.5" />
+          <div className="min-w-0">
+            <dt className="text-hec-small font-medium text-hec-ink">
+              {CLASS_WORD[c]}
+              {counts ? <span className="ml-1 font-normal tabular-nums text-hec-ink-soft">({counts[c]} line{counts[c] === 1 ? "" : "s"})</span> : null}
+            </dt>
+            <dd className="text-hec-caption text-hec-ink-soft">{CLASS_MEANING[c]}</dd>
+          </div>
+        </div>
+      ))}
+    </dl>
   );
 }
 

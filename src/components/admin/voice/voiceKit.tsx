@@ -4,8 +4,11 @@
  * sample; below the code's own minimum (VOICE_RULES.fewAnswers) it is a shortfall in words, never a percentage.
  */
 import * as React from "react";
+import { CircleCheck, CircleDashed, Clock, Database, FileCode, type LucideIcon } from "lucide-react";
+import { StatusBadge, type Tone } from "@/components/aurelia";
 import { dayjs } from "@/lib/date";
-import type { Gate } from "@/lib/voiceAdmin";
+import { cn } from "@/lib/utils";
+import { VOICE_SECTIONS, type Gate, type SectionDiagnostic, type VoiceSectionId } from "@/lib/voiceAdmin";
 
 /** The figure for a Stat or a cell: "4.2%", or why there is none. */
 export function gateText(g: Gate): string {
@@ -57,6 +60,86 @@ export function count(n: number | null | undefined): string {
 /** One quiet sentence under a region: a caveat, a definition, where a figure comes from. */
 export function Note({ children, className }: { children: React.ReactNode; className?: string }) {
   return <p className={["max-w-prose text-hec-small text-hec-ink-soft", className].filter(Boolean).join(" ")}>{children}</p>;
+}
+
+// ------------------------------------------------------------------ Aurelia C1 LI: anchors and what a region rests on
+
+/** The anchor a region carries (VOICE_SECTIONS), for the section links and a shared `#voice-models` link. */
+export function anchorOf(id: VoiceSectionId): string {
+  return VOICE_SECTIONS.find((s) => s.id === id)?.anchor ?? `voice-${id}`;
+}
+
+/** A region that the links jump to: focusable (so focus can follow the jump), clear of the sticky header. */
+export const ANCHOR_CLASS = "scroll-mt-24 focus:outline-none";
+
+/** Each state with its own icon AND word (never colour alone). */
+export const DIAGNOSTIC_STATE: Record<SectionDiagnostic["state"], { word: string; tone: Tone; icon: LucideIcon }> = {
+  missing: { word: "Not reported", tone: "neutral", icon: CircleDashed },
+  stale: { word: "Out of date", tone: "warn", icon: Clock },
+  populated: { word: "Up to date", tone: "neutral", icon: CircleCheck },
+  live: { word: "Counted live", tone: "neutral", icon: Database },
+  static: { word: "From the code", tone: "neutral", icon: FileCode },
+};
+
+const BASIS_WORDS: Record<SectionDiagnostic["basis"], string> = {
+  classroom: "Classroom validation: teachers' answers to voice groups in recorded lessons. No synthetic benchmark is published to this page.",
+  counts: "Counts the lesson monitor and the database keep. Not a benchmark of any kind.",
+  code: "Written from the page's code and the database's rules; no figures.",
+};
+
+const SOURCE_WORDS: Record<SectionDiagnostic["source"], string> = {
+  published: "The lesson monitor's published figures",
+  database: "The school's database",
+  code: "This page's code",
+};
+
+function updatedWords(d: SectionDiagnostic): string {
+  if (d.state === "live") return "Counted by the database each time this page is read.";
+  if (d.state === "static") return "Changes only when the page's code does.";
+  const at = when(d.updatedAt);
+  if (!at) return "Never: nothing has been published yet.";
+  // A snapshot exists but this part is not in it: say that, never as if the part were updated then.
+  if (d.state === "missing") return `Not in the figures published ${at}.`;
+  const age = d.ageHours !== null ? (d.ageHours < 1 ? "less than an hour ago" : d.ageHours < 48 ? `${Math.round(d.ageHours)} hours ago` : `${Math.round(d.ageHours / 24)} days ago`) : null;
+  const rule = d.staleAfterHours !== null
+    ? (d.staleAfterHours % 24 === 0 && d.staleAfterHours >= 48 ? `${d.staleAfterHours / 24} days` : `${d.staleAfterHours} hours`)
+    : null;
+  return `${at}${age ? `, ${age}` : ""}${rule ? `. Out of date after ${rule}.` : "."}`;
+}
+
+/**
+ * Under a region's heading: its state (missing / out of date / up to date / live / from the code), where its
+ * figures come from and whether they are classroom validation, the sample they rest on, and when they were made.
+ */
+export function SectionFacts({ d, showState = true }: {
+  d: SectionDiagnostic | undefined;
+  /** Off where the region's own verdict already says the state (Region 1's badge): said once, not twice. */
+  showState?: boolean;
+}) {
+  if (!d) return null;
+  const s = DIAGNOSTIC_STATE[d.state];
+  return (
+    <dl className={cn("mb-6 grid min-w-0 gap-x-8 gap-y-3 border-y border-hec-line py-3 sm:grid-cols-2", showState ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
+      {showState ? (
+        <div className="min-w-0">
+          <dt className="text-hec-caption text-hec-ink-soft">State of these figures</dt>
+          <dd className="mt-1"><StatusBadge tone={s.tone} icon={s.icon}>{s.word}</StatusBadge></dd>
+        </div>
+      ) : null}
+      <div className="min-w-0">
+        <dt className="text-hec-caption text-hec-ink-soft">What they rest on</dt>
+        <dd className="text-hec-small text-hec-ink">{SOURCE_WORDS[d.source]}. {BASIS_WORDS[d.basis]}</dd>
+      </div>
+      <div className="min-w-0">
+        <dt className="text-hec-caption text-hec-ink-soft">Sample</dt>
+        <dd className="text-hec-small text-hec-ink">{d.sample ?? (d.state === "static" ? "None: this region holds no figures." : "None published")}</dd>
+      </div>
+      <div className="min-w-0">
+        <dt className="text-hec-caption text-hec-ink-soft">Last update</dt>
+        <dd className="text-hec-small text-hec-ink">{updatedWords(d)}</dd>
+      </div>
+    </dl>
+  );
 }
 
 /** A term and its one-line definition, in a list of definitions. */

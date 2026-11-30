@@ -5,11 +5,15 @@
  * kept: that wording is the owner's and is under review (docs/project-aurelia/status/VOICE.md).
  */
 import { Section } from "@/components/aurelia";
-import { Definition } from "./voiceKit";
+import { ANCHOR_CLASS, Definition, anchorOf } from "./voiceKit";
 
+/** It holds no figures, so it carries no facts line; the section links call it "From the code" (C1 LI). */
 export function PrivacySection() {
   return (
     <Section
+      id={anchorOf("privacy")}
+      tabIndex={-1}
+      className={ANCHOR_CLASS}
       title="What this page reads"
       description="This page is open to administrators only, and the database answers its one read for administrators only."
     >

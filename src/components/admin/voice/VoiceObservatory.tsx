@@ -4,15 +4,18 @@
  * (lesson_monitor_voice_overview, admin only) and hands it in. Nothing here writes, and nothing here is
  * rendered for anyone but an administrator.
  */
+import { useEffect, useMemo, useRef } from "react";
 import { ErrorState, Page, PageHeader, SkeletonCard, SkeletonRows, SkeletonText, StatusBadge } from "@/components/aurelia";
+import { useMotionLevel } from "@/components/fx";
 import { Button } from "@/components/ui/button";
-import { VOICE_RULES, snapshotAge, type Overview } from "@/lib/voiceAdmin";
+import { VOICE_RULES, VOICE_SECTIONS, sectionDiagnostics, snapshotAge, type Overview, type VoiceSectionId } from "@/lib/voiceAdmin";
 import { EnrolmentSection } from "./EnrolmentSection";
 import { HealthSection } from "./HealthSection";
 import { ModelsSection } from "./ModelsSection";
 import { PrivacySection } from "./PrivacySection";
 import { ReliabilitySection } from "./ReliabilitySection";
 import { VerificationSection } from "./VerificationSection";
+import { VoiceSectionLinks, goToSection } from "./VoiceSectionLinks";
 import { when } from "./voiceKit";
 
 export interface VoiceObservatoryProps {
@@ -48,6 +51,21 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
   const o = overview;
   const ready = !isLoading && !isError && !!o;
   const stale = ready ? snapshotAge(o, new Date()).stale : false;
+  // What each region rests on, once per read (Aurelia C1 LI): the links and every region's facts line.
+  const diags = useMemo(() => (o ? sectionDiagnostics(o, new Date()) : []), [o]);
+  const diag = (id: VoiceSectionId) => diags.find((x) => x.id === id);
+
+  // A shared link to a region (#voice-models): go there once the regions are on the page.
+  const level = useMotionLevel();
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (!ready || jumped.current || typeof window === "undefined") return;
+    const anchor = window.location.hash.slice(1);
+    if (!VOICE_SECTIONS.some((s) => s.anchor === anchor)) { jumped.current = true; return; }
+    // Marked done only once the jump happened: a cancelled frame (a re-run of this effect) tries again.
+    const id = requestAnimationFrame(() => { if (goToSection(anchor, level === "full")) jumped.current = true; });
+    return () => cancelAnimationFrame(id);
+  }, [ready, level]);
 
   return (
     <Page variant="workspace" enter={false}>
@@ -98,11 +116,12 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
               To publish them, run <code>voice_admin.py publish</code> on the lesson monitor's computer (each processing run also does it).
             </p>
           ) : null}
-          <ReliabilitySection o={o} />
-          <VerificationSection o={o} />
-          <EnrolmentSection o={o} />
-          <ModelsSection o={o} />
-          <HealthSection o={o} />
+          <VoiceSectionLinks diagnostics={diags} />
+          <ReliabilitySection o={o} diag={diag("reliability")} />
+          <VerificationSection o={o} diag={diag("verification")} />
+          <EnrolmentSection o={o} diag={diag("enrolment")} />
+          <ModelsSection o={o} diag={diag("models")} />
+          <HealthSection o={o} diag={diag("health")} />
           <PrivacySection />
         </>
       ) : null}

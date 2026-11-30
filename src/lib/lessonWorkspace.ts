@@ -548,8 +548,61 @@ export const KIND_MEANING: Record<SpeakerKind, string> = {
   unknown: "Nobody knows yet whose voice this is.",
 };
 
+/**
+ * Who decided a line's speaker: a PERSON (a teacher's answer to the voice group, or a tap on "Who's speaking"),
+ * the COMPUTER (its voiceprint guess, its mic grouping, the teacher's own microphone), or nobody.
+ */
+export type SpeakerBasis = "person" | "computer" | "none";
+
+/**
+ * The four kinds of speech the workspace keeps visibly and verbally apart (Aurelia C1 LI, brief s.4): what a
+ * person confirmed, what the computer only suggests, what nobody knows, and voices over each other. A suggestion
+ * is never shown as a child's identity: it stays in "suggested" until a teacher answers.
+ */
+export type SpeakerClass = "confirmed" | "suggested" | "unknown" | "overlap";
+
+/** The classes in the order every legend and filter lists them. */
+export const SPEAKER_CLASSES: SpeakerClass[] = ["confirmed", "suggested", "unknown", "overlap"];
+
+export const CLASS_WORD: Record<SpeakerClass, string> = {
+  confirmed: "Confirmed by a person",
+  suggested: "The computer's, not confirmed",
+  unknown: "Not known",
+  overlap: "Overlapping voices",
+};
+
+export const CLASS_MEANING: Record<SpeakerClass, string> = {
+  confirmed: "A teacher answered this voice group, or a teacher or assistant tapped the child on \"Who's speaking\".",
+  suggested: "The computer's guess from voiceprints, its grouping at one mic, or the teacher's own microphone. Not a name until a teacher answers.",
+  unknown: "Nobody knows whose voice this is: no answer, no tap, no guess, or a teacher answered \"don't know\".",
+  overlap: "More than one voice at once, or children talking over each other. Never counted for one child.",
+};
+
+/** The class of a line's speaker, from its kind and who decided it. */
+export function speakerClassOf(s: { kind: SpeakerKind; by?: SpeakerBasis }): SpeakerClass {
+  if (s.kind === "several") return "overlap";
+  if (s.kind === "unknown") return "unknown";
+  if (s.kind === "suggested" || s.kind === "mic") return "suggested";
+  if (s.kind === "teacher") return s.by === "person" ? "confirmed" : "suggested";
+  return "confirmed"; // named, tapped: a person's answer or tap
+}
+
+/** Lines per class, for the legend and the filter (every class present, 0 when none). */
+export function classCounts(lines: { speaker: { kind: SpeakerKind; by?: SpeakerBasis } }[]): Record<SpeakerClass, number> {
+  const out: Record<SpeakerClass, number> = { confirmed: 0, suggested: 0, unknown: 0, overlap: 0 };
+  for (const l of lines) out[speakerClassOf(l.speaker)] += 1;
+  return out;
+}
+
+/** A line whose speaker a teacher can still settle in Who spoke: it has a voice group nobody has answered. */
+export function canAnswerLine(s: { kind: SpeakerKind; by?: SpeakerBasis; group: string | null }): boolean {
+  return !!s.group && (s.kind === "suggested" || s.kind === "mic" || (s.kind === "unknown" && s.by !== "person"));
+}
+
 export interface LineSpeaker {
   kind: SpeakerKind;
+  /** Who decided it: a person, the computer, or nobody (speakerClassOf reads it). */
+  by: SpeakerBasis;
   /** What the chip says: a name only for "named" and "tapped"; "Name?" for a guess; never a name otherwise. */
   label: string;
   /** Seated children of the line's mic group: a hint for "mic", never shown as the speaker. */
@@ -574,6 +627,12 @@ export interface WorkspaceLine {
   src: string | null;
   speaker: LineSpeaker;
 }
+
+/**
+ * A transcript line the report carries WITHOUT a start time: it is shown, said to have no time, and can never be
+ * sought or highlighted (no position is made up for it). Kept apart from `lines`, whose indices follow toReportView.
+ */
+export interface UntimedLine { text: string; uncertain: boolean; faded: boolean; speaker: LineSpeaker }
 
 export interface WorkspaceBand { t: number; e: number; seconds: number }
 export interface WorkspaceFlag { kind: string; text: string; t: number | null; e: number | null }
@@ -640,6 +699,10 @@ export interface MonitorView {
   offsetS: number;
   notes: string[];
   lines: WorkspaceLine[];
+  /** Lines with text and no start time (missing timestamps): listed apart, never sought. */
+  untimed: UntimedLine[];
+  /** Timed lines with no end time stored: the highlight can mark only where they start. */
+  endsMissing: number;
   bands: WorkspaceBand[];
   unwrittenSeconds: number;
   flags: WorkspaceFlag[];
@@ -681,15 +744,15 @@ export function lineSpeaker(
   const trackMic = v.src && micKey(v.src) ? micLabel(v.src) : null;
   const mic = hint?.mic ?? trackMic;
   const base = { seated: [] as string[], mic, group: v.group };
-  if (g?.answer === "child" && g.student_id) return { ...base, kind: "named", label: nameOf(g.student_id) };
-  if (g?.answer === "teacher" || teacherMic) return { ...base, kind: "teacher", label: "Teacher" };
-  if (v.tapped) return { ...base, kind: "tapped", label: nameOf(v.tapped) };
-  if (g?.answer === "several") return { ...base, kind: "several", label: KIND_WORD.several };
-  if (g && !g.answer && g.suggested_student) return { ...base, kind: "suggested", label: `${nameOf(g.suggested_student)}?` };
+  if (g?.answer === "child" && g.student_id) return { ...base, kind: "named", by: "person", label: nameOf(g.student_id) };
+  if (g?.answer === "teacher" || teacherMic) return { ...base, kind: "teacher", by: g?.answer === "teacher" ? "person" : "computer", label: "Teacher" };
+  if (v.tapped) return { ...base, kind: "tapped", by: "person", label: nameOf(v.tapped) };
+  if (g?.answer === "several") return { ...base, kind: "several", by: "person", label: KIND_WORD.several };
+  if (g && !g.answer && g.suggested_student) return { ...base, kind: "suggested", by: "computer", label: `${nameOf(g.suggested_student)}?` };
   if (g?.answer !== "unknown" && hint && hint.mic) {
-    return { ...base, kind: "mic", label: `A child at ${hint.mic}`, seated: hint.seated.map(nameOf) };
+    return { ...base, kind: "mic", by: "computer", label: `A child at ${hint.mic}`, seated: hint.seated.map(nameOf) };
   }
-  return { ...base, kind: "unknown", label: KIND_WORD.unknown };
+  return { ...base, kind: "unknown", by: g?.answer === "unknown" ? "person" : "none", label: KIND_WORD.unknown };
 }
 
 function readFit(track: string, v: unknown): MicTrackFit {
@@ -794,7 +857,7 @@ export function monitorView({ body, groups, nameOf }: MonitorViewInput): Monitor
   const b = obj(body);
   const refusedKey = childPointingKey(body);
   const blank: MonitorView = {
-    status: "refused", refusedKey, durationS: null, offsetS: 0, notes: [], lines: [], bands: [], unwrittenSeconds: 0,
+    status: "refused", refusedKey, durationS: null, offsetS: 0, notes: [], lines: [], untimed: [], endsMissing: 0, bands: [], unwrittenSeconds: 0,
     flags: [], talk: null, targetSource: "none", words: [], structures: [],
     patterns: { questions: null, canCant: null, pastEd: null }, coverage: [], mics: null, speaking: null,
     strip: [], lineSeconds: emptyKinds(), uncertainCount: 0, fadedCount: 0,
@@ -816,16 +879,22 @@ export function monitorView({ body, groups, nameOf }: MonitorViewInput): Monitor
   }
 
   const lines: WorkspaceLine[] = [];
+  const untimed: UntimedLine[] = [];
+  let endsMissing = 0;
   for (const x of arr(b.lines)) {
     const l = obj(x);
     const t = num(l.t), text = str(l.text);
-    if (t === null || !text) continue; // the same filter as toReportView and lineVoices
+    if (!text) continue;
     const src = str(l.src) || null;
     const speaker = lineSpeaker(
       { tapped: uuid(l.m), group: groupKey(l.g), src },
       worn && l.who === "T", rows, hints, nameOf,
     );
-    lines.push({ i: lines.length, t, e: num(l.e) ?? t, text, uncertain: l.u === true, faded: l.f === true, src, speaker });
+    // No start time: listed apart and never sought (the timed lines keep toReportView's filter and indices).
+    if (t === null) { untimed.push({ text, uncertain: l.u === true, faded: l.f === true, speaker }); continue; }
+    const e = num(l.e);
+    if (e === null) endsMissing += 1;
+    lines.push({ i: lines.length, t, e: e ?? t, text, uncertain: l.u === true, faded: l.f === true, src, speaker });
   }
 
   const lineSeconds = emptyKinds();
@@ -844,6 +913,8 @@ export function monitorView({ body, groups, nameOf }: MonitorViewInput): Monitor
     offsetS: num(lesson.offset_s) ?? 0,
     notes: arr(b.notes).map(str).filter(Boolean),
     lines,
+    untimed,
+    endsMissing,
     bands: arr(b.unwritten).flatMap((x) => {
       const u = obj(x);
       const t = num(u.t), e = num(u.e);
@@ -890,6 +961,68 @@ export function activeLineIndex(lines: { t: number; e: number }[], now: number |
   // Lines can overlap a little; walk back to the latest line that still covers `now`.
   for (let k = at; k >= 0 && k > at - 4; k--) if (lines[k].t <= now && now < Math.max(lines[k].e, lines[k].t + 0.5)) return k;
   return -1;
+}
+
+/** The longest seek position a link may carry: a school day (a lesson is never longer). */
+const SEEK_MAX_S = 86_400;
+
+/**
+ * `?t=` of the lesson workspace: a moment of the lesson in seconds, so a reload or a shared link opens there.
+ * Accepts whole or decimal seconds ("272", "272.5") and clock forms ("4:32", "1:02:05"). Anything else, a negative,
+ * or past a day is null (the link then opens at the start, as before). Decimals are kept to a tenth.
+ */
+export function parseSeekParam(raw: string | null | undefined): number | null {
+  const s = (raw ?? "").trim();
+  if (!s) return null;
+  let t: number | null = null;
+  if (/^\d+(\.\d+)?$/.test(s)) t = Number(s);
+  else if (/^\d{1,3}:[0-5]\d(\.\d+)?$/.test(s)) {
+    const [m, sec] = s.split(":");
+    t = Number(m) * 60 + Number(sec);
+  } else if (/^\d{1,2}:[0-5]\d:[0-5]\d(\.\d+)?$/.test(s)) {
+    const [h, m, sec] = s.split(":");
+    t = Number(h) * 3600 + Number(m) * 60 + Number(sec);
+  }
+  if (t === null || !Number.isFinite(t) || t < 0 || t > SEEK_MAX_S) return null;
+  return Math.round(t * 10) / 10;
+}
+
+/** The `?t=` value for a moment: whole seconds, never negative. */
+export function seekParamOf(t: number): string {
+  return String(Math.max(0, Math.floor(Number.isFinite(t) ? t : 0)));
+}
+
+/** `?group=` (a voice group to answer, "G3"), or null. */
+export function groupParamOf(raw: string | null | undefined): string | null {
+  return groupKey((raw ?? "").trim());
+}
+
+/**
+ * Where the lesson workspace's Back link goes: the page the teacher came from, when it is one of the two lists
+ * that open it (the lesson reports list with its filters, or the lesson monitor with its open report), carried
+ * in the router's location state; otherwise the lesson reports list. Never another site or another page.
+ */
+export function backTargetOf(state: unknown): { to: string; label: string } {
+  const from = obj(state).from;
+  if (typeof from === "string" && /^\/teacher\/(class-reports|lesson-reports)(\?[^#\s]*)?$/.test(from) && !from.includes("//")) {
+    return from.startsWith("/teacher/lesson-reports")
+      ? { to: from, label: "Back to the lesson monitor" }
+      : { to: from, label: "All lesson reports" };
+  }
+  return { to: "/teacher/class-reports", label: "All lesson reports" };
+}
+
+/** Case and Vietnamese marks folded, for the lesson list's search. */
+export function foldText(s: string): string {
+  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+}
+
+/** The lesson list's search: every word of the query is in the class name or the date (YYYY-MM-DD). */
+export function lessonMatches(row: { className: string; date: string }, query: string): boolean {
+  const words = foldText(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = foldText(`${row.className} ${row.date}`);
+  return words.every((w) => hay.includes(w));
 }
 
 export interface RoomChunk { storage_path: string; t_start_ms: number; t_end_ms: number }

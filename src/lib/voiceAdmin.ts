@@ -318,10 +318,14 @@ export function fillWeeks(weeks: { week: string; groups: number; answered: numbe
   return [...out.values()].sort((a, b) => a.week.localeCompare(b.week));
 }
 
-export function verificationView(o: Overview, now?: Date): VerificationView {
+/** `count`: the weeks shown, ending with this one (default 12; Aurelia C1 LI adds 4 and 8 as chart periods). */
+export function verificationView(o: Overview, now?: Date, count = 12): VerificationView {
   const g = o.groups;
   const raw = (o.by_week ?? []).map((w) => ({ week: w.week, groups: w.groups, answered: w.answered }));
-  const weeks = now ? fillWeeks(raw, now) : raw;
+  const filled = now ? fillWeeks(raw, now, count) : raw;
+  // A shorter period shows only its own weeks; 12 (the overview's own span) keeps every reported week, as before.
+  const first = now && count < 12 ? fillWeeks([], now, Math.max(1, count))[0]?.week ?? null : null;
+  const weeks = first ? filled.filter((w) => String(w.week).slice(0, 10) >= first) : filled;
   return {
     total: g.total, answered: g.answered, waiting: Math.max(0, g.total - g.answered),
     child: g.child, several: g.several, teacher: g.teacher, unknown: g.unknown,
@@ -454,3 +458,128 @@ export function healthSummary(o: Overview): HealthSummary | null {
   }
   return { engine: h.engine, lastRun: h.lastRun, lessons: h.lessons.length, micChecks, rejected, overLimit, minutes: round1(minutes) };
 }
+
+// ================================================================== Aurelia C1 LI (30 Nov 2026): a route to each region, and what
+// each region's figures rest on. Added only: nothing above changed.
+
+export type VoiceSectionId = "reliability" | "verification" | "enrolment" | "models" | "health" | "privacy";
+/** The page's six regions, in page order: the anchor each one carries, its heading, and a short name for the links. */
+export const VOICE_SECTIONS: { id: VoiceSectionId; anchor: string; title: string; short: string }[] = [
+  { id: "reliability", anchor: "voice-reliability", title: "Is it meeting its bar?", short: "Reliability" },
+  { id: "verification", anchor: "voice-verification", title: "What teachers have confirmed", short: "Verification" },
+  { id: "enrolment", anchor: "voice-enrolment", title: "Consent and enrolment", short: "Enrolment" },
+  { id: "models", anchor: "voice-models", title: "Models", short: "Models" },
+  { id: "health", anchor: "voice-health", title: "Recording and processing health", short: "Health" },
+  { id: "privacy", anchor: "voice-privacy", title: "What this page reads", short: "Privacy" },
+];
+
+/** A dated figure with no freshness rule of its own is out of date after 7 days. */
+export const DEFAULT_STALE_HOURS = 7 * 24;
+
+export type Freshness = "missing" | "stale" | "populated";
+/** missing: no date (nothing published); stale: older than `staleHours`; populated: within it. */
+export function freshnessOf(at: string | null | undefined, now: Date, staleHours: number = DEFAULT_STALE_HOURS): { state: Freshness; hours: number | null } {
+  if (!at) return { state: "missing", hours: null };
+  const t = new Date(at).getTime();
+  if (!Number.isFinite(t)) return { state: "missing", hours: null };
+  const hours = Math.max(0, (now.getTime() - t) / 3_600_000);
+  return { state: hours > staleHours ? "stale" : "populated", hours };
+}
+
+/**
+ * What a region's figures rest on.
+ *   state     missing (not reported) | stale (older than its rule) | populated | live (counted by the database on
+ *             this read) | static (written from the code, no figures)
+ *   source    published (the lesson monitor's snapshot) | database | code
+ *   basis     classroom (teachers' answers to voice groups in recorded lessons) | counts | code. No region has a
+ *             synthetic benchmark: none is published to this page (`synthetic` is always false, said in words).
+ */
+export interface SectionDiagnostic {
+  id: VoiceSectionId;
+  state: "missing" | "stale" | "populated" | "live" | "static";
+  source: "published" | "database" | "code";
+  basis: "classroom" | "counts" | "code";
+  /** When the figures were made (the snapshot's publish time, or the engine's last run), or null. */
+  updatedAt: string | null;
+  ageHours: number | null;
+  /** The rule `stale` was judged by, in hours, or null when none applies. */
+  staleAfterHours: number | null;
+  /** The sample the figures rest on, in words, or null when nothing is reported. */
+  sample: string | null;
+  synthetic: false;
+}
+
+const n0 = (x: number): string => x.toLocaleString("en-US");
+
+export function sectionDiagnostics(o: Overview, now: Date): SectionDiagnostic[] {
+  const snap = o.snapshot;
+  const pub = snap?.published_at ?? null;
+  const snapAge = freshnessOf(pub, now, VOICE_RULES.staleHours);
+  const fromSnapshot = (present: boolean): Pick<SectionDiagnostic, "state" | "updatedAt" | "ageHours" | "staleAfterHours"> => (
+    !snap || !present
+      ? { state: "missing", updatedAt: pub, ageHours: snapAge.hours, staleAfterHours: VOICE_RULES.staleHours }
+      : { state: snapAge.state === "stale" ? "stale" : "populated", updatedAt: pub, ageHours: snapAge.hours, staleAfterHours: VOICE_RULES.staleHours }
+  );
+
+  // 1. reliability: the engine's precision part, worded by the region's own states (reliabilityView), so the
+  // sample never says more than the verdict beside it
+  const h = snap?.stats.health;
+  const p = h?.precision;
+  const rv = reliabilityView(o);
+  const reliability: SectionDiagnostic = {
+    id: "reliability", source: "published", basis: "classroom", synthetic: false, ...fromSnapshot(!!p),
+    sample: rv.state === "not-reported" ? null
+      : rv.state === "too-few-blind" ? `Fewer than ${VOICE_RULES.fewAnswers} blind groups answered, so no reliability figure yet`
+        : rv.state === "no-threshold" ? "Blind groups answered; no threshold named any speech within the bar"
+          : `${n0(Math.round(rv.namedS ?? 0))} s named of ${n0(Math.round(rv.seconds ?? 0))} s of answered child speech, blind groups only`,
+  };
+
+  // 2. verification: counted by the database on this read
+  const g = o.groups;
+  const verification: SectionDiagnostic = {
+    id: "verification", source: "database", basis: "classroom", synthetic: false, state: "live",
+    updatedAt: null, ageHours: null, staleAfterHours: null,
+    sample: g.total > 0 ? `${n0(g.answered)} of ${n0(g.total)} voice groups answered by teachers` : "No voice groups yet",
+  };
+
+  // 3. enrolment: the consent list is the database's; the seconds of voice on file are published
+  const consented = o.children.filter((c) => c.status === "granted").length;
+  const enrolList = snap?.stats.enrolment;
+  const enrolment: SectionDiagnostic = {
+    id: "enrolment", source: "published", basis: "counts", synthetic: false, ...fromSnapshot(!!enrolList),
+    sample: `${n0(o.children.length)} consent record${o.children.length === 1 ? "" : "s"} (${n0(consented)} granted)${enrolList ? `; seconds on file for ${n0(enrolList.filter((e) => e.seconds > 0).length)}` : "; seconds on file not published"}`,
+  };
+
+  // 4. models: each model scored on teachers' answers
+  const acc = snap?.stats.accuracy ?? null;
+  const models = acc ? Object.keys(acc) : [];
+  const most = acc ? Object.values(acc).reduce((m, a) => Math.max(m, a.n), 0) : 0;
+  const modelsDiag: SectionDiagnostic = {
+    id: "models", source: "published", basis: "classroom", synthetic: false, ...fromSnapshot(models.length > 0),
+    sample: models.length ? `${models.length} model${models.length === 1 ? "" : "s"}; up to ${n0(most)} answered groups each, shown and blind together` : null,
+  };
+
+  // 5. health: the engine's own report; its last run has no rule of its own, so 7 days
+  const lastRun = h?.last_run ?? null;
+  const runAge = freshnessOf(lastRun, now);
+  const healthBase = fromSnapshot(!!h);
+  const runStale = healthBase.state === "populated" && runAge.state === "stale";
+  const health: SectionDiagnostic = {
+    id: "health", source: "published", basis: "counts", synthetic: false,
+    // Out of date when the snapshot is, or when the engine last ran more than 7 days ago.
+    ...(runStale ? { state: "stale" as const, updatedAt: lastRun, ageHours: runAge.hours, staleAfterHours: DEFAULT_STALE_HOURS } : healthBase),
+    sample: h ? `${n0((h.lessons ?? []).length)} recent lesson${(h.lessons ?? []).length === 1 ? "" : "s"} reported` : null,
+  };
+
+  // 6. privacy: written from the code
+  const privacy: SectionDiagnostic = {
+    id: "privacy", source: "code", basis: "code", synthetic: false, state: "static",
+    updatedAt: null, ageHours: null, staleAfterHours: null, sample: null,
+  };
+
+  return [reliability, verification, enrolment, modelsDiag, health, privacy];
+}
+
+/** The weekly chart's periods: weeks the overview can cover (it counts the last 84 days, 12 weeks). */
+export const WEEK_PERIODS = [4, 8, 12] as const;
+export type WeekPeriod = (typeof WEEK_PERIODS)[number];

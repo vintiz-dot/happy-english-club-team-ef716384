@@ -1,9 +1,11 @@
 import { cn } from "@/lib/utils";
 import { EmptyState, Section, type HeadingLevel } from "@/components/aurelia";
 import { WORDING, mmss } from "@/lib/lessonMonitor";
-import { KIND_WORD, SPEAKER_KINDS, type MonitorView, type SpeakerKind } from "@/lib/lessonWorkspace";
+import {
+  CLASS_WORD, KIND_WORD, SPEAKER_CLASSES, SPEAKER_KINDS, speakerClassOf, type MonitorView, type SpeakerClass, type SpeakerKind,
+} from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
-import { KIND_FILL, KindSwatch, MonitorNotice, seconds } from "./speakerKinds";
+import { ClassMark, KIND_FILL, KindSwatch, MonitorNotice, seconds } from "./speakerKinds";
 
 /**
  * Who spoke when, line by line: a flat band built from the transcript lines' real start and end times,
@@ -55,6 +57,11 @@ export function SpeakerStrip({ view, access, position, title = "Who spoke when",
   const total = end > 0 ? end : 1;
   const present = SPEAKER_KINDS.filter((k) => view.lineSeconds[k] > 0);
   const summary = present.map((k) => `${KIND_WORD[k]} ${seconds(view.lineSeconds[k])}`).join(", ");
+  // The same line time by the four classes (a teacher's line is confirmed when answered, the computer's when
+  // only the lapel carried it), so the strip reads in the transcript's words too.
+  const byClass: Record<SpeakerClass, number> = { confirmed: 0, suggested: 0, unknown: 0, overlap: 0 };
+  for (const l of view.lines) byClass[speakerClassOf(l.speaker)] += Math.max(0, l.e - l.t);
+  const classes = SPEAKER_CLASSES.filter((c) => byClass[c] > 0);
   const head = position != null ? pct(position, total) : null;
 
   return (
@@ -97,6 +104,20 @@ export function SpeakerStrip({ view, access, position, title = "Who spoke when",
           </li>
         </ul>
         <p className="text-hec-small text-hec-ink-soft">Line time by kind: {summary}. Striped kinds are the computer's, not a person's answer.</p>
+        {classes.length ? (
+          <ul className="flex flex-wrap gap-x-4 gap-y-2" aria-label="Line time by kind of speaker">
+            {classes.map((c) => (
+              <li key={c} className="inline-flex items-center gap-2 text-hec-caption text-hec-ink">
+                <ClassMark cls={c} />
+                <span>{CLASS_WORD[c]}</span>
+                <span className="tabular-nums text-hec-ink-soft">{seconds(byClass[c])}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {position === null ? (
+          <p className="text-hec-caption text-hec-ink-soft">No playhead: nothing is playing or cued. The playhead shows only the recording's real position.</p>
+        ) : null}
       </div>
 
       {view.talk && view.talk.timeline ? (

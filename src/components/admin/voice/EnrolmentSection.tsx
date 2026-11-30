@@ -34,8 +34,9 @@ import {
   type ChildRow,
   type ChildState,
   type Overview,
+  type SectionDiagnostic,
 } from "@/lib/voiceAdmin";
-import { Definition, Note, count, day, secs } from "./voiceKit";
+import { ANCHOR_CLASS, Definition, Note, SectionFacts, anchorOf, count, day, secs } from "./voiceKit";
 
 const STATE_WORDS: Record<ChildState, string> = {
   compared: "Enrolled",
@@ -70,7 +71,7 @@ function samples(row: ChildRow, reported: boolean): string {
   return count(row.samples);
 }
 
-export function EnrolmentSection({ o }: { o: Overview }) {
+export function EnrolmentSection({ o, diag }: { o: Overview; diag?: SectionDiagnostic }) {
   const e = enrolmentView(o);
   const all = React.useMemo(() => childTableRows(o), [o]);
   const [query, setQuery] = React.useState("");
@@ -87,9 +88,13 @@ export function EnrolmentSection({ o }: { o: Overview }) {
 
   return (
     <Section
+      id={anchorOf("enrolment")}
+      tabIndex={-1}
+      className={ANCHOR_CLASS}
       title="Consent and enrolment"
       description="Only children with a voiceprint consent record are listed. Consent is recorded on the lesson monitor's computer (voice_admin.py consent); this page only reads it."
     >
+      <SectionFacts d={diag} />
       <div className="space-y-10">
         <div className="space-y-6">
           <StatRow columns={4}>

@@ -4,10 +4,12 @@
  * lesson_monitor_voice_groups. Counts only. The database stores whether a group carried a suggested child; it does
  * not store which groups were blind on purpose, so "no suggestion" holds both.
  */
+import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import {
   ChartFrame,
   EmptyState,
+  FOCUS,
   RowItem,
   RowList,
   Section,
@@ -24,10 +26,18 @@ import {
 } from "@/components/aurelia";
 import { DataReveal } from "@/components/fx";
 import { dayjs } from "@/lib/date";
-import { verificationView, type Overview, type VerificationView } from "@/lib/voiceAdmin";
-import { Note, count, day, gateFigure, gateSample } from "./voiceKit";
+import { cn } from "@/lib/utils";
+import { WEEK_PERIODS, verificationView, type Overview, type SectionDiagnostic, type VerificationView, type WeekPeriod } from "@/lib/voiceAdmin";
+import { ANCHOR_CLASS, Note, SectionFacts, anchorOf, count, day, gateFigure, gateSample } from "./voiceKit";
 
-function WeekChart({ v }: { v: VerificationView }) {
+/**
+ * The weeks chart over a chosen period (Aurelia C1 LI): 4, 8 or the overview's 12 weeks. Changing the period
+ * moves the bars through the chart kit's own data transition (chartTheme().animationProps: `data` duration,
+ * none under reduced motion or motion level "off"); the chart is revealed once (DataReveal) and never replays.
+ */
+function WeekChart({ o, v12 }: { o: Overview; v12: VerificationView }) {
+  const [period, setPeriod] = useState<WeekPeriod>(12);
+  const v = period === 12 ? v12 : verificationView(o, new Date(), period);
   const t = chartTheme();
   const rows = v.weeks.map((w) => ({ week: dayjs(w.week).format("D MMM"), groups: w.groups, answered: w.answered }));
   const made = v.weeks.reduce((s, w) => s + w.groups, 0);
@@ -37,21 +47,39 @@ function WeekChart({ v }: { v: VerificationView }) {
   const last = withGroups.length ? withGroups[withGroups.length - 1] : null;
   const summary =
     v.weeksWithGroups === 0
-      ? "No voice groups from lessons in the last 12 weeks."
+      ? `No voice groups from lessons in the last ${period} weeks.`
       : `Over the last ${v.weeks.length} weeks, ${v.weeksWithGroups} had voice groups: ${made} voice groups were made and ${answered} of them answered by teachers. The latest with any, the week of ${day(last ? last.week : null) ?? "–"}, had ${last ? last.groups : 0} made and ${last ? last.answered : 0} answered.`;
   return (
+    <div className="space-y-3">
+      <div role="group" aria-label="Weeks shown in the chart" className="flex flex-wrap gap-2">
+        {WEEK_PERIODS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            aria-pressed={period === p}
+            onClick={() => setPeriod(p)}
+            className={cn(
+              "inline-flex min-h-hec-target items-center rounded-hec-md border px-3 text-hec-small tabular-nums transition-colors duration-hec-hover ease-hec",
+              period === p ? "border-hec-ink bg-hec-sunken font-semibold text-hec-ink" : "border-hec-line-strong bg-hec-raised text-hec-ink hover:bg-hec-sunken",
+              FOCUS,
+            )}
+          >
+            Last {p} weeks
+          </button>
+        ))}
+      </div>
     <DataReveal id="voice-verification-weeks">
       <ChartFrame
         title="Voice groups, by week of the lesson"
         unit="groups"
-        period="Last 12 weeks; a week with no voice groups shows as zero"
+        period={`Last ${period} weeks; a week with no voice groups shows as zero`}
         legend={[
           { label: "Made", series: 1 },
           { label: "Answered by a teacher", series: 4 },
         ]}
         summary={summary}
         empty={v.weeksWithGroups === 0}
-        emptyTitle="No lessons with voice groups in the last 12 weeks"
+        emptyTitle={`No lessons with voice groups in the last ${period} weeks`}
       >
         <BarChart data={rows} barGap={4} margin={{ top: 8, right: 0, bottom: 0, left: -16 }}>
           <CartesianGrid {...t.gridProps} />
@@ -63,6 +91,7 @@ function WeekChart({ v }: { v: VerificationView }) {
         </BarChart>
       </ChartFrame>
     </DataReveal>
+    </div>
   );
 }
 
@@ -117,14 +146,18 @@ function ByClass({ o }: { o: Overview }) {
   );
 }
 
-export function VerificationSection({ o }: { o: Overview }) {
+export function VerificationSection({ o, diag }: { o: Overview; diag?: SectionDiagnostic }) {
   // `now` fills the 12 weeks up to this one, empty weeks as zero (the overview counts the last 84 days).
   const v = verificationView(o, new Date());
   return (
     <Section
+      id={anchorOf("verification")}
+      tabIndex={-1}
+      className={ANCHOR_CLASS}
       title="What teachers have confirmed"
       description="Teachers' answers to voice groups are the ground truth: every model is scored against them, and they are the only thing that teaches the system a child's voice."
     >
+      <SectionFacts d={diag} />
       {v.total === 0 ? (
         <EmptyState
           kind="none"
@@ -173,7 +206,7 @@ export function VerificationSection({ o }: { o: Overview }) {
             </Note>
           </div>
 
-          <WeekChart v={v} />
+          <WeekChart o={o} v12={v} />
           <ByClass o={o} />
         </div>
       )}

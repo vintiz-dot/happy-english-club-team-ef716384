@@ -16,6 +16,13 @@ import { chunkIndexAt, lessonTimeOf, type RoomChunk } from "@/lib/lessonWorkspac
  *
  * `simulate` is for the preview only: no audio, and a timer moves the playhead so the highlighted line can
  * be seen moving. The panels label that mode; the app never passes it.
+ *
+ * Aurelia C1 LI: the position follows the audio element's own `currentTime` while it plays (one animation
+ * frame loop). A seek moves the position to the requested moment at once, as a media element's `currentTime`
+ * does, before the chunk has loaded; if the moment cannot be played, the error says so. `cue(t)` places the
+ * head without downloading anything (a `?t=` link): the first Play starts there. While the list of the
+ * recording's parts is still loading, or when it could not be read, nothing can be sought, and the mode says
+ * which ("loading" / "unreadable", with `retry`), never "no audio".
  */
 export interface LessonAudioOptions {
   recordingId: string | null;
@@ -29,7 +36,10 @@ export interface LessonAudioOptions {
   simulate?: boolean;
 }
 
-export type LessonAudioMode = "audio" | "simulated" | "deleted" | "none";
+/**
+ * "loading": the list of the recording's parts is being read; "unreadable": that read failed (not "no audio").
+ */
+export type LessonAudioMode = "audio" | "simulated" | "deleted" | "none" | "loading" | "unreadable";
 export type LessonAudioStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
 export interface LessonAudio {
@@ -48,9 +58,18 @@ export interface LessonAudio {
   play: () => void;
   pause: () => void;
   toggle: () => void;
-  /** Go to lesson second `t`; plays from there when `autoplay` (default: keep playing if it was). */
-  seek: (t: number, autoplay?: boolean) => void;
+  /**
+   * Go to lesson second `t`; plays from there when `autoplay` (default: keep playing if it was). With `until`,
+   * playback pauses at that lesson second (a voice group's span, as the lesson monitor plays it).
+   */
+  seek: (t: number, autoplay?: boolean, until?: number) => void;
+  /** Place the head at lesson second `t` without loading or playing anything (a `?t=` link). */
+  cue: (t: number) => void;
   setRate: (rate: number) => void;
+  /** Read the list of the recording's parts again (mode "unreadable"). */
+  retry: () => void;
+  /** Why times cannot be played, in words, or null when they can. */
+  blockedReason: string | null;
 }
 
 export const AUDIO_WORDS = {
@@ -59,6 +78,16 @@ export const AUDIO_WORDS = {
   failed: "The recording of this moment could not be played. Its audio may already have been deleted.",
   noChunks: "No room audio was found for this recording.",
 } as const;
+
+/** Why a time is plain text instead of a button, per mode (Aurelia C1 LI). */
+export const BLOCKED_WORDS: Record<LessonAudioMode, string | null> = {
+  audio: null,
+  simulated: null,
+  deleted: "The recording has been deleted, so times cannot be played.",
+  none: "No audio exists for this recording, so times cannot be played.",
+  loading: "Loading the recording's parts; times can be played in a moment.",
+  unreadable: "The recording's parts could not be read, so times cannot be played.",
+};
 
 const clamp = (t: number, max: number | null) => Math.max(0, max != null ? Math.min(t, max) : t);
 
@@ -80,6 +109,10 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
   const token = useRef(0);
   const raf = useRef<number | null>(null);
   const simClock = useRef<{ at: number; pos: number } | null>(null);
+  /** Lesson second to pause at (a voice group's span), or null. */
+  const stopAt = useRef<number | null>(null);
+  /** The head was placed by `cue` (or a seek that could not load): the next Play goes there, not to the element's old spot. */
+  const needsSeek = useRef(false);
   const [status, setStatus] = useState<LessonAudioStatus>("idle");
   const [position, setPosition] = useState<number | null>(null);
   const [rate, setRateState] = useState(1);
@@ -88,13 +121,19 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
   const chunksQ = useRoomChunks(recordingId && !deleted && !simulate ? recordingId : null);
   const chunks: RoomChunk[] = (chunksQ.data ?? []) as RoomChunk[];
 
+  // The list of parts still loading, or its first read failed, is said as such: never "no audio" (Aurelia C1 LI).
+  // A list already read stays in use when a later refetch fails (react-query keeps the data beside the error).
   const mode: LessonAudioMode = simulate
     ? "simulated"
     : deleted
       ? "deleted"
-      : !recordingId || (chunksQ.isSuccess && chunks.length === 0)
+      : !recordingId
         ? "none"
-        : "audio";
+        : chunksQ.data
+          ? (chunks.length === 0 ? "none" : "audio")
+          : chunksQ.isError
+            ? "unreadable"
+            : "loading";
   const lastEnd = chunks.length ? chunks[chunks.length - 1].t_end_ms / 1000 - offsetS : null;
   const duration = durationS ?? (lastEnd != null && lastEnd > 0 ? lastEnd : null);
 
@@ -107,6 +146,7 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
     raf.current = null;
   };
 
+  // While playing, the position is the element's own currentTime, read once a frame.
   const startAudioLoop = useCallback(() => {
     stopLoop();
     const tick = () => {
@@ -115,6 +155,13 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
       if (el && loaded.current >= 0) {
         const p = lessonTimeOf(cs, off, loaded.current, el.currentTime);
         setPosition((old) => (old === null || Math.abs(old - p) >= 0.05 ? p : old));
+        if (stopAt.current !== null && p >= stopAt.current) {
+          stopAt.current = null;
+          el.pause();
+          raf.current = null;
+          setStatus("paused");
+          return;
+        }
       }
       raf.current = requestAnimationFrame(tick);
     };
@@ -129,8 +176,10 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
       const { rate: r, duration: d } = live.current;
       const p = clamp(c.pos + ((now - c.at) / 1000) * r, d);
       setPosition(p);
-      if (d != null && p >= d) {
+      const end = stopAt.current !== null ? Math.min(stopAt.current, d ?? Infinity) : d;
+      if (end != null && p >= end) {
         simClock.current = null;
+        stopAt.current = null;
         setStatus("paused");
         raf.current = null;
         return;
@@ -148,6 +197,9 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
     const mine = ++token.current;
     try {
       if (loaded.current !== index) {
+        // The old part must not keep playing (and moving the head) while the new one downloads.
+        el.pause();
+        stopLoop();
         setStatus("loading");
         const blob = await downloadChunk(cs[index].storage_path);
         if (mine !== token.current) return; // a later seek won
@@ -161,6 +213,7 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
       el.defaultPlaybackRate = live.current.rate;
       el.playbackRate = live.current.rate;
       el.currentTime = Math.max(0, at);
+      needsSeek.current = false;
       setPosition(lessonTimeOf(cs, live.current.offsetS, index, Math.max(0, at)));
       if (autoplay) {
         await el.play();
@@ -179,11 +232,12 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
     }
   }, [startAudioLoop]);
 
-  const seek = useCallback((t: number, autoplay?: boolean) => {
+  const seek = useCallback((t: number, autoplay?: boolean, until?: number) => {
     setError(null);
     const { mode: m, duration: d, offsetS: off, chunks: cs } = live.current;
     const target = clamp(t, d);
     const play = autoplay ?? status === "playing";
+    stopAt.current = until !== undefined && Number.isFinite(until) ? Math.max(target + 0.5, until) : null;
     if (m === "simulated") {
       setPosition(target);
       if (play) {
@@ -198,14 +252,38 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
       return;
     }
     if (m !== "audio") return;
+    // The head goes to the requested moment at once, as a media element's currentTime does on a seek.
+    setPosition(target);
     const hit = chunkIndexAt(cs, off, target);
-    if (!hit) { setError(AUDIO_WORDS.notKept); setStatus("error"); return; }
+    if (!hit) {
+      needsSeek.current = true;
+      ref.current?.pause();
+      stopLoop();
+      setError(AUDIO_WORDS.notKept);
+      setStatus("error");
+      return;
+    }
     void loadChunk(hit.index, hit.at, play);
   }, [loadChunk, startSimLoop, status]);
+
+  const cue = useCallback((t: number) => {
+    const { mode: m, duration: d } = live.current;
+    if (m !== "audio" && m !== "simulated") return;
+    token.current++; // a load still under way does not move the head afterwards
+    stopLoop();
+    ref.current?.pause();
+    simClock.current = null;
+    stopAt.current = null;
+    needsSeek.current = true;
+    setError(null);
+    setPosition(clamp(t, d));
+    setStatus("paused");
+  }, []);
 
   const play = useCallback(() => {
     const { mode: m } = live.current;
     setError(null);
+    stopAt.current = null;
     if (m === "simulated") {
       const start = position ?? 0;
       const d = live.current.duration;
@@ -214,7 +292,7 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
     }
     if (m !== "audio") return;
     const el = ref.current;
-    if (el && loaded.current >= 0 && el.src) {
+    if (el && loaded.current >= 0 && el.src && !needsSeek.current) {
       el.play().then(() => { setStatus("playing"); startAudioLoop(); }).catch(() => { setError(AUDIO_WORDS.failed); setStatus("error"); });
     } else {
       seek(position ?? 0, true);
@@ -222,6 +300,7 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
   }, [position, seek, startAudioLoop]);
 
   const pause = useCallback(() => {
+    stopAt.current = null;
     if (live.current.mode === "simulated") {
       simClock.current = null;
       stopLoop();
@@ -251,6 +330,9 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
     }
   }, []);
 
+  const refetchChunks = chunksQ.refetch;
+  const retry = useCallback(() => { void refetchChunks(); }, [refetchChunks]);
+
   // At the end of a chunk, carry on with the next one.
   useEffect(() => {
     const el = ref.current;
@@ -277,6 +359,8 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
     token.current++;
     stopLoop();
     simClock.current = null;
+    stopAt.current = null;
+    needsSeek.current = false;
     loaded.current = -1;
     setStatus("idle");
     setError(null);
@@ -297,6 +381,9 @@ export function useLessonAudio({ recordingId, offsetS, durationS, deleted, simul
     pause,
     toggle,
     seek,
+    cue,
     setRate,
+    retry,
+    blockedReason: BLOCKED_WORDS[mode],
   };
 }

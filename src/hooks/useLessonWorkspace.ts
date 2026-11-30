@@ -17,6 +17,8 @@ import {
  *
  * Unlike useLessonMonitor.useReport, opening the workspace does NOT mark the report opened
  * (the report feedback table): this hook writes nothing. The integration decides whether to call it.
+ * The report row it reads carries the body and first_opened_at; the workspace shares that one read
+ * (Aurelia C1 LI) instead of reading the body a second time.
  *
  * Who sees the monitor: lesson_monitor_reports is readable by the lesson's own teacher only. An admin, a TA
  * or a cover teacher reads no row, and the panels say so (monitorAccess) instead of "nothing recorded".
@@ -69,7 +71,12 @@ export interface LessonWorkspaceData {
   lifecycle: Lifecycle;
   /** "present" while the recording's audio exists, "deleted" after retention, "none" with no recording. */
   audio: "present" | "deleted" | "none";
-  report: { id: string; recordingId: string; madeAt: string | null } | null;
+  /**
+   * The lesson monitor report as this one read returned it (`select("*")`), body included, so the workspace
+   * reads the body ONCE (Aurelia C1 LI): useLessonMonitor.useReport runs only for the opened mark, while
+   * `firstOpenedAt` is still null.
+   */
+  report: { id: string; recordingId: string; madeAt: string | null; body: unknown; firstOpenedAt: string | null } | null;
   monitor: MonitorView | null;
   monitorAccess: MonitorAccess;
   groups: GroupRowIn[];
@@ -237,7 +244,10 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         recording,
         lifecycle,
         audio: !recording ? "none" : recording.audioDeleted ? "deleted" : "present",
-        report: reportRow ? { id: reportRow.id, recordingId: reportRow.recording_id, madeAt: reportRow.made_at ?? null } : null,
+        report: reportRow ? {
+          id: reportRow.id, recordingId: reportRow.recording_id, madeAt: reportRow.made_at ?? null,
+          body: reportRow.body ?? null, firstOpenedAt: reportRow.first_opened_at ?? null,
+        } : null,
         monitor,
         // An admin who is the lesson's own teacher is not told "the office cannot" (R2 finding 5).
         monitorAccess: reportRow ? "visible" : !reports.ok ? "read_failed" : isAdmin && reportReadable !== "yes" ? "not_own_teacher" : "none_readable",
