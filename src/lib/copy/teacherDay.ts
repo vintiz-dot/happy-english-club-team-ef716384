@@ -86,7 +86,8 @@ export interface RegisterNote {
  * The note for one register, from what this tab knows: the last save's outcome (memory) and the marks kept
  * on this device (the draft's count). In this order: a save on its way (slow after `slowMs`), a save that
  * failed, marks kept and not saved, a save the server confirmed. Null when there is nothing to say.
- * `hm` turns an epoch-ms time into "14:32" on the school's clock.
+ * `hm` turns an epoch-ms time into "14:32" on the school's clock. `canSave` false (the register has closed,
+ * 24 hours after its lesson): kept marks can no longer be sent, so no "not saved" note asks for them.
  */
 export function registerNote(
   outcome: SaveOutcome | null | undefined,
@@ -94,7 +95,9 @@ export function registerNote(
   now: number,
   hm: (ms: number) => string,
   slowMs: number,
+  canSave = true,
 ): RegisterNote | null {
+  if (!canSave) draftCount = 0;
   if (outcome?.kind === "saving") {
     const slow = now - outcome.since >= slowMs;
     return slow
@@ -105,7 +108,7 @@ export function registerNote(
     return {
       kind: "failed",
       word: REGISTER_WORDS.failed,
-      sentence: `The save at ${hm(outcome.at)} did not go through: ${outcome.message}. Your marks are kept on this device.`,
+      sentence: `The save at ${hm(outcome.at)} did not go through: ${outcome.message.replace(/[.\s]+$/, "")}. Your marks are kept on this device.`,
       tone: "danger",
       action: REGISTER_ACTIONS.retry,
     };
