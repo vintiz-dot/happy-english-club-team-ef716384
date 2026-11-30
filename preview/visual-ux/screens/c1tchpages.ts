@@ -5,6 +5,9 @@
 //   c1-grading           /teacher/assignments?tab=grade   24 pieces waiting in two classes, Vietnamese names, one
 //                        attachment; try &class=cls-t1 &q=nguyen &sort=newest &page=2 &view=graded, and
 //                        &submission=sub-c1-5 (opens the panel) or &submission=sub-gone (said, not opened)
+//                        (C2 TCH: a typed search is never written to the address; &q= is read once on arrival,
+//                        as an old link would carry it, and then removed. At 390 px Show class and Order fold
+//                        behind one "Filters" button.)
 //   c1-grading-twins     /teacher/assignments?tab=grade   two children both named Nguyễn Minh Anh in Movers Sparks;
 //                        the video homework of the second one is waiting: Review the video marks only her video
 //   c1-grading-fail      /teacher/assignments?tab=grade   the teachers read fails: one failure, one Try again
