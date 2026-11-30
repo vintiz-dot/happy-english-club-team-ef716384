@@ -3,6 +3,7 @@ import { getSessionDisplayStatus, type SessionStatus } from "@/lib/sessionStatus
 import { getDurationVariance } from "@/lib/sessionDuration";
 import { HELD_WORD } from "@/components/teacher/day/lessonState";
 import { AlertTriangle, Ban, CalendarCheck, CalendarClock, CircleCheck, Sun, type LucideIcon } from "lucide-react";
+import type { Tone } from "@/components/aurelia";
 
 /**
  * The words of the teacher's day (src/components/teacher/day/lessonState.ts) for the same states, so
@@ -215,6 +216,16 @@ export const STATUS_ICON: Record<StatusKey, LucideIcon> = {
   held: CircleCheck,
   canceled: Ban,
   holiday: Sun,
+};
+
+/** The StatusBadge tone of each state: the teacher day's tones for the same states (lessonState). */
+export const STATUS_TONE: Record<StatusKey, Tone> = {
+  today: "brass",
+  scheduled: "neutral",
+  needsAttention: "warn",
+  held: "success",
+  canceled: "danger",
+  holiday: "neutral",
 };
 
 export function getStatusKey(event: CalendarEvent): StatusKey {
