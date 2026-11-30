@@ -67,21 +67,79 @@ export function isFinanceView(value: string | null | undefined): value is Financ
  * so a reader never meets two numbers under one name.
  */
 export const FIGURE = {
-  outstanding: "What this month's bills ask for (Expected) less what is recorded as paid on them (Collected), all bills together: one bill's credit or overpayment is taken off another's debt. Recorded's \"Still owed\" adds up each bill's balance without that, so it can be higher.",
+  // Live (an open month, or Show live). C3 (R6 Major 1): "can be higher" held only while both
+  // screens read the same bills; Recorded reads the SAVED bills (refreshed hourly), so say both.
+  outstanding: "What this month's bills ask for (Expected) less what is recorded as paid on them (Collected), all bills together: one bill's credit or overpayment is taken off another's debt. Recorded's \"Still owed\" adds up each saved bill's balance without that, so it is usually higher; until the saved bills are refreshed (hourly) the two can also differ either way.",
+  /** The closing copy is on screen (C3, R6 Major 1): Recorded's figures are today's, so they can differ either way. */
+  outstandingSnapshot: "As the closing copy had it: what this month's bills asked for less what was recorded as paid on them when the month closed, all bills together (one bill's credit taken off another's debt). Recorded's \"Still owed\" is today's, bill by bill: higher where credit is not netted, lower where payments came in after the close.",
   collected: (rate: number, n: number) =>
     `${rate}% of Expected, all bills together (an overpayment counts in full). The payments recorded on this month's bills of the ${n} billed student${n === 1 ? "" : "s"}. Recorded's rate counts bill by bill, so it can differ.`,
+  collectedSnapshot: (rate: number, n: number) =>
+    `${rate}% of Expected, as closed. The payments recorded on this month's bills of the ${n} student${n === 1 ? "" : "s"} in the closing copy, as they stood when the month closed. Recorded's Total recorded is today's, so it also counts anything recorded after the close.`,
   expected: (n: number) =>
-    `For each of the ${n} billed student${n === 1 ? "" : "s"}: this month's charge, plus debt carried in, less credit carried in.`,
+    `For each of the ${n} billed student${n === 1 ? "" : "s"}, worked out now by the tuition function: this month's charge, plus debt carried in, less credit carried in. Recorded's Payable adds up the same from the saved bills (refreshed hourly), so the two can differ until the bills are saved again.`,
+  expectedSnapshot: (n: number) =>
+    `For each of the ${n} student${n === 1 ? "" : "s"} in the closing copy, as it stood at the close: the month's charge, plus debt carried in, less credit carried in. Recorded's Payable is today's, from the saved bills.`,
   /** `threshold` is LOST_REVENUE_THRESHOLD_VND, already formatted. */
   lostLabel: (threshold: string) => `Still owing over ${threshold}`,
   lost: (threshold: string) =>
     `Students who still owe more than ${threshold} after this month's payments, and what they still owe in all. Unpaid, not written off.`,
   billed: "This month's charges after discounts, before anything carried in.",
+  /** Payroll did not say whether the month is closed (an older calculate-payroll). */
   salary: "What Payroll reports for every teacher and assistant this month: worked out now, or the figures paid once payroll is closed.",
+  /** calculate-payroll answered `locked: true` (C3, R6 Minor 3). */
+  salaryLocked: (on: string | null) =>
+    `What Payroll paid at the close${on ? ` on ${on}` : ""}: each person's line saved when payroll for this month closed, added up (anyone without a line is counted at today's figure).`,
+  /** calculate-payroll answered `locked: false`. */
+  salaryOpen: "What Payroll works out now for every teacher and assistant: payroll for this month is not closed, so it can still change.",
   expenditures: "Every expenditure dated this month, less the payroll rows (counted once, under Teacher Salary).",
   excused: "Tuition not charged for lessons marked Excused, each at the child's own lesson price. Not a cost.",
   excusedUnavailable: "Figure unavailable: at least one child's answer did not list its excused lessons.",
   net: "Billed this month less teacher salary and operating costs.",
+  /**
+   * Under Net when the month is closed (C3, R6 Minor 3: "this figure is from the snapshot"
+   * overstated it). `salary` is SOURCE.payrollPaid / payrollNow, or null when Payroll did not say.
+   */
+  netClosed: (salary: string | null) =>
+    `The tuition in this figure is the closing copy's; teacher salary is Payroll's${salary ? ` (${salary})` : ""}, and the operating costs are read now.`,
+} as const;
+
+/**
+ * A closed month whose figures moved after the close (C3, R6 Major 1), said in text under the
+ * Summary's header and beside each figure, never only in a tooltip. Figures arrive formatted.
+ */
+export const SINCE_CLOSE = {
+  title: (on: string | null) => `Changed since the close${on ? ` on ${on}` : ""}`,
+  body: (month: string) =>
+    `Something was recorded or changed for ${month} after it closed (a payment, a lesson or a discount). The Summary shows the closing copy; Finance > Recorded and each child's bill show today's figures, so they differ by what is listed here.`,
+  /** One figure: "Total Collected: 13.460.000 ₫ as closed · 13.760.000 ₫ now (+300.000 ₫)". */
+  line: (label: string, asClosed: string, now: string, delta: string) => `${label}: ${asClosed} as closed · ${now} now (${delta})`,
+  /** Beside Total Collected (the snapshot on screen). */
+  collectedNow: (now: string, up: boolean) =>
+    up
+      ? `${now} now: a payment was recorded after the close`
+      : `${now} now: a payment was taken off or corrected after the close`,
+  /** Beside any other figure (the snapshot on screen). */
+  otherNow: (now: string) => `${now} now, after changes since the close`,
+  /** Beside a live figure when a closed month is shown live (Show live). */
+  asClosed: (closed: string) => `${closed} as closed`,
+  /** The live figures leave out children who could not be priced: the "now" figures are short by them. */
+  unpriced: (n: number) =>
+    `Today's figures leave out the ${n} billed ${n === 1 ? "child" : "children"} who could not be priced, so part of a difference may be ${n === 1 ? "that child" : "them"}.`,
+} as const;
+
+/**
+ * The month has a closing copy that lacks a billed child who could not be priced
+ * (useFinanceOverview `closingNotKnown`, C3, QA-ENGINEERING-3).
+ */
+export const CLOSING_NOT_KNOWN = {
+  badge: "Closing not known",
+  title: (month: string) => `Whether ${month} is closed is not known`,
+  body: (n: number, month: string) =>
+    `${month} has a closing copy, but ${n === 1 ? "a billed child" : `${n} billed children`} could not be priced and ${n === 1 ? "has" : "have"} no row in it, so it cannot be told whether the month is closed for every billed child. The figures below are live and leave ${n === 1 ? "that child" : "them"} out; Net profit is not worked out. Closing waits until every child is priced: read again once the tuition function answers for ${n === 1 ? "that child" : "them"}.`,
+  /** In the Close dialog, when the Summary's last read found this. */
+  close: (n: number, month: string) =>
+    `Closing is unavailable: the Summary's last read of ${month} found ${n === 1 ? "a billed child" : `${n} billed children`} the tuition function could not price, with no row in the month's closing copy, so whether ${month} is closed is not known. A close now would leave ${n === 1 ? "that child" : "them"} out again. Read the Summary again once every child is priced.`,
 } as const;
 
 /**
@@ -90,13 +148,28 @@ export const FIGURE = {
  */
 export const RECORDED_TILE = {
   recorded: "Recorded as paid on this month's saved bills, added up.",
+  /** The month has a closing copy (C3, R6 Major 1): these are today's figures, not the copy's. */
+  recordedClosed: "Recorded as paid on this month's saved bills today, added up: anything recorded after the close is in it. Finance > Summary's Total Collected is the closing copy's.",
   rate: (rate: number) =>
     `${rate}% of Payable, bill by bill: an overpaid bill counts as paid in full, never more. Finance > Summary's rate counts all bills together, so it can differ.`,
   nothingPayable: "Nothing is payable on this month's bills, so there is no rate.",
   received: "Receipts dated in this month, by how they came in. A payment for another month's bill is counted in that month's Recorded, not here.",
-  payable: "This month's charges, plus debt carried in, less credit carried in.",
-  stillOwed: "Each bill's balance still owed, added up. Credit on other bills is not taken off: Finance > Summary's \"Outstanding, net of credit\" takes it off, so that figure can be lower.",
+  // Source named on both (C3, R6 Major 1 (c)): Payable is the saved bills', Summary's Expected is worked out now.
+  payable: "This month's charges, plus debt carried in, less credit carried in, from the saved bills (refreshed hourly). Finance > Summary's Expected works the same out now, so the two can differ until the bills are saved again.",
+  stillOwed: "Each bill's balance still owed, added up. Credit on other bills is not taken off: Finance > Summary's \"Outstanding, net of credit\" takes it off, so that figure is usually lower.",
+  stillOwedClosed: "Each bill's balance still owed today, added up, without taking credit on other bills off. Finance > Summary shows this month's closing copy, so its \"Outstanding, net of credit\" can be higher (payments since the close) or lower (credit netted).",
   bills: "This month's saved bills by their label.",
+  /** The period on every tile once the month has a closing copy. */
+  todayPeriod: (month: string) => `${month}, today`,
+  /** One line above the tiles of a month with a closing copy. `on` is "D MMM YYYY" or null. */
+  closedLine: (month: string, on: string | null) =>
+    `${month} has a closing copy${on ? `, saved ${on}` : ""}. These are today's figures from the saved bills, not that copy: anything recorded after the close is in them.`,
+  closedLink: (month: string) => `The closing copy of ${month} in Summary`,
+  closedUnknown: (month: string) =>
+    `Whether ${month} has a closing copy could not be checked. These are today's figures from the saved bills.`,
+  /** A Re-check failed after an earlier read worked (C3, R6 Minor 4). */
+  staleTitle: (at: string | null) => (at ? `Shown as read at ${at}; the latest check failed` : "The latest check failed"),
+  staleBody: "These totals and checks may be out of date: anything recorded since then is not in them. Nothing was changed.",
 } as const;
 
 /**
@@ -123,7 +196,8 @@ export const UNPRICED = {
 
 /** The Finance header's actions (C2, R5 Major 9; month in the label as the navigation suite reads it). */
 export const FINANCE_ACTIONS = {
-  single: "Single Family",
+  // One name at every width and on the dialog it opens (C3, R6 Minor 6: "Single Family" on a desktop).
+  single: "Record a family payment",
   batch: "Batch Payment",
   /** `month` is "Oct 2026". A month with a closing copy says Re-close: the dialog explains what that does. */
   close: (month: string, hasCopy: boolean) => `${hasCopy ? "Re-close" : "Close"} ${month}`,
@@ -140,4 +214,7 @@ export const SOURCE = {
   snapshot: "as closed",
   live: "live",
   payroll: "from Payroll",
+  /** Teacher Salary when calculate-payroll says the month's payroll is closed / open (C3, R6 Minor 3). */
+  payrollPaid: "paid at the close",
+  payrollNow: "worked out now",
 } as const;
