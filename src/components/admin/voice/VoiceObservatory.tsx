@@ -60,12 +60,11 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
   const jumped = useRef(false);
   useEffect(() => {
     if (!ready || jumped.current || typeof window === "undefined") return;
-    jumped.current = true;
     const anchor = window.location.hash.slice(1);
-    if (VOICE_SECTIONS.some((s) => s.anchor === anchor)) {
-      const id = requestAnimationFrame(() => { goToSection(anchor, level === "full"); });
-      return () => cancelAnimationFrame(id);
-    }
+    if (!VOICE_SECTIONS.some((s) => s.anchor === anchor)) { jumped.current = true; return; }
+    // Marked done only once the jump happened: a cancelled frame (a re-run of this effect) tries again.
+    const id = requestAnimationFrame(() => { if (goToSection(anchor, level === "full")) jumped.current = true; });
+    return () => cancelAnimationFrame(id);
   }, [ready, level]);
 
   return (
