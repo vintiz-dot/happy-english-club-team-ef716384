@@ -281,7 +281,8 @@ export function PayrollTab() {
   const noLineEarning = sentFrozenLines
     ? (payrollData ?? []).filter((p) => p.paidAtClose === null && p.totalEarned > 0).length
     : 0;
-  const showPaidAtClose = monthState === "closed" || sentFrozenLines;
+  // Not drawn when payroll returned nobody (the empty state below says so): there is no line to show.
+  const showPaidAtClose = (monthState === "closed" || sentFrozenLines) && (payrollData?.length ?? 0) > 0;
   // Why the two header actions are not offered right now, in words (null = they are).
   const actionsNote = payrollActionsNote({
     loading: isLoading,

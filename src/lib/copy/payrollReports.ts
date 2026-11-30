@@ -76,8 +76,10 @@ export const PAYROLL_PAID_AT_CLOSE = {
     (noLine === 0
       ? `Finance > Summary shows this as Teacher Salary for ${month}.`
       : `${noLine} ${noLine === 1 ? "person has" : "people have"} no line from the close: Finance > Summary's Teacher Salary for ${month} also counts them, at the figure worked out today (on ${noLine === 1 ? "their row" : "their rows"} below), so it is higher by that much.`),
+  // Closed, people listed, none of them with a frozen line: either nobody had a line when the
+  // month closed, or the payroll function deployed predates sending them. The screen cannot tell.
   unavailable:
-    "Payroll's answer did not include what was paid at the close. This is not zero: each person's paid line is in the month-close panel above.",
+    "Payroll's answer carries no line from the close for anyone: either nobody had one when the month closed, or the payroll function predates sending them. Not shown as a figure; the month-close panel above lists what was paid.",
   /** Under a person's Earned figure, in a closed month. */
   perRow: "paid at the close",
   noLineRow: "no line at the close",
