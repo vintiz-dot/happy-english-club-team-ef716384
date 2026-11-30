@@ -3,6 +3,8 @@ import { CircleAlert } from "lucide-react";
 import { isChunkLoadError, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
 import { shellCopy } from "@/lib/copy/shell";
 import { FOCUS } from "@/components/student/nova/ivory";
+// router-free (React and `cn` only): the boundary can render outside the router
+import { SchoolName } from "@/components/auth/SchoolMark";
 
 /**
  * Round 3 (R2-AUTH Minor 7): Back only when there is an in-app page to go back to, as on the 404. React Router keeps
@@ -92,6 +94,11 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       <div data-hec-theme="ivory" className="flex min-h-[50vh] items-center justify-center bg-hec-paper px-4 py-8 text-hec-ink" role="alert">
         <div className="w-full max-w-md space-y-6">
+          {/* C1: the school's mark and name. A failed page took its own shell with it (pages render their Layout), so
+              this is the only sign of whose app this is. */}
+          <div className="border-b border-hec-line pb-6">
+            <SchoolName size="sm" />
+          </div>
           <span className="flex h-12 w-12 items-center justify-center rounded-full border border-hec-danger/30 bg-hec-danger-tint">
             <CircleAlert aria-hidden="true" className="h-6 w-6 text-hec-danger" />
           </span>
