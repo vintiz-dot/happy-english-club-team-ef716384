@@ -33,7 +33,7 @@ const Schedule = () => {
     <Layout>
       <Page variant="wide" className="space-y-6 lg:space-y-6">
         <PageHeader
-          title={role === "student" ? "My Classes" : role === "teacher" ? "My Schedule" : "Schedule"}
+          title={role === "student" ? "My classes" : role === "teacher" ? "My schedule" : "Schedule"}
           description={
             role === "student"
               ? "View your class schedule and attendance"
