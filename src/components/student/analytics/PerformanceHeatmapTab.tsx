@@ -474,7 +474,7 @@ export function PerformanceHeatmapTab({
                               transition={{ delay: i * 0.05 }}
                               className={`flex items-center gap-3 p-2.5 rounded-hec-md ${detail.isAbsent ? "bg-hec-danger-tint border border-hec-danger/30" : "bg-hec-sunken"}`}
                             >
-                              <span className={"text-hec-caption text-hec-ink-soft w-16 shrink-0"}>{format(new Date(detail.date), "MMM d")}</span>
+                              <span className={"text-hec-caption text-hec-ink-soft w-16 shrink-0"}>{format(new Date(detail.date), "d MMM")}</span>
                               {detail.isAbsent ? (
                                 <span className={"flex items-center gap-1.5 text-hec-danger text-hec-small font-medium"}>
                                   <AlertCircle className="h-4 w-4" /> Absent
