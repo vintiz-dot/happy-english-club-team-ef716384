@@ -6,6 +6,21 @@
 import { dayjs } from "@/lib/date";
 import type { Tone } from "@/components/aurelia";
 import { opensAtLabel, registerWindow, type RegisterWindow } from "./registerWindow";
+import { LESSON_WORDS } from "@/lib/copy/teacherDay";
+
+// The ONE set of words for the teacher's day (C1 TCH-DAY, R4 Minor 5): the home, the attendance page, the register
+// sheet and the classroom tools import them from here.
+export {
+  LESSON_WORDS,
+  REGISTER_WORDS,
+  REGISTER_ACTIONS,
+  SLOW_SENTENCE,
+  changesNotSaved,
+  registerNote,
+  registerOpensAt,
+  savedAt,
+  type RegisterNote,
+} from "@/lib/copy/teacherDay";
 
 type Dayjs = ReturnType<typeof dayjs>;
 
@@ -46,7 +61,7 @@ const TZ = "Asia/Bangkok";
  * holds the lesson, but so can an admin or the Stars sync, so "Register saved" claimed something the page does
  * not know (R4 review, Major 1; the lead's round-4 wording was wrong).
  */
-export const HELD_WORD = "Lesson held";
+export const HELD_WORD = LESSON_WORDS.held;
 
 /**
  * A stored status as a person reads it. Display only: the database stores "Canceled" and every
@@ -54,7 +69,7 @@ export const HELD_WORD = "Lesson held";
  */
 export function statusWord(status: string | null | undefined): string {
   if (!status) return "Unknown";
-  if (status === "Canceled") return "Cancelled";
+  if (status === "Canceled") return LESSON_WORDS.cancelled;
   return status;
 }
 
@@ -68,7 +83,7 @@ export function lessonState(lesson: DayLessonLike, now: Dayjs): LessonState {
   const base = { window: w, opensAt: opensAtLabel(w), minutesToStart, held: false };
 
   if (lesson.status === "Canceled") {
-    return { ...base, kind: "cancelled", word: "Cancelled", tone: "danger", registerOpen: false };
+    return { ...base, kind: "cancelled", word: LESSON_WORDS.cancelled, tone: "danger", registerOpen: false };
   }
   const registerOpen = w.isOpen;
   if (lesson.status === "Held") {
@@ -77,9 +92,9 @@ export function lessonState(lesson: DayLessonLike, now: Dayjs): LessonState {
   if (lesson.status !== "Scheduled") {
     return { ...base, kind: "other", word: statusWord(lesson.status), tone: "neutral", registerOpen };
   }
-  if (before) return { ...base, kind: "upcoming", word: "Upcoming", tone: "neutral", registerOpen };
-  if (!after) return { ...base, kind: "in_progress", word: "In progress", tone: "brass", registerOpen };
-  return { ...base, kind: "unmarked", word: "Register not marked", tone: "warn", registerOpen };
+  if (before) return { ...base, kind: "upcoming", word: LESSON_WORDS.upcoming, tone: "neutral", registerOpen };
+  if (!after) return { ...base, kind: "in_progress", word: LESSON_WORDS.inProgress, tone: "brass", registerOpen };
+  return { ...base, kind: "unmarked", word: LESSON_WORDS.unmarked, tone: "warn", registerOpen };
 }
 
 /**
