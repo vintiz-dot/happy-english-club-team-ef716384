@@ -101,6 +101,70 @@ eq("upload types: mp3 as audio/mpeg", admin.songUpload({ name: "x.mp3", type: ""
 eq("upload types: a WAV is refused", admin.songUpload({ name: "x.wav", type: "audio/wav" }), null);
 eq("title from a file name", admin.titleFromFile("01 - Happy_Song.mp3"), "Happy Song");
 
+// ---------------------------------------------------------------- bundled songs (owner: bundle, do not stream)
+const local = { "B.m4a": "music/abc.m4a" };
+const played = M.withLocal([{ name: "A.m4a", url: "https://x/A" }, { name: "B.m4a", url: "https://x/B" }], local);
+eq("a bundled song plays from the package, the others stream", played.map((t) => [t.src, t.local]), [["https://x/A", false], ["music/abc.m4a", true]]);
+eq("without a manifest everything streams", M.withLocal([{ name: "B.m4a", url: "https://x/B" }], null)[0].src, "https://x/B");
+eq("music.js streams a song whose bundled file fails", /if \(current\.local\) \{ current\.local = false; current\.src = current\.url/.test(musicJs), true);
+
+const bundle = await import(pathToFileURL(resolve(repo, "scripts", "reception-tv-music.mjs")).href);
+eq("a song's bundled file name is stable and keeps its extension", [bundle.localName("A b.m4a") === bundle.localName("A b.m4a"), /^[0-9a-f]{16}\.mp3$/.test(bundle.localName("x.mp3"))], [true, true]);
+const mbox = { window: {} };
+vm.runInNewContext(bundle.manifest({ "A b.m4a": "music/1.m4a" }), mbox);
+eq("music/local.js is ES5 the TV can run", mbox.window.HEC_MUSIC_LOCAL, { "A b.m4a": "music/1.m4a" });
+let manifestEs5 = true;
+try { acorn.parse(bundle.manifest({ "x": "music/y.m4a" }), { ecmaVersion: 5 }); } catch (e) { manifestEs5 = e.message; }
+eq("music/local.js parses as ES5", manifestEs5, true);
+
+{
+  const { mkdirSync: mk, existsSync: ex, readdirSync: ls } = await import("node:fs");
+  const dir = join(tmp, "music");
+  mk(dir, { recursive: true });
+  writeFileSync(join(dir, "stale0000000000.m4a"), "old");             // a song an admin removed
+  writeFileSync(join(dir, bundle.localName("Keep.m4a")), "1234");      // already downloaded, right size
+  const songs = [
+    { name: "Keep.m4a", title: "Keep", url: "u/keep", bytes: 4 },
+    { name: "New.m4a", title: "New", url: "u/new", bytes: 5 },
+    { name: "Broken.m4a", title: "Broken", url: "u/broken", bytes: 3 },
+    { name: "Huge.m4a", title: "Huge", url: "u/huge", bytes: 50 },
+  ];
+  const got = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    got.push(String(url));
+    if (url === "music-fn") return new Response(JSON.stringify({ tracks: songs }), { status: 200 });
+    if (url === "u/new") return new Response("12345", { status: 200 });
+    if (url === "u/broken") return new Response("no", { status: 404 });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  const r = await bundle.syncMusic({ musicUrl: "music-fn", apiKey: "k", token: "t", dir, maxBytes: 20 });
+  globalThis.fetch = realFetch;
+  eq("only the missing song is downloaded (not the one already there, not one over the cap)", got, ["music-fn", "u/new", "u/broken"]);
+  eq("sync result", { songs: r.songs, bytes: r.bytes, downloaded: r.downloaded, removed: r.removed, failed: r.failed.length, overCap: r.overCap },
+    { songs: 2, bytes: 9, downloaded: 1, removed: 1, failed: 1, overCap: 1 });
+  const mf = { window: {} };
+  vm.runInNewContext(readFileSync(join(dir, "local.js"), "utf8"), mf);
+  eq("the manifest names exactly the bundled songs", Object.keys(mf.window.HEC_MUSIC_LOCAL).sort(), ["Keep.m4a", "New.m4a"]);
+  eq("a removed song's file is deleted", ex(join(dir, "stale0000000000.m4a")), false);
+  eq("the folder holds the bundled songs and the manifest only", ls(dir).length, 3);
+  const line = bundle.describeSync(r);
+  eq("a sync is ONE log line, naming what streams instead", [line.split("\n").length, /1 over the 100 MB cap/.test(line), /1 that would not download \(first: Broken: HTTP 404\)/.test(line)], [1, true, true]);
+  // A song whose size changed in storage is downloaded again.
+  songs.splice(0, songs.length, { name: "Keep.m4a", title: "Keep", url: "u/keep2", bytes: 6 });
+  globalThis.fetch = async (url) => url === "music-fn" ? new Response(JSON.stringify({ tracks: songs }), { status: 200 }) : new Response("123456", { status: 200 });
+  const r2 = await bundle.syncMusic({ musicUrl: "music-fn", apiKey: "k", token: "t", dir, maxBytes: 20 });
+  globalThis.fetch = realFetch;
+  eq("a song replaced in storage (new size) is downloaded again", [r2.downloaded, r2.songs], [1, 1]);
+}
+
+const tvScript = readFileSync(resolve(repo, "scripts", "reception-tv.mjs"), "utf8");
+eq("package / install / install-later bundle the music first", /cmd === "package"\) \{ await bundleMusic\(\); pkg\(\); \}/.test(tvScript) && /cmd === "install"\) \{ await bundleMusic\(\); install\(\); \}/.test(tvScript) && /await bundleMusic\(\);\s*\n\s*const ipk = pkg\(\);/.test(tvScript), true);
+eq("the music module is loaded on demand (the helper copy runs without it)", /await import\(pathToFileURL\(join\(REPO, "scripts", "reception-tv-music\.mjs"\)\)/.test(tvScript) && !/^import .*reception-tv-music/m.test(tvScript), true);
+eq("pkg() copies the bundled songs into the package's music/ folder", /cpSync\(music, join\(app, "music"\)/.test(tvScript), true);
+eq("an install that fails with the music retries without it", /ipk = pkg\(false\)/.test(tvScript), true);
+eq("music.js loads music/local.js on the TV", /s\.src = "music\/local\.js"/.test(musicJs), true);
+
 // ---------------------------------------------------------------- wiring
 const html = readFileSync(resolve(tv, "index.html"), "utf8");
 const i = (f) => html.indexOf(`src="${f}"`);

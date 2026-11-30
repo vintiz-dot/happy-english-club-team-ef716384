@@ -34,7 +34,7 @@ import { connect as netConnect } from "node:net";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const APP_ID = "com.happyenglishclub.reception";
 const DEVICE = "hec-reception";
@@ -128,7 +128,22 @@ function setup() {
 }
 
 // ------------------------------------------------------------------ package / install
-function pkg() {
+// Background music goes into the package so the TV plays it from its own
+// storage (scripts/reception-tv-music.mjs). The module is loaded on demand:
+// the helper copy in ~/.hec-reception runs without it, and a failure is one
+// log line, never a stopped package (songs not bundled stream instead).
+async function bundleMusic() {
+  try {
+    const m = await import(pathToFileURL(join(REPO, "scripts", "reception-tv-music.mjs")).href);
+    publicConfig();
+    const r = await m.syncMusic({ musicUrl: String(cfg.feedUrl).replace(/reception-feed.*$/, "reception-music"), apiKey: cfg.apiKey, token: cfg.token, dir: join(HOME, "music") });
+    console.log(m.describeSync(r));
+  } catch (e) {
+    log(`music not bundled this time (${String(e.message).split("\n")[0]}); the TV streams its songs`);
+  }
+}
+
+function pkg(withMusic = true) {
   const token = process.env.RECEPTION_TOKEN || cfg.token;
   if (!/^[a-f0-9]{48}$/.test(token)) {
     throw new Error(`No display token. Copy it from Admin > Reception > Screen and save it:\n  node scripts/reception-tv.mjs token <TOKEN>`);
@@ -140,6 +155,8 @@ function pkg() {
   const conf = readFileSync(join(SRC, "config.js"), "utf8").replace(/token:\s*""/, `token: "${token}"`).replace(/screen:\s*""/, 'screen: "tv"');
   if (!conf.includes(token)) throw new Error("Could not write the token into config.js");
   writeFileSync(join(app, "config.js"), conf);
+  const music = join(HOME, "music");
+  if (withMusic && existsSync(join(music, "local.js"))) cpSync(music, join(app, "music"), { recursive: true });
   const out = ares("ares-package", [app, "--outdir", BUILD, "--no-minify"]);
   const ipk = (out.match(/[\w.\-]+\.ipk/) || [])[0];
   const path = ipk ? join(BUILD, ipk) : null;
@@ -149,8 +166,16 @@ function pkg() {
 }
 
 function install() {
-  const ipk = pkg();
-  console.log(ares("ares-install", ["--device", DEVICE, ipk], { timeout: 300000 }));
+  let ipk = pkg();
+  try {
+    console.log(ares("ares-install", ["--device", DEVICE, ipk], { timeout: 300000 }));
+  } catch (e) {
+    // Too big for the TV's storage, or too slow over Wi-Fi: install without the music (it streams).
+    if (!existsSync(join(BUILD, "app", "music"))) throw e;
+    log(`install with the bundled music failed (${String(e.message).split("\n")[0]}); installing without it, the songs stream`);
+    ipk = pkg(false);
+    console.log(ares("ares-install", ["--device", DEVICE, ipk], { timeout: 300000 }));
+  }
   console.log(ares("ares-launch", ["--device", DEVICE, APP_ID]));
   state.installedAt = new Date().toISOString();
   saveState();
@@ -601,10 +626,11 @@ try {
     if (!/^[a-f0-9]{48}$/.test(t)) throw new Error("That is not a display token (48 characters, 0-9 and a-f).");
     cfg.token = t; saveCfg(); console.log(`Saved in ${CONFIG}`);
   }
-  else if (cmd === "package") pkg();
-  else if (cmd === "install") install();
+  else if (cmd === "package") { await bundleMusic(); pkg(); }
+  else if (cmd === "install") { await bundleMusic(); install(); }
   else if (cmd === "install-later") {
     // Package now; the helper installs it the next time the TV is reachable.
+    await bundleMusic();
     const ipk = pkg();
     const keep = join(HOME, "pending.ipk");
     cpSync(ipk, keep);
