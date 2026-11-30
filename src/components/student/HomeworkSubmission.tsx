@@ -529,7 +529,10 @@ function WrittenHomeworkSubmission({
       show={showMoment}
       onComplete={() => {
         setShowMoment(false);
-        if (!stayOnResult) onSuccess?.();
+        // The moment never blocks taps (C2 STU, R5 M1): a child who already pressed "Change my answer" while it was up
+        // is editing, so the dialog is not closed under them (the latest render's `editing`: HandInMoment keeps the
+        // newest onComplete).
+        if (!stayOnResult && !editing) onSuccess?.();
       }}
     />
   );
