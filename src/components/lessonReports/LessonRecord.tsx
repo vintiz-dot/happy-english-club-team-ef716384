@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { CircleDashed, Lock, Mic } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ErrorState, SkeletonText, StatusBadge } from "@/components/aurelia";
+import { CircleAlert, CircleDashed, Lock, Mic } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { ErrorState, FOCUS, NAME, SkeletonText, StatusBadge } from "@/components/aurelia";
 import { useAuth } from "@/hooks/useAuth";
 import { useSessionClassReport } from "@/hooks/useSessionClassReport";
 import { duration, mmss } from "@/lib/lessonMonitor";
+import { RECORD_PART_SOURCES, RECORD_SOURCE_WORD, listWords, recordPartStates, type RecordPart, type RecordPartState } from "@/lib/lessonWorkspace";
 
 /**
  * What was recorded for a lesson, read-only, on the one lesson report page
@@ -17,13 +17,40 @@ import { duration, mmss } from "@/lib/lessonMonitor";
  * empty; nothing is made up (see src/lib/sessionClassReport.ts).
  *
  * Aurelia C1 LI (R2 finding 9): never a heading with nothing under it. Loading is shaped like the parts, a
- * failed read is an error with Retry, a lesson this login cannot read says so, and with `quietWhenEmpty`
- * and every part empty one line says that nothing came from these sources. A transcript with no times says
+ * failed read is an error with Retry, a lesson this login cannot read says so. A transcript with no times says
  * it cannot be followed with the recording. Names wrap; they are never cut.
+ *
+ * Aurelia C2 (R5 Major 3): a read that FAILED is never said as "none". useSessionClassReport reads each source
+ * softly (one failing must not take the page down); when it reports which reads failed (`failed`), each part made
+ * from a failed read says it could not be read, and one alert at the top names them with Retry. "Nothing from these
+ * sources" is said only when every read answered. A hook that does not report failures yet is read as "not known":
+ * an empty part then says "none was found, or this login could not read it", never "none".
+ * On Aurelia parts: StatusBadge, links and buttons with the system's focus ring and 44 px targets, hec type sizes.
  */
 const part = "min-w-0 space-y-3 border-t border-hec-line pt-4";
-const EMPTY = <p className="text-hec-small text-hec-ink-soft">Nothing recorded for this lesson.</p>;
 const SHOWN = 300;
+
+const ACTION = cn(
+  "inline-flex min-h-hec-target items-center justify-center rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 text-hec-small font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
+  FOCUS,
+);
+const QUIET_ACTION = cn(
+  "inline-flex min-h-hec-target items-center rounded-hec-md px-2 text-hec-small font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline",
+  FOCUS,
+);
+
+/** What an empty part says, by why it is empty (quietWhenEmpty hides "empty" and "unknown"; never "failed"). */
+const EMPTY_WORDS: Record<Exclude<RecordPartState, "shown">, string> = {
+  empty: "None for this lesson.",
+  unknown: "None found, or this login could not read it.",
+  failed: "Could not be read.",
+};
+
+/** The reads `useSessionClassReport` reports as failed, or null while it does not report them. */
+function failedReads(d: unknown): string[] | null {
+  const f = d && typeof d === "object" ? (d as { failed?: unknown }).failed : undefined;
+  return Array.isArray(f) ? f.filter((x): x is string => typeof x === "string") : null;
+}
 
 function Part({ title, staff, note, children }: { title: string; staff?: boolean; note?: string | null; children: ReactNode }) {
   return (
@@ -38,17 +65,29 @@ function Part({ title, staff, note, children }: { title: string; staff?: boolean
   );
 }
 
+/** One line in place of a part's content: why it is empty, and for a failed read which reads failed. */
+function PartEmpty({ state, sources }: { state: Exclude<RecordPartState, "shown">; sources: string[] }) {
+  if (state === "failed") {
+    return (
+      <p className="flex items-start gap-2 text-hec-small text-hec-danger">
+        <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+        <span>{sources.length ? `${listWords(sources).replace(/^./, (c) => c.toUpperCase())} could not be read.` : EMPTY_WORDS.failed} This is not "none".</span>
+      </p>
+    );
+  }
+  return <p className="text-hec-small text-hec-ink-soft">{EMPTY_WORDS[state]}</p>;
+}
+
 const Bar = ({ pct, tone = "bg-hec-ink" }: { pct: number; tone?: string }) => (
-  <div className="h-2 w-full rounded-full bg-hec-sunken overflow-hidden" role="presentation">
+  <div className="h-2 w-full overflow-hidden rounded-full bg-hec-sunken" role="presentation">
     <div className={`h-full ${tone}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
   </div>
 );
 
 /**
- * `quietWhenEmpty` (Project Aurelia LI r2): a part with nothing to show renders nothing at all, instead of
- * "Nothing recorded for this lesson." The lesson workspace passes it, because it says above, in its own
- * words, what this login can and cannot see. Every other caller keeps the default. When EVERY part is empty,
- * one line says so (C1 LI), so the workspace's "What was recorded" never stands over nothing.
+ * `quietWhenEmpty` (Project Aurelia LI r2): a part with nothing to show renders nothing at all. The lesson workspace
+ * passes it, because it says above, in its own words, what this login can and cannot see. Every other caller keeps
+ * the default. A part whose read FAILED is shown even then (C2). When every part is empty, one line says so.
  */
 export default function LessonRecord({ sessionId, classId, quietWhenEmpty = false }: { sessionId: string; classId?: string | null; quietWhenEmpty?: boolean }) {
   const { role } = useAuth() as any;
@@ -60,7 +99,12 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
   const noTalk = !d?.talk.monitor && !d?.talk.share && !d?.talk.marks;
   const noKids = (d?.students.length ?? 0) === 0;
   const noTranscript = d?.transcript.kind === null;
-  const allQuiet = quietWhenEmpty && noTalk && noKids && noTranscript;
+  const failed = failedReads(d);
+  const states = recordPartStates({ failed, has: { talk: !noTalk, children: !noKids, transcript: !noTranscript } });
+  const failedSet = new Set(failed ?? []);
+  const sourcesOf = (p: RecordPart) => RECORD_PART_SOURCES[p].filter((s) => failedSet.has(s)).map((s) => RECORD_SOURCE_WORD[s]);
+  // A part is rendered when it has something, when its read failed, or (outside the workspace) to say it is empty.
+  const showPart = (p: RecordPart) => states.parts[p] === "shown" || states.parts[p] === "failed" || !quietWhenEmpty;
   // Turns of a pasted transcript that carry no time: said, never given a made-up one.
   const untimedTurns = d?.transcript.kind === "spoken" ? d.transcript.turns.filter((t) => t.t === null).length : 0;
 
@@ -80,94 +124,111 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
       {d && L && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Button asChild variant="outline" size="sm"><Link to={paste}>{d.transcript.kind === null ? "Paste a transcript" : "Paste another transcript"}</Link></Button>
-            <Button asChild variant="ghost" size="sm"><Link to="/transcript-matching">Match transcripts</Link></Button>
+            <Link to={paste} className={ACTION}>{d.transcript.kind === null ? "Paste a transcript" : "Paste another transcript"}</Link>
+            <Link to="/transcript-matching" className={QUIET_ACTION}>Match transcripts</Link>
           </div>
-            {allQuiet && (
-              <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
-                <CircleDashed aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>Nothing from these sources for this lesson yet: no who's-speaking taps, no attendance or points, and no transcript that this login can read.</span>
-              </p>
-            )}
-            {!(quietWhenEmpty && noTalk) && (
+          {states.failedWords.length > 0 && (
+            <ErrorState title="Some of what was recorded could not be read"
+              body={`Could not be read: ${listWords(states.failedWords)}. What is shown below may be incomplete; a part that could not be read is not "none". The lesson report itself is not affected.`}
+              onRetry={() => void q.refetch()} retrying={q.isFetching} />
+          )}
+          {quietWhenEmpty && states.allEmpty === "empty" && (
+            <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
+              <CircleDashed aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>Nothing from these sources for this lesson yet: no who's-speaking taps, no attendance or points, and no transcript that this login can read.</span>
+            </p>
+          )}
+          {quietWhenEmpty && states.allEmpty === "unknown" && (
+            <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
+              <CircleDashed aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>Nothing from these sources is shown for this lesson: none was found, or this login could not read it.</span>
+            </p>
+          )}
+
+          {showPart("talk") && (
             <Part title="Share of talk time" staff
               note={d.talk.monitor ? "From the lesson monitor" : d.talk.share ? "Share of words, from the transcript" : d.talk.marks ? "From who's-speaking taps" : undefined}>
-              {!d.talk.monitor && !d.talk.share && !d.talk.marks && EMPTY}
+              {states.parts.talk !== "shown" && <PartEmpty state={states.parts.talk} sources={sourcesOf("talk")} />}
               {d.talk.monitor && (
-                <div className="space-y-1 text-sm">
-                  <p>Teacher about {d.talk.monitor.teacherPct[0]}-{d.talk.monitor.teacherPct[1]} % · others about {d.talk.monitor.othersPct[0]}-{d.talk.monitor.othersPct[1]} % of speaking time.</p>
-                </div>
+                <p className="text-hec-small text-hec-ink">
+                  Teacher about {d.talk.monitor.teacherPct[0]}-{d.talk.monitor.teacherPct[1]} %, others about {d.talk.monitor.othersPct[0]}-{d.talk.monitor.othersPct[1]} % of speaking time.
+                </p>
               )}
               {d.talk.share && (
                 <div className="space-y-2">
                   {d.talk.share.teacherPct !== null && (
                     <div className="space-y-1">
-                      <p className="text-sm">Teacher <b>{d.talk.share.teacherPct} %</b> · everyone else <b>{d.talk.share.othersPct} %</b> <span className="text-hec-ink-soft">of {d.talk.share.totalWords.toLocaleString()} words</span></p>
+                      <p className="text-hec-small text-hec-ink">
+                        Teacher <b>{d.talk.share.teacherPct} %</b>, everyone else <b>{d.talk.share.othersPct} %</b>{" "}
+                        <span className="text-hec-ink-soft">of {d.talk.share.totalWords.toLocaleString()} words</span>
+                      </p>
                       <Bar pct={d.talk.share.teacherPct} />
                     </div>
                   )}
                   <ul className="space-y-1">
                     {d.talk.share.speakers.slice(0, 12).map((s) => (
-                      <li key={s.speaker} className="grid grid-cols-[minmax(0,10rem)_1fr_3rem] items-center gap-2 text-sm">
+                      <li key={s.speaker} className="grid grid-cols-[minmax(0,10rem)_1fr_3rem] items-center gap-2 text-hec-small text-hec-ink">
                         {/* A speaker label is often a child's name: it wraps, never cut. */}
-                        <span className="min-w-0 break-words">{s.speaker}{s.isTeacher ? " (teacher)" : ""}</span>
+                        <span className={NAME}>{s.speaker}{s.isTeacher ? " (teacher)" : ""}</span>
                         <Bar pct={s.pct} tone={s.isTeacher ? "bg-hec-ink" : "bg-hec-leaf"} />
                         <span className="text-right tabular-nums">{s.pct} %</span>
                       </li>
                     ))}
                   </ul>
-                  {d.talk.note && <p className="text-xs text-hec-ink-soft">{d.talk.note}</p>}
+                  {d.talk.note && <p className="text-hec-caption text-hec-ink-soft">{d.talk.note}</p>}
                 </div>
               )}
               {d.talk.marks && (
-                <div className="space-y-1 text-sm">
-                  <p className="flex items-center gap-2"><Mic className="h-4 w-4" aria-hidden /> By who's-speaking taps: teacher <b>{d.talk.marks.teacherPct} %</b> · children <b>{d.talk.marks.childrenPct} %</b> · whole class together <b>{d.talk.marks.chorusPct} %</b></p>
-                  <p className="text-xs text-hec-ink-soft">Counted from the moments the teacher or assistant tapped who was talking; a gap of more than 90 seconds counts as 90.</p>
+                <div className="space-y-1 text-hec-small text-hec-ink">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Mic className="h-4 w-4 shrink-0" aria-hidden />
+                    <span>By who's-speaking taps: teacher <b>{d.talk.marks.teacherPct} %</b>, children <b>{d.talk.marks.childrenPct} %</b>, whole class together <b>{d.talk.marks.chorusPct} %</b></span>
+                  </p>
+                  <p className="text-hec-caption text-hec-ink-soft">Counted from the moments the teacher or assistant tapped who was talking; a gap of more than 90 seconds counts as 90.</p>
                 </div>
               )}
             </Part>
-            )}
+          )}
 
-            {!(quietWhenEmpty && noKids) && (
+          {showPart("children") && (
             <Part title={`Each child${d.students.length ? ` (${d.students.length})` : ""}`} staff>
-              {d.students.length === 0 && EMPTY}
-              <ul className="divide-y divide-hec-line">
-                {d.students.map((s) => (
-                  <li key={s.studentId ?? s.name} className="space-y-1 py-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="min-w-0 break-words font-medium">{s.name}</span>
-                      {s.attendance && (
-                        <Badge variant="outline"
-                          className={/^absent$/i.test(s.attendance) ? "border-hec-danger/30 bg-hec-danger-tint text-hec-danger" : undefined}>
-                          {s.attendance}
-                        </Badge>
-                      )}
-                      {s.points !== null && s.points !== 0 && <Badge variant="outline">{s.points} pts</Badge>}
-                      {s.wordPct !== null && <Badge variant="secondary">{s.wordPct} % of the words</Badge>}
-                      {s.tappedS !== null && <Badge variant="secondary">spoke about {duration(s.tappedS)} (taps)</Badge>}
-                      {s.level && <Badge variant="outline">{s.level}</Badge>}
-                      {s.errors ? <Badge variant="outline">{s.errors} errors noted</Badge> : null}
-                    </div>
-                    {s.contribution && <p className="text-sm">{s.contribution}</p>}
-                    {s.highlight && <p className="text-sm"><span className="text-hec-ink-soft">Highlight: </span>{s.highlight}</p>}
-                    {s.focusNext && <p className="text-sm"><span className="text-hec-ink-soft">Focus next: </span>{s.focusNext}</p>}
-                    {s.teacherComment && <p className="text-sm"><span className="text-hec-ink-soft">Teacher: </span>{s.teacherComment}</p>}
-                  </li>
-                ))}
-              </ul>
+              {states.parts.children !== "shown" && <PartEmpty state={states.parts.children} sources={sourcesOf("children")} />}
+              {d.students.length > 0 && (
+                <ul className="divide-y divide-hec-line">
+                  {d.students.map((s) => (
+                    <li key={s.studentId ?? s.name} className="space-y-1 py-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={cn(NAME, "text-hec-body font-medium text-hec-ink")}>{s.name}</span>
+                        {s.attendance && (
+                          <StatusBadge tone={/^absent$/i.test(s.attendance) ? "danger" : "neutral"} icon={null}>{s.attendance}</StatusBadge>
+                        )}
+                        {s.points !== null && s.points !== 0 && <StatusBadge tone="brass" icon={null}>{s.points} pts</StatusBadge>}
+                        {s.wordPct !== null && <StatusBadge tone="neutral" icon={null}>{s.wordPct} % of the words</StatusBadge>}
+                        {s.tappedS !== null && <StatusBadge tone="neutral" icon={null}>spoke about {duration(s.tappedS)} (taps)</StatusBadge>}
+                        {s.level && <StatusBadge tone="neutral" icon={null}>{s.level}</StatusBadge>}
+                        {s.errors ? <StatusBadge tone="neutral" icon={null}>{s.errors} errors noted</StatusBadge> : null}
+                      </div>
+                      {s.contribution && <p className="text-hec-small text-hec-ink">{s.contribution}</p>}
+                      {s.highlight && <p className="text-hec-small text-hec-ink"><span className="text-hec-ink-soft">Highlight: </span>{s.highlight}</p>}
+                      {s.focusNext && <p className="text-hec-small text-hec-ink"><span className="text-hec-ink-soft">Focus next: </span>{s.focusNext}</p>}
+                      {s.teacherComment && <p className="text-hec-small text-hec-ink"><span className="text-hec-ink-soft">Teacher: </span>{s.teacherComment}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Part>
-            )}
+          )}
 
-            {!(quietWhenEmpty && noTranscript) && (
+          {showPart("transcript") && (
             <Part title="Transcript" staff
               note={d.transcript.kind === "monitor" ? "Written by the lesson monitor. Words may be wrong or missing." : d.transcript.note ?? (d.transcript.kind === "spoken" ? "Saved transcript" : undefined)}>
-              {d.transcript.kind === null && EMPTY}
+              {states.parts.transcript !== "shown" && <PartEmpty state={states.parts.transcript} sources={sourcesOf("transcript")} />}
               {d.transcript.kind === "monitor" && d.transcript.monitor && (
-                <ul className="space-y-1 text-sm">
+                <ul className="space-y-1 text-hec-small text-hec-ink">
                   {(all ? d.transcript.monitor.lines : d.transcript.monitor.lines.slice(0, SHOWN)).map((l, i) => (
-                    <li key={i} className={`flex gap-2 ${l.faded ? "opacity-50" : l.uncertain ? "text-hec-ink-soft" : ""}`}>
-                      <span className="font-mono text-xs w-12 shrink-0 pt-0.5">{mmss(l.t)}</span>
-                      <span>{l.teacher ? <b>T </b> : null}{l.text}</span>
+                    <li key={i} className={cn("flex gap-2", l.faded ? "opacity-60" : l.uncertain ? "text-hec-ink-soft" : "")}>
+                      <span className="w-12 shrink-0 pt-0.5 text-hec-caption tabular-nums text-hec-ink-soft">{mmss(l.t)}</span>
+                      <span className="min-w-0 break-words">{l.teacher ? <b>T </b> : null}{l.text}</span>
                     </li>
                   ))}
                 </ul>
@@ -180,10 +241,10 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
                 </p>
               )}
               {d.transcript.kind === "spoken" && (
-                <ul className="space-y-1 text-sm">
+                <ul className="space-y-1 text-hec-small text-hec-ink">
                   {(all ? d.transcript.turns : d.transcript.turns.slice(0, SHOWN)).map((t, i) => (
                     <li key={i} className="flex gap-2">
-                      <span className={`w-12 shrink-0 pt-0.5 text-xs ${t.t !== null ? "font-mono" : "text-hec-ink-soft"}`}>{t.t !== null ? mmss(t.t) : "no time"}</span>
+                      <span className="w-12 shrink-0 pt-0.5 text-hec-caption tabular-nums text-hec-ink-soft">{t.t !== null ? mmss(t.t) : "no time"}</span>
                       <span className="min-w-0 break-words"><b>{t.speaker}:</b> {t.text}</span>
                     </li>
                   ))}
@@ -192,25 +253,27 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
               {d.transcript.kind === "text" && (
                 <>
                   <p className="text-hec-caption text-hec-ink-soft">Plain text with no times: it cannot be followed with the recording.</p>
-                  <p className="text-sm whitespace-pre-line">{all ? d.transcript.text : d.transcript.text.slice(0, 4000)}{!all && d.transcript.text.length > 4000 ? "…" : ""}</p>
+                  <p className="whitespace-pre-line text-hec-small text-hec-ink">{all ? d.transcript.text : d.transcript.text.slice(0, 4000)}{!all && d.transcript.text.length > 4000 ? "…" : ""}</p>
                 </>
               )}
               {d.transcript.kind === "text" && d.transcript.text.length > 4000 && !all && (
-                <Button variant="outline" size="sm" onClick={() => setAll(true)}>Show the whole transcript</Button>
+                <button type="button" className={ACTION} onClick={() => setAll(true)}>Show the whole transcript</button>
               )}
               {(d.transcript.kind === "monitor" || d.transcript.kind === "spoken") && (d.transcript.monitor?.lines.length ?? d.transcript.turns.length) > SHOWN && !all && (
-                <Button variant="outline" size="sm" onClick={() => setAll(true)}>Show the whole transcript</Button>
+                <button type="button" className={ACTION} onClick={() => setAll(true)}>Show the whole transcript</button>
               )}
             </Part>
-            )}
+          )}
 
-
-            {role === "admin" && (
-              <p className="text-xs text-hec-ink-soft">
-                Sources found for this lesson: approved report {d.sources.approved ? "yes" : "no"} · draft {d.sources.draft ? "yes" : "no"} · lesson monitor {d.sources.monitor ? "yes" : "no"} · saved transcript {d.sources.transcript ? "yes" : "no"} · who's-speaking taps {d.sources.taps ? "yes" : "no"}.
-              </p>
-            )}
-
+          {role === "admin" && (
+            <p className="text-hec-caption text-hec-ink-soft">
+              Sources found for this lesson: approved report {d.sources.approved ? "yes" : failedSet.has("approved") ? "could not be read" : "no"},
+              draft {d.sources.draft ? "yes" : failedSet.has("draft") ? "could not be read" : "no"},
+              lesson monitor {d.sources.monitor ? "yes" : failedSet.has("monitor") ? "could not be read" : "no"},
+              saved transcript {d.sources.transcript ? "yes" : failedSet.has("transcripts") ? "could not be read" : "no"},
+              who's-speaking taps {d.sources.taps ? "yes" : failedSet.has("marks") ? "could not be read" : "no"}.
+            </p>
+          )}
         </>
       )}
     </div>
