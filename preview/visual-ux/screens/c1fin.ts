@@ -28,6 +28,8 @@
 //                    the family. &batch=noanswer and &batch=refuse drive Record a family payment the same way.
 //   &copy=lacks      with &closed=1: month A's closing copy has no row for Nguyễn Hoàng Phương Thảo Nguyên; with
 //                    &priced=fail as well, whether month A is closed is "not known" (no Closed, no Close)
+//   &close=lost      Close: snapshot-monthly-finance writes the copies, then its answer is lost: the dialog says
+//                    the month may have been closed and reads the counts again
 // &state=ok|error|empty|loading behave as on every added screen.
 //
 // Known totals (docs/project-aurelia/status/C1-FIN.md has the same table):
@@ -327,6 +329,8 @@ export function c1finWorld(): DbPart {
             superseded_at: null, superseded_by: null, supersede_reason: null, source_payload: null,
           });
         }
+        // &close=lost (C3): the copies ARE written, but the answer never comes back.
+        if (param("close") === "lost") return { rawError: { name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function", context: {} } };
         return { data: { month: m, insertedCount: inserted, supersededCount: superseded, skippedCount: skipped.length, failedCount: failed.length, skipped, failed }, error: null };
       },
       // Batch Payment (C2): a made-up debt of 500.000 for each child of the Nguyễn family, so the dialog has
