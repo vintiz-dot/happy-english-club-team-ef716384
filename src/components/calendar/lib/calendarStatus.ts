@@ -1,6 +1,18 @@
 import { dayjs, nowBangkok } from "@/lib/date";
 import { getSessionDisplayStatus, type SessionStatus } from "@/lib/sessionStatus";
 import { getDurationVariance } from "@/lib/sessionDuration";
+import { HELD_WORD } from "@/components/teacher/day/lessonState";
+import { AlertTriangle, Ban, CalendarCheck, CalendarClock, CircleCheck, Sun, type LucideIcon } from "lucide-react";
+
+/**
+ * The words of the teacher's day (src/components/teacher/day/lessonState.ts) for the same states, so
+ * the register queue, the register sheet and every calendar say one thing (Aurelia R4-TEACHER-DAILY
+ * Minor 5: "Needs attendance", "started, attendance not taken" and "Held" were a third vocabulary).
+ * HELD_WORD is imported; lessonState does not export its "unmarked" word, so it is repeated here,
+ * letter for letter, until it does.
+ */
+export const REGISTER_NOT_MARKED = "Register not marked";
+export const LESSON_HELD = HELD_WORD;
 
 export interface CalendarEvent {
   id: string;
@@ -96,7 +108,7 @@ export const STATUS_META: Record<StatusKey, StatusMeta> = {
     dot: "bg-primary",
   },
   needsAttention: {
-    label: "Needs attendance",
+    label: REGISTER_NOT_MARKED,
     rail: "bg-warning",
     tint: "bg-warning/10 dark:bg-warning/15",
     border: "border-warning/40",
@@ -105,7 +117,7 @@ export const STATUS_META: Record<StatusKey, StatusMeta> = {
     actionable: true,
   },
   held: {
-    label: "Held",
+    label: LESSON_HELD,
     rail: "bg-muted-foreground/40",
     tint: "bg-muted/40 dark:bg-muted/25",
     border: "border-border/60",
@@ -156,7 +168,7 @@ export const STATUS_META_IVORY: Record<StatusKey, StatusMeta> = {
     dot: "bg-hec-brass",
   },
   needsAttention: {
-    label: "Needs attendance",
+    label: REGISTER_NOT_MARKED,
     rail: "bg-hec-warn",
     tint: "bg-hec-warn-tint",
     border: "border-hec-warn/30",
@@ -165,7 +177,7 @@ export const STATUS_META_IVORY: Record<StatusKey, StatusMeta> = {
     actionable: true,
   },
   held: {
-    label: "Held",
+    label: LESSON_HELD,
     rail: "bg-hec-ink-faint",
     tint: "bg-hec-sunken",
     border: "border-hec-line",
@@ -188,6 +200,21 @@ export const STATUS_META_IVORY: Record<StatusKey, StatusMeta> = {
     text: "text-hec-ink-soft",
     dot: "bg-hec-ink-soft",
   },
+};
+
+/**
+ * The one icon for each state, used by the Schedule's key and by every view that
+ * marks a lesson (week and day blocks, month chips, the list), so a state is an
+ * icon and a word and never a colour alone. Decorative wherever the state's word
+ * is already in the accessible name.
+ */
+export const STATUS_ICON: Record<StatusKey, LucideIcon> = {
+  today: CalendarClock,
+  scheduled: CalendarCheck,
+  needsAttention: AlertTriangle,
+  held: CircleCheck,
+  canceled: Ban,
+  holiday: Sun,
 };
 
 export function getStatusKey(event: CalendarEvent): StatusKey {
@@ -251,6 +278,25 @@ export function deriveTimeWindow(events: CalendarEvent[]): { startMin: number; e
     return { startMin, endMin: Math.min(24 * 60, startMin + 4 * 60) };
   }
   return { startMin, endMin };
+}
+
+/**
+ * Where a time grid opens (Aurelia R1/R2: it opened at the top of the axis, hours
+ * before the lessons people come for): the first lesson of `preferDate` (today,
+ * when it is on screen) if that day has one, else the first lesson of everything
+ * shown. Minutes past midnight, or null when nothing is shown.
+ */
+export function openingMinutes(events: CalendarEvent[], preferDate?: string): number | null {
+  let preferred = Infinity;
+  let first = Infinity;
+  for (const e of events) {
+    const m = toMinutes(e.start_time);
+    if (!Number.isFinite(m)) continue;
+    if (m < first) first = m;
+    if (preferDate && e.date === preferDate && m < preferred) preferred = m;
+  }
+  if (Number.isFinite(preferred)) return preferred;
+  return Number.isFinite(first) ? first : null;
 }
 
 export interface PositionedEvent {
