@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { loadMyStudents, clearShellCache } from "@/hooks/useShellQueries";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMatch, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,6 +16,8 @@ import {
 import { User, ChevronDown, Check } from "lucide-react";
 import { useIvory } from "@/hooks/useIvory";
 import { familyCopy } from "@/lib/copy/family";
+import { CHILD_PARAM, searchWithChild } from "@/components/family/childSelection";
+import { ageLine } from "@/components/family/SiblingLinks";
 
 export default function ProfileSwitcher() {
   const { studentId, setStudentId } = useStudentProfile();
@@ -23,7 +25,6 @@ export default function ProfileSwitcher() {
   const [loading, setLoading] = useState(true);
   const hasAutoSelectedRef = useRef(false);
   const queryClient = useQueryClient();
-  const onClassReports = useMatch("/student/lesson-reports");
   const [params, setParams] = useSearchParams();
   const { user } = useAuth();
   // In the shell of every area (Layout): the system only where the route is listed.
@@ -70,8 +71,20 @@ export default function ProfileSwitcher() {
 
   const currentStudent = students.find(s => s.id === studentId);
 
+  // Aurelia C1 FAM: a page that names its child in the address (?student=, the class reports and tuition) keeps the
+  // page and swaps only that parameter, as a NEW history step, so Back returns to the child before. The address is
+  // changed first, then the selection, so the page never sees the new selection beside the old address.
+  const switchTo = (id: string) => {
+    if (params.has(CHILD_PARAM)) {
+      const search = searchWithChild(params, id);
+      if (search !== null) setParams(new URLSearchParams(search));
+    }
+    setStudentId(id);
+  };
+
   // The control names the child being viewed in full (never cut) and says what it does. One tap opens the list,
-  // one choice switches. No date of birth is shown: a name is what tells two children apart.
+  // one choice switches. No date of birth is shown: a name is what tells two children apart, with the age under it
+  // (from the same roster) for two siblings whose names start alike.
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -82,12 +95,17 @@ export default function ProfileSwitcher() {
           aria-label={
             currentStudent
               ? `${familyCopy["switcher.label"].en}: ${currentStudent.full_name}`
-              : familyCopy["home.chooseChild"].en
+              : `${familyCopy["home.chooseChild"].en} · ${familyCopy["home.chooseChild"].vi}`
           }
         >
           <User className={ivory ? "h-4 w-4 shrink-0" : "h-4 w-4"} />
           <span className={ivory ? "whitespace-normal break-words text-left" : undefined}>
-            {currentStudent?.full_name || familyCopy["home.chooseChild"].en}
+            {currentStudent?.full_name || (
+              <>
+                {familyCopy["home.chooseChild"].en}
+                {ivory ? <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{familyCopy["home.chooseChild"].vi}</span> : null}
+              </>
+            )}
           </span>
           <ChevronDown className={ivory ? "h-4 w-4 shrink-0 text-hec-ink-soft" : "h-4 w-4 opacity-50"} />
         </Button>
@@ -101,16 +119,12 @@ export default function ProfileSwitcher() {
         )}
         {students.map((student) => {
           const current = student.id === studentId;
+          const age = ivory ? ageLine(student.date_of_birth) : null;
           return (
             <DropdownMenuItem
               key={student.id}
               onClick={() => {
-                setStudentId(student.id);
-                if (onClassReports && params.has("student")) {
-                  const next = new URLSearchParams(params);
-                  next.set("student", student.id);
-                  setParams(next, { replace: true });
-                }
+                switchTo(student.id);
                 // Invalidate assignment queries to force refetch
                 queryClient.invalidateQueries({ queryKey: ["assignment-calendar"] });
                 queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
@@ -118,7 +132,15 @@ export default function ProfileSwitcher() {
               className={ivory ? "flex min-h-hec-target items-center gap-2 py-2" : "flex items-center gap-2"}
             >
               <User className={ivory ? "h-4 w-4 shrink-0 text-hec-ink-soft" : "h-4 w-4"} />
-              <span className={ivory ? "min-w-0 flex-1 whitespace-normal break-words" : "flex-1"}>{student.full_name}</span>
+              <span className={ivory ? "min-w-0 flex-1 whitespace-normal break-words" : "flex-1"}>
+                {student.full_name}
+                {age ? (
+                  <span className="block text-hec-caption tabular-nums text-hec-ink-faint">
+                    {age.en}
+                    <span lang="vi"> · {age.vi}</span>
+                  </span>
+                ) : null}
+              </span>
               {/* The current child is marked with a word as well as a tick (status is never a mark alone). */}
               {current && (
                 <span className={ivory ? "ml-auto flex shrink-0 items-center gap-1 text-hec-caption text-hec-ink-soft" : "ml-auto flex items-center gap-1 text-xs"}>
