@@ -152,7 +152,9 @@ function ChildHomework({
   // once the list has been read), so it never lands on the sheet's pinned primary. It is said once the sheet has
   // closed and left the screen; a child who leaves with the sheet still open ("Back to Home") hears it as the page
   // goes, so it lands on Home, where its sticker is.
-  const sheetCovers = !!wantedHomework && (!isSuccess || !!selectedHomework);
+  // (while the list is still being read, a homework named in the link is about to open; a failed read opens none)
+  const listPending = !isSuccess && !isError;
+  const sheetCovers = !!wantedHomework && (listPending || !!selectedHomework);
   useEffect(() => {
     if (!checkInUnsaid || sheetCovers || !sayCheckIn) return undefined;
     const t = window.setTimeout(sayCheckIn, CHECKIN_AFTER_SHEET_MS);
@@ -163,7 +165,8 @@ function ChildHomework({
   useEffect(
     () => () => {
       const pending = unsaidCheckIn.current;
-      if (pending.unsaid) pending.say?.();
+      // only onto another of the child's pages (Home, say): never after a sign-out or onto a staff page
+      if (pending.unsaid && window.location.pathname.startsWith("/student")) pending.say?.();
     },
     [],
   );
