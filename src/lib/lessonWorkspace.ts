@@ -1155,11 +1155,15 @@ export type RecordSource =
   | "approved" | "draft" | "plan" | "monitor" | "marks" | "enrolments" | "attendance" | "points" | "sessions" | "transcripts" | "twins" | "notes";
 export type RecordPart = "talk" | "children" | "transcript";
 
-/** Which reads each part of "What was recorded" is made from. */
+/**
+ * The reads whose failure can leave each part of "What was recorded" EMPTY (the rows of "Each child" come from the
+ * class list alone; attendance, points and notes only fill them in). A failed read that leaves a part incomplete
+ * rather than empty is named by the alert at the top of the record.
+ */
 export const RECORD_PART_SOURCES: Record<RecordPart, RecordSource[]> = {
-  talk: ["monitor", "marks", "sessions", "transcripts", "twins"],
-  children: ["enrolments", "attendance", "points", "approved", "draft", "notes", "sessions", "transcripts", "twins"],
-  transcript: ["monitor", "sessions", "transcripts", "twins"],
+  talk: ["monitor", "marks", "transcripts", "sessions"],
+  children: ["enrolments"],
+  transcript: ["monitor", "transcripts", "sessions"],
 };
 
 export const RECORD_SOURCE_WORD: Record<RecordSource, string> = {
@@ -1201,22 +1205,26 @@ export function listWords(words: string[]): string {
   return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
+const isRecordSource = (f: string): f is RecordSource => Object.prototype.hasOwnProperty.call(RECORD_SOURCE_WORD, f);
+
 export function recordPartStates(input: { failed: readonly string[] | null; has: Record<RecordPart, boolean> }): RecordStates {
   const known = input.failed !== null;
   const failed = new Set(input.failed ?? []);
   const order = Object.keys(RECORD_SOURCE_WORD) as RecordSource[];
   const failedWords = order.filter((s) => failed.has(s)).map((s) => RECORD_SOURCE_WORD[s]);
-  // A name the hook reports that this file does not know still counts as a failed read.
-  for (const f of input.failed ?? []) if (!(f in RECORD_SOURCE_WORD)) failedWords.push("another source");
+  // A name the hook reports that this file does not know still counts as a failed read, and may have emptied any part.
+  const unknownFailure = (input.failed ?? []).some((f) => !isRecordSource(f));
+  if (unknownFailure) failedWords.push("another source");
   const parts = {} as Record<RecordPart, RecordPartState>;
   for (const p of Object.keys(RECORD_PART_SOURCES) as RecordPart[]) {
-    const unknownFailure = (input.failed ?? []).some((f) => !(f in RECORD_SOURCE_WORD));
     parts[p] = input.has[p] ? "shown"
       : !known ? "unknown"
         : RECORD_PART_SOURCES[p].some((s) => failed.has(s)) || unknownFailure ? "failed" : "empty";
   }
   const states = Object.values(parts);
-  const allEmpty = states.every((s) => s === "empty") ? "empty" : states.every((s) => s === "unknown") ? "unknown" : null;
+  // "Nothing came from these sources" only when every read answered: one failed read anywhere withholds it.
+  const allEmpty = states.every((s) => s === "empty") && failedWords.length === 0 ? "empty"
+    : states.every((s) => s === "unknown") ? "unknown" : null;
   return { parts, failedWords: [...new Set(failedWords)], allEmpty };
 }
 
