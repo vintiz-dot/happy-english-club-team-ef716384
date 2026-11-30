@@ -1,5 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -19,11 +20,18 @@ import {
   endOfWeek,
   eachDayOfInterval,
   isSameMonth,
-  isSameDay,
 } from "date-fns";
-import { formatVND } from "@/lib/money";
-import { getStatusKey } from "@/components/calendar/lib/calendarStatus";
-import { EmptyState, ErrorState, SkeletonRows, StatusBadge } from "@/components/aurelia";
+import {
+  STATUS_ICON,
+  STATUS_META_IVORY,
+  STATUS_TONE,
+  getStatusKey,
+  type StatusKey,
+} from "@/components/calendar/lib/calendarStatus";
+import { patchSearch, readMonthParam, useParamState } from "@/components/calendar/lib/searchState";
+import { EmptyState, ErrorState, Money, SkeletonRows, StatusBadge } from "@/components/aurelia";
+import { DataReveal } from "@/components/fx/DataReveal";
+import { TabIndicator } from "@/components/fx/TabIndicator";
 
 interface EnhancedClassCalendarProps {
   classId: string;
@@ -31,13 +39,52 @@ interface EnhancedClassCalendarProps {
 
 type ViewMode = "cards" | "month";
 
+/** The stored statuses the filter offers (the stored "Canceled" is shown as "Cancelled"). */
+const STATUS_FILTERS = ["Scheduled", "Held", "Canceled", "Holiday"];
+
+/** The history state of an entry this calendar pushed for an opened lesson. */
+interface LessonEntryState {
+  hecLessonOpened?: string;
+}
+
+/** The month grid's box for each state (the list says the state in a StatusBadge). */
+const MONTH_BOX: Record<StatusKey, string> = {
+  canceled: "bg-hec-danger-tint border-hec-danger/30",
+  holiday: "bg-hec-sunken border-hec-line",
+  held: "bg-hec-sunken border-hec-line",
+  needsAttention: "bg-hec-warn-tint border-hec-warn/30",
+  today: "bg-hec-surface border-hec-brass",
+  scheduled: "bg-hec-surface border-hec-line",
+};
+
 const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
-  const [month, setMonth] = useState(new Date());
-  const [selectedSession, setSelectedSession] = useState<any>(null);
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  // Aurelia C1: the month, the view and the status filter live in the address (?month=YYYY-MM,
+  // ?view=month, ?status=Held), so opening a lesson, its report or another tab of the class and
+  // coming back finds the calendar as it was, and a reload too; an address without them opens this
+  // month's list, as before. Written with replace (Back still means the page before). The child
+  // search stays on this page only: a child's name is never put in an address.
+  const thisMonth = format(new Date(), "yyyy-MM");
+  const [monthKey, setMonthKey] = useParamState<string>("month", (raw) => readMonthParam(raw) ?? thisMonth, thisMonth);
+  const month = useMemo(() => {
+    const [y, m] = monthKey.split("-").map(Number);
+    return new Date(y, m - 1, 1);
+  }, [monthKey]);
+  const setMonth = (next: Date) => setMonthKey(format(next, "yyyy-MM"));
+  const [statusFilter, setStatusFilter] = useParamState<string>(
+    "status",
+    (raw) => (raw && STATUS_FILTERS.includes(raw) ? raw : "all"),
+    "all",
+  );
   const [studentSearch, setStudentSearch] = useState("");
   const [addSessionDate, setAddSessionDate] = useState<Date | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useParamState<ViewMode>("view", (raw) => (raw === "month" ? "month" : "cards"), "cards");
+
+  // The open lesson is in the address too (?session=<id>), pushed as its own history entry: Back
+  // closes it and keeps the month, and coming back from the lesson report reopens it.
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [params] = useSearchParams();
+  const urlSession = params.get("session");
 
   const { data: sessions, refetch, isLoading, isError, isFetching } = useQuery({
     queryKey: ["enhanced-class-sessions", classId, format(month, "yyyy-MM")],
@@ -118,8 +165,14 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
   // split by class (projected while open, what was paid once closed). This
   // card used to add up sessions.rate_override_vnd, a column the payroll
   // ignores, so it showed a cost nobody was paid. Null = figure unavailable.
-  const { data: classPay } = useQuery({
+  // Aurelia C1 (R2 performance): the function works out the whole school's
+  // payroll for the month, so it is asked only when the admin opens the figure
+  // ("Show"), then for each month viewed in this visit. Same call, same body,
+  // same key, so a figure already worked out is shown at once.
+  const [payShown, setPayShown] = useState(false);
+  const { data: classPay, isError: payFailed } = useQuery({
     queryKey: ["class-calendar-pay", classId, format(month, "yyyy-MM")],
+    enabled: payShown,
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke("calculate-payroll", {
         body: { month: format(month, "yyyy-MM") },
@@ -136,9 +189,10 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
   }, [sessions]);
 
   // Round 3 (ruling M2, review finding 15): the lesson's state is decided by the Schedule's own display
-  // rule (`getStatusKey`: Cancelled and Holiday first, then Held, then a started lesson never marked
-  // "Needs attendance", then today, then scheduled). "Today" is a separate, secondary marker beside the
-  // state, never instead of it, so a lesson cancelled today reads Cancelled, struck through.
+  // rule (`getStatusKey`: Cancelled and Holiday first, then Held, then a started lesson not held yet,
+  // then today, then scheduled), in the Schedule's own words (the teacher day's: "Register not marked",
+  // "Lesson held") and icons. "Today" is a separate, secondary marker beside the state, never instead
+  // of it, so a lesson cancelled today reads Cancelled, struck through.
   const getSessionStatus = (session: any) => {
     const key = getStatusKey({
       id: session.id,
@@ -149,13 +203,48 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
       status: session.status,
     });
     const today = isToday(new Date(`${session.date}T00:00:00`));
-    // The stored value is "Canceled"; a person reads "Cancelled", as on the Schedule (review R1 minor 12).
-    if (key === "canceled") return { color: "bg-hec-danger-tint border-hec-danger/30", label: "Cancelled", today };
-    if (key === "holiday") return { color: "bg-hec-sunken border-hec-line", label: "Holiday", today };
-    if (key === "held") return { color: "bg-hec-sunken border-hec-line", label: "Held", today };
-    if (key === "needsAttention") return { color: "bg-hec-warn-tint border-hec-warn/30", label: "Needs attendance", today };
-    if (key === "today") return { color: "bg-hec-surface border-hec-brass", label: "Scheduled", today };
-    return { color: "bg-hec-surface border-hec-line", label: "Scheduled", today };
+    // A lesson still to come today is "Scheduled", with the separate "Today" word beside it.
+    const shown: StatusKey = key === "today" ? "scheduled" : key;
+    return {
+      key,
+      color: MONTH_BOX[key],
+      label: STATUS_META_IVORY[shown].label,
+      tone: STATUS_TONE[shown],
+      icon: STATUS_ICON[shown],
+      today,
+    };
+  };
+
+  // The open lesson, from the address. A lesson that is not in this month's rows (an old link) opens
+  // nothing, and its parameter is taken out once the month has answered.
+  const selectedSession = useMemo(
+    () => (urlSession ? (sessions ?? []).find((s: any) => s.id === urlSession) ?? null : null),
+    [urlSession, sessions],
+  );
+  useEffect(() => {
+    if (!urlSession || !sessions || isFetching) return;
+    if (!sessions.some((s: any) => s.id === urlSession)) patchSearch(navigate, { session: null });
+  }, [urlSession, sessions, isFetching, navigate]);
+
+  const openSession = (session: any) => {
+    const entry: LessonEntryState = { hecLessonOpened: session.id };
+    patchSearch(navigate, { session: session.id }, { push: true, state: entry });
+  };
+
+  const closeSession = () => {
+    void refetch();
+    const openedHere = (location.state as LessonEntryState | null)?.hecLessonOpened === urlSession;
+    if (openedHere) {
+      // Opened here as its own history entry, so closing it is Back (the class page is then one Back
+      // from the Classes list, not two). Unless a link in the sheet has already moved on in this click
+      // (the lesson report after "close without saving"): the address has changed, nothing is undone.
+      const here = window.location.href;
+      window.setTimeout(() => {
+        if (window.location.href === here) navigate(-1);
+      }, 0);
+      return;
+    }
+    patchSearch(navigate, { session: null });
   };
 
   // Month grid days
@@ -177,15 +266,6 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
     return map;
   }, [filteredSessions]);
 
-  const statusTone = (label: string): "neutral" | "success" | "danger" | "warn" =>
-    label === "Cancelled"
-      ? "danger"
-      : label === "Held"
-        ? "success"
-        : label === "Needs attendance"
-          ? "warn"
-          : "neutral";
-
   return (
     <div className="space-y-6">
       {/* One header row: the month, the view, the one action (Aurelia ADM r2 craft pass: no boxed card around it). */}
@@ -204,27 +284,30 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* View toggle */}
+          {/* View toggle; the kit's moving brass line follows the choice (which is aria-pressed and the
+              filled button, never the line alone). */}
           <div className="flex overflow-hidden rounded-hec-md border border-hec-line-strong" role="group" aria-label="View">
             <Button
               variant={viewMode === "cards" ? "secondary" : "ghost"}
               size="sm"
-              className="rounded-none px-3"
+              className="relative rounded-none px-3"
               aria-pressed={viewMode === "cards"}
               onClick={() => setViewMode("cards")}
             >
-              <LayoutGrid className="h-4 w-4 mr-1" />
+              <LayoutGrid className="h-4 w-4 mr-1" aria-hidden />
               List
+              <TabIndicator layoutId={`class-calendar-view-${classId}`} active={viewMode === "cards"} className="bottom-0" />
             </Button>
             <Button
               variant={viewMode === "month" ? "secondary" : "ghost"}
               size="sm"
-              className="rounded-none px-3"
+              className="relative rounded-none px-3"
               aria-pressed={viewMode === "month"}
               onClick={() => setViewMode("month")}
             >
-              <CalendarDays className="h-4 w-4 mr-1" />
+              <CalendarDays className="h-4 w-4 mr-1" aria-hidden />
               Month
+              <TabIndicator layoutId={`class-calendar-view-${classId}`} active={viewMode === "month"} className="bottom-0" />
             </Button>
           </div>
           <Button onClick={() => setAddSessionDate(new Date())}>
@@ -240,14 +323,29 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
           <dt className="text-hec-ink-soft">Lessons this month</dt>
           <dd className="font-medium tabular-nums text-hec-ink">{isLoading || isError ? "-" : monthStats.total}</dd>
         </div>
-        {classPay !== undefined && (classPay === null || classPay > 0) && (
-          <div className="flex items-baseline gap-2" title="Staff pay for this class this month (from payroll)">
-            <dt className="text-hec-ink-soft">Staff pay this month</dt>
-            <dd className="whitespace-nowrap font-medium tabular-nums text-hec-ink">
-              {classPay === null ? "Figure unavailable" : `${formatVND(classPay)}`}
-            </dd>
-          </div>
-        )}
+        <div className="flex items-baseline gap-2">
+          <dt className="text-hec-ink-soft">Staff pay this month</dt>
+          <dd className="whitespace-nowrap font-medium tabular-nums text-hec-ink">
+            {/* Worked out by payroll for the whole school, so only when asked (see payShown). A failed
+                answer is "Figure unavailable", never a believable amount. Money is never animated. */}
+            {!payShown ? (
+              <Button
+                variant="link"
+                className="h-auto min-h-hec-target px-0 font-medium"
+                onClick={() => setPayShown(true)}
+                title="Asks payroll for this class's share of this month's staff pay"
+              >
+                Show
+              </Button>
+            ) : payFailed || classPay === null ? (
+              "Figure unavailable"
+            ) : classPay === undefined ? (
+              <span className="font-normal text-hec-ink-soft">Asking payroll…</span>
+            ) : (
+              <Money amount={classPay} />
+            )}
+          </dd>
+        </div>
       </dl>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
@@ -262,7 +360,8 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
             <SelectContent>
               <SelectItem value="all">All statuses</SelectItem>
               <SelectItem value="Scheduled">Scheduled</SelectItem>
-              <SelectItem value="Held">Held</SelectItem>
+              {/* The stored value "Held", in the teacher day's words. */}
+              <SelectItem value="Held">{STATUS_META_IVORY.held.label}</SelectItem>
               {/* The stored value stays "Canceled"; a person reads "Cancelled", as on the Schedule. */}
               <SelectItem value="Canceled">Cancelled</SelectItem>
               <SelectItem value="Holiday">Holiday</SelectItem>
@@ -309,6 +408,11 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
               }
             />
           ) : (
+            // A quiet entrance once per month shown on this page load (the kit's DataReveal, remembered by
+            // id, so switching tabs and back shows it at once); by motion level, nothing under "off".
+            // Its clip ends at its own box, so the box is 8 px larger than the list (margin taken back),
+            // and the list's shadow is not cut.
+            <DataReveal id={`class-lessons:${classId}:${monthKey}`} className="-m-2 p-2">
             <ul className="min-w-0 divide-y divide-hec-line rounded-hec-lg border border-hec-line bg-hec-surface shadow-hec-1">
               {filteredSessions.map((session) => {
                 const status = getSessionStatus(session);
@@ -321,10 +425,10 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
                   <li key={session.id}>
                     <button
                       type="button"
-                      onClick={() => setSelectedSession(session)}
-                      className="grid min-h-hec-target w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-4 py-3 text-left text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-hec-ring sm:grid-cols-[10rem_8rem_minmax(0,1fr)_auto] sm:items-center"
+                      onClick={() => openSession(session)}
+                      className="grid min-h-hec-target w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-4 py-3 text-left text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-hec-ring sm:grid-cols-[10rem_8rem_minmax(0,1fr)_auto] sm:items-center"
                     >
-                      <span className={`text-hec-small font-semibold ${status.label === "Cancelled" ? "line-through decoration-hec-danger/60" : ""}`}>
+                      <span className={`text-hec-small font-semibold ${status.key === "canceled" ? "line-through decoration-hec-danger/60" : ""}`}>
                         {format(new Date(session.date), "EEE d MMM")}
                       </span>
                       <span className="col-start-1 text-hec-small tabular-nums text-hec-ink-soft sm:col-start-auto">
@@ -335,7 +439,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
                         {markedCount > 0 ? <span className="tabular-nums"> · {markedCount} marked</span> : null}
                       </span>
                       <span className="col-start-2 row-start-1 flex flex-wrap items-center justify-end gap-1.5 justify-self-end sm:col-start-auto sm:row-start-auto">
-                        <StatusBadge tone={statusTone(status.label)}>{status.label}</StatusBadge>
+                        <StatusBadge tone={status.tone} icon={status.icon}>{status.label}</StatusBadge>
                         {/* "Today" is secondary: a plain brass word beside the state, never instead of it. */}
                         {status.today ? (
                           <span className="text-hec-caption font-semibold text-hec-brass">Today</span>
@@ -346,6 +450,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
                 );
               })}
             </ul>
+            </DataReveal>
           )
         ) : (
           /* ── Month Grid View ── At 375 the grid borrows the page gutter so each day is a 44 px target. */
@@ -388,9 +493,9 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
                           <button
                             key={s.id}
                             type="button"
-                            onClick={() => setSelectedSession(s)}
+                            onClick={() => openSession(s)}
                             aria-label={`${format(day, "d MMMM")}${status.today ? " (today)" : ""}, ${s.start_time?.slice(0, 5)}, ${teacherName || "no teacher"}: ${status.label}`}
-                            className={`min-h-hec-target w-full whitespace-normal break-words rounded-hec-sm border px-1 py-1 text-left text-hec-caption text-hec-ink [hyphens:none] transition-shadow duration-hec-1 ease-hec hover:shadow-hec-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring ${status.color} ${status.label === "Cancelled" ? "line-through decoration-hec-danger/60" : ""}`}
+                            className={`min-h-hec-target w-full whitespace-normal break-words rounded-hec-sm border px-1 py-1 text-left text-hec-caption text-hec-ink [hyphens:none] transition-shadow duration-hec-hover ease-hec hover:shadow-hec-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring ${status.color} ${status.key === "canceled" ? "line-through decoration-hec-danger/60" : ""}`}
                           >
                             <span className="font-medium tabular-nums">{s.start_time?.slice(0, 5)}</span>
                             {" "}
@@ -421,8 +526,8 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
             <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-hec-caption text-hec-ink" aria-label="What the boxes mean">
               <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-line bg-hec-surface" />Scheduled</li>
               <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-brass bg-hec-surface" />Today, still to come</li>
-              <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-warn/30 bg-hec-warn-tint" />Needs attendance</li>
-              <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-line bg-hec-sunken" />Held or holiday</li>
+              <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-warn/30 bg-hec-warn-tint" />{STATUS_META_IVORY.needsAttention.label}</li>
+              <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-line bg-hec-sunken" />{STATUS_META_IVORY.held.label} or holiday</li>
               <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-hec-sm border border-hec-danger/30 bg-hec-danger-tint" />Cancelled (struck through)</li>
             </ul>
           </div>
@@ -436,10 +541,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
             class_id: classId,
             class_name: (selectedSession as any).classes?.name || "Session",
           }}
-          onClose={() => {
-            setSelectedSession(null);
-            refetch();
-          }}
+          onClose={closeSession}
         />
       )}
 
