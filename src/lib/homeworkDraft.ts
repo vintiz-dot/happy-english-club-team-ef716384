@@ -240,10 +240,12 @@ export function useHomeworkDraft({
     timer.current = window.setTimeout(flush, DRAFT_DEBOUNCE_MS);
   }, [text, enabled, flush]);
 
-  // the photo's name: at once (a reload a moment after choosing it must still know about it). Another photo chosen
-  // after a hand-in starts a draft again; the sent photo being taken off the form (null) does not.
+  // the photo's name: at once (a reload a moment after choosing it must still know about it). Any photo chosen after
+  // a hand-in starts a draft again, even one with the sent photo's name (every iPhone camera shot is "image.jpg"):
+  // this runs only when the name CHANGES, and the sent photo stays on the form unchanged until the hand-in has been
+  // answered (then it is taken off, to null, which does not start a draft).
   useEffect(() => {
-    if (sent.current && photoName && photoName !== sent.current.photoName) sent.current = null;
+    if (sent.current && photoName) sent.current = null;
     if (enabled) flush();
   }, [photoName, enabled, flush]);
 
