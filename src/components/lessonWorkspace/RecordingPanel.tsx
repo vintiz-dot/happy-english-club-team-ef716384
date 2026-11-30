@@ -13,7 +13,9 @@ import { AUDIO_WORDS, type LessonAudio } from "@/hooks/useLessonAudio";
  * It shows only what exists: no waveform (no level data is stored), no "processing now". The time and the
  * scrubber are the audio element's own position (useLessonAudio). While the recording's parts are loading,
  * or could not be read, it says which, never "no audio".
- * The `<audio>` element is always rendered here, so the hook's end-of-chunk handler can find it.
+ * The one `<audio>` element is rendered here, through the hook's callback ref: the hook binds the element's own
+ * events (end of a part, a pause it did not ask for, buffering, an error) whenever the element mounts, which is
+ * after the workspace's data has arrived (Aurelia C2, R5 Major 1).
  */
 export interface RecordingPanelProps {
   audio: LessonAudio;
