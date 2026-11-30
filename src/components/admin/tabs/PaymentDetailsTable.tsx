@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { EmptyState, ErrorState, RowItem, RowList, SkeletonRows, Table, Tbody, Td, TdNum, Th, Thead, Tr } from "@/components/aurelia";
 import { formatVND } from "@/lib/money";
 import { format } from "date-fns";
+import { dayjs } from "@/lib/date";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarUrl } from "@/lib/avatars";
 
@@ -27,11 +28,12 @@ export function PaymentDetailsTable({ selectedMonth }: PaymentDetailsTableProps)
   });
 
   const totalPayments = payments?.reduce((sum, p) => sum + (p.recorded_payment || 0), 0) || 0;
+  const monthLabel = dayjs(`${selectedMonth}-01`).format("MMMM YYYY");
 
   const initials = (name?: string) =>
     name?.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase();
   const avatar = (payment: any) => (
-    <Avatar className="h-8 w-8 ring-1 ring-border shadow-sm">
+    <Avatar className="h-8 w-8 ring-1 ring-hec-line">
       <AvatarImage
         src={getAvatarUrl(payment.students?.avatar_url) || undefined}
         alt=""
@@ -61,11 +63,11 @@ export function PaymentDetailsTable({ selectedMonth }: PaymentDetailsTableProps)
   return (
     <div className="space-y-4">
       <p className="max-w-prose text-hec-small text-hec-ink-soft">
-        Money recorded on each bill for the month, in VND. It can include opening balances recorded before 17 November 2026,
+        Money recorded on each bill for {monthLabel}, in VND. It can include opening balances recorded before 17 November 2026,
         which have no receipt; this is not a list of receipts (Forensic &gt; Payment trail lists those).
       </p>
       <div className="hidden sm:block">
-        <Table caption="Money recorded on each bill for the month">
+        <Table caption={`Money recorded on each bill for ${monthLabel}`}>
           <Thead>
             <Tr className="text-left text-hec-caption uppercase tracking-wider text-hec-ink-soft">
               <Th>Bill last updated</Th>
@@ -76,7 +78,7 @@ export function PaymentDetailsTable({ selectedMonth }: PaymentDetailsTableProps)
           <Tbody>
             {payments.map((payment: any) => (
               <Tr key={payment.id}>
-                <Td className="whitespace-nowrap tabular-nums">{format(new Date(payment.updated_at), "PP")}</Td>
+                <Td className="whitespace-nowrap tabular-nums">{format(new Date(payment.updated_at), "d MMM yyyy")}</Td>
                 <Td>
                   <div className="flex items-center gap-3">
                     {avatar(payment)}
@@ -87,7 +89,7 @@ export function PaymentDetailsTable({ selectedMonth }: PaymentDetailsTableProps)
               </Tr>
             ))}
             <Tr className="border-t-2 border-hec-ink font-semibold">
-              <Td colSpan={2}>TOTAL RECORDED</Td>
+              <Td colSpan={2}>Total recorded, {monthLabel}</Td>
               <TdNum>{formatVND(totalPayments)}</TdNum>
             </Tr>
           </Tbody>
@@ -100,13 +102,13 @@ export function PaymentDetailsTable({ selectedMonth }: PaymentDetailsTableProps)
               key={payment.id}
               leading={avatar(payment)}
               title={payment.students?.full_name}
-              description={`Bill last updated ${format(new Date(payment.updated_at), "PP")}`}
+              description={`Bill last updated ${format(new Date(payment.updated_at), "d MMM yyyy")}`}
               trailing={formatVND(payment.recorded_payment)}
             />
           ))}
         </RowList>
         <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3 font-semibold text-hec-ink">
-          <span>TOTAL RECORDED</span>
+          <span>Total recorded, {monthLabel}</span>
           <span className="whitespace-nowrap tabular-nums">{formatVND(totalPayments)}</span>
         </div>
       </div>
