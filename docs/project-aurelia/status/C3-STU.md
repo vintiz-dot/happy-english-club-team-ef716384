@@ -77,7 +77,7 @@ Base: `9a75093c` (origin/main with C1 and C2). Presentation and flow only. Every
 ## Vietnamese drafts to read (all `draft: true`)
 
 - `student.ts`:
-  - `cat.loading` through `cat.sendFailed` (18 keys)
+  - `cat.loading` through `cat.sendFailed` (17 keys)
   - `fail.review`, `fail.profile`, `fail.avatar`, `fail.photo`, `fail.photoKind`, `fail.signedOut`, `fail.wallet`
   - `nav.schedule`, now "Lớp học của con" to match the title
 - `studentWalls.ts`: `card.askSent`, `card.shareFailed`, `card.unshareFailed`
