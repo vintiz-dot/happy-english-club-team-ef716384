@@ -496,7 +496,12 @@ export function freshnessOf(at: string | null | undefined, now: Date, staleHours
  */
 export interface SectionDiagnostic {
   id: VoiceSectionId;
-  state: "missing" | "stale" | "populated" | "live" | "static";
+  /**
+   * quiet (Aurelia C2, R5 Minor 11): the engine's last run is over 7 days old while its published figures are fresh.
+   * Not "out of date": in a week with no recorded lesson a quiet engine has nothing to do, and the page cannot see
+   * whether a lesson was recorded after its last run. Said neutrally, with the date of the last run.
+   */
+  state: "missing" | "stale" | "populated" | "quiet" | "live" | "static";
   source: "published" | "database" | "code";
   basis: "classroom" | "counts" | "code";
   /** When the figures were made (the snapshot's publish time, or the engine's last run), or null. */
@@ -507,9 +512,22 @@ export interface SectionDiagnostic {
   /** The sample the figures rest on, in words, or null when nothing is reported. */
   sample: string | null;
   synthetic: false;
+  /**
+   * A region counted live that also shows published figures (Enrolment: the consent list is the database's, the
+   * seconds of voice on file are the lesson monitor's): the age of those published figures, said on their own.
+   */
+  published?: { at: string | null; ageHours: number | null; stale: boolean; inSnapshot: boolean };
 }
 
 const n0 = (x: number): string => x.toLocaleString("en-US");
+
+/** An age in words: "less than an hour ago", "10 hours ago", "3 days ago"; null for no age. */
+export function ageWords(hours: number | null | undefined): string | null {
+  if (hours === null || hours === undefined || !Number.isFinite(hours)) return null;
+  if (hours < 1) return "less than an hour ago";
+  if (hours < 48) return `${Math.round(hours)} hour${Math.round(hours) === 1 ? "" : "s"} ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
 
 export function sectionDiagnostics(o: Overview, now: Date): SectionDiagnostic[] {
   const snap = o.snapshot;
@@ -542,11 +560,15 @@ export function sectionDiagnostics(o: Overview, now: Date): SectionDiagnostic[] 
     sample: g.total > 0 ? `${n0(g.answered)} of ${n0(g.total)} voice groups answered by teachers` : "No voice groups yet",
   };
 
-  // 3. enrolment: the consent list is the database's; the seconds of voice on file are published
+  // 3. enrolment: the consent list is the database's, counted on this read, so the region's state is "Counted live"
+  // (C2, R5 Minor 11: it said "Not reported" over a current list); the seconds of voice on file are published, and
+  // their own age is given beside it (`published`).
   const consented = o.children.filter((c) => c.status === "granted").length;
   const enrolList = snap?.stats.enrolment;
   const enrolment: SectionDiagnostic = {
-    id: "enrolment", source: "published", basis: "counts", synthetic: false, ...fromSnapshot(!!enrolList),
+    id: "enrolment", source: "database", basis: "counts", synthetic: false, state: "live",
+    updatedAt: null, ageHours: null, staleAfterHours: null,
+    published: { at: pub, ageHours: snapAge.hours, stale: snapAge.state === "stale", inSnapshot: !!enrolList },
     sample: `${n0(o.children.length)} consent record${o.children.length === 1 ? "" : "s"} (${n0(consented)} granted)${enrolList ? `; seconds on file for ${n0(enrolList.filter((e) => e.seconds > 0).length)}` : "; seconds on file not published"}`,
   };
 
@@ -559,15 +581,16 @@ export function sectionDiagnostics(o: Overview, now: Date): SectionDiagnostic[] 
     sample: models.length ? `${models.length} model${models.length === 1 ? "" : "s"}; up to ${n0(most)} answered groups each, shown and blind together` : null,
   };
 
-  // 5. health: the engine's own report; its last run has no rule of its own, so 7 days
+  // 5. health: the engine's own report. Out of date when the snapshot is. An engine whose last run is over 7 days
+  // old is "quiet", not out of date (C2, R5 Minor 11): the data cannot show a lesson recorded after that run, and a
+  // holiday week has none. Its last run's date and age are said, neutrally.
   const lastRun = h?.last_run ?? null;
   const runAge = freshnessOf(lastRun, now);
   const healthBase = fromSnapshot(!!h);
-  const runStale = healthBase.state === "populated" && runAge.state === "stale";
+  const runQuiet = healthBase.state === "populated" && runAge.state === "stale";
   const health: SectionDiagnostic = {
     id: "health", source: "published", basis: "counts", synthetic: false,
-    // Out of date when the snapshot is, or when the engine last ran more than 7 days ago.
-    ...(runStale ? { state: "stale" as const, updatedAt: lastRun, ageHours: runAge.hours, staleAfterHours: DEFAULT_STALE_HOURS } : healthBase),
+    ...(runQuiet ? { state: "quiet" as const, updatedAt: lastRun, ageHours: runAge.hours, staleAfterHours: null } : healthBase),
     sample: h ? `${n0((h.lessons ?? []).length)} recent lesson${(h.lessons ?? []).length === 1 ? "" : "s"} reported` : null,
   };
 
