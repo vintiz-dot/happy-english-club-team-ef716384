@@ -26,12 +26,12 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Lock, LockOpen, TriangleAlert, ArrowRightLeft } from "lucide-react";
+import { Lock, LockOpen, TriangleAlert, ArrowRightLeft, CircleHelp } from "lucide-react";
 import { toast } from "sonner";
 import { dayjs } from "@/lib/date";
+import { ErrorState, StatusBadge } from "@/components/aurelia";
 import { approvalErrorText, isApprovalRequired, payApprovalParams, type PayAdjustmentRow } from "@/lib/approvals";
 import { requestApproval } from "@/components/admin/approvals/api";
 import { PendingApprovalBadge } from "@/components/admin/approvals/PendingApprovalBadge";
@@ -39,6 +39,7 @@ import { payrollDrift, removedCostsText, removedLinesText } from "@/lib/payrollD
 import { functionErrorMessage } from "@/lib/functionError";
 import { formatVND } from "@/lib/money";
 import { ClosePayrollMonthDialog } from "@/components/admin/payroll/ClosePayrollMonthDialog";
+import { PAYROLL_LOCK } from "@/lib/copy/payrollReports";
 
 export interface LiveStaffTotal {
   id: string;
@@ -74,7 +75,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
   const [confirmClose, setConfirmClose] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
 
-  const { data: period } = useQuery({
+  const { data: period, isSuccess: periodRead, isError: periodFailed, refetch: refetchPeriod, isFetching: periodFetching } = useQuery({
     queryKey: ["payroll-period", month],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -88,7 +89,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
   });
   const locked = period?.status === "locked";
 
-  const { data: lines = [] } = useQuery({
+  const { data: lines = [], isSuccess: linesRead, isError: linesFailed, refetch: refetchLines, isFetching: linesFetching } = useQuery({
     queryKey: ["payroll-lines", month],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -101,7 +102,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
     enabled: locked,
   });
 
-  const { data: carried = [] } = useQuery({
+  const { data: carried = [], isSuccess: carriedRead, isError: carriedFailed, refetch: refetchCarried, isFetching: carriedFetching } = useQuery({
     queryKey: ["payroll-adjustments-from", month],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -219,27 +220,49 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
   const earned = live.reduce((n, s) => n + s.totalEarned, 0);
   const label = dayjs(`${month}-01`).format("MMMM YYYY");
 
+  // The month's state, in words, and what each one allows. Unknown (the
+  // period read failed, or failed again over an older answer) is never drawn
+  // as Open: Close, Reopen and Carry all wait until it is known. The reads
+  // themselves are unchanged; only what is offered depends on them.
+  const periodState: "checking" | "unknown" | "open" | "closed" = periodRead
+    ? (locked ? "closed" : "open")
+    : periodFailed ? "unknown" : "checking";
+  const isOpen = periodState === "open";
+  const isClosed = periodState === "closed";
+  // The drift (and the Carry that inserts it) needs BOTH what was paid and
+  // what was already carried. Before this, a failed or loading payroll_lines
+  // read was an empty list, so every person showed as moved by their whole
+  // pay and Carry offered to pay it again.
+  const driftReady = isClosed && liveReady && linesRead && carriedRead;
+  const driftFailed = isClosed && (linesFailed || carriedFailed);
+  const badge =
+    periodState === "closed" ? { tone: "neutral" as const, icon: Lock, word: "Closed" }
+    : periodState === "open" ? { tone: "neutral" as const, icon: LockOpen, word: "Open" }
+    : periodState === "unknown" ? { tone: "warn" as const, icon: CircleHelp, word: "Not known" }
+    : { tone: "neutral" as const, icon: CircleHelp, word: "Checking" };
+  const StateIcon = badge.icon;
+
   return (
-    <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 space-y-3">
+    <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 space-y-3" aria-label={`Month close for ${label}`} role="region">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {locked ? <Lock className="h-4 w-4 text-hec-ink-soft" /> : <LockOpen className="h-4 w-4 text-hec-ink-soft" />}
+          <StateIcon className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
           <span className="text-hec-small font-medium text-hec-ink">{label}</span>
-          <Badge variant={locked ? "secondary" : "outline"}>{locked ? "Closed" : "Open"}</Badge>
-          {locked && period?.locked_at && (
+          <StatusBadge tone={badge.tone} icon={badge.icon}>{badge.word}</StatusBadge>
+          {isClosed && period?.locked_at && (
             <span className="text-hec-caption text-hec-ink-soft">
               closed {dayjs(period.locked_at).format("D MMM YYYY")}
             </span>
           )}
-          {period?.reopened_at && (
+          {periodRead && period?.reopened_at && (
             <span className="text-hec-caption text-hec-ink-soft">
-              · reopened {dayjs(period.reopened_at).format("D MMM")}
+              · reopened {dayjs(period.reopened_at).format("D MMM YYYY")}
               {period.reopen_reason ? `: ${period.reopen_reason}` : ""}
             </span>
           )}
         </div>
 
-        {locked && (
+        {isClosed && (
           <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => setShowReopen((v) => !v)} disabled={act.isPending}>
             <LockOpen className="mr-2 h-4 w-4" aria-hidden="true" />
             Reopen
@@ -247,14 +270,34 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
         )}
       </div>
 
+      {periodState === "checking" && (
+        <p className="text-hec-small text-hec-ink-soft" role="status">{PAYROLL_LOCK.periodChecking(label)}</p>
+      )}
+
+      {periodState === "unknown" && (
+        <ErrorState
+          title={`Could not check whether ${label} is closed`}
+          body={PAYROLL_LOCK.periodUnknown(label)}
+          onRetry={() => { void refetchPeriod(); }}
+          retrying={periodFetching}
+          retryLabel="Check again"
+          retryingLabel="Checking…"
+        />
+      )}
+
       {/* What closing does is read BEFORE the button, and the button only
           opens the confirmation: the close itself runs on its confirm. */}
-      {!locked && (
+      {isOpen && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <p className="max-w-prose text-hec-small tabular-nums text-hec-ink-soft">
-            Closing records <span className="whitespace-nowrap">{vnd(earned)}</span> against {live.filter((s) => s.totalEarned > 0).length} member(s) of staff,
-            books it to expenditures once, and stops these figures changing. Sessions and attendance stay editable.
-          </p>
+          <div className="max-w-prose space-y-1">
+            <p className="text-hec-small tabular-nums text-hec-ink-soft">
+              Closing records <span className="whitespace-nowrap">{vnd(earned)}</span> against {live.filter((s) => s.totalEarned > 0).length} member(s) of staff,
+              books it to expenditures once, and stops these figures changing. Sessions and attendance stay editable.
+            </p>
+            {earned <= 0 && (
+              <p className="text-hec-small font-medium text-hec-ink">{PAYROLL_LOCK.nothingEarned(label)}</p>
+            )}
+          </div>
           <Button
             size="sm"
             variant="outline"
@@ -268,7 +311,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
         </div>
       )}
 
-      {!locked && (
+      {isOpen && (
         <ClosePayrollMonthDialog
           open={confirmClose}
           onOpenChange={setConfirmClose}
@@ -287,7 +330,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
         />
       )}
 
-      {showReopen && locked && (
+      {showReopen && isClosed && (
         <div className="space-y-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3">
           <p className="flex items-start gap-2 text-hec-small font-semibold text-hec-ink">
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" />
@@ -318,7 +361,30 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
         </div>
       )}
 
-      {locked && drift.length > 0 && (
+      {/* One sentence on what the comparison below is, read before it. */}
+      {isClosed && (
+        <p className="max-w-prose text-hec-small text-hec-ink-soft">{PAYROLL_LOCK.driftExplained(label)}</p>
+      )}
+
+      {driftFailed && (
+        <ErrorState
+          title="What was paid at the close could not be read"
+          body={PAYROLL_LOCK.linesFailed(label)}
+          onRetry={() => {
+            if (linesFailed) void refetchLines();
+            if (carriedFailed) void refetchCarried();
+          }}
+          retrying={linesFetching || carriedFetching}
+          retryLabel="Read it again"
+          retryingLabel="Reading…"
+        />
+      )}
+
+      {isClosed && !driftFailed && !driftReady && (
+        <p className="text-hec-small text-hec-ink-soft" role="status">{PAYROLL_LOCK.linesChecking(label)}</p>
+      )}
+
+      {driftReady && drift.length > 0 && (
         <div className="space-y-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3">
           <p className="flex items-start gap-2 text-hec-small font-semibold text-hec-ink">
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" />
@@ -361,9 +427,9 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
         </div>
       )}
 
-      {locked && <PendingApprovalBadge />}
+      {isClosed && <PendingApprovalBadge />}
 
-      {locked && drift.length === 0 && (
+      {driftReady && drift.length === 0 && (
         <p className="text-hec-small text-hec-ink-soft">
           Nothing has moved since the close: what payroll works out today, shown below, matches what each person was paid.
         </p>

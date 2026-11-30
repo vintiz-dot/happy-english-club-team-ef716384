@@ -14,16 +14,18 @@ import {
   Tbody,
   Td,
   TdNum,
+  TextLink,
   Th,
   Thead,
   Tr,
 } from "@/components/aurelia";
 import { TeacherBankingInfo } from "@/components/teacher/TeacherBankingInfo";
-import { Lock, School, TrendingUp } from "lucide-react";
+import { Lock, LockOpen, School, TrendingUp } from "lucide-react";
 import { dayjs } from "@/lib/date";
 import { MonthPicker } from "@/components/MonthPicker";
 import { teacherPayrollView } from "@/lib/teacherPayrollView";
 import { formatVND } from "@/lib/money";
+import { PROFILE_PAY_FIGURE, WITHHELD } from "@/lib/copy/payrollReports";
 
 interface TeacherProfilePayrollProps {
   teacherId: string;
@@ -69,6 +71,21 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
       : !payrollData || (!payrollData.found && !payrollData.answered)
         ? "unavailable"
         : "ready";
+
+  // A closed month corrected after the close: teacherPayrollView withholds the
+  // per-lesson amounts (null). Said in a sentence, and a dash says "withheld".
+  const withheld = !!payrollData?.closed && !payrollData.perSessionAvailable;
+  const missingWord = withheld ? "Figure withheld for this closed month" : "Figure unavailable";
+  const missing = (
+    <span title={missingWord}><span aria-hidden="true">—</span><span className="sr-only">{missingWord}</span></span>
+  );
+  // The admin Payroll screen offers this month and the five before it (its own
+  // picker, read from ?month=); a month outside them would open on this month.
+  const onPayrollScreen = Array.from({ length: 6 }, (_, i) => dayjs().subtract(i, "month").format("YYYY-MM")).includes(selectedMonth);
+  const payrollLink = onPayrollScreen ? (
+    <TextLink to={`/admin?tab=payroll&month=${selectedMonth}`} arrow>Payroll for {monthLabel}</TextLink>
+  ) : null;
+  const sessionDate = (date: string) => (date ? dayjs(date).format("D MMM YYYY") : "—");
 
   return (
     <div className="space-y-6">
@@ -121,16 +138,41 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
 
       {figuresState === "ready" && (
         <>
+          {/* The month's state, read before any figure. */}
+          <div className="space-y-2">
+            {payrollData?.closed ? (
+              <p className="flex items-start gap-1.5 text-hec-small text-hec-ink-soft" role="status">
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-ink" aria-hidden="true" />
+                <span>
+                  {monthLabel} is closed: the earned total is what this teacher was paid at; the projected total is worked out today.
+                  {withheld ? ` ${WITHHELD.admin}` : " Corrections since the close are in the month-close panel on Payroll."}
+                </span>
+              </p>
+            ) : payrollData?.monthLocked ? (
+              <p className="flex items-start gap-1.5 text-hec-small text-hec-ink-soft" role="status">
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-ink" aria-hidden="true" />
+                <span>{monthLabel} is closed with no line for this teacher: these figures are calculated now, not what was paid.</span>
+              </p>
+            ) : (
+              <p className="flex items-start gap-1.5 text-hec-small text-hec-ink-soft">
+                <LockOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-ink" aria-hidden="true" />
+                <span>{monthLabel} is open: these figures move as lessons are held, cancelled or corrected.</span>
+              </p>
+            )}
+            {payrollLink}
+          </div>
+
           <div className="grid gap-4 md:grid-cols-2">
             <Surface>
               <p className="text-hec-small font-medium text-hec-ink-soft">Projected Total</p>
-              <p className="mt-1 whitespace-nowrap font-sans text-3xl font-semibold tabular-nums text-hec-ink">
+              <p className="mt-1 whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums text-hec-ink">
                 {formatVND(payrollData?.projectedTotal || 0)}
               </p>
               <div className="mt-2 space-y-2">
                 <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                  Based on {(payrollData?.heldSessions || 0) + (payrollData?.scheduledSessions || 0)} scheduled sessions
+                  {monthLabel} · Based on {(payrollData?.heldSessions || 0) + (payrollData?.scheduledSessions || 0)} scheduled sessions
                 </p>
+                <p className="text-hec-caption text-hec-ink-soft">{PROFILE_PAY_FIGURE.projected}</p>
                 <DurationVarianceNotice
                   variant="block"
                   count={payrollData?.discrepancyCount || 0}
@@ -140,26 +182,17 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
             </Surface>
 
             <Surface>
-              <p className="text-hec-small font-medium text-hec-ink-soft">Current (Actual)</p>
-              <p className="mt-1 whitespace-nowrap font-sans text-3xl font-semibold tabular-nums text-hec-ink">
+              <p className="text-hec-small font-medium text-hec-ink-soft">{payrollData?.closed ? "Paid at the close" : "Current (Actual)"}</p>
+              <p className="mt-1 whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums text-hec-ink">
                 {formatVND(payrollData?.earned || 0)}
               </p>
               <div className="mt-2 space-y-1">
                 <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                  From {payrollData?.heldSessions || 0} held sessions
+                  {monthLabel} · From {payrollData?.heldSessions || 0} held sessions
                 </p>
-                {payrollData?.closed && (
-                  <p className="flex items-start gap-1.5 text-hec-small text-hec-ink-soft">
-                    <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-ink" aria-hidden="true" />
-                    <span>Month closed: this is what it was paid at. Corrections since are on the Payroll tab.</span>
-                  </p>
-                )}
-                {payrollData?.monthLocked && !payrollData.closed && (
-                  <p className="flex items-start gap-1.5 text-hec-small text-hec-ink-soft">
-                    <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-ink" aria-hidden="true" />
-                    <span>Month closed with no line for this teacher: this figure is calculated now, not what was paid.</span>
-                  </p>
-                )}
+                <p className="text-hec-caption text-hec-ink-soft">
+                  {payrollData?.closed ? PROFILE_PAY_FIGURE.earnedClosed : PROFILE_PAY_FIGURE.earnedOpen}
+                </p>
               </div>
             </Surface>
           </div>
@@ -173,11 +206,11 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
                 </div>
                 <div className="min-w-0">
                   <h3 className="font-display text-hec-h2 font-medium text-hec-ink">Class Teaching Summary</h3>
-                  <p className="text-hec-small text-hec-ink-soft">Sessions per class this month</p>
+                  <p className="text-hec-small text-hec-ink-soft">Lessons per class in {monthLabel}, as payroll counts them</p>
                 </div>
               </div>
               <div className="shrink-0 text-right">
-                <p className="font-sans text-2xl font-bold tabular-nums text-hec-ink">{totalSessions}</p>
+                <p className="font-sans text-hec-h2 font-semibold tabular-nums text-hec-ink">{totalSessions}</p>
                 <p className="whitespace-nowrap text-hec-caption text-hec-ink-soft">across {totalClasses} classes</p>
               </div>
             </div>
@@ -200,7 +233,7 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
                           </div>
                           <div className="flex shrink-0 items-center gap-1 text-hec-ink">
                             <TrendingUp className="h-3 w-3 text-hec-ink-soft" aria-hidden="true" />
-                            <span className="text-lg font-bold tabular-nums">{cls.total}</span>
+                            <span className="text-hec-body font-semibold tabular-nums">{cls.total}</span>
                           </div>
                         </div>
 
@@ -233,8 +266,15 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
           <section aria-labelledby={`teacher-payroll-sessions-${teacherId}`} className="space-y-3">
             <div>
               <h3 id={`teacher-payroll-sessions-${teacherId}`} className="font-display text-hec-h2 font-medium text-hec-ink">Session Details</h3>
-              <p className="text-hec-small text-hec-ink-soft">Per-session earnings breakdown</p>
+              <p className="text-hec-small text-hec-ink-soft">
+                Each lesson in {monthLabel} as payroll prices it, at the rate in force on its date. Held lessons are paid; scheduled ones are still to come.
+              </p>
             </div>
+            {withheld && payrollData && payrollData.sessions.length > 0 && (
+              <p className="rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink" role="note">
+                {WITHHELD.short}
+              </p>
+            )}
             {payrollData && payrollData.sessions.length > 0 ? (
               <>
                 <div className="hidden sm:block">
@@ -242,6 +282,7 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
                     <Thead>
                       <tr>
                         <Th>Date</Th>
+                        <Th>Class</Th>
                         <Th>Time</Th>
                         <Th>Duration</Th>
                         <Th>Status</Th>
@@ -253,7 +294,8 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
                         const amount = session.amount;
                         return (
                           <Tr key={session.id}>
-                            <Td className="whitespace-nowrap tabular-nums">{new Date(session.date).toLocaleDateString()}</Td>
+                            <Td className="whitespace-nowrap tabular-nums">{sessionDate(session.date)}</Td>
+                            <Td>{session.className}</Td>
                             <Td className="whitespace-nowrap tabular-nums">
                               {session.startTime.slice(0, 5)} - {session.endTime.slice(0, 5)}
                             </Td>
@@ -266,9 +308,7 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
                               </Badge>
                             </Td>
                             <TdNum className="font-medium">
-                              {amount === null
-                                ? <span title="Figure unavailable"><span aria-hidden="true">—</span><span className="sr-only">Figure unavailable</span></span>
-                                : `${formatVND(amount)}`}
+                              {amount === null ? missing : `${formatVND(amount)}`}
                             </TdNum>
                           </Tr>
                         );
@@ -282,13 +322,11 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
                     return (
                       <RowItem
                         key={session.id}
-                        title={new Date(session.date).toLocaleDateString()}
-                        description={`${session.startTime.slice(0, 5)} - ${session.endTime.slice(0, 5)}`}
+                        title={session.className}
+                        description={`${sessionDate(session.date)} · ${session.startTime.slice(0, 5)} - ${session.endTime.slice(0, 5)}`}
                         trailing={
                           <span className="text-hec-body font-semibold text-hec-ink">
-                            {amount === null
-                              ? <span title="Figure unavailable"><span aria-hidden="true">—</span><span className="sr-only">Figure unavailable</span></span>
-                              : `${formatVND(amount)}`}
+                            {amount === null ? missing : `${formatVND(amount)}`}
                           </span>
                         }
                         fields={[

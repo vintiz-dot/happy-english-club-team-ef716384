@@ -37,6 +37,12 @@ interface TeacherPayrollCalendarProps {
    * deploy can). The calendar then says so instead of reading as empty.
    */
   listMissing?: boolean;
+  /**
+   * A closed month whose lessons changed after the close: every day's figure
+   * is withheld (null, teacherPayrollView). Said once in words above the days,
+   * so a dash is never the only signal.
+   */
+  withheld?: boolean;
 }
 
 const toSelectorSession = (s: TeacherPayrollSession): Session => ({
@@ -54,6 +60,7 @@ export default function TeacherPayrollCalendar({
   month,
   travel = 0,
   listMissing = false,
+  withheld = false,
 }: TeacherPayrollCalendarProps) {
   const level = useMotionLevel();
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -102,10 +109,15 @@ export default function TeacherPayrollCalendar({
         animate={{ opacity: 1, x: 0 }}
         transition={level === "off" ? { duration: 0 } : { duration: dur.reveal, ease }}
       >
-      <Section title="Calendar View" description="What each day's paid lessons come to.">
+      <Section title="Calendar View" description={`What each day's paid lessons come to in ${format(month, "MMMM yyyy")}. Press a lesson to open its register.`}>
         {listMissing && (
           <p role="status" className="mb-4 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink">
             Payroll sent the month's totals but not the list of lessons, so no day can be shown here. The totals above stand.
+          </p>
+        )}
+        {withheld && !listMissing && (
+          <p role="note" className="mb-4 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink">
+            Per-day amounts are not shown for this closed month: lessons changed after the close, and today's figures would not add up to what was paid. A dash on a day means the figure is withheld, not zero.
           </p>
         )}
         {/* Below sm: the days that have lessons, as a list built from the
@@ -134,9 +146,9 @@ export default function TeacherPayrollCalendar({
                     </p>
                   )}
                   {totalEarned === null && (
-                    <p className="shrink-0 text-hec-small text-hec-ink-soft" title="Figure unavailable">
+                    <p className="shrink-0 text-hec-small text-hec-ink-soft" title={withheld ? "Figure withheld for this closed month" : "Figure unavailable"}>
                       <span aria-hidden="true">—</span>
-                      <span className="sr-only">Figure unavailable</span>
+                      <span className="sr-only">{withheld ? "Figure withheld for this closed month" : "Figure unavailable"}</span>
                     </p>
                   )}
                 </div>
@@ -236,9 +248,9 @@ export default function TeacherPayrollCalendar({
                         </div>
                       )}
                       {totalEarned === null && (
-                        <div className="mt-1 text-hec-caption text-hec-ink-soft" title="Figure unavailable">
+                        <div className="mt-1 text-hec-caption text-hec-ink-soft" title={withheld ? "Figure withheld for this closed month" : "Figure unavailable"}>
                           <span aria-hidden="true">—</span>
-                          <span className="sr-only">Figure unavailable</span>
+                          <span className="sr-only">{withheld ? "Figure withheld for this closed month" : "Figure unavailable"}</span>
                         </div>
                       )}
                     </div>
