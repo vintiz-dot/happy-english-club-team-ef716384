@@ -87,6 +87,8 @@ def should_wait(api, row: dict, now: datetime | None = None, s: dict = SETTINGS)
     rid = row["recording_id"]
     if _rpc_or(api, "recorder_mic_import_in_progress", {"p_recording": rid}, False) is True:
         return "lark_import_in_progress"
+    if on_hold(api, rid):
+        return "teacher_hold"  # "Add Lark mics" opened (or an import started) and "Done, transcribe now" not pressed
     seats = mic_map(api, row)
     if not seats:
         return None
@@ -98,6 +100,16 @@ def should_wait(api, row: dict, now: datetime | None = None, s: dict = SETTINGS)
     if end is not None and now < end + timedelta(hours=s["wait_after_end_h"]):
         return "lark_import_expected"  # the board was filled in, so the mics were used: give the import time to start
     return None
+
+
+def on_hold(api, rid: str) -> bool:
+    """The teacher's hold (20261130190000): set when "Add Lark mics" is opened or a mic import starts, released by
+    "Done, transcribe now", lapsing on the server 6 h after it was set. False without that migration or on any error:
+    a hold never stops a lesson for good."""
+    try:
+        return api.rpc("lesson_monitor_on_hold", {"p_recording": rid}) is True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def complete_mics(api, rid: str) -> list[str]:

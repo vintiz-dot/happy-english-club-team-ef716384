@@ -9,6 +9,7 @@
  */
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
+import { PipImage } from "@/components/fx/PipImage";
 import { Bi } from "@/components/student/band/Bi";
 import { CARD, BUTTON_QUIET } from "@/components/student/nova/ivory";
 import { useAgeBand } from "@/hooks/useAgeBand";
@@ -74,7 +75,7 @@ export function BirthdayGate({ firstName }: { firstName: string }) {
   if (band === "teen") {
     return (
       <motion.div role="status" {...motionProps} className="mb-4 flex items-center gap-3">
-        {withPip && <img src="/mascot/pip-loving.svg" width={PIP_PX.teen} height={PIP_PX.teen} alt="" draggable={false} className="block shrink-0 select-none" />}
+        {withPip && <PipImage pose="loving" size={PIP_PX.teen} />}
         <p className="min-w-0 flex-1 break-words font-display text-hec-h2 font-medium text-hec-ink">
           <Bi k="birthday.title" vars={{ name: firstName }} />
         </p>
@@ -85,7 +86,7 @@ export function BirthdayGate({ firstName }: { firstName: string }) {
 
   return (
     <motion.section role="status" {...motionProps} className={cn(CARD, "mb-6 flex items-center gap-4")}>
-      <img src="/mascot/pip-loving.svg" width={PIP_PX[band]} height={PIP_PX[band]} alt="" draggable={false} className="block shrink-0 select-none" />
+      <PipImage pose="loving" size={PIP_PX[band]} cheer />
       <p className={cn("min-w-0 flex-1 break-words font-display font-medium text-hec-ink", band === "early" ? "text-hec-h1 font-bold" : "text-hec-h2")}>
         <Bi k="birthday.title" vars={{ name: firstName }} />
       </p>

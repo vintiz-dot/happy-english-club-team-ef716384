@@ -21,6 +21,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { Bell, ChevronRight } from "lucide-react";
 import { Surface } from "@/components/aurelia";
 import { InkCheck } from "@/components/fx/InkCheck";
+import { PipImage } from "@/components/fx/PipImage";
 import { FamilyBi } from "@/components/family/FamilyBi";
 import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
@@ -98,7 +99,7 @@ export function NeedsYouCard({ className }: { className?: string }) {
               <FamilyBi k="needs.none" />
             </p>
             {/* Pip: once at most, the 40 px badge, beside the one statement that is known to be true */}
-            <img src="/mascot/pip-badge.svg" width={40} height={40} alt="" draggable={false} className="shrink-0" />
+            <PipImage pose="badge" size={40} />
           </div>
         )}
 
