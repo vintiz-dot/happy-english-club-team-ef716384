@@ -35,7 +35,7 @@ interface Bi { en: string; vi: string }
 
 const WORDS = {
   tooShort: { en: "Please write a few words.", vi: "Vui lòng viết vài dòng." },
-  busyServer: { en: "Many messages just arrived. Please try again in a few minutes.", vi: "Vui lòng thử lại sau vài phút." },
+  busyServer: { en: "Many messages just arrived. Please try again in a few minutes.", vi: "Vừa có nhiều góp ý gửi đến. Vui lòng thử lại sau vài phút." },
   failed: { en: "Could not send. Please try again.", vi: "Không gửi được, vui lòng thử lại." },
   kept: { en: "Your words are kept.", vi: "Lời bạn viết vẫn còn đó." },
 } satisfies Record<string, Bi>;
