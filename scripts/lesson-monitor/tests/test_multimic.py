@@ -333,6 +333,22 @@ def test_a_board_filled_after_the_lesson_seats_the_children_for_the_whole_lesson
     assert s.at("mic1", 10) == {KA}
 
 
+def test_only_the_later_upload_of_the_same_file_is_the_copy():
+    """Sun Class (29 Nov) transmitter 1 carried a file first uploaded for the 28 Nov pilot's transmitter 4."""
+    stray = {"name": "20251008_2228_0005_32Float.wav", "bytes": 345628844, "last_modified": "2025-10-08T15:58:16.000Z"}
+    own = {"name": "20251010_0111_0009_32Float.wav", "bytes": 345628844, "last_modified": "2025-10-09T18:41:50.000Z"}
+
+    class Api:
+        def select(self, table, q):
+            return [{"recording_id": "pilot", "track": "mic4", "source": {"files": [dict(stray)]},
+                     "import_started_at": "2026-11-28T12:00:00+00:00"},
+                    {"recording_id": "sun", "track": "mic1", "source": {"files": [dict(stray), dict(own)]},
+                     "import_started_at": "2026-11-29T19:00:00+00:00"}]
+    files = {"mic1": [stray, own]}
+    assert multimic.copies_of_other_lessons(Api(), "sun", files) == {"mic1": {stray["name"]: ("pilot", "mic4")}}
+    assert multimic.copies_of_other_lessons(Api(), "pilot", {"mic4": [stray]}) == {}   # the original is not a copy
+
+
 def test_seats_guessed_from_taps_follow_a_child_who_moves(monkeypatch):
     """Owner, 30 Nov 2026: no board ("the students moved around a lot"); the taps say where each child was."""
     import enrol

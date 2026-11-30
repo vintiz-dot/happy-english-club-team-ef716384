@@ -174,6 +174,45 @@ def mic_files(api, rid: str) -> dict:
     return out
 
 
+def file_sig(f: dict) -> tuple | None:
+    """What identifies a transmitter file for good: its name, size and the time it was last saved (owner, 30 Nov
+    2026: a file of the 28 Nov pilot was picked again for Sun Class, byte for byte the same)."""
+    if not isinstance(f, dict) or not f.get("name") or f.get("bytes") is None:
+        return None
+    return (str(f["name"]), int(f["bytes"]), str(f.get("last_modified") or ""))
+
+
+def copies_of_other_lessons(api, rid: str, files: dict) -> dict:
+    """{track: {file name: (other recording id, other track)}} for this lesson's mic files that were uploaded EARLIER
+    for another lesson (the earlier upload is the original; this one is the stray copy). Ids and file names only.
+    {} when the tracks cannot be read."""
+    from supa import ApiError
+    mine = {file_sig(f): (t, f["name"]) for t, fs in (files or {}).items() for f in fs if file_sig(f)}
+    if not mine:
+        return {}
+    try:
+        rows = api.select("class_recording_tracks", {"track": f"in.({','.join(MICS)})",
+                                                     "select": "recording_id,track,source,import_started_at"}) or []
+    except ApiError:
+        return {}
+    import plan
+    started = {r["track"]: plan.parse_ts(r.get("import_started_at")) for r in rows if r.get("recording_id") == rid}
+    out: dict = {}
+    for r in rows:
+        if r.get("recording_id") == rid:
+            continue
+        src = r.get("source") if isinstance(r.get("source"), dict) else {}
+        for f in src.get("files") or []:
+            sig = file_sig(f)
+            if sig not in mine:
+                continue
+            t, name = mine[sig]
+            theirs, ours = plan.parse_ts(r.get("import_started_at")), started.get(t)
+            if theirs is not None and ours is not None and theirs < ours:
+                out.setdefault(t, {})[name] = (r["recording_id"], r["track"])
+    return out
+
+
 # ------------------------------------------------------------------ download + align
 def _download_track(api, chunks: list[dict], path: Path, guard) -> int:
     import audio
@@ -223,6 +262,10 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
     n = len(room)
     meta = meta_offsets(api, rid, row, window)
     files = mic_files(api, rid)
+    copies = copies_of_other_lessons(api, rid, files)
+    # a file already uploaded for another lesson is not this lesson's: never used, whatever the alignment says
+    for m, names in copies.items():
+        files[m] = [dict(f, excluded="copy_of_another_lesson") if f.get("name") in names else f for f in files.get(m, [])]
     fits, aligned, parts = {}, {}, {}
     nbytes = 0
     for m, cs in lists.items():
@@ -236,6 +279,10 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
         except InterruptedError:
             raise Stopped()
         fits[m] = f
+        for ln in f.files or []:
+            other = copies.get(m, {}).get(ln["file"])
+            if other:
+                ln["copy_of"] = {"recording": other[0], "track": other[1]}
         left_out = [ln for ln in (f.files or []) if not ln.get("ok")]
         if f.files and left_out:  # file names only (the transmitter's own names): no child, no content
             log(f"{rid} lark: {m} left out {len(left_out)} of {len(f.files)} file(s): "

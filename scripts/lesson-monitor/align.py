@@ -47,6 +47,12 @@ SETTINGS = {
     "pw_tol_ms": 15.0,
     "pw_min_frac": 0.6,       # at least this share of the strong windows must be kept
     "pw_max_rate_ppm": 3000.0,  # the lag may change at most this fast between knots (0.18 s a minute)
+    # Loose piecewise, tried only when the strict one fails (Sun Class, 29 Nov 2026): that laptop's room clock
+    # wandered +-70 ms from one 45-second window to the next, every window a strong match (psr 7-18), so the 15 ms
+    # rule rejected 13 good files out of 21. Attribution works on 100 ms frames; a wrong file's windows scatter over
+    # the whole +-1.5 s search and never agree with their neighbours within 60 ms.
+    "pw_loose_tol_ms": 60.0,
+    "pw_loose_max_residual_ms": 40.0,
 }
 
 
@@ -69,6 +75,8 @@ class Fit:
     pieces: list | None = None
     # Per-file fits only: one line per file of the transmitter (name, ok, reason, room span), for the report.
     files: list | None = None
+    # Set when only the loose piecewise rule fitted (a wandering room clock): the neighbour tolerance it needed.
+    tolerance_ms: float | None = None
 
     def mic_time(self, t):
         t = np.asarray(t, dtype=np.float64)
@@ -315,9 +323,12 @@ def ransac_line(t: np.ndarray, y: np.ndarray, tol: float, iters: int = 400, seed
 
 # ------------------------------------------------------------------ one track
 def align_track(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, meta_offset_s: float | None = None,
-                s: dict = SETTINGS, should_stop=None) -> Fit:
+                s: dict = SETTINGS, should_stop=None, first_guesses: list | None = None,
+                own_guesses: bool = True) -> Fit:
     """Fit one mic track (sig) to the room track (ref), both mono at sr. meta_offset_s: the import's first guess of
-    mic_time - room_time (from the transmitter's start time or timecode), when it has one."""
+    mic_time - room_time (from the transmitter's start time or timecode), when it has one. first_guesses:
+    [(name, guess(t))] tried before anything else (align_files passes the whole transmitter's fit); own_guesses=False
+    tries only those (a cheap retry with shifted guesses)."""
     if len(sig) < s["win_s"] * sr * 2:
         return Fit(name, False, reason="track_too_short")
     claps = {}
@@ -326,7 +337,9 @@ def align_track(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, meta_offse
     anchors = [(float(np.mean(r)), float(np.mean(np.array(m) - np.array(r)))) for r, m in pairs]
     claps = {"room": len(rc), "mic": len(mc), "matched_triples": len(pairs)}
 
-    method, guesses = "", []
+    method, guesses = "", list(first_guesses or [])
+    if not own_guesses:
+        meta_offset_s, anchors = None, []
     if meta_offset_s is not None:
         guesses.append(("timecode", lambda t, g=float(meta_offset_s): g))
     if anchors:
@@ -337,9 +350,10 @@ def align_track(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, meta_offse
             guesses.append(("claps", lambda t, t1=t1, l1=l1, sl=sl: l1 + sl * (t - t1)))
         else:
             guesses.append(("claps", lambda t, g=a0: g))
-    lag, score = envelope_lag(ref, sig, sr)
-    if score > 4.0:
-        guesses.append(("envelope", lambda t, g=lag: g))
+    if own_guesses:
+        lag, score = envelope_lag(ref, sig, sr)
+        if score > 4.0:
+            guesses.append(("envelope", lambda t, g=lag: g))
     if not guesses:
         return Fit(name, False, reason="no_first_guess", claps=claps)
 
@@ -347,7 +361,7 @@ def align_track(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, meta_offse
     for gname, g in guesses:
         pts = [p for p in window_lags(ref, sig, sr, g, s, should_stop) if p[2] >= s["min_psr"]]
         fit = _fit(name, pts, s)
-        fit.method, fit.claps = gname + ("+gcc-piecewise" if fit.knots else "+gcc"), claps
+        fit.method, fit.claps = gname + (("+gcc-loose" if fit.tolerance_ms else "+gcc-piecewise") if fit.knots else "+gcc"), claps
         if fit.ok and anchors:
             fit = _check_claps(fit, anchors, s)
         if fit.ok:
@@ -381,6 +395,12 @@ def _fit(name: str, pts, s: dict) -> Fit:
     # and wins when it keeps clearly more of them (a true straight line keeps them all, and so stays).
     if (not f.ok and f.reason in ("windows_disagree", "residual_too_large")) or (f.ok and f.inliers < len(pts)):
         pw = _piecewise(name, pts, s)
+        if not pw.ok and not f.ok:
+            # the strict rule failed: allow a clock that wanders, still requiring neighbours to agree
+            pw = _piecewise(name, pts, dict(s, pw_tol_ms=s["pw_loose_tol_ms"],
+                                            max_residual_ms=s["pw_loose_max_residual_ms"]))
+            if pw.ok:
+                pw.tolerance_ms = s["pw_loose_tol_ms"]
         if pw.ok and (not f.ok or pw.inliers >= f.inliers + max(2, int(0.15 * len(pts)))):
             return pw
     return f
@@ -478,31 +498,93 @@ def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: lis
         return align_track(name, ref, sig, sr, meta_offset_s, s, should_stop)
     room_s = len(ref) / sr
     grid = np.arange(0.0, room_s, 1.0)
-    found = []
-    lines = []
-    for i, f in enumerate(sorted(usable, key=lambda f: float(f["offset_ms"]))):
+    # 30 Nov 2026, Sun Class: a 30-minute file on its own rarely finds its first rough match (the loudness pattern of
+    # half an hour is not unique in a lesson), so 13 of 21 good files failed. The WHOLE transmitter's fit is the
+    # first guess for every file; a file that still fails is tried from each file that lined up, shifted by the
+    # length of every other file (one stray file pushes the files after it along by exactly its own length).
+    whole = align_track(name, ref, sig, sr, meta_offset_s, s, should_stop)
+
+    def lag_from(fit: Fit, src_off: float, dst_off: float):
+        # the file's own time minus room time, if the file sits where `fit` (a file at src_off) says the track runs
+        return lambda t: float(np.asarray(fit.mic_time(t))) + src_off - dst_off - t
+
+    order = sorted(usable, key=lambda f: float(f["offset_ms"]))
+    specs = []
+    for i, f in enumerate(order):
         off = float(f["offset_ms"]) / 1000.0
         dur = float(f["duration_ms"]) / 1000.0
         a, b = int(round(off * sr)), min(len(sig), int(round((off + dur) * sr)))
         line = {"file": str(f.get("name") or f"file {i + 1}")[:80], "ok": False, "reason": None, "room_from_s": None,
                 "room_to_s": None}
-        lines.append(line)
-        if b - a <= 0:
-            line["reason"] = "not_in_track"
-            continue
         # a short file gets windows closer together, so a 2-minute last file still has enough to agree
-        sf = dict(s, hop_s=min(s["hop_s"], max(10.0, dur / 8.0)))
-        g = None if meta_offset_s is None else float(meta_offset_s) - off
-        fit = align_track(f"{name}:{i + 1}", ref, sig[a:b], sr, g, sf, should_stop)
+        specs.append({"i": i, "off": off, "dur": dur, "a": a, "b": b, "line": line, "fit": None,
+                      "s": dict(s, hop_s=min(s["hop_s"], max(10.0, dur / 8.0)))})
+
+    def place(sp, fit) -> bool:
         if not fit.ok:
-            line["reason"] = fit.reason
-            continue
+            sp["line"]["reason"] = fit.reason
+            return False
         mt = fit.mic_time(grid)
-        inside = (mt >= 0) & (mt <= dur)
+        inside = (mt >= 0) & (mt <= sp["dur"])
         if not inside.any():
-            line["reason"] = "outside_the_lesson"
+            sp["line"]["reason"] = "outside_the_lesson"
+            return False
+        sp.update(fit=fit, ra=float(grid[inside].min()), rb=float(grid[inside].max()) + 1.0)
+        return True
+
+    for sp, f in zip(specs, order):
+        if f.get("excluded"):  # the caller knows it is not this lesson's (a copy of another lesson's file)
+            sp["line"]["reason"] = str(f["excluded"])[:40]
+            sp["excluded"] = True
+    for sp in specs:  # pass 1: the whole transmitter's fit, then the file's own guesses
+        if sp.get("excluded"):
             continue
-        found.append((fit, off, float(grid[inside].min()), float(grid[inside].max()) + 1.0, line))
+        if sp["b"] - sp["a"] <= 0:
+            sp["line"]["reason"] = "not_in_track"
+            continue
+        first = [("whole", lag_from(whole, 0.0, sp["off"]))] if whole.ok else []
+        g = None if meta_offset_s is None else float(meta_offset_s) - sp["off"]
+        place(sp, align_track(f"{name}:{sp['i'] + 1}", ref, sig[sp["a"]:sp["b"]], sr, g, sp["s"], should_stop,
+                              first_guesses=first))
+    for sp in specs:  # pass 2: from every file that lined up, and shifted by every other file's length
+        if sp.get("excluded") or sp["fit"] is not None or sp["line"]["reason"] in ("track_too_short", "not_in_track"):
+            continue
+        bases = ([("whole", whole, 0.0)] if whole.ok else []) + \
+                [(f"file{o['i'] + 1}", o["fit"], o["off"]) for o in specs if o["fit"] is not None]
+        shifts = [0.0] + sorted({x for o in specs if o is not sp for x in (o["dur"], -o["dur"])})
+        tried, cands = set(), []
+        mid = room_s / 2.0
+        for bname, bfit, boff in bases:
+            base = lag_from(bfit, boff, sp["off"])
+            for sh in shifts:
+                key = round(base(mid) + sh, 1)
+                if key in tried:
+                    continue
+                tried.add(key)
+                cands.append((f"{bname}{sh:+.0f}s", lambda t, base=base, sh=sh: base(t) + sh))
+        if cands:
+            before = sp["line"]["reason"]
+            if not place(sp, align_track(f"{name}:{sp['i'] + 1}", ref, sig[sp["a"]:sp["b"]], sr, None, sp["s"],
+                                         should_stop, first_guesses=cands, own_guesses=False)):
+                sp["line"]["reason"] = before  # the file's own first failure says more than the last retry's
+    # A file left out next to files that lined up: where would it sit if it simply followed them? Almost all of it
+    # outside the room recording (Sun Class: the laptop stopped at minute 92, the transmitters ran on) means it is
+    # not a wrong file, only one with nothing to line up against: said so, so nobody deletes good class audio.
+    good = [o for o in specs if o["fit"] is not None]
+    for sp in specs:
+        if sp.get("excluded") or sp["fit"] is not None or not good \
+                or sp["line"]["reason"] in ("not_in_track", "track_too_short"):
+            continue
+        nb = min(good, key=lambda o: abs(o["off"] - sp["off"]))
+        lag = lambda t: float(np.asarray(nb["fit"].mic_time(t))) + nb["off"] - t  # noqa: E731  track time - room time
+        edge = nb["rb"] if sp["off"] > nb["off"] else nb["ra"]
+        ra = sp["off"] - lag(edge)
+        rb = ra + sp["dur"]
+        if max(0.0, min(rb, room_s) - max(ra, 0.0)) < 60.0:
+            sp["line"]["reason"] = "outside_the_room_recording"
+            sp["line"]["room_from_s"], sp["line"]["room_to_s"] = round(ra, 1), round(rb, 1)
+    lines = [sp["line"] for sp in specs]
+    found = [(sp["fit"], sp["off"], sp["ra"], sp["rb"], sp["line"]) for sp in specs if sp["fit"] is not None]
     kept = []
     for fit, off, ra, rb, line in sorted(found, key=lambda x: (-x[0].inliers, x[0].residual_ms or 0.0)):
         if any(min(rb, kb) - max(ra, ka) > FILE_OVERLAP_S for _, _, ka, kb, _ in kept):
@@ -512,6 +594,9 @@ def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: lis
                     offset_s=round(fit.offset_s, 4), drift_ppm=round(fit.drift_ppm, 2), residual_ms=round(fit.residual_ms, 2))
         kept.append((fit, off, ra, rb, line))
     if not kept:
+        if whole.ok:  # no file lines up alone but the transmitter does as a whole: as before this change
+            whole.files = lines
+            return whole
         return Fit(name, False, reason="no_file_matches", method="per-file", files=lines,
                    windows=sum(x[0].windows for x in found))
     kept.sort(key=lambda x: x[2])

@@ -235,10 +235,49 @@ def test_only_wrong_files_reject_the_transmitter():
     assert not f.ok and f.reason == "no_file_matches" and not any(ln["ok"] for ln in f.files)
 
 
+def test_a_file_known_to_be_a_copy_is_never_used_and_says_why():
+    room, mic = room_and_mic(30.0, 0.0)
+    track, files = joined([mic[: 250 * SR], mic[250 * SR:]])
+    files[0]["excluded"] = "copy_of_another_lesson"
+    f = align.align_files("mic1", room, track, SR, files)
+    assert f.ok and [ln["ok"] for ln in f.files] == [False, True]
+    assert f.files[0]["reason"] == "copy_of_another_lesson"
+    assert np.isnan(f.mic_time(100.0))                    # no audio of this transmitter where the copy would sit
+
+
 def test_one_file_is_aligned_whole_as_before():
     room, mic = room_and_mic(20.0, 10.0)
     f = align.align_files("mic1", room, mic, SR, [{"name": "only.WAV", "offset_ms": 0, "duration_ms": round(len(mic) / SR * 1000)}])
     assert f.ok and f.method != "per-file" and f.pieces is None
+
+
+# Sun Class, 29 Nov 2026, transmitter 2 file 2: the 39 fine windows (room s, lag s), every one a strong match (psr
+# 7.7-17.1), measured on the real lesson. The room's browser clock wanders +-70 ms between windows.
+SUN_CLASS_WINDOWS = [
+    (1765, 80.3278), (1810, 80.3015), (1855, 80.2947), (1900, 80.3123), (1945, 80.3295), (1990, 80.3026),
+    (2035, 80.2872), (2080, 80.2771), (2125, 80.2863), (2170, 80.3220), (2215, 80.3328), (2260, 80.3257),
+    (2305, 80.3398), (2350, 80.3802), (2395, 80.3804), (2440, 80.3972), (2485, 80.3757), (2530, 80.3842),
+    (2575, 80.3718), (2620, 80.3953), (2665, 80.3640), (2710, 80.3821), (2755, 80.3750), (2800, 80.3223),
+    (2845, 80.2911), (2890, 80.2679), (2935, 80.2640), (2980, 80.2638), (3025, 80.2529), (3070, 80.2317),
+    (3115, 80.2808), (3160, 80.2793), (3205, 80.2507), (3250, 80.2823), (3295, 80.2877), (3340, 80.2620),
+    (3385, 80.3264), (3430, 80.2676), (3475, 80.3047)]
+
+
+def test_a_wandering_room_clock_is_fitted_loosely_not_rejected():
+    pts = [(float(t), lag, 10.0) for t, lag in SUN_CLASS_WINDOWS]
+    f = align._fit("mic2:2", pts, align.SETTINGS)
+    assert f.ok, f
+    assert f.knots and f.tolerance_ms == align.SETTINGS["pw_loose_tol_ms"]
+    assert f.residual_ms <= align.SETTINGS["pw_loose_max_residual_ms"]
+    for t, lag in SUN_CLASS_WINDOWS:            # the map stays within 70 ms of every measured window
+        assert abs(float(f.mic_time(float(t))) - t - lag) < 0.07
+
+
+def test_the_loose_rule_still_rejects_windows_that_scatter():
+    rng = np.random.default_rng(7)
+    pts = [(float(t), 80.3 + rng.uniform(-1.5, 1.5), 10.0) for t, _ in SUN_CLASS_WINDOWS]
+    f = align._fit("wrong", pts, align.SETTINGS)
+    assert not f.ok
 
 
 def test_align_all_report_part():
