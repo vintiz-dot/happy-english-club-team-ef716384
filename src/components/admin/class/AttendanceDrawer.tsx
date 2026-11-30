@@ -159,6 +159,11 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   const attendanceRef = useRef(attendance);
   attendanceRef.current = attendance;
   const heldRefusedRef = useRef(false);
+  // The marks sent by the last save, and the stored marks they were sent over (to tell, after a failure, whether
+  // the server took them after all: then the register reads back exactly what was sent).
+  const sentRef = useRef<{ entries: Marks; base: Marks } | null>(null);
+  // restoredCount is said only for marks put back when the sheet opened, not on a later re-read.
+  const seededOnce = useRef(false);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -201,7 +206,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       return kept && refusedStudentIds(data).length ? kept : null;
     },
     // What the rows on the home and the attendance page say beside this register (memory only, no write).
-    onMutate: () => {
+    onMutate: (entries: Record<string, string>) => {
+      sentRef.current = { entries: { ...entries }, base: serverMarksOf((students || []) as Array<{ id: string; status: string }>) };
       setOutcome(session.id, { kind: "saving", since: Date.now() });
     },
     onSuccess: (kept) => {
@@ -253,6 +259,8 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       toast.success("Teacher swapped");
       queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
       queryClient.invalidateQueries({ queryKey: ["enhanced-class-sessions"] });
+      // Today's lists (the lesson may have left this teacher's day). Cache only.
+      queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
       setSwappingTeacher(false);
     },
     onError: (err: any, newTeacherId: string) => {
@@ -416,14 +424,17 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     const server = serverMarksOf(students as Array<{ id: string; status: string }>);
     const store = sessionStore();
     const draft = canEdit ? readDraft(store, session.id, Date.now()) : null;
+    const first = !seededOnce.current;
+    seededOnce.current = true;
     if (!draft) {
       setAttendance(server);
-      setRestoredCount(0);
+      if (first) setRestoredCount(0);
       return;
     }
     const r = restoreDraft(draft, server, (id, mark) => !(proof.locked(id) && statusIsLockedOut(mark)));
     setAttendance(r.marks);
-    setRestoredCount(r.restored.length);
+    // "Kept on this device from earlier" only for what came back when the sheet opened.
+    if (first) setRestoredCount(r.restored.length);
     // A kept mark that could not come back is not offered again.
     if (r.dropped.length > 0) writeDraft(store, session.id, makeDraft(session.id, r.marks, server, draft.at));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -479,9 +490,18 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     const t = window.setTimeout(() => setSlow(true), Math.max(0, SLOW_SAVE_MS - (Date.now() - since)));
     return () => window.clearTimeout(t);
   }, [saving, outcome]);
+  // After a failure the register is read again: when it now holds exactly what was sent (and that was a change),
+  // the server took the marks after all, and "Not saved" would be untrue.
+  const tookAfterAll = (() => {
+    const sent = sentRef.current;
+    if (!sent || !students) return false;
+    const server = serverMarksOf(students as Array<{ id: string; status: string }>);
+    const ids = Object.keys(sent.entries);
+    return ids.some((id) => sent.entries[id] !== sent.base[id]) && ids.every((id) => server[id] === sent.entries[id]);
+  })();
   // The last save from this device did not go through, and its marks are still here to send again.
   const failure =
-    !saving && outcome?.kind === "failed" && (saveAllMutation.isError || unsavedCount > 0) ? outcome : null;
+    !saving && outcome?.kind === "failed" && (unsavedCount > 0 || (saveAllMutation.isError && !tookAfterAll)) ? outcome : null;
 
   // Save, then the Seal. It throws when the save fails or is refused, so the Seal is reached only after a
   // save that succeeded (the sheet has closed by then, hence showSeal), and only if the sheet was still open.
@@ -969,12 +989,13 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
               </div>
               <Button
                 onClick={() => void saveAndSeal()}
-                disabled={saveAllMutation.isPending}
+                // Also while a save from an earlier opening of this register is still on its way: never two at once.
+                disabled={saving}
                 className="min-h-hec-target w-full sm:w-auto sm:min-w-[12rem] sm:shrink-0"
               >
                 <Save className="h-4 w-4 mr-2" />
                 {/* After a failure the one button is the retry: the same Save, sending the marks still on screen. */}
-                {saveAllMutation.isPending ? "Saving…" : failure ? "Try again" : "Save the register"}
+                {saving ? "Saving…" : failure ? "Try again" : "Save the register"}
               </Button>
               </div>
               {/* What failed, in words (the button above is Try again): the marks stay on screen (they are no longer
@@ -1081,6 +1102,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
             queryClient.invalidateQueries({ queryKey: ["session-tas", session?.id] });
             queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
             queryClient.invalidateQueries({ queryKey: ["enhanced-class-sessions"] });
+            queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
           }}
         />
       )}
