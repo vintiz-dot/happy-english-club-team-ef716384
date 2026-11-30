@@ -48,14 +48,16 @@ export default function ProfileSwitcher() {
         }
 
         // Shared, cached lookup (src/hooks/useShellQueries.ts); same two queries as before, through the same query
-        // options loadMyStudents uses, and like it an incomplete answer is never kept. C3 FAM: the answer's
-        // `complete` is read here too (loadMyStudents does not return it), so a failed read is said, not hidden.
+        // options loadMyStudents uses, and like it an incomplete answer is never kept and its rows are still shown
+        // (a child's own login still finds its own record when the families read errored). C3 FAM: the answer's
+        // `complete` is read here too (loadMyStudents does not return it), so a failed read that left NO rows is said,
+        // not hidden.
         const options = shellStudentsQuery(user.id);
         const answer = await queryClient.fetchQuery(options);
         if (!answer.complete) queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
-        const studentData = answer.complete ? answer.students : null;
+        const studentData = answer.students;
 
-        setFailed(!answer.complete);
+        setFailed(!answer.complete && !(studentData && studentData.length > 0));
         setStudents(studentData || []);
 
         // Auto-select only if 1 student and not already done
