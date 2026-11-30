@@ -225,8 +225,9 @@ const ClassDetail = () => {
                 enrolment discount or on chosen days, or to see and end enrolments across every class, use
                 Enrolment changes.
               </p>
+              {/* With this page's own way back, so Enrolment changes can hand it back (C3). */}
               <Button asChild variant="outline" className="min-h-hec-target w-full shrink-0 sm:w-auto">
-                <Link to="/classes" state={returnState(here, classData.name)}>
+                <Link to="/classes" state={returnState(here, classData.name, cameFrom)}>
                   Open Enrolment changes
                 </Link>
               </Button>
