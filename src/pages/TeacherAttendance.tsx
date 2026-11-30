@@ -187,7 +187,8 @@ export default function TeacherAttendance() {
           }
         >
           <div id="attendance-other-days">
-            {calendarShown && <GlobalCalendar role="teacher" initialSessionId={calendarSessionId} />}
+            {/* No "N need attendance" chip here: the queue above already counts today's registers (R4 Minor 5). */}
+            {calendarShown && <GlobalCalendar role="teacher" initialSessionId={calendarSessionId} showRegisterChip={false} />}
           </div>
         </DaySection>
       </Page>
