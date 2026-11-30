@@ -215,6 +215,18 @@ console.log("draft: nothing is written back after the hand-in was saved");
   ok("another photo chosen after the hand-in is a draft again", d.parseDraft(store.get(KEY) ?? null)?.photoName === "another.jpg");
   unmount();
 }
+{
+  // an iPhone names every camera shot "image.jpg": a new photo with the sent one's name is still a new choice
+  store.clear();
+  const props = { studentId: "stu-1", homeworkId: "hw-1", text: "<p>Sent</p>", photoName: "image.jpg", baseline: "", enabled: true };
+  const api = render(props);
+  api.clear();
+  render({ ...props, photoName: null, enabled: false }); // the hand-in answered: photo off the form, saved result up
+  render({ ...props, photoName: null, enabled: true }); // "Change my answer"
+  render({ ...props, photoName: "image.jpg", enabled: true }); // a new camera shot
+  ok("a new photo with the sent photo's name is a draft again", d.parseDraft(store.get(KEY) ?? null)?.photoName === "image.jpg");
+  unmount();
+}
 
 console.log("draft: expiry and pruning");
 {
