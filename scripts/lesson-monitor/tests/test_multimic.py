@@ -381,7 +381,7 @@ def test_a_seat_guessed_from_taps_never_names_a_child_and_is_offered_as_a_guess(
     board = attribute.Seats([{"student_id": KA, "mic": "mic1", "t": 0.0}])
     assert attribute.attribute([seg], {}, {}, {}, board, None)[0]["named"] == KA   # the board itself still names
     v = np.ones(4) / 2.0
-    res = [{"a": 0.0, "e": 2.0, "mics": ["mic1"], "named": None, "vecs": {voice.SETTINGS["shown_model"]: v},
+    res = [{"a": 0.0, "e": 4.0, "mics": ["mic1"], "named": None, "vecs": {voice.SETTINGS["shown_model"]: v},
             "seated_top": [], "hint_top": [KA], "score": None, "guesses": {}}]
     g = attribute.make_groups(res, None)[0]
     assert g["seated"] == [KA] and g["seated_by"] == "taps"

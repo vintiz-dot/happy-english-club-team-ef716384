@@ -795,13 +795,17 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     offered = {g["suggested"] for g in egroups}
     inside = [any(sid in offered and a <= (r["a"] + r["e"]) / 2 < b for sid, a, b in turns) for r in results]
     rest = [r for r, i in zip(results, inside) if not i]
-    groups = merge_groups(attribute.make_groups(rest, rid), rest, egroups)
+    # the enrolment groups count toward the offered maximum, so the voice groups get what is left of it
+    budget = dict(attribute.SETTINGS, max_groups=max(0, attribute.SETTINGS["max_groups"] - len(egroups)))
+    groups = merge_groups(attribute.make_groups(rest, rid, budget), rest, egroups)
+    short_n, short_s = attribute.not_offered(rest)
     line_sources(body["lines"], lk.source, lk.act)
     spans = [{"a": r["a"], "e": r["e"], "group": r.get("group")} for r in rest]
     spans += [{"a": t, "e": e, "group": g["key"]} for g in egroups for t, e in g["spans"]]
     lines_to_groups(body["lines"], spans, groups)
     recount_targets(body)
     speaking = attribute.speaking_seconds(results, lk.teacher_spans)
+    speaking["not_offered"] = {"clips": short_n, "seconds": short_s}   # too short to ask the teacher about
     dup = duplication(body["lines"])
     sugg = attribute.map_suggestions(results, seats)
     tt = attribute.talk_time(results, lk.teacher_spans, body["lesson"]["duration_s"])
@@ -820,8 +824,8 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     keep_segments(rid, row.get("session_date"), results)
     note_engine(rid, [g["key"] for g in egroups], row.get("session_date"), lk)
     named = sum(1 for r in results if r["named"])
-    log(f"{rid} lark: {len(results)} segments, {named} named, {len(groups)} voice groups, "
-        f"{len(sugg)} board correction(s); {lk.timing['attribute']} s")
+    log(f"{rid} lark: {len(results)} segments, {named} named, {len(groups)} voice groups "
+        f"({short_n} short clip(s), {short_s} s, not offered), {len(sugg)} board correction(s); {lk.timing['attribute']} s")
     return {"groups": groups, "samples": {}, "samples_by_model": {}, "shown_model": voice.SETTINGS["shown_model"],
             "results": results}
 
@@ -972,7 +976,9 @@ def merge_groups(groups: list[dict], rest: list[dict], egroups: list[dict]) -> l
     "group" follows its group's new key."""
     def first(g):
         return g["spans"][0][0] if g.get("enrol") else min(rest[i]["a"] for i in g["segments"])
-    allg = sorted(groups + egroups, key=first)[:attribute.SETTINGS["max_groups"]]
+    # not cut here: make_groups already kept the longest within what the enrolment groups left of max_groups
+    # (a cut by order here would drop the lesson's last groups, whatever their length)
+    allg = sorted(groups + egroups, key=first)
     for n, g in enumerate(allg, start=1):
         old, g["key"] = g["key"], f"G{n}"
         for i in g["segments"]:

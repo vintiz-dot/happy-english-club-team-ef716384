@@ -193,3 +193,43 @@ def test_child_named_only_from_the_seat_has_no_score_not_nan():
     assert r[0]["named"] == "kid-1" and r[0]["tier"] == "seat_short" and r[0]["score"] is None and r[0]["vecs"]
     gs = A.make_groups(r, rid=None)
     assert gs[0]["suggested"] == "kid-1" and gs[0]["score"] is None
+
+
+# ------------------------------------------------------------------ what the teacher is asked about
+def unknown_clip(a, e, mic, vec):
+    return {"a": a, "e": e, "mics": [mic], "named": None, "tier": None, "score": None, "vecs": {"ecapa": vec},
+            "seated_top": [], "hint_top": [], "guesses": {}}
+
+
+def spread(n, seed=0):
+    """n orthogonal unit vectors: each clip its own voice, as 1-2 s clips are in a real lesson."""
+    q, _ = np.linalg.qr(np.random.default_rng(seed).normal(size=(max(n, 8), max(n, 8))))
+    return [q[:, i] for i in range(n)]
+
+
+def test_short_unnamed_clips_are_not_offered_and_are_counted():
+    """Sun Class 29 Nov: 183 of 188 groups were one clip of 1-2 s; none of them is worth an answer."""
+    vs = spread(12)
+    res = [unknown_clip(10.0 * i, 10.0 * i + 1.5, "mic3", vs[i]) for i in range(10)]      # ten 1.5 s clips
+    res += [unknown_clip(200.0, 204.0, "mic1", vs[10]), unknown_clip(300.0, 302.5, "mic2", vs[11])]
+    gs = A.make_groups(res, rid=None)
+    assert [g["seconds"] for g in gs] == [4.0] and gs[0]["key"] == "G1"
+    assert A.not_offered(res) == (11, 17.5)
+    assert sum(1 for r in res if r.get("group")) == 1
+
+
+def test_a_named_child_is_offered_however_short():
+    vs = spread(2)
+    named = dict(unknown_clip(5.0, 6.1, "mic1", vs[0]), named="kid-1", tier="seat_short")
+    gs = A.make_groups([named, unknown_clip(20.0, 21.0, "mic2", vs[1])], rid=None)
+    assert [g["suggested"] for g in gs] == ["kid-1"]
+
+
+def test_at_most_max_groups_are_offered_the_longest_numbered_as_heard(monkeypatch):
+    monkeypatch.setitem(A.SETTINGS, "max_groups", 3)
+    vs = spread(6)
+    lengths = [3.0, 9.0, 4.0, 8.0, 3.5, 7.0]
+    res = [unknown_clip(20.0 * i, 20.0 * i + d, "mic1", vs[i]) for i, d in enumerate(lengths)]
+    gs = A.make_groups(res, rid=None)
+    assert [g["seconds"] for g in gs] == [9.0, 8.0, 7.0] and [g["key"] for g in gs] == ["G1", "G2", "G3"]
+    assert [min(res[i]["a"] for i in g["segments"]) for g in gs] == [20.0, 60.0, 100.0]

@@ -40,7 +40,15 @@ SETTINGS = {
     "map_min_s": 20.0,          # a board correction needs this many confident seconds from one mic ...
     "map_min_share": 0.6,       # ... and this share of the child's confident seconds
     "confident_extra": 0.05,    # confident = named with this much over the threshold
-    "max_groups": 200,
+    # What the teacher is asked about (owner, 30 Nov 2026: "about 200 voice groups for a class with 7 students and a
+    # teacher"). Sun Class 29 Nov: 183 of 188 groups were ONE clip of 1-2 s, because voices in clips that short do not
+    # look alike: ECAPA's closest pair of clips in the whole lesson was 0.60, exactly the joining bar, and two clips a
+    # second apart on one mic (most likely one child) had a median of 0.33. Joining them at a lower bar would mix
+    # children, so short unnamed groups are NOT offered: one answer would teach a 1-2 s sample, less than one tap
+    # window (voice.SETTINGS enrol_window_s). Their seconds still count as unknown speech ("probably one of mic N").
+    # A named child's group and an enrolment group are always offered.
+    "offer_min_s": 3.0,
+    "max_groups": 40,           # offered at most, the most seconds first (the database takes up to 200)
     # short utterances (owner, 28 Nov 2026): under short_s a voice alone never names; only a strong mic lead with
     # exactly ONE child seated at that mic does, else the seconds count for "one of the children at mic N"
     "short_s": 1.2,
@@ -214,13 +222,32 @@ def apply_swaps(results: list[dict], swaps: list[dict]) -> int:
     return n
 
 
+def offered(buckets: list[tuple[float, str | None, list[int]]], results: list[dict], s: dict = SETTINGS):
+    """The buckets the teacher is asked about, in the order first heard: every named child's, then the unnamed ones
+    with at least offer_min_s of speech, the longest first, up to max_groups in all."""
+    def secs(idx):
+        return sum(results[i]["e"] - results[i]["a"] for i in idx)
+    named = [b for b in buckets if b[1]]
+    unnamed = sorted((b for b in buckets if not b[1] and secs(b[2]) >= s.get("offer_min_s", 0.0)),
+                     key=lambda b: (-secs(b[2]), b[0]))
+    keep = named + unnamed[: max(0, s.get("max_groups", 200) - len(named))]
+    return sorted(keep, key=lambda b: b[0])
+
+
+def not_offered(results: list[dict], shown: str | None = None) -> tuple[int, float]:
+    """(clips, seconds) of child speech that could be embedded but is in no voice group: too short to ask about."""
+    shown = shown or voice.SETTINGS["shown_model"]
+    left = [r for r in results if r["vecs"].get(shown) is not None and not r.get("group")]
+    return len(left), round(sum(r["e"] - r["a"] for r in left), 1)
+
+
 def make_groups(results: list[dict], rid: str | None, s: dict = SETTINGS, shown: str | None = None) -> list[dict]:
     """Voice groups in the shape voice.analyse returns (so finish_voice and learn_from_answers work unchanged), with
     "segments" (indexes into results) instead of lines. Named children first, in the order first heard; then unknown
     segments that could be embedded, grouped by voice SEPARATELY FOR EACH MIC (usually 2-4 children a mic), so a group
     is offered with the children the board seats at its mic as the likely answers ("mic", "seated"): one answer
-    then names many seconds of clean speech, which is how voiceprints start (cold start). G1, G2, ... in order of
-    first appearance."""
+    then names many seconds of clean speech, which is how voiceprints start (cold start). Only the groups `offered`
+    keeps are made (short unnamed ones are not); their clips get no "group". G1, G2, ... in order of first appearance."""
     shown = shown or voice.SETTINGS["shown_model"]
     buckets: list[tuple[float, str | None, list[int]]] = []
     by_child: dict[str, list[int]] = {}
@@ -244,9 +271,9 @@ def make_groups(results: list[dict], rid: str | None, s: dict = SETTINGS, shown:
             cl.setdefault(lab, []).append(i)
         for idx in cl.values():
             buckets.append((results[idx[0]]["a"], None, idx))
-    buckets.sort(key=lambda b: b[0])
+    buckets = offered(buckets, results, s)
     groups = []
-    for n, (_, sid, idx) in enumerate(buckets[: s["max_groups"]], start=1):
+    for n, (_, sid, idx) in enumerate(buckets, start=1):
         w = np.array([results[i]["e"] - results[i]["a"] for i in idx])
         models = set.intersection(*[set(results[i]["vecs"]) for i in idx])
         vecs = {m: voice.unit((np.array([results[i]["vecs"][m] for i in idx]) * w[:, None]).sum(axis=0)) for m in models}
