@@ -166,6 +166,20 @@ console.log("\n7. The refusal list matches the function and the database functio
     return g.readFamilyPaymentError({ status: 400, message: sample }) === "unknown";
   });
   eq("every record_family_payment refusal reads as refused or already", unmatched, []);
+
+  // The function's own refusals, thrown before its one database call. A new one added there
+  // without a line in KNOWN_REFUSALS reads as "unknown" (safe, but it holds the family for
+  // nothing): this fails so the list is kept with the function.
+  const sample = (tpl) => tpl.replace(/\$\{month\}/g, "2026-11").replace(/\$\{[^}]*\}/g, "1");
+  const thrown = fn.split("\n")
+    .filter((line) => /throw new Error\(/.test(line) && !/recordError/.test(line))
+    .map((line) => (line.match(/throw new Error\((['`])((?:(?!\1).)*)\1\)/) ?? [])[2])
+    .filter(Boolean)
+    .map(sample);
+  const constants = [...fn.matchAll(/^const (VOLUNTARY_REMOVED|UNAPPLIED_REPLACED) =\s*'([^']*)'\s*\+\s*'([^']*)';/gm)].map((m) => m[2] + m[3]);
+  ok("the function's own refusals were found (thrown sentences and the two leftover constants)", thrown.length >= 6 && constants.length === 2, `${thrown.length} thrown, ${constants.length} constants`);
+  const loose = [...thrown, ...constants].filter((s) => g.readFamilyPaymentError({ status: 400, message: s }) !== "refused");
+  eq("every refusal the function throws before its database call reads as refused", loose, []);
 }
 
 console.log("\n8. Both dialogs use the one guard and the one reading");
