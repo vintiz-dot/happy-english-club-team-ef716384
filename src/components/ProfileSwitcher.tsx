@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { loadMyStudents, clearShellCache } from "@/hooks/useShellQueries";
+import { shellStudentsQuery, clearShellCache } from "@/hooks/useShellQueries";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -13,16 +13,22 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { User, ChevronDown, Check } from "lucide-react";
+import { User, ChevronDown, Check, RotateCw } from "lucide-react";
 import { useIvory } from "@/hooks/useIvory";
 import { familyCopy } from "@/lib/copy/family";
 import { CHILD_PARAM, addressesChild, drawsOwnChildControl, searchWithChild } from "@/components/family/childSelection";
 import { ageLine } from "@/components/family/SiblingLinks";
+import { cn } from "@/lib/utils";
 
 export default function ProfileSwitcher() {
   const { studentId, setStudentId } = useStudentProfile();
   const [students, setStudents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  // C3 FAM (R6 Minor 8): the list of children could not be read. Pages that rely on this control to name the child
+  // (Homework, Schedule) are then told so here, with Try again, instead of the control silently disappearing.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   const hasAutoSelectedRef = useRef(false);
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -36,13 +42,20 @@ export default function ProfileSwitcher() {
       try {
         if (!user) {
           clearShellCache(queryClient);
+          setFailed(false);
           setLoading(false);
           return;
         }
 
-        // Shared, cached lookup (src/hooks/useShellQueries.ts); same two queries as before.
-        const studentData = await loadMyStudents(queryClient, user.id);
+        // Shared, cached lookup (src/hooks/useShellQueries.ts); same two queries as before, through the same query
+        // options loadMyStudents uses, and like it an incomplete answer is never kept. C3 FAM: the answer's
+        // `complete` is read here too (loadMyStudents does not return it), so a failed read is said, not hidden.
+        const options = shellStudentsQuery(user.id);
+        const answer = await queryClient.fetchQuery(options);
+        if (!answer.complete) queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
+        const studentData = answer.complete ? answer.students : null;
 
+        setFailed(!answer.complete);
         setStudents(studentData || []);
 
         // Auto-select only if 1 student and not already done
@@ -52,14 +65,44 @@ export default function ProfileSwitcher() {
         }
       } catch (error) {
         console.error("Error loading students:", error);
+        setFailed(true);
         setStudents([]);
       } finally {
         setLoading(false);
+        setRetrying(false);
       }
     }
 
     loadStudents();
-  }, [user]);
+  }, [user, attempt]);
+
+  // C3 FAM (R6 Minor 8): where the header is the page's only child control, a failed list is said, with Try again.
+  // Not on the pages that draw their own (they say it themselves), and not for staff (no child is chosen there).
+  if (!loading && failed && role !== "admin" && role !== "teacher" && !drawsOwnChildControl(pathname, role)) {
+    const retryWord = familyCopy[retrying ? "home.retrying" : "home.retry"];
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        disabled={retrying}
+        onClick={() => {
+          setRetrying(true);
+          setAttempt((n) => n + 1);
+        }}
+        className={ivory ? "flex h-auto min-h-hec-target max-w-full items-center gap-2 whitespace-normal py-2" : "flex items-center gap-2"}
+      >
+        <RotateCw aria-hidden="true" className={cn(ivory ? "h-4 w-4 shrink-0 text-hec-ink-soft" : "h-4 w-4", retrying && "motion-safe:animate-spin")} />
+        <span className={cn(ivory && "whitespace-normal break-words text-left")}>
+          {familyCopy["switcher.failed"].en} · {retryWord.en}
+          {ivory ? (
+            <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">
+              {familyCopy["switcher.failed"].vi} · {retryWord.vi}
+            </span>
+          ) : null}
+        </span>
+      </Button>
+    );
+  }
 
   if (loading || students.length === 0) {
     return null;
