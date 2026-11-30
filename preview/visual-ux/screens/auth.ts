@@ -13,7 +13,7 @@
 // C1 AUTH-HOME:
 //   auth, claim  &next=/oauth/consent?client=preview  the return destination: the access-card link on /auth carries it
 //               to /claim, every "Sign in" on /claim carries it back, and a successful claim lands there. Anything not a
-//               same-origin path (&next=https://example.invalid, &next=//x) is reduced to "/" by oauthReturnPath.
+//               same-origin path (&next=https://example.invalid, &next=//x) is refused by oauthReturnPath and not carried.
 //   claim       &claim=ok: "Setting up..." while the code is checked (400 ms), then "Password saved. Signing you in..."
 //               for as long as the fake sign-in takes, then
 //               the toast "Your password is saved and you are signed in."; &claim=nonet / down say the server was not
