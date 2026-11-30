@@ -15,20 +15,7 @@ import { Stat, StatRow, Money } from "@/components/aurelia";
 import { dayjs } from "@/lib/date";
 import { RECORDED_TILE } from "@/lib/copy/finance";
 
-/**
- * Kept for ExecutiveReport (it passes its own tones). An amount is never cut
- * (DESIGN_SYSTEM s.14): no `truncate`; the figure stays whole and the tile grows.
- */
-export function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: React.ReactNode; tone?: "danger" | "leaf" | "warn" }) {
-  const toneClass = tone === "danger" ? "text-hec-danger" : tone === "leaf" ? "text-hec-leaf" : tone === "warn" ? "text-hec-warn" : "text-hec-ink";
-  return (
-    <div className="min-w-0 rounded-xl border border-hec-line bg-hec-surface p-3">
-      <div className="text-hec-caption font-medium uppercase tracking-wide text-hec-ink-soft">{label}</div>
-      <div className={`mt-1 text-xl font-semibold tabular-nums ${toneClass}`}>{value}</div>
-      {sub && <div className="mt-0.5 text-hec-caption tabular-nums text-hec-ink-soft">{sub}</div>}
-    </div>
-  );
-}
+// The old `Tile` export ("kept for ExecutiveReport") had no importer left and was removed (C3, R6 Minor 11).
 
 /** "on 1 partial bill", "on 1 partial and 2 unpaid bills": the labels the Bills tile counts, in words. */
 function owedOn(partial: number, issued: number): string | null {
@@ -37,12 +24,18 @@ function owedOn(partial: number, issued: number): string | null {
   return `on ${parts.join(" and ")} bill${partial + issued === 1 ? "" : "s"}`;
 }
 
-/** `month` (YYYY-MM) names the period on every tile; without it the tiles carry no period. */
-export function MonthMoneyTiles({ totals, month }: { totals: MonthTotals; month?: string }) {
+/**
+ * `month` (YYYY-MM) names the period on every tile; without it the tiles carry no period.
+ * `closed`: the month has a closing copy (C3, R6 Major 1). These tiles are still today's
+ * figures from the saved bills, so every period says "today" and the definitions that
+ * point at Finance > Summary say it shows the closing copy. Words only; figures unchanged.
+ */
+export function MonthMoneyTiles({ totals, month, closed = false }: { totals: MonthTotals; month?: string; closed?: boolean }) {
   // Bill by bill: one family paying ahead does not hide another's debt.
   const rate = totals.payable > 0 ? Math.max(0, Math.round(((totals.payable - totals.outstanding) / totals.payable) * 100)) : null;
   const receipts = totals.cash + totals.bank;
-  const period = month ? dayjs(`${month}-01`).format("MMMM YYYY") : undefined;
+  const monthWords = month ? dayjs(`${month}-01`).format("MMMM YYYY") : undefined;
+  const period = monthWords && closed ? RECORDED_TILE.todayPeriod(monthWords) : monthWords;
   // The word beside "Still owed" is the bills' own labels (R5 Major 1: "Unpaid" stood
   // beside a total made of one partial bill). Counts already on the Bills tile.
   const owedWhere = owedOn(totals.byLabel.partial, totals.byLabel.issued);
@@ -57,7 +50,7 @@ export function MonthMoneyTiles({ totals, month }: { totals: MonthTotals; month?
         hint={
           <>
             <span className="block">{rate == null ? RECORDED_TILE.nothingPayable : RECORDED_TILE.rate(rate)}</span>
-            <span className="block">{RECORDED_TILE.recorded}</span>
+            <span className="block">{closed ? RECORDED_TILE.recordedClosed : RECORDED_TILE.recorded}</span>
           </>
         }
       />
@@ -98,7 +91,7 @@ export function MonthMoneyTiles({ totals, month }: { totals: MonthTotals; month?
             <span className="block tabular-nums">
               {totals.creditAhead ? <>Credit ahead <Money amount={totals.creditAhead} /></> : "No credit ahead"}
             </span>
-            <span className="block">{RECORDED_TILE.stillOwed}</span>
+            <span className="block">{closed ? RECORDED_TILE.stillOwedClosed : RECORDED_TILE.stillOwed}</span>
           </>
         }
       />

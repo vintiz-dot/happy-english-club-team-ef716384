@@ -4,7 +4,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { DurationVarianceNotice } from "@/components/shared/DurationVarianceNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Lock, AlertTriangle, Eye, EyeOff, HelpCircle, RotateCw } from "lucide-react";
 import { useFinanceOverview, LOST_REVENUE_THRESHOLD_VND, FinanceMetrics } from "@/hooks/useFinanceOverview";
 import { useEarliestFinanceMonth } from "@/hooks/useEarliestFinanceMonth";
@@ -12,7 +11,7 @@ import { MonthPicker } from "@/components/MonthPicker";
 import { dayjs, monthKey } from "@/lib/date";
 import { formatVND } from "@/lib/money";
 import { Section, Stat, StatRow, SkeletonRows, ErrorState, Money, type ActionSpec } from "@/components/aurelia";
-import { FIGURE, SOURCE, UNPRICED, type FinanceView } from "@/lib/copy/finance";
+import { CLOSING_NOT_KNOWN, FIGURE, SINCE_CLOSE, SOURCE, UNPRICED, type FinanceView } from "@/lib/copy/finance";
 
 
 /** The supporting figures, one step under Owed / Collected and the Net figure (Stat draws text-hec-figure). Size only. */
@@ -111,9 +110,14 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   // not known. No Closed badge, no "open / live" claim: the figures are said to
   // be live and the month's state unchecked. Close checks again by itself.
   const snapUnknown = !!data?.snapshotFailed;
+  // The month has a closing copy that lacks a billed child who could not be priced
+  // (C3, QA-ENGINEERING-3): whether it is closed is not known. The hook then reports
+  // it not closed, so the live figures show; the page says why and offers no close.
+  const closingNotKnown = !!data?.closingNotKnown;
+  const closedOn = data?.closedAt ? formatClosedDate(data.closedAt) : null;
   // Every figure's period in words, with where it came from when that is not plain.
   // A closed (or unchecked) month says, figure by figure, which are the closing copy and which are not.
-  const sourceMatters = !!data?.isClosed || snapUnknown;
+  const sourceMatters = !!data?.isClosed || snapUnknown || closingNotKnown;
   const figurePeriod = showingMode === "snapshot"
     ? `${monthLabel}, ${SOURCE.snapshot}`
     : sourceMatters
@@ -122,7 +126,61 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   // Excused loss and expenditures are always read live, even for a closed month.
   const livePeriod = sourceMatters ? `${monthLabel}, ${SOURCE.live}` : monthLabel;
   // Teacher salary is Payroll's own figure (frozen once payroll closes), not the tuition snapshot's.
-  const payrollPeriod = sourceMatters ? `${monthLabel}, ${SOURCE.payroll}` : monthLabel;
+  // When calculate-payroll says whether its month is closed, the period says which (C3, R6 Minor 3).
+  const payrollLocked = payrollOut ? null : data?.payrollLocked ?? null;
+  const payrollClosedOn = data?.payrollLockedAt ? formatClosedDate(data.payrollLockedAt) : null;
+  const payrollPeriod = payrollLocked === true
+    ? `${monthLabel}, ${SOURCE.payrollPaid}`
+    : payrollLocked === false
+      ? `${monthLabel}, ${SOURCE.payrollNow}`
+      : sourceMatters ? `${monthLabel}, ${SOURCE.payroll}` : monthLabel;
+  const salaryHint = payrollLocked === true
+    ? FIGURE.salaryLocked(payrollClosedOn)
+    : payrollLocked === false ? FIGURE.salaryOpen : FIGURE.salary;
+
+  // What moved after the close, in words (C3, R6 Major 1): the hook's own drift
+  // (live less closing copy, already worked out there) and the live figures as the
+  // hook reported them. Shown only for a month that is closed; nothing is added up here.
+  // Not when a billed child could not be priced: the live sums leave that child out while
+  // the copy holds them, so a "difference" could be the child, not a change, and "a payment
+  // was recorded after the close" could be false. The unpriced panel then says the live
+  // figures and the drift leave them out (UNPRICED.snapshotHas), and nothing here is claimed.
+  const drift = data?.isClosed && data.snapshot && data.drift && data.drift.hasMaterialDrift && unpriced === 0 ? data.drift : null;
+  const signedVND = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatVND(Math.abs(n))}`;
+  const sinceClose = drift && data?.snapshot
+    ? [
+        drift.collectedDelta !== 0
+          ? SINCE_CLOSE.line("Total Collected", formatVND(data.snapshot.totalCollected), formatVND(data.live.totalCollected), signedVND(drift.collectedDelta))
+          : null,
+        drift.outstandingDelta !== 0
+          ? SINCE_CLOSE.line("Outstanding, net of credit", formatVND(data.snapshot.totalOutstanding), formatVND(data.live.totalOutstanding), signedVND(drift.outstandingDelta))
+          : null,
+        drift.revenueDelta !== 0
+          ? SINCE_CLOSE.line("Total Expected Revenue", formatVND(data.snapshot.totalExpectedRevenue), formatVND(data.live.totalExpectedRevenue), signedVND(drift.revenueDelta))
+          : null,
+      ].filter((l): l is string => !!l)
+    : [];
+  // Beside a figure: the other value, when the two differ (the snapshot on screen: today's;
+  // the live figures on screen: the closing copy's). Text, never only a tooltip.
+  const otherValue = (field: "totalCollected" | "totalOutstanding" | "totalExpectedRevenue", delta: number | undefined): string | undefined => {
+    if (!drift || !data?.snapshot || !delta) return undefined;
+    if (showingMode === "snapshot") {
+      const now = formatVND(data.live[field]);
+      return field === "totalCollected" ? SINCE_CLOSE.collectedNow(now, delta > 0) : SINCE_CLOSE.otherNow(now);
+    }
+    return SINCE_CLOSE.asClosed(formatVND(data.snapshot[field]));
+  };
+  // Which words a figure's definition takes: the closing copy's, or the live one's.
+  const snapshotShown = showingMode === "snapshot";
+  // "Still owing over 50.000 ₫" has no drift of its own: the other set's count and sum,
+  // as the hook reported them, beside it when either differs. Nothing is added up here.
+  const stillOwingOther = (() => {
+    if (!drift || !data?.snapshot) return undefined;
+    const other = snapshotShown ? data.live : data.snapshot;
+    if (other.lostRevenueCount === displayed.lostRevenueCount && other.lostRevenueVnd === displayed.lostRevenueVnd) return undefined;
+    const words = `${other.lostRevenueCount} student${other.lostRevenueCount === 1 ? "" : "s"}, ${formatVND(other.lostRevenueVnd)}`;
+    return snapshotShown ? SINCE_CLOSE.otherNow(words) : SINCE_CLOSE.asClosed(words);
+  })();
 
   // When the figures were read, and whether the latest read failed after a
   // first success (react-query keeps the old answer): never shown as fresh.
@@ -144,10 +202,10 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   // in its own panel, never hidden behind the old answer.
   const headerNotes: ReactNode = (
     <>
-      {!snapUnknown && data && (
+      {!snapUnknown && !closingNotKnown && data && (
         <p className="text-hec-small text-hec-ink-soft">
           {showingMode === "snapshot"
-            ? `Showing the closing copy (snapshot) saved ${data.closedAt ? formatClosedDate(data.closedAt) : "at the close"}. Toggle to live to inspect drift.`
+            ? `Showing the closing copy saved ${closedOn ?? "at the close"}, as it stood then. Finance > Recorded and each child's bill show today's figures; Show live works the month out again now.`
             : data.isClosed
               ? "Showing live values for a closed month: worked out now, not what was frozen at the close."
               : "Showing live values — every session add/cancel is reflected immediately."}
@@ -171,29 +229,40 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
     </>
   );
 
+  // A closed month whose figures moved after the close (C3, R6 Major 1): what moved, in
+  // text a keyboard and a screen reader reach, so the Summary and Recorded never show two
+  // figures for one month without a sentence saying why. Drawn in one place at a time.
+  const sinceClosePanel: ReactNode = data && drift ? (
+    <div role="status" className="max-w-prose rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small">
+      <p className="flex items-start gap-2 font-medium text-hec-warn">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <span className="min-w-0">{SINCE_CLOSE.title(closedOn)}</span>
+      </p>
+      {sinceClose.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-hec-ink">
+          {sinceClose.map((line) => (
+            <li key={line} className="break-words tabular-nums">{line}</li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-hec-ink-soft">{SINCE_CLOSE.body(monthLabel)}</p>
+    </div>
+  ) : null;
+
   return (
-    <TooltipProvider>
+    <>
       <div className="space-y-8">
-        {/* Header */}
+        {/* Header. Every badge is a word on the page, never a hover-only tooltip (C3, R6
+            Major 1): what moved since the close is said in its own panel below. */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-2">
             <h2 className="flex flex-wrap items-center gap-2 font-display text-hec-h1 font-medium text-hec-ink">
               Summary, {monthLabel}
               {data?.isClosed && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Badge variant="outline" className="gap-1 border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf">
-                      <Lock className="h-3 w-3" />
-                      Closed
-                    </Badge>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p className="text-xs">
-                      All {displayed.studentCount} students snapshotted. Closed{" "}
-                      {data.closedAt ? formatClosedDate(data.closedAt) : "—"}.
-                    </p>
-                  </TooltipContent>
-                </Tooltip>
+                <Badge variant="outline" className="gap-1 border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf">
+                  <Lock className="h-3 w-3" aria-hidden />
+                  {closedOn ? `Closed on ${closedOn}` : "Closed"}
+                </Badge>
               )}
               {snapUnknown && (
                 <Badge variant="warning" className="gap-1">
@@ -201,29 +270,17 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                   Closing not checked
                 </Badge>
               )}
-              {data?.drift?.hasMaterialDrift && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Badge variant="outline" className="gap-1 border-hec-warn/30 bg-hec-warn-tint text-hec-warn">
-                      <AlertTriangle className="h-3 w-3" />
-                      Drift
-                    </Badge>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <div className="text-xs space-y-1 max-w-[260px]">
-                      <p className="font-semibold">Live recompute differs from snapshot</p>
-                      {Math.abs(data.drift.revenueDelta) > 0 && (
-                        <p>Revenue: {data.drift.revenueDelta > 0 ? "+" : ""}{formatVND(data.drift.revenueDelta)}</p>
-                      )}
-                      {Math.abs(data.drift.collectedDelta) > 0 && (
-                        <p>Collected: {data.drift.collectedDelta > 0 ? "+" : ""}{formatVND(data.drift.collectedDelta)}</p>
-                      )}
-                      <p className="opacity-80">
-                        Sessions/attendance/payments were edited after this month closed.
-                      </p>
-                    </div>
-                  </TooltipContent>
-                </Tooltip>
+              {closingNotKnown && !snapUnknown && (
+                <Badge variant="warning" className="gap-1">
+                  <HelpCircle className="h-3 w-3" aria-hidden />
+                  {CLOSING_NOT_KNOWN.badge}
+                </Badge>
+              )}
+              {drift && (
+                <Badge variant="outline" className="gap-1 border-hec-warn/30 bg-hec-warn-tint text-hec-warn">
+                  <AlertTriangle className="h-3 w-3" aria-hidden />
+                  Changed since the close
+                </Badge>
               )}
             </h2>
             {/* From sm the notes sit under the heading; on a phone they follow the
@@ -270,6 +327,27 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
             </Button>
           </div>
         )}
+
+        {/* A closing copy that lacks a billed child who could not be priced: whether the
+            month is closed is not known (C3, QA-ENGINEERING-3). Said once, with Read again. */}
+        {data && closingNotKnown && !snapUnknown && (
+          <div role="status" className="max-w-prose rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small">
+            <p className="flex items-start gap-2 font-medium text-hec-warn">
+              <HelpCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span className="min-w-0">{CLOSING_NOT_KNOWN.title(monthLabel)}</span>
+            </p>
+            <p className="mt-1 text-hec-ink-soft">
+              {CLOSING_NOT_KNOWN.body((data.unpricedOutsideSnapshot ?? []).length, monthLabel)}
+            </p>
+            <Button variant="outline" size="sm" className="mt-3 min-h-hec-target" onClick={readAgain} disabled={isFetching}>
+              {isFetching ? "Reading again…" : "Read again"}
+            </Button>
+          </div>
+        )}
+
+        {/* From sm: what moved since the close, above the figures (on a phone it follows the
+            first figures, as the header notes do). */}
+        {sinceClosePanel && <div className="hidden sm:block">{sinceClosePanel}</div>}
 
         {/* The last read failed after an earlier one worked: the earlier figures stay, said to be old. */}
         {staleAfterFailure && (
@@ -340,29 +418,40 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
             <Section title="Owed and collected" size="md" as="h3" divided={false}>
               <div className="space-y-6">
                 <StatRow columns={2} phoneColumns={1}>
+                  {/* A closed month: the other value beside each figure when they differ, and the
+                      definition worded for the closing copy (C3, R6 Major 1). Values unchanged. */}
                   <Stat
                     label="Outstanding, net of credit"
                     value={formatVND(displayed.totalOutstanding)}
                     period={figurePeriod}
-                    hint={FIGURE.outstanding}
+                    comparison={otherValue("totalOutstanding", drift?.outstandingDelta)}
+                    hint={snapshotShown ? FIGURE.outstandingSnapshot : FIGURE.outstanding}
                     action={linkTo("overview", "Each child's balance")}
                   />
                   <Stat
                     label="Total Collected"
                     value={formatVND(displayed.totalCollected)}
                     period={figurePeriod}
-                    hint={FIGURE.collected(displayed.collectionRate, displayed.studentCount)}
+                    comparison={otherValue("totalCollected", drift?.collectedDelta)}
+                    hint={
+                      snapshotShown
+                        ? FIGURE.collectedSnapshot(displayed.collectionRate, displayed.studentCount)
+                        : FIGURE.collected(displayed.collectionRate, displayed.studentCount)
+                    }
                     action={linkTo("recorded", "The recorded payments")}
                   />
                 </StatRow>
-                {/* On a phone, how these figures are shown and when they were read follows them. */}
+                {/* On a phone, how these figures are shown and when they were read follows them,
+                    and so does what moved since the close. */}
                 <div className="space-y-2 sm:hidden">{headerNotes}</div>
+                {sinceClosePanel && <div className="sm:hidden">{sinceClosePanel}</div>}
                 <StatRow columns={2} phoneColumns={1} className={SUPPORTING_FIGURES}>
                   <Stat
                     label="Total Expected Revenue"
                     value={formatVND(displayed.totalExpectedRevenue)}
                     period={figurePeriod}
-                    hint={FIGURE.expected(displayed.studentCount)}
+                    comparison={otherValue("totalExpectedRevenue", drift?.revenueDelta)}
+                    hint={snapshotShown ? FIGURE.expectedSnapshot(displayed.studentCount) : FIGURE.expected(displayed.studentCount)}
                     action={linkTo("overview", "The bills")}
                   />
                   {/* Unpaid debt over the threshold: named for what it is, not "lost" (R5 m2). Same figures. */}
@@ -370,6 +459,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                     label={FIGURE.lostLabel(formatVND(LOST_REVENUE_THRESHOLD_VND))}
                     value={`${displayed.lostRevenueCount} student${displayed.lostRevenueCount === 1 ? "" : "s"}`}
                     period={figurePeriod}
+                    comparison={stillOwingOther}
                     hint={
                       <>
                         <span className="block tabular-nums">
@@ -415,7 +505,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                           Payroll could not be calculated. This is not zero.
                         </span>
                       ) : (
-                        <span className="block">{FIGURE.salary}</span>
+                        <span className="block">{salaryHint}</span>
                       )}
                       <span className="block">
                         <DurationVarianceNotice
@@ -513,11 +603,13 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                 </div>
               ) : (
               <>
-              {showingMode === "live" && data?.isClosed && (
-                // The net is always the closed month's (snapshot) figure, even
-                // while the eight figures above show the live recompute.
+              {netFromCopy && (
+                // The net's tuition is the closing copy's, even while the figures above
+                // show the live recompute; its salary and costs are not frozen with it
+                // (C3, R6 Minor 3: "this figure is from the snapshot" overstated it).
                 <p className="mt-1 text-hec-small text-hec-ink-soft">
-                  As closed: this figure is from the month's snapshot, not the live values shown above.
+                  {FIGURE.netClosed(payrollLocked === true ? SOURCE.payrollPaid : payrollLocked === false ? SOURCE.payrollNow : null)}
+                  {showingMode === "live" ? " The figures above are the live ones." : ""}
                 </p>
               )}
               {snapUnknown && (
@@ -556,7 +648,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
           </>
         )}
       </div>
-    </TooltipProvider>
+    </>
   );
 }
 

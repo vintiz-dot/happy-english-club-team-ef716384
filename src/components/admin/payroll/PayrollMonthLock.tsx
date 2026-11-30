@@ -54,6 +54,11 @@ export interface PayrollMonthLockProps {
   live: LiveStaffTotal[];
   /** False while the live figures are loading (or failed): no drift is shown. */
   liveReady?: boolean;
+  /**
+   * False for a month outside this month and the five before it (C3, QA-ENGINEERING-3):
+   * the panel reads it as before but offers no Close, Reopen or Carry, and says why.
+   */
+  writable?: boolean;
 }
 
 const vnd = (n: number) => `${formatVND(Math.round(n))}`;
@@ -66,7 +71,7 @@ function nextOpenMonth(lockedMonth: string): string {
   return after > now ? after : now;
 }
 
-export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonthLockProps) {
+export function PayrollMonthLock({ month, live, liveReady = true, writable = true }: PayrollMonthLockProps) {
   const queryClient = useQueryClient();
   const [reason, setReason] = useState("");
   const [showReopen, setShowReopen] = useState(false);
@@ -262,7 +267,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
           )}
         </div>
 
-        {isClosed && (
+        {isClosed && writable && (
           <Button variant="outline" size="sm" className="min-h-hec-target" onClick={() => setShowReopen((v) => !v)} disabled={act.isPending}>
             <LockOpen className="mr-2 h-4 w-4" aria-hidden="true" />
             Reopen
@@ -285,9 +290,14 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
         />
       )}
 
+      {/* A month outside the six (C3, QA-ENGINEERING-3): read as before, nothing offered, said why. */}
+      {!writable && (isOpen || isClosed) && (
+        <p className="max-w-prose text-hec-small text-hec-ink-soft" role="note">{PAYROLL_LOCK.readOnly(label)}</p>
+      )}
+
       {/* What closing does is read BEFORE the button, and the button only
           opens the confirmation: the close itself runs on its confirm. */}
-      {isOpen && (
+      {isOpen && writable && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-prose space-y-1">
             <p className="text-hec-small tabular-nums text-hec-ink-soft">
@@ -312,7 +322,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
         </div>
       )}
 
-      {isOpen && (
+      {isOpen && writable && (
         <ClosePayrollMonthDialog
           open={confirmClose}
           onOpenChange={setConfirmClose}
@@ -331,7 +341,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
         />
       )}
 
-      {showReopen && isClosed && (
+      {showReopen && isClosed && writable && (
         <div className="space-y-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3">
           <p className="flex items-start gap-2 text-hec-small font-semibold text-hec-ink">
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" />
@@ -369,7 +379,7 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
 
       {driftFailed && (
         <ErrorState
-          title="What was paid at the close could not be read"
+          title={PAYROLL_LOCK.linesFailedTitle}
           body={PAYROLL_LOCK.linesFailed(label)}
           onRetry={() => {
             if (linesFailed) void refetchLines();
@@ -406,7 +416,10 @@ export function PayrollMonthLock({ month, live, liveReady = true }: PayrollMonth
             {label} keeps what it was paid at. The difference is paid in{" "}
             {dayjs(`${nextOpenMonth(month)}-01`).format("MMMM YYYY")}.
           </p>
-          {needsApproval ? (
+          {!writable ? (
+            // Read-only month (C3): the difference is shown, not carried from here.
+            <p className="text-hec-small text-hec-ink-soft">{PAYROLL_LOCK.readOnly(label)}</p>
+          ) : needsApproval ? (
             <div className="space-y-2" role="status">
               <p className="text-hec-small text-hec-ink">
                 Carrying pay forward needs a second administrator. Nothing was carried.

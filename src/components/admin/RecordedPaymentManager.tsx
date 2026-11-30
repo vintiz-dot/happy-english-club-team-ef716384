@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { DollarSign, Edit2, Save, X, Undo2 } from "lucide-react";
+import { AlertTriangle, Edit2, Save, X, Undo2 } from "lucide-react";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Loading } from "@/components/ui/loading";
@@ -24,7 +24,9 @@ import { PaymentChecksPanel, SEVERITY_BADGE } from "@/components/admin/finance/P
 import { MonthMoneyTiles } from "@/components/admin/finance/MonthMoneyTiles";
 import { fetchEnrolledStudentIds } from "@/lib/finance/studentsInMonth";
 import { billShownInMonth } from "@/lib/finance/monthRoster";
-import { ErrorState, RowList, RowItem, Table, Thead, Tbody, Th, Tr, Td, TdNum } from "@/components/aurelia";
+import { ErrorState, RowList, RowItem, Table, Thead, Tbody, Th, Tr, Td, TdNum, TextLink } from "@/components/aurelia";
+import { useMonthSnapshots } from "@/hooks/useMonthlyFinanceSnapshots";
+import { RECORDED_TILE } from "@/lib/copy/finance";
 
 /**
  * True below Tailwind's `xl` (1280 px). The eight-column table needs that much
@@ -88,6 +90,14 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
   const [filter, setFilter] = useState<RowFilter>("all");
   const [search, setSearch] = useState("");
   const checks = usePaymentChecks(selectedMonth);
+  // Whether the month has a closing copy (C3, R6 Major 1): the same cached read Finance's
+  // header makes for its Close / Re-close label, so no new request. When it has one, the
+  // tiles say they are today's figures and point at the Summary's closing copy. Words only.
+  const monthCopy = useMonthSnapshots(selectedMonth);
+  const hasClosingCopy = (monthCopy.data?.length ?? 0) > 0;
+  const copySavedOn = hasClosingCopy
+    ? dayjs((monthCopy.data ?? []).map((s) => s.closed_at).sort().pop()).format("D MMM YYYY")
+    : null;
   const [loading, setLoading] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<EditingInvoice | null>(null);
   const [reversingInvoice, setReversingInvoice] = useState<{ id: string; currentValue: number } | null>(null);
@@ -423,10 +433,8 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <DollarSign className="h-5 w-5" />
-            Recorded payments
-          </CardTitle>
+          {/* No "$" icon on a VND screen (R6 "what it would take"). */}
+          <CardTitle>Recorded payments</CardTitle>
           <CardDescription>
             What each bill records as paid this month, checked against its payments and the ledger. A correction goes through
             record-payment, which writes the payments list, the ledger and the bill together.
@@ -462,9 +470,39 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
             </div>
           </div>
 
+          {/* A month with a closing copy: these are today's figures, not the copy (C3, R6
+              Major 1), said once above the tiles, with the way to the copy. */}
+          {checks.data?.month === selectedMonth && hasClosingCopy && (
+            <p role="note" className="max-w-prose text-hec-small text-hec-ink-soft">
+              {RECORDED_TILE.closedLine(monthLabel, copySavedOn)}{" "}
+              <TextLink to={`/admin?tab=finance&sub=summary&month=${encodeURIComponent(selectedMonth)}`} arrow>
+                {RECORDED_TILE.closedLink(monthLabel)}
+              </TextLink>
+            </p>
+          )}
+          {checks.data?.month === selectedMonth && monthCopy.isError && (
+            <p role="note" className="max-w-prose text-hec-small text-hec-ink-soft">{RECORDED_TILE.closedUnknown(monthLabel)}</p>
+          )}
+          {/* A Re-check failed after an earlier read worked (C3, R6 Minor 4): the earlier
+              totals stay, said to be old, with Retry; never shown as fresh. */}
+          {checks.isError && checks.data?.month === selectedMonth && (
+            <div role="alert" className="max-w-prose rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small">
+              <p className="flex items-start gap-2 font-medium text-hec-warn">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0">
+                  {RECORDED_TILE.staleTitle(checks.dataUpdatedAt ? dayjs(checks.dataUpdatedAt).tz().format("HH:mm") : null)}
+                </span>
+              </p>
+              <p className="mt-1 text-hec-ink-soft">{RECORDED_TILE.staleBody}</p>
+              <Button variant="outline" size="sm" className="mt-3 min-h-hec-target" onClick={() => { void checks.refetch(); }} disabled={checks.isFetching}>
+                {checks.isFetching ? "Checking…" : "Retry"}
+              </Button>
+            </div>
+          )}
+
           {checks.data?.month === selectedMonth ? (
             <>
-              <MonthMoneyTiles totals={checks.data.totals} month={selectedMonth} />
+              <MonthMoneyTiles totals={checks.data.totals} month={selectedMonth} closed={hasClosingCopy} />
               <PaymentChecksPanel
                 checks={checks.data.checks}
                 names={checks.data.names}

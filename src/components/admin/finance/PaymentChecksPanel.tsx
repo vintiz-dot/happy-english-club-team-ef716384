@@ -20,6 +20,10 @@ import {
 } from "@/lib/finance/paymentChecks";
 
 export const SEVERITY_LABEL: Record<Severity, string> = { error: "Must fix", warning: "Check", note: "Note" };
+/** A count in words ("2 must fix", "5 to check", "1 note", "0 notes"; R6 Minor 10: "0 note"). */
+function countWords(s: Severity, n: number): string {
+  return s === "error" ? `${n} must fix` : s === "warning" ? `${n} to check` : `${n} note${n === 1 ? "" : "s"}`;
+}
 export const SEVERITY_BADGE: Record<Severity, "destructive" | "warning" | "secondary"> = {
   error: "destructive",
   warning: "warning",
@@ -59,7 +63,7 @@ export function PaymentChecksPanel({ checks, names, monthLabel, compact, onSelec
           <span className="ml-auto flex flex-wrap gap-1.5">
             {SEVERITY_ORDER.map((s) => (
               <Badge key={s} variant={checks.counts[s] ? SEVERITY_BADGE[s] : "outline"} className="tabular-nums">
-                {checks.counts[s]} {SEVERITY_LABEL[s].toLowerCase()}
+                {countWords(s, checks.counts[s])}
               </Badge>
             ))}
           </span>
@@ -68,6 +72,11 @@ export function PaymentChecksPanel({ checks, names, monthLabel, compact, onSelec
           {serious === 0
             ? "Every bill matches its payments, every payment is in the ledger, and every label follows the rule."
             : "Bills against their payments, payments against the cash and bank ledger, labels against the rule, bills against the register."}
+          {/* How these relate to Reports > Checks (R6 Minor 10: two lists called checks, no sentence). */}
+          <span className="mt-1 block">
+            These checks cover {monthLabel} only. Reports &gt; Checks is the separate list of problems to work across
+            months; its count is the red number on Reports in the menu.
+          </span>
           {failed.length > 0 && (
             <span className="mt-1 block text-hec-warn">
               Not checked (the data did not load): {[...new Set(failed.map((k) => CHECK_INFO[k].title))].join("; ")}.

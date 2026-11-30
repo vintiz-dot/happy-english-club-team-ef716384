@@ -85,6 +85,15 @@ export const PAYROLL_PAID_AT_CLOSE = {
   noLineRow: "no line at the close",
 } as const;
 
+/**
+ * A month outside this month and the five before it, opened from the address (C3,
+ * QA-ENGINEERING-3): read-only. Payroll rows booked before 21 Oct 2026 carry no
+ * source_key (20261021092000), so booking such a month again adds a second set of
+ * payroll costs instead of updating the first.
+ */
+export const PAYROLL_READ_ONLY =
+  "Read only: booking, closing, reopening and carrying are offered for this month and the five before it. Booking an older month again could add a second set of payroll costs (payroll booked before the 21 Oct 2026 change may carry no key to update). The CSV is available.";
+
 /** Why Add to Expenditures / Export CSV are not offered right now (null = they are). */
 export function payrollActionsNote(o: {
   loading: boolean;
@@ -94,10 +103,13 @@ export function payrollActionsNote(o: {
   periodFailed: boolean;
   closed: boolean;
   anyEarned: boolean;
+  /** Not this month or one of the five before it (C3, QA-ENGINEERING-3): read-only. */
+  outsideWindow?: boolean;
 }): string | null {
   if (o.loading) return "Booking and the CSV wait until payroll has worked the month out.";
   if (o.failed) return "Booking and the CSV are off: payroll could not be calculated for this month.";
   if (o.refetching) return "Booking and the CSV wait while payroll works the month out again.";
+  if (o.outsideWindow) return PAYROLL_READ_ONLY;
   if (o.periodFailed) return "Booking is off until it is known whether this month is closed. The CSV is available.";
   if (!o.periodKnown) return "Booking waits until it is known whether this month is closed.";
   if (o.closed) return "Booking is off: the month is closed, and closing booked its payroll once. The CSV is available.";
@@ -114,9 +126,15 @@ export const PAYROLL_LOCK = {
   periodUnknown: (month: string) =>
     `Closing, reopening and carrying a correction for ${month} are unavailable until it is known.`,
   linesChecking: (month: string) => `Reading what was paid when ${month} closed…`,
+  // Worded for what failed: this panel's own read of each person's line (C3, R6 Minor 2). Paid
+  // at the close below comes from Payroll's own answer and can still be shown.
+  linesFailedTitle: "Each person's line from the close could not be read here",
   linesFailed: (month: string) =>
-    `What was paid when ${month} closed could not be read, so no difference is shown and nothing can be carried. This does not mean nothing has moved.`,
+    `This panel's read of each person's line from when ${month} closed failed, so no difference per person is shown and nothing can be carried. This does not mean nothing has moved. Paid at the close, below, is Payroll's own answer, not this read.`,
   nothingEarned: (month: string) => `Nothing is earned in ${month} yet, so there is nothing to close.`,
+  /** A month outside the six (C3, QA-ENGINEERING-3): no close, reopen or carry here. */
+  readOnly: (month: string) =>
+    `${month} is shown read-only: closing, reopening and carrying a correction are offered here for this month and the five before it.`,
 } as const;
 
 /** The teacher's own statement (and the admin's view of one teacher). */

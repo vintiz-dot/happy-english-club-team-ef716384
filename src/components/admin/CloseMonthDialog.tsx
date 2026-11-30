@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CLOSING_NOT_KNOWN } from "@/lib/copy/finance";
+import { TextLink } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Dialog,
@@ -32,6 +34,30 @@ function chunk<T>(arr: T[], size: number): T[][] {
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
   return out;
 }
+
+/**
+ * How many billed children the Summary's last read of this month found unpriced AND
+ * missing from a closing copy that exists (useFinanceOverview `closingNotKnown`, C3,
+ * QA-ENGINEERING-3): whether the month is closed is then not known, and Close is not
+ * offered. Read from the cache the Summary fills, never fetched here; 0 when the
+ * Summary has not read the month. A state only.
+ */
+function useClosingNotKnown(month: string): number {
+  const queryClient = useQueryClient();
+  const read = useCallback(() => {
+    const d = queryClient.getQueryData<{ closingNotKnown?: boolean; unpricedOutsideSnapshot?: string[] }>(["finance-overview", month]);
+    return d?.closingNotKnown ? Math.max(1, d.unpricedOutsideSnapshot?.length ?? 0) : 0;
+  }, [queryClient, month]);
+  const [count, setCount] = useState(read);
+  useEffect(() => {
+    setCount(read());
+    return queryClient.getQueryCache().subscribe(() => setCount(read()));
+  }, [queryClient, read]);
+  return count;
+}
+
+/** Which step of the close an error came from: reading the figures (nothing saved) or saving them. */
+type CloseStep = "read" | "save";
 
 export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps) {
   const queryClient = useQueryClient();
@@ -107,9 +133,15 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
         const { data, error } = await supabase.functions.invoke("calculate-tuition-bulk", {
           body: { studentIds: ids, month },
         });
-        if (error) throw error;
+        // Reading the figures failed: nothing has been saved yet (C3, R6 Minor 5). Display only.
+        if (error) throw Object.assign(error, { closeStep: "read" as CloseStep });
         if (data?.results) allResults.push(...data.results);
       }
+      // Billed students the bulk answer has no row for at all: they are not sent, so not
+      // saved, and snapshot-monthly-finance cannot name them (C3, R6 Minor 5). Counted
+      // apart for the words below; what is sent is unchanged.
+      const answered = new Set(allResults.map((r: any) => String(r?.studentId ?? "")));
+      const unanswered = targetStudentIds.filter((id) => !answered.has(id));
 
       // 2) Persist via the snapshot edge function. Tuition logic is not
       //    re-touched here — we hand calculate-tuition-bulk's output through
@@ -125,14 +157,19 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
           },
         },
       );
-      if (snapErr) throw snapErr;
-      return snapResp as {
-        insertedCount: number;
-        supersededCount: number;
-        skippedCount: number;
-        failedCount: number;
-        /** Who could not be saved and why (snapshot-monthly-finance sends it; an older deploy may not). */
-        failed?: { studentId: string; reason: string }[];
+      // Saving answered with an error, or did not answer: the close may have saved some or
+      // all of it (C3, R6 Minor 5). Display only.
+      if (snapErr) throw Object.assign(snapErr, { closeStep: "save" as CloseStep });
+      return {
+        ...(snapResp as {
+          insertedCount: number;
+          supersededCount: number;
+          skippedCount: number;
+          failedCount: number;
+          /** Who could not be saved and why (snapshot-monthly-finance sends it; an older deploy may not). */
+          failed?: { studentId: string; reason: string }[];
+        }),
+        unanswered,
       };
     },
     onSuccess: (res) => {
@@ -147,15 +184,22 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
       // copy yet; a re-close tried again re-closes, as the admin chose.
       // insertedCount is every copy written, re-closed ones included (supersededCount
       // counts the older copies they replaced), so it alone is how many were saved.
-      if ((Number(res?.failedCount) || 0) > 0) {
+      // A billed student the tuition function gave no row for was never sent, so is not
+      // saved either: counted with the failed ones (C3, R6 Minor 5), never a success.
+      const unanswered = res?.unanswered ?? [];
+      const notSaved = (Number(res?.failedCount) || 0) + unanswered.length;
+      if (notSaved > 0) {
         toast.warning(
-          `${formatMonthLabel(month)} was closed for ${Number(res.insertedCount) || 0} students; ${res.failedCount} could not be saved. See the dialog.`,
+          `${formatMonthLabel(month)} was closed for ${Number(res.insertedCount) || 0} students; ${notSaved} could not be saved. See the dialog.`,
         );
+        const failedIds = Array.isArray(res.failed) ? res.failed.map((f) => String(f.studentId)) : [];
         setPartialClose({
           saved: Number(res.insertedCount) || 0,
           skipped: Number(res.skippedCount) || 0,
-          failedCount: Number(res.failedCount) || 0,
-          failedIds: Array.isArray(res.failed) ? res.failed.map((f) => String(f.studentId)) : [],
+          failedCount: notSaved,
+          // The function's own when it named them (an older deploy may not), and the
+          // unanswered ones, which this dialog always knows. The panel says how many are unnamed.
+          failedIds: [...failedIds, ...unanswered],
         });
         return;
       }
@@ -168,6 +212,15 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
       setSupersedeReason("");
     },
     onError: (err: any) => {
+      // Saving got no clear answer: some or all of it may have been saved, so the counts are
+      // read again before anything else is pressed (a plain close then skips who is closed).
+      if (err?.closeStep === "save") {
+        queryClient.invalidateQueries({ queryKey: ["monthly-snapshots"] });
+        queryClient.invalidateQueries({ queryKey: ["monthly-snapshot"] });
+        queryClient.invalidateQueries({ queryKey: ["monthly-snapshot-timeline"] });
+        toast.warning(`No clear answer: ${formatMonthLabel(month)} may have been closed, in part or in full. The counts are being read again.`);
+        return;
+      }
       toast.error(err?.message || "Failed to close month");
     },
   });
@@ -190,12 +243,19 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
     setPartialClose(null);
     closeMutation.mutateAsync().catch(() => {});
   };
+  // The Summary found a billed child unpriced and missing from the month's closing copy:
+  // whether the month is closed is not known, and a close now would leave the child out
+  // again (C3, QA-ENGINEERING-3). Close is not offered; the reason is said above it.
+  const notKnownCount = useClosingNotKnown(month);
   const closeDisabled =
     closeMutation.isPending ||
     counting ||
     countsUnknown ||
+    notKnownCount > 0 ||
     willActuallyWrite === 0 ||
     (allowSupersede && !supersedeReason.trim());
+  // Whether the last error came from saving (the close may have saved) or from reading (nothing saved).
+  const lastErrorStep = (closeMutation.error as { closeStep?: CloseStep } | null)?.closeStep;
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && !closeMutation.isPending && onClose()}>
@@ -314,14 +374,52 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
             </div>
           )}
 
-          {/* The close was refused or did not answer: said here as well as in the toast (DS s.14). */}
-          {closeMutation.isError && !closeMutation.isPending && (
-            <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
-              <p className="font-medium text-hec-danger">The month was not closed.</p>
-              <p className="mt-1 text-hec-ink-soft">
-                {(closeMutation.error as { message?: string } | null)?.message || "Failed to close month"}
+          {/* Whether the month is closed is not known (C3): Close is off, and this says why. */}
+          {notKnownCount > 0 && (
+            <div role="status" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
+              <p className="flex items-start gap-2 font-medium text-hec-warn">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0">{CLOSING_NOT_KNOWN.title(formatMonthLabel(month))}</span>
               </p>
+              <p className="mt-1 text-hec-ink-soft">{CLOSING_NOT_KNOWN.close(notKnownCount, formatMonthLabel(month))}</p>
+              {/* This is the Summary's last read, kept in the page: the Summary reads it again
+                  on its own (Read again there), and Close follows as soon as it is known. */}
+              <TextLink
+                to={`/admin?tab=finance&sub=summary&month=${encodeURIComponent(month)}`}
+                onClick={onClose}
+                arrow
+              >
+                {`Summary for ${formatMonthLabel(month)}`}
+              </TextLink>
             </div>
+          )}
+
+          {/* The close was refused or did not answer: said here as well as in the toast (DS s.14).
+              Only a failed READ of the figures proves nothing was saved; a save that got an error
+              or no answer may have saved some or all of it (C3, R6 Minor 5): the counts above are
+              read again, and a plain close skips whoever is already closed. */}
+          {closeMutation.isError && !closeMutation.isPending && (
+            lastErrorStep === "save" ? (
+              <div role="alert" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
+                <p className="font-medium text-hec-warn">
+                  No clear answer: {formatMonthLabel(month)} may have been closed, in part or in full.
+                </p>
+                <p className="mt-1 text-hec-ink-soft">
+                  {(closeMutation.error as { message?: string } | null)?.message || "The close did not answer."}
+                </p>
+                <p className="mt-1 text-hec-ink-soft">
+                  The counts above are read again before you press Close again: whoever is now closed shows as
+                  already closed, and a plain close skips them.
+                </p>
+              </div>
+            ) : (
+              <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
+                <p className="font-medium text-hec-danger">The month was not closed.</p>
+                <p className="mt-1 text-hec-ink-soft">
+                  {(closeMutation.error as { message?: string } | null)?.message || "Failed to close month"}
+                </p>
+              </div>
+            )
           )}
 
           {/* The close answered, but some students could not be saved (C2, R5 Major 6): said
@@ -337,7 +435,7 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               </p>
               <p className="text-hec-ink-soft">
                 Nothing was saved for {partialClose.failedCount === 1 ? "this student" : "these students"} in this close (the
-                tuition function answered with an error for them). One who already had a closing copy of{" "}
+                tuition function answered with an error for them, or gave no answer for them). One who already had a closing copy of{" "}
                 {formatMonthLabel(month)} keeps it, unchanged; one who had none is not frozen yet.
                 {partialClose.skipped > 0
                   ? ` ${partialClose.skipped} already closed student${partialClose.skipped === 1 ? " was" : "s were"} left as ${partialClose.skipped === 1 ? "it was" : "they were"}.`
@@ -355,6 +453,11 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
                 ) : null
               ) : (
                 <p className="text-hec-ink-soft">The close did not say which students they are.</p>
+              )}
+              {failedIds.length > 0 && failedIds.length < partialClose.failedCount && (
+                <p className="text-hec-ink-soft">
+                  The close did not say which the other {partialClose.failedCount - failedIds.length} are.
+                </p>
               )}
               <p className="text-hec-ink-soft">
                 {allowSupersede
