@@ -3,15 +3,23 @@
  * "what needs a decision today?".
  *
  *   header      date, greeting, two short sentences from figures the page already holds
- *   main        Needs a decision (AdminAlerts, grouped by kind)
+ *   start here  the one decision to take first: its record, its reason, its action (home/LeadException)
+ *   main        Needs a decision: every other decision, grouped by kind (AdminAlerts)
  *   aside       Today (TodayAgenda, time-ordered)
  *   figures     Collected, then four counts (OverviewStats), mounted when scrolled near
  *   bottom      Points: the centre's boards and the points tools, both closed until opened
  *
- * The header reads the same answers as the parts below (one useDecisions for
- * both, through DecisionsProvider; the agenda's react-query key) and says
- * nothing it does not know. It counts ITEMS (the sum of the rows' counts), in
- * digits, and gives no total when any count could not be read.
+ * The header, "Start here" and the list read the same answers (one useDecisions
+ * for all three, through DecisionsProvider; the agenda's react-query key) and
+ * say nothing they do not know. The header counts ITEMS (the sum of the rows'
+ * counts), in digits, and gives no total when any count could not be read.
+ *
+ * C1 AUTH-HOME: the top exception is the first thing under the greeting on a
+ * phone and on a desktop (it used to sit under the Money caption and its
+ * caveat); the list leaves it out so it is said once. The greeting is the
+ * shared HEC Welcome: on the day's first arrival its line rises in (within
+ * 600 ms, by the motion level), every other visit it is simply there, and the
+ * page under it is usable from the first frame.
  *
  * Rendering: this component holds only the Hanoi day and part of day (state
  * that changes at midnight, 12:00 and 18:00: useHanoiDay), so a count
@@ -19,16 +27,20 @@
  * it, never the whole home. Nothing below the fold reads before it is
  * near (WhenNear) or opened (HomeDisclosure).
  *
- * The Admin page already cross-fades its tabs, so this Page does not add its
- * own entrance (one entrance per page, not three stacked).
+ * The Admin page fades a tab in when the tab CHANGES (not on the first load),
+ * so this Page adds no entrance of its own.
  */
 import { useMemo } from "react";
 import { FiguresSkeleton, OverviewStats } from "@/components/admin/OverviewStats";
 import { TodayAgenda, useTodayAgenda } from "@/components/admin/TodayAgenda";
 import { AdminAlerts, DecisionsProvider, useDecisionsFromHome } from "@/components/admin/AdminAlerts";
+import { LeadException } from "@/components/admin/home/LeadException";
 import { PointsSection } from "@/components/admin/home/PointsSection";
 import { WhenNear } from "@/components/admin/home/WhenNear";
-import { Page, PageHeader, Section, Split } from "@/components/aurelia";
+import { EYEBROW, NAME, Page, Section, Split } from "@/components/aurelia";
+import { Welcome } from "@/components/fx";
+import { useAuth } from "@/hooks/useAuth";
+import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
 import { useHanoiDayKey, useHanoiPartOfDay } from "@/components/admin/home/useHanoiDay";
 
@@ -67,16 +79,16 @@ function PulseSentence() {
   else if (agenda.data) parts.push(lessonsSentence(agenda.data.sessions.length));
 
   if (decisions) {
-    if (decisions.alertsFailed) {
-      parts.push("The alerts could not be checked, so this is not an all-clear.");
+    if (decisions.alertsFailed || decisions.balancesFailed) {
+      parts.push("Some of what needs a decision could not be read, so this is not an all-clear.");
     } else if (!decisions.pending) {
       if (decisions.total === null) {
         parts.push("Some counts could not be read, so no total is given.");
       } else if (decisions.total === 0) {
         parts.push("Nothing is waiting for a decision.");
       } else {
-        // The balances are one family or child a row (each shows "1" since round 5); they are named apart
-        // because they are the money rows, and the two parts add up to the total the figures show.
+        // The balances are one family or child a row (each counts 1); they are named apart because they are the
+        // money rows, and the two parts add up to the total.
         const b = decisions.balances;
         const rest = decisions.total - b;
         const head = `${decisions.total} ${decisions.total === 1 ? "item is" : "items are"} waiting for a decision`;
@@ -94,24 +106,41 @@ function PulseSentence() {
   if (parts.length === 0) {
     return <span className="text-hec-ink-faint">Reading today's lessons and what needs a decision…</span>;
   }
-  // Round 5 (R4 Minor): a reading measure and balanced lines, so the sentence no longer ends on a ragged two-word line
-  // ("16 more."); this replaces the non-breaking space that only kept the last two words together.
+  // A reading measure and balanced lines, so the sentence never ends on a ragged two-word line.
   return <span className="block max-w-[46ch] text-balance">{parts.join(" ")}</span>;
 }
 
 const OverviewTab = () => {
   const { word, date } = useGreeting();
+  const { user } = useAuth();
   return (
     <Page variant="workspace" enter={false}>
       <DecisionsProvider>
-        <PageHeader eyebrow={date} title={word} description={<PulseSentence />} />
+        {/*
+          The HEC Welcome (fx/Welcome): the greeting is the page's h1. The date reads above it (CSS order, as the
+          student home does) and the sentence below; neither is ever delayed.
+        */}
+        <Welcome
+          scope="admin-home"
+          userId={user?.id}
+          lines={[word]}
+          className="flex min-w-0 flex-col gap-2 space-y-0"
+          headingClassName={cn(NAME, "order-2 font-display text-hec-display font-medium text-hec-ink")}
+        >
+          <p className={cn(EYEBROW, "order-1")}>{date}</p>
+          <div className="order-3 max-w-prose pt-1 text-hec-body text-hec-ink-soft">
+            <PulseSentence />
+          </div>
+        </Welcome>
+
+        <LeadException />
 
         <Split
           phoneOrder="main-first"
           asideLabel="Today"
           main={
             <Section title="Needs a decision" divided={false}>
-              <AdminAlerts />
+              <AdminAlerts leadShownAbove />
             </Section>
           }
           aside={
