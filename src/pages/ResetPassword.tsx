@@ -3,14 +3,16 @@ import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { CheckCircle, KeyRound, LinkIcon, UserRound } from "lucide-react";
+import { CheckCircle, KeyRound, LinkIcon, TriangleAlert, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FOCUS } from "@/components/student/nova/ivory";
 import { authCopy } from "@/lib/copy/auth";
+import { Disclosure } from "@/components/fx/Disclosure";
 import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
 import { BiLine, authEn, authText } from "@/components/auth/BiLine";
 import { describeAuthError, type AuthErrorWords } from "@/components/auth/authErrors";
+import { accountChangeOf, identityOf, type ResetAccountChange, type ResetIdentity } from "@/components/auth/resetAccount";
 
 const LINK_BUTTON = cn(
   "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-left text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline",
@@ -66,6 +68,16 @@ const ResetPassword = () => {
   // Aurelia C2 (R5 Major 5): the account the session holds, as the session already holds it (no new call): the
   // page says whose password the form changes. null = not known (a session without an e-mail).
   const [account, setAccount] = useState<string | null>(null);
+  // C3 (R6 Minor 2): the session came from a genuine recovery link, so it IS the link's account: one line names it,
+  // and "Not your account?" is not offered (it cannot apply) unless the account changes while the form is open.
+  const [fromRecovery, setFromRecovery] = useState(false);
+  const [notYouOpen, setNotYouOpen] = useState(false);
+  // C3 (QA-ENGINEERING-3 Minor 4): the account is kept in step with EVERY auth event, not only the first answer. A
+  // different person (another tab signed in) or none (signed out) while the form is open is said here, and the typed
+  // passwords are cleared, so a save never changes an account the page did not name.
+  const identityRef = useRef<ResetIdentity | undefined>(undefined);
+  const formOpenRef = useRef(false);
+  const [accountChange, setAccountChange] = useState<ResetAccountChange | null>(null);
   const doneRef = useRef<HTMLDivElement>(null);
 
   // Wait for Supabase to process the recovery token from the URL hash.
@@ -73,13 +85,29 @@ const ResetPassword = () => {
   // event and set the session, which means the user is authenticated and
   // can call updateUser.
   useEffect(() => {
+    /** The session an event (or getSession) carries becomes the named account; a change while the form is open is said. */
+    const take = (session: { user?: { id?: string | null; email?: string | null } | null } | null | undefined) => {
+      const next = identityOf(session);
+      const change = accountChangeOf(identityRef.current, next, formOpenRef.current);
+      identityRef.current = next;
+      setAccount(next?.email ?? null);
+      if (change) {
+        setPassword("");
+        setConfirmPassword("");
+        setFailure(null);
+        setAccountChange(change);
+      }
+    };
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
         if (event === "PASSWORD_RECOVERY") {
           setReady(true);
-          // C2: read from the session the event carries; nothing else is called.
-          setAccount(session?.user?.email ?? null);
+          setFromRecovery(true);
         }
+        // C3: every event (SIGNED_IN, SIGNED_OUT, USER_UPDATED, TOKEN_REFRESHED, INITIAL_SESSION, PASSWORD_RECOVERY)
+        // names the account its session holds; nothing else is called.
+        take(session);
       },
     );
 
@@ -88,8 +116,8 @@ const ResetPassword = () => {
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) {
         setReady(true);
-        // C2: the e-mail of the session getSession returned (a recovery event's, when it came first, is the same).
-        setAccount((a) => a ?? data.session?.user?.email ?? null);
+        // An event that already named someone is the newer word; getSession only fills in when none has.
+        if (!identityRef.current) take(data.session);
       }
       // Read only: the answer has come (with or without a session).
       setSessionChecked(true);
@@ -117,10 +145,16 @@ const ResetPassword = () => {
     if (success) doneRef.current?.focus();
   }, [success]);
 
+  // C3: while the form is on screen, a change of account is said (see `take` above).
+  useEffect(() => {
+    formOpenRef.current = ready && !success && !urlError;
+  }, [ready, success, urlError]);
+
   // Validation helpers
   const passwordValid = password.length >= 6;
   const passwordsMatch = password === confirmPassword;
-  const canSubmit = passwordValid && passwordsMatch && !loading;
+  // No session on this device any more: there is no account to change, so nothing is sent (C3).
+  const canSubmit = passwordValid && passwordsMatch && !loading && accountChange?.kind !== "signedOut";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -274,20 +308,46 @@ const ResetPassword = () => {
       />
 
       {/* C2 (R5 Major 5): whose password this changes, before the first field. The e-mail is the session's own; it
-          wraps, never cut. "Not your account?" says the way out in words (this page signs nobody out). */}
-      <div className="mb-6 space-y-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3">
-        <p className="flex items-start gap-2 text-hec-small text-hec-ink">
-          <UserRound aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
-          {account
-            ? <BiLine k="reset.forAccount" vars={{ email: account }} viClassName="text-hec-caption" />
-            : <BiLine k="reset.forThisDevice" viClassName="text-hec-caption" />}
-        </p>
-        <p className="pl-6 text-hec-caption text-hec-ink-soft">
-          <BiLine k="reset.notYou" viClassName="text-hec-caption" />
-        </p>
-        <button type="button" onClick={() => navigate("/dashboard")} className={cn(LINK_BUTTON, "ml-5")}>
-          <BiLine k="reset.toHome" viClassName="text-hec-caption font-normal" />
-        </button>
+          wraps, never cut. C3 (R6 Minor 2): ONE line, so the submit stays in the first phone screen; the way out (this
+          page signs nobody out) waits behind "Not your account?", which is offered only when the session did not come
+          from this link, or the account changed while the form was open. */}
+      <div className="mb-6 space-y-1">
+        {accountChange ? (
+          <div role="alert" className="mb-2 flex items-start gap-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small text-hec-ink">
+            <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" />
+            {accountChange.kind === "signedOut"
+              ? <BiLine k="reset.accountSignedOut" viClassName="text-hec-caption" />
+              : accountChange.email
+                ? <BiLine k="reset.accountChanged" vars={{ email: accountChange.email }} viClassName="text-hec-caption" />
+                : <BiLine k="reset.accountChangedNoEmail" viClassName="text-hec-caption" />}
+          </div>
+        ) : null}
+        {accountChange?.kind === "signedOut" ? null : (
+          <p className="flex items-start gap-2 text-hec-small text-hec-ink">
+            <UserRound aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
+            {account
+              ? <BiLine k="reset.forAccountShort" vars={{ email: account }} viClassName="text-hec-caption" />
+              : <BiLine k="reset.forThisDeviceShort" viClassName="text-hec-caption" />}
+          </p>
+        )}
+        {!fromRecovery || accountChange ? (
+          <div className="pl-5">
+            <button type="button" aria-expanded={notYouOpen} aria-controls="reset-not-you" onClick={() => setNotYouOpen((o) => !o)}
+              className={LINK_BUTTON}>
+              <BiLine k="reset.notYouToggle" viClassName="text-hec-caption font-normal" />
+            </button>
+            <Disclosure id="reset-not-you" open={notYouOpen}>
+              <div className="space-y-1 pb-1 pl-1">
+                <p className="text-hec-caption text-hec-ink-soft">
+                  <BiLine k="reset.notYouSteps" viClassName="text-hec-caption" />
+                </p>
+                <button type="button" onClick={() => navigate("/dashboard")} className={LINK_BUTTON}>
+                  <BiLine k="reset.toHome" viClassName="text-hec-caption font-normal" />
+                </button>
+              </div>
+            </Disclosure>
+          </div>
+        ) : null}
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
