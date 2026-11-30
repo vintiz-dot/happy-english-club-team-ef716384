@@ -7,7 +7,7 @@ import type { CopyEntry } from "@/lib/copy/student";
 
 export const studentDefendCopy = {
   "defend.sealSent": { en: "Sent to your teacher", vi: "Đã gửi cho thầy cô", draft: true },
-  "defend.title": { en: "Defend My Level", vi: "Bảo vệ cấp độ", draft: true },
+  "defend.title": { en: "Defend my level", vi: "Bảo vệ cấp độ", draft: true },
   "defend.intro": {
     en: "Prove your English level in an adaptive challenge — the questions adjust to how well you do.",
     vi: "Cho thấy trình độ tiếng Anh của con qua thử thách thích ứng — câu hỏi thay đổi theo bài làm của con.",
