@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { LessonReports, ReportsSkeleton } from "@/components/student/LessonReports";
@@ -52,13 +52,20 @@ import { cn } from "@/lib/utils";
  * page's one child control (the header switcher steps aside here) and keep keyboard focus through a switch. The heading
  * is the same anchor as Tuition's (ChildHeading), and the child's name carries the portrait's name across (Carry: the
  * name exists on both pages). The child's own login and staff: unchanged.
+ *
+ * Aurelia C3 FAM: a login whose role could not be read (null once auth has loaded; useAuth reports a failed role read
+ * that way) takes the family branch too (R6 Minor 6), so the stored child's reports are never shown under no name;
+ * the "choose a child" line is Tuition's (R6 Minor 7); a link the page cannot show is replaced in the address by the
+ * child shown, the note kept for that child, its reason behind "Why?" (R6 Minor 9).
  */
 export default function StudentLessonReports() {
   const { studentId: selected, setStudentId } = useStudentProfile();
   const [params, setParams] = useSearchParams();
   const named = params.get(CHILD_PARAM);
   const { role, loading: authLoading } = useAuth();
-  const isFamily = role === "family";
+  // R6 Minor 6: the family rule also for a sign-in whose role read failed (resolveChild holds a child's own login to its
+  // own record too: that roster is the child itself). Student, teacher and admin keep the plain branch below.
+  const isFamily = role === "family" || (!authLoading && (role === null || role === undefined));
 
   // ---- a family login: the rule Tuition uses (C2 FAM, R5 Minor 2)
   const family = useFamilyRoster(isFamily);
@@ -77,20 +84,30 @@ export default function StudentLessonReports() {
   }, [familyChildId, selected, setStudentId]);
 
   // A family login that opened the page from the menu (no ?student=) gets the child in the address once it is shown
-  // (replace), so a switch swaps it and Back returns to this child. A link the roster does not list is left as opened.
+  // (replace), so a switch swaps it and Back returns to this child. C3 FAM (R6 Minor 9): a link the roster does not
+  // list is replaced by the child shown (replace), so a refresh or a copied link opens what is on screen; the note stays
+  // for that child (`linkNoteFor`) until another is chosen.
   const hasChildParam = params.has(CHILD_PARAM);
+  const [linkNoteFor, setLinkNoteFor] = useState<string | null>(null);
   useEffect(() => {
-    if (!familyChildId || hasChildParam) return;
+    const replaceChild = !!familyChildId && linkIgnored;
+    if (!familyChildId || (hasChildParam && !replaceChild)) return;
+    if (replaceChild) setLinkNoteFor(familyChildId);
     setParams(
       (prev) => {
-        if (prev.has(CHILD_PARAM)) return prev;
+        if (prev.has(CHILD_PARAM) && !replaceChild) return prev;
         const next = new URLSearchParams(prev);
         next.set(CHILD_PARAM, familyChildId);
         return next;
       },
       { replace: true },
     );
-  }, [familyChildId, hasChildParam, setParams]);
+  }, [familyChildId, hasChildParam, linkIgnored, setParams]);
+  useEffect(() => {
+    if (linkNoteFor && familyChildId && familyChildId !== linkNoteFor) setLinkNoteFor(null);
+  }, [linkNoteFor, familyChildId]);
+  const showLinkNote =
+    (linkIgnored && (!!shownName || family.kids.length > 0)) || (!!linkNoteFor && linkNoteFor === familyChildId);
 
   // The live region speaks only after a real switch of child, never on opening the page.
   const switched = useChildSwitched(familyChildId ?? null);
@@ -144,7 +161,8 @@ export default function StudentLessonReports() {
           }
         />
       ) : (
-        <EmptyState kind="none" title={<LkText k="lk.reports.pickChild" always />} />
+        // R6 Minor 7: Tuition's words for the same state (a parent is addressed; the names are the links above).
+        <EmptyState kind="none" title={<FamilyBi k="child.chooseAbove" viClassName="font-sans text-hec-small" />} />
       );
   } else {
     content = <LessonReports key={familyChildId} studentId={familyChildId} audience={audience} />;
@@ -156,8 +174,9 @@ export default function StudentLessonReports() {
       <ChildNamePlaceholder label={reportsTitle.en} />
     ) : shownName && familyChildId ? (
       <>
-        {/* R5 Minor 7: the portrait's name carries to this heading (the same name on both pages); Back carries it
-            home. Instant when the browser lacks the API or motion is off (fx/Carry). */}
+        {/* R5 Minor 7: the portrait's name carries to this heading (the same name on both pages) when the portrait's
+            reports row is followed (useCarryNavigate). Browser Back is a plain navigation: nothing carries home (R6
+            Minor 2). Instant when the browser lacks the API or motion is off (fx/Carry). */}
         {/* a block, so the carried box is one piece however the name wraps */}
         <span className={cn(NAME, "block")} style={{ viewTransitionName: carry(`child-${familyChildId}`) }}>
           {shownName}
@@ -187,7 +206,7 @@ export default function StudentLessonReports() {
         {rosterFailed && shownName ? (
           <RosterFailedNote name={shownName} onRetry={family.retry} retrying={family.retrying} />
         ) : null}
-        {linkIgnored && (shownName || family.kids.length > 0) ? <ChildLinkNote name={shownName} /> : null}
+        {showLinkNote ? <ChildLinkNote name={shownName} page="reports" /> : null}
         {content}
       </Page>
     </Layout>
