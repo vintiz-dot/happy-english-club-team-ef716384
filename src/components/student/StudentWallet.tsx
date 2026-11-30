@@ -54,6 +54,7 @@ export function StudentWallet({
       return data?.cash_on_hand || 0;
     },
   });
+  // Only used by the dialogs, which open from buttons that show once the cash is known (data !== undefined).
   const cashOnHand = cashQuery.data ?? 0;
 
   const { data: pendingCount = 0 } = useQuery({
@@ -104,6 +105,23 @@ export function StudentWallet({
             retryLabel={en("next.retry")}
             retryingLabel={en("next.retrying")}
           />
+        ) : cashQuery.data === undefined ? (
+          // The cash read has not answered and is not failing: the browser is offline and the read is paused (or it
+          // has not started). Say so; the balance is not 0, it is not known yet, and no button works from a guess.
+          <div role="status" className="rounded-hec-md border border-hec-line bg-hec-sunken p-4 text-hec-small text-hec-ink-soft">
+            <p className="font-medium text-hec-ink">Cash not loaded yet</p>
+            <p lang="vi" className="text-hec-caption">Chưa tải được số tiền.</p>
+            <p className="mt-1">
+              {cashQuery.fetchStatus === "paused"
+                ? "You seem to be offline. Your cash shows here when you are back online."
+                : "Your cash shows here as soon as it loads."}
+            </p>
+            <p lang="vi" className="text-hec-caption">
+              {cashQuery.fetchStatus === "paused"
+                ? "Có vẻ em đang ngoại tuyến. Số tiền sẽ hiện khi có mạng lại."
+                : "Số tiền sẽ hiện ngay khi tải xong."}
+            </p>
+          </div>
         ) : (
           <>
             <dl className="grid grid-cols-2 gap-4">
