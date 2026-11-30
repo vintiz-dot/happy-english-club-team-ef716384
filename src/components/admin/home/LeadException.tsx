@@ -67,15 +67,13 @@ function LeadBlock({
   skipped,
   definitionMonth,
   readAt,
-  announceReadAt = true,
 }: {
   row: DecisionRow;
   skipped: string[];
   /** The month the balances are counted before, when this block must say what a balance is; else null. */
   definitionMonth: string | null;
+  /** When the lead's own read was answered; null when the list below already says it for the same read. */
   readAt: { at: number; refreshing: boolean } | null;
-  /** False when the list below already announces "Checking again…" (one live region per screen). */
-  announceReadAt?: boolean;
 }) {
   const { user } = useAuth();
   const titleId = useId();
@@ -111,7 +109,7 @@ function LeadBlock({
           </div>
           {row.detail ? <div className="max-w-prose text-hec-body tabular-nums text-hec-ink-soft">{row.detail}</div> : null}
           {definitionMonth ? <BalancesDefinition thisMonth={definitionMonth} /> : null}
-          {readAt ? <ReadAt at={readAt.at} refreshing={readAt.refreshing} announce={announceReadAt} /> : null}
+          {readAt ? <ReadAt at={readAt.at} refreshing={readAt.refreshing} /> : null}
           {skipped.length > 0 ? (
             <p className="max-w-prose text-hec-small text-hec-ink-soft">
               Put first without {joinNames(skipped)}: {others} could not be read, so something more urgent may be
@@ -146,19 +144,12 @@ export function LeadException() {
   const listShowsBalances = d.rows.some((r) => (r.balance || r.id === "balance-none") && r.id !== lead.id);
   const definitionMonth = lead.balance && !listShowsBalances ? d.thisMonth : null;
   // When it was read, also once per read (C3, R6 Minor): a balance's time is the list's when the list shows balances
-  // (the same read), so the lead leaves it out; another read's time stays here but silent, since the list's Money
-  // line is already the screen's one "Checking again…" announcement.
+  // (the same read, with its own "Checking again…" announcement), so the lead leaves it out. Another read's time stays
+  // here and is announced: it is a different read from the list's.
   const ownReadAt = readAtOfRow(d, lead);
   const readAt = lead.balance && listShowsBalances ? null : ownReadAt;
   // keyed by the row: a different lead is a new block (its emphasis does not replay the same day: useFirstArrival)
   return (
-    <LeadBlock
-      key={lead.id}
-      row={lead}
-      skipped={d.lead.skipped}
-      definitionMonth={definitionMonth}
-      readAt={readAt}
-      announceReadAt={!listShowsBalances}
-    />
+    <LeadBlock key={lead.id} row={lead} skipped={d.lead.skipped} definitionMonth={definitionMonth} readAt={readAt} />
   );
 }
