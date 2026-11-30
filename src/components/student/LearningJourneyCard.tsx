@@ -44,7 +44,11 @@ export function LearningJourneyCard({ studentId }: { studentId: string }) {
       toast.success("Learning profile re-synthesized");
       queryClient.invalidateQueries({ queryKey: ["learning-profile", studentId] });
     },
-    onError: (e: any) => toast.error("Refresh failed", { description: e.message }),
+    // C3 STU (R6 N4): the server's message goes to the console; the screen says what failed and what to do.
+    onError: (e: unknown) => {
+      console.error("Learning profile not refreshed:", e);
+      toast.error("The learning profile was not refreshed.", { description: "Nothing was changed. Try again in a minute." });
+    },
   });
 
   return (
