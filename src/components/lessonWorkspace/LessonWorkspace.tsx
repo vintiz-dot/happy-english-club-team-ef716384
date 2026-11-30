@@ -17,7 +17,7 @@ import { toReportView } from "@/lib/lessonMonitor";
 import { groupHints, groupSpans, hasVoices, lineVoices, type GroupRow } from "@/lib/lessonMonitorVoices";
 import {
   groupParamOf, monitorView, parseSeekParam, processingAudio, recordingRowState, seekParamOf, transcriptInHand,
-  type GroupRowIn, type MonitorView,
+  workspaceRegionOf, type GroupRowIn, type MonitorView,
 } from "@/lib/lessonWorkspace";
 import { CompactPlayer, Note, RecordingPanel } from "./RecordingPanel";
 import { TranscriptPlayer } from "./TranscriptPlayer";
@@ -199,8 +199,9 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tParam = parseSeekParam(params.get("t"));
-  // A link that carries a moment and no region opens on the recording; every other URL reads as before.
-  const view: WorkspaceView = params.get("view") === null && tParam !== null ? "recording" : readWorkspaceView(params.get("view"));
+  // A link that carries a moment and no region opens on the recording; every other URL reads as before. One rule with
+  // the page's header (workspaceRegionOf, C3).
+  const view: WorkspaceView = workspaceRegionOf(params.get("view"), params.get("t"));
   const groupParam = groupParamOf(params.get("group"));
   const { role } = useAuth() as any;
 
