@@ -12,8 +12,9 @@
  *
  * STATUS STILL HAS TO SURVIVE THIS. Colour now carries class identity, so it
  * can no longer carry status as well. Status is applied on top as a marker —
- * an amber ring and icon for the one actionable state, muting for held, a
- * strikethrough for canceled — see statusTreatment below.
+ * an amber ring and icon for the one actionable state, a quiet sunken look
+ * (never a faded one) for a lesson that is over, a strikethrough for
+ * cancelled — see statusTreatment below.
  */
 
 export interface ClassColor {
@@ -102,32 +103,65 @@ export function buildClassColorMap(keys: Iterable<string>): Map<string, ClassCol
 }
 
 /**
- * How a status modifies a class-coloured chip.
- *
- * Deliberately NOT another set of fills: the fill is the class now. Status
- * reads as weight and decoration, which leaves exactly one thing shouting.
+ * The quiet look of a lesson that is over (held, cancelled, holiday): the
+ * class's tint gives way to the sunken surface and a hairline, the class keeps
+ * its rail, and the text is ink-soft. Nothing is faded: `ink-soft` on `sunken`
+ * is one of the text pairs scripts/design-tokens-check.mjs holds at 4.5:1 or
+ * more in both themes. The chip also carries the state's icon (and its word in
+ * the accessible name), so "past" is never told by the grey alone.
  */
-export function statusTreatment(statusKey: string): {
+export interface PastTreatment {
+  /** Replaces the class's `tint`. */
+  fill: string;
+  /** Replaces the class's `border`. */
+  border: string;
+  /** Replaces the class's `text` on the name. */
+  text: string;
+}
+
+const PAST: PastTreatment = {
+  fill: "bg-hec-sunken",
+  border: "border-hec-line",
+  text: "text-hec-ink-soft",
+};
+
+export interface StatusTreatment {
+  /** Added to the chip or block: rings only, never opacity, so its text keeps its contrast. */
   wrapper: string;
+  /** Added to the class name (strike-through for cancelled, italic for a holiday). */
   label: string;
   showWarning: boolean;
-} {
+  /** Set for a lesson that is over; null while it is still to come or waiting for its register. */
+  past: PastTreatment | null;
+}
+
+/**
+ * How a status modifies a class-coloured chip.
+ *
+ * Deliberately NOT another set of fills: the fill is the class while a lesson
+ * is still ahead. Status reads as weight and decoration, which leaves exactly
+ * one thing shouting. A lesson that is over takes the quiet PAST look instead
+ * of being dimmed as a whole: the old `opacity-55/60/70` took its text below
+ * 4.5:1 (Aurelia R1/R2 schedule review).
+ */
+export function statusTreatment(statusKey: string): StatusTreatment {
   switch (statusKey) {
     case "needsAttention":
       return {
-        wrapper: "ring-2 ring-warning/70 ring-offset-1 ring-offset-background",
+        wrapper: "ring-2 ring-hec-warn ring-offset-1 ring-offset-hec-surface",
         label: "",
         showWarning: true,
+        past: null,
       };
     case "canceled":
-      return { wrapper: "opacity-55", label: "line-through decoration-2", showWarning: false };
+      return { wrapper: "", label: "line-through decoration-hec-danger decoration-2", showWarning: false, past: PAST };
     case "held":
-      return { wrapper: "opacity-60 saturate-[0.5]", label: "", showWarning: false };
+      return { wrapper: "", label: "", showWarning: false, past: PAST };
     case "holiday":
-      return { wrapper: "opacity-70 saturate-[0.3]", label: "italic", showWarning: false };
+      return { wrapper: "", label: "italic", showWarning: false, past: PAST };
     case "today":
-      return { wrapper: "ring-1 ring-primary/40", label: "", showWarning: false };
+      return { wrapper: "ring-1 ring-hec-brass/40", label: "", showWarning: false, past: null };
     default:
-      return { wrapper: "", label: "", showWarning: false };
+      return { wrapper: "", label: "", showWarning: false, past: null };
   }
 }
