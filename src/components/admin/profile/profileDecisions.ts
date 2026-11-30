@@ -29,6 +29,20 @@ export interface Decision {
 /** How many days ahead an enrolment's end counts as "ending soon". */
 export const ENDING_SOON_DAYS = 14;
 
+/**
+ * Today on the Hanoi clock, "YYYY-MM-DD": the school's day. (The UTC date is
+ * still yesterday until 07:00 in Hanoi, which would keep an enrolment that
+ * ended yesterday "current" for the first hours of the morning.)
+ */
+export function hanoiToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
 /** "YYYY-MM-DD" plus `days`, on the calendar (no clock, no time zone). */
 export function addDays(isoDay: string, days: number): string {
   const [y, m, d] = isoDay.split("-").map(Number);
@@ -82,10 +96,13 @@ export interface StudentRowForDecisions {
   enrollments?: StudentEnrollmentRow[] | null;
 }
 
+/** "YYYY-MM-DD" of a date column, or null. */
+const dayOf = (value: string | null | undefined): string | null => (value ? String(value).slice(0, 10) : null);
+
 /**
  * The classes the child is in now, from the profile's own enrolment rows: an
- * enrolment with no end, or one that ends today or later (the rule the profile
- * header has always used). One entry per class.
+ * enrolment that has started (today or earlier) and has no end, or ends today
+ * or later. One entry per class.
  */
 export function currentClassesOf(
   enrollments: StudentEnrollmentRow[] | null | undefined,
@@ -93,11 +110,37 @@ export function currentClassesOf(
 ): Array<{ id: string; name: string }> {
   const out: Array<{ id: string; name: string }> = [];
   for (const enrollment of enrollments ?? []) {
-    const ended = !!enrollment.end_date && String(enrollment.end_date) < todayIso;
+    const start = dayOf(enrollment.start_date);
+    const end = dayOf(enrollment.end_date);
+    const ended = end !== null && end < todayIso;
+    const started = start === null || start <= todayIso;
     const cls = one(enrollment.class);
-    if (!ended && cls?.id && !out.some((c) => c.id === cls.id)) out.push({ id: cls.id, name: cls.name || "Class" });
+    if (started && !ended && cls?.id && !out.some((c) => c.id === cls.id)) out.push({ id: cls.id, name: cls.name || "Class" });
   }
   return out;
+}
+
+/**
+ * Enrolments that start after today (and are not over before they start), one
+ * per class, earliest first: the child is enrolled, but not in the class yet.
+ */
+export function upcomingClassesOf(
+  enrollments: StudentEnrollmentRow[] | null | undefined,
+  todayIso: string,
+): Array<{ id: string; name: string; startDate: string }> {
+  const out: Array<{ id: string; name: string; startDate: string }> = [];
+  for (const enrollment of enrollments ?? []) {
+    const start = dayOf(enrollment.start_date);
+    const end = dayOf(enrollment.end_date);
+    if (start === null || start <= todayIso) continue;
+    if (end !== null && end < start) continue;
+    const cls = one(enrollment.class);
+    if (!cls?.id) continue;
+    const known = out.find((c) => c.id === cls.id);
+    if (!known) out.push({ id: cls.id, name: cls.name || "Class", startDate: start });
+    else if (start < known.startDate) known.startDate = start;
+  }
+  return out.sort((a, b) => a.startDate.localeCompare(b.startDate));
 }
 
 /**
@@ -117,7 +160,8 @@ export function endingSoonOf(
     const cls = one(enrollment.class);
     const continues = rows.some((other) => {
       if (other.id === enrollment.id) return false;
-      if (one(other.class)?.id !== cls?.id) return false;
+      // Without a class on either row there is nothing to say it is the same class.
+      if (!cls?.id || one(other.class)?.id !== cls.id) return false;
       const otherEnd = other.end_date ? String(other.end_date).slice(0, 10) : null;
       return otherEnd === null || otherEnd > end;
     });
@@ -131,7 +175,8 @@ export function studentDecisions(student: StudentRowForDecisions, todayIso: stri
   if (!student.is_active) return [];
   const out: Decision[] = [];
   const classes = currentClassesOf(student.enrollments, todayIso);
-  if (classes.length === 0) {
+  // A child whose class starts later is enrolled: nothing to decide about that.
+  if (classes.length === 0 && upcomingClassesOf(student.enrollments, todayIso).length === 0) {
     out.push({
       id: "no-class",
       text: "Active, but in no class now: enrol them, or deactivate the record.",
@@ -175,7 +220,10 @@ export interface TeacherRowForDecisions {
 /**
  * What needs a decision on a teacher's profile. `rate.isZero` is worked out by
  * the page from the teacher's row with src/lib/payRate (the one rate rule);
- * `rate.words` is that rate as the page prints it (`describeRate`).
+ * `rate.words` is that rate as the page prints it (`describeRate`). The row's
+ * rate columns are the rate in force now, mirrored from the effective-dated
+ * pay history (migration 20261021090000), so the sentence names "their record"
+ * and nothing about past months.
  */
 export function teacherDecisions(
   teacher: TeacherRowForDecisions,
