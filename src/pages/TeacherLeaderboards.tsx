@@ -14,9 +14,22 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { fetchAccessibleClasses } from "@/lib/teacherAccess";
+import { useSearchParams } from "react-router-dom";
+import { PageContextNote, useLessonContext } from "@/components/teacher/PageContext";
+import { contextNote, readPageContext, withClass } from "@/lib/teacherPageContext";
 
+/**
+ * C1 (30 Nov 2026): the class is in the address, `?class=<id>`, and a lesson link's `?session=<id>` opens that
+ * lesson's class, in Live when that lesson is running now. The page says which class it shows and why, with
+ * "Clear the link" (back to the class running now, or the first). Picking a class writes `?class=`. The page's
+ * name is the menu's, "Leaderboard".
+ */
 export default function TeacherLeaderboards() {
-  const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const ctx = readPageContext(searchParams);
+  const { lesson } = useLessonContext(ctx.sessionId);
+  const setSelectedClassId = (id: string | null) =>
+    setSearchParams((prev) => withClass(prev, id), { replace: true });
   const [viewMode, setViewMode] = useState<"standard" | "live">("standard");
   const [remainingTime, setRemainingTime] = useState<string | null>(null);
   const today = dayjs().format("YYYY-MM-DD");
@@ -58,6 +71,15 @@ export default function TeacherLeaderboards() {
     return activeSessions.find(s => activeClasses.some((c: any) => c.id === s.class_id));
   }, [activeSessions, activeClasses]);
 
+  // The class from the link: `?class=`, else the linked lesson's class (running now, or read). Only one of this
+  // teacher's own classes is selected; any other is said in the note and the page shows its usual class.
+  const runningLinked = ctx.sessionId ? activeSessions.find((s) => s.id === ctx.sessionId) : undefined;
+  const wantedClassId =
+    ctx.classId ?? runningLinked?.class_id ?? (lesson && lesson !== "failed" ? lesson.class_id : null);
+  const selectedClassId =
+    wantedClassId && (activeClasses || []).some((c: any) => c.id === wantedClassId) ? wantedClassId : null;
+  const note = contextNote({ ctx, classes: activeClasses ?? null, lesson });
+
   const displayClassId = selectedClassId || activeSessionClass?.class_id || activeClasses?.[0]?.id;
 
   // Auto-switch to live mode on initial load if there's an active session
@@ -66,6 +88,12 @@ export default function TeacherLeaderboards() {
       setViewMode("live");
     }
   }, [activeSessionClass, selectedClassId]);
+
+  // Opened from a lesson that is running now: Live for it, once (a later switch to Standard stays).
+  const runningLinkedId = runningLinked && runningLinked.class_id === displayClassId ? runningLinked.id : null;
+  useEffect(() => {
+    if (runningLinkedId) setViewMode("live");
+  }, [runningLinkedId]);
   
   // Check if selected class has an active session
   const activeSessionForClass = useMemo(() => 
@@ -130,10 +158,11 @@ export default function TeacherLeaderboards() {
   // Presentation only: the page frame, the controls and the states. The boards, the awarding grid and every
   // query above are as they were.
   return (
-    <Layout title="Class Leaderboards">
+    <Layout title="Leaderboard">
       <Page variant="workspace">
+        {/* One name for the page: the menu's and the breadcrumb's "Leaderboard" (R2 design consistency). */}
         <PageHeader
-          title="Class leaderboards"
+          title="Leaderboard"
           description="Points and awards for the classes you teach."
           meta={
             displayClassId ? (
@@ -216,6 +245,14 @@ export default function TeacherLeaderboards() {
               </div>
             </>
           }
+        />
+
+        <PageContextNote
+          note={note}
+          what="the leaderboard"
+          fallback="its usual class"
+          clearLabel="Clear the link"
+          onClear={() => setSelectedClassId(null)}
         />
 
         {isLoading ? (
