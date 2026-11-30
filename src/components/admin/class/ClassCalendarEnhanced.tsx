@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -223,10 +223,14 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
     [urlSession, sessions],
   );
   const [lessonNotShown, setLessonNotShown] = useState(false);
+  // The lesson this page has shown for the address's id: one that was open and then left the month's
+  // rows (deleted from its sheet) closes without the "not opened" note.
+  const shownLesson = useRef<string | null>(null);
+  if (selectedSession) shownLesson.current = selectedSession.id;
   useEffect(() => {
     if (!urlSession || !sessions || isFetching) return;
     if (sessions.some((s: any) => s.id === urlSession)) return;
-    setLessonNotShown(true);
+    if (shownLesson.current !== urlSession) setLessonNotShown(true);
     patchSearch(navigate, { session: null });
   }, [urlSession, sessions, isFetching, navigate]);
 
