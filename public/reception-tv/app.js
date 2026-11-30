@@ -938,6 +938,9 @@
   }
 
   // ------------------------------------------------------------ keep the TV awake
+  // assets/keepawake.mp4 is 640x360 H.264 Main, 10 s, with a silent track. The
+  // first one was 16x16: this TV never loaded it (readyState 0 for good, found
+  // 30 Nov 2026), so nothing was keeping the screen awake.
   // Consumer webOS shows its screensaver after a few idle minutes and denies a
   // developer app the call that would refuse it. It does not start one while a
   // video plays, so a 2-second black clip loops invisibly in a corner. It
