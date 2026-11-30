@@ -3,10 +3,11 @@
  * item 4), and with no child's name in an address (C2 ADM, QA-ENGINEERING-2 Minor 7).
  *
  * One rule for the three profiles and the class page (R5 Minor):
- *   1. a `returnTo` in the history state, put there by the link that opened the page (Home's "Start here", a
- *      family's child rows): "Back to Home", "Back to Gia đình Hoàng";
+ *   1. a `returnTo` in the history state, put there by the link that opened the page (Home's "Start here" and its
+ *      list, a family's bill links and child rows): "Back to Home", "Back to Gia đình Hoàng";
  *   2. an old link's `?from=<directory path and query>` (read once; the page then takes it out of the address);
- *   3. the directory as it was last left in this browser tab (sessionStorage, below): "Back to students (filtered)";
+ *   3. the directory as it was left in this browser tab, when it was left for THIS profile (sessionStorage, below):
+ *      "Back to students (filtered)";
  *   4. the plain directory: "Back to students".
  *
  * Where the search lives: a directory keeps its FILTERS in its own address (`/students?class=...&sort=...`), but the
@@ -87,8 +88,14 @@ export function profileHref(directory: Directory, id: string): string {
 export interface DirectoryMemory {
   /** "?class=...&sort=...", or "" */
   query: string;
-  /** what the search box asked for, or "" */
+  /** what the search box held, or "" */
   search: string;
+  /**
+   * The page the list was left for (the address in the bar when the list closed), set only once it has closed: a
+   * profile offers the way back to this list only when it is that page, so a profile opened from Home, a class or
+   * a report never offers an old search from earlier in the tab.
+   */
+  leftFor?: string;
 }
 
 const memoryKey = (directory: Directory) => `hec.directory.${directory}`;
@@ -101,15 +108,37 @@ function cleanQuery(query: unknown): string | null {
   return queryWithout(query, [SEARCH_PARAM, FROM_PARAM]);
 }
 
-/** Called by the directory whenever what it shows changes. */
-export function rememberDirectory(directory: Directory, query: string, search: string): void {
-  const q = cleanQuery(query);
-  if (q === null) return;
+/** A path fit to remember as where the list was left for: in-app, no query. */
+function cleanPath(path: unknown): string | null {
+  if (typeof path !== "string" || path.length === 0 || path.length > 500) return null;
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.includes("?")) return null;
+  return path;
+}
+
+function writeMemory(directory: Directory, memory: DirectoryMemory): void {
   try {
-    window.sessionStorage.setItem(memoryKey(directory), JSON.stringify({ query: q, search: search.slice(0, 200) }));
+    window.sessionStorage.setItem(memoryKey(directory), JSON.stringify(memory));
   } catch {
     /* storage blocked: the way back opens the plain list */
   }
+}
+
+/** Called by the directory whenever what it shows changes (it is on screen: not left for anywhere). */
+export function rememberDirectory(directory: Directory, query: string, search: string): void {
+  const q = cleanQuery(query);
+  if (q === null) return;
+  writeMemory(directory, { query: q, search: search.slice(0, 200) });
+}
+
+/**
+ * Called by the directory as it closes: the page it was left for (the address already in the bar) and the search
+ * as it stood in the box at that moment (a row can be opened before the pause that asks for it).
+ */
+export function rememberDirectoryLeft(directory: Directory, query: string, search: string, leftFor: string): void {
+  const q = cleanQuery(query);
+  const path = cleanPath(leftFor);
+  if (q === null) return;
+  writeMemory(directory, { query: q, search: search.slice(0, 200), ...(path ? { leftFor: path } : {}) });
 }
 
 /** The directory as it was last left in this tab, or null. */
@@ -117,10 +146,11 @@ export function readDirectoryMemory(directory: Directory): DirectoryMemory | nul
   try {
     const raw = window.sessionStorage.getItem(memoryKey(directory));
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { query?: unknown; search?: unknown };
+    const parsed = JSON.parse(raw) as { query?: unknown; search?: unknown; leftFor?: unknown };
     const query = cleanQuery(parsed?.query);
     const search = typeof parsed?.search === "string" ? parsed.search.slice(0, 200) : "";
-    return query === null ? null : { query, search };
+    const leftFor = cleanPath(parsed?.leftFor);
+    return query === null ? null : { query, search, ...(leftFor ? { leftFor } : {}) };
   } catch {
     return null;
   }
@@ -178,17 +208,19 @@ function directoryLink(directory: Directory, memory: DirectoryMemory): ReturnLin
 
 /**
  * The profile's way back, by the one rule above. `state` is the page's history state, `from` an old link's `?from=`
- * (null when absent), `memory` the directory's memory (`readDirectoryMemory`).
+ * (null when absent), `memory` the directory's memory (`readDirectoryMemory`), `path` this profile's own path: the
+ * memory counts only when the list was left for this very profile (else the plain directory).
  */
 export function returnLink(
   directory: Directory,
-  sources: { state?: unknown; from?: string | null; memory?: DirectoryMemory | null } = {},
+  sources: { state?: unknown; from?: string | null; memory?: DirectoryMemory | null; path?: string } = {},
 ): ReturnLink {
   const cameFrom = readReturnTo(sources.state);
   if (cameFrom) return { to: cameFrom.href, label: `Back to ${cameFrom.label}`, filtered: false };
   const old = legacyFrom(directory, sources.from);
   if (old) return directoryLink(directory, old);
-  if (sources.memory) return directoryLink(directory, sources.memory);
+  const memory = sources.memory;
+  if (memory && sources.path !== undefined && memory.leftFor === sources.path) return directoryLink(directory, memory);
   return { to: DIRECTORY_PATH[directory], label: `Back to ${directory}`, filtered: false };
 }
 
