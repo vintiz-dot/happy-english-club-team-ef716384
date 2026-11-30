@@ -41,8 +41,10 @@ ok("reset: 'Not your account?' waits behind a toggle (offered unless the session
   /k="reset\.notYouToggle"/.test(reset) && /k="reset\.notYouSteps"/.test(reset) && /\{!fromRecovery \|\| accountChange \?/.test(reset)
   && /aria-expanded=\{notYouOpen\}/.test(reset) && /const signedInHere = expired && ready;/.test(reset) && /k="reset\.expiredSignedIn"/.test(reset));
 ok("reset: an account change while the form is open clears the typed passwords and is said",
-  /if \(change\) \{\s*setPassword\(""\);\s*setConfirmPassword\(""\);/.test(reset) && /k="reset\.accountChanged" vars=\{\{ email: accountChange\.email \}\}/.test(reset)
-  && /k="reset\.accountSignedOut"/.test(reset) && /formOpenRef\.current = ready && !success && !urlError;/.test(reset));
+  /if \(change\) \{\s*\/\/[^\n]*\n\s*setPassword\(""\);\s*setConfirmPassword\(""\);/.test(reset) && /k="reset\.accountChanged" vars=\{\{ email: accountChange\.email \}\}/.test(reset)
+  && /k="reset\.accountSignedOut"/.test(reset) && /const open = ready && !success && !urlError;/.test(reset)
+  && /if \(open && !formOpenRef\.current\) openedAsRef\.current = identityRef\.current;/.test(reset)
+  && /if \(formOpenRef\.current\) setAccountChange\(accountNoticeOf\(openedAsRef\.current, next\)\);/.test(reset));
 ok("reset: nothing is sent while no account is signed in", /accountChange\?\.kind !== "signedOut"/.test(reset));
 ok("reset: the auth calls are the same three, once each, and nothing signs anyone out",
   (reset.match(/supabase\.auth\.updateUser\(\{ password \}\)/g) ?? []).length === 1
@@ -71,6 +73,11 @@ ok("reset: every new sentence is in the copy with its Vietnamese and the e-mail 
   ok("another person while the form is open is said, with their e-mail", same(R.accountChangeOf(A, B, true), { kind: "changed", email: "b@example.invalid" }));
   ok("signed out while the form is open is said", same(R.accountChangeOf(A, null, true), { kind: "signedOut" }));
   ok("signed in again as someone after a sign-out is a change", same(R.accountChangeOf(null, B, true), { kind: "changed", email: "b@example.invalid" }));
+  // The notice is said against the person the form opened for (review finding): it goes when they are back.
+  ok("notice: another person than the form opened for is said", same(R.accountNoticeOf(A, B), { kind: "changed", email: "b@example.invalid" }));
+  ok("notice: no session is said as signed out", same(R.accountNoticeOf(A, null), { kind: "signedOut" }));
+  ok("notice: signed out and back in as the same person says nothing", R.accountNoticeOf(A, A2) === null);
+  ok("notice: before the form opened for anyone, nothing", R.accountNoticeOf(undefined, B) === null);
 }
 
 // Aurelia C2 (R5 Minor 15): the public feedback form on the front door's patterns; its insert unchanged.
