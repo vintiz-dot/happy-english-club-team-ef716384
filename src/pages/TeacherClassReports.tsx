@@ -11,7 +11,7 @@ import { MonitorStrip } from "@/components/lessonWorkspace/MonitorStrip";
 import { useRecordingRows } from "@/components/lessonWorkspace/recordingRows";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { lessonMatches } from "@/lib/lessonWorkspace";
+import { lessonDay, lessonMatches } from "@/lib/lessonWorkspace";
 import { cn } from "@/lib/utils";
 
 /**
@@ -168,7 +168,7 @@ export default function TeacherClassReports() {
         className={cn(surfaceClass("plain", "sm", true), "flex min-h-hec-target min-w-0 flex-1 items-center gap-3 text-hec-ink")}>
         <div className="min-w-0 flex-1 space-y-1">
           <div className="font-medium text-hec-ink break-words">{r.className || "Lesson"}</div>
-          <div className="text-hec-small text-hec-ink-soft tabular-nums">{r.date} · {r.start}-{r.end}</div>
+          <div className="text-hec-small text-hec-ink-soft tabular-nums">{lessonDay(r.date)} · {r.start}-{r.end}</div>
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge tone={LABEL[r.state].tone}>{LABEL[r.state].text}</StatusBadge>
             {recordingBadge(r)}
@@ -193,7 +193,7 @@ export default function TeacherClassReports() {
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <span className="font-medium text-hec-ink break-words">{r.className || "Lesson"}</span>
-            <span className="text-hec-small text-hec-ink-soft tabular-nums">{r.date} · {r.start}-{r.end}</span>
+            <span className="text-hec-small text-hec-ink-soft tabular-nums">{lessonDay(r.date)} · {r.start}-{r.end}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge tone={LABEL[r.state].tone}>{LABEL[r.state].text}</StatusBadge>
@@ -238,8 +238,8 @@ export default function TeacherClassReports() {
             <FilterBar
               query={query}
               onQueryChange={(v) => setFilter("q", v)}
-              searchLabel="Find a lesson"
-              placeholder="Class name or date, e.g. 2026-11-28"
+              searchLabel="Find a lesson by class or date"
+              placeholder="e.g. Flyers or 28 Nov"
               resultCount={rows.length}
               formatResultCount={(n) => (n === 1 ? "1 lesson" : `${n} lessons`)}
               onReset={filtered ? () => setParams((prev) => { const p = new URLSearchParams(prev); p.delete("q"); p.delete("class"); return p; }, { replace: true }) : undefined}
