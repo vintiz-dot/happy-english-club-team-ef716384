@@ -2,12 +2,13 @@
 //   c1ops-reception           /admin?tab=reception            the desk queue on top (4 rows) over the "On the screen" tab
 //                             &rtab=Feedback | The screen     presses that tab (Feedback: the waiting messages; The screen: form link row)
 //                             &state=error                    the queue's enrolment row says "Could not be counted"
+//                             &seen=now|recent|yesterday|week|never   when the TV last checked in (C2 R2, the header chip)
 //   c1ops-requests-decided    /admin/enrollment-requests      two waiting requests and "Recently decided" (approved, declined,
 //                             and one with no decision date); &state=empty empties every table: "No request is waiting"
 //   student home wallet: use the original screen `student-home&economy=1`; to see the offline state, open it, then set the
 //   browser offline (devtools > Network > Offline) before it loads: "Cash not loaded yet", never 0.
 import { ME } from "../fixtures";
-import { iso } from "../helpers";
+import { iso, nowIso, param } from "../helpers";
 import { LONG, adminWorld } from "./adminWorld";
 import type { DbPart, ScreenDef } from "./types";
 
@@ -46,7 +47,24 @@ export const C1OPS_SCREENS: Record<string, ScreenDef> = {
     query: { tab: "reception" },
     name: ADMIN,
     pressTab: "rtab",
-    build: () => world(),
+    build: () => {
+      // C2 ADM (R5 Major R2): &seen=now|recent|yesterday|week|never sets when the TV last checked in, so the header
+      // chip can be judged in each wording ("Screen on now", "... 25 min ago", "... yesterday at 18:00",
+      // "... on <date> at 18:00", "has not checked in yet"; the default is today 10:00: "... at 10:00 today").
+      const base = world();
+      const seen = param("seen");
+      if (!seen) return base;
+      const at: Record<string, string | null> = {
+        now: nowIso(),
+        recent: new Date(Date.now() - 25 * 60_000).toISOString(),
+        yesterday: iso(-1, 18),
+        week: iso(-6, 18),
+        never: null,
+      };
+      if (!(seen in at)) return base;
+      const settings = ((base.tables?.reception_settings ?? []) as any[]).map((s) => ({ ...s, last_seen_at: at[seen] }));
+      return world({ reception_settings: settings });
+    },
   },
   "c1ops-requests-decided": {
     role: "admin",
