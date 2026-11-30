@@ -20,17 +20,12 @@
 export const PAYROLL_FIGURE = {
   earned: "Lessons marked Held, each priced at the pay rate in force on its own date. An assistant marked absent is not paid for that lesson.",
   totalProjected: "Held and Scheduled lessons of the month, priced the same way.",
-  stillToCome: "Total projected less earned: the Scheduled lessons not held yet.",
   atScheduledLengths: "The same Held and Scheduled lessons, each costed at the length its class is set for.",
-  vsSchedule: "Total projected less the figure at scheduled lengths: what lessons run at another length add or save.",
 } as const;
 
 /** The admin table's columns, in one sentence for the section under the totals. */
 export const PAYROLL_COLUMNS =
   "Earned is the held lessons; Projected is the scheduled lessons still to come; Total Projected is both; vs schedule is what lessons run at another length than their class's add or save. Every figure is calculate-payroll's.";
-
-/** Why a figure on a closed month's admin screen is today's and not the paid one. */
-export const PAYROLL_CLOSED_LIVE = "worked out today, not the figures as closed";
 
 /** The admin's month state, in words. `on` is the close date ("2 November 2026") when known. */
 export const PAYROLL_PERIOD = {
