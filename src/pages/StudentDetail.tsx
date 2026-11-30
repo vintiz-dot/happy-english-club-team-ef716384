@@ -47,7 +47,10 @@ import {
 import {
   ageOn,
   currentClassesOf,
+  dayWords,
+  hanoiToday,
   studentDecisions,
+  upcomingClassesOf,
   type DecisionAction,
 } from "@/components/admin/profile/profileDecisions";
 import { FROM_PARAM, returnLink } from "@/components/admin/profile/returnPath";
@@ -169,9 +172,11 @@ const StudentDetail = () => {
     );
   }
 
-  // The classes the child is in now: an enrolment with no end, or one that ends today or later.
-  const todayIso = new Date().toISOString().slice(0, 10);
+  // The classes the child is in now: an enrolment that has started and has no end, or ends today or
+  // later, on the Hanoi day. A class that starts later is said as such, not as "in class now".
+  const todayIso = hanoiToday();
   const currentClasses = currentClassesOf(student.enrollments as any[], todayIso);
+  const upcomingClasses = upcomingClassesOf(student.enrollments as any[], todayIso);
   const decisions = studentDecisions(student as any, todayIso);
 
   const firstClassId: string | null = one(((student.enrollments || [])[0] as any)?.class)?.id ?? null;
@@ -184,9 +189,12 @@ const StudentDetail = () => {
       };
   const classCount = currentClasses.length;
   const classWords = `${classCount} ${classCount === 1 ? "class" : "classes"}`;
+  const firstStart = upcomingClasses[0];
   const summary = student.is_active
     ? classCount === 0
-      ? "In no class now"
+      ? firstStart
+        ? `Starts ${firstStart.name} on ${dayWords(firstStart.startDate)}`
+        : "In no class now"
       : `In ${classWords} now`
     : classCount > 0
       ? `Still enrolled in ${classWords}`
@@ -213,6 +221,8 @@ const StudentDetail = () => {
         ) : (
           <FactValue quiet>None</FactValue>
         ),
+      // A class the child is enrolled in from a later date (the first of them).
+      hint: firstStart ? `${firstStart.name} from ${dayWords(firstStart.startDate)}` : undefined,
     },
     {
       id: "family",
