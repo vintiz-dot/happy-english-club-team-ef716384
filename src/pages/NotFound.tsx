@@ -46,11 +46,13 @@ const NotFound = () => {
             </p>
             <p className="mt-1 break-all font-mono text-hec-small text-hec-ink">{location.pathname}</p>
           </div>
-          {/* C1: what the person can do next, in words, before the buttons that do it; the same signed-in / signed-out
-              rule as the button beside it (both open /dashboard, which sends a signed-out visitor to sign-in). */}
-          <p className="text-hec-body text-hec-ink-soft">
-            <BiLine k={signedOut ? "notFound.nextSignedOut" : "notFound.next"} viClassName="text-hec-small" />
-          </p>
+          {/* C1: what the person can do next, in words, before the buttons that do it. Said only once the session
+              has been read, so it never claims "your home page" to a visitor and then changes its mind. */}
+          {!loading ? (
+            <p className="text-hec-body text-hec-ink-soft">
+              <BiLine k={signedOut ? "notFound.nextSignedOut" : "notFound.next"} viClassName="text-hec-small" />
+            </p>
+          ) : null}
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
               to="/dashboard"
