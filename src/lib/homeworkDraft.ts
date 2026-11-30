@@ -9,6 +9,15 @@
  *
  * localStorage can be missing or throw (blocked site data, some private windows, previews): every access is
  * guarded and the form then simply works without a draft. Nothing here is sent anywhere.
+ *
+ * C2 STU (30 Nov 2026, QA-ENGINEERING-2):
+ *   - Once the server confirmed the hand-in (clear()), no later flush writes the sent answer back: closing the sheet
+ *     while the early-bonus check still runs used to store the sent text WITH the sent photo's name, so reopening
+ *     showed the form and asked for the photo again. A draft starts again only when the child changes the text or
+ *     chooses another photo.
+ *   - Drafts expire: one older than DRAFT_MAX_AGE_MS (14 days), or with no time on it, is dropped when it is read,
+ *     and pruneDrafts() drops this child's drafts for homework that is no longer in their list (the homework page
+ *     calls it after a successful read of the list).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -28,7 +37,18 @@ export interface DraftStorage {
 
 export const DRAFT_DEBOUNCE_MS = 400;
 
-export const homeworkDraftKey = (studentId: string, homeworkId: string) => `hec-hw-draft:v1:${studentId}:${homeworkId}`;
+/** A draft older than this is dropped when it is read (14 days). */
+export const DRAFT_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+
+const DRAFT_PREFIX = "hec-hw-draft:v1:";
+
+export const homeworkDraftKey = (studentId: string, homeworkId: string) => `${DRAFT_PREFIX}${studentId}:${homeworkId}`;
+
+/** Is this draft past its age (or without a time, so its age cannot be told)? */
+export function draftExpired(draft: HomeworkDraft, now: number = Date.now()): boolean {
+  if (!(draft.savedAt > 0)) return true;
+  return now - draft.savedAt > DRAFT_MAX_AGE_MS;
+}
 
 /** True when an answer has something in it (the editor gives "" when empty; old rows can be "<p></p>"). */
 export function hasAnswerText(html: string | null | undefined): boolean {
@@ -97,18 +117,64 @@ export function clearDraft(studentId: string, homeworkId: string, storage: Draft
 
 /**
  * The draft that should fill the form when it opens: the stored one, unless it is older than the hand-in the server
- * already holds (the child sent from another device since), in which case it is dropped.
+ * already holds (the child sent from another device since), or past its age (DRAFT_MAX_AGE_MS): then it is dropped.
  */
-export function draftToRestore(draft: HomeworkDraft | null, submittedAt: string | null | undefined): HomeworkDraft | null {
+export function draftToRestore(
+  draft: HomeworkDraft | null,
+  submittedAt: string | null | undefined,
+  now: number = Date.now(),
+): HomeworkDraft | null {
   if (!draft) return null;
+  if (draftExpired(draft, now)) return null;
   const sent = submittedAt ? Date.parse(submittedAt) : NaN;
   if (Number.isFinite(sent) && draft.savedAt > 0 && draft.savedAt < sent) return null;
   return draft;
 }
 
+/** Storage that can also be walked (localStorage can). */
+export interface DraftStorageList extends DraftStorage {
+  readonly length: number;
+  key(index: number): string | null;
+}
+
 /**
- * The draft found when the form mounted (null: none), read once. A stale one (older than the saved hand-in) is
- * removed here.
+ * Drops this child's drafts for homework that is no longer in their list, and any of theirs past its age. Called
+ * with the ids of a list that was READ SUCCESSFULLY (never after a failed read: that would look like "no homework").
+ * Other children's drafts on the same device are left alone. Returns how many were dropped.
+ */
+export function pruneDrafts(
+  studentId: string,
+  homeworkIds: readonly string[],
+  now: number = Date.now(),
+  storage: DraftStorageList | null = defaultStorage() as DraftStorageList | null,
+): number {
+  if (!storage || !studentId) return 0;
+  const prefix = `${DRAFT_PREFIX}${studentId}:`;
+  const keep = new Set(homeworkIds.map(String));
+  const drop: string[] = [];
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (!key || !key.startsWith(prefix)) continue;
+      const homeworkId = key.slice(prefix.length);
+      if (!keep.has(homeworkId)) {
+        drop.push(key);
+        continue;
+      }
+      const draft = parseDraft(storage.getItem(key));
+      if (!draft || draftExpired(draft, now)) drop.push(key);
+    }
+    // removed after the walk: removing during it moves the indexes
+    for (const key of drop) storage.removeItem(key);
+  } catch {
+    /* storage blocked part way: what was not dropped is dropped on a later read */
+  }
+  return drop.length;
+}
+
+/**
+ * The draft found when the form mounted (null: none), read once. A stale one (older than the saved hand-in, or past
+ * its age) is removed here.
  */
 export function useInitialDraft(studentId: string, homeworkId: string, submittedAt: string | null | undefined): HomeworkDraft | null {
   const [restored] = useState<HomeworkDraft | null>(() => {
@@ -141,8 +207,11 @@ export function useHomeworkDraft({
   enabled: boolean;
 }) {
   const timer = useRef<number | null>(null);
-  /** the text that was just handed in: not written back as a draft until the child changes it */
-  const sentText = useRef<string | null>(null);
+  /**
+   * What was just handed in (set by clear(), after the server answered): never written back as a draft, by any later
+   * flush (the debounce, the photo's effect, or the close), until the child changes the text or chooses another photo.
+   */
+  const sent = useRef<{ text: string; photoName: string | null } | null>(null);
   const latest = useRef({ text, photoName, baseline, enabled });
   latest.current = { text, photoName, baseline, enabled };
 
@@ -153,7 +222,9 @@ export function useHomeworkDraft({
     }
     const { text: t, photoName: p, baseline: b, enabled: on } = latest.current;
     if (!on) return;
-    if (sentText.current !== null && t === sentText.current && !p) return;
+    // the answer the server already holds (the sent text, with no photo or the sent photo): nothing to keep
+    const done = sent.current;
+    if (done && t === done.text && (!p || p === done.photoName)) return;
     if (t === b && !p) {
       clearDraft(studentId, homeworkId);
       return;
@@ -164,13 +235,15 @@ export function useHomeworkDraft({
   // the text: debounced
   useEffect(() => {
     if (!enabled) return;
-    if (sentText.current !== null && text !== sentText.current) sentText.current = null;
+    if (sent.current && text !== sent.current.text) sent.current = null;
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(flush, DRAFT_DEBOUNCE_MS);
   }, [text, enabled, flush]);
 
-  // the photo's name: at once (a reload a moment after choosing it must still know about it)
+  // the photo's name: at once (a reload a moment after choosing it must still know about it). Another photo chosen
+  // after a hand-in starts a draft again; the sent photo being taken off the form (null) does not.
   useEffect(() => {
+    if (sent.current && photoName && photoName !== sent.current.photoName) sent.current = null;
     if (enabled) flush();
   }, [photoName, enabled, flush]);
 
@@ -182,7 +255,7 @@ export function useHomeworkDraft({
       window.clearTimeout(timer.current);
       timer.current = null;
     }
-    sentText.current = latest.current.text;
+    sent.current = { text: latest.current.text, photoName: latest.current.photoName };
     clearDraft(studentId, homeworkId);
   }, [studentId, homeworkId]);
 
