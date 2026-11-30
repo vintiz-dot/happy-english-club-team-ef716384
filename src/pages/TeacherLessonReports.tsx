@@ -351,6 +351,7 @@ function usePlayer(recordingId: string | null, offsetS: number) {
     if (gone) { setError(WORDING_AUDIO_GONE); return; }
     const hit = chunkAt(chunks.data ?? [], offsetS, t);
     if (!hit || !ref.current) { setError("The recording of this moment is no longer kept."); return; }
+    const failed = "The recording of this moment could not be played. Its audio may already have been deleted.";
     try {
       if (loadedPath.current !== hit.path || !ref.current.src) {
         loadedPath.current = null;
@@ -362,14 +363,21 @@ function usePlayer(recordingId: string | null, offsetS: number) {
       }
       ref.current.currentTime = hit.at;
       stopAt.current = until !== undefined ? hit.at + Math.max(0.5, until - t) : null;
+    } catch {
+      // The download (or the part's set-up) failed: the audio may be gone.
+      loadedPath.current = null;
+      setError(failed);
+      return;
+    }
+    try {
       await ref.current.play();
     } catch (e: unknown) {
-      // C3 (R6 Minor 5): a Play the browser refused is not deleted audio; the part stays loaded for the next press.
+      // C3 (R6 Minor 5): a start the browser refused is not deleted audio; the part stays loaded for the next press.
       const why = playRejection(e);
       if (why === "aborted") return;
       if (why === "held") { setError(WORDING_PLAY_HELD); return; }
       loadedPath.current = null;
-      setError("The recording of this moment could not be played. Its audio may already have been deleted.");
+      setError(failed);
     }
   };
   const onTime = () => {
