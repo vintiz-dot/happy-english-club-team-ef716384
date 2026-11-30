@@ -4,11 +4,12 @@
 //   student-schedule      /student/dashboard?tab=schedule
 //   student-inactive      a child whose only enrolment ended (InactiveStudentLanding + the class catalogue)
 //   student-demo          a child never enrolled (DemoDashboard + the class catalogue)
+//                         (both: &catalog=empty | failed | loading, C3 STU, R6 N2)
 //   student-homework-saved  C2 STU (R5 m13): the homework page with "Reading log: read aloud" open on its SAVED result,
 //                         handed in 50 minutes ago with words AND a photo, so the read-back ("What you handed in", the
 //                         text, the photo, its file button) is on screen. /student/assignments?homework=hw-done-text
 import { STUDENT_ID } from "../fixtures";
-import { day } from "../helpers";
+import { day, param } from "../helpers";
 import type { DbPart, ScreenDef } from "./types";
 
 const CLS = { id: "cls-1", name: "Starters Stars (Mon/Wed)" };
@@ -26,6 +27,18 @@ const catalogue = () => ({
   ],
   enrollment_requests: [],
 });
+
+/**
+ * C3 STU (R6 N2): the catalogue's other states on student-inactive and student-demo, by `&catalog=`:
+ *   empty    no class is open for joining (the EmptyState with who to ask)
+ *   failed   the classes read fails (the ErrorState with Retry; nothing is drawn as "no classes")
+ *   loading  the classes read is never answered (the two cards' shapes)
+ * Anything else (or nothing): the two open classes, as before.
+ */
+const CATALOG = param("catalog");
+const catalogueFor = () => (CATALOG === "empty" ? { ...catalogue(), classes: [] } : catalogue());
+const catalogueState = (): Pick<DbPart, "fail" | "pause"> =>
+  CATALOG === "failed" ? { fail: ["classes"] } : CATALOG === "loading" ? { pause: ["classes"] } : {};
 
 /** The schedule month: lessons of the child's class, marks, points and homework due (StudentScheduleCalendar). */
 function scheduleTables(): Record<string, any[]> {
@@ -90,11 +103,12 @@ export const STUDENT_SCREENS: Record<string, ScreenDef> = {
   "student-schedule": ON_HOME("schedule", () => ({ tables: scheduleTables() })),
   "student-inactive": ON_HOME(null, () => ({
     tables: {
-      ...catalogue(),
+      ...catalogueFor(),
       enrollments: [{ id: "enr-1", student_id: STUDENT_ID, class_id: CLS.id, start_date: day(-300), end_date: day(-30), classes: { ...CLS, economy_mode: false, points_to_cash_rate: 0 } }],
     },
+    ...catalogueState(),
   })),
-  "student-demo": ON_HOME(null, () => ({ tables: { ...catalogue(), enrollments: [] } })),
+  "student-demo": ON_HOME(null, () => ({ tables: { ...catalogueFor(), enrollments: [] }, ...catalogueState() })),
   "student-homework-saved": {
     role: "student", path: "/student/assignments", name: CHILD, query: { homework: "hw-done-text" }, build: savedHomework,
   },
