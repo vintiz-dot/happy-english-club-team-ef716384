@@ -43,6 +43,8 @@ export interface TranscriptPlayerProps {
   revealAt?: { t: number; key: number } | null;
   /** Opens Who spoke at a voice group (lines whose group nobody has answered). Omit to hide the button. */
   onAnswer?: (group: string) => void;
+  /** The voice groups Who spoke can answer now (read, with a row, no answer). Given: only their lines offer it. */
+  answerable?: ReadonlySet<string>;
   /** Default "Transcript". */
   title?: string;
   headingAs?: HeadingLevel;
@@ -83,12 +85,12 @@ function lineNear(lines: WorkspaceLine[], t: number | null): number {
 }
 
 const Row = memo(function Row({
-  line, marker, canSeek, onSeek, onAnswer, register,
+  line, marker, canSeek, onSeek, onAnswer, open, register,
 }: {
   line: WorkspaceLine; marker: Marker; canSeek: boolean; onSeek: (t: number) => void;
-  onAnswer?: (group: string) => void; register: (i: number, el: HTMLLIElement | null) => void;
+  onAnswer?: (group: string) => void; open?: ReadonlySet<string>; register: (i: number, el: HTMLLIElement | null) => void;
 }) {
-  const answerable = !!onAnswer && canAnswerLine(line.speaker);
+  const answerable = !!onAnswer && canAnswerLine(line.speaker) && (!open || (!!line.speaker.group && open.has(line.speaker.group)));
   return (
     <li
       ref={(el) => register(line.i, el)}
@@ -135,7 +137,7 @@ const Row = memo(function Row({
 });
 
 export function TranscriptPlayer({
-  view, access, position, playing, canSeek, onSeek, noSeekReason, linkedAt = null, revealAt = null, onAnswer,
+  view, access, position, playing, canSeek, onSeek, noSeekReason, linkedAt = null, revealAt = null, onAnswer, answerable,
   title = "Transcript", headingAs = "h3", divided = true, initialLimit = 400, className,
 }: TranscriptPlayerProps) {
   const motion = useMotionLevel();
@@ -161,7 +163,8 @@ export function TranscriptPlayer({
   // A link's moment, marked only when nothing plays (no position): never a made-up playhead.
   const linkedSorted = position === null && canSeek === false ? lineNear(sorted, linkedAt) : -1;
   const linked = linkedSorted >= 0 ? sorted[linkedSorted].i : -1;
-  const counts = useMemo(() => classCounts(view?.lines ?? []), [view]);
+  // Every line the transcript shows, timed or not, is counted in the legend and the filter.
+  const counts = useMemo(() => classCounts([...(view?.lines ?? []), ...(view?.untimed ?? [])]), [view]);
 
   const items = useMemo<Item[]>(() => {
     if (!view) return [];
@@ -256,10 +259,11 @@ export function TranscriptPlayer({
         canSeek={canSeek}
         onSeek={stableSeek}
         onAnswer={answer}
+        open={answerable}
         register={register}
       />
     ))
-  ), [shown, active, linked, playing, canSeek, stableSeek, answer, register]);
+  ), [shown, active, linked, playing, canSeek, stableSeek, answer, answerable, register]);
 
   if (access !== "visible") {
     return (
@@ -277,9 +281,11 @@ export function TranscriptPlayer({
     );
   }
 
-  const untimed = view.untimed ?? [];
+  const allUntimed = view.untimed ?? [];
+  // The filter applies to the lines with no time too, so its counts and what it shows agree.
+  const untimed = filter === "all" ? allUntimed : allUntimed.filter((l) => speakerClassOf(l.speaker) === filter);
   const filters: { value: Filter; label: string; n: number }[] = [
-    { value: "all", label: "All lines", n: view.lines.length },
+    { value: "all", label: "All lines", n: view.lines.length + allUntimed.length },
     ...SPEAKER_CLASSES.filter((c) => counts[c] > 0).map((c) => ({ value: c as Filter, label: CLASS_WORD[c], n: counts[c] })),
   ];
   const linkedLine = linked >= 0 ? view.lines.find((l) => l.i === linked) ?? null : null;
@@ -291,14 +297,14 @@ export function TranscriptPlayer({
       size="md"
       divided={divided}
       className={className}
-      description={`${view.lines.length} line${view.lines.length === 1 ? "" : "s"}${untimed.length ? ` with times, ${untimed.length} without` : ""}${view.durationS ? `, ${duration(view.durationS)}` : ""}. ${READ_ONLY_HERE}`}
+      description={`${view.lines.length} line${view.lines.length === 1 ? "" : "s"}${allUntimed.length ? ` with times, ${allUntimed.length} without` : ""}${view.durationS ? `, ${duration(view.durationS)}` : ""}. ${READ_ONLY_HERE}`}
     >
       {view.status === "unknown_shape" ? (
         <p className="mb-3 rounded-hec-md border border-hec-warn/40 bg-hec-warn-tint p-3 text-hec-small text-hec-warn">
           This report is in a shape this screen does not know; some parts may be missing.
         </p>
       ) : null}
-      {!view.lines.length && !untimed.length ? (
+      {!view.lines.length && !allUntimed.length ? (
         <EmptyState compact kind="none" title="No lines in this transcript" body="The report has no written lines for this lesson." />
       ) : (
         <>
