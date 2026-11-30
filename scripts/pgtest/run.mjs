@@ -318,6 +318,8 @@ const SUITES = [
   // content, settings and approval are admin-only.
   // Reception display, class time: which classes the screen is about now (focus.js).
   { name: "reception focus", file: "reception-focus.test.mjs", migrations: [] },
+  // Reception class time: a lesson's clips (own class, the children's other classes, siblings).
+  { name: "reception highlight links", file: "reception-highlight-links.test.mjs", migrations: [] },
   // Class highlights: teachers/TAs upload pending clips, only admins approve (reception TV).
   { name: "class highlights", file: "class-highlights.test.mjs", migrations: ["20261129090000_class_highlights.sql"] },
   {

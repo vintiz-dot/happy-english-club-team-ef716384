@@ -47,7 +47,8 @@
       else if (t >= a - ARRIVE_BEFORE && t < a + ARRIVE_AFTER) mode = "arrive";
       if (!mode) continue;
       if (byClass[s.class_name] && byClass[s.class_name].mode === "leave") continue;
-      byClass[s.class_name] = { class_name: s.class_name, mode: mode, start: String(s.start).slice(0, 5), end: String(s.end || "").slice(0, 5) };
+      byClass[s.class_name] = { class_name: s.class_name, mode: mode, start: String(s.start).slice(0, 5), end: String(s.end || "").slice(0, 5),
+        highlight_ids: s.highlight_ids || null };
     }
     for (var k in byClass) if (byClass.hasOwnProperty(k)) out.push(byClass[k]);
     out.sort(function (x, y) {
