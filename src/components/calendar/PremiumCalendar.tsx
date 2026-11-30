@@ -440,13 +440,10 @@ export default function PremiumCalendar({
     showVarianceChip,
   };
   const choicesToFold = foldFilters && filtersHaveContent({ ...filterProps, part: "choices" });
-  // "Filters (2 on)": how many kinds of filter are on (a class, a teacher, a state, registers, length).
+  // "Filters (2 on)": how many kinds of the panel's own filter are on (a class, a teacher, a state). The register
+  // and length filters are their chips in the open, pressed, so they are not counted here.
   const filtersOn =
-    (filters.classes.length > 0 ? 1 : 0) +
-    (filters.teachers.length > 0 ? 1 : 0) +
-    (filters.statuses.length > 0 ? 1 : 0) +
-    (filters.actionableOnly ? 1 : 0) +
-    (filters.varianceOnly ? 1 : 0);
+    (filters.classes.length > 0 ? 1 : 0) + (filters.teachers.length > 0 ? 1 : 0) + (filters.statuses.length > 0 ? 1 : 0);
 
   return (
     <DndContext
@@ -456,7 +453,8 @@ export default function PremiumCalendar({
       onDragEnd={handleDragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <div className={cn("space-y-3", className)}>
+      {/* data-calendar-root: the time grid watches this box to fit itself to the room left on the first screen. */}
+      <div data-calendar-root="" className={cn("space-y-3", className)}>
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">

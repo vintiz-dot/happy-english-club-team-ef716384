@@ -328,9 +328,12 @@ export default function TimeGridView({
   // nothing to move, and today's 17:30 lessons sat at y 882 of a 900 px screen under the empty 13:00 rows.
   // Sized to the room left, the box scrolls inside itself and the opening puts today's first lesson right
   // under the day row, on the first screen. Never below MIN_BOX (a day row and about six half-hours) nor above
-  // the old cap; measured from the document's top, so a scrolled page measures the same. Set before the
-  // opening below runs (same commit, declared first), and again when the window's width, or its height by
-  // more than a phone's address bar, changes. A style on the element: no re-render, and nothing animates.
+  // the old cap; measured from the document's top, so a scrolled page measures the same. A grid whose day row
+  // is not on the first screen at all keeps the old box (there is no first screen to fit, and a short box only
+  // costs the person who scrolls to it). Set before the opening below runs (same commit, declared first);
+  // again when what sits above it changes height (the calendar's Filters, its key, a chip that appears: a
+  // ResizeObserver on the calendar, `data-calendar-root`), and when the window's width, or its height by more
+  // than a phone's address bar, changes. A style on the element: no re-render, and nothing animates.
   const lastFit = useRef<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
     const fit = (force: boolean) => {
@@ -342,14 +345,34 @@ export default function TimeGridView({
       if (!force && last && last.w === w && Math.abs(last.h - h) < 120) return;
       lastFit.current = { w, h };
       const docTop = el.getBoundingClientRect().top + window.scrollY;
-      const room = Math.round(h - docTop - 16);
       const cap = Math.round(Math.max(416, h * 0.7));
-      el.style.maxHeight = `${Math.max(MIN_BOX, Math.min(room, cap))}px`;
+      const onFirstScreen = docTop < h - 120;
+      const room = Math.round(h - docTop - 16);
+      const next = `${onFirstScreen ? Math.max(MIN_BOX, Math.min(room, cap)) : cap}px`;
+      if (el.style.maxHeight !== next) el.style.maxHeight = next;
     };
     fit(true);
     const onResize = () => fit(false);
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    // What sits above the grid inside the calendar (Filters, the key, the alert chips) moves it down or up. The
+    // fit reads only the grid's top, which its own height does not change, so this settles at once.
+    // Fitted in the next frame, outside the observer's callback, so a change of the grid's own height never makes
+    // the observer report a loop.
+    let frame = 0;
+    const root = scrollRef.current?.closest("[data-calendar-root]");
+    const ro =
+      root && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => fit(true));
+          })
+        : null;
+    if (root && ro) ro.observe(root);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      ro?.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, []);
 
   useLayoutEffect(() => {
