@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -39,9 +39,24 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
   const [allowSupersede, setAllowSupersede] = useState(false);
   const [supersedeReason, setSupersedeReason] = useState("");
 
-  const { data: existingSnapshots = [] } = useMonthSnapshots(month);
+  // What is already closed. A failed read is "not known", never "nothing closed":
+  // the counts below would call every closed student new, so Close stays off
+  // until the check works (a state; the close itself is unchanged).
+  const {
+    data: existingSnapshots = [],
+    isLoading: loadingSnapshots,
+    isError: snapshotsFailed,
+    isFetching: refetchingSnapshots,
+    refetch: refetchSnapshots,
+  } = useMonthSnapshots(month);
 
-  const { data: targetStudentIds, isLoading: loadingTargets } = useQuery({
+  const {
+    data: targetStudentIds,
+    isLoading: loadingTargets,
+    isError: targetsFailed,
+    isFetching: refetchingTargets,
+    refetch: refetchTargets,
+  } = useQuery({
     queryKey: ["close-month-targets", month],
     enabled: open,
     // Month-aware roster: a student deactivated after this month was still
@@ -116,6 +131,15 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
   });
 
   const willActuallyWrite = allowSupersede ? totalTargets : newCloseCount;
+  // Either count could not be read: nothing below is a finding, and Close is unavailable.
+  const countsUnknown = snapshotsFailed || targetsFailed;
+  const counting = loadingTargets || loadingSnapshots;
+
+  // A failure from the last try is shown inside the dialog until it is opened again. Display only.
+  const { reset: resetClose } = closeMutation;
+  useEffect(() => {
+    if (!open) resetClose();
+  }, [open, resetClose]);
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && !closeMutation.isPending && onClose()}>
@@ -135,7 +159,36 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
         </DialogHeader>
 
         <div className="space-y-4 text-hec-small text-hec-ink">
-          {loadingTargets ? (
+          {countsUnknown ? (
+            <div role="alert" className="space-y-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4">
+              <p className="flex items-start gap-2 font-medium text-hec-warn">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">
+                  {snapshotsFailed && targetsFailed
+                    ? `Could not count the billed students, or check whether ${formatMonthLabel(month)} is already closed`
+                    : snapshotsFailed
+                      ? `Could not check whether ${formatMonthLabel(month)} is already closed`
+                      : `Could not count the billed students for ${formatMonthLabel(month)}`}
+                </span>
+              </p>
+              <p className="break-words text-hec-ink-soft">
+                Closing stays unavailable until this check works, so nothing is counted as new by mistake. Nothing
+                was changed.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-hec-target"
+                disabled={refetchingSnapshots || refetchingTargets}
+                onClick={() => {
+                  if (snapshotsFailed) void refetchSnapshots();
+                  if (targetsFailed) void refetchTargets();
+                }}
+              >
+                {refetchingSnapshots || refetchingTargets ? "Checking again…" : "Check again"}
+              </Button>
+            </div>
+          ) : counting ? (
             <div className="flex items-center gap-2 text-hec-ink-soft">
               <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
               Counting targets…
@@ -148,7 +201,7 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               <Row label="To be snapshotted" value={willActuallyWrite} bold />
             </div>
           )}
-          {!loadingTargets && (
+          {!counting && !countsUnknown && (
             <p className="break-words text-hec-small text-hec-ink-soft">
               {willActuallyWrite === 0
                 ? alreadyClosedCount > 0
@@ -204,6 +257,16 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               )}
             </div>
           )}
+
+          {/* The close was refused or did not answer: said here as well as in the toast (DS s.14). */}
+          {closeMutation.isError && !closeMutation.isPending && (
+            <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
+              <p className="font-medium text-hec-danger">The month was not closed.</p>
+              <p className="mt-1 text-hec-ink-soft">
+                {(closeMutation.error as { message?: string } | null)?.message || "Failed to close month"}
+              </p>
+            </div>
+          )}
         </div>
 
         <DialogFooter className="sm:flex-wrap">
@@ -224,7 +287,8 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
             onClick={() => closeMutation.mutateAsync().catch(() => {})}
             disabled={
               closeMutation.isPending ||
-              loadingTargets ||
+              counting ||
+              countsUnknown ||
               willActuallyWrite === 0 ||
               (allowSupersede && !supersedeReason.trim())
             }
