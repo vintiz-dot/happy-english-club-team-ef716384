@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import Layout from "@/components/Layout";
@@ -9,19 +9,48 @@ import { Bi } from "@/components/student/band/Bi";
 import { LkText } from "@/components/student/looking/LkText";
 import { useAuth } from "@/hooks/useAuth";
 import { useLoginChallenge } from "@/hooks/useLoginChallenge";
-import { fetchStudentHomework, groupHomework, studentHomeworkKey, type HomeworkItem } from "@/lib/studentHomework";
+import { fetchStudentHomework, groupHomework, nextActionExcept, studentHomeworkKey, type HomeworkItem } from "@/lib/studentHomework";
 import { usePagedList } from "@/components/shared/PagedListControls";
 import { HomeworkView } from "@/components/student/homework/HomeworkView";
+
+/** The URL parameter that IS the open homework (the lesson report's "Review quiz", the home's hero, a reload). */
+const PARAM = "homework";
+/** Set on the history entry when this page opened the homework itself, so closing it can go Back instead. */
+interface OpenedState {
+  hecHomeworkOpened?: boolean;
+}
+const OPENED_HERE: OpenedState = { hecHomeworkOpened: true };
 
 // What this page loads, groups and pages is unchanged; HomeworkView draws it by the child's band
 // (docs/EXPERIENCE_DESIGN_BRIEF.md G2 to G5). It sits inside Layout so it can read the band.
 export default function StudentAssignments() {
   const { studentId, isHydrated } = useStudentProfile();
   const { role } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // A sibling switch closes the open homework (C1 STU-HW): its id is the other child's, so it would only show "this
+  // link doesn't match". The first child arriving (hydration) is not a switch.
+  const shownChild = useRef<string | null>(studentId ?? null);
+  useEffect(() => {
+    const before = shownChild.current;
+    shownChild.current = studentId ?? null;
+    if (!before || !studentId || before === studentId) return;
+    if (!searchParams.has(PARAM)) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete(PARAM);
+        return next;
+      },
+      { replace: true, preventScrollReset: true },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studentId]);
+
   return (
     <Layout title="Homework">
       {studentId && isHydrated ? (
-        <ChildHomework key={studentId} studentId={studentId} recordVisit={role === "student"} />
+        <ChildHomework key={studentId} studentId={studentId} recordVisit={role === "student"} isStudent={role === "student"} />
       ) : (
         <Page variant="reading" className="px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2">
           {isHydrated ? (
@@ -33,8 +62,7 @@ export default function StudentAssignments() {
   );
 }
 
-function ChildHomework({ studentId, recordVisit }: { studentId: string; recordVisit: boolean }) {
-  const [selectedHomework, setSelectedHomework] = useState<HomeworkItem | null>(null);
+function ChildHomework({ studentId, recordVisit, isStudent }: { studentId: string; recordVisit: boolean; isStudent: boolean }) {
   const [showOldMisses, setShowOldMisses] = useState(false);
   const { recordHomeworkVisit } = useLoginChallenge(studentId);
 
@@ -43,9 +71,15 @@ function ChildHomework({ studentId, recordVisit }: { studentId: string; recordVi
     if (recordVisit) recordHomeworkVisit();
   }, [studentId, recordVisit, recordHomeworkVisit]);
 
-  // ?homework=<id> (the lesson report's "Review quiz" button) opens that homework once the list is in.
+  // ?homework=<id> IS the open homework (C1 STU-HW, 30 Nov 2026). Opening one from the list pushes it, so Back closes
+  // it; closing removes it (going Back when this page pushed it, else replacing); a reload with it reopens the same
+  // homework; "Next homework" swaps it in place. The item is looked up by id in the LIVE list below, so a refetch (a
+  // hand-in, a grade) updates the open dialog. An id the list does not hold keeps today's "link doesn't match" line.
   const [searchParams, setSearchParams] = useSearchParams();
-  const wantedHomework = searchParams.get("homework");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const wantedHomework = searchParams.get(PARAM);
+  const openedHere = (location.state as OpenedState | null)?.hecHomeworkOpened === true;
 
   const { data: assignments = [], isLoading, isSuccess, isError, refetch, isFetching } = useQuery({
     queryKey: studentHomeworkKey(studentId),
@@ -53,21 +87,67 @@ function ChildHomework({ studentId, recordVisit }: { studentId: string; recordVi
     staleTime: 2 * 60 * 1000,
   });
 
-  useEffect(() => {
-    if (!wantedHomework || !isSuccess) return;
-    const hw = assignments.find((a) => a.id === wantedHomework);
-    if (!hw) return;
-    setSelectedHomework(hw);
-    const next = new URLSearchParams(searchParams);
-    next.delete("homework");
-    setSearchParams(next, { replace: true });
-  }, [wantedHomework, isSuccess, assignments, searchParams, setSearchParams]);
-
   // Group by what the student has to DO, not by date: anything not yet sent
   // is "to do" (late first), anything sent or marked is "done".
   const groups = useMemo(() => groupHomework(assignments), [assignments]);
 
   const todoCount = groups.late.length + groups.next.length;
+
+  const selectedHomework = useMemo<HomeworkItem | null>(
+    () => (wantedHomework ? assignments.find((a) => a.id === wantedHomework) ?? null : null),
+    [wantedHomework, assignments],
+  );
+  // what to do after the open one, by the home's rule (src/lib/studentHomework.ts nextActionExcept)
+  const nextHomework = useMemo(
+    () => (selectedHomework ? nextActionExcept(groups, selectedHomework.id) : null),
+    [groups, selectedHomework],
+  );
+
+  const selectHomework = useCallback(
+    (hw: HomeworkItem | null) => {
+      if (hw) {
+        if (hw.id === wantedHomework) return;
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.set(PARAM, hw.id);
+            return next;
+          },
+          { state: OPENED_HERE, preventScrollReset: true },
+        );
+        return;
+      }
+      if (!wantedHomework) return;
+      if (openedHere) {
+        navigate(-1);
+        return;
+      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete(PARAM);
+          return next;
+        },
+        { replace: true, preventScrollReset: true },
+      );
+    },
+    [wantedHomework, openedHere, navigate, setSearchParams],
+  );
+
+  // "Next homework": the same history entry, the next item (Back and Close still leave the dialog as they would)
+  const openNext = useCallback(
+    (hw: HomeworkItem) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set(PARAM, hw.id);
+          return next;
+        },
+        { replace: true, state: location.state, preventScrollReset: true },
+      );
+    },
+    [location.state, setSearchParams],
+  );
 
   // CRITICAL: hooks above any conditional return (React Error #310)
   const latePaged = usePagedList(groups.late);
@@ -77,7 +157,7 @@ function ChildHomework({ studentId, recordVisit }: { studentId: string; recordVi
 
   return (
     <>
-      {wantedHomework && isSuccess && !assignments.some((a) => a.id === wantedHomework) && (
+      {wantedHomework && isSuccess && !selectedHomework && (
         <p role="status" className="mb-4 text-hec-small text-hec-ink-soft"><LkText k="hwl.linkUnavailable" always /></p>
       )}
       <HomeworkView
@@ -96,7 +176,10 @@ function ChildHomework({ studentId, recordVisit }: { studentId: string; recordVi
         showOldMisses={showOldMisses}
         onToggleOldMisses={() => setShowOldMisses((v) => !v)}
         selectedHomework={selectedHomework}
-        onSelectHomework={setSelectedHomework}
+        onSelectHomework={selectHomework}
+        homeHref={isStudent ? "/student/dashboard" : undefined}
+        nextHomework={nextHomework}
+        onOpenNext={openNext}
       />
     </>
   );
