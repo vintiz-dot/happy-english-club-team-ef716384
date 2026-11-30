@@ -18,11 +18,18 @@
  * Every row about one record opens THAT record: a family's page, a child's profile on its Tuition tab (balances)
  * or its Attendance tab (low attendance). The home's "Start here" row is chosen here too (`lead`, from
  * home/leadChoice.ts) and rendered by home/LeadException.tsx; the list leaves it out when it is shown above.
+ *
+ * C2 ADM (R5): a balance says only what the server reliably returns, the amount, the period, who owes it and what
+ * the amount means (H1: no "unpaid since", the function counts months that closed unpaid, not months still unpaid);
+ * the balances and the review queues are read again whenever the home opens and when its window is focused, and say
+ * when they were read ("As read at 10:42", H3), so coming back from recording a payment never shows the old answer
+ * as current; a row about one record shows no figure (the "1" read as a month count).
  */
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useId, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { dayjs } from "@/lib/date";
+import { Disclosure } from "@/components/fx/Disclosure";
 import {
   AlertTriangle,
   BookOpen,
@@ -45,16 +52,18 @@ import { useHanoiDayKey } from "@/components/admin/home/useHanoiDay";
 import { readAllPages } from "@/components/admin/home/readAllPages";
 import { chooseLead, type Lead, type LeadSlot, type LeadSlotStatus } from "@/components/admin/home/leadChoice";
 import {
+  OWED_BEFORE,
   balanceAction,
   balanceSentence,
   balancesDefinition,
+  balancesDefinitionShort,
   monthName,
-  owedPeriod,
+  owingWords,
   readBalancesToCheck,
-  unpaidWords,
   type BalanceToCheck,
   type BalancesToCheck,
 } from "@/lib/adminBalances";
+import { returnState } from "@/components/admin/class/returnPath";
 
 interface Alert {
   id: string;
@@ -73,8 +82,22 @@ interface Alert {
 }
 
 /**
+ * How fresh the home's money and queue answers are kept (C2 H3). The admin is sent from "Start here" to record a
+ * payment and comes back: a five-minute cache showed the family still owing. Now every mount of a reader asks
+ * again (`refetchOnMount: "always"`; the cached answer stays on screen, marked "Checking again…", meanwhile), and a
+ * focused window asks again once the answer is half a minute old (the app turns focus refetching off by default).
+ * One STABLE rpc and four head counts: cheap.
+ */
+export const FRESH_ON_RETURN = {
+  staleTime: 30 * 1000,
+  refetchOnMount: "always" as const,
+  refetchOnWindowFocus: true,
+};
+
+/**
  * The balances to check, from the server (see the file's header). Keyed on the Hanoi day like the rest of the home,
- * so it is read again at Hanoi midnight (the function counts "before this month" on the same clock).
+ * so it is read again at Hanoi midnight (the function counts "before this month" on the same clock). The family
+ * page reads the same key (C2 H2), so a family's balance there is the home's answer, read again on arrival.
  */
 export function useBalancesToCheck(day: string) {
   return useQuery<BalancesToCheck>({
@@ -82,8 +105,32 @@ export function useBalancesToCheck(day: string) {
     // The one rpc, through the narrow wrapper (types.ts does not list the function yet: "Needs the lead").
     // `(supabase.rpc as any)(fn)` is still a method call on the client, so `this` is kept.
     queryFn: () => readBalancesToCheck((fn) => (supabase.rpc as any)(fn)),
-    staleTime: 5 * 60 * 1000,
+    ...FRESH_ON_RETURN,
   });
+}
+
+/** "10:42": when an answer was read, on the school's clock (Hanoi), 24 hours. Null before the first answer. */
+export function readAtTime(updatedAt: number | null | undefined): string | null {
+  if (!updatedAt) return null;
+  const t = dayjs(updatedAt);
+  return t.isValid() ? t.tz().format("HH:mm") : null;
+}
+
+/**
+ * "As read at 10:42", or "As read at 10:42. Checking again…" while a fresh read runs over the shown answer. Quiet
+ * caption text; the "checking" part is announced politely once.
+ */
+export function ReadAt({ at, refreshing, className }: { at: number | null | undefined; refreshing?: boolean; className?: string }) {
+  const time = readAtTime(at);
+  if (!time) return null;
+  return (
+    <p className={cn("text-hec-caption tabular-nums text-hec-ink-soft", className)}>
+      <span className="whitespace-nowrap">As read at {time}</span>
+      <span role="status" aria-live="polite">
+        {refreshing ? <span className="whitespace-nowrap">. Checking again…</span> : null}
+      </span>
+    </p>
+  );
 }
 
 /**
@@ -222,7 +269,10 @@ export function useAdminAlerts(day: string) {
       const severityOrder = { high: 0, medium: 1, low: 2 };
       return results.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
     },
-    staleTime: 5 * 60 * 1000,
+    // C2 H3: a mark or a grade made elsewhere shows when the admin comes back; this read pages the month's marks, so
+    // it waits two minutes before a focus or a return asks again.
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -254,7 +304,8 @@ export function useAdminQueues(month: string) {
       ]);
       return { month, review, recon, feedback, enrol };
     },
-    staleTime: 5 * 60 * 1000,
+    // C2 H3: a request just approved, or a bill just reviewed, leaves the queue when the admin comes back.
+    ...FRESH_ON_RETURN,
   });
 }
 
@@ -280,9 +331,17 @@ export interface DecisionRow {
   title: ReactNode;
   detail?: ReactNode;
   badge?: ReactNode;
+  /**
+   * A badge only the "Start here" block shows (a balance's "Balance to check"): every row of the Money list is one,
+   * so the list does not repeat it on each row (R5 Minor).
+   */
+  leadBadge?: ReactNode;
   /** A balance to check (one family or child, from the server). The Money group then says what a balance is. */
   balance?: boolean;
-  /** The row is about ONE record (a family, a child): the "Start here" block shows no figure for it. */
+  /**
+   * The row is about ONE record (a family, a child): no figure is shown for it, in the list or in "Start here" (a "1"
+   * beside a balance read as a month count, R5 Minor). It still counts 1 in its group's number and the header's total.
+   */
   single?: boolean;
   /**
    * A line that informs and asks nothing ("No balances to check"): no figure, not counted in a group's number, never
@@ -374,8 +433,9 @@ function alertAction(a: Alert): string {
   return "Open";
 }
 
-/** Every Teaching row carries its number in the figure column, like the queues (a single child's row: 1). */
+/** Every Teaching row carries its number in the figure column, like the queues; a row about one child shows none. */
 function alertRow(a: Alert): DecisionRow {
+  const single = a.type === "attendance" && a.count === 1;
   return {
     id: a.id,
     group: "teaching",
@@ -383,8 +443,8 @@ function alertRow(a: Alert): DecisionRow {
     iconClass: "text-hec-ink-soft",
     title: a.title,
     detail: a.detail,
-    single: a.type === "attendance" && a.count === 1,
-    figure: a.count,
+    single,
+    figure: single ? undefined : a.count,
     count: a.count,
     link: a.link,
     action: a.link ? alertAction(a) : undefined,
@@ -392,19 +452,20 @@ function alertRow(a: Alert): DecisionRow {
 }
 
 /**
- * One balance's lines, the server's values as given: the amount (Money, never animated) and the period it covers,
- * how long it has been unpaid, and for a family the children who owe. Names are never cut.
+ * One balance's lines, the server's values as given: the amount (Money, never animated), the period it covers, and
+ * for a family who owes it ("Owing: ..."). Nothing about how long (C2 H1). Names are never cut; the month and ", for
+ * the family" never break, so no word is left alone on a line.
  */
-function balanceDetail(b: BalanceToCheck, thisMonth: string): ReactNode {
-  const unpaid = unpaidWords(b);
+export function BalanceDetail({ b, thisMonth }: { b: BalanceToCheck; thisMonth: string }) {
+  const month = monthName(thisMonth);
+  const owing = owingWords(b);
   return (
     <>
-      <span className="block">
-        <Money amount={b.amount} /> {owedPeriod(thisMonth)}
-        {b.kind === "family" ? ", for the family" : ""}
+      <span className="block text-pretty">
+        <Money amount={b.amount} /> {month ? <>{OWED_BEFORE} <span className="whitespace-nowrap">{month}</span></> : "owed from past months' bills"}
+        {b.kind === "family" ? <span className="whitespace-nowrap">, for the family</span> : null}
       </span>
-      {unpaid ? <span className="block">{unpaid}</span> : null}
-      {b.owingChildren ? <span className={cn(NAME, "block text-hec-ink-faint")}>{b.owingChildren}</span> : null}
+      {owing ? <span className={cn(NAME, "block text-hec-ink-soft")}>{owing}</span> : null}
     </>
   );
 }
@@ -417,12 +478,13 @@ function balanceRow(b: BalanceToCheck, thisMonth: string): DecisionRow {
     icon: Wallet,
     iconClass: "text-hec-warn",
     title: b.name,
-    badge: <StatusBadge tone="warn">Unpaid</StatusBadge>,
-    detail: balanceDetail(b, thisMonth),
+    // Only on "Start here": every row of the Money list is a balance to check. Not "Unpaid": the amount is what the
+    // latest past bill closed with, and a payment recorded on this month's bill is not counted (C2 H1).
+    leadBadge: <StatusBadge tone="warn">Balance to check</StatusBadge>,
+    detail: <BalanceDetail b={b} thisMonth={thisMonth} />,
     balance: true,
+    // About one record: no figure (C2, R5 Minor); it counts 1 in the group's number and the header's total.
     single: true,
-    // One rule for a row about one thing (R4): it shows "1", so the figures a reader sees add up to the header.
-    figure: 1,
     count: 1,
     link: b.link,
     action: balanceAction(b.kind),
@@ -592,6 +654,11 @@ export interface Decisions {
   lead: Lead<DecisionRow>;
   /** The Hanoi month ("YYYY-MM") the balances are counted before. */
   thisMonth: string;
+  /**
+   * When each answer on screen was read (react-query's `dataUpdatedAt`, 0 before the first), and whether a fresh read
+   * is running over it (C2 H3: "As read at 10:42. Checking again…").
+   */
+  readAt: Record<"balances" | "queues" | "alerts", { at: number; refreshing: boolean }>;
   retry: () => void;
   retrying: boolean;
   retryBalances: () => void;
@@ -702,6 +769,11 @@ export function useDecisions(): Decisions {
     balances: rows.filter((r) => r.balance).length,
     lead,
     thisMonth,
+    readAt: {
+      balances: { at: balances.dataUpdatedAt, refreshing: balances.isFetching && balances.data !== undefined },
+      queues: { at: queues.dataUpdatedAt, refreshing: queues.isFetching && queues.data !== undefined },
+      alerts: { at: alerts.dataUpdatedAt, refreshing: alerts.isFetching && alerts.data !== undefined },
+    },
     retry: () => {
       void balances.refetch();
       void alerts.refetch();
@@ -735,6 +807,51 @@ export function DecisionsProvider({ children }: { children: ReactNode }) {
 /** The decisions from the nearest DecisionsProvider; null outside one. */
 export function useDecisionsFromHome(): Decisions | null {
   return useContext(DecisionsContext);
+}
+
+/** Which read a row's figures came from, for its "As read at" line (Reports > Checks keeps its own page's time). */
+export function readAtOfRow(d: Decisions, row: DecisionRow): { at: number; refreshing: boolean } | null {
+  if (row.balance || row.id.startsWith("balance-")) return d.readAt.balances;
+  if (row.id.startsWith("q-")) return d.readAt.queues;
+  if (row.group === "teaching") return d.readAt.alerts;
+  return null;
+}
+
+/**
+ * History state for a link that leaves the home for a record, so the record's page offers "Back to Home" instead
+ * of "Back to families" (R5 Minor: one return rule, `returnTo` first; read by the profiles and the class page).
+ */
+export const HOME_RETURN = returnState("/admin", "Home");
+
+/**
+ * "What a balance is": one line, and the full rule behind "How this is worked out" (R5 Minor: the five-line
+ * paragraph sat before the first balance on a phone). Used beside the Money caption and on "Start here".
+ */
+export function BalancesDefinition({ thisMonth, className }: { thisMonth: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className={cn("min-w-0 max-w-prose text-hec-caption text-hec-ink-soft", className)}>
+      <p className="text-pretty">
+        {balancesDefinitionShort(thisMonth)}{" "}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((v) => !v)}
+          className={cn(
+            "inline-flex min-h-hec-target items-center rounded-hec-sm font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline",
+            FOCUS,
+          )}
+        >
+          {open ? "Hide how this is worked out" : "How this is worked out"}
+        </button>
+      </p>
+      <Disclosure id={id} open={open}>
+        <p className="pb-1 text-pretty">{balancesDefinition(thisMonth)}</p>
+      </Disclosure>
+    </div>
+  );
 }
 
 export const GROUPS: { key: GroupKey; title: string }[] = [
@@ -790,9 +907,10 @@ function RowBody({ row }: { row: DecisionRow }) {
           <span className="mt-0.5 block break-words text-hec-small tabular-nums text-hec-ink-soft">{row.detail}</span>
         ) : null}
       </span>
-      {/* The figure column: right-aligned tabular digits in a fixed width, empty on an informing line. */}
+      {/* The figure column: right-aligned tabular digits in a fixed width, empty on an informing line and on a row
+          about one record (C2: a "1" beside a balance read as a month count). */}
       <span className="whitespace-nowrap text-right text-hec-h3 font-semibold tabular-nums text-hec-brass">
-        {row.figure !== undefined ? row.figure : null}
+        {row.figure !== undefined && !row.single ? row.figure : null}
       </span>
       {/* The action column: the verb from sm, a chevron alone on a phone; right-aligned in a fixed width. */}
       <span className="flex justify-end">
@@ -890,22 +1008,26 @@ function DecisionList({ d, leadShownAbove }: { d: Decisions; leadShownAbove: boo
       {failures}
       {groups.map((g) => {
         const sum = groupSum(g.rows);
-        // What a balance is, said once for the group, on the heading's line (it wraps under it when narrow).
-        const definition = g.rows.some((r) => r.balance || r.id === "balance-none") ? balancesDefinition(d.thisMonth) : null;
+        // What a balance is, said once for the group, under its heading: one line and the full rule behind a
+        // disclosure, then when the balances were read (C2 H3).
+        const withBalances = g.rows.some((r) => r.balance || r.id === "balance-none");
         return (
           <div key={g.key} className="min-w-0">
-            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-              <h3 className={GROUP_CAPTION}>
-                {g.title}
-                {sum !== null ? <span className="tabular-nums text-hec-ink-faint">{sum}</span> : null}
-              </h3>
-              {definition ? <p className="min-w-0 max-w-prose text-hec-caption text-hec-ink-soft">{definition}</p> : null}
-            </div>
+            <h3 className={GROUP_CAPTION}>
+              {g.title}
+              {sum !== null ? <span className="tabular-nums text-hec-ink-faint">{sum}</span> : null}
+            </h3>
+            {withBalances ? (
+              <div className="mt-1 min-w-0 space-y-0">
+                <BalancesDefinition thisMonth={d.thisMonth} />
+                <ReadAt at={d.readAt.balances.at} refreshing={d.readAt.balances.refreshing} />
+              </div>
+            ) : null}
             <ul className="mt-2 divide-y divide-hec-line border-y border-hec-line">
               {g.rows.map((r) => (
                 <li key={r.id}>
                   {r.link ? (
-                    <Link to={r.link} aria-label={rowName(r)} className={ROW_LINK}>
+                    <Link to={r.link} state={leadShownAbove ? HOME_RETURN : undefined} aria-label={rowName(r)} className={ROW_LINK}>
                       <RowBody row={r} />
                     </Link>
                   ) : (
