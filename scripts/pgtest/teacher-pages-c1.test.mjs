@@ -99,7 +99,8 @@ eq("the sentence for a lesson", M.contextSentence({ kind: "class", className: "F
 eq("the sentence for a class", M.contextSentence({ kind: "class", className: "Flyers Comets", lesson: null }), "Showing Flyers Comets only.");
 eq("the sentence when the link is not usable names the page", M.contextSentence({ kind: "not_yours" }, "the grading list"), "The class in the link is not one of yours, so the grading list shows every class.");
 eq("no sentence for none", M.contextSentence({ kind: "none" }), "");
-eq("a page that shows one class at a time says what it shows instead", M.contextSentence({ kind: "lesson_missing" }, "the leaderboard", "its usual class"), "The lesson in the link was not found, so the leaderboard shows its usual class.");
+eq("a page that shows one class at a time says what it shows instead", M.contextSentence({ kind: "lesson_missing" }, "the leaderboard", "the leaderboard shows its usual class"), "The lesson in the link was not found, so the leaderboard shows its usual class.");
+eq("...and an upload page says what is left to choose", M.contextSentence({ kind: "not_yours" }, "Smart upload", "no class is chosen yet"), "The class in the link is not one of yours, so no class is chosen yet.");
 
 // ---------------------------------------------------------------- 4. search, order, pages
 console.log("4. search, order and pages");

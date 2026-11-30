@@ -125,22 +125,24 @@ export function contextNote(input: {
 }
 
 /**
- * The sentence for a note (staff pages are English only). Empty for "none". `what` names the page and
- * `fallback` what it shows instead when the link is not usable ("every class"; the leaderboard, which shows one
- * class at a time, says "its usual class").
+ * The sentence for a note (staff pages are English only). Empty for "none". `what` names the page; `instead`
+ * is what happens when the link is not usable, said after "so" (default "<what> shows every class"; the
+ * leaderboard, which shows one class at a time, says "the leaderboard shows its usual class"; Smart upload
+ * "no class is chosen yet").
  */
-export function contextSentence(note: ContextNote, what = "this page", fallback = "every class"): string {
+export function contextSentence(note: ContextNote, what = "this page", instead?: string): string {
+  const then = instead ?? `${what} shows every class`;
   switch (note.kind) {
     case "class":
       return note.lesson
         ? `Showing ${note.className}, the class of your lesson on ${note.lesson}.`
         : `Showing ${note.className} only.`;
     case "not_yours":
-      return `The class in the link is not one of yours, so ${what} shows ${fallback}.`;
+      return `The class in the link is not one of yours, so ${then}.`;
     case "lesson_unread":
-      return `The lesson in the link could not be read, so ${what} shows ${fallback}.`;
+      return `The lesson in the link could not be read, so ${then}.`;
     case "lesson_missing":
-      return `The lesson in the link was not found, so ${what} shows ${fallback}.`;
+      return `The lesson in the link was not found, so ${then}.`;
     default:
       return "";
   }

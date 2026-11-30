@@ -250,7 +250,7 @@ export default function TeacherLeaderboards() {
         <PageContextNote
           note={note}
           what="the leaderboard"
-          fallback="its usual class"
+          instead="the leaderboard shows its usual class"
           clearLabel="Clear the link"
           onClear={() => setSelectedClassId(null)}
         />
