@@ -11,8 +11,13 @@
  *    the selected child (or the only child) and says the link was not for this account.
  *  - Until the roster has answered, no child is shown (a skeleton): neither a name in the address nor a stored choice
  *    (a shared phone may remember another family's child) is trusted on its own.
- *  - The roster could not be read: the selected child is shown, as the page did before, only when the address names no
- *    other child; when it does, the page cannot tell whose link it is and says so (with Retry).
+ *  - The roster could not be read (Aurelia C2 FAM, R5 Major 1): a child's figures or reports are shown only under that
+ *    child's full name. The page can still name a child from THIS login's last complete roster answer, which it holds
+ *    in memory (`known`: the ids whose names it holds); then the rules above run against that answer, the result is
+ *    flagged `rosterFailed` (the page says the list could not be loaded, with Retry, and draws no sibling links), and a
+ *    link naming a child that answer does not list cannot be told apart from another family's child, so nothing is
+ *    shown. With no such answer (a first visit whose read failed) no child is shown at all: never an unnamed statement,
+ *    never yesterday's stored choice on a shared phone.
  *  - A family with one child: that child, whatever was stored.
  * Which child is SELECTED (StudentProfileContext, its storage key) is not decided here: the page keeps the selection in
  * step with what this returns, through the context's own setter.
@@ -33,32 +38,46 @@ export function addressesChild(pathname: string): boolean {
   return CHILD_ADDRESSED_PATHS.includes(p);
 }
 
+/**
+ * Does this page draw its own child control (C2 FAM, R5 Minor 3: one child control per page)? The family home has its
+ * children's tabs; Tuition (any login it shows a statement to) and, for a family login, the class reports have their
+ * sibling links. There the header switcher steps aside; everywhere else it stays the way to change child.
+ */
+export function drawsOwnChildControl(pathname: string, role: string | null | undefined): boolean {
+  const p = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (p === "/family/dashboard") return true;
+  if (p === "/tuition") return role !== "admin" && role !== "teacher";
+  if (p === "/student/lesson-reports") return role === "family";
+  return false;
+}
+
 /** What the page knows about this login's own children. */
 export type Roster =
   | { status: "pending" }
-  | { status: "failed" }
+  /**
+   * The read failed. `known`: the children of THIS login's last complete answer whose full names the page still
+   * holds (in memory, this session); absent or empty when there is none.
+   */
+  | { status: "failed"; known?: readonly string[] }
   | { status: "ready"; ids: readonly string[] };
 
 export type ChildChoice =
-  /** Show this child. `linkIgnored`: the address named a child this account does not have. */
-  | { kind: "child"; id: string; linkIgnored: boolean }
+  /**
+   * Show this child. `linkIgnored`: the address named a child this account does not list. `rosterFailed`: the roster
+   * read failed and the child is named from this login's last complete answer (the page says so, with Retry).
+   */
+  | { kind: "child"; id: string; linkIgnored: boolean; rosterFailed?: true }
   /** Several children and none chosen yet (or none at all). */
   | { kind: "none"; linkIgnored: boolean }
   /** The roster has not answered yet: show the shape of the page, no child. */
   | { kind: "waiting" }
-  /** The roster failed and the address names a child other than the selected one: nobody can tell whose it is. */
+  /** The roster failed and the page cannot name the child it would show: no child's figures, Retry. */
   | { kind: "unconfirmed" };
 
 /** A child id as written in an address or in storage: trimmed and lower case; null for nothing. */
 export function normalizeChildId(raw: string | null | undefined): string | null {
   if (typeof raw !== "string") return null;
   const v = raw.trim().toLowerCase();
-  return v ? v : null;
-}
-
-function trimmed(raw: string | null | undefined): string | null {
-  if (typeof raw !== "string") return null;
-  const v = raw.trim();
   return v ? v : null;
 }
 
@@ -73,9 +92,18 @@ export function resolveChild(input: {
   const roster = input.roster;
   if (roster.status === "pending") return { kind: "waiting" };
   if (roster.status === "failed") {
-    if (linked && linked !== selected) return { kind: "unconfirmed" };
-    const kept = trimmed(input.selected);
-    return kept ? { kind: "child", id: kept, linkIgnored: false } : { kind: "none", linkIgnored: false };
+    // Only a child the page can NAME may be shown (R5 Major 1): one of this login's last complete answer.
+    const known = (roster.known ?? []).filter((id) => normalizeChildId(id) !== null);
+    if (!known.length) return { kind: "unconfirmed" };
+    const inKnown = (id: string | null): string | null => (id ? known.find((r) => normalizeChildId(r) === id) ?? null : null);
+    // A link that answer does not list: another family's child, or one added since; nobody can tell, so nothing.
+    if (linked) {
+      const fromLink = inKnown(linked);
+      return fromLink ? { kind: "child", id: fromLink, linkIgnored: false, rosterFailed: true } : { kind: "unconfirmed" };
+    }
+    const kept = inKnown(selected) ?? (known.length === 1 ? known[0] : null);
+    // Several children and none chosen: the choice needs the list, which could not be read.
+    return kept ? { kind: "child", id: kept, linkIgnored: false, rosterFailed: true } : { kind: "unconfirmed" };
   }
   const listed = (id: string | null): string | null => (id ? roster.ids.find((r) => normalizeChildId(r) === id) ?? null : null);
   const fromLink = listed(linked);
@@ -83,6 +111,58 @@ export function resolveChild(input: {
   const fallback = listed(selected) ?? (roster.ids.length === 1 ? roster.ids[0] : null);
   const linkIgnored = linked !== null;
   return fallback ? { kind: "child", id: fallback, linkIgnored } : { kind: "none", linkIgnored };
+}
+
+/** One child of this login's roster as a page shows it: the full name (never cut) and the date of birth for the age. */
+export interface RosterChild {
+  id: string;
+  full_name: string;
+  date_of_birth: string | null;
+}
+
+/** The shell's answer as useShellQueries returns it; `complete: false` means a request errored (the rows are not trusted). */
+export interface RosterAnswer {
+  students?: ReadonlyArray<{ id?: unknown; full_name?: unknown; date_of_birth?: unknown }> | null;
+  complete?: boolean;
+}
+
+/**
+ * What a family page knows about this login's children, from the shell's roster read (Aurelia C2 FAM):
+ *  - `roster`: what resolveChild needs;
+ *  - `kids`: the children whose names the page can show (the live answer's; when the read failed, this login's last
+ *    complete answer, held in memory by the caller, only children with a name);
+ *  - `live`: `kids` come from an answer that just succeeded, so a list of them (sibling links) may be drawn.
+ * `asked` is false until the read may run (a signed-in person, the stored choice read): pending, nothing shown.
+ * `failed`: the read threw. A thrown read that left an earlier complete answer in place is still that answer.
+ */
+export function rosterView(input: {
+  asked: boolean;
+  answer: RosterAnswer | null | undefined;
+  failed: boolean;
+  confirmed?: readonly RosterChild[] | null;
+}): { roster: Roster; kids: RosterChild[]; live: boolean } {
+  const { asked, answer, failed } = input;
+  if (!asked) return { roster: { status: "pending" }, kids: [], live: false };
+  if (answer && answer.complete === true) {
+    const kids = rosterChildren(answer.students);
+    return { roster: { status: "ready", ids: kids.map((k) => k.id) }, kids, live: true };
+  }
+  if (failed || (answer && answer.complete === false)) {
+    const kids = (input.confirmed ?? []).filter((k) => !!k && normalizeChildId(k.id) !== null && typeof k.full_name === "string" && k.full_name.trim() !== "");
+    return { roster: { status: "failed", known: kids.map((k) => k.id) }, kids: [...kids], live: false };
+  }
+  return { roster: { status: "pending" }, kids: [], live: false };
+}
+
+/** The roster's rows as the pages use them (an id as text, the name as given, a date of birth or null). */
+export function rosterChildren(rows: RosterAnswer["students"]): RosterChild[] {
+  return (rows ?? [])
+    .filter((s) => !!s && s.id !== null && s.id !== undefined && String(s.id).trim() !== "")
+    .map((s) => ({
+      id: String(s.id),
+      full_name: typeof s.full_name === "string" ? s.full_name : "",
+      date_of_birth: typeof s.date_of_birth === "string" ? s.date_of_birth : null,
+    }));
 }
 
 /**

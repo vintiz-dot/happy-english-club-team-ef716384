@@ -269,6 +269,7 @@ export function ChildPortrait({
   registerMayBeShort = false,
   registerShortCause = null,
   registerUnmarked = 0,
+  registerUnmarkedDates = [],
   onOpenPoints,
   onRetry,
   retrying,
@@ -288,6 +289,8 @@ export function ChildPortrait({
   registerShortCause?: ShortCause | null;
   /** C1 FAM (R4 Minor 3): held lessons in the window whose only row is the seeded "Present" nobody made (not counted) */
   registerUnmarked?: number;
+  /** C2 FAM (R5 Minor 5): those lessons' dates, so the register says which lesson has no mark yet */
+  registerUnmarkedDates?: string[];
   /** the lesson-note read failed for this child (not "no note") */
   lessonsFailed?: boolean;
   onOpenPoints: () => void;
@@ -366,7 +369,9 @@ export function ChildPortrait({
             </Avatar>
           }
           lines={[
-            <span key="name" style={carrying ? { viewTransitionName: carry(`child-${child.id}`) } : undefined}>
+            // C2 FAM (R5 Minor 7): the class reports' heading now carries the same name, so the name travels there.
+            // A block, so the carried box is one piece however a long name wraps.
+            <span key="name" className="block" style={carrying ? { viewTransitionName: carry(`child-${child.id}`) } : undefined}>
               {child.full_name}
             </span>,
           ]}
@@ -453,6 +458,7 @@ export function ChildPortrait({
           mayBeShort={registerMayBeShort}
           shortCause={registerShortCause}
           unmarked={registerUnmarked}
+          unmarkedDates={registerUnmarkedDates}
           name={given}
         />
       )}

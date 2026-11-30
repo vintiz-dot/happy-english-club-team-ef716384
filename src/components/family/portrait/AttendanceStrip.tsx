@@ -46,6 +46,38 @@ function isKnown(s: string): s is Known {
 
 /** At most this many marks are drawn (the newest); the count sentence covers every row read. */
 const MAX_MARKS = 16;
+
+/** Up to this many unmarked lessons are named by their date; beyond it the count and the newest dates (R5 Minor 5). */
+const DATED_UP_TO = 3;
+
+/** "Tue 24 Nov, Wed 25 Nov and Thu 26 Nov" (or the Vietnamese "T3 24/11, T4 25/11 và T5 26/11"). */
+function joinDays(days: string[], fmt: (d: string) => string, and: string): string {
+  const words = days.map(fmt);
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} ${and} ${words[words.length - 1]}`;
+}
+
+/**
+ * The line about held lessons nobody marked: dated, so a parent can ask the teacher about the right lesson. One
+ * lesson: its day; two or three on different days: those days; more (or two on one day): the count and the newest
+ * dates. Without dates (an older read) the count alone, as before.
+ */
+function unmarkedLine(n: number, dates: string[]): { k: FamilyCopyKey; en: Record<string, string | number>; vi: Record<string, string | number> } {
+  const days = [...new Set(dates.filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d)).map((d) => d.slice(0, 10)))].sort();
+  if (!days.length) return { k: n === 1 ? "att.unmarkedOne" : "att.unmarked", en: { n }, vi: { n } };
+  if (n === 1 && days.length === 1) return { k: "att.unmarkedOnDay", en: { day: dayEn(days[0]) }, vi: { day: dayVi(days[0]) } };
+  const and = familyCopy["list.and"];
+  if (n <= DATED_UP_TO && days.length === n) {
+    return { k: "att.unmarkedOnDays", en: { days: joinDays(days, dayEn, and.en) }, vi: { days: joinDays(days, dayVi, and.vi) } };
+  }
+  const newest = days.slice(-DATED_UP_TO);
+  return {
+    k: "att.unmarkedMany",
+    en: { n, days: joinDays(newest, dayEn, and.en) },
+    vi: { n, days: joinDays(newest, dayVi, and.vi) },
+  };
+}
+
 /** Up to this many marks are listed as rows instead of a strip. */
 export const ROWS_UP_TO = 3;
 
@@ -56,6 +88,7 @@ export function AttendanceStrip({
   mayBeShort = false,
   shortCause = null,
   unmarked = 0,
+  unmarkedDates = [],
   name,
   className,
 }: {
@@ -64,6 +97,8 @@ export function AttendanceStrip({
    * empty). They are not in `marks`, `present` or `total` (nobody marked the child there); one line says how many.
    */
   unmarked?: number;
+  /** C2 FAM (R5 Minor 5): those lessons' dates ("2026-11-26"), so the line can say which lesson to ask about. */
+  unmarkedDates?: string[];
   /** why the register may be short (round 5): "unread" = the enrolments could not be read */
   shortCause?: ShortCause | null;
   /** the child's given name, for the caveat */
@@ -94,16 +129,12 @@ export function AttendanceStrip({
         <FamilyBi k="att.drawnNewest" vars={{ k: shown.length }} viClassName="text-hec-caption text-hec-ink-faint" />
       </p>
     ) : null;
-  const unmarkedNote =
-    unmarked > 0 ? (
-      <p className="text-pretty text-hec-caption tabular-nums text-hec-ink-soft">
-        <FamilyBi
-          k={unmarked === 1 ? "att.unmarkedOne" : "att.unmarked"}
-          vars={{ n: unmarked }}
-          viClassName="text-hec-caption text-hec-ink-faint"
-        />
-      </p>
-    ) : null;
+  const unmarkedSay = unmarked > 0 ? unmarkedLine(unmarked, unmarkedDates) : null;
+  const unmarkedNote = unmarkedSay ? (
+    <p className="text-pretty text-hec-caption tabular-nums text-hec-ink-soft">
+      <FamilyBi k={unmarkedSay.k} vars={unmarkedSay.en} viVars={unmarkedSay.vi} viClassName="text-hec-caption text-hec-ink-faint" />
+    </p>
+  ) : null;
   const shortNote = framing.caveat ? (
     <p className="text-pretty text-hec-caption text-hec-ink-soft">
       {framing.caveat.en}

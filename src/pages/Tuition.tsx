@@ -1,8 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { dayjs } from "@/lib/date";
+import { dayjs, todayKey } from "@/lib/date";
 import Layout from "@/components/Layout";
 import { Card, CardContent } from "@/components/ui/card";
 import { AdminTuitionList } from "@/components/admin/AdminTuitionList";
@@ -16,20 +15,29 @@ import { Button } from "@/components/ui/button";
 import { Wallet } from "lucide-react";
 import { TuitionBi, ReceivedWithThanks } from "@/components/family/tuition/TuitionCopy";
 import { TuitionLine, TuitionStatementSkeleton, UnresolvedPanel } from "@/components/family/tuition/TuitionStatement";
-import { shellStudentsQuery } from "@/hooks/useShellQueries";
 import { sincePaidLine } from "@/lib/sincePaidLine";
 import { familyTuitionCopy, type FamilyTuitionCopyKey } from "@/lib/copy/familyTuition";
+import { familyCopy } from "@/lib/copy/family";
 import { fill } from "@/lib/copy/student";
-import { Page, EmptyState, ErrorState, StatusBadge, Section, NAME } from "@/components/aurelia";
+import { Page, EmptyState, ErrorState, StatusBadge, Section } from "@/components/aurelia";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
-import { SiblingLinks, type SiblingLinkChild } from "@/components/family/SiblingLinks";
+import { SiblingLinks } from "@/components/family/SiblingLinks";
 import { useChildSwitched } from "@/components/family/useChildSwitched";
+import { useFamilyRoster } from "@/components/family/useFamilyRoster";
+import {
+  ChildHeading,
+  ChildLinkNote,
+  ChildNamePlaceholder,
+  ChildUnconfirmed,
+  RosterFailedNote,
+  SiblingLinksPlaceholder,
+} from "@/components/family/ChildPageStates";
 import {
   CHILD_PARAM,
   answerIsFor,
   monthFromAddress,
+  normalizeChildId,
   resolveChild,
-  type Roster,
 } from "@/components/family/childSelection";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +50,46 @@ const STATE_KEY: Record<string, FamilyTuitionCopyKey> = {
   unpaid: "tuition.state.unpaid",
   open: "tuition.state.open",
 };
+
+/**
+ * A lesson line's state as calculate-tuition gives it, in words with the Vietnamese (C2 FAM, R5 Minor 8). The tone
+ * follows the register's everywhere else (Absent red, with its word). Presentation only: which lessons are listed and
+ * their prices are the function's.
+ *
+ * calculate-tuition lists a billed lesson with its mark, and "Present" when the row carries no other mark: every
+ * lesson is seeded with a "Present" nobody made, so a lesson still to come, or a held one nobody marked (the function's
+ * `unmarked`), also arrives as "Present". Such a line is never called attended: `unmarked` reads "No mark yet"; a lesson
+ * the function says was not held (`lessons[].held` false), or one dated after today when it does not say, reads
+ * "Scheduled". Any other mark (Late, Absent, Excused) is a person's and is shown as it is.
+ */
+function lessonWord(
+  status: string,
+  facts: { unmarked: boolean; held: boolean | undefined; date: string; today: string },
+): { en: string; vi: string | null; tone: "success" | "warn" | "danger" | "neutral" } {
+  if (status === "Present") {
+    if (facts.unmarked) {
+      return { en: familyTuitionCopy["tuition.session.noMark"].en, vi: familyTuitionCopy["tuition.session.noMark"].vi, tone: "neutral" };
+    }
+    const notYet = facts.held === false || (facts.held === undefined && facts.date.slice(0, 10) > facts.today);
+    if (notYet) return lessonWord("Scheduled", { ...facts, unmarked: false });
+  }
+  switch (status) {
+    case "Present":
+      return { en: familyCopy["att.Present"].en, vi: familyCopy["att.Present"].vi, tone: "success" };
+    case "Late":
+      return { en: familyCopy["att.Late"].en, vi: familyCopy["att.Late"].vi, tone: "warn" };
+    case "Absent":
+      return { en: familyCopy["att.Absent"].en, vi: familyCopy["att.Absent"].vi, tone: "danger" };
+    case "Excused":
+      return { en: familyCopy["att.Excused"].en, vi: familyCopy["att.Excused"].vi, tone: "neutral" };
+    case "Held":
+      return { en: familyTuitionCopy["tuition.session.Held"].en, vi: familyTuitionCopy["tuition.session.Held"].vi, tone: "success" };
+    case "Scheduled":
+      return { en: familyTuitionCopy["tuition.session.Scheduled"].en, vi: familyTuitionCopy["tuition.session.Scheduled"].vi, tone: "neutral" };
+    default:
+      return { en: status, vi: null, tone: "neutral" };
+  }
+}
 
 export default function Tuition() {
   const { role } = useAuth();
@@ -119,13 +167,20 @@ function AdminTuition() {
  * drawn only from an answer for the child and month on screen (`answerIsFor`). While the next child's answer is
  * pending the child's name is already on screen and the statement is a skeleton; then the whole statement is replaced
  * at once. Nothing here moves a figure. calculate-tuition is called exactly as before (useStudentMonthFinance).
+ *
+ * C2 FAM (R5 Major 1, Minors 1-4, 8): a statement is shown only under the child's full name. When the list of children
+ * cannot be read, the child is named from this login's last complete answer (held in memory, useFamilyRoster) with a
+ * line saying the list failed and Retry; when nothing names the child, no statement is asked for or shown at all
+ * (ChildUnconfirmed). The sibling links are the page's one child control (the header switcher steps aside here) and
+ * keep focus through a switch. A link to a child the roster does not list says who is shown instead, true also for the
+ * parent's own child who has left. The figures, the call and the late-answer guard are unchanged.
  */
 function ChildTuition() {
-  const { user } = useAuth();
-  const { studentId: selected, setStudentId, isHydrated } = useStudentProfile();
+  const { studentId: selected, setStudentId } = useStudentProfile();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentMonth = dayjs().format("YYYY-MM");
-  const month = monthFromAddress(searchParams.get("month"), currentMonth) ?? currentMonth;
+  const rawMonth = searchParams.get("month");
+  const month = monthFromAddress(rawMonth, currentMonth) ?? currentMonth;
   const setMonth = (m: string) => {
     setSearchParams(
       (prev) => {
@@ -138,53 +193,46 @@ function ChildTuition() {
     );
   };
 
-  // This login's own children: the shell's lookup (ProfileSwitcher and ProfilePicker ask the same cached question).
-  const roster = useQuery({
-    ...shellStudentsQuery(user?.id ?? ""),
-    enabled: !!user && isHydrated === true,
-  });
-  const answer = roster.data;
-  const rosterState: Roster =
-    !user || isHydrated !== true
-      ? { status: "pending" }
-      : answer && answer.complete
-        ? { status: "ready", ids: (answer.students ?? []).map((s: { id: string }) => String(s.id)) }
-        : roster.isError || answer?.complete === false
-          ? { status: "failed" }
-          : { status: "pending" };
-  const kids: SiblingLinkChild[] =
-    answer && answer.complete
-      ? (answer.students ?? []).map((s: { id: string; full_name?: string | null; date_of_birth?: string | null }) => ({
-          id: String(s.id),
-          full_name: s.full_name ?? "",
-          date_of_birth: s.date_of_birth ?? null,
-        }))
-      : [];
+  // This login's own children: the shell's cached lookup (ProfileSwitcher and ProfilePicker ask the same question),
+  // with this login's last complete answer held to NAME the child when the read fails (useFamilyRoster, C2 FAM).
+  const family = useFamilyRoster();
+  const { kids, live } = family;
 
+  const linkedRaw = searchParams.get(CHILD_PARAM);
   const hasChildParam = searchParams.has(CHILD_PARAM);
-  const choice = resolveChild({ linked: searchParams.get(CHILD_PARAM), selected, roster: rosterState });
-  const studentId = choice.kind === "child" ? choice.id : undefined;
+  const choice = resolveChild({ linked: linkedRaw, selected, roster: family.roster });
+  const shownId = choice.kind === "child" ? choice.id : undefined;
+  const childName = shownId ? kids.find((k) => k.id === shownId)?.full_name.trim() || null : null;
+  // R5 Major 1: a child's figures are asked for and drawn only under that child's full name. No name: no figures.
+  const studentId = childName ? shownId : undefined;
+  const unnamed = choice.kind === "unconfirmed" || (choice.kind === "child" && !childName);
   const linkIgnored = (choice.kind === "child" || choice.kind === "none") && choice.linkIgnored;
+  const rosterFailed = choice.kind === "child" && choice.rosterFailed === true;
 
   // The app's one selection follows the child on screen (Back to the other child, a shared link, the only child).
   useEffect(() => {
     if (studentId && studentId !== selected) setStudentId(studentId);
   }, [studentId, selected, setStudentId]);
 
-  // Once a child is shown, the address names it (replace: no new history step), so a switch from the header swaps it
-  // (ProfileSwitcher) and Back returns here. A link this account does not have is left as it was opened.
+  // The address follows the page (replace: no new history step). Once a child is shown the address names it, so a
+  // switch swaps it and Back returns here; a link this account does not list is left as it was opened. A month the
+  // picker does not allow (later than this month, or not a month) is shown as this month, so it leaves the address
+  // too (R5 Minor 8). One update for both, so neither overwrites the other.
+  const badMonth = rawMonth !== null && monthFromAddress(rawMonth, currentMonth) === null;
   useEffect(() => {
-    if (!studentId || hasChildParam) return;
+    const addChild = !!studentId && !hasChildParam;
+    if (!addChild && !badMonth) return;
     setSearchParams(
       (prev) => {
-        if (prev.has(CHILD_PARAM)) return prev;
         const next = new URLSearchParams(prev);
-        next.set(CHILD_PARAM, studentId);
+        if (addChild && studentId && !next.has(CHILD_PARAM)) next.set(CHILD_PARAM, studentId);
+        const m = next.get("month");
+        if (m !== null && monthFromAddress(m, currentMonth) === null) next.delete("month");
         return next;
       },
       { replace: true },
     );
-  }, [studentId, hasChildParam, setSearchParams]);
+  }, [studentId, hasChildParam, badMonth, currentMonth, setSearchParams]);
 
   // calculate-tuition, exactly as before; keyed by child and month.
   const { data, isError, refetch, isFetching } = useStudentMonthFinance(studentId, month);
@@ -195,45 +243,45 @@ function ChildTuition() {
   // The Vietnamese lines carry the month as numbers ("tháng 11/2026"), never an English month name.
   const viMonthLabel = dayjs(month).format("MM/YYYY");
   const viMonth = { month: viMonthLabel };
-  const childName = studentId ? kids.find((k) => k.id === studentId)?.full_name || null : null;
   // The live region below speaks only after a real switch of child (not on opening the page or changing the month).
   const switched = useChildSwitched(childName ? studentId : null);
 
-  // Month control, the account's children (two or more), then the child's full name: the page's anchor, on screen
-  // before the statement and through a switch (DS s.14: what is owed is found in one second).
+  // Month control, the account's children (two or more: the page's ONE child control, the header switcher steps
+  // aside here), then the child's full name: the page's anchor, on screen before the statement and through a switch
+  // (DS s.14: what is owed is found in one second). The links stay at this place in the tree through a switch, so the
+  // link a keyboard user pressed keeps focus.
   const header = (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <MonthPicker value={month} onChange={setMonth} maxMonth={currentMonth} />
       </div>
-      {kids.length > 1 && (choice.kind === "child" || choice.kind === "none") ? (
+      {live && kids.length > 1 && (choice.kind === "child" || choice.kind === "none") ? (
         <SiblingLinks kids={kids} currentId={studentId ?? ""} />
+      ) : choice.kind === "waiting" && family.expected > 1 ? (
+        // R5 Minor 8: the links' row is held while the list is read, when this login is known to have two or more
+        // children, so the name does not jump down when they arrive.
+        <SiblingLinksPlaceholder />
       ) : null}
-      <header className="space-y-2">
-        <p className="text-hec-body text-hec-ink-soft">
-          <TuitionBi k="tuition.forMonth" vars={{ month: monthLabel }} viVars={viMonth} />
-        </p>
-        {choice.kind === "waiting" ? (
-          // Identity first: until this account's children are read, the name's place is held, never guessed.
-          <h1 className="font-display text-hec-display font-medium text-hec-ink">
-            <span className="sr-only">{familyTuitionCopy["tuition.title"].en}</span>
-            <span aria-hidden="true" className="hec-skeleton block h-10 w-2/3 max-w-sm rounded-hec-sm bg-hec-sunken" />
-          </h1>
-        ) : (
-          <h1 className={cn(NAME, "font-display text-hec-display font-medium text-hec-ink")}>
-            {childName ?? <TuitionBi k="tuition.title" />}
-          </h1>
-        )}
-        {/* Said once when the child on the page changes (the heading changes with it); silent on the first load. */}
-        <p className="sr-only" aria-live="polite">
-          {switched && childName ? fill(familyTuitionCopy["tuition.showing"].en, { name: childName }) : ""}
-        </p>
-      </header>
-      {linkIgnored ? (
-        <p role="note" className="max-w-prose text-pretty text-hec-small text-hec-ink-soft">
-          <FamilyBi k="link.notThisAccount" viClassName="text-hec-caption text-hec-ink-faint" />
-        </p>
+      {/* The same anchor as the class reports (ChildHeading). Said once when the child on the page changes (the
+          heading changes with it); silent on the first load. */}
+      <ChildHeading
+        lead={<TuitionBi k="tuition.forMonth" vars={{ month: monthLabel }} viVars={viMonth} />}
+        title={
+          choice.kind === "waiting" ? (
+            // Identity first: until this account's children are read, the name's place is held, never guessed.
+            <ChildNamePlaceholder label={familyTuitionCopy["tuition.title"].en} />
+          ) : (
+            childName ?? <TuitionBi k="tuition.title" />
+          )
+        }
+        announce={switched && childName ? fill(familyTuitionCopy["tuition.showing"].en, { name: childName }) : ""}
+      />
+      {/* R5 Major 1: the list of children failed, the child is named from the list read earlier: said, with Retry. */}
+      {rosterFailed && childName ? (
+        <RosterFailedNote name={childName} onRetry={family.retry} retrying={family.retrying} />
       ) : null}
+      {/* R5 Minor 1: true for another family's child AND for the parent's own child who has left. */}
+      {linkIgnored && (childName || kids.length > 0) ? <ChildLinkNote name={childName} /> : null}
     </>
   );
 
@@ -251,21 +299,36 @@ function ChildTuition() {
     return frame(<TuitionStatementSkeleton label={biText("link.loadingChild")} />);
   }
 
-  if (choice.kind === "unconfirmed") {
+  // R5 Major 1: nobody can be named (the list of children failed and nothing read earlier names the child): no
+  // child's figures at all, the reason, and Retry.
+  if (unnamed) {
     return frame(
-      <ErrorState
-        as="h2"
-        title={<FamilyBi k="link.unconfirmed" viClassName="text-hec-small" />}
-        body={<FamilyBi k="link.unconfirmedBody" viClassName="text-hec-caption" />}
-        onRetry={() => { void roster.refetch(); }}
-        retrying={roster.isFetching}
-        retryLabel={biText("home.retry")}
-        retryingLabel={biText("home.retrying")}
+      <ChildUnconfirmed
+        linked={normalizeChildId(linkedRaw) !== null}
+        reason={choice.kind === "child" && !rosterFailed ? "name" : "list"}
+        onRetry={family.retry}
+        retrying={family.retrying}
       />,
     );
   }
 
   if (!studentId) {
+    // No child on the account (R5 Minor 8: there is no name at the top to choose from): the home's own words.
+    if (live && kids.length === 0) {
+      return frame(
+        <EmptyState
+          as="h2"
+          kind="none"
+          title={<FamilyBi k="home.noChildren" viClassName="font-sans text-hec-small" />}
+          body={<FamilyBi k="home.noChildrenSteps" viClassName="text-hec-caption" />}
+          action={
+            <Button type="button" variant="outline" className="min-h-hec-target" onClick={family.retry} disabled={family.retrying}>
+              {family.retrying ? biText("home.retrying") : biText("home.checkAgain")}
+            </Button>
+          }
+        />,
+      );
+    }
     return frame(<EmptyState kind="none" title={<TuitionBi k="tuition.chooseChild" />} body="" />);
   }
 
@@ -285,7 +348,11 @@ function ChildTuition() {
   // This child's answer for this month is not in yet (a first visit, or just after a switch): the name above is
   // already the new child's; the statement waits for its own answer and is then drawn whole.
   if (!tuitionData) {
-    return frame(<TuitionStatementSkeleton label={fill(familyTuitionCopy["tuition.loading"].en, { month: monthLabel })} />);
+    // English with the Vietnamese (R5 Minor 8): the Vietnamese month in numbers.
+    const loading = familyTuitionCopy["tuition.loading"];
+    return frame(
+      <TuitionStatementSkeleton label={`${fill(loading.en, { month: monthLabel })} · ${fill(loading.vi, viMonth)}`} />,
+    );
   }
 
   // Calculate status using shared utility
@@ -331,9 +398,23 @@ function ChildTuition() {
     </Section>
   );
 
+  // R5 Minor 9 (R2 check g): a background re-read failed while this answer stays on screen. The figures are still the
+  // function's earlier answer, unchanged; the page says they could not be checked again, with Retry.
+  const refreshFailed = isError ? (
+    <div role="status" className="flex min-w-0 flex-col gap-3 rounded-hec-md border border-hec-warn/40 bg-hec-surface p-4 sm:flex-row sm:items-start">
+      <p className="min-w-0 flex-1 text-pretty text-hec-small text-hec-ink">
+        <TuitionBi k="tuition.refreshFailed" />
+      </p>
+      <Button type="button" variant="outline" className="min-h-hec-target shrink-0 self-start" onClick={() => { void refetch(); }} disabled={isFetching}>
+        {isFetching ? biText("home.retrying") : biText("home.retry")}
+      </Button>
+    </div>
+  ) : null;
+
   if (tuitionData.totalAmount === 0) {
     return frame(
       <>
+        {refreshFailed}
         <EmptyState
           kind="none"
           as="h2"
@@ -365,9 +446,17 @@ function ChildTuition() {
   // (a discount, or any other difference the function reports); otherwise it would
   // repeat the same figure on the next line (R1 m5).
   const showLessonsLine = tuitionData.totalDiscount !== 0 || tuitionData.baseAmount !== tuitionData.totalAmount;
+  // Whether each listed lesson was held, as the function's own lesson list says (by date and class); the lesson words
+  // below use it so a lesson still to come is never called attended. An older answer without the list: by date.
+  const heldOf = new Map<string, boolean>();
+  for (const l of tuitionData.lessons ?? []) {
+    if (typeof l.held === "boolean") heldOf.set(`${String(l.date).slice(0, 10)}|${l.class_id ?? ""}`, l.held);
+  }
+  const today = todayKey();
 
   return frame(
     <>
+      {refreshFailed}
       {unresolved ? (
         // The family discount is still being worked out (the hook asks again by itself, lib/siblingRetry):
         // words, never a total that may change silently (DS s.14).
@@ -487,15 +576,28 @@ function ChildTuition() {
           size="md"
         >
           <ul className="divide-y divide-hec-line border-y border-hec-line">
-            {tuitionData.sessionDetails.map((session, idx) => (
+            {tuitionData.sessionDetails.map((session, idx) => {
+              const line = session as typeof session & { unmarked?: boolean; class_id?: string };
+              const word = lessonWord(session.status, {
+                unmarked: line.unmarked === true,
+                held: heldOf.get(`${String(session.date).slice(0, 10)}|${line.class_id ?? ""}`),
+                date: String(session.date),
+                today,
+              });
+              return (
               <li key={idx} className="flex min-h-hec-target items-center justify-between gap-3 py-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="text-hec-body tabular-nums text-hec-ink">{dayjs(session.date).format("D MMM YYYY")}</span>
-                  <StatusBadge tone={session.status === "Held" ? "success" : "neutral"}>{session.status}</StatusBadge>
+                  {/* the lesson's state word with its Vietnamese (R5 Minor 8); Absent red with its word, as elsewhere */}
+                  <StatusBadge tone={word.tone}>
+                    {word.en}
+                    {word.vi ? <> · <span lang="vi">{word.vi}</span></> : null}
+                  </StatusBadge>
                 </div>
                 <span className="shrink-0 whitespace-nowrap text-hec-body tabular-nums text-hec-ink">{formatVND(session.rate)}</span>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </Section>
       )}
