@@ -26,6 +26,9 @@ export interface HomeworkGroups {
 /** Late homework older than this many days is an "old miss". */
 export const OLD_MISS_DAYS = 30;
 
+/** The exact homework, opened on the homework page (`?homework=<id>` is the open dialog there). */
+export const homeworkHref = (id: string) => `/student/assignments?homework=${encodeURIComponent(id)}`;
+
 /** The one react-query key for this list. Other screens already use it with the same shape. */
 export const studentHomeworkKey = (studentId: string | null | undefined) =>
   ["student-assignments", studentId] as const;
