@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { dayjs } from "@/lib/date";
+import { dayjs, nowBangkok, todayKey } from "@/lib/date";
 import { useToast } from "@/hooks/use-toast";
 import { soundManager } from "@/lib/soundManager";
 
@@ -19,7 +19,10 @@ interface LoginStreakData {
 export function useLoginChallenge(studentId: string | undefined) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const today = dayjs().format("YYYY-MM-DD");
+  // The school's day (Hanoi, src/lib/date.ts), not the device's: a phone set to another time zone, or the hours
+  // around midnight, no longer file the check-in under the wrong day (R4-STUDENT-HOME finding 1). The same columns
+  // and the same YYYY-MM-DD shape are written.
+  const today = todayKey();
 
   // Fetch streak data
   const {
@@ -132,7 +135,8 @@ export function useLoginChallenge(studentId: string | undefined) {
         .eq("student_id", studentId)
         .maybeSingle();
 
-      const yesterday = dayjs().subtract(1, "day").format("YYYY-MM-DD");
+      // the day before the same Hanoi "today" (the streak compares the two, so both are the school's day)
+      const yesterday = nowBangkok().subtract(1, "day").format("YYYY-MM-DD");
       let newStreak = 1;
       
       if (streak?.last_login_date === yesterday) {
