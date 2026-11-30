@@ -33,9 +33,11 @@ import { FINANCE_GROUPS, isFinanceView, type FinanceView } from "@/lib/copy/fina
  */
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const lastPickableMonth = () => dayjs().tz().add(2, "month").format("YYYY-MM");
-function readMonth(raw: string | null): string | null {
+function readMonth(raw: string | null, earliest?: string | null): string | null {
   if (raw === null || !MONTH_RE.test(raw)) return null;
   if (raw < "2000-01" || raw > lastPickableMonth()) return null;
+  // Before the first month with money the pickers offer nothing, so it is not a period to show.
+  if (earliest && MONTH_RE.test(earliest) && raw < earliest) return null;
   return raw;
 }
 
@@ -47,8 +49,9 @@ const FinanceTab = () => {
   const rawSub = searchParams.get("sub");
   const knownSub = isFinanceView(rawSub);
   const sub: FinanceView = knownSub ? (rawSub as FinanceView) : "summary";
+  const { data: earliestMonth } = useEarliestFinanceMonth();
   const rawMonth = searchParams.get("month");
-  const urlMonth = readMonth(rawMonth);
+  const urlMonth = readMonth(rawMonth, earliestMonth);
   const currentMonth = urlMonth ?? monthKey();
   useEffect(() => {
     const badSub = rawSub !== null && !knownSub;
@@ -89,8 +92,7 @@ const FinanceTab = () => {
   const [smartPaymentOpen, setSmartPaymentOpen] = useState(false);
   const [batchPaymentOpen, setBatchPaymentOpen] = useState(false);
   const [closeMonthOpen, setCloseMonthOpen] = useState(false);
-  const { data: earliestMonth } = useEarliestFinanceMonth();
-  const period = { value: currentMonth, onChange: setCurrentMonth };
+  const period ={ value: currentMonth, onChange: setCurrentMonth };
   const monthPicker = (
     <MonthPicker {...period} minMonth={earliestMonth} maxMonth={lastPickableMonth()} />
   );
