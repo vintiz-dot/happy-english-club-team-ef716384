@@ -275,10 +275,13 @@ test("a scheduled lesson today does not count; the same lesson once held does", 
 // child's register is saved the lesson is Held, so that seed must not read as "attended"; the portrait counts it apart.
 test("a held lesson's untouched seed (Present, marked_by null) is not counted as attended, and is counted on its own", async () => {
   const db = family(1);
+  // proven in the room (attendance_apply_evidence / the proof guard): Present, nobody's mark, WITH its note: a mark
+  const evidence = { ...mark("s0", 6, "Present", "Held", null), notes: "Auto-marked from evidence: an award in class" };
   db.attendance = [
     mark("s0", 2, "Present"), // a person's Present: counts, attended
     mark("s0", 3, "Present", "Held", null), // the seed nobody touched, on a held lesson: not counted; unmarked 1
     mark("s0", 4, "Absent", "Held", null), // only Present is seeded: an Absent row is a mark (held, not attended)
+    evidence, // counts, attended
     mark("s0", 5, "Present", "Scheduled", null), // a scheduled lesson's seed: nothing at all
     mark("s0", 45, "Present", "Held", null), // outside the 30-day window: nothing
   ];
@@ -288,20 +291,23 @@ test("a held lesson's untouched seed (Present, marked_by null) is not counted as
     const out = path === "batched"
       ? (await r.fetchChildrenBatched(fakeClient(db), kids, day(30), day(0))) as any[]
       : await r.fetchChildrenPerChild(fakeClient(db), kids, day(30), day(0));
-    expect([path, out[0].attendance]).toEqual([path, { present: 1, total: 2 }]);
+    expect([path, out[0].attendance]).toEqual([path, { present: 2, total: 3 }]);
     expect(extraOf(out[0]).attendance).toEqual([
       { date: day(2), status: "Present" },
       { date: day(4), status: "Absent" },
+      { date: day(6), status: "Present" },
     ]);
     expect([path, (out[0][EXTRA] as any).registerUnmarked]).toEqual([path, 1]);
+    // the note is read only to tell the two apart: it never leaves fetchChildren
+    expect(full(out)).not.toContain("Auto-marked");
   }
   // a failed register read says nothing about seeds either (the register part shows the failure)
   const failed = await loadAfter()(fakeClient(db, { errorOn: "attendance" }));
   expect((failed[0][EXTRA] as any).registerUnmarked).toBe(0);
-  // and the select now names marked_by, a real attendance column (checked against types.ts below)
+  // and the select now names marked_by and notes, real attendance columns (checked against types.ts below)
   requests = [];
   await loadAfter()(fakeClient(db));
-  expect(requests.filter((q) => q.table === "attendance").every((q) => /\bmarked_by\b/.test(q.select))).toBe(true);
+  expect(requests.filter((q) => q.table === "attendance").every((q) => /\bmarked_by\b/.test(q.select) && /\bnotes\b/.test(q.select))).toBe(true);
 });
 
 test("the latest lesson is never a note from a class the child has left, or from before they joined", async () => {
