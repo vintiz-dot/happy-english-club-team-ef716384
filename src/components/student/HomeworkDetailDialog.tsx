@@ -19,6 +19,10 @@
  * its title, not on the first button (the PDF, with a brass ring on the phone, m2), and "Next homework" puts focus
  * on the new title (m3). It enters and leaves in the overlay time (280 ms, not 500 / 420 ms), and at once when the
  * child's motion setting is Off (m8; the shared sheet keeps its own timing for every other screen).
+ *
+ * C3 STU (30 Nov 2026, R6 N1): on a phone the pinned foot never breaks a button's words. The way back sits on its own
+ * row above the primary, as wide as its words, and the primary takes the whole width of the row below it. From `sm`
+ * the two share one row as before.
  */
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -78,8 +82,22 @@ const OVERLAY_TIME =
   "data-[state=open]:duration-[var(--hec-motion-overlay)] data-[state=closed]:duration-[var(--hec-motion-overlay)]";
 const OVERLAY_NOW = "data-[state=open]:duration-0 data-[state=closed]:duration-0";
 
-/** The quiet way back at the foot: it may wrap (never cut) and leaves the primary the room it needs. */
-const BACK = cn(BUTTON_QUIET, pressClass, "min-w-0 max-w-[48%] shrink whitespace-normal px-3 text-left text-hec-small leading-tight");
+/**
+ * The quiet way back at the foot (C3 STU, R6 N1). On a phone it is a text button on its own row ABOVE the primary,
+ * as wide as its words (`self-start`); from `sm` it sits beside the primary, as before, and may wrap (never cut).
+ */
+const BACK = cn(
+  BUTTON_QUIET,
+  pressClass,
+  "self-start whitespace-normal px-3 text-left text-hec-small leading-tight sm:min-w-0 sm:max-w-[48%] sm:shrink sm:self-auto",
+);
+
+/**
+ * The foot's one primary (C3 STU, R6 N1): the full width of its own row on a phone, so no label is ever broken over
+ * two lines (the widest, "Send to my teacher" in the young scale, needs about 220 px; the row is 343 px at 375 px);
+ * its own width beside the way back from `sm`.
+ */
+const FOOT_PRIMARY = cn(PRIMARY, "w-full text-center sm:ml-auto sm:w-auto");
 
 /** A numbered step: the number (or a tick for a result), a heading, then the content. */
 function Step({ n, title, children }: { n: number; title: React.ReactNode; children: React.ReactNode }) {
@@ -373,14 +391,14 @@ export default function HomeworkDetailDialog({
   const nextAction = onSavedResult
     ? nextHomework && onOpenNext
       ? (
-        <button type="button" onClick={() => onOpenNext(nextHomework)} className={cn(PRIMARY, "min-w-0 flex-1 sm:ml-auto sm:flex-none")}>
+        <button type="button" onClick={() => onOpenNext(nextHomework)} className={FOOT_PRIMARY}>
           <Bi k="hwd.next" viClassName="text-hec-on-action/80" />
           <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
         </button>
       )
       : homeHref
         ? (
-          <Link to={homeHref} className={cn(PRIMARY, "min-w-0 flex-1 sm:ml-auto sm:flex-none")}>
+          <Link to={homeHref} className={FOOT_PRIMARY}>
             <Bi k="hwd.seeNext" viClassName="text-hec-on-action/80" />
             <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
           </Link>
@@ -406,12 +424,17 @@ export default function HomeworkDetailDialog({
         </button>
       );
   const showFoot = !isReadOnly && (phase === "form" || !!nextAction || !!homeLink);
+  // C3 STU (R6 N1): on a phone the foot is two rows, the way back (sized to its words) above the one primary (the
+  // whole width, in thumb reach), so neither label is ever broken over two lines in any state: writing ("Write my
+  // answer"), ready ("Send to my teacher" / "Send again"), sending ("Sending…"), the saved result ("Next homework",
+  // or "See what's next" when nothing else is open) and a marked or loading answer (the way back alone). From `sm`
+  // they share one row, as before.
   const foot = showFoot ? (
-    <div className="shrink-0 border-t border-hec-line bg-hec-raised px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-4">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="shrink-0 border-t border-hec-line bg-hec-raised px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 sm:pb-4">
+      <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
         {homeLink}
         {/* the answer box portals its button here while its form is open */}
-        <div ref={setSendSlot} className="flex min-w-0 flex-1 empty:hidden sm:ml-auto sm:flex-none" />
+        <div ref={setSendSlot} className="flex w-full min-w-0 empty:hidden sm:ml-auto sm:w-auto" />
         {nextAction}
       </div>
     </div>

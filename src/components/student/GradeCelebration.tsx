@@ -15,6 +15,10 @@
  * recorded as seen only when it is actually on screen. A moment already up when a sheet opens over it steps out and
  * comes back when the sheet closes. The Escape that closes the sheet never reaches it (it is not mounted then, and
  * RewardMoment ignores a key pressed before it appeared). "See it" opens the marked homework (R5 m17).
+ *
+ * Also on Home (C3 STU, R6 N5, 30 Nov 2026): a child who works from Home (Home -> the exact homework -> "Back to Home")
+ * never sees the bare homework list, so a grade used to expire there uncelebrated. BandHome mounts this too, with the
+ * same seen record, so a grade is celebrated once, on whichever page shows it first, and never on both.
  */
 import { useEffect, useState } from "react";
 import { GradeMoment } from "./GradeMoment";

@@ -6,7 +6,18 @@ import { Camera, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { getAvatarUrl } from "@/lib/avatars";
-import { avatarUploadFile } from "@/lib/avatarFile";
+import { HEIC_MESSAGE, avatarUploadFile } from "@/lib/avatarFile";
+import { useCopy } from "@/lib/copy/useCopy";
+import type { StudentCopyKey } from "@/lib/copy/student";
+
+/**
+ * A refusal in this page's own words (a check made before anything is sent, or the HEIC line of avatarFile.ts), as
+ * opposed to the server's message.
+ */
+type OwnWords = Error & { ownWords: true };
+const ownWords = (message: string): OwnWords => Object.assign(new Error(message), { ownWords: true as const });
+const isOwnWords = (error: unknown): error is Error =>
+  error instanceof Error && ((error as Partial<OwnWords>).ownWords === true || error.message === HEIC_MESSAGE);
 
 interface ProfilePictureUploadProps {
   studentId?: string;
@@ -31,25 +42,26 @@ export function ProfilePictureUpload({
 }: ProfilePictureUploadProps) {
   const [uploading, setUploading] = useState(false);
   const queryClient = useQueryClient();
+  const { en, vi, beneath } = useCopy();
 
   const uploadMutation = useMutation({
     mutationFn: async (picked: File) => {
       // Client-side validation. An empty type (some systems give HEIC none)
       // goes on: the server decides by the bytes.
       if (picked.type && !picked.type.startsWith("image/")) {
-        throw new Error("Please upload an image file");
+        throw ownWords("Please upload an image file");
       }
       // A HEIC the browser can decode becomes a JPEG; one it cannot is refused here.
       const file = await avatarUploadFile(picked);
 
       if (file.size > 5 * 1024 * 1024) {
-        throw new Error("Image must be less than 5MB");
+        throw ownWords("Image must be less than 5MB");
       }
 
       // Get current session for auth header
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
-        throw new Error("You must be logged in to upload a profile picture");
+        throw ownWords("You must be logged in to upload a profile picture");
       }
 
       // Create form data with the file
@@ -74,7 +86,8 @@ export function ProfilePictureUpload({
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.error || 'Failed to upload profile picture');
+        // the answer's status travels with it, so the toast can say which kind of refusal it was (C3 STU, R6 N4)
+        throw Object.assign(new Error(result.error || 'Failed to upload profile picture'), { status: response.status });
       }
 
       return result;
@@ -87,8 +100,19 @@ export function ProfilePictureUpload({
       toast.success("Profile picture updated successfully");
       onUploaded?.();
     },
-    onError: (error: Error) => {
-      toast.error(error.message || "Failed to upload profile picture");
+    // C3 STU (R6 N4): the checks this page makes before sending say themselves; anything the server answered goes to
+    // the console, and the child (or the staff member) reads what failed and what to do: a refused picture (400: no
+    // file, HEIC, type or size, update-student-avatar) says which pictures work; a lost sign-in (401) says to sign in
+    // again; anything else is the connection line.
+    onError: (error: unknown) => {
+      console.error("Profile picture not uploaded:", error);
+      if (isOwnWords(error)) {
+        toast.error(error.message);
+        return;
+      }
+      const status = error && typeof error === "object" && "status" in error ? Number((error as { status: unknown }).status) : 0;
+      const k: StudentCopyKey = status === 400 ? "fail.photoKind" : status === 401 ? "fail.signedOut" : "fail.photo";
+      toast.error(en(k), beneath ? { description: vi(k) } : undefined);
     },
   });
 

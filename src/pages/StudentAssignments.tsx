@@ -21,6 +21,8 @@ interface OpenedState {
   hecHomeworkOpened?: boolean;
 }
 const OPENED_HERE: OpenedState = { hecHomeworkOpened: true };
+/** After a homework sheet closes, the check-in line waits until the sheet has left the screen (its exit is 280 ms). */
+const CHECKIN_AFTER_SHEET_MS = 320;
 
 // What this page loads, groups and pages is unchanged; HomeworkView draws it by the child's band
 // (docs/EXPERIENCE_DESIGN_BRIEF.md G2 to G5). It sits inside Layout so it can read the band.
@@ -85,7 +87,7 @@ function ChildHomework({
   ignoreOpen: boolean;
 }) {
   const [showOldMisses, setShowOldMisses] = useState(false);
-  const { recordHomeworkVisit } = useLoginChallenge(studentId);
+  const { recordHomeworkVisit, checkInUnsaid, sayCheckIn } = useLoginChallenge(studentId);
   const queryClient = useQueryClient();
 
   // A parent's visit never counts for the child (owner, 29 Nov 2026): only the child's own login records it.
@@ -144,6 +146,29 @@ function ChildHomework({
   const nextHomework = useMemo(
     () => (selectedHomework ? nextActionExcept(groups, selectedHomework.id) : null),
     [groups, selectedHomework],
+  );
+
+  // C3 STU (R6 N3): today's check-in line waits while a homework sheet covers the page (it is open, or about to open
+  // once the list has been read), so it never lands on the sheet's pinned primary. It is said once the sheet has
+  // closed and left the screen; a child who leaves with the sheet still open ("Back to Home") hears it as the page
+  // goes, so it lands on Home, where its sticker is.
+  // (while the list is still being read, a homework named in the link is about to open; a failed read opens none)
+  const listPending = !isSuccess && !isError;
+  const sheetCovers = !!wantedHomework && (listPending || !!selectedHomework);
+  useEffect(() => {
+    if (!checkInUnsaid || sheetCovers || !sayCheckIn) return undefined;
+    const t = window.setTimeout(sayCheckIn, CHECKIN_AFTER_SHEET_MS);
+    return () => window.clearTimeout(t);
+  }, [checkInUnsaid, sheetCovers, sayCheckIn]);
+  const unsaidCheckIn = useRef<{ unsaid: boolean; say?: () => void }>({ unsaid: false });
+  unsaidCheckIn.current = { unsaid: !!checkInUnsaid, say: sayCheckIn };
+  useEffect(
+    () => () => {
+      const pending = unsaidCheckIn.current;
+      // only onto another of the child's pages (Home, say): never after a sign-out or onto a staff page
+      if (pending.unsaid && window.location.pathname.startsWith("/student")) pending.say?.();
+    },
+    [],
   );
 
   const selectHomework = useCallback(

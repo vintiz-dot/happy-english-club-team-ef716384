@@ -7,7 +7,7 @@ import type { CopyEntry } from "@/lib/copy/student";
 
 export const studentDefendCopy = {
   "defend.sealSent": { en: "Sent to your teacher", vi: "Đã gửi cho thầy cô", draft: true },
-  "defend.title": { en: "Defend My Level", vi: "Bảo vệ cấp độ", draft: true },
+  "defend.title": { en: "Defend my level", vi: "Bảo vệ cấp độ", draft: true },
   "defend.intro": {
     en: "Prove your English level in an adaptive challenge — the questions adjust to how well you do.",
     vi: "Cho thấy trình độ tiếng Anh của con qua thử thách thích ứng — câu hỏi thay đổi theo bài làm của con.",
@@ -87,6 +87,12 @@ export const studentDefendCopy = {
   "defend.toast.stuck": { en: "Your answers are saved on this device. Reload the page (F5) and press the button again.", vi: "Bài làm của con vẫn được lưu trên máy này. Hãy tải lại trang (F5) rồi bấm nút lần nữa.", draft: true },
   "defend.toast.signedOut": { en: "You were signed out. Your answers are saved on this device: sign in again and come back to this page.", vi: "Con đã bị đăng xuất. Bài làm vẫn được lưu trên máy này: hãy đăng nhập lại rồi quay lại trang này.", draft: true },
   "defend.toast.missing": { en: "Answer every question first: {n} left.", vi: "Con hãy trả lời hết các câu trước: còn {n} câu.", draft: true },
+  // C3 STU (R6 N4, code review): the function's own refusals a child can meet, each in the school's words with what to
+  // do (trying again would only be refused again)
+  "defend.fail.notOpen": { en: "Your teacher has not opened your defence yet. Ask your teacher, then come back to this page.", vi: "Cô/thầy chưa mở phần bảo vệ cấp độ cho con. Con hãy hỏi cô/thầy rồi quay lại trang này.", draft: true },
+  "defend.fail.activeTest": { en: "You already have a test to finish. Reload the page (F5) to see it.", vi: "Con đang có một bài kiểm tra chưa làm xong. Hãy tải lại trang (F5) để thấy bài.", draft: true },
+  "defend.fail.preparing": { en: "Your test is already being prepared. Wait a moment, then reload the page (F5).", vi: "Bài kiểm tra của con đang được chuẩn bị. Đợi một lát rồi tải lại trang (F5).", draft: true },
+  "defend.fail.graded": { en: "This test was already sent and marked. Reload the page (F5) to see where you are.", vi: "Bài này đã được gửi và chấm rồi. Hãy tải lại trang (F5) để xem con đang ở đâu.", draft: true },
 } satisfies Record<string, CopyEntry>;
 
 export type StudentDefendKey = keyof typeof studentDefendCopy;

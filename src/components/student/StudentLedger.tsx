@@ -65,7 +65,7 @@ export function StudentLedger({ open, onOpenChange, studentId, classId }: Studen
       tx,
       type: typeInfo.label,
       status: statusInfo,
-      when: format(new Date(tx.created_at), "MMM d, yyyy h:mm a"),
+      when: format(new Date(tx.created_at), "d MMM yyyy, HH:mm"),
       points: tx.points_impact !== 0 ? signed(tx.points_impact, "points") : "",
       cash: tx.cash_impact !== 0 ? signed(tx.cash_impact, "cash units") : "",
     };

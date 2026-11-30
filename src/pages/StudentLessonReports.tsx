@@ -124,7 +124,7 @@ export default function StudentLessonReports() {
     // before its roster confirmed it.
     const studentId = named && /^[0-9a-fA-F-]{36}$/.test(named) ? named.toLowerCase() : selected;
     return (
-      <Layout title="Class Reports">
+      <Layout title="Class reports">
         <Page variant="reading" className={LOOK_FIT}>
           <PageHeader title={<BiText k="reports.title" always />} description={<LkText k="lk.reports.sub" always />} />
           {authLoading ? <ReportsSkeleton /> : <LessonReports key={studentId} studentId={studentId} audience={audience} />}
@@ -189,7 +189,7 @@ export default function StudentLessonReports() {
     );
 
   return (
-    <Layout title="Class Reports">
+    <Layout title="Class reports">
       <Page variant="reading" className={LOOK_FIT}>
         {family.live && family.kids.length > 1 && (choice?.kind === "child" || choice?.kind === "none") ? (
           <SiblingLinks kids={family.kids} currentId={familyChildId ?? ""} />

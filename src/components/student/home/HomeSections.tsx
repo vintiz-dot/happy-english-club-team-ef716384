@@ -21,7 +21,7 @@ import type { HomeData } from "./types";
 
 /**
  * "Also open" (round 4, design item a): a short, calm LIST, not four boxed cards with four full-width buttons. One
- * row per piece of work: its title, then "class · due date" as plain text, a warn badge ONLY for today and tomorrow,
+ * row per piece of work: its title, then "class · due date" as plain text, a clock badge ONLY for today and tomorrow,
  * and one quiet action at the row's end. The whole row is the one link (44 px and more), so a thumb can't miss it.
  * Past-due work keeps its plain date, never red, never "late" (owner). At most four rows; "All homework" for the rest.
  * The hero above stays the one primary button on the page.
@@ -61,8 +61,10 @@ function OpenRow({ hw }: { hw: any }) {
           ) : null}
         </span>
       </span>
+      {/* C3 STU (R6, home hierarchy): a neutral clock badge here, so the hero above, with its own warn badge, stays
+          the most salient mark on the page; the words and the clock still say "today" / "tomorrow" */}
       {soon && (
-        <StatusBadge tone="warn" icon={Clock} className="shrink-0">
+        <StatusBadge tone="neutral" icon={Clock} className="shrink-0">
           {en(kind === "today" ? "next.dueToday" : "next.dueTomorrow")}
         </StatusBadge>
       )}

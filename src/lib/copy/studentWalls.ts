@@ -8,14 +8,14 @@ import type { CopyEntry } from "@/lib/copy/student";
 export const wallsCopy = {
   // ---- My Work
   "myWork.title.kid": { en: "My wall", vi: "Bức tường của con", draft: true },
-  "myWork.title": { en: "My Work", vi: "Bài của con", draft: true },
+  "myWork.title": { en: "My work", vi: "Bài của con", draft: true },
   "myWork.sub.kid": { en: "My work, with my teacher's words.", vi: "Bài của con, kèm lời cô/thầy.", draft: true },
   "myWork.sub": { en: "Classwork your teacher scanned and shared with you, with their notes.", vi: "Bài trên lớp cô/thầy đã quét và chia sẻ với con, kèm lời nhận xét.", draft: true },
   "myWork.empty": { en: "Nothing here yet. When your teacher shares your work, it will appear here.", vi: "Chưa có gì ở đây. Khi cô/thầy chia sẻ bài của con, bài sẽ hiện ra ở đây.", draft: true },
 
   // ---- Class Gallery
   "classWall.title.kid": { en: "Our class wall", vi: "Bức tường của lớp", draft: true },
-  "classWall.title": { en: "Class Gallery", vi: "Góc của lớp", draft: true },
+  "classWall.title": { en: "Class gallery", vi: "Góc của lớp", draft: true },
   "classWall.sub.kid": { en: "Work my classmates shared.", vi: "Bài các bạn đã chia sẻ.", draft: true },
   "classWall.sub": { en: "Work from your class that classmates chose to share.", vi: "Bài của lớp mà các bạn đã chọn chia sẻ.", draft: true },
   "classWall.empty": { en: "Nothing shared yet. When a classmate shares and your teacher says yes, it will appear here.", vi: "Chưa có bài nào được chia sẻ. Khi một bạn chia sẻ và cô/thầy đồng ý, bài sẽ hiện ra ở đây.", draft: true },
@@ -32,9 +32,13 @@ export const wallsCopy = {
   "card.waiting": { en: "Waiting for your teacher", vi: "Đang chờ cô/thầy", draft: true },
   "card.cancel": { en: "Cancel", vi: "Hủy", draft: true },
   "card.declined": { en: "Your teacher chose not to share this", vi: "Cô/thầy chọn không chia sẻ bài này", draft: true },
+  // C3 STU (R6 N4): the share's toasts in the school's words (never the server's), with the Vietnamese beneath
+  "card.askSent": { en: "Sent to your teacher", vi: "Đã gửi cho cô/thầy", draft: true },
+  "card.shareFailed": { en: "It was not shared. Check the internet and try again.", vi: "Chưa chia sẻ được. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
+  "card.unshareFailed": { en: "Nothing changed: it is still as it was. Check the internet and try again.", vi: "Chưa có gì thay đổi. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
 
   // ---- My Videos
-  "videos.title": { en: "My Videos", vi: "Video của con", draft: true },
+  "videos.title": { en: "My videos", vi: "Video của con", draft: true },
   "videos.title.kid": { en: "My videos", vi: "Video của con", draft: true },
   "videos.sub.kid": { en: "My speaking, and my class's videos.", vi: "Việc nói của con và video của lớp.", draft: true },
   "videos.sub": { en: "How your speaking is growing, and the videos your class shared.", vi: "Việc nói của con đang tiến bộ ra sao, và các video lớp đã chia sẻ.", draft: true },

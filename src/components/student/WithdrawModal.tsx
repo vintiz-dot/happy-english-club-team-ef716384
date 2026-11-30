@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useCopy } from "@/lib/copy/useCopy";
 import { ArrowDownToLine, Loader2 } from "lucide-react";
 
 interface WithdrawModalProps {
@@ -20,6 +21,7 @@ interface WithdrawModalProps {
 export function WithdrawModal({ open, onOpenChange, studentId, classId, totalPoints, pointsToCashRate, onSuccess }: WithdrawModalProps) {
   const [cashAmount, setCashAmount] = useState(1);
   const [submitting, setSubmitting] = useState(false);
+  const { en, vi, beneath } = useCopy();
 
   const maxCash = Math.floor(totalPoints / pointsToCashRate);
   const pointsCost = cashAmount * pointsToCashRate;
@@ -86,8 +88,10 @@ export function WithdrawModal({ open, onOpenChange, studentId, classId, totalPoi
       onSuccess();
       onOpenChange(false);
       setCashAmount(1);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to submit request");
+    } catch (err: unknown) {
+      // C3 STU (R6 N4): what failed and what to do, never the server's words (they go to the console)
+      console.error("Withdrawal request not sent:", err);
+      toast.error(en("fail.wallet"), beneath ? { description: vi("fail.wallet") } : undefined);
     } finally {
       setSubmitting(false);
     }

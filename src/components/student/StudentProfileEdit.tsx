@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { ProfilePictureUpload } from "./ProfilePictureUpload";
 import { AvatarPicker } from "./AvatarPicker";
+import { useCopy } from "@/lib/copy/useCopy";
 
 interface StudentProfileEditProps {
   studentId: string;
@@ -16,6 +17,7 @@ interface StudentProfileEditProps {
 
 export function StudentProfileEdit({ studentId }: StudentProfileEditProps) {
   const queryClient = useQueryClient();
+  const { en, vi, beneath } = useCopy();
   const cardCls = undefined;
   const titleCls = "flex items-center gap-2";
   const iconCls = "h-5 w-5 text-hec-ink-soft";
@@ -73,8 +75,10 @@ export function StudentProfileEdit({ studentId }: StudentProfileEditProps) {
       queryClient.invalidateQueries({ queryKey: ["student-account-info", studentId] });
       toast.success("Profile updated successfully");
     },
-    onError: (error: any) => {
-      toast.error(error.message || "Failed to update profile");
+    // C3 STU (R6 N4): what failed and what to do, never the server's words (they go to the console)
+    onError: (error: unknown) => {
+      console.error("Profile not saved:", error);
+      toast.error(en("fail.profile"), beneath ? { description: vi("fail.profile") } : undefined);
     },
   });
 
@@ -120,7 +124,7 @@ export function StudentProfileEdit({ studentId }: StudentProfileEditProps) {
               
               if (error) {
                 console.error("❌ Avatar save error:", error);
-                toast.error(`Failed to update avatar: ${error.message}`);
+                toast.error(en("fail.avatar"), beneath ? { description: vi("fail.avatar") } : undefined);
               } else {
                 console.log("✅ Avatar saved successfully:", data);
                 // Invalidate all related queries

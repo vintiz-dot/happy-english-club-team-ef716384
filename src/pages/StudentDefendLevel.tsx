@@ -64,8 +64,23 @@ const FIT = "px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2";
  * What kind of failure an error is, so the child's toast can say what to do (C2 STU, R5 m11): "stuck" (reload and
  * press again) and "signedOut" (sign in again); anything else is the server's own words, which only the console gets.
  */
-type DefendFailure = "stuck" | "signedOut";
+type DefendFailure = "stuck" | "signedOut" | "notOpen" | "activeTest" | "preparing" | "graded";
 const failure = (message: string, kind: DefendFailure) => Object.assign(new Error(message), { kind });
+
+/**
+ * C3 STU (R6 N4, code review): the cefr-defense refusals a child can meet (start_test 403 / 409, submit_stage 400),
+ * matched on the function's own sentence, so each is said in the school's words with what to do. Any other answer
+ * stays "check the internet and try again", and its words go to the console only.
+ */
+const REFUSALS: Record<string, DefendFailure> = {
+  "Your teacher hasn't opened your Level Defence yet": "notOpen",
+  "You already have a test to finish": "activeTest",
+  "Your test is already being prepared": "preparing",
+  "Already graded": "graded",
+};
+/** A refusal that pressing the same button again cannot change: no Try again for it. */
+const FINAL_REFUSALS: ReadonlySet<unknown> = new Set<DefendFailure>(["notOpen", "activeTest", "preparing", "graded"]);
+const kindOf = (e: unknown): unknown => (e && typeof e === "object" && "kind" in e ? (e as { kind: unknown }).kind : null);
 
 /** Reject when a promise has not settled in `ms`: a send must end, never spin. */
 function within<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
@@ -98,9 +113,13 @@ const invokeDefense = async (body: Record<string, unknown>) => {
       const b = await (error as any).context?.json?.();
       if (b?.error) detail = b.error;
     } catch { /* keep default */ }
-    throw new Error(detail);
+    const refused = REFUSALS[detail];
+    throw refused ? failure(detail, refused) : new Error(detail);
   }
-  if (data?.success === false) throw new Error(data.error || "request failed");
+  if (data?.success === false) {
+    const refused = typeof data.error === "string" ? REFUSALS[data.error] : undefined;
+    throw refused ? failure(data.error, refused) : new Error(data.error || "request failed");
+  }
   return data;
 };
 
@@ -259,17 +278,54 @@ export default function StudentDefendLevel() {
         {next ? viLine(next) : null}
       </>
     ) : undefined;
+  /**
+   * What to do after a failure, in the school's words: reload for a stuck send, sign in again, the function's own
+   * refusals each with its next step, else try again.
+   */
+  const nextStep = (e: unknown): StudentDefendKey => {
+    const kind = kindOf(e);
+    return kind === "stuck"
+      ? "defend.toast.stuck"
+      : kind === "signedOut"
+        ? "defend.toast.signedOut"
+        : kind === "notOpen"
+          ? "defend.fail.notOpen"
+          : kind === "activeTest"
+            ? "defend.fail.activeTest"
+            : kind === "preparing"
+              ? "defend.fail.preparing"
+              : kind === "graded"
+                ? "defend.fail.graded"
+                : "defend.toast.tryAgain";
+  };
+  /** Try again is offered only when pressing again could work (not for a refusal the server will repeat). */
+  const retryable = (e: unknown) => !FINAL_REFUSALS.has(kindOf(e));
+  const missingOf = (e: unknown): number =>
+    e && typeof e === "object" && "missing" in e ? Number((e as { missing: unknown }).missing) : 0;
+  /**
+   * C3 STU (R6 N4): the line under a failed start or send's ErrorState. It used to print the error's message, which
+   * can be the server's own words (`invokeDefense` passes the function's `error` through); now the same next step the
+   * toast gives, with the Vietnamese beneath for the bands that read it.
+   */
+  const failBody = (e: unknown) => {
+    const missing = missingOf(e);
+    const k: StudentDefendKey = missing > 0 ? "defend.toast.missing" : nextStep(e);
+    const vars = missing > 0 ? { n: missing } : undefined;
+    return (
+      <>
+        {dEn(k, vars)}
+        {viLine(k, vars)}
+      </>
+    );
+  };
   const failed = (k: StudentDefendKey) => (e: unknown) => {
     console.error("Defend My Level:", e);
-    const missing = e && typeof e === "object" && "missing" in e ? Number((e as { missing: unknown }).missing) : 0;
+    const missing = missingOf(e);
     if (missing > 0) {
       toast.error(dEn("defend.toast.missing", { n: missing }), { description: toastBody("defend.toast.missing", undefined, { n: missing }) });
       return;
     }
-    const kind = e && typeof e === "object" && "kind" in e ? (e as { kind: unknown }).kind : null;
-    const next: StudentDefendKey =
-      kind === "stuck" ? "defend.toast.stuck" : kind === "signedOut" ? "defend.toast.signedOut" : "defend.toast.tryAgain";
-    toast.error(dEn(k), { description: toastBody(k, next) });
+    toast.error(dEn(k), { description: toastBody(k, nextStep(e)) });
   };
 
   const startMutation = useMutation({
@@ -363,12 +419,13 @@ export default function StudentDefendLevel() {
   happened.sort((a, b) => b.at.localeCompare(a.at));
 
   return (
-    <Layout title="Defend My Level">
+    <Layout title={dEn("defend.title")}>
       <Page variant="reading" className={FIT}>
         <PageHeader
           title={
             <>
-              Defend My Level
+              {/* C3 STU (R6 N6): one name in sentence case, from the copy module like its Vietnamese */}
+              {dEn("defend.title")}
               <ViBeneath k="defend.title" show={viBeneath} />
             </>
           }
@@ -549,8 +606,8 @@ export default function StudentDefendLevel() {
                       <ErrorState
                         as="h3"
                         title={en("hwd.failTitle")}
-                        body={(submitMutation.error as Error | null)?.message}
-                        onRetry={() => submitMutation.mutate()}
+                        body={failBody(submitMutation.error)}
+                        onRetry={retryable(submitMutation.error) ? () => submitMutation.mutate() : undefined}
                         retryLabel={en("hwd.retry")}
                       />
                     )}
@@ -648,8 +705,8 @@ export default function StudentDefendLevel() {
                       <ErrorState
                         as="h3"
                         title={en("hwd.failTitle")}
-                        body={(startMutation.error as Error | null)?.message}
-                        onRetry={() => startMutation.mutate()}
+                        body={failBody(startMutation.error)}
+                        onRetry={retryable(startMutation.error) ? () => startMutation.mutate() : undefined}
                         retryLabel={en("hwd.retry")}
                       />
                     )}

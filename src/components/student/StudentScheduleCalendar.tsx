@@ -23,12 +23,16 @@
  * drawn INSIDE its day (a brass ring inside the cell and a brass line under the number) instead of a label lifted
  * over the row above, and is said with the day's marks in the day button's name. Dates read "Mon 30 Nov" as
  * everywhere else, and "Today" / "Tomorrow" carry their Vietnamese.
+ *
+ * C3 STU (R6, 30 Nov 2026): those absent-day lines now sit ABOVE the month on a phone, so they are read without
+ * scrolling past the grid (they were below the fold at 390 px). "Today", "Tomorrow", past and future are the school's
+ * day (Hanoi, todayKey / nowBangkok), as the week strip and WeekPath already were, not the device's (N10).
  */
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { dayjs } from "@/lib/date";
-import { buildMonthGrid, monthKey } from "@/lib/date";
+import { buildMonthGrid, monthKey, nowBangkok, todayKey } from "@/lib/date";
 import { MonthPicker } from "@/components/MonthPicker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -88,7 +92,10 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
 
   const startDate = dayjs(`${selectedMonth}-01`).startOf("month");
   const endDate = startDate.endOf("month");
-  const today = dayjs().format("YYYY-MM-DD");
+  // C3 STU (R6 N10): the school's day (Hanoi), as the week strip and WeekPath use, not the device's. Every "is it
+  // past / today / future" below compares these YYYY-MM-DD strings. (The 90-day read keeps its own range.)
+  const today = todayKey();
+  const tomorrow = nowBangkok().add(1, "day").format("YYYY-MM-DD");
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["student-schedule-calendar", studentId, selectedMonth],
@@ -281,11 +288,11 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
   const weekDayHeaders = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
   // Has the lesson's day begun? A mark can be made on the day itself, so today's marks are drawn too.
-  const markShown = (day: string) => !dayjs(day).isAfter(dayjs(), "day");
+  const markShown = (day: string) => day <= today;
 
   const getDayBg = (day: string) => {
     const info = data?.byDate[day];
-    const isFuture = dayjs(day).isAfter(dayjs(), "day");
+    const isFuture = day > today;
     const isToday = day === today;
 
     if (!info || (!info.sessions.length && !info.homeworks.length)) return "bg-hec-sunken/50";
@@ -317,7 +324,7 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
     const info = data?.byDate[day];
     const icons: Array<{ Icon: LucideIcon; word: string }> = [];
     if (!info) return icons;
-    const isFuture = dayjs(day).isAfter(dayjs(), "day");
+    const isFuture = day > today;
     if (markShown(day)) for (const m of info.marks) icons.push({ Icon: MARK_LOOK[m].Icon, word: MARK_LOOK[m].entry.en });
     if (!isFuture && info.totalPoints > 0) icons.push({ Icon: Star, word: P["sched.xp"].en });
     if (info.homeworks.length > 0) icons.push({ Icon: NotebookPen, word: P["sched.hwDue"].en });
@@ -338,7 +345,7 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
   // looks for on a schedule. Nothing is shown for a month with no class left; nothing is guessed beyond the month.
   const nextClass = (() => {
     if (!data?.byDate) return null;
-    const nowTime = dayjs().format("HH:mm");
+    const nowTime = nowBangkok().format("HH:mm");
     const days = Object.keys(data.byDate).filter((d) => d >= today).sort();
     for (const d of days) {
       const list = [...data.byDate[d].sessions]
@@ -432,6 +439,28 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
 
   const month = (
     <div className="space-y-4">
+      {/* M3, C3 STU (R6): on a phone the absent days are said in full ABOVE the month, where they are seen without
+          scrolling past the grid (the cells are too small for the word; each still has the tint and the icon) */}
+      {absentDays.length > 0 && (
+        <ul className="space-y-1.5 sm:hidden" aria-label={P["sched.mark.absent"].en}>
+          {absentDays.map((d) => (
+            <li key={d} className="flex items-start gap-2 text-hec-small">
+              <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-hec-danger" aria-hidden="true" />
+              <span className="min-w-0 break-words">
+                <span className="tabular-nums text-hec-ink">
+                  <span className="font-medium text-hec-danger">{P["sched.mark.absent"].en}</span> · {dayjs(d).format("ddd D MMM")}
+                </span>
+                {viOn && (
+                  <span lang="vi" className="block text-hec-caption tabular-nums text-hec-ink-soft">
+                    {P["sched.mark.absent"].vi} · {viShortDate(d)}
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {/* Calendar Grid. On a phone a day is a square of at least 44 px; from sm a fixed 64 px tall, so the month is
           read at a glance instead of filling the screen (M4). */}
       <div className="grid grid-cols-7 gap-0" aria-label={`${P["sched.monthLabel"].en}, ${monthLabel}`} role="group">
@@ -444,7 +473,7 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
           const djDay = dayjs(day);
           const isCurrentMonth = djDay.format("YYYY-MM") === selectedMonth;
           const isToday = day === today;
-          const isFuture = djDay.isAfter(dayjs(), "day");
+          const isFuture = day > today;
           const info = data?.byDate[day];
           const hasContent = info && (info.sessions.length > 0 || info.homeworks.length > 0);
           const icons = dayIcons(day);
@@ -557,7 +586,7 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
                           {isFuture && (
                             <div className="flex flex-wrap items-center gap-2 text-hec-caption text-hec-ink">
                               <span>{s.teacherName}</span>
-                              {djDay.diff(dayjs(), "day") === 1 && (
+                              {day === tomorrow && (
                                 <StatusBadge tone="neutral" icon={CalendarDays}>
                                   <BiText entry={P["sched.tomorrow"]} always={family} viClassName="text-hec-caption" />
                                 </StatusBadge>
@@ -615,27 +644,6 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
           );
         })}
       </div>
-
-      {/* M3: on a phone the absent days are said in full here (the cells are too small for the word) */}
-      {absentDays.length > 0 && (
-        <ul className="space-y-1.5 sm:hidden" aria-label={P["sched.mark.absent"].en}>
-          {absentDays.map((d) => (
-            <li key={d} className="flex items-start gap-2 text-hec-small">
-              <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-hec-danger" aria-hidden="true" />
-              <span className="min-w-0 break-words">
-                <span className="tabular-nums text-hec-ink">
-                  <span className="font-medium text-hec-danger">{P["sched.mark.absent"].en}</span> · {dayjs(d).format("ddd D MMM")}
-                </span>
-                {viOn && (
-                  <span lang="vi" className="block text-hec-caption tabular-nums text-hec-ink-soft">
-                    {P["sched.mark.absent"].vi} · {viShortDate(d)}
-                  </span>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
 
       {/* Legend: icon and word for everything a day can show. Absent is red here too, with its word. */}
       <ul className="flex flex-wrap items-start gap-x-5 gap-y-2 text-hec-caption text-hec-ink-soft">

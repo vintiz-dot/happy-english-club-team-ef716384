@@ -14,6 +14,7 @@ import { MeLinks } from "@/components/student/home/MeLinks";
 import { LevelGate } from "@/components/student/home/LevelGate";
 import { BirthdayGate } from "@/components/student/home/BirthdayGate";
 import { MonitorStatusCard } from "@/components/student/MonitorStatusCard";
+import { GradeCelebration } from "@/components/student/GradeCelebration";
 import { BUTTON_QUIET } from "@/components/student/nova/ivory";
 import { Page } from "@/components/aurelia";
 import { useAgeBand } from "@/hooks/useAgeBand";
@@ -51,11 +52,38 @@ export function useEnterOnce(key: string): boolean {
  * the progress column beside the work from lg) for junior and teen. Then the class-monitor card (if they are one)
  * and the way into their profile.
  */
-export function BandHome({ data, monitorClassNames }: { data: HomeData; monitorClassNames: string[] }) {
+export function BandHome({
+  data,
+  monitorClassNames,
+  sheetOpen = false,
+}: {
+  data: HomeData;
+  monitorClassNames: string[];
+  /** a sheet or dialog is open over the home (Edit profile): the grade moment waits until it has closed */
+  sheetOpen?: boolean;
+}) {
   const { band } = useAgeBand();
   const young = band === "early" || band === "young";
   const enter = useEnterOnce(`dashboard:${data.studentId}`);
+  const homework = data.homework.all;
   return (
+    <>
+      {/* C3 STU (R6 N5): the grade moment reaches a child who works from Home, who never sees the homework list
+          without a sheet over it. The same rule and the same "seen" record as on the homework page
+          (celebration_seen_<child>), so a grade is celebrated once, on whichever page comes first; held while a sheet
+          is open here; "See it" opens that homework from Home (its way back says "Back to Home"). Drawn beside the
+          Page, as on the homework page, so its fixed layer is never placed by the Page's entrance transform. */}
+      {data.homework.ready && homework.length > 0 && (
+        <GradeCelebration
+          studentId={data.studentId}
+          assignments={homework}
+          paused={sheetOpen}
+          onOpenHomework={(homeworkId) => {
+            const hw = homework.find((h) => h.id === homeworkId);
+            if (hw) data.onOpenHomework(hw);
+          }}
+        />
+      )}
     <Page variant={young ? "reading" : "workspace"} enter={enter} className={cn(HOME_PAGE_FIT, young && "space-y-6 lg:space-y-8")}>
       {/* Moments (brief I3): each asks momentGate first, so at most one plays per visit */}
       <LevelGate studentId={data.studentId} level={data.level} ready={!!data.levelReady} />
@@ -78,6 +106,7 @@ export function BandHome({ data, monitorClassNames }: { data: HomeData; monitorC
         </button>
       </div>
     </Page>
+    </>
   );
 }
 

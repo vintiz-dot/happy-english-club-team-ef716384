@@ -602,7 +602,11 @@ export default function StudentDashboard() {
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           {/* Dashboard Tab: the band's home, in its own Page frame */}
           <TabsContent value="dashboard" className="mt-0">
-            <BandHome data={home} monitorClassNames={(monitorClasses ?? []).map((c) => c.className)} />
+            <BandHome
+              data={home}
+              monitorClassNames={(monitorClasses ?? []).map((c) => c.className)}
+              sheetOpen={showEditProfile}
+            />
           </TabsContent>
 
           {/* Achievements Tab: the medallions, then the profile card beside the way XP is earned */}

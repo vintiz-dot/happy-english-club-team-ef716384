@@ -62,7 +62,7 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
   const cumulativeData = transactions?.reduce((acc, transaction) => {
     const lastTotal = acc.length > 0 ? acc[acc.length - 1].total : 0;
     acc.push({
-      date: format(parseISO(transaction.date), "MMM d"),
+      date: format(parseISO(transaction.date), "d MMM"),
       points: transaction.points,
       total: lastTotal + transaction.points,
       type: transaction.type,

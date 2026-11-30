@@ -83,8 +83,12 @@ interface HomeworkSubmissionProps {
 /** The secondary button of the system (nova/ivory), small, for the small actions of the form. */
 const SECONDARY = cn(BUTTON_SECONDARY, "max-w-full px-4 text-hec-small");
 
-/** The one primary button of the dialog: the same recipe as the dialog's own primary beside it. */
-const PRIMARY = cn(BUTTON, "w-full py-2 bg-hec-action text-hec-on-action hover:bg-hec-action/90");
+/**
+ * The one primary button of the dialog: the same recipe as the dialog's own primary beside it. C3 STU (R6 N1): in the
+ * sheet's foot on a phone it fills its own row (the slot is the row's full width), so "Write my answer" and "Send to
+ * my teacher" stay on one line each, the Vietnamese centred beneath; from `sm` it is as wide as its words.
+ */
+const PRIMARY = cn(BUTTON, "w-full py-2 text-center bg-hec-action text-hec-on-action hover:bg-hec-action/90");
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
