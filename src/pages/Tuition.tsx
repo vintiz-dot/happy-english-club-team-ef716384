@@ -188,7 +188,7 @@ function AdminTuition() {
  * replaced in the address by the child shown (the note stays for that child), its reason behind "Why?".
  */
 function ChildTuition() {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const { studentId: selected, setStudentId } = useStudentProfile();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentMonth = dayjs().format("YYYY-MM");
@@ -213,8 +213,10 @@ function ChildTuition() {
 
   // C3 FAM (R6 Major 2): this family's children who have left with a bill holding money in a month the page offers.
   // Asked only once the roster answered (a failed roster names nobody new); refused or failed: nothing said or added.
+  // Only a family login has children who have left (a child's own login reads none): no read, nothing to wait for.
+  const leftEnabled = live && role === "family";
   const offered = monthsOffered(currentMonth, month);
-  const leftQuery = useLeftChildren({ userId: user?.id, first: offered?.first ?? null, last: offered?.last ?? null, enabled: live });
+  const leftQuery = useLeftChildren({ userId: user?.id, first: offered?.first ?? null, last: offered?.last ?? null, enabled: leftEnabled });
   const leftKids =
     leftQuery.data && offered
       ? leftChildrenWithBills({
@@ -227,7 +229,9 @@ function ChildTuition() {
       : [];
   const left: LeftRead | undefined = !live
     ? undefined
-    : leftQuery.data
+    : !leftEnabled
+      ? { status: "ready", ids: [] }
+      : leftQuery.data
       ? { status: "ready", ids: leftKids.map((k) => k.id) }
       : leftQuery.isError
         ? { status: "failed" }
@@ -367,7 +371,14 @@ function ChildTuition() {
       <Page variant="reading" className="px-0 pt-0 sm:px-0 lg:px-0">
         {header}
         {body}
-        {live && leftKids.length > 0 ? <LeftChildren kids={leftKids} currentId={studentId} currentMonth={currentMonth} /> : null}
+        {live && (leftKids.length > 0 || (leftQuery.isError && !leftQuery.data)) ? (
+          <LeftChildren
+            kids={leftKids}
+            currentId={studentId}
+            currentMonth={currentMonth}
+            readFailed={leftQuery.isError && !leftQuery.data ? { onRetry: () => { void leftQuery.refetch(); }, retrying: leftQuery.isFetching } : undefined}
+          />
+        ) : null}
       </Page>
     </Layout>
   );
@@ -471,7 +482,7 @@ function ChildTuition() {
           <TuitionBi k="tuition.documents.later" />
         </p>
       ) : (
-        <InvoiceDownloadButton studentId={studentId} month={month} />
+        <InvoiceDownloadButton studentId={studentId} month={month} bilingual />
       )}
     </Section>
   );
@@ -643,6 +654,7 @@ function ChildTuition() {
 
       {tuitionData.sessionDetails && tuitionData.sessionDetails.length > 0 && (
         <Section
+          id="tuition-lessons"
           title={
             // While the family discount is open, each lesson's price is the one
             // before that discount: said in the title, so nobody adds them up as the bill (R2 m9).

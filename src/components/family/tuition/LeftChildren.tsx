@@ -6,11 +6,13 @@
  * renders nothing when there is none, or when the read was refused or failed. No amount is shown here: the amount is
  * the statement's, from calculate-tuition, once the link is opened.
  */
+import type { MouseEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
-import { Section } from "@/components/aurelia";
+import { Section, StatusBadge } from "@/components/aurelia";
 import { FOCUS, NAME } from "@/components/aurelia/shared";
 import { FamilyBi } from "@/components/family/FamilyBi";
+import { RetryNote } from "@/components/family/ChildPageStates";
 import { CHILD_PARAM, type LeftChild } from "@/components/family/childSelection";
 import { familyCopy } from "@/lib/copy/family";
 import { fill } from "@/lib/copy/student";
@@ -26,20 +28,51 @@ function leftChildSearch(search: string, id: string, month: string, currentMonth
   return `?${next.toString()}`;
 }
 
+/**
+ * C4 FAM (R7 Minor 3): the part sits below the whole statement, so following a left child would leave the parent at the
+ * bottom of a page whose top has just changed. Go to the top (instantly: no motion to switch off) and put focus on the
+ * page's heading, which is the child's name.
+ */
+function goToPageTop(e: MouseEvent<HTMLAnchorElement>) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  window.scrollTo({ top: 0, behavior: "auto" });
+  window.setTimeout(() => {
+    const h1 = document.querySelector<HTMLElement>("main h1");
+    if (!h1) return;
+    h1.tabIndex = -1;
+    h1.focus({ preventScroll: true });
+  }, 0);
+}
+
+const OWING_KEY = { owing: "left.owing", clear: "left.clear", unknown: "left.unknown" } as const;
+
 export function LeftChildren({
   kids,
   currentId,
   currentMonth,
+  readFailed,
 }: {
   kids: LeftChild[];
+  /** C4 FAM: the read itself failed (so nobody is listed): say it could not be checked, with Try again, never "nothing". */
+  readFailed?: { onRetry: () => void; retrying: boolean };
   /** the child on screen (marked `aria-current` when it is one of these) */
   currentId?: string;
   currentMonth: string;
 }) {
   const location = useLocation();
+  if (!kids.length && readFailed) {
+    return (
+      <Section id="left-children" size="md" as="h2" title={<FamilyBi k="left.title" viClassName="font-sans text-hec-small" />}>
+        <RetryNote onRetry={readFailed.onRetry} retrying={readFailed.retrying}>
+          <FamilyBi k="left.readFailed" viClassName="mt-1 text-hec-caption text-hec-ink-soft" />
+        </RetryNote>
+      </Section>
+    );
+  }
   if (!kids.length) return null;
   return (
     <Section
+      id="left-children"
       size="md"
       as="h2"
       title={<FamilyBi k="left.title" viClassName="font-sans text-hec-small" />}
@@ -57,6 +90,7 @@ export function LeftChildren({
               <Link
                 to={{ pathname: location.pathname, search: leftChildSearch(location.search, kid.id, newest, currentMonth) }}
                 aria-current={current ? "page" : undefined}
+                onClick={goToPageTop}
                 className={cn(
                   "flex min-h-hec-target min-w-0 items-center justify-between gap-3 rounded-hec-sm py-3 text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
                   FOCUS,
@@ -74,6 +108,13 @@ export function LeftChildren({
                       {more > 0 ? ` ${fill(familyCopy["left.more"].vi, { n: more })}` : ""}
                     </span>
                   </span>
+                  <StatusBadge tone={kid.owing === "owing" ? "warn" : "neutral"} className="mt-1">
+                    {familyCopy[OWING_KEY[kid.owing]].en}
+                    <span lang="vi" className="font-normal">
+                      {" · "}
+                      {familyCopy[OWING_KEY[kid.owing]].vi}
+                    </span>
+                  </StatusBadge>
                   {current ? (
                     <span className="sr-only">
                       {" "}

@@ -239,6 +239,19 @@ export interface LeftChild {
   id: string;
   full_name: string;
   months: string[];
+  /**
+   * C4 FAM (R7 Major 2): whether anything is left to pay, from the NEWEST bill read for this child's
+   * trigger-maintained `carry_out_debt` (read, never computed): `owing` above 0, `clear` at 0 or below, `unknown` when
+   * that bill's column was not readable. No amount: the figure is calculate-tuition's, on the statement.
+   */
+  owing: "owing" | "clear" | "unknown";
+}
+
+/** `carry_out_debt` of a bill as the child's "still to pay" state; a missing or non-numeric value is unknown. */
+export function owingFromCarry(carryOutDebt: unknown): LeftChild["owing"] {
+  const n = typeof carryOutDebt === "number" ? carryOutDebt : typeof carryOutDebt === "string" && carryOutDebt.trim() !== "" ? Number(carryOutDebt) : NaN;
+  if (!Number.isFinite(n)) return "unknown";
+  return n > 0 ? "owing" : "clear";
 }
 
 /**
@@ -249,7 +262,7 @@ export interface LeftChild {
  * one with no name on record (a page names a child only by full name) and one with no such bill are left out; the
  * order is the read's (by name).
  */
-export function leftChildrenWithBills<B extends { student_id?: unknown; month?: unknown }>(input: {
+export function leftChildrenWithBills<B extends { student_id?: unknown; month?: unknown; carry_out_debt?: unknown }>(input: {
   students: ReadonlyArray<{ id?: unknown; full_name?: unknown } | null> | null | undefined;
   bills: ReadonlyArray<B | null> | null | undefined;
   rosterIds: readonly string[];
@@ -265,17 +278,21 @@ export function leftChildrenWithBills<B extends { student_id?: unknown; month?: 
     const name = typeof s.full_name === "string" ? s.full_name.trim() : "";
     if (!key || !name || listed.has(key) || out.some((c) => normalizeChildId(c.id) === key)) continue;
     const months: string[] = [];
+    let newestBill: { month: string; carry: unknown } | null = null;
     for (const b of input.bills ?? []) {
       if (!b || normalizeChildId(typeof b.student_id === "string" ? b.student_id : null) !== key) continue;
       const m = typeof b.month === "string" ? b.month.slice(0, 7) : "";
+      if (m && m >= input.months.first && m <= input.months.last && (!newestBill || m > newestBill.month)) newestBill = { month: m, carry: b.carry_out_debt };
       if (!m || m < input.months.first || m > input.months.last || !input.holdsMoney(b)) continue;
       if (!months.includes(m)) months.push(m);
     }
     if (!months.length) continue;
     months.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
-    out.push({ id, full_name: name, months });
+    out.push({ id, full_name: name, months, owing: owingFromCarry(newestBill?.carry) });
   }
-  return out;
+  // Children with something still to pay first, then those that could not be checked; the read's order (by name) within each.
+  const rank = { owing: 0, unknown: 1, clear: 2 } as const;
+  return out.map((c, i) => ({ c, i })).sort((a, b) => rank[a.c.owing] - rank[b.c.owing] || a.i - b.i).map((x) => x.c);
 }
 
 /**

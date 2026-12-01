@@ -5,7 +5,8 @@
  * the switcher, the picker and every other page. Tuition alone also reads, as the caller (RLS deciding):
  *  1. `families` `id` where `primary_user_id` = this login (the shell's own first read);
  *  2. `students` `id, full_name` of that family with `is_active = false`;
- *  3. `invoices` `student_id, month, total_amount, base_amount, recorded_payment` of those children, months in range.
+ *  3. `invoices` `student_id, month, total_amount, base_amount, recorded_payment, carry_out_debt` of those
+ *     children, months in range (C4 FAM: `carry_out_debt` is trigger-maintained; read, never computed).
  * The page keeps a child whose bill holds a charge or a payment (childSelection.leftChildrenWithBills with
  * lib/finance/monthRoster billShownInMonth). A login that is not a family's primary user has none. Any read refused
  * or failed: `isError`, and the page says nothing and adds nobody. No figure is read here: a left child's statement is
@@ -16,7 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export interface LeftChildrenAnswer {
   students: Array<{ id: string; full_name: string | null }>;
-  bills: Array<{ student_id: string; month: string; total_amount: number | null; base_amount: number | null; recorded_payment: number | null }>;
+  bills: Array<{ student_id: string; month: string; total_amount: number | null; base_amount: number | null; recorded_payment: number | null; carry_out_debt: number | null }>;
 }
 
 export function useLeftChildren(opts: { userId: string | undefined; first: string | null; last: string | null; enabled: boolean }) {
@@ -45,7 +46,7 @@ export function useLeftChildren(opts: { userId: string | undefined; first: strin
       if (!students.length) return { students: [], bills: [] };
       const inv = await supabase
         .from("invoices")
-        .select("student_id, month, total_amount, base_amount, recorded_payment")
+        .select("student_id, month, total_amount, base_amount, recorded_payment, carry_out_debt")
         .in("student_id", students.map((s) => s.id))
         .gte("month", first!)
         .lte("month", last!);
