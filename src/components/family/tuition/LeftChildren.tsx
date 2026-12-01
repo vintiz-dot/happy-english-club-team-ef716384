@@ -72,6 +72,7 @@ export function LeftChildren({
   if (!kids.length) return null;
   return (
     <Section
+      id="left-children"
       size="md"
       as="h2"
       title={<FamilyBi k="left.title" viClassName="font-sans text-hec-small" />}

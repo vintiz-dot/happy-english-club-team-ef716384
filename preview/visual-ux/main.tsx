@@ -129,6 +129,9 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 } },
 });
 
+// C4 FAM: the preview's own handle on the cache (screens/c4fam.ts asks the shell's roster again at once).
+(window as any).__hecPreviewQueryClient = queryClient;
+
 // Admin's tab comes from the URL (?tab=), except the two original screens that pass it in.
 const adminTab = screen === "admin-payroll" ? "payroll" : screen === "admin-overview" ? "overview" : undefined;
 

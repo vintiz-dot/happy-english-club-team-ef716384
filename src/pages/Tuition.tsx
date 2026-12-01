@@ -654,6 +654,7 @@ function ChildTuition() {
 
       {tuitionData.sessionDetails && tuitionData.sessionDetails.length > 0 && (
         <Section
+          id="tuition-lessons"
           title={
             // While the family discount is open, each lesson's price is the one
             // before that discount: said in the title, so nobody adds them up as the bill (R2 m9).
