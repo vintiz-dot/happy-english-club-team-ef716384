@@ -123,8 +123,8 @@ export const familyTuitionCopy = {
   "tuition.state.settled": { en: "Settled", vi: "Đã thanh toán", draft: true },
   "tuition.state.overpaid": { en: "Overpaid", vi: "Trả dư", draft: true },
   "tuition.state.settled_later": { en: "Settled later", vi: "Đã thanh toán sau", draft: true },
-  // {month} as the function sends it (settledInMonth)
-  "tuition.state.settled_in": { en: "Settled in {month}", vi: "Đã thanh toán vào {month}", draft: true },
+  // {month} the month the function names (settledInMonth): "September 2026" / "09/2026"
+  "tuition.state.settled_in": { en: "Settled in {month}", vi: "Đã thanh toán vào tháng {month}", draft: true },
   "tuition.state.underpaid": { en: "Part paid", vi: "Đã thanh toán một phần", draft: true },
   "tuition.state.unpaid": { en: "Unpaid", vi: "Chưa thanh toán", draft: true },
   "tuition.state.open": { en: "Nothing charged yet", vi: "Chưa phát sinh", draft: true },

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { dayjs, todayKey } from "@/lib/date";
+import { dayjs, monthKey, todayKey } from "@/lib/date";
 import Layout from "@/components/Layout";
 import { Card, CardContent } from "@/components/ui/card";
 import { AdminTuitionList } from "@/components/admin/AdminTuitionList";
@@ -9,7 +9,8 @@ import { MonthPicker } from "@/components/MonthPicker";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { InvoiceDownloadButton } from "@/components/invoice/InvoiceDownloadButton";
 import { useStudentMonthFinance, formatVND } from "@/hooks/useStudentMonthFinance";
-import { getPaymentStatus, getIvoryTuitionStatusBadge } from "@/lib/tuitionStatus";
+import { getPaymentStatus, ivoryTuitionStatus, type PaymentStatus } from "@/lib/tuitionStatus";
+import { Badge } from "@/components/ui/badge";
 import { SmartFamilyPaymentModal } from "@/components/admin/SmartFamilyPaymentModal";
 import { Button } from "@/components/ui/button";
 import { Wallet } from "lucide-react";
@@ -55,11 +56,29 @@ import { lessonsToCheck, lineWord, type LessonWordKey } from "@/components/famil
 import { useLessonMarks } from "@/components/family/tuition/useLessonMarks";
 import { leftKnownFor, useLeftChildren } from "@/components/family/tuition/useLeftChildren";
 import { LeftChildren, LeftOwingNote } from "@/components/family/tuition/LeftChildren";
-import { AllLeftNoBills } from "@/components/family/AllLeftStates";
+import { AllLeftNoBills, NoChildrenLinked } from "@/components/family/AllLeftStates";
 import { billShownInMonth } from "@/lib/finance/monthRoster";
 import { cn } from "@/lib/utils";
 
-/** The Vietnamese word shown under the existing English state word (the rule itself is lib/tuitionStatus). */
+/**
+ * The bill's state in the family's words (the rule that picks the state is lib/tuitionStatus getPaymentStatus,
+ * unchanged). C7 FAM (R10 Minor 3): the English is the family copy's too, no longer the admin badge's, so the two
+ * languages say the same thing; a month the function names is written as on the rest of the statement.
+ */
+function familyStateWords(status: PaymentStatus, settledInMonth: string | null | undefined): { en: string; vi: string } {
+  if (status === "settled_later" && settledInMonth) {
+    const entry = familyTuitionCopy["tuition.state.settled_in"];
+    const isMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(settledInMonth);
+    return {
+      en: fill(entry.en, { month: isMonth ? dayjs(settledInMonth).format("MMMM YYYY") : settledInMonth }),
+      vi: fill(entry.vi, { month: isMonth ? dayjs(settledInMonth).format("MM/YYYY") : settledInMonth }),
+    };
+  }
+  const entry = familyTuitionCopy[STATE_KEY[status] ?? "tuition.state.open"];
+  return { en: entry.en, vi: entry.vi };
+}
+
+/** The family copy key of each state. */
 const STATE_KEY: Record<string, FamilyTuitionCopyKey> = {
   settled: "tuition.state.settled",
   overpaid: "tuition.state.overpaid",
@@ -199,7 +218,9 @@ function ChildTuition() {
   const { user, role, loading: authLoading } = useAuth();
   const { studentId: selected, setStudentId } = useStudentProfile();
   const [searchParams, setSearchParams] = useSearchParams();
-  const currentMonth = dayjs().format("YYYY-MM");
+  // C7 FAM (R10 Minor 4): the school's month (Hanoi), not the device's, as the home's (useEmptyRoster): the two pages
+  // read the same entry for the children who have left.
+  const currentMonth = monthKey();
   const rawMonth = searchParams.get("month");
   const addressedMonth = monthFromAddress(rawMonth, currentMonth);
 
@@ -343,15 +364,17 @@ function ChildTuition() {
       {/* C6 FAM (R9 Minor 5): the month changes a child's statement, so it is offered only when a child is shown (an
           all-left page opens on its title, its sentence and the list). No child is shown, so no picker, also when
           several children wait to be chosen above or when no child can be named: a month there changes nothing on
-          screen, and the name chosen next is drawn with its picker. While the page cannot tell yet (the list of
-          children, or with nobody studying now the read of children who have left, is still out) its place is held,
-          so the name does not move down when the picker arrives. */}
+          screen, and the name chosen next is drawn with its picker. While the page waits to name a child (the list of
+          children, or the child a link names, is still being read) its place is held, so the name does not move
+          down when the picker arrives. C7 FAM (R10 Minor 4): held at the picker's own height (44 px, the trigger's
+          min-h-hec-target; was 40), and no longer while an all-left page reads its children who have left: that page
+          usually lists their bills with no picker, so the held row only went away again and moved the title up. */}
       {studentId ? (
         <div className="flex flex-wrap items-center justify-between gap-4">
           <MonthPicker value={month} onChange={setMonth} maxMonth={currentMonth} />
         </div>
-      ) : choice.kind === "waiting" || emptyState === "pending" ? (
-        <span aria-hidden="true" className="hec-skeleton block h-10 w-[220px] max-w-full rounded-hec-md bg-hec-sunken" />
+      ) : choice.kind === "waiting" ? (
+        <span aria-hidden="true" className="hec-skeleton block h-11 w-[220px] max-w-full rounded-hec-md bg-hec-sunken" />
       ) : null}
       {live && linkKids.length > 1 && (choice.kind === "child" || choice.kind === "none") ? (
         <SiblingLinks kids={linkKids} currentId={studentId ?? ""} />
@@ -472,28 +495,17 @@ function ChildTuition() {
           </RetryNote>,
         );
       }
+      // state "noChildren": nobody studying now and nobody who has left on record. C7 FAM: the one component that says
+      // "No children are linked" (AllLeftStates.NoChildrenLinked, shared with the home, the reports, Homework and the
+      // Schedule). C6 FAM: that rests on both reads (the children studying now and those who have left), so Check
+      // again asks both, as on the family home.
       return frame(
-        <EmptyState
-          as="h2"
-          kind="none"
-          title={<FamilyBi k="home.noChildren" viClassName="font-sans text-hec-small" />}
-          body={<FamilyBi k="home.noChildrenSteps" viClassName="text-hec-caption" />}
-          action={
-            // C6 FAM: "nobody linked" rests on both reads (the children studying now and those who have left), so
-            // Check again asks both, as on the family home.
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-hec-target"
-              onClick={() => {
-                family.retry();
-                if (leftEnabled) retryLeft();
-              }}
-              disabled={family.retrying || leftQuery.isFetching}
-            >
-              {family.retrying || leftQuery.isFetching ? biText("home.retrying") : biText("home.checkAgain")}
-            </Button>
-          }
+        <NoChildrenLinked
+          onCheckAgain={() => {
+            family.retry();
+            if (leftEnabled) retryLeft();
+          }}
+          checking={family.retrying || leftQuery.isFetching}
         />,
       );
     }
@@ -532,7 +544,17 @@ function ChildTuition() {
     monthPayments: tuitionData.monthPayments,
     settledInMonth: tuitionData.settledInMonth,
   });
-  const statusBadge = getIvoryTuitionStatusBadge(paymentStatus, tuitionData.settledInMonth);
+  // C7 FAM (R10 Minor 3): the same state, icon and tone as the admin lists, in the family's own words, so the English
+  // and the Vietnamese beneath it say the same thing ("Part paid" / "Đã thanh toán một phần"; familyStateWords).
+  const stateWords = familyStateWords(paymentStatus, tuitionData.settledInMonth);
+  const stateLook = ivoryTuitionStatus[paymentStatus] ?? ivoryTuitionStatus.open;
+  const StateIcon = stateLook.Icon;
+  const statusBadge = (
+    <Badge variant={stateLook.variant} className="whitespace-nowrap">
+      <StateIcon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      {stateWords.en}
+    </Badge>
+  );
 
   // Display balance correctly based on debt/credit
   const getBalanceDisplay = () => {
@@ -657,7 +679,7 @@ function ChildTuition() {
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   {statusBadge}
                   <span lang="vi" className="text-hec-caption text-hec-ink-soft">
-                    {familyTuitionCopy[STATE_KEY[paymentStatus] ?? "tuition.state.open"].vi}
+                    {stateWords.vi}
                   </span>
                 </div>
               )}
