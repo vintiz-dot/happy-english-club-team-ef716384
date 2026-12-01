@@ -55,6 +55,25 @@
 //                              (Nguyễn recorded, Phạm on its way), listed as "still going in this tab".
 //   &big=1                     every child's debt ten times larger: Batch's "Recorded in all" is eight digits
 //   &paylimit=1                the first smart-family-payment payment answers 429 (retryAfter 20)
+//
+// C8 (R11-FINANCE Minor 8: two captures showed the wrong state because their addresses lacked a parameter). Each state
+// now needs ONE parameter; what it depends on is implied:
+//   &press=record              alone: picks the Nguyễn family, confirms the month, and the first payment answers 429
+//                              (&paylimit=1), so the amber "Not recorded yet" is shown. &family / &paylimit still win.
+//   &paylimit=hard             with &open=batch alone: goes to Results (Select all, confirm, Next, Record).
+//   &echo=1                    with &open=batch: Configure, scrolled to the first family's "= 1.000.000 ₫" echo.
+//   &family=nguyen|tran|pham   Record a family payment: picks that family (tran: Gia đình Trần, pham: Gia đình Phạm).
+//   &leftrun=...               with &pending, the payment defaults to 19 minutes ago (the run started 20 minutes ago).
+//   &leftrun=going             the other tab's heartbeat goes on every 30 s (a storage event here), so the run stays
+//                              live while the preview is open. With &family=tran: Trần held by the live run (Major 1).
+//   &answer=none               every smart-family-payment PAYMENT answers 503 (no answer): held, Retry offered. With
+//                              &press=record (Record a family payment) or &open=batch (goes to Results).
+//   &forgotten=1               R11 Major 2: another tab checks and forgets the payment just before this tab presses
+//                              Send again (with &pending=notrecorded) or Retry (with &answer=none): nothing is sent,
+//                              "This payment was checked and forgotten in another tab: ...".
+//   &midrun=1                  R11 Major 1: while Batch's run goes, another tab starts a payment for Gia đình Trần
+//                              (written when the run's first payment is sent): the run leaves Trần out, and Results
+//                              say why. With &open=batch alone: goes to Results.
 // Three more families with two children each are added for Batch Payment (no enrolments, so no
 // Summary figure moves): Gia đình Phạm (one child fails under &read=fail), Gia đình Lê (no debt) and
 // Gia đình Trần.
@@ -63,7 +82,9 @@ import {
   FAMILY_PAYMENT_IN_FLIGHT_STORE,
   inFlightStorage,
   keepBatchRun,
+  readAllInFlight,
   startBatchRun,
+  touchBatchRun,
   updateBatchRun,
   writeInFlight,
   type InFlightPayment,
@@ -119,14 +140,24 @@ const DEBT: Record<string, number> = {
 const FAILS_UNDER_READ_FAIL = new Set(["stu-my", "stu-c4-pham-b"]);
 
 const PENDING_KEY = "c4c4c4c4-0000-4000-8000-000000000001";
+/** The kept Batch run of &leftrun (C6). */
+const LEFT_RUN_ID = "c6c6c6c6-0000-4000-8000-000000000001";
+/** &leftrun=going's stand-in for the other tab's heartbeat is started once per page (C8). */
+let otherTabBeating = false;
+/** &midrun=1 writes the other tab's payment for Trần once (C8). */
+let midRunWritten = false;
+/** The key of the payment "another tab" starts for Gia đình Trần under &midrun=1 (C8). */
+const MIDRUN_KEY = "c8c8c8c8-0000-4000-8000-000000000001";
 
 export function c4finWorld(): DbPart {
   const base = withToday(PINNED_NOW, () => c1finWorld());
   const read = param("read");
   const pendingMode = param("pending");
-  const payLimitMode = param("paylimit");
+  const answerNone = param("answer") === "none";
+  // C8 (R11 Minor 8): &press=record alone is the amber wait: the first payment answers 429 unless said otherwise.
+  const payLimitMode = param("paylimit") ?? (param("press") === "record" && !answerNone ? "1" : null);
   const payLimit = payLimitMode === "1" || payLimitMode === "hard";
-  const c4Active = !!(param("open") || read || pendingMode || payLimit || param("families") || param("leftrun"));
+  const c4Active = !!(param("open") || read || pendingMode || payLimit || param("families") || param("leftrun") || answerNone || param("midrun"));
   const leftRun = param("leftrun");
   const withRun = leftRun === "mine" || leftRun === "other" || leftRun === "going";
 
@@ -138,7 +169,9 @@ export function c4finWorld(): DbPart {
     // &ago=<minutes> (C6): any age; else 5 minutes (C7: under the 10 minutes, the young case), or 3 hours for &pending=aged.
     const agoParam = param("ago");
     const ago = agoParam ? Number(agoParam) : Number.NaN;
-    const minutesAgo = Number.isFinite(ago) && ago >= 0 && ago <= 3 * 24 * 60 ? ago : pendingMode === "aged" ? 3 * 60 : 5;
+    // C8 (R11 Minor 8): with a kept run (started 20 minutes ago) the payment it was sending defaults to 19 minutes ago,
+    // a picture a real run can make (C7's default of 5 put the send after the run's own start by 15 minutes too late).
+    const minutesAgo = Number.isFinite(ago) && ago >= 0 && ago <= 3 * 24 * 60 ? ago : pendingMode === "aged" ? 3 * 60 : withRun ? 19 : 5;
     const entry: InFlightPayment = {
       // With a kept run (C7, R10 Minor 2): the payment the run was sending for Gia đình Phạm when it was cut.
       key: PENDING_KEY, familyId: withRun ? "fam-c4-pham" : "fam-1", month: MONTH_B, amount: 1_000_000, method: "Bank Transfer",
@@ -154,7 +187,7 @@ export function c4finWorld(): DbPart {
   if (withRun) {
     const startedAt = Date.now() - 20 * 60 * 1000;
     keepBatchRun(store, {
-      runId: "c6c6c6c6-0000-4000-8000-000000000001",
+      runId: LEFT_RUN_ID,
       userId: leftRun === "other" ? "user-preview-other-admin" : ME.userId,
       month: MONTH_B,
       startedAt,
@@ -167,6 +200,15 @@ export function c4finWorld(): DbPart {
         { familyId: "fam-c4-tran", amount: 1_300_000, state: "queued" },
       ],
     }, startedAt);
+    // C8 (R11 Major 1): the other tab's heartbeat, as that tab writes it (every 30 s, seen here as a storage event), so the
+    // run stays live for as long as the preview is open and its families not reached yet keep holding Record.
+    if (leftRun === "going" && typeof window !== "undefined" && !otherTabBeating) {
+      otherTabBeating = true;
+      window.setInterval(() => {
+        touchBatchRun(store, LEFT_RUN_ID, Date.now());
+        try { window.dispatchEvent(new StorageEvent("storage", { key: FAMILY_PAYMENT_BATCH_RUN_STORE })); } catch { /* an old browser: the panel's clock still runs */ }
+      }, 30 * 1000);
+    }
   } else if (param("keep") !== "1") {
     try { store?.removeItem(FAMILY_PAYMENT_BATCH_RUN_STORE); } catch { /* storage refused: nothing kept anyway */ }
   }
@@ -257,9 +299,23 @@ export function c4finWorld(): DbPart {
       return { data: keyed({ recorded: !!key && recordedKeys.has(key) }), error: null };
     }
     paymentCalls += 1;
+    // C8 (R11 Major 1): while the run sends its first payment, "another tab" starts one for Gia đình Trần (kept in flight,
+    // by another admin at this browser), as Record a family payment writes it before its own send.
+    if (param("midrun") === "1" && !midRunWritten) {
+      midRunWritten = true;
+      writeInFlight(store, [...readAllInFlight(store), {
+        key: MIDRUN_KEY, familyId: "fam-c4-tran", month: MONTH_B, amount: 1_300_000, method: "Cash",
+        occurredAt: `${MONTH_B}-28T00:00:00.000Z`, memo: "none", sentAt: Date.now(), userId: "user-preview-other-admin",
+      }]);
+    }
     if ((payLimitMode === "1" && paymentCalls === 1) || payLimitMode === "hard") {
       // The rate limit answers before anything is read: nothing recorded, no key on the answer.
       return { httpError: [429, { error: "Rate limit exceeded. Please try again later.", retryAfter: payLimitMode === "hard" ? 1 : 20 }] };
+    }
+    if (answerNone) {
+      // C8: no clear answer (a gateway's 503 that names no key): the press may have been recorded, so it is held and
+      // kept for Retry. Made up: nothing is recorded here.
+      return { httpError: [503, { error: "Made-up: the payment service did not answer in time." }] };
     }
     const familyId = String(body?.familyId ?? "");
     const kids = familyId === "fam-1" ? ["stu-han", "stu-my"] : (EXTRA.find((f) => f.id === familyId)?.kids.map(([id]) => id) ?? []);
@@ -329,6 +385,10 @@ const confirmMonth = (m: string): Step[] =>
     "the tuition month",
   );
 
+/** &family=... (C8): the families Record a family payment can pick from the address. */
+const FAMILY_WORDS: Record<string, string> = { nguyen: "Nguyễn family", tran: "Gia đình Trần", pham: "Gia đình Phạm" };
+const pendingParam = () => !!param("pending");
+
 let pressed = false;
 function pressFromAddress() {
   if (pressed || typeof window === "undefined") return;
@@ -337,28 +397,64 @@ function pressFromAddress() {
   if (!open) return;
   const m = /^\d{4}-(0[1-9]|1[0-2])$/.test(param("month") ?? "") ? param("month")! : MONTH_B;
   const steps: Step[] = [];
+  // C8 (R11 Minor 8): another tab checks and forgets every payment kept in this browser, writing the store as that tab
+  // would; this tab hears nothing of it (a write in the same tab sends no storage event), so it still offers the
+  // button it is about to press: the stale tab of R11 Major 2.
+  const forgetInAnotherTab = (el: HTMLElement) => {
+    writeInFlight(inFlightStorage(), []);
+    el.click();
+  };
+  const forgottenElsewhere = param("forgotten") === "1";
   if (open === "family") {
     steps.push({ what: "Record a family payment", ready: () => buttonWhere((t) => t === "Record a family payment"), run: click });
     steps.push(setMonth("#smart-family-month", m));
-    if (param("family") === "nguyen" || param("read")) {
-      steps.push(...choose(() => document.querySelector<HTMLElement>("#smart-family-family"), (t) => t === "Nguyễn family", "the Nguyễn family"));
+    // C8 (R11 Minor 8): &press=record alone picks the Nguyễn family and confirms the month (the capture lacked both).
+    const pressRecord = param("press") === "record";
+    const familyKey = param("family") ?? (pressRecord || param("read") ? "nguyen" : null);
+    const familyWords = familyKey ? FAMILY_WORDS[familyKey] : undefined;
+    if (familyWords) {
+      steps.push(...choose(() => document.querySelector<HTMLElement>("#smart-family-family"), (t) => t === familyWords, `the family ${familyWords}`));
+      // The family's name in the field before anything else is pressed (R11 Minor 8).
+      steps.push({ what: `${familyWords} chosen`, ready: () => { const el = document.querySelector<HTMLElement>("#smart-family-family"); return el && words(el) === familyWords ? el : null; }, run: () => {} });
     }
-    if (param("confirm") === "1") steps.push(...confirmMonth(m));
+    if (param("confirm") === "1" || pressRecord) steps.push(...confirmMonth(m));
     // C7 (R10 Minor 6): the amount filled from the family's debt, then Record pressed (with &confirm=1).
-    if (param("press") === "record") {
+    if (pressRecord) {
       steps.push({ what: "Settle All", ready: () => buttonWhere((t) => t === "Settle All", true), run: click });
       steps.push({ what: "Record", ready: () => buttonWhere((t) => /^Record \d/.test(t), true), run: click });
+      // C8 (R11 Major 2): no answer, Retry offered; another tab forgets the payment; Retry pressed here: nothing is sent.
+      if (forgottenElsewhere && param("answer") === "none") {
+        steps.push({ what: "Retry after another tab forgot it", ready: () => buttonWhere((t) => /^Retry the /.test(t), true), run: forgetInAnotherTab });
+      }
+    }
+    // C8 (R11 Major 2): the panel's Send again pressed after another tab forgot the payment (with &pending=notrecorded).
+    if (forgottenElsewhere && pendingParam()) {
+      steps.push({ what: "Send again after another tab forgot it", ready: () => buttonWhere((t) => /^Send .+ again/.test(t), true), run: forgetInAnotherTab });
     }
   } else if (open === "batch") {
     steps.push({ what: "Batch Payment", ready: () => buttonWhere((t) => t === "Batch Payment"), run: click });
     steps.push(setMonth("#batch-family-month", m));
-    const step = param("step");
+    // C8 (R11 Minor 8): the states that only exist on Results or Configure take their step with them.
+    const step = param("step")
+      ?? (param("paylimit") === "hard" || param("answer") === "none" || param("midrun") === "1" ? "results" : param("echo") === "1" ? "configure" : null);
     if (step === "configure" || step === "results") {
       steps.push({ what: "Select all", ready: () => buttonWhere((t) => t === "Select all", true), run: click });
       if (step === "results" || param("confirm") === "1") steps.push(...confirmMonth(m));
       steps.push({ what: "Next", ready: () => buttonWhere((t) => t === "Next", true), run: click });
+      if (step === "configure" && param("echo") === "1") {
+        // C8 (R11 Minor 8): the first family's amount echo ("= 1.000.000 ₫") in view.
+        steps.push({
+          what: "the amount echo in view",
+          ready: () => document.querySelector<HTMLElement>('[id^="batch-family-amount-echo-"]'),
+          run: (el) => el.scrollIntoView({ block: "center" }),
+        });
+      }
       if (step === "results") {
         steps.push({ what: "Record", ready: () => buttonWhere((t) => /^Record \d/.test(t), true), run: click });
+        // C8 (R11 Major 2): every payment got no answer; another tab forgets them; Retry pressed here: nothing is sent.
+        if (forgottenElsewhere && param("answer") === "none") {
+          steps.push({ what: "Retry after another tab forgot them", ready: () => buttonWhere((t) => /^Retry the /.test(t), true), run: forgetInAnotherTab });
+        }
       }
     } else if (param("confirm") === "1") {
       steps.push(...confirmMonth(m));

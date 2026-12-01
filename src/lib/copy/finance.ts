@@ -169,6 +169,24 @@ export const CLOSING_NOT_KNOWN = {
 } as const;
 
 /**
+ * The Close dialog's last count (C8, R11-FINANCE Minor 3): while closing is unavailable it was still a bold
+ * "To be saved in the closing copy: 1", counting the very child that cannot be priced. Then it says, quietly, that
+ * nothing is saved until the cause is gone. The count itself is unchanged when closing is available.
+ */
+export const CLOSE_DIALOG_WORDS = {
+  toBeSaved: "To be saved in the closing copy",
+  toBeSavedBlocked: (why: "unpriced" | "unread") =>
+    why === "unpriced" ? "None until every billed child is priced" : "None until the Summary has read this month",
+} as const;
+
+/** Vietnamese drafts of CLOSE_DIALOG_WORDS, for review. */
+export const CLOSE_DIALOG_WORDS_VI = {
+  toBeSaved: "Sẽ lưu vào bản chốt",
+  toBeSavedBlocked: (why: "unpriced" | "unread") =>
+    why === "unpriced" ? "Chưa lưu gì cho đến khi mọi học sinh có hóa đơn đều được tính giá" : "Chưa lưu gì cho đến khi Tổng quan đọc xong tháng này",
+} as const;
+
+/**
  * Finance > Recorded's tiles (and Reports > Executive's "Cash in against billed"), worded from
  * monthTotals in src/lib/finance/paymentChecks.ts: over the month's SAVED bills, bill by bill.
  */
