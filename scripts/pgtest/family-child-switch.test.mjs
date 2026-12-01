@@ -13,6 +13,9 @@
 // Aurelia C7 FAM (R10): what a has-left state says about money (leftMoneyView), and a SOURCE check that every family
 // page that can say "No children are linked" decides with the one rule (emptyRosterState), so a fourth page cannot
 // regress (R10 Major 1: the class reports said it to a family whose children had all left).
+// Aurelia C8 FAM (R11): Homework and the Schedule draw the child the DEVICE remembers only when the list of children
+// studying now holds him (rememberedChildShown; R11 Major 1: a family whose children had all left saw a departed child's
+// pages under a bare title), and the Minors' shapes (one wording for a failed list, money first, no layout jump).
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -35,6 +38,7 @@ import {
   monthFromAddress,
   monthsOffered,
   normalizeChildId,
+  rememberedChildShown,
   resolveChild,
   rosterChildren,
   rosterView,
@@ -42,6 +46,7 @@ import {
   searchWithChild,
   soleLeftChild,
 } from "../../src/components/family/childSelection.ts";
+import { keepRememberedChild } from "../../src/lib/rememberedChild.ts";
 import { lessonsToCheck, lineWord } from "../../src/components/family/tuitionLessonMarks.ts";
 import { billShownInMonth } from "../../src/lib/finance/monthRoster.ts";
 import { familyCopy } from "../../src/lib/copy/family.ts";
@@ -715,6 +720,104 @@ check("the home, Tuition and the shared hook read the school's month, not the de
   const child = read("src/pages/Tuition.tsx");
   const fn = child.slice(child.indexOf("function ChildTuition"));
   assert.ok(fn.includes("const currentMonth = monthKey();"));
+});
+
+// ---- Aurelia C8 FAM (R11-FAMILY)
+
+const HUY = "kid-left";
+
+check("a remembered child is drawn on Homework / the Schedule only when the list of children studying now holds him (R11 Major 1)", () => {
+  const shown = (o) => rememberedChildShown({ remembered: HUY, roster: ready(), family: true, settling: false, ...o });
+  // every child has left: a COMPLETE list of nobody: none (the page says "has left"), never his pages
+  assert.equal(shown({ roster: ready() }), "none");
+  // another child studies now and the remembered one has left: none (the page chooses the one child, or asks)
+  assert.equal(shown({ roster: ready(KHOI) }), "none");
+  assert.equal(shown({ roster: ready(KHOI, KHANG) }), "none");
+  // the list holds him: show (upper case or spaces in storage are the same child)
+  assert.equal(shown({ roster: ready(KHOI, HUY) }), "show");
+  assert.equal(shown({ remembered: ` ${KHOI.toUpperCase()} `, roster: ready(KHOI) }), "show");
+  // the list still out: wait (the skeleton; no flash of a departed child's page before the answer)
+  assert.equal(shown({ roster: { status: "pending" } }), "wait");
+  // the list failed: only a child this login's last complete answer named (R5 Major 1); else none (the page says so)
+  assert.equal(shown({ roster: { status: "failed", known: [HUY] } }), "show");
+  assert.equal(shown({ roster: { status: "failed", known: [KHOI] } }), "none");
+  assert.equal(shown({ roster: { status: "failed" } }), "none");
+  // nothing remembered: none
+  assert.equal(shown({ remembered: null }), "none");
+  assert.equal(shown({ remembered: "  " }), "none");
+});
+
+check("the rule waits while the sign-in settles, and leaves a child's own login and staff as they were", () => {
+  const base = { remembered: KHOI, family: false, settling: true };
+  // whose login it is is not known yet: wait, unless the list already holds the child
+  assert.equal(rememberedChildShown({ ...base, roster: { status: "pending" } }), "wait");
+  assert.equal(rememberedChildShown({ ...base, roster: ready() }), "wait");
+  assert.equal(rememberedChildShown({ ...base, roster: { status: "failed" } }), "wait");
+  assert.equal(rememberedChildShown({ ...base, roster: ready(KHOI) }), "show");
+  // settled and not a family login (the child's own, staff): the remembered child, whatever the list says
+  for (const roster of [{ status: "pending" }, ready(), ready(KHANG), { status: "failed" }]) {
+    assert.equal(rememberedChildShown({ remembered: KHOI, roster, family: false, settling: false }), "show");
+  }
+  // "family" is asksLeftChildren's: a login whose role could not be read gets the family rule, a child's does not
+  assert.equal(asksLeftChildren(null, false), true);
+  assert.equal(asksLeftChildren("student", false), false);
+});
+
+check("on a complete list the pages and the shell agree: drawn exactly when the shell keeps the child (rememberedChild.ts)", () => {
+  for (const ids of [[], [KHOI], [KHOI, KHANG], [KHOI, HUY], [HUY]]) {
+    for (const remembered of [HUY, KHOI]) {
+      const kept = keepRememberedChild(remembered, { students: ids.map((id) => ({ id })), complete: true });
+      const page = rememberedChildShown({ remembered, roster: ready(...ids), family: true, settling: false });
+      assert.equal(page === "show", kept === remembered, `${remembered} in [${ids.join(", ")}]`);
+    }
+  }
+});
+
+check("Homework and the Schedule take their child through that rule, never straight from the stored choice (R11 Major 1)", () => {
+  const hook = read("src/components/family/useRememberedChildShown.ts");
+  assert.ok(hook.includes("rememberedChildShown(") && hook.includes("useFamilyRoster(") && hook.includes("asksLeftChildren("));
+  for (const path of ["src/pages/StudentAssignments.tsx", "src/pages/StudentDashboard.tsx"]) {
+    const text = read(path);
+    assert.ok(text.includes("useRememberedChildShown()"), `${path} asks the rule`);
+    assert.ok(!/const\s*\{[^}]*\bstudentId\b[^}]*\}\s*=\s*useStudentProfile\(\)/.test(text), `${path} reads the stored choice's id on its own`);
+    assert.ok(/[!=]== "wait"/.test(text), `${path} draws its skeleton while the rule waits`);
+  }
+  // one child studying now: a remembered child the list does not hold counts as none chosen (that child is chosen)
+  const nochild = read("src/components/family/FamilyNoChildShown.tsx");
+  assert.ok(/if \(chosen\.current \|\| !onlyChild \|\| listed\) return;/.test(nochild));
+});
+
+check("a failed list of children is said in the header's words, with the page's own Try again (R11 Minor 2)", () => {
+  const nochild = read("src/components/family/FamilyNoChildShown.tsx");
+  const from = nochild.indexOf('family.roster.status === "failed"');
+  const failed = nochild.slice(from, nochild.indexOf("<NobodyStudying", from));
+  assert.ok(from > 0 && failed.includes("<ErrorState") && failed.includes('k="switcher.failed"') && failed.includes("onRetry={family.retry}"));
+  assert.ok(!("noChild.rosterFailed" in familyCopy), "the second wording is gone");
+  const body = familyCopy["noChild.rosterFailedBody"];
+  assert.ok(!/at the top/i.test(body.en) && !/phía trên/.test(body.vi), "no pointer to a Try again the header may not draw");
+});
+
+check("a has-left state says money and where first, the page's rule last as a caption (R11 Minor 3)", () => {
+  const states = read("src/components/family/AllLeftStates.tsx");
+  const withBills = states.slice(states.indexOf("export function AllLeftWithBills"), states.indexOf("export function NoChildrenLinked"));
+  const body = withBills.slice(withBills.indexOf("body={"), withBills.indexOf("action={"));
+  const money = body.indexOf("moneyLine ?");
+  const where = body.indexOf("home.oneLeftBodyMonth");
+  const rule = body.indexOf("<OnlyStudying");
+  assert.ok(money >= 0 && where > money && rule > where, "money, then where, then the page's rule");
+  const noBills = states.slice(states.indexOf("export function AllLeftNoBills"), states.indexOf("export function AllLeftWithBills"));
+  assert.ok(noBills.indexOf("left.noBillsBody") >= 0 && noBills.indexOf("left.noBillsBody") < noBills.indexOf("<OnlyStudying"));
+  const only = states.slice(states.indexOf("function OnlyStudying"), states.indexOf("export function AllLeftNoBills"));
+  assert.ok(only.includes('<p className="text-hec-caption">'), "the rule is a caption");
+});
+
+check("Class reports leaves its description out from the first render with nobody studying now (R11 Minor 4: no jump)", () => {
+  assert.ok(/const quietState = empty\.state !== null;/.test(read("src/pages/StudentLessonReports.tsx")));
+});
+
+check("the preview can start a family screen with a child remembered on the device (&remember=)", () => {
+  const main = readFileSync(join(REPO, "preview/visual-ux/main.tsx"), "utf8");
+  assert.ok(main.includes('get("remember")') && main.includes('localStorage.setItem("selected_student_id", remember)'));
 });
 
 console.log(`PASS ${pass} cases: the address names the child, only this family's children, late answers never paint`);
