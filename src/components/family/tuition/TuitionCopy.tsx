@@ -11,14 +11,31 @@ export function TuitionBi({
   vars,
   viVars,
   className,
+  inline = false,
 }: {
   k: FamilyTuitionCopyKey;
   vars?: Record<string, string | number>;
   /** Values for the Vietnamese line when they differ (a month as "11/2026", not "November 2026"). */
   viVars?: Record<string, string | number>;
   className?: string;
+  /**
+   * C6 FAM (R9 Minor 7): the Vietnamese on the SAME line after a dot, in caption size (a short label such as the line
+   * above the child's name, which must not cost the figure a line at 200 % zoom).
+   */
+  inline?: boolean;
 }) {
   const entry = familyTuitionCopy[k];
+  if (inline) {
+    return (
+      <span className={className}>
+        <span>{fill(entry.en, vars)}</span>
+        <span lang="vi" className="text-hec-caption font-normal text-hec-ink-faint">
+          {" · "}
+          {fill(entry.vi, viVars ? { ...(vars ?? {}), ...viVars } : vars)}
+        </span>
+      </span>
+    );
+  }
   return (
     <span className={cn("inline-block", className)}>
       <span>{fill(entry.en, vars)}</span>

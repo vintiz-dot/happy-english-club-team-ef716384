@@ -269,11 +269,22 @@ export const familyCopy = {
   "left.allLeftUnchecked": { en: "We could not check this account's children just now. Try again, or ask the school office.", vi: "Chưa kiểm tra được các con trong tài khoản này lúc này. Vui lòng thử lại hoặc hỏi văn phòng trung tâm.", draft: true },
   // C5 FAM (R8 Minor 3): the second line of a left child's tab, where a current child has the age
   "left.tabNote": { en: "Has left", vi: "Đã nghỉ học", draft: true },
-  // C5 FAM (R8 Minor 4): a calm line near the current child's figure; never an amount
-  "left.owingOne": { en: "A bill for {name}, who has left, is still to pay.", vi: "Hóa đơn của {name}, con đã nghỉ học, vẫn còn phải đóng.", draft: true },
-  "left.owingMany": { en: "Bills for {n} children who have left are still to pay.", vi: "Còn {n} hóa đơn của các con đã nghỉ học chưa đóng đủ.", draft: true },
-  "left.seeBill": { en: "See the bill", vi: "Xem hóa đơn", draft: true },
-  "left.seeList": { en: "See the list", vi: "Xem danh sách", draft: true },
+  // C5 FAM (R8 Minor 4), C6 FAM (R9 Minors 7, 8): a calm line near the current child's figure, never an amount. The line
+  // IS the link (to that child's bill, or for several to the list below), so it names the child for a screen reader and
+  // takes one short line per language above the figure. {n} counts CHILDREN in both languages.
+  "left.owingLine": { en: "{name}, who has left: a bill is still to pay", vi: "{name}, con đã nghỉ học: còn hóa đơn phải đóng", draft: true },
+  "left.owingLineMany": { en: "{n} children who have left: bills are still to pay", vi: "{n} con đã nghỉ học: còn hóa đơn phải đóng", draft: true },
+  // C6 FAM (R9 Minor 1): children who have left are on record but none has a bill holding money in the twelve months
+  // read: they have left (never "no children are linked"); an older bill is the office's (Tuition and the home).
+  "left.allLeftTitle": { en: "The children on this account have left the school", vi: "Các con trong tài khoản này đã nghỉ học", draft: true },
+  "left.oneLeftTitle": { en: "{name} has left the school", vi: "{name} đã nghỉ học tại trung tâm", draft: true },
+  "left.noBillsBody": { en: "There is no bill from the last twelve months here. For an older bill, ask the school office.", vi: "Không có hóa đơn nào trong 12 tháng qua ở đây. Nếu cần hóa đơn cũ hơn, vui lòng hỏi văn phòng trung tâm.", draft: true },
+  // C6 FAM (R9 Major 1): the family HOME of a family whose children have all left: their bills are on Tuition.
+  "home.allLeftBody": { en: "Their bills from the last twelve months are on the Tuition page.", vi: "Hóa đơn của các con trong 12 tháng qua ở trang Học phí.", draft: true },
+  // (one child: the title above names them, so this line does not name them again)
+  "home.oneLeftBody": { en: "The bills from the last twelve months are on the Tuition page.", vi: "Hóa đơn của con trong 12 tháng qua ở trang Học phí.", draft: true },
+  "home.seeBills": { en: "See their bills", vi: "Xem hóa đơn của các con", draft: true },
+  "home.seeBillsOne": { en: "See {name}'s bills", vi: "Xem hóa đơn của {name}", draft: true },
   // {month} "September 2026" in English, "09/2026" in Vietnamese
   "left.latest": { en: "Bill for {month}", vi: "Hóa đơn tháng {month}", draft: true },
   "left.more": { en: "and {n} more", vi: "và {n} tháng khác", draft: true },
@@ -284,6 +295,16 @@ export const familyCopy = {
   // R6 Minor 8 (Homework, Schedule): the header's child control when the list of children could not be read, so a
   // page that relies on it is never left with an unnamed child and no word about it.
   "switcher.failed": { en: "Children could not be loaded", vi: "Chưa tải được danh sách các con", draft: true },
+  // C5 FAM (R8 Minor 6), moved here from familyTuition.ts in C6 FAM (R9 Minor 8): the points picker's words for a family
+  // login (src/components/leaderboard/PeriodPicker.tsx, on the child's portrait), not the tuition page's.
+  "period.week": { en: "Week", vi: "Tuần", draft: true },
+  "period.month": { en: "Month", vi: "Tháng", draft: true },
+  "period.term": { en: "Term", vi: "Học kỳ", draft: true },
+  "period.all": { en: "All time", vi: "Tất cả", draft: true },
+  "period.label": { en: "Period", vi: "Khoảng thời gian", draft: true },
+  "period.whichWeek": { en: "Which week", vi: "Tuần nào", draft: true },
+  "period.whichTerm": { en: "Which term", vi: "Học kỳ nào", draft: true },
+  "period.whichMonth": { en: "Which month", vi: "Tháng nào", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;

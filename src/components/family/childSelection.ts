@@ -2,6 +2,7 @@
  * Which child a family page is about, when its address may name one (`?student=<id>`) - Aurelia C1 FAM.
  *
  * Pure: no imports, no React, no clock, no storage. scripts/pgtest/family-child-switch.test.mjs runs it with plain node.
+ * C6 FAM: the empty-roster decision (who has left, what to say, where to go) is here too, shared by Tuition and the home.
  *
  * The rules (owner's brief s.4, Family: "a parent checking two siblings at pickup must be able to tell whose record is
  * open"; "a second test family gets only its own records"):
@@ -296,20 +297,112 @@ export function leftChildrenWithBills<B extends { student_id?: unknown; month?: 
 }
 
 /**
- * C5 FAM (R8 Major 1): what Tuition says when the roster answered and lists NOBODY studying now.
- *  - "noChildren": nothing is linked to this login (the left read answered with nobody, or there is none to ask): the
- *    school office links the account.
- *  - "pending": the left read is still out, so neither "no children" nor "all have left" can be said yet.
- *  - "allLeft": every child on the account has left and their bills are listed: say so and lead with the bills.
- *  - "unchecked": the left read failed, so it cannot be said that nobody is linked (never "no children are linked").
+ * C6 FAM: whether a page asks about this login's children who have left. A family login; and (C5 FAM, R8 Minor 9) a
+ * login whose role could not be read, once the sign-in has settled, gets the family rule, as on the class reports. The
+ * same rule on Tuition and the family home, so the two never answer the same account differently. A child's own login
+ * and staff are never asked (a child's login has no children who have left).
  */
-export type EmptyRosterState = "noChildren" | "pending" | "allLeft" | "unchecked";
-export function emptyRosterState(input: { left: LeftRead | undefined; leftCount: number }): EmptyRosterState {
+export function asksLeftChildren(role: string | null | undefined, settling: boolean): boolean {
+  return role === "family" || (!settling && (role === null || role === undefined));
+}
+
+/**
+ * The left read as resolveChild and emptyRosterState take it, from the query's own state (C6 FAM: Tuition and the
+ * family home build it the same way).
+ *  - `settling`: the sign-in is still settling the role, so whether to ask is not known yet: pending (a link to a left
+ *    child waits; it is never read as "nobody has left").
+ *  - `asked` false: this login is not one that has children who have left (not a family login): nobody.
+ *  - `answered`: the read answered (`ids`: the children who have left with a bill holding money); else `failed`, else
+ *    still out.
+ */
+export function leftReadOf(input: { settling: boolean; asked: boolean; answered: boolean; failed: boolean; ids: readonly string[] }): LeftRead {
+  if (input.settling) return { status: "pending" };
+  if (!input.asked) return { status: "ready", ids: [] };
+  if (input.answered) return { status: "ready", ids: [...input.ids] };
+  if (input.failed) return { status: "failed" };
+  return { status: "pending" };
+}
+
+/**
+ * C5 FAM (R8 Major 1), C6 FAM (R9 Major 1, Minor 1): what a family page says when the roster answered and lists NOBODY
+ * studying now. ONE decision for Tuition and the family home, so the two pages never contradict each other.
+ *  - "noChildren": nothing is linked to this login (the left read answered with nobody on record, or there is none to
+ *    ask): the school office links the account.
+ *  - "pending": the left read is still out, so neither "no children" nor "all have left" can be said yet.
+ *  - "allLeft": every child on the account has left and some have a bill holding money: say so and lead to the bills.
+ *  - "allLeftNoBills": children who have left are on record, but none has such a bill in the months read: say they
+ *    have left (never "no children are linked") and that an older bill is the school office's.
+ *  - "unchecked": the left read failed, so it cannot be said that nobody is linked (never "no children are linked").
+ * `leftCount`: the children who have left WITH such a bill (leftChildrenWithBills). `leftOnRecord`: every child who has
+ * left that the read returned, bill or not ("is anyone linked"); absent, it is taken to be `leftCount`.
+ */
+export type EmptyRosterState = "noChildren" | "pending" | "allLeft" | "allLeftNoBills" | "unchecked";
+export function emptyRosterState(input: { left: LeftRead | undefined; leftCount: number; leftOnRecord?: number }): EmptyRosterState {
   const left = input.left;
   if (!left) return "noChildren";
   if (left.status === "pending") return "pending";
   if (left.status === "failed") return "unchecked";
-  return input.leftCount > 0 ? "allLeft" : "noChildren";
+  if (input.leftCount > 0) return "allLeft";
+  return (input.leftOnRecord ?? input.leftCount) > 0 ? "allLeftNoBills" : "noChildren";
+}
+
+/**
+ * C5 FAM (R8 Major 1), moved here in C6 FAM (R9 Minor 8): nobody studies now, the address names no child and exactly
+ * one child has left with a bill holding money: that child's bill opens directly (Tuition). Null otherwise.
+ */
+export function soleLeftChild(input: {
+  emptyRoster: boolean;
+  left: LeftRead | undefined;
+  linked: string | null | undefined;
+  leftIds: readonly string[];
+}): string | null {
+  if (!input.emptyRoster || input.left?.status !== "ready" || normalizeChildId(input.linked) !== null) return null;
+  return input.leftIds.length === 1 ? input.leftIds[0] : null;
+}
+
+/**
+ * C5 FAM (R8 Major 1), moved here in C6 FAM: Tuition's line "The children on this account have left the school. Their
+ * bills are below." Said when nobody studies now and the list of their bills follows; not said when the one child who
+ * has left is already on screen under its own "has left" line.
+ */
+export function saysAllLeft(input: {
+  emptyRoster: boolean;
+  left: LeftRead | undefined;
+  leftIds: readonly string[];
+  shownLeftId: string | null | undefined;
+}): boolean {
+  if (!input.emptyRoster || input.left?.status !== "ready" || input.leftIds.length === 0) return false;
+  return !(normalizeChildId(input.shownLeftId) !== null && input.leftIds.length === 1);
+}
+
+/**
+ * C6 FAM (R9 Minor 2, Minor 8): what Tuition's part "Children who have left" draws.
+ *  - "list": the children who have left with a bill, unless it would list ONLY the child already on screen (a link to
+ *    itself; the name above and its "has left" line say it already);
+ *  - "failed": the read failed and nobody is listed, for a family known to have a child who left (`failedKnown`), and
+ *    only when the page's body does not already say it could not check (`bodySaysUnchecked`): one failure, one Try again;
+ *  - "none": nothing.
+ */
+export function leftPartView(input: {
+  leftIds: readonly string[];
+  shownId: string | null | undefined;
+  failedKnown: boolean;
+  bodySaysUnchecked: boolean;
+}): "list" | "failed" | "none" {
+  const ids = input.leftIds;
+  if (ids.length > 0) {
+    const shown = normalizeChildId(input.shownId);
+    return ids.length === 1 && shown !== null && normalizeChildId(ids[0]) === shown ? "none" : "list";
+  }
+  return input.failedKnown && !input.bodySaysUnchecked ? "failed" : "none";
+}
+
+/**
+ * C6 FAM (R9 Major 1): where the family home sends a family whose children have all left: Tuition, which lists their
+ * bills; for one child, that child's own bill (`/tuition?student=<id>`, which Tuition opens on its newest month).
+ */
+export function leftBillsPath(leftIds: readonly string[]): string {
+  return leftIds.length === 1 ? `/tuition?${CHILD_PARAM}=${encodeURIComponent(leftIds[0])}` : "/tuition";
 }
 
 /**

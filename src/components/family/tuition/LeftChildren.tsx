@@ -1,10 +1,11 @@
 /**
  * Tuition's quiet part for this family's children who have LEFT with a bill that still holds a charge or a payment
  * (Aurelia C3 FAM, R6 Major 2; AGENTS.md: a bill with money on it is never hidden). Each child is a link to their own
- * statement for the newest such month (`?student=<id>&month=<YYYY-MM>`), so a parent asked to settle a left child's
- * last month can open it. Presentational: the page hands in the list (useLeftChildren + leftChildrenWithBills) and
- * renders nothing when there is none, or when the read was refused or failed. No amount is shown here: the amount is
- * the statement's, from calculate-tuition, once the link is opened.
+ * statement (`?student=<id>`; the page opens it on that child's newest such month), so a parent asked to settle a left
+ * child's last month can open it. Presentational: the page hands in the list (useLeftChildren + leftChildrenWithBills)
+ * and decides whether the part is drawn (childSelection.leftPartView: never a list of only the child on screen, one
+ * failure note per page). No amount is shown here: the amount is the statement's, from calculate-tuition, once the
+ * link is opened.
  */
 import type { MouseEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -47,48 +48,81 @@ function goToPageTop(e: MouseEvent<HTMLAnchorElement>) {
   }, 0);
 }
 
+/** The part's id: the target of "see the list" (and of the preview's anchors). */
+export const LEFT_LIST_ID = "left-children";
+
+/**
+ * C6 FAM (R9 Minor 3): "see the list" lands the part's heading BELOW the sticky header (the part's scroll margin) and
+ * takes focus to that heading, so a keyboard or screen-reader user is taken to the list too (as goToPageTop does for
+ * the page's h1). Instant: no motion to switch off.
+ */
+function goToLeftList(e: MouseEvent<HTMLAnchorElement>) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const target = document.getElementById(LEFT_LIST_ID);
+  if (!target) return;
+  e.preventDefault();
+  target.scrollIntoView({ block: "start", behavior: "auto" });
+  const heading = target.querySelector<HTMLElement>("h2, h3");
+  if (!heading) return;
+  heading.tabIndex = -1;
+  // focusable only for this jump: once focus moves on, the heading is plain text again
+  heading.addEventListener("blur", () => heading.removeAttribute("tabindex"), { once: true });
+  heading.focus({ preventScroll: true });
+}
+
 /**
  * C5 FAM (R8 Minor 4, R7 FM2 fix c): a calm line under the current child's name when a child who has left still has
  * something to pay. It points at the bill and shows NO amount: one child opens that child's bill, several go to the
  * list below. The state is the NEWEST bill's trigger-maintained carry (childSelection `owing`), never worked out here.
+ * C6 FAM (R9 Minors 7, 8): the line IS the link, one short line per language, so at 200 % zoom it costs the figure two
+ * lines (it was a sentence in each language and a 44 px link under them), and the link names the child.
  */
 export function LeftOwingNote({ kids }: { kids: LeftChild[] }) {
   const location = useLocation();
   if (!kids.length) return null;
   const one = kids.length === 1 ? kids[0] : null;
-  const linkClass = cn("inline-flex min-h-hec-target items-center rounded-hec-sm px-1 font-medium text-hec-ink underline underline-offset-4", FOCUS);
+  const entry = familyCopy[one ? "left.owingLine" : "left.owingLineMany"];
+  const vars: Record<string, string | number> = one ? { name: one.full_name } : { n: kids.length };
+  const linkClass = cn(
+    "group inline-flex min-h-hec-target max-w-full items-center gap-2 rounded-hec-sm py-1 text-left text-hec-small text-hec-ink",
+    FOCUS,
+  );
+  const words = (
+    <>
+      <span className="min-w-0">
+        <span className={cn(NAME, "block font-medium underline decoration-hec-line-strong underline-offset-4 transition-colors duration-hec-hover ease-hec group-hover:decoration-hec-ink")}>
+          {fill(entry.en, vars)}
+        </span>
+        <span lang="vi" className={cn(NAME, "block text-hec-caption text-hec-ink-faint")}>
+          {fill(entry.vi, vars)}
+        </span>
+      </span>
+      <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-hec-ink-faint" />
+    </>
+  );
   return (
-    <div role="note" className="max-w-prose text-pretty text-hec-small text-hec-ink-soft">
-      <p>
-        {one ? (
-          <FamilyBi k="left.owingOne" vars={{ name: one.full_name }} viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
-        ) : (
-          <FamilyBi k="left.owingMany" vars={{ n: kids.length }} viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
-        )}
-      </p>
+    // still a note (as before), so a screen reader moving by notes meets it under the name; its one content is the link
+    <p role="note" className="max-w-prose">
       {one ? (
         <Link to={{ pathname: location.pathname, search: leftChildSearch(location.search, one.id) }} onClick={goToPageTop} className={linkClass}>
-          <FamilyBi k="left.seeBill" inline />
+          {words}
         </Link>
       ) : (
-        <a
-          href="#left-children"
-          onClick={(e) => {
-            const target = document.getElementById("left-children");
-            if (!target) return;
-            e.preventDefault();
-            target.scrollIntoView({ block: "start", behavior: "auto" });
-          }}
-          className={linkClass}
-        >
-          <FamilyBi k="left.seeList" inline />
+        <a href={`#${LEFT_LIST_ID}`} onClick={goToLeftList} className={linkClass}>
+          {words}
         </a>
       )}
-    </div>
+    </p>
   );
 }
 
 const OWING_KEY = { owing: "left.owing", clear: "left.clear", unknown: "left.unknown" } as const;
+
+/**
+ * C6 FAM (R9 Minor 3): the part is a jump target under the sticky header (about 61 px on a phone, about 146 px from md
+ * with the menu row), so its heading lands below it, with room.
+ */
+const ANCHORED = "scroll-mt-20 md:scroll-mt-44";
 
 export function LeftChildren({
   kids,
@@ -104,7 +138,7 @@ export function LeftChildren({
   const location = useLocation();
   if (!kids.length && readFailed) {
     return (
-      <Section id="left-children" size="md" as="h2" title={<FamilyBi k="left.title" viClassName="font-sans text-hec-small" />}>
+      <Section id={LEFT_LIST_ID} size="md" as="h2" className={ANCHORED} title={<FamilyBi k="left.title" viClassName="font-sans text-hec-small" />}>
         <RetryNote onRetry={readFailed.onRetry} retrying={readFailed.retrying}>
           <FamilyBi k="left.readFailed" viClassName="mt-1 text-hec-caption text-hec-ink-soft" />
         </RetryNote>
@@ -114,7 +148,8 @@ export function LeftChildren({
   if (!kids.length) return null;
   return (
     <Section
-      id="left-children"
+      id={LEFT_LIST_ID}
+      className={ANCHORED}
       size="md"
       as="h2"
       title={<FamilyBi k="left.title" viClassName="font-sans text-hec-small" />}

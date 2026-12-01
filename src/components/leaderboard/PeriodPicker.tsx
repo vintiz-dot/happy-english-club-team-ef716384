@@ -27,22 +27,23 @@ import {
 } from "@/lib/leaderboard/board";
 import { useSchoolTerms } from "@/hooks/useClassBoard";
 import { useAuth } from "@/hooks/useAuth";
-import { familyTuitionCopy } from "@/lib/copy/familyTuition";
+import { familyCopy } from "@/lib/copy/family";
 import { cn } from "@/lib/utils";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
 
 // C5 FAM (R8 Minor 6): the Vietnamese words are the copy file's (drafts a reader can find), not typed here.
+// C6 FAM (R9 Minor 8): the family copy file's (`period.*`), not the tuition page's.
 const KINDS: Array<{ kind: PeriodKind; label: string; vi: string }> = [
-  { kind: "week", label: familyTuitionCopy["period.week"].en, vi: familyTuitionCopy["period.week"].vi },
-  { kind: "month", label: familyTuitionCopy["period.month"].en, vi: familyTuitionCopy["period.month"].vi },
-  { kind: "term", label: familyTuitionCopy["period.term"].en, vi: familyTuitionCopy["period.term"].vi },
-  { kind: "all", label: familyTuitionCopy["period.all"].en, vi: familyTuitionCopy["period.all"].vi },
+  { kind: "week", label: familyCopy["period.week"].en, vi: familyCopy["period.week"].vi },
+  { kind: "month", label: familyCopy["period.month"].en, vi: familyCopy["period.month"].vi },
+  { kind: "term", label: familyCopy["period.term"].en, vi: familyCopy["period.term"].vi },
+  { kind: "all", label: familyCopy["period.all"].en, vi: familyCopy["period.all"].vi },
 ];
 
 const bi = (k: "period.label" | "period.whichWeek" | "period.whichTerm" | "period.whichMonth", family: boolean) =>
-  family ? `${familyTuitionCopy[k].en} · ${familyTuitionCopy[k].vi}` : familyTuitionCopy[k].en;
+  family ? `${familyCopy[k].en} · ${familyCopy[k].vi}` : familyCopy[k].en;
 
 /** The default: this month. */
 export const THIS_MONTH: PeriodChoice = { kind: "month", anchor: null };

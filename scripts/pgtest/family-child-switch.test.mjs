@@ -16,10 +16,14 @@ import {
   addressesChild,
   ageInYears,
   answerIsFor,
+  asksLeftChildren,
   drawsOwnChildControl,
   emptyRosterState,
+  leftBillsPath,
   leftChildMonth,
   leftChildrenWithBills,
+  leftPartView,
+  leftReadOf,
   owingFromCarry,
   monthFromAddress,
   monthsOffered,
@@ -27,7 +31,9 @@ import {
   resolveChild,
   rosterChildren,
   rosterView,
+  saysAllLeft,
   searchWithChild,
+  soleLeftChild,
 } from "../../src/components/family/childSelection.ts";
 import { lessonsToCheck, lineWord } from "../../src/components/family/tuitionLessonMarks.ts";
 import { billShownInMonth } from "../../src/lib/finance/monthRoster.ts";
@@ -452,6 +458,112 @@ check("the only child who has left is chosen on its own when the roster is empty
   assert.deepEqual(resolveChild({ linked: "kid-huy", selected: null, roster, left }), { kind: "child", id: "kid-huy", linkIgnored: false, left: true });
   // no address and no one to choose from: nothing is shown (the page says every child has left)
   assert.deepEqual(resolveChild({ linked: null, selected: null, roster, left }), { kind: "none", linkIgnored: false });
+});
+
+// ---- Aurelia C6 FAM (R9-FAMILY): the empty-roster decision is ONE rule for Tuition and the family home.
+check("the home and Tuition ask the same logins about children who have left (asksLeftChildren)", () => {
+  assert.equal(asksLeftChildren("family", false), true);
+  assert.equal(asksLeftChildren("family", true), true);
+  // a role that could not be read gets the family rule once the sign-in settled (R8 Minor 9), not while it settles
+  assert.equal(asksLeftChildren(null, false), true);
+  assert.equal(asksLeftChildren(undefined, false), true);
+  assert.equal(asksLeftChildren(null, true), false);
+  // a child's own login and staff: never
+  assert.equal(asksLeftChildren("student", false), false);
+  assert.equal(asksLeftChildren("admin", false), false);
+  assert.equal(asksLeftChildren("teacher", false), false);
+});
+
+check("the left read's state is built the same way on both pages (leftReadOf)", () => {
+  const base = { settling: false, asked: true, answered: false, failed: false, ids: [] };
+  // the sign-in still settles the role: wait, never "nobody has left"
+  assert.deepEqual(leftReadOf({ ...base, settling: true, answered: true, ids: ["kid-huy"] }), { status: "pending" });
+  // not a family login: nobody to ask about
+  assert.deepEqual(leftReadOf({ ...base, asked: false, failed: true }), { status: "ready", ids: [] });
+  assert.deepEqual(leftReadOf({ ...base, answered: true, ids: ["kid-huy"] }), { status: "ready", ids: ["kid-huy"] });
+  // an answer held on screen wins over a later failed re-read (the page keeps what it read)
+  assert.deepEqual(leftReadOf({ ...base, answered: true, failed: true, ids: [] }), { status: "ready", ids: [] });
+  assert.deepEqual(leftReadOf({ ...base, failed: true }), { status: "failed" });
+  assert.deepEqual(leftReadOf(base), { status: "pending" });
+});
+
+check("children who have left with no bill in the months read: they have left, never 'no children are linked' (R9 Minor 1)", () => {
+  const months = { first: "2025-12", last: "2026-11" };
+  const holdsMoney = (b) => billShownInMonth(b, new Set());
+  const huy = { id: "kid-huy", full_name: "Lê Gia Huy" };
+  // the read returns Huy, but no bill of his holds money in the twelve months (he left over a year ago)
+  const withBills = leftChildrenWithBills({ students: [huy], bills: [], rosterIds: [], months, holdsMoney });
+  assert.deepEqual(withBills, []);
+  const left = { status: "ready", ids: withBills.map((k) => k.id) };
+  assert.equal(emptyRosterState({ left, leftCount: withBills.length, leftOnRecord: 1 }), "allLeftNoBills");
+  // an empty bill (nothing charged, nothing paid) is not one that holds money either
+  const empty = leftChildrenWithBills({ students: [huy], bills: [{ student_id: "kid-huy", month: "2026-10", total_amount: 0, base_amount: 0, recorded_payment: 0, carry_out_debt: 0 }], rosterIds: [], months, holdsMoney });
+  assert.equal(emptyRosterState({ left: { status: "ready", ids: [] }, leftCount: empty.length, leftOnRecord: 1 }), "allLeftNoBills");
+  // with a bill: the bills lead
+  assert.equal(emptyRosterState({ left: { status: "ready", ids: ["kid-huy"] }, leftCount: 1, leftOnRecord: 1 }), "allLeft");
+  // nobody on record at all: the office links the account
+  assert.equal(emptyRosterState({ left: { status: "ready", ids: [] }, leftCount: 0, leftOnRecord: 0 }), "noChildren");
+  // pending and failed reads say nothing about who is on record
+  assert.equal(emptyRosterState({ left: { status: "pending" }, leftCount: 0, leftOnRecord: 3 }), "pending");
+  assert.equal(emptyRosterState({ left: { status: "failed" }, leftCount: 0, leftOnRecord: 3 }), "unchecked");
+});
+
+check("the only child who has left opens directly; a named link or a current child stops it (soleLeftChild)", () => {
+  const ready1 = { status: "ready", ids: ["kid-huy"] };
+  assert.equal(soleLeftChild({ emptyRoster: true, left: ready1, linked: null, leftIds: ["kid-huy"] }), "kid-huy");
+  assert.equal(soleLeftChild({ emptyRoster: true, left: ready1, linked: "  ", leftIds: ["kid-huy"] }), "kid-huy");
+  // the address already names a child: it decides, not this rule
+  assert.equal(soleLeftChild({ emptyRoster: true, left: ready1, linked: "kid-ha", leftIds: ["kid-huy"] }), null);
+  // a child studies now: the page shows that child
+  assert.equal(soleLeftChild({ emptyRoster: false, left: ready1, linked: null, leftIds: ["kid-huy"] }), null);
+  // two children have left: the list, not a guess
+  assert.equal(soleLeftChild({ emptyRoster: true, left: { status: "ready", ids: ["kid-huy", "kid-ha"] }, linked: null, leftIds: ["kid-huy", "kid-ha"] }), null);
+  // the read is out or failed: nothing opens
+  assert.equal(soleLeftChild({ emptyRoster: true, left: { status: "pending" }, linked: null, leftIds: ["kid-huy"] }), null);
+  assert.equal(soleLeftChild({ emptyRoster: true, left: { status: "failed" }, linked: null, leftIds: ["kid-huy"] }), null);
+  assert.equal(soleLeftChild({ emptyRoster: true, left: undefined, linked: null, leftIds: ["kid-huy"] }), null);
+  // and resolveChild then shows him as a child who has left
+  const id = soleLeftChild({ emptyRoster: true, left: ready1, linked: null, leftIds: ["kid-huy"] });
+  assert.deepEqual(resolveChild({ linked: id, selected: null, roster: { status: "ready", ids: [] }, left: ready1 }), { kind: "child", id: "kid-huy", linkIgnored: false, left: true });
+});
+
+check("'the children on this account have left' is said above their bills, not over the one child on screen (saysAllLeft)", () => {
+  const two = { status: "ready", ids: ["kid-huy", "kid-ha"] };
+  assert.equal(saysAllLeft({ emptyRoster: true, left: two, leftIds: two.ids, shownLeftId: null }), true);
+  // one of two shown: the other's bill is still listed below, so the line stays
+  assert.equal(saysAllLeft({ emptyRoster: true, left: two, leftIds: two.ids, shownLeftId: "kid-huy" }), true);
+  // the only one is on screen under "has left": not said twice
+  assert.equal(saysAllLeft({ emptyRoster: true, left: { status: "ready", ids: ["kid-huy"] }, leftIds: ["kid-huy"], shownLeftId: "kid-huy" }), false);
+  // a child studies now, nobody has left with a bill, or the read is not in: not said
+  assert.equal(saysAllLeft({ emptyRoster: false, left: two, leftIds: two.ids, shownLeftId: null }), false);
+  assert.equal(saysAllLeft({ emptyRoster: true, left: { status: "ready", ids: [] }, leftIds: [], shownLeftId: null }), false);
+  assert.equal(saysAllLeft({ emptyRoster: true, left: { status: "failed" }, leftIds: [], shownLeftId: null }), false);
+});
+
+check("the part for children who have left: never a link to the child on screen alone, one failure note (leftPartView)", () => {
+  const view = (o) => leftPartView({ leftIds: [], shownId: null, failedKnown: false, bodySaysUnchecked: false, ...o });
+  assert.equal(view({ leftIds: ["kid-huy", "kid-ha"], shownId: "kid-khoi" }), "list");
+  assert.equal(view({ leftIds: ["kid-huy", "kid-ha"], shownId: "kid-huy" }), "list");
+  // R9 Minor 8: the only child listed is the one on screen: no self-link
+  assert.equal(view({ leftIds: ["kid-huy"], shownId: "KID-HUY " }), "none");
+  assert.equal(view({ leftIds: ["kid-huy"], shownId: "kid-khoi" }), "list");
+  // R9 Minor 2: a failed read is said once: in the part, unless the page's body already says it could not check
+  assert.equal(view({ failedKnown: true }), "failed");
+  assert.equal(view({ failedKnown: true, bodySaysUnchecked: true }), "none");
+  // a family not known to have a child who left hears nothing about a failed read
+  assert.equal(view({ failedKnown: false }), "none");
+});
+
+check("the home sends an all-left family to their bills: one child's own bill, or the list (leftBillsPath)", () => {
+  assert.equal(leftBillsPath(["kid-huy"]), "/tuition?student=kid-huy");
+  assert.equal(leftBillsPath(["kid-huy", "kid-ha"]), "/tuition");
+  assert.equal(leftBillsPath([]), "/tuition");
+  // the parameter is the one Tuition reads
+  assert.ok(leftBillsPath(["a b"]).startsWith(`/tuition?${CHILD_PARAM}=`) && leftBillsPath(["a b"]).endsWith("a%20b"));
+  // Tuition opens that address on the child's own newest month (no month in it)
+  const q = new URLSearchParams(leftBillsPath(["kid-huy"]).split("?")[1]);
+  assert.equal(q.get("month"), null);
+  assert.equal(leftChildMonth({ months: ["2026-10", "2026-09"] }, q.get("month")), "2026-10");
 });
 
 console.log(`PASS ${pass} cases: the address names the child, only this family's children, late answers never paint`);
