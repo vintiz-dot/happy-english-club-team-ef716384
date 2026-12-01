@@ -1,4 +1,4 @@
-Where I am / next step: every R7-FINANCE item in my files is written and committed on `aurelia/c4-fin` (base `1bc496e1`), one file per commit. Suites run here: `family-payment-guard` 243/243 (92 new cases), `family-payment-retry-key`, `money-write-paths`, `owing-month`, `finance-reception-navigation` (see the end). Not type-checked, not rendered (shared machine). Next: the lead type-checks, renders the URLs below at 390 / 768 / 1024 / 1280 with reduced motion, and passes the money-gate note on.
+Where I am / next step: done. Every R7-FINANCE item in my files is written and committed on `aurelia/c4-fin` (base `1bc496e1`); code-review (medium) ran and its 7 findings are fixed. Suites pass (see the end). Not type-checked and not rendered in a browser (shared machine); the preview addresses were rendered in JSDOM over the preview's fake client (scratch check, outside the repo) and each reached its state. Next: the lead type-checks, renders the URLs below at 390 / 768 / 1024 / 1280 with reduced motion, and passes the money-gate note on.
 
 # C4-FIN status (finance: corrective round 4, R7-FINANCE)
 
@@ -75,6 +75,18 @@ Both family payment dialogs, client side only; smart-family-payment v10 unchange
 - A family whose children's balances could not all be read is no longer sent by Batch (before, the failed read became debt 0, which could set `leftoverHandling` and pre-fill a smaller amount); Record a family payment is off until every child is read. The payload's fields are unchanged (the suite holds them).
 - Each recorded payment also invalidates `admin-balances-to-check` and `finance-overview`.
 
+## Code review (medium) and what changed after it
+
+1. Record a family payment showed the previous family's balances (and kept Record live) while the next family was read, a window the paced reads make long: the list is cleared at the start of each read.
+2. A 429 on a lookup read as "not confirmed": lookups and Send again now wait on a 429 and ask again (`paced`), saying "The server asked to wait N s…".
+3. "Close without recording" stayed live during a Send again: now off, as the dialog's own close already was.
+4. Batch's Retry was not paced: it now resends through `sendWithPace` too (the suite's regex for that line changed on purpose).
+5. Close said "Read the Summary first" after a failed Summary read: it now says the read failed.
+6. A double press on Send again could send twice (same key, harmless on the server): a per-key guard.
+7. Pending families were named from the 2+-children list only, so Batch's default memo could read "Batch payment – A family": names are read by id, and the default memo is made only from a known name.
+
 ## Suites run here
 
-`node scripts/pgtest/family-payment-guard.test.mjs` 243 passed; `family-payment-retry-key` (see final report); `money-write-paths` 20; `owing-month` 53; `node --test scripts/finance-reception-navigation.test.mjs` 2 passed. Every changed file parses (esbuild, syntax only).
+`node scripts/pgtest/family-payment-guard.test.mjs` 248 passed (97 new: sections 11-16); `family-payment-retry-key` 53; `money-write-paths` 20; `owing-month` 53; `money-format` 40; `month-roster` 42; `tuition-prior-balance` 267; `node --test scripts/finance-reception-navigation.test.mjs` 2 passed. Not run (bun, which this brief rules out): `scripts/functionError.test.ts` (its check on both dialogs, `functionErrorMessage(error)` within 700 characters of the invoke, is unchanged code) and `scripts/tuitionRows.test.ts`. Every changed file parses (esbuild, syntax only).
+
+The preview logs `FIXTURE BUG: rows of "students" carry "families", "family"` on fin-periods: adminWorld's own rows set `families: null` for a child with no family (C1's world, before this change); not fixed here.
