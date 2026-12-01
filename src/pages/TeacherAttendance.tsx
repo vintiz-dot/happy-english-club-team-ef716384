@@ -124,7 +124,7 @@ export default function TeacherAttendance() {
   };
   const onDrawerClose = useCallback(() => closeRef.current(), []);
   const drawer = useMemo(
-    () => (open ? <AttendanceDrawer session={open} onClose={onDrawerClose} /> : null),
+    () => (open ? <AttendanceDrawer session={open} onClose={onDrawerClose} confirm="row" /> : null),
     [open, onDrawerClose],
   );
 

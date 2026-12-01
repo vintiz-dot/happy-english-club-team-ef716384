@@ -177,9 +177,15 @@ const RegisterRow = memo(function RegisterRow({
 interface AttendanceDrawerProps {
   session: any;
   onClose: () => void;
+  /**
+   * Where a save that took every mark is confirmed once the server has said so.
+   * "toast" (default): a calm "Register saved" line with the lesson, for a drawer opened from a calendar or the
+   * classroom tools, which have no row to say it. "row": the attendance page, whose row says "Saved at HH:MM".
+   */
+  confirm?: "toast" | "row";
 }
 
-const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
+const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDrawerProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [attendance, setAttendance] = useState<Record<string, string>>({});
   const [showParticipationPoints, setShowParticipationPoints] = useState(false);
@@ -346,12 +352,14 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
       queryClient.invalidateQueries({ queryKey: ["attendance-tool-counts"] });
       // When some children were kept it says what was saved and who was not changed. A save that took every mark
-      // has no toast of its own while the sheet is open (R5 Minor 14: three confirmations of one daily act): the
-      // Seal and the row's "Saved at" say it, both only after this answer. When the sheet was closed while the save
-      // was on its way, nothing else may say it (the calendars and the classroom tools have no "Saved at" row), so
-      // the toast does.
+      // is confirmed only here, after the server answered: by the row's "Saved at" where the page has one
+      // (confirm "row"), else by one quiet toast naming the lesson (C4 N3). A sheet closed while the save was on
+      // its way always gets the toast: nothing else is left to say it.
       if (kept) toast.warning(kept);
-      else if (!mountedRef.current) toast.success("Attendance saved");
+      else if (confirm === "toast" || !mountedRef.current) {
+        const lesson = [session.class_name || session.classes?.name, session.start_time?.slice(0, 5)].filter(Boolean).join(" ");
+        toast.success(lesson ? `Register saved · ${lesson}` : "Register saved");
+      }
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to save attendance");
@@ -402,15 +410,12 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     },
   });
 
-  // Save, then close. Returns whether the Seal may say "Register complete": false when the sheet was closed by
-  // hand while the save was on its way (the row on the page says "Saved at" then: no second close, and no Seal
-  // over whatever page is open by then), and false when the server kept some marks because of proof or did not
-  // mark the lesson held (R5 Minor 14: the register is not complete then; the warning toasts say what happened).
+  // Save, then close. It throws when the save fails (the sheet then stays open, marks kept). When the sheet was
+  // closed by hand while the save was on its way, nothing closes twice.
   const saveAllAttendance = async () => {
-    const kept = await saveAllMutation.mutateAsync(attendance);
-    if (!mountedRef.current) return false;
+    await saveAllMutation.mutateAsync(attendance);
+    if (!mountedRef.current) return;
     onClose();
-    return !kept && !heldRefusedRef.current;
   };
 
   // What a screen reader hears after a mark changes: "<child's name>: <state>" and nothing else, in a
@@ -719,10 +724,9 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   const failure =
     !saving && outcome?.kind === "failed" && (unsavedCount > 0 || (saveAllMutation.isError && !tookAfterAll)) ? outcome : null;
 
-  // Save. It throws when the save fails or is refused. No Seal any more (R6-TEACHER Major 1): a register is a
-  // repeated task, so its confirmation is the row's "Saved at HH:MM" and the toast, immediate, never a 700 ms
-  // celebration after every lesson (house rule: nothing above the tab duration on a teacher's repeated task).
-  const saveAndSeal = async () => {
+  // Save. No Seal (R6-TEACHER Major 1): a register is a repeated task, so its confirmation is the row's "Saved at
+  // HH:MM" on the attendance page, or one quiet toast elsewhere, immediate, never a celebration after every lesson.
+  const save = async () => {
     try {
       await saveAllAttendance();
     } catch {
@@ -1226,7 +1230,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
               </p>
               </div>
               <Button
-                onClick={() => void saveAndSeal()}
+                onClick={() => void save()}
                 // Also while a save from an earlier opening of this register is still on its way: never two at once.
                 disabled={saving}
                 className="min-h-hec-target w-full sm:w-auto sm:min-w-[12rem] sm:shrink-0"

@@ -229,13 +229,18 @@ ok("opening the register never focuses the search (R5 Major 1): its own first fo
 ok("the search exists only over a list that loaded with children (R5 Minor 12)",
   /const listReady = !studentsLoading && !studentsFailed && !!students && students\.length > 0;/.test(drawer) && /\{listReady && \(\s*<div id="register-search"/.test(drawer));
 ok("the register search folds accents (R5 Minor 4)", /foldForSearch\(query\)/.test(drawer) && /nameMatchesSearch\(s\.full_name/.test(drawer) && !/toLowerCase\(\)\.includes\(searchQuery/.test(drawer));
-ok("a save that took everything has no toast of its own while the sheet is open; warnings stay (R5 Minor 14)",
-  /if \(kept\) toast\.warning\(kept\);\s*else if \(!mountedRef\.current\) toast\.success\("Attendance saved"\);/.test(drawer)
-  && (drawer.match(/toast\.success\("Attendance saved"\)/g) || []).length === 1 && /if \(notHeld\) toast\.warning\(notHeld\);/.test(drawer));
-ok("a sheet closed while saving still says the save went through (no Seal, no row on the calendars)",
-  /else if \(!mountedRef\.current\) toast\.success/.test(drawer));
+// C4 N3: a save that took every mark is confirmed after the server answered, by the row where the page has one
+// (the attendance page passes confirm="row"), else by one toast naming the lesson. Warnings stay.
+ok("a save that took everything says 'Register saved' with the lesson, only in onSuccess, unless the page's row says it (C4 N3)",
+  /if \(kept\) toast\.warning\(kept\);\s*else if \(confirm === "toast" \|\| !mountedRef\.current\) \{/.test(drawer)
+  && (drawer.match(/toast\.success\(lesson \? `Register saved/g) || []).length === 1 && /if \(notHeld\) toast\.warning\(notHeld\);/.test(drawer)
+  && /confirm = "toast"/.test(drawer));
+ok("the attendance page, whose rows say 'Saved at', is the one place that passes confirm=\"row\"",
+  /<AttendanceDrawer session=\{open\} onClose=\{onDrawerClose\} confirm="row" \/>/.test(src("src/pages/TeacherAttendance.tsx"))
+  && !/confirm="row"/.test(src("src/components/classroom-tools/AttendanceTool.tsx")));
+ok("a sheet closed while saving still says the save went through, whatever the page", /confirm === "toast" \|\| !mountedRef\.current/.test(drawer));
 // R6-TEACHER Major 1: a register save is a repeated task: no Seal (a 700 ms celebration) after it, ever.
-ok("no Seal after a register save (the row's Saved at and the toast confirm it)",
+ok("no Seal after a register save (the row's Saved at or the toast confirms it)",
   !/showSeal\(/.test(drawer.replace(/import \{ showSeal \}[^\n]*\n/, "")));
 ok("'Saved' only in the mutation's onSuccess", /onSuccess: \(kept\) => \{\s*\/\/[^\n]*\n\s*setOutcome\(session\.id, \{ kind: "saved"/.test(drawer) && (drawer.match(/kind: "saved"/g) || []).length === 1);
 
