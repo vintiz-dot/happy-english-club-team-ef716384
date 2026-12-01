@@ -52,7 +52,7 @@ function soleName(rows: ReadonlyArray<{ full_name?: string | null }>): string | 
  * shared primitive takes no icon of its own yet (lead lines in docs/project-aurelia/status/C7-FAM.md); fold this back
  * into it when it does.
  */
-function StateFrame({ icon: Icon, title, body, action }: { icon: LucideIcon; title: ReactNode; body?: ReactNode; action?: ReactNode }) {
+export function StateFrame({ icon: Icon, title, body, action }: { icon: LucideIcon; title: ReactNode; body?: ReactNode; action?: ReactNode }) {
   return (
     <div className="mx-auto flex min-w-0 max-w-md flex-col items-center gap-3 py-12 text-center">
       <span aria-hidden="true" className="mb-1 inline-flex h-12 w-12 items-center justify-center rounded-full bg-hec-sunken text-hec-ink-soft">

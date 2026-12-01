@@ -33,6 +33,8 @@ import { GrownUps } from "@/components/student/home/GrownUps";
 import { BandHome, HOME_PAGE_FIT, MeLinksGate, MovingUpGate, useEnterOnce } from "@/components/student/home/BandHome";
 import type { HomeData } from "@/components/student/home/types";
 import { givenName } from "@/lib/givenName";
+import { asksLeftChildren } from "@/components/family/childSelection";
+import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
 
 // The page arrives once: the home's <Page> carries the one entrance (fade and 8 px rise), and the greeting's
 // Welcome plays on the day's first arrival only (Aurelia STU-HOME).
@@ -63,7 +65,7 @@ import { useAuth } from "@/hooks/useAuth";
 
 export default function StudentDashboard() {
   const { studentId, isHydrated } = useStudentProfile();
-  const { user, role } = useAuth();
+  const { user, role, loading: authLoading } = useAuth();
   const [searchParams] = useSearchParams();
   const currentMonth = dayjs().format("YYYY-MM");
   const [showEditProfile, setShowEditProfile] = useState(false);
@@ -410,17 +412,26 @@ export default function StudentDashboard() {
   }
 
   // No child chosen yet: while the shell is still restoring the choice, the home's shape; after that, say what to do.
+  // C7 FAM (R10 Minor 1): a family login (or one whose role could not be read: the family rule) is addressed as the
+  // parent, English with Vietnamese, and told what is true: the list failed, every child has left (the way to their
+  // bills), nobody is linked, or choose at the top. The schedule tab is the family's "Schedule" in the menu.
   if (!studentId) {
+    const familyView = !authLoading && asksLeftChildren(role, false);
+    const tab = searchParams.get("tab");
     return (
       <Layout title="Dashboard">
         <div data-hec-theme="ivory">
-          {isHydrated ? (
+          {isHydrated && !authLoading ? (
             <Page variant="reading" className={HOME_PAGE_FIT}>
-              <Surface padding="lg">
-                <h1 className="font-display text-hec-h1 font-medium text-hec-ink">
-                  <Bi k="profile.pick" />
-                </h1>
-              </Surface>
+              {familyView ? (
+                <FamilyNoChildShown page={tab === "schedule" ? "schedule" : tab === "reports" ? "examReports" : "child"} />
+              ) : (
+                <Surface padding="lg">
+                  <h1 className="font-display text-hec-h1 font-medium text-hec-ink">
+                    <Bi k="profile.pick" />
+                  </h1>
+                </Surface>
+              )}
             </Page>
           ) : (
             <ProfileSkeleton />

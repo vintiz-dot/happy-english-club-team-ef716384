@@ -13,6 +13,8 @@ import { cameFromHome, fetchStudentHomework, groupHomework, nextActionExcept, st
 import { usePagedList } from "@/components/shared/PagedListControls";
 import { HomeworkView } from "@/components/student/homework/HomeworkView";
 import { pruneDrafts } from "@/lib/homeworkDraft";
+import { asksLeftChildren } from "@/components/family/childSelection";
+import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
 
 /** The URL parameter that IS the open homework (the lesson report's "Review quiz", the home's hero, a reload). */
 const PARAM = "homework";
@@ -28,7 +30,7 @@ const CHECKIN_AFTER_SHEET_MS = 320;
 // (docs/EXPERIENCE_DESIGN_BRIEF.md G2 to G5). It sits inside Layout so it can read the band.
 export default function StudentAssignments() {
   const { studentId, isHydrated } = useStudentProfile();
-  const { role } = useAuth();
+  const { role, loading: authLoading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // A sibling switch closes the open homework (C1 STU-HW): its id is the other child's, so it would only show "this
@@ -65,9 +67,17 @@ export default function StudentAssignments() {
         />
       ) : (
         <Page variant="reading" className="px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2">
-          {isHydrated ? (
+          {/* C7 FAM (R10 Minor 1): a family login (or one whose role could not be read, the family rule) with no child
+              shown is addressed as the parent, English with Vietnamese, and told what is true: the list failed, every
+              child has left (the way to their bills), nobody is linked, or choose at the top. The child's own words stay
+              the child's. */}
+          {!isHydrated || authLoading ? (
+            <SkeletonRows rows={3} figure={false} />
+          ) : asksLeftChildren(role, false) ? (
+            <FamilyNoChildShown page="homework" />
+          ) : (
             <EmptyState kind="none" as="h1" title={<Bi k="hw.title" />} body={<Bi k="hwl.pick" />} />
-          ) : <SkeletonRows rows={3} figure={false} />}
+          )}
         </Page>
       )}
     </Layout>
