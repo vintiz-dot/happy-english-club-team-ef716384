@@ -19,7 +19,7 @@ export const APP_ROUTES: string[] = [
   "/admin", "/admin/classes/:id", "/admin/tuition-review", "/admin/enrollment-requests", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId",
   "/teacher/classes/:id", "/teacher/payroll", "/teacher/attendance", "/teacher/assignments", "/teacher/journal",
   "/teacher/exam-reports", "/teacher/level-defense", "/teacher/leaderboards", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/books",
-  "/teacher/language-support", "/teacher/lesson-reports", "/teacher/class-reports", "/teacher/lesson-report/:sessionId", "/class-report/:sessionId", "/transcript-matching",
+  "/teacher/language-support", "/teacher/lesson-reports", "/teacher/class-reports", "/teacher/lesson-report/:sessionId", "/teacher/lesson-highlights/:sessionId", "/class-report/:sessionId", "/transcript-matching",
   "/teacher/speakers", "/teacher/speakers/:sessionId", "/teacher/voice-roll-call", "/teacher/voice-roll-call/:sessionId", "/teacher/voice-roll-call/class/:classId", "/teacher/recorder", "/teacher/recorder/phone", "/admin/student-work",
   "/teacher/my-student-works", "/teacher/highlights", "/teacher/smart-upload", "/teacher/transcripts", "/student/dashboard", "/student/assignments",
   "/student/journal", "/student/resources", "/student/my-work", "/student/class-gallery", "/student/videos", "/student/record",
@@ -33,6 +33,8 @@ export const PARENT_PAGES: Record<string, string> = {
   "/teacher/classes": "/teacher/dashboard",
   // The list of lesson reports every staff role can open (was the pilot reader, which admins cannot open).
   "/teacher/lesson-report": "/teacher/class-reports",
+  // A lesson's highlights review sits under the same list (the highlights session, 1 Dec 2026).
+  "/teacher/lesson-highlights": "/teacher/class-reports",
   "/student": "/student/dashboard",
   "/family": "/family/dashboard",
   "/admin/classes": "/admin?tab=classes",
@@ -45,7 +47,7 @@ const ROUTE_LABELS: Record<string, string> = {
   admin: "Home", students: "Students", teachers: "Teachers", families: "Families", schedule: "Schedule", classes: "Classes",
   dashboard: "Home", teacher: "Teacher", student: "Student", family: "Family", attendance: "Attendance",
   assignments: "Assignments", journal: "Journal", payroll: "Payroll", leaderboards: "Leaderboard", profile: "Profile",
-  "exam-reports": "Exam reports", "lesson-report": "Lesson report", "lesson-reports": "Lesson monitor", "class-reports": "Lesson reports", recorder: "Record & transcripts",
+  "exam-reports": "Exam reports", "lesson-report": "Lesson report", "lesson-highlights": "Lesson highlights", "lesson-reports": "Lesson monitor", "class-reports": "Lesson reports", recorder: "Record & transcripts",
   speakers: "Who's speaking", tuition: "Tuition", "enrollment-requests": "Enrolment requests", videos: "Video homework",
   "level-defense": "Level defence", resources: "Resources", "vocabulary-audit": "Vocabulary audit", books: "Lesson decks & books",
   "language-support": "Language support", "smart-upload": "Smart upload", "student-work": "Student work",
