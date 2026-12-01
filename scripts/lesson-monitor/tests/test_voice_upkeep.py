@@ -91,6 +91,32 @@ def test_upkeep_applies_a_withdrawn_consent_without_a_restart(pilot_root):
     assert voiceprints.load(B) is None and ctx["allowed"] == {A}
 
 
+def test_a_withdrawn_consent_scrubs_the_childs_vectors_from_the_lesson_files(pilot_root):
+    """Review F7: the sealed segment file keeps embeddings beside the child they were named as; a withdrawal takes
+    them out (and B's own scores everywhere), while A's segments keep theirs."""
+    voiceprints.add(B, [(axis(2), 30.0)], "answer", "r0", "G1")
+    voiceprints.save_pending("rec1", "2026-12-01", {
+        "G1": (axis(2), 9.0, {"guess": {"ecapa": {"best": B, "score": 0.8, "second": 0.2}}}),
+        "G2": (axis(1), 9.0, {"guess": {"ecapa": {"best": A, "score": 0.8, "second": 0.1}}})})
+    segs = {"rid": "rec1", "session_date": "2026-12-01", "segs": [
+        {"g": "G1", "s": 3.0, "named": B, "guess": {"ecapa": {"best": B, "score": 0.8}},
+         "scores": {"ecapa": {A: 0.2, B: 0.8}}, "z": {"ecapa": {A: -1.0, B: 3.0}}, "es": {"ecapa": [0.0] * 8}},
+        {"g": "G2", "s": 3.0, "named": A, "guess": {"ecapa": {"best": A, "score": 0.8}},
+         "scores": {"ecapa": {A: 0.8, B: 0.3}}, "z": {"ecapa": {A: 3.0, B: -0.5}}, "es": {"ecapa": [1.0] * 8}}]}
+    voiceprints._write(voiceprints.pending_dir() / "rec1.segs.vp", segs)
+    assert nightly.voice_upkeep(Api(allowed=[A]), {"allowed": {A, B}}, force=True) is True
+    s1, s2 = voiceprints._read(voiceprints.pending_dir() / "rec1.segs.vp")["segs"]
+    assert not {"es", "scores", "z", "guess"} & set(s1) and s1["named"] is None
+    assert s2["es"] and s2["scores"]["ecapa"] == {A: 0.8} and s2["z"]["ecapa"] == {A: 3.0} and s2["named"] == A
+    g = voiceprints.load_pending("rec1")["groups"]
+    assert not {"e", "es", "guess"} & set(g["G1"])
+    assert g["G2"]["es"] and g["G2"]["guess"]["ecapa"]["best"] == A
+    assert not voiceprints.withdrawn_file().exists()                            # done: nothing left to scrub
+    # the list survives a crash between the deletion and the scrub, and is worked through next time
+    voiceprints._note_withdrawn({A})
+    assert voiceprints.scrub_withdrawn() == 2 and not voiceprints.withdrawn_file().exists()
+
+
 def test_upkeep_never_stops_the_watch_when_the_consent_list_cannot_be_read(pilot_root):
     voiceprints.add(B, [(axis(2), 30.0)], "answer", "r0", "G1")
     ctx = {"allowed": {A, B}}

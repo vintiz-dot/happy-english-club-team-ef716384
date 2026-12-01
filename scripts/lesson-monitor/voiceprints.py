@@ -10,7 +10,8 @@ voice cannot be rebuilt from them. They are still a child's biometric data, so:
   * each file is encrypted with Windows DPAPI for the signed-in Windows user, so a copy
     of the folder is unreadable on another computer or account;
   * only a child whose voiceprint consent stands (lesson_monitor_voiceprint_allowed) has
-    one: sync_allowed() deletes every other on each start;
+    one: sync_allowed() deletes every other on each start and between lessons, with the vectors the sealed
+    lesson files hold as that child's (scrub_withdrawn);
   * one command deletes one child's (`voice_admin.py delete --student ID`) or all
     (`voice_admin.py delete --all --yes`).
 
@@ -280,13 +281,96 @@ def delete_all() -> int:
 
 
 def sync_allowed(allowed: set[str]) -> int:
-    """Delete the voiceprints (every model) of every child whose voiceprint consent does not stand. Returns how many files."""
+    """Delete the voiceprints (every model) of every child whose voiceprint consent does not stand, and the voice
+    vectors the sealed lesson files hold as that child's (scrub_withdrawn). Returns how many voiceprint files."""
     allowed = {a.lower() for a in allowed}
     n = 0
+    gone = set()
     for p in _files():
-        if _parse(p)[0] not in allowed:
+        sid = _parse(p)[0]
+        if sid not in allowed:
             p.unlink(missing_ok=True)
             n += 1
+            gone.add(sid)
+    if gone:
+        _note_withdrawn(gone)
+    scrub_withdrawn()
+    return n
+
+
+# ------------------------------------------------------------------ a withdrawn child's vectors in the lesson files
+def withdrawn_file() -> Path:
+    return vp_dir() / "withdrawn.json"
+
+
+def _note_withdrawn(ids: set[str]) -> None:
+    """Children whose prints were just deleted: their vectors in the sealed lesson files are scrubbed next (kept in
+    this list until that is done, so a crash in between does not forget them). Ids only."""
+    p = withdrawn_file()
+    have = set()
+    if p.exists():
+        try:
+            have = set(json.loads(p.read_text(encoding="utf-8")) or [])
+        except ValueError:
+            have = set()
+    pc.out(p).write_text(json.dumps(sorted(have | {i.lower() for i in ids})), encoding="utf-8")
+
+
+def _scrub_doc(d: dict, ids: set[str]) -> bool:
+    """Take a withdrawn child's identified voice data out of one sealed lesson file, in place. A segment or a voice
+    group named as, guessed as, or read by the child loses its embeddings, its per-child scores and its guesses; in
+    every other segment the child's own score and z are removed. Ids of other kinds (the tapped child of a reading,
+    "auto") stay: they are not voice data. Returns whether anything changed."""
+    changed = False
+
+    def refers(x: dict) -> bool:
+        return (x.get("named") in ids or x.get("student") in ids or x.get("auto") in ids
+                or any(isinstance(gs, dict) and gs.get("best") in ids for gs in (x.get("guess") or {}).values()))
+    for sg in d.get("segs") or []:
+        if refers(sg):
+            for k in ("es", "scores", "z", "guess"):
+                if sg.pop(k, None) is not None:
+                    changed = True
+            if sg.get("named") is not None:
+                sg["named"] = None
+                changed = True
+            continue
+        for k in ("scores", "z"):
+            for m, by in (sg.get(k) or {}).items():
+                if isinstance(by, dict):
+                    for c in [c for c in by if c in ids]:
+                        by.pop(c, None)
+                        changed = True
+    for g in (d.get("groups") or {}).values():
+        if isinstance(g, dict) and refers(g):
+            for k in ("e", "es", "parts", "guess"):
+                if g.pop(k, None) is not None:
+                    changed = True
+    return changed
+
+
+def scrub_withdrawn() -> int:
+    """Review F7 (1 Dec 2026): the sealed lesson files (pending/<rid>.vp, pending/<rid>.segs.vp) keep each segment's
+    embeddings for 30 days beside the child it was named as; a child whose consent is withdrawn must not keep
+    identified voice vectors there. Scrubs every listed child from every lesson file, then clears the list. Returns
+    how many files changed."""
+    p = withdrawn_file()
+    if not p.exists():
+        return 0
+    try:
+        ids = {str(i).lower() for i in (json.loads(p.read_text(encoding="utf-8")) or [])}
+    except ValueError:
+        ids = set()
+    n = 0
+    for f in sorted(pending_dir().glob("*.vp")) if ids and pending_dir().exists() else []:
+        try:
+            d = _read(f)
+        except (ValueError, OSError):
+            continue
+        if _scrub_doc(d, ids):
+            _write(f, d)
+            n += 1
+    p.unlink(missing_ok=True)
     return n
 
 
