@@ -1,8 +1,7 @@
 import * as React from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { snappy, useMotionLevel } from "@/components/fx/motion";
+import { motionDur, useMotionLevel, useMotionLocked } from "@/components/fx/motion";
 import { FOCUS } from "./shared";
 
 /** One tab of the strip. */
@@ -34,10 +33,13 @@ export interface UnderlineTabsProps
 }
 
 /**
- * Tabs with one brass underline that moves between them (a shared
- * `layoutId`, the `snappy` spring of src/components/fx/motion.ts, within the
- * `--hec-motion-tab` 200 ms budget). Under reduced motion or motion level
- * "off" the underline simply appears under the new tab. Keyboard: arrows move,
+ * Tabs with one brass underline that moves between them, within the
+ * `--hec-motion-tab` 200 ms budget. Under reduced motion or motion level
+ * "off" the underline simply appears under the new tab.
+ *
+ * The move is a FLIP with the Web Animations API (checkpoint 9, KNOWN_ISSUES A41): the underline is drawn
+ * under the new tab and starts from where the old one was. It used framer-motion's shared `layoutId`, which
+ * put the whole animation library on the critical path of every page with tabs, sign-in included. Keyboard: arrows move,
  * as Radix gives it. Hairline under the strip; no pill, no fill.
  */
 export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimitive.Root>, UnderlineTabsProps>(
@@ -46,10 +48,36 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
     const active = value ?? inner;
     const stripRef = React.useRef<HTMLDivElement>(null);
     const activeTabRef = React.useRef<HTMLButtonElement>(null);
-    const groupId = React.useId();
     const level = useMotionLevel();
-    const prefersReduced = useReducedMotion();
-    const still = level === "off" || prefersReduced === true;
+    const locked = useMotionLocked();
+    const still = level === "off" || locked;
+    // Where the underline was (in the strip's own coordinates, so a scroll of the strip does not count as a move).
+    const lastSpot = React.useRef<{ left: number; width: number } | null>(null);
+
+    React.useLayoutEffect(() => {
+      const strip = stripRef.current;
+      const tab = activeTabRef.current;
+      if (!strip || !tab) {
+        lastSpot.current = null;
+        return;
+      }
+      const sb = strip.getBoundingClientRect();
+      const tb = tab.getBoundingClientRect();
+      const spot = { left: tb.left - sb.left + strip.scrollLeft, width: tb.width };
+      const from = lastSpot.current;
+      lastSpot.current = spot;
+      if (!from || still || spot.width <= 0) return;
+      const line = tab.querySelector<HTMLElement>("[data-underline]");
+      if (!line || typeof line.animate !== "function") return;
+      const dx = from.left - spot.left;
+      const sx = from.width / spot.width;
+      if (Math.abs(dx) < 0.5 && Math.abs(sx - 1) < 0.01) return;
+      // ease-out with a slight settle, the feel of fx/motion's `snappy` spring without the library
+      line.animate(
+        [{ transform: `translateX(${dx}px) scaleX(${sx})` }, { transform: "translateX(0) scaleX(1)" }],
+        { duration: motionDur.tab * 1000, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
+    }, [active, still]);
 
     React.useLayoutEffect(() => {
       const strip = stripRef.current;
@@ -89,7 +117,6 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
         className={cn("min-w-0", className)}
         {...rest}
       >
-        <LayoutGroup id={groupId}>
           <TabsPrimitive.List
             ref={stripRef}
             aria-label={label}
@@ -117,22 +144,12 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
                     <span className="tabular-nums text-hec-ink-faint">{item.count.toLocaleString("en-US")}{item.countSuffix ? ` ${item.countSuffix}` : ""}</span>
                   ) : null}
                   {selected ? (
-                    still ? (
-                      <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-hec-brass" />
-                    ) : (
-                      <motion.span
-                        aria-hidden="true"
-                        layoutId="aurelia-underline"
-                        transition={snappy}
-                        className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-hec-brass"
-                      />
-                    )
+                    <span aria-hidden="true" data-underline className="absolute inset-x-0 bottom-0 h-0.5 origin-left rounded-full bg-hec-brass" />
                   ) : null}
                 </TabsPrimitive.Trigger>
               );
             })}
           </TabsPrimitive.List>
-        </LayoutGroup>
         {children}
       </TabsPrimitive.Root>
     );

@@ -111,3 +111,37 @@ Read plainly:
 | `/auth` | 2,944 | 4,544 | 0.000 | 2,484 | 1,010 (25) |
 
 The bare address now downloads what sign-in does: 46 % less JavaScript and 93 fewer files. In this run its paint times did not improve: the PC was running the full regression and a build at the same time, and every row here moved by up to 30 % between runs. Measure again on a quiet machine before claiming a time.
+
+### 6.2 Checkpoint 8 (`194632c6`, local production builds, 1 Dec 2026)
+
+R9 noted that the ledger quoted these without this file holding them. Same profile, local `vite preview` of a production build before and after the change, on a machine also running builds (so read them as a direction, not a time):
+
+- framer-motion left the entry (it came only from one 240 ms fade in `useAgeBand`, now Web Animations); the profile picker, the announcements and the recorder's boot mount only after a first sign-in (`AfterSignIn`); the admin unlock gate loads only on an admin route. The entry went from 863 kB to 626 kB raw.
+- The bare address: LCP 7.6 s to 4.2 s. Sign-in: FCP 3.6 s to 2.5 s. JavaScript before the page can run: 1,015 kB to 837 kB compressed.
+
+### 6.3 Checkpoint 9: sign-in's own critical path (2 Dec 2026)
+
+What changed (`KNOWN_ISSUES.md` A41):
+
+- **No animation library on the sign-in path.** `UnderlineTabs` (every tab strip in the app, sign-in's included) moved its underline with framer-motion's shared `layoutId`; it is now a FLIP with the Web Animations API inside the same 200 ms budget, still under reduced motion and motion "off". Sign-in's one form fade is Web Animations too. The mascot on the wide brand panel (`AuthMark` -> `PipImage`, which uses framer-motion) is loaded lazily and only from `lg`, behind a box of his size, so a phone never downloads either. framer-motion now sits in its own chunk (`proxy-*.js`, 114 kB raw), off sign-in.
+- **Sign-in's code downloads with the entry, not after it.** A build-only Vite plugin (`scripts/vite/preload-sign-in.mjs`) writes one inline ES5 script into `index.html`: on `/auth`, or on `/` with no saved session, it adds `<link rel="modulepreload">` for the Auth chunk and the chunks it imports that the entry does not already load (20 files in this build). Every other address is untouched. `preload-sign-in.test.mjs` (26) holds the file list, the address rule and the absence of framer-motion on the path.
+
+Measured: the same profile (390 x 844, DPR 3, CPU 4x, 150 ms RTT, 1.6 Mb/s, reduced motion), local `vite preview` of two production builds of the same main (`641466b6`) without and with the change, served from 127.0.0.1, three runs per row, the two builds alternated twice so the machine's load falls on both (six builder agents were working at the time). Medians:
+
+| Build | Page | FCP ms | LCP ms | CLS | TBT ms | JS loaded (kB compressed, files) |
+|---|---|---|---|---|---|---|
+| before, run 1 | `/auth` | 3,632 | 9,268 | 0.000 | 4,193 | 866 (24) |
+| after, run 1 | `/auth` | 3,500 | 5,740 | 0.000 | 2,816 | 753 (21) |
+| before, run 2 | `/auth` | 3,176 | 5,648 | 0.000 | 3,009 | 866 (24) |
+| after, run 2 | `/auth` | 3,664 | 5,840 | 0.000 | 3,123 | 753 (21) |
+| before, run 1 | `/` signed out | 2,604 | 5,564 | 0.000 | 2,945 | 872 (26) |
+| after, run 1 | `/` signed out | 2,620 | 4,912 | 0.000 | 2,580 | 759 (23) |
+| before, run 2 | `/` signed out | 3,192 | 5,784 | 0.000 | 3,603 | 872 (26) |
+| after, run 2 | `/` signed out | 4,036 | 4,720 | 0.000 | 2,646 | 759 (23) |
+
+Read plainly:
+
+- **Certain:** 13 % less JavaScript before sign-in can run (866 -> 753 kB compressed, 24 -> 21 files), and no layout shift.
+- **Likely:** the bare address paints its largest element about 0.7 to 1 s sooner. Sign-in's largest paint is no worse and once far better; the runs disagree by more than the change, so no figure is claimed.
+- **Not met:** both gates (Lighthouse 90, LCP 2.5 s on a phone). The first paint itself (about 3.2 to 3.7 s here) waits for the entry (657 kB raw, about 200 kB compressed) to download and run on a slowed CPU; no preload changes that. The remaining step is the one A41 names: a sign-in that paints before the app's JavaScript (the form prerendered into `index.html` and replaced on load, held to the same copy by a test), or a much smaller entry. The entry grew from 626 to 657 kB raw since checkpoint 8 with other sessions' app-wide providers (voice points).
+- **Not measured:** the deployed site with Lighthouse (no Lighthouse on this machine), a real phone.

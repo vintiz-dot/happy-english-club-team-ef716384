@@ -1,6 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { motion } from "framer-motion";
 import { oauthReturnPath } from "@/lib/oauth-return-path";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -270,13 +269,19 @@ const Auth = () => {
     setMode(next);
   };
 
-  // Opacity only, the tab duration, and not on the first paint or under motion "off".
-  const fade = switched.current && level !== "off";
-  const fadeProps = {
-    initial: fade ? { opacity: 0 } : (false as const),
-    animate: { opacity: 1 },
-    transition: { duration: fade ? motionDur.tab : 0 },
-  };
+  // Opacity only, the tab duration, and not on the first paint or under motion "off". Web Animations, not
+  // framer-motion (checkpoint 9, KNOWN_ISSUES A41): the library sat on sign-in's critical path for this one fade.
+  const formBox = useRef<HTMLFormElement>(null);
+  const headingBox = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!switched.current || level === "off") return;
+    for (const el of [formBox.current, headingBox.current]) {
+      if (el && typeof el.animate === "function") {
+        el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: motionDur.tab * 1000, easing: "ease-out" });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
 
   const titleKey = mode === "login" ? "login.title" : mode === "signup" ? "signup.title" : "forgot.title";
   // One heading, then the tabs: sign-in and sign-up carry no sub-line (the tab and the button already say it).
@@ -287,7 +292,7 @@ const Auth = () => {
   const formLevelError = formError && formError.field !== "email" ? formError : null;
 
   const form = (
-    <motion.form key={mode} onSubmit={handleSubmit} className="space-y-6" {...fadeProps}>
+    <form key={mode} ref={formBox} onSubmit={handleSubmit} className="space-y-6">
       <AuthField id="email" label={<BiLine k="field.email" viClassName="text-hec-caption" />} error={emailError}>
         {(describedBy, invalid) => (
           <Input
@@ -406,17 +411,17 @@ const Auth = () => {
           </button>
         </div>
       )}
-    </motion.form>
+    </form>
   );
 
   return (
     <AuthFrame>
-      <motion.div key={`heading-${mode}`} {...fadeProps}>
+      <div key={`heading-${mode}`} ref={headingBox}>
         <AuthHeading
           title={<BiLine k={titleKey} viClassName="mt-1 font-sans text-hec-small" />}
           sub={mode === "forgot" ? <BiLine k="forgot.sub" viClassName="text-hec-caption" /> : undefined}
         />
-      </motion.div>
+      </div>
 
       {/* Round 3 (R2-AUTH Minor 3): ONE always-mounted polite region for the page's notices; the notices are rendered
           into it (no role of their own), so a notice that appears is announced, and after "Send reset link" focus

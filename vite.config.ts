@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/supabase/vite";
+// Sign-in's own code starts downloading with the entry instead of after it (KNOWN_ISSUES A41).
+import { preloadSignIn } from "./scripts/vite/preload-sign-in.mjs";
 
 // mcpPlugin regenerates supabase/functions/mcp/index.ts on every build and
 // dev start. On Windows (@lovable.dev/mcp-js 3.3.0) it takes the entry's
@@ -18,7 +20,7 @@ export default defineConfig(({ mode }) => ({
     host: "::",
     port: 8080,
   },
-  plugins: [react(), emitsMcpFunction && mcpPlugin(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [react(), emitsMcpFunction && mcpPlugin(), mode === "development" && componentTagger(), preloadSignIn()].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
