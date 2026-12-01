@@ -178,5 +178,66 @@ ok("the body lists the questions and never an answer", /1. /.test(args.p_quiz.bo
   ok("the prompt names both parts and the late start", /^PART 1 - recorded separately/.test(txt) && /PART 2 - the class recorder, which started about 35 minutes into the lesson/.test(txt) && txt.indexOf("Open your books") < txt.indexOf("PART 2"), txt);
 }
 
+// ---------------------------------------------------------------- sending it (Aurelia C8, R11 Major 1, the lead's addition)
+// The approval goes through approve_lesson_report_if_unchanged (migration 20261202130000, pasted by the owner) with the
+// approval time the page just read, exactly as PostgREST gave it. Without it (PGRST202), approve_lesson_report exactly as
+// before. Its refusal (40001, APPROVAL_CHANGED) is thrown and never retried; any other refusal too, with no fallback.
+console.log("=== sending the approval: guarded, the fallback, the refusals ===");
+{
+  const AT = "2026-12-01T14:00:00.123456+00:00";
+  const pgError = (code, message) => ({ code, message, details: null, hint: null });
+  const fakeRpc = (answers) => {
+    const calls = [];
+    const rpc = (fn, a) => { calls.push([fn, JSON.parse(JSON.stringify(a))]); return Promise.resolve(answers[calls.length - 1]); };
+    return { rpc, calls };
+  };
+  const sentArgs = JSON.parse(JSON.stringify(args));
+  // 1. The guard is installed and the approval is still the one read: one call, the time as read, its answer.
+  {
+    const f = fakeRpc([{ data: { report_id: "r1", homework_id: null, approved_at: "2026-12-01T15:30:00+00:00" }, error: null }]);
+    const out = await A.sendApproval(f.rpc, args, AT);
+    eq("guarded: one call, to approve_lesson_report_if_unchanged", f.calls.map((c) => c[0]), ["approve_lesson_report_if_unchanged"]);
+    eq("guarded: the same arguments plus the approval time read, exactly as PostgREST gave it", f.calls[0][1], { ...sentArgs, p_expected_approved_at: AT });
+    eq("guarded: answers the report and its approval time", [out.report_id, out.approved_at, out.guarded], ["r1", "2026-12-01T15:30:00+00:00", true]);
+    const g = fakeRpc([{ data: { report_id: "r1", homework_id: null, approved_at: AT }, error: null }]);
+    await A.sendApproval(g.rpc, args, null);
+    eq("guarded: a page that saw no approval says so (null)", g.calls[0][1].p_expected_approved_at, null);
+  }
+  // 2. The guard is not pasted yet: approve_lesson_report exactly as before.
+  {
+    const f = fakeRpc([{ data: null, error: pgError("PGRST202", "Could not find the function public.approve_lesson_report_if_unchanged in the schema cache") },
+      { data: { report_id: "r1", homework_id: "hw1" }, error: null }]);
+    const out = await A.sendApproval(f.rpc, args, AT);
+    eq("PGRST202: the guard first, then approve_lesson_report", f.calls.map((c) => c[0]), ["approve_lesson_report_if_unchanged", "approve_lesson_report"]);
+    eq("PGRST202: the fallback's arguments are exactly buildApproval's (nothing added)", f.calls[1][1], sentArgs);
+    ok("PGRST202: no expected-time argument reaches the old function", !("p_expected_approved_at" in f.calls[1][1]));
+    eq("PGRST202: its answer, marked unguarded", [out.report_id, out.homework_id, out.guarded], ["r1", "hw1", false]);
+  }
+  // 3. Approved elsewhere since the page read it: thrown, nothing else called.
+  {
+    const refusal = pgError("40001", "APPROVAL_CHANGED: this report was approved again at 2026-12-01 14:20:00+00");
+    const f = fakeRpc([{ data: null, error: refusal }]);
+    let thrown = null;
+    try { await A.sendApproval(f.rpc, args, AT); } catch (e) { thrown = e; }
+    ok("APPROVAL_CHANGED: thrown as it came, recognised as such", thrown === refusal && A.isApprovalChanged(thrown));
+    eq("APPROVAL_CHANGED: one call only: never retried, never sent through the old function", f.calls.map((c) => c[0]), ["approve_lesson_report_if_unchanged"]);
+  }
+  // 4. Any other refusal: thrown, no fallback.
+  {
+    const refusal = pgError("42501", "Only a teacher of this class or an admin can approve its lesson report");
+    const f = fakeRpc([{ data: null, error: refusal }]);
+    let thrown = null;
+    try { await A.sendApproval(f.rpc, args, AT); } catch (e) { thrown = e; }
+    ok("another refusal: thrown, not taken for a changed approval, no fallback", thrown === refusal && !A.isApprovalChanged(thrown) && f.calls.length === 1);
+  }
+  eq("isApprovalChanged / isMissingFunction",
+    [A.isApprovalChanged({ code: "40001", message: "APPROVAL_CHANGED" }), A.isApprovalChanged({ message: "APPROVAL_CHANGED: x" }), A.isApprovalChanged({ code: "40001", message: "could not serialize access" }),
+      A.isApprovalChanged(null), A.isMissingFunction({ code: "PGRST202" }), A.isMissingFunction({ code: "42883" }), A.isMissingFunction(undefined)],
+    [true, true, false, false, true, false, false]);
+  const hook = readFileSync(resolve(repo, "src/hooks/useLessonReport.ts"), "utf8").replace(/\r\n/g, "\n");
+  ok("the page's approval goes through sendApproval, as the caller", /mutationFn: \(v: \{ args: ApprovalArgs; expectedApprovedAt: string \| null \}\) =>\s*sendApproval\(\(fn, a\) => db\.rpc\(fn, a\), v\.args, v\.expectedApprovedAt\),/.test(hook)
+    && !/db\.rpc\("approve_lesson_report"/.test(hook));
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
