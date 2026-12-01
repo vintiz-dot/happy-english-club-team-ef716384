@@ -20,8 +20,12 @@
 //   &left=fail       the read of children who have left fails: "We could not check ...", Try again
 //   &left=pending    that read never answers: the page's skeleton
 //   &roster=fail     (homework, schedule) the list of children cannot be read: the header says "Children could not be
-//                    loaded · Try again" and the page "The list of your children could not be loaded" (no second button)
+//                    loaded · Try again" and the page says the same words with its own Try again (C8 FAM, R11 Minor 2)
 //   &roster=pending  (homework, schedule) the list never answers: the page's skeleton
+//   &remember=<id>   (any; main.tsx) the device remembers that child, as every family that has opened the home does.
+//                    C8 FAM (R11 Major 1): &remember=kid-left on c7fam-homework / c7fam-schedule is a family whose
+//                    remembered child has left: the page draws the has-left state, never his homework (the fixture
+//                    then gives his class a homework, so a page that drew it would show it) or his timetable
 // The home and Tuition with the same families: c6fam-home&current=none&left=... and c6fam-tuition&current=none&left=...
 // (see c6fam.ts; the home now says whether a bill is still to pay). Dark mode: any of these with &theme=dark.
 import { hanoiMonth, param } from "../helpers";
@@ -87,7 +91,15 @@ const allLeft = (): DbPart => {
     keep: ["families", "students"],
     ...(fail.length ? { fail } : {}),
     ...(pause.length ? { pause } : {}),
-    homeworkRpc: { homeworks: [], submissions: [] },
+    // With a remembered child (&remember=): one homework a page that drew the departed child's list would show.
+    homeworkRpc: param("remember")
+      ? {
+          homeworks: [
+            { id: "c8-left-hw", title: "Review quiz: last class", due_date: monthBack(0) + "-28", body: "Ten questions.", class_id: "cls-left", classes: { name: "Movers Comets (Tue/Thu)" }, homework_files: [] },
+          ],
+          submissions: [],
+        }
+      : { homeworks: [], submissions: [] },
   };
 };
 
