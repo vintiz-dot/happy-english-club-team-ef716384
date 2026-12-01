@@ -324,10 +324,10 @@ export const familyCopy = {
   "page.what.examReports": { en: "exam reports", vi: "kết quả kiểm tra", draft: true },
   // the heading of /student/dashboard without a tab, for a family login with no child shown
   "page.child": { en: "Your child's page", vi: "Trang của con", draft: true },
-  // R10 Minor 1: Homework and Schedule for a family login with no child shown. The list of children failed: the header
-  // has the one Try again (ProfileSwitcher), so the page points to it instead of drawing a second.
-  "noChild.rosterFailed": { en: "The list of your children could not be loaded", vi: "Chưa tải được danh sách các con", draft: true },
-  "noChild.rosterFailedBody": { en: "Nothing about a child is shown until it is. Use Try again at the top of the page.", vi: "Trang chưa hiển thị thông tin của con nào cho đến khi tải được danh sách. Hãy bấm Thử lại ở phía trên trang.", draft: true },
+  // R10 Minor 1: Homework and Schedule for a family login with no child shown. The list of children failed. C8 FAM (R11
+  // Minor 2): the title is the header's own words (switcher.failed, "Children could not be loaded") and the page has its
+  // own Try again, so this line no longer points at the header's (drawn only when the failed read left no rows).
+  "noChild.rosterFailedBody": { en: "Nothing about a child is shown until the list has loaded.", vi: "Trang chưa hiển thị thông tin của con nào cho đến khi tải được danh sách.", draft: true },
   // ...several children, none chosen yet: the names are in the header's list
   "noChild.chooseTop": { en: "Choose a child at the top of the page", vi: "Hãy chọn tên con ở phía trên trang", draft: true },
   "noChild.chooseTopBody": { en: "This page then shows {what} for that child.", vi: "Trang sẽ hiển thị {what} của con bạn chọn.", draft: true },

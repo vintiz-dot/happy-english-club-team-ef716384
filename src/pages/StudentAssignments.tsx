@@ -15,6 +15,7 @@ import { HomeworkView } from "@/components/student/homework/HomeworkView";
 import { pruneDrafts } from "@/lib/homeworkDraft";
 import { asksLeftChildren } from "@/components/family/childSelection";
 import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
+import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
 
 /** The URL parameter that IS the open homework (the lesson report's "Review quiz", the home's hero, a reload). */
 const PARAM = "homework";
@@ -29,7 +30,11 @@ const CHECKIN_AFTER_SHEET_MS = 320;
 // What this page loads, groups and pages is unchanged; HomeworkView draws it by the child's band
 // (docs/EXPERIENCE_DESIGN_BRIEF.md G2 to G5). It sits inside Layout so it can read the band.
 export default function StudentAssignments() {
-  const { studentId, isHydrated } = useStudentProfile();
+  const { isHydrated } = useStudentProfile();
+  // C8 FAM (R11-FAMILY Major 1): the child the device remembers is drawn for a family login only once the shell's list
+  // of children studying now holds him (useRememberedChildShown); a departed child's homework is never drawn under a
+  // bare title. A child's own login and staff: the remembered child, as before.
+  const { studentId, shown } = useRememberedChildShown();
   const { role, loading: authLoading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -70,8 +75,8 @@ export default function StudentAssignments() {
           {/* C7 FAM (R10 Minor 1): a family login (or one whose role could not be read, the family rule) with no child
               shown is addressed as the parent, English with Vietnamese, and told what is true: the list failed, every
               child has left (the way to their bills), nobody is linked, or choose at the top. The child's own words stay
-              the child's. */}
-          {!isHydrated || authLoading ? (
+              the child's. C8 FAM: also while it is not known yet whether the list holds the remembered child. */}
+          {!isHydrated || authLoading || shown === "wait" ? (
             <SkeletonRows rows={3} figure={false} />
           ) : asksLeftChildren(role, false) ? (
             <FamilyNoChildShown page="homework" />

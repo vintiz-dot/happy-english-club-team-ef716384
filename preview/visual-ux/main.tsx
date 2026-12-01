@@ -66,6 +66,10 @@ try {
   else if (screen === "family" && new URLSearchParams(window.location.search).get("notif") !== null) localStorage.setItem("selected_student_id", "kid-khoi"); // so the bell reads (&notif=)
   else if (screen === "family-tuition") localStorage.setItem("selected_student_id", FAMILY_CHILD_ID);
   else localStorage.removeItem("selected_student_id");
+  // C8 FAM (R11-FAMILY Major 1): &remember=<id> starts a family screen with that child remembered on the device, as
+  // every family that has opened the home has (c7fam-homework&remember=kid-left: a child who has since left).
+  const remember = new URLSearchParams(window.location.search).get("remember");
+  if (remember && ROLE_OF[screen] === "family") localStorage.setItem("selected_student_id", remember);
 } catch { /* private mode */ }
 
 const StudentDashboard = lazy(() => import("@/pages/StudentDashboard"));

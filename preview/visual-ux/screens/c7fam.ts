@@ -20,12 +20,21 @@
 //   &left=fail       the read of children who have left fails: "We could not check ...", Try again
 //   &left=pending    that read never answers: the page's skeleton
 //   &roster=fail     (homework, schedule) the list of children cannot be read: the header says "Children could not be
-//                    loaded · Try again" and the page "The list of your children could not be loaded" (no second button)
+//                    loaded · Try again" and the page says the same words with its own Try again (C8 FAM, R11 Minor 2)
 //   &roster=pending  (homework, schedule) the list never answers: the page's skeleton
+//   &remember=<id>   (any; main.tsx) the device remembers that child, as every family that has opened the home does.
+//                    C8 FAM (R11 Major 1): &remember=kid-left on c7fam-homework / c7fam-schedule is a family whose
+//                    remembered child has left: the page draws the has-left state, never his homework (the fixture
+//                    then gives his class a homework, so a page that drew it would show it) or his timetable
+//   &current=one|two (homework; C8 FAM) one child (Lê Minh Khôi) or two (and Lê Bảo Châu) study now beside the ones
+//                    who have left. two, nothing remembered: "Choose a child at the top of the page" (R11 shot list);
+//                    two&remember=kid-left: the same, never Huy's homework; one&remember=kid-left: Khôi is chosen
+//                    ("Khôi's homework"), never Huy's. Enrolments stay empty, so the Schedule with &current= is not
+//                    meaningful here.
 // The home and Tuition with the same families: c6fam-home&current=none&left=... and c6fam-tuition&current=none&left=...
 // (see c6fam.ts; the home now says whether a bill is still to pay). Dark mode: any of these with &theme=dark.
 import { hanoiMonth, param } from "../helpers";
-import { FAMILY_ID, LEFT_CHILD_ID, familyShell } from "./family";
+import { FAMILY_CHILD_ID, FAMILY_ID, LEFT_CHILD_ID, SECOND_CHILD_ID, familyShell } from "./family";
 import type { DbPart, ScreenDef } from "./types";
 
 /** The same made-up children who have left as c4fam.ts / c6fam.ts (ids and names). */
@@ -74,10 +83,14 @@ const allLeft = (): DbPart => {
   const r = param("roster");
   const fail = [...(l === "fail" ? ["invoices"] : []), ...(r === "fail" ? ["families"] : [])];
   const pause = [...(l === "pending" ? ["invoices"] : []), ...(r === "pending" ? ["families"] : [])];
+  // C8 FAM: children studying now beside the ones who have left (&current=one|two; default none)
+  const cur = param("current");
+  const studyingIds = cur === "two" ? [FAMILY_CHILD_ID, SECOND_CHILD_ID] : cur === "one" ? [FAMILY_CHILD_ID] : [];
   return {
     tables: {
       families: shell.families,
       students: [
+        ...shell.students.filter((s) => s.is_active === true && studyingIds.includes(s.id)),
         ...shell.students.filter((s) => s.is_active === false && shown.includes(s.id)),
         ...extraLeftStudents().filter((s) => shown.includes(s.id)),
       ],
@@ -87,7 +100,16 @@ const allLeft = (): DbPart => {
     keep: ["families", "students"],
     ...(fail.length ? { fail } : {}),
     ...(pause.length ? { pause } : {}),
-    homeworkRpc: { homeworks: [], submissions: [] },
+    // With a remembered child (&remember=) and nobody studying now: one homework a page that drew the departed child's
+    // list would show (the fake answers for any child, so not when a child studying now may be drawn: his title names him).
+    homeworkRpc: param("remember") && studyingIds.length === 0
+      ? {
+          homeworks: [
+            { id: "c8-left-hw", title: "Review quiz: last class", due_date: monthBack(0) + "-28", body: "Ten questions.", class_id: "cls-left", classes: { name: "Movers Comets (Tue/Thu)" }, homework_files: [] },
+          ],
+          submissions: [],
+        }
+      : { homeworks: [], submissions: [] },
   };
 };
 

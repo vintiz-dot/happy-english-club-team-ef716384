@@ -35,6 +35,7 @@ import type { HomeData } from "@/components/student/home/types";
 import { givenName } from "@/lib/givenName";
 import { asksLeftChildren } from "@/components/family/childSelection";
 import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
+import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
 
 // The page arrives once: the home's <Page> carries the one entrance (fade and 8 px rise), and the greeting's
 // Welcome plays on the day's first arrival only (Aurelia STU-HOME).
@@ -64,7 +65,12 @@ import { useStudentPointsSummary } from "@/hooks/useClassBoard";
 import { useAuth } from "@/hooks/useAuth";
 
 export default function StudentDashboard() {
-  const { studentId, isHydrated } = useStudentProfile();
+  const { isHydrated } = useStudentProfile();
+  // C8 FAM (R11-FAMILY Major 1): for a family login the remembered child is this page's child only once the shell's
+  // list of children studying now holds him (useRememberedChildShown): a departed child's page (the Schedule, his exam
+  // reports) is never read or drawn. Every read below takes this id, so none runs while it waits. A child's own login
+  // and staff: the remembered child, as before.
+  const { studentId, shown: rememberedShown } = useRememberedChildShown();
   const { user, role, loading: authLoading } = useAuth();
   const [searchParams] = useSearchParams();
   const currentMonth = dayjs().format("YYYY-MM");
@@ -415,13 +421,15 @@ export default function StudentDashboard() {
   // C7 FAM (R10 Minor 1): a family login (or one whose role could not be read: the family rule) is addressed as the
   // parent, English with Vietnamese, and told what is true: the list failed, every child has left (the way to their
   // bills), nobody is linked, or choose at the top. The schedule tab is the family's "Schedule" in the menu.
+  // C8 FAM (R11-FAMILY Major 1): a remembered child the list does not hold (every child has left, say) lands here too;
+  // while it is not known yet whether the list holds him, the home's shape.
   if (!studentId) {
     const familyView = !authLoading && asksLeftChildren(role, false);
     const tab = searchParams.get("tab");
     return (
       <Layout title="Dashboard">
         <div data-hec-theme="ivory">
-          {isHydrated && !authLoading ? (
+          {isHydrated && !authLoading && rememberedShown !== "wait" ? (
             <Page variant="reading" className={HOME_PAGE_FIT}>
               {familyView ? (
                 <FamilyNoChildShown page={tab === "schedule" ? "schedule" : tab === "reports" ? "examReports" : "child"} />

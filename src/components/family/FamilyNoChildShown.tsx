@@ -5,21 +5,25 @@
  * had failed or every child had left and there was nothing at the top to choose. Now, addressed to the parent, English
  * with the Vietnamese beneath:
  *  - the list of children is still out: the page's shape (a skeleton);
- *  - the list failed: it could not be loaded, and the Try again is the header's (no second button here);
+ *  - the list failed: it could not be loaded, in the header's words ("Children could not be loaded"), with the page's
+ *    own Try again (C8 FAM, R11 Minor 2: it pointed at the header's, which the header draws only when the failed read
+ *    left no rows, and said the failure in a second wording);
  *  - nobody studies now: the home's, Tuition's and the class reports' decision (useEmptyRoster, NobodyStudying): has
  *    left with the way to their bills, no bill in twelve months, could not check, or no children linked;
  *  - one child: chosen for the parent through the app's own selection (as the home and the header do), the skeleton
- *    meanwhile;
+ *    meanwhile; also when the device remembers a child the list no longer holds (C8 FAM, R11 Major 1: one child has
+ *    left, the other studies now);
  *  - several, none chosen yet: choose at the top of the page (the header's list), and what the page then shows.
  * It reads nothing of its own: the roster is the shell's cached question (useFamilyRoster) and the read of children who
  * have left is Tuition's (useEmptyRoster). The page draws its own frame (Page) around it.
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { User } from "lucide-react";
-import { EmptyState, PageHeader, SkeletonRows } from "@/components/aurelia";
+import { ErrorState, PageHeader, SkeletonRows } from "@/components/aurelia";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { NobodyStudying, StateFrame, type FamilyPage } from "@/components/family/AllLeftStates";
+import { normalizeChildId } from "@/components/family/childSelection";
 import { useEmptyRoster } from "@/components/family/useEmptyRoster";
 import { useFamilyRoster } from "@/components/family/useFamilyRoster";
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
@@ -48,14 +52,17 @@ export function FamilyNoChildShown({ page }: { page: NoChildPage }) {
   const empty = useEmptyRoster(family.live && family.kids.length === 0);
 
   // One child studying now: shown, as the home and the header's control do (the context's own setter, no new storage
-  // key), only when nothing is chosen and at most once per visit, so it cannot loop with anything that clears it.
+  // key), only when no child of the list is chosen and at most once per visit, so it cannot loop with anything that
+  // clears it. C8 FAM (R11 Major 1): a remembered child the live list does not hold (he has left) counts as none chosen,
+  // as in resolveChild ("a family with one child: that child, whatever was stored").
   const onlyChild = family.live && family.kids.length === 1 ? family.kids[0].id : null;
+  const listed = !!studentId && family.kids.some((k) => normalizeChildId(k.id) === normalizeChildId(studentId));
   const chosen = useRef(false);
   useEffect(() => {
-    if (chosen.current || !onlyChild || studentId) return;
+    if (chosen.current || !onlyChild || listed) return;
     chosen.current = true;
     setStudentId(onlyChild);
-  }, [onlyChild, studentId, setStudentId]);
+  }, [onlyChild, listed, setStudentId]);
 
   const title = TITLE[page];
   const what = WHAT[page];
@@ -65,13 +72,17 @@ export function FamilyNoChildShown({ page }: { page: NoChildPage }) {
   if (family.roster.status === "pending" || onlyChild) {
     body = skeleton;
   } else if (family.roster.status === "failed") {
-    // Said as a failure, never as "nothing chosen". The header's control says the same with its Try again.
+    // Said as a failure, never as "nothing chosen", in the header's words. C8 FAM (R11 Minor 2): the page's own Try
+    // again (the same read the header asks), so it never depends on whether the header draws one.
     body = (
-      <EmptyState
+      <ErrorState
         as="h2"
-        kind="failed"
-        title={<FamilyBi k="noChild.rosterFailed" viClassName="font-sans text-hec-small" />}
+        title={<FamilyBi k="switcher.failed" />}
         body={<FamilyBi k="noChild.rosterFailedBody" className="text-pretty" viClassName="text-hec-caption" />}
+        onRetry={family.retry}
+        retrying={family.retrying}
+        retryLabel={biText("home.retry")}
+        retryingLabel={biText("home.retrying")}
       />
     );
   } else if (family.kids.length === 0) {

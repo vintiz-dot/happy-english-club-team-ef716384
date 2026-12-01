@@ -605,9 +605,10 @@ export default function FamilyDashboard() {
   // context's own setter (the one the tabs and the header switcher call; no new storage key), so the next tap to
   // Homework, Schedule or Reports does not ask "Who is this for?" about the child the parent was just reading.
   // Guards: only after the stored choice has been read (isHydrated), only once the family's children have loaded,
-  // only when NO child is selected (an existing choice is never overridden, valid or not: ProfilePicker clears a stale
-  // one itself, after which this may run), and at most once per visit (the ref), so it cannot loop with anything that
-  // clears the choice.
+  // only when NO child is selected (an existing choice is never overridden, valid or not: ProfilePicker clears one that
+  // a COMPLETE read of the children no longer lists, a list of nobody included, after which this may run;
+  // src/lib/rememberedChild.ts. Until then Homework and the Schedule do not draw it: useRememberedChildShown), and at
+  // most once per visit (the ref), so it cannot loop with anything that clears the choice.
   const firstChildId = ready && children.length > 0 ? children[0].id : null;
   const autoSelected = useRef(false);
   useEffect(() => {
