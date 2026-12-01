@@ -421,9 +421,12 @@ try {
   ok('the run is recorded', logged.length === 1 && logged[0].started_by === 'timer' && logged[0].found === 7 && logged[0].f === 2 && logged[0].o === 2, logged);
 
   // The log: admins read it; nobody signed in writes it.
-  const adminReads = await asRole('authenticated', ADMIN, () => db.query(`SELECT count(*)::int AS n FROM public.tuition_bill_check_runs`));
+  // The admin's count is this month's row only: in the first five days of a month the timer run also
+  // refreshes last month and logs a row for it too (refreshableMonths), so a count of the whole table was
+  // 2 on those days and the case failed on the 1st-5th of every month. The parent's count stays the whole table.
+  const adminReads = await asRole('authenticated', ADMIN, () => db.query(`SELECT count(*)::int AS n FROM public.tuition_bill_check_runs WHERE month = $1`, [MONTH]));
   const parentReads = await asRole('authenticated', PARENT, () => db.query(`SELECT count(*)::int AS n FROM public.tuition_bill_check_runs`));
-  ok('an admin reads the run log; a parent sees none', adminReads.rows[0].n === 1 && parentReads.rows[0].n === 0);
+  ok('an admin reads the run log; a parent sees none', adminReads.rows[0].n === 1 && parentReads.rows[0].n === 0, { admin: adminReads.rows[0].n, parent: parentReads.rows[0].n, months: body.months?.map((m) => m.month) });
   const adminWrites = await tryIt(() => asRole('authenticated', ADMIN, () => db.query(`INSERT INTO public.tuition_bill_check_runs(month, started_by) VALUES ($1, 'admin')`, [MONTH])));
   ok('nobody signed in writes the run log', adminWrites?.code === '42501', adminWrites);
 
