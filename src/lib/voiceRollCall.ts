@@ -464,7 +464,7 @@ const micWord = (m: string | null) => (m ? `mic ${m.slice(3)}` : "a mic");
 /** Why a daily reading waits for the teacher (wait_reason codes from the lesson monitor and the auto-name step). */
 export const WAIT_REASONS = [
   "first_readings", "check", "sounds_like", "weak_match", "close_to_other", "short", "mic_unclear", "not_one_voice",
-  "not_seat_mic", "paused", "auto_share", "auto_off", "no_print", "models_disagree", "no_consent",
+  "not_seat_mic", "paused", "auto_share", "auto_off", "no_print", "no_others", "models_disagree", "no_consent",
 ] as const;
 
 /**
@@ -491,6 +491,7 @@ export function waitWords(wait: string | null | undefined, child: string, o: { c
     case "auto_share": return `Half of ${child}'s voiceprint already comes from readings learned by themselves.`;
     case "auto_off": return "Learning by itself is off for now for every child: too many readings were wrong.";
     case "no_print": return `${child} has no voiceprint to compare it with yet.`;
+    case "no_others": return "No other child has a voiceprint yet, so it could not be told apart from them.";
     case "models_disagree": return "The two voice checks did not agree.";
     case "no_consent": return `There is no voiceprint consent on record for ${child}.`;
     default: return "It needs your check.";
@@ -507,7 +508,7 @@ const WARN_WAITS = new Set(["sounds_like", "close_to_other", "not_one_voice", "m
  * and is always offered.
  */
 export const QUICK_YES_WAITS: ReadonlySet<string> = new Set([
-  "first_readings", "check", "weak_match", "short", "no_print", "paused", "auto_share", "auto_off",
+  "first_readings", "check", "weak_match", "short", "no_print", "no_others", "paused", "auto_share", "auto_off",
 ]);
 export function quickYes(r: Pick<RollCallResult, "outcome" | "part" | "answer" | "wait" | "soundsLike">): boolean {
   return r.outcome === "group" && r.part === "script" && !r.answer && !r.soundsLike
@@ -761,7 +762,8 @@ export function readReadingToday(v: unknown): ReadingToday | null {
     ageRange: typeof o.age_range === "string" ? o.age_range : null,
     ordinal: ord !== null && ord >= 0 ? Math.trunc(ord) : null,
     present: Math.max(0, Math.trunc(num(o.present) ?? 0)),
-    done: Math.max(0, Math.trunc(num(o.done) ?? 0)),
+    // `turns` (20261201170000 after review) counts a full roll call part too; `done` only daily readings.
+    done: Math.max(0, Math.trunc(num(o.done) ?? 0), Math.trunc(num(o.turns) ?? 0)),
     registerTaken: typeof o.register_taken === "boolean" ? o.register_taken : null,
   };
 }

@@ -13,7 +13,7 @@ import { RollCallRunner } from "@/components/voiceRollCall/RollCallRunner";
 import { ReadingRunner } from "@/components/voiceRollCall/ReadingRunner";
 import { readingTodayKey, useVoiceReadingToday } from "@/components/voiceRollCall/useVoiceReadingToday";
 import { SCRIPTS } from "@/content/voiceScripts";
-import { childScriptBand, classScriptBand, scriptFor, SCRIPT_TARGET_S, type DailyScript, type ScriptBand } from "@/lib/voiceScripts";
+import { childReadsEarly, childScriptBand, classReadsEarly, classScriptBand, scriptFor, SCRIPT_TARGET_S, type DailyScript, type ScriptBand } from "@/lib/voiceScripts";
 import {
   canReadToday, canRollCall, cardBandOf, dailyOrder, dailyReadingHref, isReadingBand, needsFullRollCall, nextReader, notTodayWords,
   partMark, pickCard, PER_LESSON, PRINT_WORDS, printState, READING_BAND_WORDS, READING_BANDS, READING_CONFIRMATIONS, READING_WHY_NOT,
@@ -271,17 +271,19 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
   const curriculum = rt?.curriculum ?? lesson.data?.classes?.curriculum ?? null;
   const ageRange = rt?.ageRange ?? lesson.data?.classes?.age_range ?? null;
   const classBand: ScriptBand = bandOverride ?? classScriptBand(curriculum, ageRange);
+  // The youngest classes (Mars, Look 1, ages 5-6) rotate through the ten easiest picture texts only.
+  const classEarly = classReadsEarly(curriculum, ageRange);
   const ordinal = rt?.ordinal ?? null;
-  const scriptIn = (band: ScriptBand): DailyScript | null => {
+  const scriptIn = (band: ScriptBand, early: boolean = classEarly): DailyScript | null => {
     if (!classId || ordinal === null) return null;
     try {
-      return scriptFor(band, classId, ordinal, SCRIPTS);
+      return scriptFor(band, classId, ordinal, SCRIPTS, { early });
     } catch {
       return null;
     }
   };
   const todayScript = daily ? scriptIn(classBand) : null;
-  const scriptOf = (k: RosterChild) => scriptIn(childScriptBand(k.ageYears, classBand));
+  const scriptOf = (k: RosterChild) => scriptIn(childScriptBand(k.ageYears, classBand), childReadsEarly(k.ageYears, classEarly));
   const fullBandOf = (k: RosterChild): CardBand => bands[k.id] ?? cardBandOf(childScriptBand(k.ageYears, classBand));
 
   // The register counts as taken once a PERSON marked a child (lesson_voice_reading_today's register_taken): the hourly
