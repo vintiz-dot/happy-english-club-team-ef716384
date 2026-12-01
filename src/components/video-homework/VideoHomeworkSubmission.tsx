@@ -38,6 +38,11 @@
  *       (the Record page prints no task) the cue card is as before.
  *   W5  "What you handed in" carries its Vietnamese for the bands that read it.
  *   W10 A saved hand-in that cannot be read back yet says so in the one failure look (FailPanel, the quiet note).
+ *
+ * C7 STU (R10-STUDENT), presentation only; the uploads, writes and the analysis call are unchanged:
+ *   X4  `taskListen`: the sheet's "What to do" reads the task aloud itself, so when the cue card does not print the
+ *       task either, the recorder has no Listen for it (it sat two steps below the task for the young bands).
+ *   X5  that read-back note is bare inside the leaf "Handed in" box (no warn box nested in it).
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -126,6 +131,7 @@ export default function VideoHomeworkSubmission({
   sendSlot,
   asideSlot,
   taskShown,
+  taskListen = false,
 }: {
   homeworkId: string;
   studentId: string;
@@ -144,6 +150,11 @@ export default function VideoHomeworkSubmission({
    * Record page): the cue card is the only place the task is shown (R9 W2).
    */
   taskShown?: string | null;
+  /**
+   * The sheet that printed the task reads it aloud itself (its "Listen to the task", R10 X4): when the cue card does
+   * not print the task either, the recorder offers no Listen for it. Not given: the recorder's Listen, as before.
+   */
+  taskListen?: boolean;
 }) {
   const qc = useQueryClient();
   // The two youngest bands always get the easy recorder, whatever the caller passed (brief G6). Never a teenager's,
@@ -462,8 +473,9 @@ export default function VideoHomeworkSubmission({
           <div className="min-w-0 space-y-3 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint px-4 py-3">
             {handedLine(false)}
             {readFailed && !isFetching ? (
-              // R9 W10: the one failure look; the quiet note, because the video IS handed in (the line above says so)
-              <FailPanel tone="warn" title="hwd.readbackFailTitle" onRetry={() => void refetch()} retrying={isFetching} />
+              // R9 W10: the one failure look; the quiet note, because the video IS handed in (the line above says so).
+              // R10 X5: bare, inside the leaf box (not a warn box nested in it)
+              <FailPanel tone="warn" bare title="hwd.readbackFailTitle" onRetry={() => void refetch()} retrying={isFetching} />
             ) : (
               <SkeletonText lines={2} label={en("vhw.waiting")} />
             )}
@@ -520,7 +532,8 @@ export default function VideoHomeworkSubmission({
         <VideoRecorder
           maxSeconds={state.max_seconds || 300}
           cueCard={cue}
-          listenText={listenText}
+          // R10 X4: the task's words are printed and read aloud above (the sheet's "What to do"): nothing to read here
+          listenText={taskListen && promptShown ? null : listenText}
           vocabulary={state.looking_for?.vocabulary ?? []}
           onUse={startSend}
           onTakeChange={onTakeChange}

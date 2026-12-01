@@ -17,8 +17,10 @@
  * only; off (or the device asking for less motion) = the finished card at once, for the same time, with the same words.
  * C3 STU (R6 N7): the teen's "Handed in" is said by that same inner line, and the Seal's own live region is hidden
  * from a screen reader for this call, so it is said once and from inside the sheet.
+ * C7 STU (R10-STUDENT X1): while it is up it marks <body> as the reward moments do (src/lib/momentOnBody.ts), so the
+ * assistant's bubble steps out for it too; the mark goes when it ends or unmounts. Nothing else changes.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { InkCheck } from "@/components/fx/InkCheck";
@@ -28,6 +30,7 @@ import { Bi } from "@/components/student/band/Bi";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { useCopy } from "@/lib/copy/useCopy";
 import { dur, ease, reward, useMotionLevel } from "@/components/fx/motion";
+import { markMomentOnBody } from "@/lib/momentOnBody";
 
 const SHOW_MS = { early: 1200, young: 1200, junior: 1000, teen: 900 } as const;
 
@@ -37,6 +40,9 @@ export function HandInMoment({ show, onComplete }: { show: boolean; onComplete?:
   const level = useMotionLevel();
   const done = useRef(onComplete);
   done.current = onComplete;
+
+  // X1: a moment is open (every band: Pip's card, the junior tick, the teen's Seal), so the assistant steps out
+  useLayoutEffect(() => (show ? markMomentOnBody() : undefined), [show]);
 
   useEffect(() => {
     if (!show) return;

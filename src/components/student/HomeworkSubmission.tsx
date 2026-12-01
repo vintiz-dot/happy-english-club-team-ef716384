@@ -61,6 +61,10 @@
  *   W6  a failed hand-in says only what is still there (the writing and the file, or the file alone), and the chosen
  *       file's chip is neutral: leaf is for what succeeded, and "ready to send" is not a success.
  *   W10 a saved answer that cannot be read back yet says so in the one failure look (FailPanel, the quiet note).
+ *
+ * C7 STU (R10-STUDENT, 2 Dec 2026), presentation only; every write and read keeps its arguments:
+ *   X4  `taskListen`: the sheet's "What to do" reads the task aloud for the young bands, so a video's recorder does not.
+ *   X5  that read-back note is bare inside the leaf "Handed in" box (no warn box nested in it).
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -119,6 +123,11 @@ interface HomeworkSubmissionProps {
    * Not given: the given `homework`'s body, which the homework sheet prints as "1 What to do"; neither: as before.
    */
   taskShown?: string | null;
+  /**
+   * The page that printed the task also reads it aloud (the homework sheet's "Listen to the task" for the young
+   * bands, R10 X4): a video homework's recorder then offers no Listen of its own for the same words. Not given: as before.
+   */
+  taskListen?: boolean;
 }
 
 /** The secondary button of the system (nova/ivory), small, for the small actions of the form. */
@@ -221,6 +230,8 @@ export default function HomeworkSubmission(props: HomeworkSubmissionProps) {
         // C6 STU (R9 W2): the page has printed the task (the sheet: its body as "1 What to do", none when the body is
         // empty; the older list passes its own); the recorder's cue card does not print it again. Neither: as before.
         taskShown={props.taskShown !== undefined ? props.taskShown : props.homework ? (props.homework.body ?? null) : undefined}
+        // C7 STU (R10 X4): the sheet's "What to do" has its own Listen for the young bands
+        taskListen={props.taskListen}
       />
     );
   }
@@ -776,8 +787,9 @@ function WrittenHomeworkSubmission({
           {handedLine}
           {bonusLine}
           {listFailed ? (
-            // R9 W10: the one failure look; the quiet note, because the answer IS handed in (the line above says so)
-            <FailPanel tone="warn" title="hwd.readbackFailTitle" onRetry={onRetryList} retrying={listRetrying} />
+            // R9 W10: the one failure look; the quiet note, because the answer IS handed in (the line above says so).
+            // R10 X5: bare, inside the leaf box (not a warn box nested in it)
+            <FailPanel tone="warn" bare title="hwd.readbackFailTitle" onRetry={onRetryList} retrying={listRetrying} />
           ) : (
             <SkeletonText lines={2} label={en("hwd.waiting")} />
           )}

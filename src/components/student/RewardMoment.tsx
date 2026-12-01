@@ -13,8 +13,16 @@
  * C2 STU (R5 M2, m17): a key pressed BEFORE the moment was on screen is not for it (the Escape that closed a sheet
  * must not also dismiss a moment that came up behind it), and a key held down does not repeat into it. An optional
  * `action` is the moment's continuation ("See it" for a grade), a quiet button above Close.
+ *
+ * C7 STU (R10-STUDENT X1, 2 Dec 2026): the moment is drawn ABOVE the shell's floating controls. It was an inline
+ * `fixed z-50` layer, and the assistant's bubble (also z-50, rendered later in the page) sat undimmed on the young
+ * grade moment's only button, "Close / Đóng", live above the scrim of a modal. It is now portalled to <body> at
+ * z-[110], like the hand-in moment (HandInMoment.tsx); <body> carries the band's attributes (BandScope), so the young
+ * scale still applies. While it is up it marks <body> (`data-hec-moment`, src/lib/momentOnBody.ts) and the assistant
+ * steps out until it closes. Focus, keys, the scrim and the card are unchanged.
  */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { Seal } from "@/components/fx/Seal";
 import { PipImage, type PipPose } from "@/components/fx/PipImage";
@@ -24,6 +32,7 @@ import { dur, ease, reward, useMotionLevel } from "@/components/fx/motion";
 import { BUTTON, BUTTON_SECONDARY, FOCUS } from "@/components/student/nova/ivory";
 import { cn } from "@/lib/utils";
 import { hidePagePip } from "@/lib/momentGate";
+import { markMomentOnBody } from "@/lib/momentOnBody";
 
 // Paper pieces: fixed positions and colours (no randomness: the same every time), brass and leaf only.
 const PIECES = Array.from({ length: 24 }, (_, i) => ({
@@ -90,6 +99,10 @@ export function RewardMoment({
     };
   }, []);
 
+  // X1: <body> says a moment is open while this one is up (the assistant's bubble steps out); taken away on close and
+  // on unmount. A layout effect, so the mark is there on the frame the moment is first painted.
+  useLayoutEffect(() => markMomentOnBody(), []);
+
   // this moment draws its own Pip in the early and young bands: the page's Pip steps out while it is up
   useEffect(() => {
     if (band === "early" || band === "young") return hidePagePip();
@@ -119,12 +132,14 @@ export function RewardMoment({
   const pip: PipPose | null = band === "early" ? "celebrating" : band === "young" ? "excited" : null;
   const pipSize = band === "early" ? 168 : 112;
 
-  return (
+  // X1: drawn on <body> (not inside the page, whose floating controls come later in it), above every overlay
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <motion.div
       role="dialog"
       aria-modal="true"
       aria-label={label}
-      className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center p-4"
+      className="fixed inset-0 z-[110] flex cursor-pointer items-center justify-center p-4"
       onClick={onClose}
       initial={still ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -186,6 +201,7 @@ export function RewardMoment({
           <Bi k="grade.close" />
         </button>
       </motion.div>
-    </motion.div>
+    </motion.div>,
+    document.body,
   );
 }

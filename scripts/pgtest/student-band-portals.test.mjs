@@ -8,6 +8,13 @@
 // portals) and the real HandInMoment in jsdom, and checks the portalled content is matched by the young scale's own
 // selector for a young child, not for a teenager, not off the child's own pages, and that nothing is left on <body>
 // once the shell is gone. Made-up ids only; no database.
+//
+// R10-STUDENT X1 (C7 STU): the grade and level moments (RewardMoment) were an inline z-50 layer, drawn UNDER the
+// assistant's bubble (z-50 too, later in the page), which sat bright and tappable on the young grade moment's only
+// button. The moment is now portalled to <body> at z-[110] (still at the young scale: <body> carries the band), it
+// marks <body> while it is up (data-hec-moment, src/lib/momentOnBody.ts), and the real AssistantLauncher steps out
+// until the mark goes. The hand-in moment marks <body> too. X2: the grade moment's date is a line of its own with its
+// Vietnamese, and the teacher's words are headed as the sheet heads them.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -55,6 +62,8 @@ const replacements = new Map(Object.entries({
   "@/components/fx/PipImage": "export const PipImage = () => <span data-pip='' />;",
   "@/components/fx/InkCheck": "export const InkCheck = () => <span data-ink-check='' />;",
   "@/components/fx/showSeal": "export const showSeal = () => {};",
+  // the assistant's chat itself (it reads the server): only the launcher's bubble and panel are under test
+  "./AssistantChat": "export const AssistantChat = () => <div data-assistant-chat='' />;",
 }));
 const bundle = await build({
   absWorkingDir: repo,
@@ -63,7 +72,9 @@ const bundle = await build({
       export { AgeBandProvider } from "@/hooks/useAgeBand";
       export { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
       export { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-      export { HandInMoment } from "@/components/student/HandInMoment";`,
+      export { HandInMoment } from "@/components/student/HandInMoment";
+      export { GradeMoment } from "@/components/student/GradeMoment";
+      export { AssistantLauncher } from "@/components/chat/AssistantLauncher";`,
     resolveDir: repo,
   },
   jsx: "automatic", packages: "external", bundle: true, write: false, format: "cjs", platform: "node",
@@ -72,6 +83,7 @@ const bundle = await build({
     builder.onResolve({ filter: /^@\// }, ({ path, resolveDir }) => replacements.has(path)
       ? { path, namespace: "fixture" }
       : builder.resolve(resolve(repo, "src", path.slice(2)), { resolveDir, kind: "import-statement" }));
+    builder.onResolve({ filter: /^\.\/AssistantChat$/ }, ({ path }) => ({ path, namespace: "fixture" }));
     builder.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({ contents: replacements.get(path), loader: "jsx", resolveDir: repo }));
   } }],
 });
@@ -79,8 +91,10 @@ const bundle = await build({
 const directory = mkdtempSync(join(repo, "node_modules", ".band-portals-"));
 const modulePath = join(directory, "band-portals.cjs");
 writeFileSync(modulePath, bundle.outputFiles[0].contents);
-const { AgeBandProvider, Dialog, DialogContent, DialogTitle, DialogDescription, Sheet, SheetContent, SheetTitle, SheetDescription, HandInMoment } =
-  require(modulePath);
+const {
+  AgeBandProvider, Dialog, DialogContent, DialogTitle, DialogDescription, Sheet, SheetContent, SheetTitle, SheetDescription, HandInMoment,
+  GradeMoment, AssistantLauncher,
+} = require(modulePath);
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -153,6 +167,71 @@ try {
   ok("the band comes back on <body>", body.getAttribute("data-hec-scale") === "young");
   await React.act(async () => root.render(el("p", null, "Signed out")));
   ok("nothing is left on <body> once the band's scope is gone", !body.hasAttribute("data-hec-band") && !body.hasAttribute("data-hec-scale"));
+
+  // ---- R10 X1, X2 (C7 STU): the moments above the assistant's bubble --------------------------------------------
+  /** The child's page with the shell's assistant (after the page, as Layout renders it) and, when asked, a moment. */
+  const shell = (moment) =>
+    el(QueryClientProvider, { client },
+      el(MemoryRouter, { initialEntries: ["/student/assignments"] },
+        el(AgeBandProvider, null,
+          el("main", { id: "page" }, "The homework list"),
+          moment,
+          el(AssistantLauncher))));
+  const grade = el(GradeMoment, {
+    grade: "A", title: "Unit 6 speaking card", className: "Starters Stars (Mon/Wed)",
+    feedback: "A clear voice and a full sentence for every picture.", gradedAt: "2026-12-01T10:00:00Z", more: 0, onClose() {},
+  });
+  const bubble = () => document.querySelector('button[aria-label="Open the AI assistant"]');
+  const momentLayer = () => document.querySelector('[role="dialog"][aria-modal="true"]');
+  const settle = () => React.act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+
+  console.log("R10 X1: a Grade 2 child's grade moment and the assistant's bubble");
+  globalThis.bandPortalFixture.studentId = YOUNG.id;
+  await React.act(async () => root.render(shell(null)));
+  await settle();
+  ok("with no moment up the bubble is there and shown", !!bubble() && !bubble().classList.contains("hidden") && !body.hasAttribute("data-hec-moment"));
+  await React.act(async () => root.render(shell(grade)));
+  await settle();
+  const layer = momentLayer();
+  ok("the grade moment is up", !!layer && /Your teacher marked your homework/.test(layer.textContent ?? ""));
+  ok("it is portalled to <body>, outside the page's root", !!layer && !rootEl.contains(layer) && layer.parentElement === body);
+  ok("it is drawn at z-[110], above the shell's floating controls (z-50), not at z-50",
+    !!layer && layer.className.split(/\s+/).includes("z-[110]") && !layer.className.split(/\s+/).includes("z-50"));
+  ok("and still at the young scale (<body> carries the band)", !!layer && layer.matches(YOUNG_SCALE));
+  ok("<body> says a moment is open", body.getAttribute("data-hec-moment") === "open");
+  ok("the assistant's bubble has stepped out (hidden, not tappable over Close)", !!bubble() && bubble().classList.contains("hidden"));
+  ok("Close / Đóng has the focus, inside the moment", !!layer && layer.contains(document.activeElement) && /Close/.test(document.activeElement?.textContent ?? ""));
+
+  console.log("R10 X2: the grade moment says the graded result as the sheet does");
+  const lines = Array.from(layer?.querySelectorAll("p") ?? []).map((p) => p.textContent ?? "");
+  ok("the title and the class are one line, the separator kept with the title (a no-break space before it)",
+    lines.some((t) => t.includes("\u201cUnit 6 speaking card\u201d\u00a0\u00b7 Starters Stars (Mon/Wed)")) && !lines.some((t) => /Graded/.test(t) && /Starters/.test(t)));
+  ok("the date is a line of its own: Graded 1 Dec, with its Vietnamese (1/12) beneath for a young child",
+    lines.some((t) => t.trim().startsWith("Graded 1 Dec") && t.includes("1/12") && !t.includes("Unit 6")));
+  ok("the teacher's words are headed as the sheet heads them (Your teacher says), not wrote",
+    lines.some((t) => t.startsWith("Your teacher says")) && !/Your teacher wrote/.test(layer?.textContent ?? ""));
+
+  console.log("R10 X1: the moment closes");
+  await React.act(async () => root.render(shell(null)));
+  await settle();
+  ok("no moment layer is left", !momentLayer());
+  ok("<body> no longer says a moment is open", !body.hasAttribute("data-hec-moment"));
+  ok("the bubble is back", !!bubble() && !bubble().classList.contains("hidden"));
+
+  console.log("R10 X1: the hand-in moment steps the bubble out too, and leaves its own card findable");
+  await React.act(async () => root.render(shell(el(HandInMoment, { show: true }))));
+  await settle();
+  ok("<body> says a moment is open while the card is up", body.getAttribute("data-hec-moment") === "open");
+  ok("the card (not <body>) is still what [data-hec-moment=hand-in] finds", moment() !== null && moment() !== body);
+  ok("the bubble has stepped out", !!bubble() && bubble().classList.contains("hidden"));
+  await React.act(async () => root.render(shell(el(HandInMoment, { show: false }))));
+  await settle();
+  ok("when it ends the mark goes and the bubble is back", !body.hasAttribute("data-hec-moment") && !!bubble() && !bubble().classList.contains("hidden"));
+
+  console.log("R10 X1: a moment that unmounts with the page leaves nothing on <body>");
+  await React.act(async () => root.render(shell(grade)));
+  await React.act(async () => root.render(el("p", null, "Signed out")));
+  ok("no data-hec-moment on <body> after the unmount", !body.hasAttribute("data-hec-moment"));
 } finally {
   await React.act(async () => root.unmount());
   client.clear();

@@ -144,7 +144,6 @@ export const studentCopy = {
   "grade.marked": { en: "Your teacher marked your homework.", vi: "Cô/thầy đã chấm bài của con.", draft: true },
   "grade.moreOne": { en: "1 more homework was marked.", vi: "Có 1 bài tập khác cũng đã được chấm.", draft: true },
   "grade.moreMany": { en: "{n} more homeworks were marked.", vi: "Có {n} bài tập khác cũng đã được chấm.", draft: true },
-  "grade.wrote": { en: "Your teacher wrote:", vi: "Cô/thầy viết:", draft: true },
   "grade.close": { en: "Close", vi: "Đóng", draft: true },
 
   // ---- Handing in
@@ -313,7 +312,6 @@ export const studentCopy = {
   "hwd.failUploadBody": { en: "Your writing and the photo you chose are still here. Check the internet and try again.", vi: "Bài viết và ảnh con đã chọn vẫn còn đây. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
   "hwd.failSaveTitle": { en: "It was not handed in yet.", vi: "Bài chưa được nộp.", draft: true },
   "hwd.failSaveBody": { en: "Your photo is uploaded and your answer is still here. Try again to hand it in.", vi: "Ảnh của con đã tải lên và bài làm vẫn còn đây. Hãy thử lại để nộp bài.", draft: true },
-  "hwd.thankSent": { en: "Thank you sent to your teacher.", vi: "Đã gửi lời cảm ơn tới cô/thầy.", draft: true },
   "hwd.thankFail": { en: "The thank you was not sent. Try again.", vi: "Chưa gửi được lời cảm ơn. Hãy thử lại.", draft: true },
   "hwd.downloadFail": { en: "The file could not be opened. Try again.", vi: "Chưa mở được tệp. Hãy thử lại.", draft: true },
   // ---- C2 STU (30 Nov 2026): the way back says where it goes; the grade moment's continuation; the day's check-in
@@ -594,6 +592,10 @@ export const studentCopy = {
   "hwd.failUploadFileOnlyBody": { en: "The file you chose is still here. Check the internet and try again.", vi: "Tệp con đã chọn vẫn còn đây. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
   "hwd.failSaveOnlyBody": { en: "Your photo is uploaded. Try again to hand it in.", vi: "Ảnh của con đã tải lên. Hãy thử lại để nộp bài.", draft: true },
   "hwd.failSaveFileOnlyBody": { en: "Your file is uploaded. Try again to hand it in.", vi: "Tệp của con đã tải lên. Hãy thử lại để nộp bài.", draft: true },
+  // ---- C7 STU (R10-STUDENT X3): a browser that cannot record says so in the camera box, and the easy layout's middle
+  // step is choosing a video, not recording one
+  "vrec.noRecorder": { en: "This browser cannot record. Make your video with the camera app, then choose it here.", vi: "Trình duyệt này không quay video được. Con hãy quay bằng ứng dụng máy ảnh, rồi chọn video ở đây.", draft: true },
+  "vrec.step.choose": { en: "Choose", vi: "Chọn", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */
