@@ -10,6 +10,11 @@
  * Tailwind `early:` / `junior:` / `teen:` variants follow the child. On a shared login a profile switch changes
  * the band with a 240 ms fade of the whole student area.
  *
+ * C6 STU (R9-STUDENT W1): the same two attributes go on <body> too, the container every portal renders into (the
+ * homework sheet and dialog, the hand-in moment, the catalogue's request dialog, menus, toasts). Before this, a
+ * Grade 1-3 child's homework sheet was drawn at the teen's scale: 44 px targets and regular-weight titles in the one
+ * place they act, because `[data-hec-theme="ivory"] [data-hec-scale="young"]` never matched outside the wrapper.
+ *
  * Banded only on the child's own pages (/student...). The parent's screens, /tuition and /schedule are adult
  * presentation always: there the wrapper carries no band.
  *
@@ -17,7 +22,7 @@
  * localStorage; a child can grow into an older look, never be forced into a younger one. The word for a band is
  * never shown to a child.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, skipToken } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -189,10 +194,58 @@ export function AgeBandRoot({ children }: { children: ReactNode }) {
   );
 }
 
+/** The two attributes the band puts on an element: none off the child's own pages (adult presentation). */
+export interface BandAttributes {
+  "data-hec-band"?: AgeBand;
+  "data-hec-scale"?: "young";
+}
+export function bandAttributes({ band, banded, youngScale }: Pick<AgeBandState, "band" | "banded" | "youngScale">): BandAttributes {
+  return {
+    "data-hec-band": banded ? band : undefined,
+    "data-hec-scale": banded && youngScale ? "young" : undefined,
+  };
+}
+
+/**
+ * The band on the portal container (R9-STUDENT W1). Radix dialogs and sheets, HandInMoment and the toaster render
+ * into <body>, outside BandScope's wrapper, so <body> carries the band's attributes too while a banded scope is
+ * mounted. One entry per mounted scope, the newest one wins (a test or a preview may mount two); when the last one
+ * goes, so do the attributes. Nothing else in the app sets these two on <body>.
+ */
+const portalScopes: { current: BandAttributes }[] = [];
+const PORTAL_ATTRS = ["data-hec-band", "data-hec-scale"] as const;
+function paintPortalContainer() {
+  if (typeof document === "undefined" || !document.body) return;
+  const top = portalScopes[portalScopes.length - 1]?.current ?? {};
+  for (const name of PORTAL_ATTRS) {
+    const value = top[name];
+    if (value) document.body.setAttribute(name, value);
+    else document.body.removeAttribute(name);
+  }
+}
+
 /** The wrapper that carries data-hec-band / data-hec-scale, and the 240 ms fade when a profile switch changes the band. */
 function BandScope({ children }: { children: ReactNode }) {
   const { band, banded, youngScale } = useAgeBand();
+  const attrs = bandAttributes({ band, banded, youngScale });
   const level = useMotionLevel();
+  // The portal container follows this scope (W1). Layout effects, so a sheet opened on the first frame (a link with
+  // ?homework=) is already drawn at the band's scale: no frame at the teen's size first.
+  const entry = useRef<{ current: BandAttributes }>({ current: attrs });
+  useLayoutEffect(() => {
+    const mine = entry.current;
+    portalScopes.push(mine);
+    return () => {
+      const at = portalScopes.indexOf(mine);
+      if (at >= 0) portalScopes.splice(at, 1);
+      paintPortalContainer();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    entry.current.current = attrs;
+    paintPortalContainer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attrs["data-hec-band"], attrs["data-hec-scale"]]);
   const box = useRef<HTMLDivElement | null>(null);
   const lastBand = useRef<AgeBand | null>(null);
   // The fade is the browser's own (Web Animations), not framer-motion: this module is imported by the app shell
@@ -207,11 +260,7 @@ function BandScope({ children }: { children: ReactNode }) {
   }, [band, level]);
 
   return (
-    <div
-      ref={box}
-      data-hec-band={banded ? band : undefined}
-      data-hec-scale={banded && youngScale ? "young" : undefined}
-    >
+    <div ref={box} {...attrs}>
       {children}
     </div>
   );
