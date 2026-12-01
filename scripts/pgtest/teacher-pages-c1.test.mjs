@@ -178,8 +178,10 @@ ok("the tools tab is 44 px wide and measures on change, never on a timer (R8 N2)
   /const TAB_W = 44;/.test(launcher) && /w-11/.test(launcher) && !/setInterval/.test(launcher) && /new ResizeObserver/.test(launcher) && !/new MutationObserver/.test(launcher) && /TAB_MARGIN/.test(launcher));
 ok("the Journal's clear button says what it does: it does not promise every class (R8 N8)",
   !/clearLabel="Show every class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")) && /clearLabel="Choose another class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")));
-ok("the home's links stay on one line where it fits and are a grid only below sm (R8 N4)",
-  /grid grid-cols-2 gap-x-4 text-balance sm:flex sm:flex-wrap/.test(src("src/components/teacher/day/NowNext.tsx")));
+ok("the home's links are a two-column grid below xl with no orphan, one row from xl, and the daily reading sits among them (R9 N1)",
+  /grid grid-cols-2 gap-x-4 xl:flex xl:flex-wrap/.test(src("src/components/teacher/day/NowNext.tsx"))
+  && /\[&>a:last-child:nth-child\(odd\)\]:col-span-2/.test(src("src/components/teacher/day/NowNext.tsx"))
+  && /<RollCallLessonAction sessionId=\{lesson\.id\} state=\{state\} emphasis="primary" \/>/.test(src("src/components/teacher/day/NowNext.tsx")));
 ok("the tools button never moves while a dialog is open", /\[role="dialog"\]\[data-state="open"\]/.test(launcher));
 const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");
 ok("no 'Clear the link' button is left on a teacher page (R6 Minor 6)", !/clearLabel="Clear the link"/.test(personal) && !/\? "Clear the link"/.test(personal));

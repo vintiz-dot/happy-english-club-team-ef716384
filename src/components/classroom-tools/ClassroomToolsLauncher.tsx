@@ -344,61 +344,6 @@ export function ClassroomToolsLauncher() {
     observer?.observe(column);
     Array.from(column.children).slice(0, 8).forEach((child) => observer?.observe(child));
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    phone.addEventListener?.("change", onWidth);
-    return () => {
-      window.removeEventListener("scroll", onScroll, { capture: true });
-      phone.removeEventListener?.("change", onWidth);
-    };
-  }, []);
-  // Money pages (payroll, finance, tuition, reports) hold right-aligned amounts, and no classroom tool is used
-  // there: the tab peeks from the edge at every width unless a tool is live (R7 N4: it covered money from 768 px).
-  const location = useLocation();
-  const tab = new URLSearchParams(location.search).get("tab");
-  const moneyPage = location.pathname.startsWith("/teacher/payroll") || location.pathname.startsWith("/tuition")
-    || (location.pathname === "/admin" && (tab === "finance" || tab === "payroll" || tab === "reports" || tab === "tuition"));
-  const [hasFocus, setHasFocus] = useState(false);
-  const [hovering, setHovering] = useState(false);
-  const btnRef = useRef<HTMLButtonElement | null>(null);
-  const [place, setPlace] = useState<Place>(IN_PLACE);
-  // Measured again when the route changes (the page settles over a second), on resize, once scrolling has stopped
-  // and when the page's content column changes size (a bar or a control that arrives late moves it). No interval
-  // (R8 N2) and no watch on every DOM change (R9 N8: a page that adds and removes nodes all the time, a meter, a
-  // list, would have been measured four times a second). Cache reads only, no write.
-  useEffect(() => {
-    let timer: number | undefined;
-    const run = () => {
-      try {
-        const next = measurePlace(btnRef.current);
-        if (next) setPlace((prev) => (prev.lift === next.lift && prev.dodge === next.dodge && prev.blocked === next.blocked ? prev : next));
-      } catch {
-        /* leave it where it is */
-      }
-    };
-    const soon = (ms: number) => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(run, ms);
-    };
-    const first = [150, 700, 1600].map((ms) => window.setTimeout(run, ms));
-    const onScroll = () => soon(160);
-    // The page's own additions and removals, at most one measure per 400 ms (the first change sets the timer, later
-    // ones within it add nothing); the tab's own changes and the toasts are not the page.
-    let changed: number | undefined;
-    const observer = typeof MutationObserver === "function"
-      ? new MutationObserver((records) => {
-          if (changed !== undefined) return;
-          const mine = (n: Node | null) => {
-            const el = n instanceof Element ? n : n?.parentElement ?? null;
-            return !!el && (!!btnRef.current?.contains(el) || !!el.closest(NOT_PAGE));
-          };
-          if (records.every((r) => mine(r.target))) return;
-          changed = window.setTimeout(() => {
-            changed = undefined;
-            run();
-          }, 400);
-        })
-      : null;
-    observer?.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     window.addEventListener("resize", onScroll);
     return () => {
       first.forEach((t) => window.clearTimeout(t));
