@@ -61,6 +61,7 @@ import {
   inFlightStorage,
   settlesInFlight,
   statusOfFunctionError,
+  touchInFlight,
   writeGuard,
   type FamilyPaymentOutcome,
 } from "@/lib/familyPaymentGuard";
@@ -533,6 +534,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
         return;
       }
       // "deleted" is answered by the payment's own send too, in the function's words.
+      // Every tab now knows it was sent again (no "forget" offered for 10 minutes; C6 review).
+      touchInFlight(inFlightStorage(), key, Date.now());
       try {
         const data = await sendSmartFamilyPayment(attempt.body);
         if (afterResend({ data }, key) === "recorded") {

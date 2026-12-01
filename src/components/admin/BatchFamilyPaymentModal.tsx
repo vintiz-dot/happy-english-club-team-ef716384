@@ -84,6 +84,7 @@ import {
   endBatchRun,
   familiesHeldByRuns,
   familiesWithKeptPayments,
+  endKeptBatchRun,
   forgetBatchRun,
   forgetInFlight,
   functionErrorBody,
@@ -111,6 +112,8 @@ import {
   startBatchRun,
   statusOfFunctionError,
   subscribeBatchRun,
+  touchBatchRun,
+  touchInFlight,
   updateBatchRun,
   waitUnlessStopped,
   writeGuard,
@@ -609,6 +612,9 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     // The loop came to its end on its own terms (not an unexpected throw): with the dialog still open,
     // its results are shown, and the kept record of the run can go.
     let ranToEnd = false;
+    // While it goes, the run says so every 30 s, so no other tab clears its record (C6 review); a closed
+    // tab stops saying so, and two minutes later the record can be cleared.
+    const heartbeat = window.setInterval(() => touchBatchRun(runStore, runId, Date.now()), 30_000);
     setProcessing(true);
     setStep("processing");
     setProcessingProgress(0);
@@ -711,8 +717,10 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       ranToEnd = true;
     } finally {
       // Its results are shown here (the dialog was never closed or left): the kept record goes. A run
-      // whose dialog was closed or left keeps it, listed the next time a family dialog opens (C6).
-      if (ranToEnd && !stop.stopped) forgetBatchRun(runStore, runId, Date.now());
+      // whose dialog was closed or left keeps it, marked ended, listed the next time a family dialog opens (C6).
+      window.clearInterval(heartbeat);
+      if (ranToEnd && !stop.stopped) forgetBatchRun(runStore, runId, Date.now(), true);
+      else endKeptBatchRun(runStore, runId, Date.now());
       endBatchRun();
       if (runStop.current === stop) runStop.current = null;
     }
@@ -765,6 +773,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       for (const r of pendingResults) {
         if (stop.stopped) break;
         const sent = unclearSent.get(r.familyId)!;
+        // Every tab now knows it was sent again (no "forget" offered for 10 minutes; C6 review).
+        touchInFlight(inFlightStorage(), sent.idempotencyKey, Date.now());
         try {
           // Paced on the payment limit like the first run (C4 review): a 429 is refused before
           // anything is read, so the same body, key included, goes again after the wait.

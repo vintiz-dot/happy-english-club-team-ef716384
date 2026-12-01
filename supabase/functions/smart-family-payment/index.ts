@@ -40,7 +40,9 @@
 // (429, its rate limit) and nothing else failed, the refusal is a wait instead:
 // 429 with retryAfter (and Retry-After), "The balance of N of the family's M
 // children for YYYY-MM is still being calculated. Nothing was recorded; try
-// again in a minute." The screens wait and send the same payment, same key.
+// again in a minute." Batch Payment and the panel's Send again wait and send
+// the same payment, same key; Record a family payment says it in amber and the
+// admin presses Record again after the wait.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.75.0';
 import { z } from 'https://deno.land/x/zod@v3.22.4/mod.ts';
@@ -73,8 +75,9 @@ const NO_ANSWER =
   'The database did not answer, so this payment may or may not have been recorded. Do not enter it as a new payment: '
   + 'retry it (the same payment with the same key is recorded once) or check Recorded payments.';
 // Aurelia C6 (R9-FINANCE Minor 8): calculate-tuition only asked to wait (429) for some children's
-// balances. Refused before anything is written, answered 429 with retryAfter: the screens wait and
-// send the same payment again; src/lib/familyPaymentGuard.ts KNOWN_REFUSALS lists the sentence.
+// balances. Refused before anything is written, answered 429 with retryAfter: Batch Payment and the
+// panel's Send again wait and send the same payment again (Record a family payment says to press again);
+// src/lib/familyPaymentGuard.ts KNOWN_REFUSALS lists the sentence.
 const STILL_CALCULATING = (n: number, of: number, month: string) =>
   `The balance of ${n} of the family's ${of} children for ${month} is still being calculated. Nothing was recorded; try again in a minute.`;
 
@@ -331,7 +334,7 @@ Deno.serve(async (req) => {
     // Aurelia C6 (R9-FINANCE Minor 8): calculate-tuition answering 429 (its rate limit, 30 reads a
     // minute) only asked to wait; nothing is wrong with the bill. Such a child is marked `wait`, and
     // a payment whose ONLY unread children are waits is refused 429 with retryAfter and its own
-    // sentence (below), so the screens wait and send the same payment, key included, again.
+    // sentence (below); Batch Payment and Send again then wait and send the same payment, key included.
     const balancePromises = siblings.map(async (sibling): Promise<
       (SiblingBalance & { baseAmount: number; totalDiscount: number; totalAmount: number; discounts: any[] }) | { wait: number } | null
     > => {

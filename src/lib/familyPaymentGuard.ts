@@ -499,6 +499,12 @@ export interface InFlightPayment {
    * owners (04363938): such an entry is never offered Send again.
    */
   userId?: string;
+  /**
+   * When the same payment (same key) was last sent again, by Send again or Retry, in any tab (C6
+   * review). The 10 minutes after which "forget" is offered run from this, not from `sentAt`: a
+   * Send again may still be on its way.
+   */
+  lastSentAt?: number;
 }
 
 /** The body a dialog sends smart-family-payment for one payment (the seven fields and the key). */
@@ -525,8 +531,12 @@ const isEntry = (v: unknown): v is InFlightPayment => {
     && (e.leftoverHandling === undefined || e.leftoverHandling === "credit_next_bill")
     && (e.memo === "none" || e.memo === "typed" || e.memo === "batch-default")
     && typeof e.sentAt === "number" && Number.isFinite(e.sentAt)
-    && (e.userId === undefined || (typeof e.userId === "string" && e.userId !== "" && e.userId.length <= 100));
+    && (e.userId === undefined || (typeof e.userId === "string" && e.userId !== "" && e.userId.length <= 100))
+    && (e.lastSentAt === undefined || (typeof e.lastSentAt === "number" && Number.isFinite(e.lastSentAt)));
 };
+
+/** The last time this payment was sent: its first send, or a later Send again / Retry with the same key (C6 review). */
+export const lastSendOf = (entry: InFlightPayment): number => Math.max(entry.sentAt, entry.lastSentAt ?? entry.sentAt);
 
 /** Older than IN_FLIGHT_MAX_AGE_MS at `now`: dropped on read and on the next write. */
 export const isExpiredInFlight = (entry: InFlightPayment, now: number): boolean => now - entry.sentAt > IN_FLIGHT_MAX_AGE_MS;
@@ -597,7 +607,8 @@ export function mayForgetInFlight(
   now: number,
 ): boolean {
   if (lookup === "asking" || lookup === "sending" || lookup === "recorded" || lookup === "deleted") return false;
-  if (!(now - entry.sentAt >= IN_FLIGHT_SETTLED_MS)) return false;
+  // From the LAST send of this key (a Send again or Retry in any tab restarts it; C6 review).
+  if (!(now - lastSendOf(entry) >= IN_FLIGHT_SETTLED_MS)) return false;
   if (whoseInFlight(entry, userId) === "mine" && isYoungInFlight(entry, now)) return lookup === "not-recorded";
   return true;
 }
@@ -611,6 +622,7 @@ export function writeInFlight(storage: GuardStorage | null | undefined, list: re
       key: e.key, familyId: e.familyId, month: e.month, amount: e.amount, method: e.method,
       occurredAt: e.occurredAt, ...(e.leftoverHandling ? { leftoverHandling: e.leftoverHandling } : {}),
       memo: e.memo, sentAt: e.sentAt, ...(e.userId ? { userId: e.userId } : {}),
+      ...(typeof e.lastSentAt === "number" ? { lastSentAt: e.lastSentAt } : {}),
     }))));
   } catch {
     // storage refused: this visit only
@@ -695,6 +707,19 @@ export function rememberInFlight(
 export function forgetInFlight(storage: GuardStorage | null | undefined, key: string, now: number = Date.now()): void {
   if (!storage || !key) return;
   writeKept(storage, clearInFlight(readAllInFlight(storage), key), now);
+}
+
+/**
+ * The same payment is being sent again with its own key (Send again, Retry), in this tab: its entry
+ * records when (`lastSentAt`), so no tab offers "forget" for it until that send cannot be on its way
+ * any more (C6 review). No such entry: nothing. Never throws.
+ */
+export function touchInFlight(storage: GuardStorage | null | undefined, key: string, now: number): void {
+  if (!storage || !key) return;
+  const k = key.toLowerCase();
+  const list = readAllInFlight(storage);
+  if (!list.some((e) => e.key === k)) return;
+  writeKept(storage, list.map((e) => (e.key === k ? { ...e, lastSentAt: now } : e)), now);
 }
 
 /**
@@ -869,7 +894,26 @@ export interface KeptBatchRun {
   /** When it started (ms since 1970). */
   startedAt: number;
   families: KeptRunFamily[];
+  /**
+   * The run's tab says it is still going (C6 review): written at the start, with each family's answer
+   * and every 30 s by the running tab. A run whose tab stopped saying so for BATCH_RUN_ALIVE_MS (a
+   * closed tab) is no longer live.
+   */
+  aliveAt?: number;
+  /** The run ended without its results being shown (closed, Back): kept, and no longer live. */
+  endedAt?: number;
 }
+
+/** A live run's tab writes at least every 30 s; 2 minutes of silence means the tab is gone. */
+export const BATCH_RUN_ALIVE_MS = 2 * 60 * 1000;
+
+/**
+ * Whether a kept run is still going in some tab of this browser: not ended and heard from within
+ * BATCH_RUN_ALIVE_MS. A live run is never forgotten by "clear" or by the Recorded link: its later
+ * answers would have nowhere to go (C6 review).
+ */
+export const isLiveBatchRun = (run: KeptBatchRun, now: number): boolean =>
+  run.endedAt === undefined && typeof run.aliveAt === "number" && now - run.aliveAt <= BATCH_RUN_ALIVE_MS;
 
 const RUN_STATES: readonly KeptRunFamilyState[] = ["queued", "sending", "recorded", "refused", "already", "unknown"];
 
@@ -888,7 +932,9 @@ const isKeptRun = (v: unknown): v is KeptBatchRun => {
     && (r.userId === undefined || (typeof r.userId === "string" && r.userId !== "" && r.userId.length <= 100))
     && typeof r.month === "string" && MONTH_RE.test(r.month)
     && typeof r.startedAt === "number" && Number.isFinite(r.startedAt)
-    && Array.isArray(r.families) && r.families.length > 0 && r.families.every(isRunFamily);
+    && Array.isArray(r.families) && r.families.length > 0 && r.families.every(isRunFamily)
+    && (r.aliveAt === undefined || (typeof r.aliveAt === "number" && Number.isFinite(r.aliveAt)))
+    && (r.endedAt === undefined || (typeof r.endedAt === "number" && Number.isFinite(r.endedAt)));
 };
 
 /** Every well-formed run kept in this browser, none older than IN_FLIGHT_MAX_AGE_MS. Anything unreadable reads as none. */
@@ -900,7 +946,12 @@ export function readBatchRuns(storage: GuardStorage | null | undefined, now: num
     if (Array.isArray(parsed)) {
       return parsed.filter(isKeptRun)
         .filter((r) => now - r.startedAt <= IN_FLIGHT_MAX_AGE_MS)
-        .map((r) => ({ ...r, families: r.families.map((f) => ({ familyId: f.familyId, amount: f.amount, state: f.state })) }));
+        .map((r) => ({
+          runId: r.runId, ...(r.userId ? { userId: r.userId } : {}), month: r.month, startedAt: r.startedAt,
+          families: r.families.map((f) => ({ familyId: f.familyId, amount: f.amount, state: f.state })),
+          ...(typeof r.aliveAt === "number" ? { aliveAt: r.aliveAt } : {}),
+          ...(typeof r.endedAt === "number" ? { endedAt: r.endedAt } : {}),
+        }));
     }
   } catch {
     // storage refused or unreadable: this visit only
@@ -916,6 +967,8 @@ export function writeBatchRuns(storage: GuardStorage | null | undefined, list: r
     else storage.setItem(FAMILY_PAYMENT_BATCH_RUN_STORE, JSON.stringify(list.map((r) => ({
       runId: r.runId, ...(r.userId ? { userId: r.userId } : {}), month: r.month, startedAt: r.startedAt,
       families: r.families.map((f) => ({ familyId: f.familyId, amount: f.amount, state: f.state })),
+      ...(typeof r.aliveAt === "number" ? { aliveAt: r.aliveAt } : {}),
+      ...(typeof r.endedAt === "number" ? { endedAt: r.endedAt } : {}),
     }))));
   } catch {
     // storage refused: this visit only
@@ -932,7 +985,7 @@ export function newBatchRunRecord(
 ): KeptBatchRun | null {
   if (typeof userId !== "string" || userId === "") return null;
   const run = {
-    runId: String(runId ?? "").toLowerCase(), userId, month, startedAt,
+    runId: String(runId ?? "").toLowerCase(), userId, month, startedAt, aliveAt: startedAt,
     families: families.map((f) => ({ familyId: f.familyId, amount: f.amount, state: "queued" as const })),
   };
   return isKeptRun(run) ? run : null;
@@ -956,20 +1009,45 @@ export function markBatchRunFamily(
   const runs = readBatchRuns(storage, now);
   if (!runs.some((r) => r.runId === runId)) return;
   writeBatchRuns(storage, runs.map((r) => (r.runId !== runId ? r : {
-    ...r, families: r.families.map((f) => (f.familyId === familyId ? { ...f, state } : f)),
+    ...r, aliveAt: now, families: r.families.map((f) => (f.familyId === familyId ? { ...f, state } : f)),
   })));
 }
 
-/** Forget one kept run (its results were shown, or someone said "I have checked"). Never throws. */
-export function forgetBatchRun(storage: GuardStorage | null | undefined, runId: string, now: number): void {
+/** The running tab says its run is still going (every 30 s, C6 review). No such run: nothing. Never throws. */
+export function touchBatchRun(storage: GuardStorage | null | undefined, runId: string, now: number): void {
   if (!storage || !runId) return;
-  writeBatchRuns(storage, readBatchRuns(storage, now).filter((r) => r.runId !== runId));
+  const runs = readBatchRuns(storage, now);
+  if (!runs.some((r) => r.runId === runId && r.endedAt === undefined)) return;
+  writeBatchRuns(storage, runs.map((r) => (r.runId === runId ? { ...r, aliveAt: now } : r)));
+}
+
+/** The run ended without its results being shown: kept, no longer live (it can be cleared). Never throws. */
+export function endKeptBatchRun(storage: GuardStorage | null | undefined, runId: string, now: number): void {
+  if (!storage || !runId) return;
+  const runs = readBatchRuns(storage, now);
+  if (!runs.some((r) => r.runId === runId)) return;
+  writeBatchRuns(storage, runs.map((r) => (r.runId === runId ? { ...r, endedAt: now } : r)));
+}
+
+/**
+ * Forget one kept run: its results were shown by the tab that ran it (`evenIfLive`), or someone said
+ * "I have checked". A run still going (isLiveBatchRun) is never forgotten by someone else: its later
+ * answers would have nowhere to go (C6 review). Answers whether it was forgotten. Never throws.
+ */
+export function forgetBatchRun(storage: GuardStorage | null | undefined, runId: string, now: number, evenIfLive = false): boolean {
+  if (!storage || !runId) return false;
+  const runs = readBatchRuns(storage, now);
+  const run = runs.find((r) => r.runId === runId);
+  if (!run || (!evenIfLive && isLiveBatchRun(run, now))) return false;
+  writeBatchRuns(storage, runs.filter((r) => r.runId !== runId));
+  return true;
 }
 
 /** Recorded payments for `month` was opened from a dialog's link: every kept run of that month counts as looked at. Never throws. */
 export function forgetBatchRunsOfMonth(storage: GuardStorage | null | undefined, month: string, now: number): void {
   if (!storage) return;
-  writeBatchRuns(storage, readBatchRuns(storage, now).filter((r) => r.month !== month));
+  // A run still going keeps its record (C6 review): it is looked at once it has ended.
+  writeBatchRuns(storage, readBatchRuns(storage, now).filter((r) => r.month !== month || isLiveBatchRun(r, now)));
 }
 
 /**
@@ -1022,6 +1100,11 @@ export const FAMILY_PAYMENT_PENDING = {
   /** After the ownerless or other-admin words: what to do. */
   checkThenForget: (family: string, month: string) =>
     `Check Recorded payments for ${family}, ${month}. If it is there, or it has been entered, forget this one.`,
+  /** The same while it may still be on its way (under 10 minutes since its last send): no promise of a button that is not there yet (C6 review). */
+  checkThenForgetFrom: (family: string, month: string, at: string) =>
+    `Check Recorded payments for ${family}, ${month}. If it is there, or it has been entered, it can be forgotten here from ${at}: until then it may still be on its way.`,
+  /** "forget" pressed while it may be on its way again (a Send again or Retry in another tab since). */
+  stillOnItsWay: "It was sent again a short while ago and may still be on its way: it cannot be forgotten yet.",
   /** Another admin's entry in this browser (C6, R9 Minor 4). No name is kept: only that it was not this admin. */
   sentByOther: (at: string) => `Sent by another admin at ${at}.`,
   otherHow: "Only the admin who sent it is offered Send again.",
@@ -1035,6 +1118,8 @@ export const FAMILY_PAYMENT_PENDING = {
   /** Forget a young own entry the server says was not recorded (C6, R9 Minor 1). */
   forgetNotRecorded: "It was not recorded: forget it",
   forgotten: "Forgotten in this browser. Record is on again for this family and month.",
+  /** The same when something else listed still holds the family (a kept Batch run, another payment; C6 review). */
+  forgottenStillHeld: "Forgotten in this browser. Record stays off for this family and month: something else for it is still listed above.",
   /** Send again pressed after the window passed while the dialog was open. */
   tooOld: "Too long ago to send again from here. Check Recorded payments first.",
   /** Under an entry written before entries had an owner (04363938). `window` is "30 minutes". */
@@ -1081,6 +1166,9 @@ export const FAMILY_PAYMENT_PENDING_VI = {
     `Đã quá lâu để gửi lại từ đây: số tiền có thể đã được nhập theo cách khác. Hãy kiểm tra Khoản đã ghi của ${family}, ${month}. Nếu đã có, hoặc bạn đã nhập, hãy bỏ qua khoản này.`,
   checkThenForget: (family: string, month: string) =>
     `Hãy kiểm tra Khoản đã ghi của ${family}, ${month}. Nếu đã có, hoặc đã được nhập, hãy bỏ qua khoản này.`,
+  checkThenForgetFrom: (family: string, month: string, at: string) =>
+    `Hãy kiểm tra Khoản đã ghi của ${family}, ${month}. Nếu đã có, hoặc đã được nhập, có thể bỏ qua khoản này ở đây từ ${at}: trước đó khoản này có thể vẫn đang trên đường.`,
+  stillOnItsWay: "Khoản này vừa được gửi lại và có thể vẫn đang trên đường: chưa thể bỏ qua.",
   sentByOther: (at: string) => `Do một quản trị viên khác gửi lúc ${at}.`,
   otherHow: "Chỉ người đã gửi mới có nút Gửi lại.",
   notRecordedSettled: "Không còn lần gửi nào của khoản này đang trên đường, nên lần bấm này chưa đến hóa đơn. Muốn ghi số tiền khác, hãy bỏ qua khoản này trước.",
@@ -1090,6 +1178,7 @@ export const FAMILY_PAYMENT_PENDING_VI = {
   forget: "Tôi đã kiểm tra: bỏ qua khoản này",
   forgetNotRecorded: "Khoản này chưa được ghi: bỏ qua",
   forgotten: "Đã bỏ qua trên trình duyệt này. Có thể ghi lại cho gia đình và tháng này.",
+  forgottenStillHeld: "Đã bỏ qua trên trình duyệt này. Vẫn chưa thể ghi cho gia đình và tháng này: còn mục khác của gia đình này được liệt kê ở trên.",
   tooOld: "Đã quá lâu để gửi lại từ đây. Hãy kiểm tra Khoản đã ghi trước.",
   ownerless: (window: string) =>
     `Khoản này được gửi trước khi các khoản đang gửi được lưu theo từng quản trị viên, nên không có nút Gửi lại. Nút Gửi lại chỉ có trong vòng ${window} sau khi gửi, cho đúng người đã gửi.`,
@@ -1116,6 +1205,8 @@ export const FAMILY_PAYMENT_LEFT_RUN = {
     `Started at ${at}${byOther ? " by another admin" : ""} for ${month}. The dialog was closed or left before it showed what each payment came to, or the run is still going in another tab. Each family it sent holds Record until Recorded payments for ${month} is checked.`,
   /** The run of this tab, still going (its dialog was closed or left). */
   liveHere: "It is still going in this tab: each family's answer is added here as it comes.",
+  /** A run still going in another tab of this browser (C6 review): it cannot be cleared until it ends. */
+  liveElsewhere: "It is still going in another tab: each family's answer is added as it comes, and it can be cleared once it has ended.",
   state: {
     queued: "Not sent: the run stopped before this family. Nothing was recorded for it.",
     sending: "Sent, and the run was cut before its answer was seen: it may have been recorded.",
@@ -1134,6 +1225,7 @@ export const FAMILY_PAYMENT_LEFT_RUN_VI = {
   intro: (month: string, at: string, byOther: boolean) =>
     `Bắt đầu lúc ${at}${byOther ? " bởi một quản trị viên khác" : ""} cho ${month}. Hộp thoại bị đóng hoặc rời đi trước khi hiện kết quả từng khoản, hoặc đợt này vẫn đang chạy ở một thẻ khác. Mỗi gia đình đã được gửi sẽ chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`,
   liveHere: "Đợt này vẫn đang chạy trong thẻ này: câu trả lời của từng gia đình được thêm vào đây khi có.",
+  liveElsewhere: "Đợt này vẫn đang chạy ở một thẻ khác: câu trả lời của từng gia đình được thêm vào khi có, và chỉ có thể xóa khi đợt đó kết thúc.",
   state: {
     queued: "Chưa gửi: đợt này đã dừng trước gia đình này. Không có gì được ghi cho gia đình này.",
     sending: "Đã gửi, nhưng đợt này bị ngắt trước khi thấy câu trả lời: có thể đã được ghi.",

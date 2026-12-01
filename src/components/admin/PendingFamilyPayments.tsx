@@ -54,6 +54,7 @@ import {
   FAMILY_PAYMENT_PENDING,
   FAMILY_PAYMENT_RETRY,
   IN_FLIGHT_SEND_AGAIN_MS,
+  IN_FLIGHT_SETTLED_MS,
   afterResend,
   batchDefaultMemo,
   currentBatchRun,
@@ -61,8 +62,11 @@ import {
   forgetBatchRun,
   forgetBatchRunsOfMonth,
   forgetInFlight,
+  isLiveBatchRun,
   isYoungInFlight,
+  lastSendOf,
   mayForgetInFlight,
+  readAllInFlight,
   readBatchRuns,
   readPendingLookup,
   readShownInFlight,
@@ -71,6 +75,7 @@ import {
   retryKeyLookup,
   inFlightStorage,
   subscribeBatchRun,
+  touchInFlight,
   whoseInFlight,
   type InFlightOwner,
   type InFlightPayment,
@@ -203,14 +208,21 @@ export interface PendingFamilyPayments {
   sending: boolean;
   sendAgain: (key: string) => Promise<void>;
   askAgain: (key: string) => Promise<void>;
-  /** "I have checked: forget this" / "It was not recorded: forget it": forgets this one entry by its own key, and its family's hold for the month. */
-  forget: (key: string) => void;
+  /**
+   * "I have checked: forget this" / "It was not recorded: forget it": forgets this one entry by its own
+   * key, and its family's hold for the month. Reads the store again first (a Send again in another tab
+   * since restarts the 10 minutes), and for the sender's young entry asks the server again: only a
+   * fresh "not recorded" is forgotten (C6 review).
+   */
+  forget: (key: string) => Promise<void>;
   /** Whether Send again may be offered for this entry now: the signed-in admin sent it, under 30 minutes ago. */
   young: (entry: InFlightPayment) => boolean;
   /** Whose the entry is, to the signed-in admin. */
   whose: (entry: InFlightPayment) => InFlightOwner;
   /** Whether a kept run was started by another admin than the one signed in. */
   byOtherAdmin: (run: KeptBatchRun) => boolean;
+  /** Whether a kept run is still going in some tab (it cannot be cleared then; C6 review). */
+  isLive: (run: KeptBatchRun) => boolean;
   /** Whether "forget" may be offered for this item now (mayForgetInFlight). */
   mayForget: (item: PendingItem) => boolean;
   /** The family's name for the panel ("A family" when it could not be read). */
@@ -385,7 +397,8 @@ export function usePendingFamilyPayments({
 
   // While an entry not settled is under 30 minutes old and the dialog is open, the clock moves on, so
   // it turns aged (no Send again) at 30 minutes and may be forgotten at 10, without a reopen.
-  const anyChanging = items.some((it) => !settled(it.state) && now - it.entry.sentAt <= IN_FLIGHT_SEND_AGAIN_MS + 60_000);
+  const anyChanging = items.some((it) => !settled(it.state) && now - lastSendOf(it.entry) <= IN_FLIGHT_SEND_AGAIN_MS + 60_000)
+    || runs.some((r) => isLiveBatchRun(r, now));
   useEffect(() => {
     if (!open || !anyChanging) return;
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
@@ -394,6 +407,7 @@ export function usePendingFamilyPayments({
 
   const whose = useCallback((entry: InFlightPayment) => whoseInFlight(entry, userId), [userId]);
   const byOtherAdmin = useCallback((r: KeptBatchRun) => !!r.userId && r.userId !== userId, [userId]);
+  const isLive = useCallback((r: KeptBatchRun) => isLiveBatchRun(r, now), [now]);
   const young = useCallback((entry: InFlightPayment) => whoseInFlight(entry, userId) === "mine" && isYoungInFlight(entry, now), [userId, now]);
   const mayForget = useCallback((item: PendingItem) => mayForgetInFlight(item.entry, item.state, userId, now), [userId, now]);
 
@@ -414,18 +428,53 @@ export function usePendingFamilyPayments({
    * entry, by its own key, is forgotten in this browser, and its family's hold for the month is
    * lifted. Nothing is sent and nothing else is forgotten.
    */
-  const forget = useCallback((key: string) => {
+  const forget = useCallback(async (key: string) => {
     const item = items.find((it) => it.entry.key === key);
     if (!item || item.state === "asking" || item.state === "sending" || busyKeys.current.has(key)) return;
-    // Never while it may still be on its way (10 minutes), and the sender's own young entry only
-    // once the server said "not recorded" under its key (C6; C5 review: a young one may still be on
-    // its way in another tab, and forgetting it would let a second payment through).
-    if (!mayForgetInFlight(item.entry, item.state, userId, Date.now())) return;
+    // The entry as the store has it now: a Send again or Retry in another tab since restarts the 10 minutes (C6 review).
+    const stored = () => readAllInFlight(inFlightStorage()).find((e) => e.key === item.entry.key) ?? item.entry;
+    // Never while it may still be on its way (10 minutes from its last send), and the sender's own young
+    // entry only once the server said "not recorded" under its key (C6; C5 review: a young one may still
+    // be on its way in another tab, and forgetting it would let a second payment through).
+    if (!mayForgetInFlight(stored(), item.state, userId, Date.now())) {
+      patch(key, { note: FAMILY_PAYMENT_PENDING.stillOnItsWay });
+      return;
+    }
+    if (whoseInFlight(item.entry, userId) === "mine" && isYoungInFlight(item.entry, Date.now())) {
+      // The answer on screen may be minutes old: ask the server again, and forget only a fresh "not recorded".
+      busyKeys.current.add(key);
+      let state: PendingLookup = "not-confirmed";
+      try {
+        patch(key, { state: "asking", note: null });
+        let body: unknown = null;
+        try {
+          body = await paced(() => latest.current.send(retryKeyLookup(item.entry.key)), key, run.current);
+        } catch (e: any) {
+          body = e?.body ?? null;
+        }
+        state = readPendingLookup(body, item.entry.key);
+        patch(key, { state, note: null });
+      } finally {
+        busyKeys.current.delete(key);
+      }
+      if (settled(state)) {
+        settle(item.entry);
+        return;
+      }
+      if (state !== "not-recorded") return;
+      if (!mayForgetInFlight(stored(), state, userId, Date.now())) {
+        patch(key, { note: FAMILY_PAYMENT_PENDING.stillOnItsWay });
+        return;
+      }
+    }
     forgetInFlight(inFlightStorage(), item.entry.key);
     latest.current.onSettled(item.entry);
     setItems((prev) => prev.filter((it) => it.entry.key !== key));
-    toast(FAMILY_PAYMENT_PENDING.forgotten);
-  }, [items, userId]);
+    // Said truly: another payment or a kept run may still hold the family (C6 review).
+    const stillHeld = items.some((it) => it.entry.key !== key && it.entry.familyId === item.entry.familyId && it.entry.month === item.entry.month && !settled(it.state))
+      || familiesHeldByRuns(runs, [item.entry.familyId], item.entry.month).length > 0;
+    toast(stillHeld ? FAMILY_PAYMENT_PENDING.forgottenStillHeld : FAMILY_PAYMENT_PENDING.forgotten);
+  }, [items, runs, userId, patch, paced, settle]);
 
   /** The same payment, with its own key: recorded at most once by a function that keys payments. The sender's young entries only. */
   const sendAgain = useCallback(async (key: string) => {
@@ -448,7 +497,10 @@ export function usePendingFamilyPayments({
     const family = knownName(entry.familyId);
     const memo = entry.memo === "batch-default" && family ? batchDefaultMemo(family) : "";
     const token = run.current;
-    patch(key, { state: "sending", note: null });
+    // Every tab now knows it was sent again (no "forget" for 10 minutes from now; C6 review), this panel too.
+    const resentAt = Date.now();
+    touchInFlight(inFlightStorage(), entry.key, resentAt);
+    patch(key, { state: "sending", note: null, entry: { ...entry, lastSentAt: resentAt } });
     try {
       const data = await paced(() => latest.current.send(resendBody(entry, memo) as unknown as Record<string, unknown>), key, token);
       if (token !== run.current) return;
@@ -491,15 +543,16 @@ export function usePendingFamilyPayments({
   }, [items, runs, userId]);
 
   const lookedAt = useCallback((month: string) => {
+    // A run still going keeps its record (C6 review): read back what is left.
     forgetBatchRunsOfMonth(inFlightStorage(), month, Date.now());
-    setRuns((prev) => prev.filter((r) => r.month !== month));
-  }, []);
+    readRuns();
+  }, [readRuns]);
 
   const clearRun = useCallback((runId: string) => {
-    forgetBatchRun(inFlightStorage(), runId, Date.now());
-    setRuns((prev) => prev.filter((r) => r.runId !== runId));
-    toast(FAMILY_PAYMENT_LEFT_RUN.cleared);
-  }, []);
+    // Refused for a run still going in some tab (C6 review): its later answers would have nowhere to go.
+    if (forgetBatchRun(inFlightStorage(), runId, Date.now())) toast(FAMILY_PAYMENT_LEFT_RUN.cleared);
+    readRuns();
+  }, [readRuns]);
 
   return {
     items,
@@ -515,6 +568,7 @@ export function usePendingFamilyPayments({
     young,
     whose,
     byOtherAdmin,
+    isLive,
     mayForget,
     nameOf: shownName,
     reload,
@@ -648,6 +702,10 @@ function PendingItemRow({
   const aged = !done && !young && it.state !== "sending";
   const canForget = !busy && !done && pending.mayForget(it);
   const at = sentTime(entry.sentAt);
+  // "forget this one" only when the button is there; else from when (C6 review).
+  const forgetWords = canForget
+    ? FAMILY_PAYMENT_PENDING.checkThenForget(family, month)
+    : FAMILY_PAYMENT_PENDING.checkThenForgetFrom(family, month, sentTime(lastSendOf(entry) + IN_FLIGHT_SETTLED_MS) ?? "");
   // The server's own line first, whatever the age (C6, R9 Minor 2).
   const answer = it.state === "not-recorded"
     ? FAMILY_PAYMENT_PENDING.notRecorded
@@ -663,10 +721,10 @@ function PendingItemRow({
         : it.state === "deleted"
           ? [FAMILY_PAYMENT_PENDING.deleted]
           : aged && whose === "other"
-            ? [answer, FAMILY_PAYMENT_PENDING.sentByOther(at ?? sentTimeAndDate(entry.sentAt)), FAMILY_PAYMENT_PENDING.otherHow, FAMILY_PAYMENT_PENDING.checkThenForget(family, month)]
+            ? [answer, FAMILY_PAYMENT_PENDING.sentByOther(at ?? sentTimeAndDate(entry.sentAt)), FAMILY_PAYMENT_PENDING.otherHow, forgetWords]
             : aged && whose === "ownerless"
               // Written before owners: not "too long ago" (it may be minutes old), only why there is no Send again (R9 Minor 2).
-              ? [answer, FAMILY_PAYMENT_PENDING.aged(sentTimeAndDate(entry.sentAt)), FAMILY_PAYMENT_PENDING.ownerless(WINDOW_WORDS), FAMILY_PAYMENT_PENDING.checkThenForget(family, month)]
+              ? [answer, FAMILY_PAYMENT_PENDING.aged(sentTimeAndDate(entry.sentAt)), FAMILY_PAYMENT_PENDING.ownerless(WINDOW_WORDS), forgetWords]
               : aged
                 ? [answer, FAMILY_PAYMENT_PENDING.aged(sentTimeAndDate(entry.sentAt)), FAMILY_PAYMENT_PENDING.agedHow(family, month)]
                 : it.state === "not-recorded"
@@ -748,7 +806,7 @@ function PendingItemRow({
             <Button
               type="button"
               variant="ghost"
-              onClick={() => pending.forget(entry.key)}
+              onClick={() => void pending.forget(entry.key)}
               className="min-h-hec-target whitespace-normal text-center"
             >
               {young ? FAMILY_PAYMENT_PENDING.forgetNotRecorded : FAMILY_PAYMENT_PENDING.forget}
@@ -777,7 +835,9 @@ function LeftRunSection({
 }) {
   const month = dayjs(`${run.month}-01`).format("MMMM YYYY");
   const at = sentTime(run.startedAt) ?? sentTimeAndDate(run.startedAt);
-  const live = pending.liveRunId === run.runId;
+  // Still going: in this tab, or in another (heard from within 2 minutes; C6 review). Never cleared then.
+  const liveHere = pending.liveRunId === run.runId;
+  const live = liveHere || pending.isLive(run);
   const byOther = pending.byOtherAdmin(run);
   const titleId = `family-payment-left-run-${run.runId}`;
   const quiet = run.families.every((f) => quietLink?.(f.familyId, run.month) ?? false);
@@ -792,7 +852,7 @@ function LeftRunSection({
       </h3>
       <p className="order-last text-hec-ink-soft sm:order-none">
         {FAMILY_PAYMENT_LEFT_RUN.intro(month, at, byOther)}
-        {live ? ` ${FAMILY_PAYMENT_LEFT_RUN.liveHere}` : ""}
+        {liveHere ? ` ${FAMILY_PAYMENT_LEFT_RUN.liveHere}` : live ? ` ${FAMILY_PAYMENT_LEFT_RUN.liveElsewhere}` : ""}
       </p>
       <ul className="divide-y divide-hec-line rounded-hec-sm border border-hec-line bg-hec-surface">
         {run.families.map((f) => (
@@ -825,7 +885,7 @@ function LeftRunSection({
             {FAMILY_PAYMENT_HOLD.link(month)}
           </Link>
         </Button>
-        {/* Not for this tab's run still going: its answers are still coming in. */}
+        {/* Not for a run still going, here or in another tab: its answers are still coming in. */}
         {!live && (
           <Button type="button" variant="ghost" onClick={() => pending.clearRun(run.runId)} className="min-h-hec-target whitespace-normal text-center">
             {FAMILY_PAYMENT_LEFT_RUN.clear}
