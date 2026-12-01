@@ -44,6 +44,13 @@ Only results of commands that were actually run are recorded here. All runs are 
 | App type-check | `tsc --noEmit -p tsconfig.app.json` | 30 Nov | `e332df72`, `44a571bb`, `60ace62e` | exit 0 each time |
 | Production build | `vite build --emptyOutDir` | 30 Nov | `e332df72`, `44a571bb` | built, only the chunk-size advice |
 | Deployed content check | `wrangler pages deployment list` + chunk grep | 30 Nov | `60ace62e` | https://607bee0c.happy-class-mate.pages.dev; `countSuffix:"unread"` in `Admin-7j7QWI5M.js`; GitHub `Cloudflare Pages`, `deploy`, `report-build-status` success |
+| **Round C4 (checkpoint 7)** | | | | |
+| Regression suites, full | `node scripts/pgtest/run.mjs` (on E:) | 1 Dec | `b1a6ee8e` | 34,205 assertions across 155 suites. 3 failed: `register draft` (the lead's own change; suite updated, 96/96); `tuition bill check` and `analysis claude fallback` fail on main without C4 too, after another session's commits (`d2859e4a`, `6442ce28`), reported |
+| Unit suites | `node scripts/run-bun-tests.mjs` | 1 Dec | `b1a6ee8e` | 286 pass, 1 fail: `familyDashboardBatch` calls a plain `git show`, refused on the FAT32 E: drive (environment; 287/287 on C:) |
+| App type-check | `tsc --noEmit -p tsconfig.app.json` | 1 Dec | every merge to `b1a6ee8e` | exit 0 |
+| Production build | `vite build` | 1 Dec | `b1a6ee8e`'s tree | built in 6 min 13 s |
+| Deployed content check | wrangler + chunk grep | 1 Dec | `b1a6ee8e` | https://abdbffd0.happy-class-mate.pages.dev; the week grid's key, the in-flight payment store, the 2 kB home route chunk |
+| Page loads | `aurelia-cont-vitals.mjs` (CDP, throttled phone) | 1 Dec | `b1a6ee8e` | bare address signed out: 1,016 kB / 27 files (was 1,892 / 120) |
 
 Earlier note, superseded (it described the branch before the continuation): the type-check, regression run, unit run and build on the final commit are the C3 rows above; eslint and the rollout inventory were run per checkpoint (`IMPLEMENTATION_LEDGER.md`).
 

@@ -1,4 +1,90 @@
-Aurelia final review ready: integrated candidate `60ace62e` (30 Nov 2026), waiting on an independent review.
+Aurelia review ready: checkpoint 7 (`b1a6ee8e`, round C4, 1 Dec 2026); the last integrated candidate marked final review ready is `60ace62e` below. R8 re-reviews of C4 next.
+
+## Aurelia review ready: checkpoint 7, round C4 from the R7 reviews (1 Dec 2026)
+
+- **Base SHA** `60ace62e` (the integrated candidate below). **Implementation SHA** `b1a6ee8e` on main, deployed at **https://abdbffd0.happy-class-mate.pages.dev** (Cloudflare Production, source `b1a6ee8`). GitHub check-runs at `b1a6ee8e`: `Cloudflare Pages`, `build`, `deploy` and `report-build-status` success. Deployed content: `GlobalCalendar-mKguLbCj.js` holds "Class names for the numbered boxes" (the new week grid), `SmartFamilyPaymentModal-CtuBOUwm.js` holds `hec.family-payment.in-flight`, and `Index-BE5EOn2m.js` is 2,213 bytes (the bare address's chunk; it had 110 dependencies).
+- **The work arrived in this order:**
+  1. The family-payment retry key A35, with its own session: `smart-family-payment` v10 deployed 1 Dec; screens in `fefafc49`.
+  2. The lead's fixes: `0f46f44c`, `73c01218`, `50dafda4`, `4d6966a4` and the shell commit after it.
+  3. The independent R7 reviews (`reviews/R7-*.md`, scores in `QUALITY_SCORECARD.md`): 0 Blockers, 11 Majors.
+  4. Six corrective builders, one per portal. Branches `aurelia/c4-{stu,fin,adm,fam,li,tch}`, merged with `--no-ff`; status files `status/C4-*.md`.
+  5. Lead fixes after the merges: `04363938`, `e2a7d72f`, `114c0384` and the register-draft suite update.
+  `git log --first-parent 60ace62e..b1a6ee8e` lists all of it.
+- **Where the work ran:** on E:, after C: filled up (`E:\hec-work\aurelia-cont`, a GitHub clone; one shared `node_modules` above the clones).
+- **What a person meets (fixture-only: the preview harness, made-up data; every state opens by its address with no click, `PREVIEW_SCREENS.md`):**
+  - **Student:**
+    - Video homework hands in like written homework, inside the sheet. The easy recorder is for the young bands only. The hand-in moment and a saved result ("Handed in" with the time) are followed by Next homework and Back to Home.
+    - A failed upload is a calm bilingual line with Try again, which resends the same take.
+    - Routes: `?screen=c4stu-video&born=2009`, `&video=sent`, `&born=2018&drive=send&vupload=fail`.
+    - The desktop title says "My classes" / "Reports", as the page does.
+    - The shell and the page share one left edge (`?screen=student-home&born=2009` at 1440).
+  - **Family:**
+    - A left child's bill no longer says "Viewing:" another child.
+    - Each left child says "Still to pay", "Nothing left to pay" or "Could not be checked", read from `carry_out_debt`, with no amount.
+    - "Held" in Vietnamese is "Đã diễn ra".
+    - The header titles are bilingual.
+    - Routes: `?screen=c4fam-tuition`, `&link=left`, `&left=owing`, `&free=1`; `?screen=c4fam-reports&roster=failnow`.
+  - **Teacher:**
+    - A register saved from a calendar or the tools says "Register saved · <class> <time>", only after the server.
+    - The classroom-tools button is an edge tab that rises above bottom bars, moves off links and peeks on money pages.
+    - The class page leads with its next lessons and their times.
+    - The home's grading count is visible in the preview.
+    - Routes: `?screen=c4-register-saved&reset=1`, `c4-register-failed&reset=1`, `c4-class`, `c4-home-grading`, `c4-tools-bar` (390).
+  - **Admin:**
+    - The week grid shows a class name whole or a number with a key above the grid ("Class names for the numbered boxes"). A box is exactly as tall as its lesson, with no "…" and no growing box.
+    - Day counts say "(1 cancelled)".
+    - The home at 1024 stacks Today under the decisions, and the register badge never wraps inside its pill.
+    - The student Overview shows the child's own rate ("Free place" at 0) beside the class fee.
+    - Routes: `?screen=c4adm-schedule-week-2` (1024 / 1280), `c4adm-schedule-week-3`, `c4adm-home-register` (1024), `c4adm-student-own-rate`, `c4adm-student-free-place`.
+  - **Finance:**
+    - The Finance title holds at 1024 (buttons below it).
+    - A failed balance read is "Balance not read" with the reason and Read again, never 0 or Settled. Record stays off until every child is read, and Batch lists every family it leaves out and why.
+    - Reads go three at a time and wait on a 429, saying so.
+    - A payment is kept in localStorage BEFORE it is sent. When a dialog reopens, in any tab, it is looked up by its key and offered as "Send again" with the same key.
+    - The admin home's balances refresh after a payment.
+    - The fixture's months are pinned, so a closed October shows on any date.
+    - Routes: `?screen=fin-periods&sub=summary&month=2026-10&closed=1` (390 / 768 / 1024 / 1280), `...&month=2026-11&open=family&family=nguyen&read=fail`, `&read=limit`, `&pending=notrecorded`, `&open=batch&step=results&read=fail`, plus 20 URLs in `status/C4-FIN.md`.
+  - **Lesson Intelligence and sign-in:**
+    - The privacy line says only what AGENTS.md states: a cloud server within minutes, audio sent to Groq and Cloudflare, deletion 3 h after the report, waiting for a Lark hold. It is one constant, `MONITOR_PRIVACY`.
+    - The approve and delete dialogs show their own busy words and are announced.
+    - "Ready to approve" appears only when it is true; a failed class list has Try again.
+    - Stale Voices figures are neutral, never green.
+    - The feedback rating is a radio group.
+    - Routes: `?screen=c4li-report`, `c4li-approve-busy`, `c4li-approve-failed`, `c4li-classlist-failed`, `c4li-voices-stale`, `c4li-reset-failedlink` (390).
+  - **Everyone:**
+    - The bare address, signed out, downloads 1,016 kB in 27 files instead of 1,892 kB in 120. The old hubs moved, unrouted, to `pages/legacyHubs.tsx`.
+    - The browser's Install control takes the theme.
+    - The staff menu keeps the current entry in view.
+- **Screenshots (R8 set, made-up data, reduced motion forced):** 80 under `E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r8\<area>\`, plus `li/c4li-classlist-failed-1280-pane.jpg`, taken in the browser pane. Two class-list states render in a browser but not in a headless capture (the page scrolls itself on arrival).
+- **Commands on `b1a6ee8e`** (lead, this machine, on E:):
+
+| Command | Result |
+|---|---|
+| `node ../node_modules/typescript/bin/tsc --noEmit -p tsconfig.app.json` | exit 0, no output (one type error after the C4-FIN merge fixed in `04363938`) |
+| `node scripts/pgtest/run.mjs` (full) | 34,205 assertions across 155 suites; 3 failed. `register draft`: the lead's own refused-Held change; suite updated, **96/96**. `tuition bill check` and `analysis claude fallback`: **these fail on main without this round** (rerun at `1bc496e1`), after other sessions' commits `d2859e4a` / `6442ce28`; reported to that session. |
+| `node scripts/run-bun-tests.mjs` | 286 pass, 1 fail. `familyDashboardBatch.test.ts` runs a plain `git show`, which git refuses on the FAT32 E: drive without `safe.directory`. It is an environment failure, not code: the file is unchanged and passed 287/287 on C: |
+| Suites per merge | family child switch 31, family learning navigation, navigation reachability 113, register draft 96, teacher pages c1 81, teacher payroll totals 20, family payment guard 249, family payment retry key 55, money write paths 20, family payment transaction 26, recorded payment guard 25, invoice status 264, breadcrumbs 27, nav sections 26: all pass |
+| `node scripts/design-tokens-check.mjs` | PASS, 80 pairs x 2 themes |
+| `node scripts/design-rollout-inventory.mjs` | totals since `e332df72`: palette 721 -> 709, `dark:` 206 -> 203, hex 139, rgb 51, cuts 52 (none rose) |
+| eslint on the 101 `src` files changed this round | 283 `no-explicit-any`, no other error |
+| `vite build` | built in 6 min 13 s (on E:), only the chunk-size advice |
+| Page loads (`PERFORMANCE_REPORT.md` section 6) | bare address after the fix: 1,016 kB / 27 files (was 1,892 / 120); LCP 5.5 s on a busy machine, the same as before within the noise |
+
+- **Money and authority:**
+  - No rpc, write, argument, price, sum, permission or migration was changed by C4. `smart-family-payment` v10 (A35) was deployed by its own session on the owner's "Deploy now".
+  - C4's family-payment changes are client-side. What changed: when a payment is kept and looked up, a failed read is never 0, and the pacing.
+  - The money-gate session ("Tuition function with discounts") was sent a note and is offline. The push went ahead because nothing in C4 alters a money figure, a calculation or a write.
+- **Open defects:**
+
+| Defect | Severity | Owner | State |
+|---|---|---|---|
+| No signed-in run on the deploy | gate | owner (a test login) | open |
+| `tuition bill check` and `analysis claude fallback` fail on main | regression on main (not Aurelia) | the phone-upload / lesson-report session | reported 1 Dec |
+| The privacy sentences and about 60 new Vietnamese drafts need the owner's reading | content | owner | open (HANDOFF decision 5) |
+| The reset page's "no longer signed in" notice is replaced at once by the sign-in redirect (`useAuth.tsx:52-56`) | Minor | lead / owner | open |
+| Not re-reviewed: C4 | evidence | next reviewer (R8) | open |
+
+- **Rollback:** Cloudflare Pages "Rollback" to https://607bee0c.happy-class-mate.pages.dev (`60ace62e`), or `git revert -m 1` of the six `aurelia/c4-*` merges. The function v10 stays: it accepts requests without a key.
 
 ## Aurelia final review ready: the integrated candidate (30 Nov 2026)
 

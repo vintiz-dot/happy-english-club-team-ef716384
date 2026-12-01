@@ -102,3 +102,12 @@ Read plainly:
 - **Main-thread blocking (TBT about 2 s)** is the shell's JavaScript being parsed and run on a slowed CPU.
 - **Not measured:** signed-in pages (there is no test login; this is the same gate as the signed-in run), INP (it needs real input), a real phone.
 - **The preview harness's own production build is no guide:** it loads every screen's fixtures, so it measured 13 s LCP for the student home on the same profile.
+
+**After the fix, deployed** (`b1a6ee8e`, https://abdbffd0.happy-class-mate.pages.dev, same profile, median of 3):
+
+| Page | FCP ms | LCP ms | CLS | TBT ms | JS loaded (kB compressed, files) |
+|---|---|---|---|---|---|
+| `/` signed out | 2,952 | 5,484 | 0.000 | 3,008 | 1,016 (27) |
+| `/auth` | 2,944 | 4,544 | 0.000 | 2,484 | 1,010 (25) |
+
+The bare address now downloads what sign-in does: 46 % less JavaScript and 93 fewer files. In this run its paint times did not improve: the PC was running the full regression and a build at the same time, and every row here moved by up to 30 % between runs. Measure again on a quiet machine before claiming a time.
