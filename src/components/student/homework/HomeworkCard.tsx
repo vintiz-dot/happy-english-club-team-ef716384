@@ -6,6 +6,9 @@
  *
  * Layout rule that keeps text from collapsing: the title, and the preview under it, each get the WHOLE card width on
  * their own row. The small things (state, date, files, grade) sit on rows of their own that wrap.
+ *
+ * C8 STU (R11-STUDENT Y4): for the bands that read Vietnamese, the state badge and the date line carry it beneath, as
+ * the homework sheet's header does (StateWords.tsx).
  */
 import { CalendarDays, ChevronRight, Clock, Paperclip, Star } from "lucide-react";
 import { StatusBadge, surfaceClass } from "@/components/aurelia";
@@ -17,6 +20,7 @@ import { useCopy } from "@/lib/copy/useCopy";
 import { richTextPreview } from "@/lib/richText";
 import { cn } from "@/lib/utils";
 import { calmState, dateLine } from "./homeworkLook";
+import { BadgeWords, DateWords } from "./StateWords";
 
 interface Props {
   homework: any;
@@ -29,7 +33,7 @@ interface Props {
 }
 
 export function HomeworkCard({ homework, onOpen, compact = false, index = 0 }: Props) {
-  const { en } = useCopy();
+  const { en, beneath } = useCopy();
   const state = calmState(homework);
   const line = dateLine(homework);
   const preview = compact ? "" : richTextPreview(homework.body, 140);
@@ -46,7 +50,10 @@ export function HomeworkCard({ homework, onOpen, compact = false, index = 0 }: P
       <div className="flex min-w-0 items-start justify-between gap-2">
         <span className="min-w-0 whitespace-normal break-words text-hec-small text-hec-ink-soft">{className}</span>
         {/* STU-PAGES-R3 (m6, R1 #21): "Due today / tomorrow" carries a clock, not the warning triangle */}
-        <StatusBadge tone={state.tone} icon={state.tone === "warn" ? Clock : undefined}>{en(state.badge)}</StatusBadge>
+        {/* R11 Y4: its Vietnamese beneath for the bands that read it; each line kept whole, as the short label was */}
+        <StatusBadge tone={state.tone} icon={state.tone === "warn" ? Clock : undefined} nowrap>
+          <BadgeWords k={state.badge} />
+        </StatusBadge>
       </div>
 
       {/* Row 2: the title, full width. The whole card opens it. */}
@@ -68,9 +75,9 @@ export function HomeworkCard({ homework, onOpen, compact = false, index = 0 }: P
       {(line || grade || files > 0) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-hec-small text-hec-ink-soft">
           {line && (
-            <span className="inline-flex items-center gap-2 tabular-nums">
-              <CalendarDays className="h-4 w-4 shrink-0" aria-hidden />
-              {en(line.key, line.vars)}
+            <span className={cn("inline-flex gap-2 tabular-nums", beneath ? "items-start" : "items-center")}>
+              <CalendarDays className={cn("h-4 w-4 shrink-0", beneath && "mt-0.5")} aria-hidden />
+              <DateWords line={line} />
             </span>
           )}
           {files > 0 && !compact && (
