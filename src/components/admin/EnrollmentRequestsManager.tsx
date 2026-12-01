@@ -207,9 +207,12 @@ export function EnrollmentRequestsManager() {
     );
   }
 
-  const approveButton = (req: any) => (
+  // C4 (R7-ADMIN Minor, carried): one filled button on the screen, the first row's "Approve and enrol" (the list is
+  // newest first, as read); every other row's is outline, so the page has one first step.
+  const approveButton = (req: any, index: number) => (
     <Button
       size="sm"
+      variant={index === 0 ? "default" : "outline"}
       onClick={() => resolveMutation.mutate({
         requestId: req.id,
         action: "approved",
@@ -252,7 +255,7 @@ export function EnrollmentRequestsManager() {
             </tr>
           </Thead>
           <Tbody>
-            {requests.map((req: any) => (
+            {requests.map((req: any, index: number) => (
               <Tr key={req.id}>
                 <Td className="font-medium text-hec-ink">{req.students?.full_name}</Td>
                 <Td>{req.classes?.name}</Td>
@@ -261,7 +264,7 @@ export function EnrollmentRequestsManager() {
                 <Td>
                   <div className="flex justify-end gap-2">
                     {declineButton(req)}
-                    {approveButton(req)}
+                    {approveButton(req, index)}
                   </div>
                 </Td>
               </Tr>
@@ -271,7 +274,7 @@ export function EnrollmentRequestsManager() {
       </div>
 
       <RowList className="sm:hidden">
-        {requests.map((req: any) => (
+        {requests.map((req: any, index: number) => (
           <RowItem
             key={req.id}
             title={req.students?.full_name ?? "A child"}
@@ -280,7 +283,7 @@ export function EnrollmentRequestsManager() {
               { label: "Asked on", value: askedOn(req.created_at) },
               ...(req.message ? [{ label: "Message", value: `"${req.message}"` }] : []),
             ]}
-            actions={<div className="flex flex-wrap gap-2">{approveButton(req)}{declineButton(req)}</div>}
+            actions={<div className="flex flex-wrap gap-2">{approveButton(req, index)}{declineButton(req)}</div>}
           />
         ))}
       </RowList>
