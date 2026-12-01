@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { MONITOR_PRIVACY } from "@/lib/lessonMonitor";
-import { audioPrivacyOf, nowWords, type Lifecycle, type StepState, type Tri } from "@/lib/lessonWorkspace";
+import { audioPrivacyOf, nowWords, type Lifecycle, type LifecycleStep, type StepState, type Tri } from "@/lib/lessonWorkspace";
 
 /**
  * Where the lesson stands: recorded, uploaded, (Lark mics), transcribed, draft, approved. The steps and
@@ -50,6 +50,17 @@ const MARK: Record<StepState, { icon: LucideIcon; cls: string }> = {
   unread: { icon: CircleAlert, cls: "text-hec-warn" },
 };
 
+/**
+ * Aurelia C7 (R10 Minors 3 and 4): a step's mark, from its state and what lessonLifecycle says about it. A step that
+ * failed and waits for the next run turns (RotateCw), one queued waits (Hourglass), and neither carries a progress line;
+ * a step that will not happen only because the recording was stopped on purpose is in quiet ink, not warn.
+ */
+function markOf(s: LifecycleStep): { icon: LucideIcon; cls: string } {
+  if (s.waiting === "retry") return { icon: RotateCw, cls: "text-hec-brass" };
+  if (s.quiet) return { icon: Ban, cls: "text-hec-ink-soft" };
+  return MARK[s.state];
+}
+
 const AUDIO_WORD = {
   present: "Audio: still kept for this lesson.",
   deleted: "Audio: deleted. The transcript remains.",
@@ -88,7 +99,7 @@ export function ProcessingLifecycle({ lifecycle, audio, monitorOn = "unknown", o
       )}
       <ol className="space-y-3" aria-label="Processing steps">
         {lifecycle.steps.map((s, i) => {
-          const M = MARK[s.state];
+          const M = markOf(s);
           const isCur = cur?.id === s.id;
           return (
             <li key={s.id} aria-current={isCur ? "step" : undefined}
@@ -102,8 +113,9 @@ export function ProcessingLifecycle({ lifecycle, audio, monitorOn = "unknown", o
                   <span className={cn("text-hec-caption font-medium", M.cls)}>{s.stateWord}</span>
                 </div>
                 <p className="text-hec-small text-hec-ink-soft">{s.detail}</p>
-                {s.state === "current" && s.percent === null ? (
-                  // Not a bar: nothing measures how far along a step is, so nothing looks like it does.
+                {s.state === "current" && !s.waiting && s.percent === null ? (
+                  // Not a bar: nothing measures how far along a step is, so nothing looks like it does. A step that only
+                  // waits (queued, or for the next run) has nothing under way, so no line at all (C7, R10 Minor 3).
                   <p className="flex items-center gap-1.5 text-hec-caption text-hec-ink-soft">
                     <Hourglass aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                     <span>No progress figure is recorded for this step.</span>
@@ -121,7 +133,8 @@ export function ProcessingLifecycle({ lifecycle, audio, monitorOn = "unknown", o
         // monitor's own page (MONITOR_PRIVACY, src/lib/lessonMonitor.ts; Aurelia C4, R7 Major 1), and only the sentences
         // that can apply to this lesson (audioPrivacyOf; C5, R8 Minor 1): deleted audio says where it went; a lesson that
         // gets no report says its audio stays; one still waiting says both cases.
-        // data-audio-privacy: the preview brings this line to the first screen for a capture (screens/c6li.ts).
+        // data-audio-privacy is a TEST HOOK: the preview finds this line by it for a capture (screens/c6li.ts, c7li.ts).
+        // Nothing in the product reads it; do not remove or reuse it without changing those screens.
         <div data-audio-privacy="" className="mt-3 flex items-start gap-2 text-hec-caption text-hec-ink-soft">
           <ShieldCheck aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <p className="min-w-0"><span className="font-medium text-hec-ink">Where the audio goes.</span> {said.join(" ")}</p>

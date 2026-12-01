@@ -136,17 +136,24 @@ export function SpeakerClassLegend({ counts, className }: { counts?: Record<Spea
  * `reportDays` is the window as read (lesson_monitor_settings); without it no number of days is printed.
  * `reportReadable` "yes" (the caller is the lesson's own teacher, inside the window, and the read worked): an empty read
  * means there is no report, so that is what it says, not who may open one (Aurelia C5, R8 Minor 4).
+ * `noReportWhy` (noMonitorReportWhy, src/lib/lessonWorkspace.ts): the lesson's own lifecycle knows no report is ever made
+ * (a stopped recording, a refusal, a class switched off). Then that is what it says, with no lock: who may open a report
+ * is beside the point for one that will not exist (Aurelia C7, R10 Minor 4). A failed read is still said as one.
  */
-export function MonitorNotice({ access, what, reportDays, reportReadable }: { access: MonitorAccess; what: string; reportDays?: number | null; reportReadable?: Tri }) {
+export function MonitorNotice({ access, what, reportDays, reportReadable, noReportWhy }: {
+  access: MonitorAccess; what: string; reportDays?: number | null; reportReadable?: Tri; noReportWhy?: string | null;
+}) {
   if (access === "visible") return null;
-  const none = access === "none_readable" && reportReadable === "yes";
-  const text = access === "not_own_teacher"
-    ? `Only the lesson's own teacher can open the lesson monitor's ${what}. The office cannot, by design.`
-    : access === "read_failed"
-      ? `The lesson monitor's report could not be read, so its ${what} cannot be shown.`
-      : none
-        ? "There is no lesson monitor report for this lesson."
-        : `No lesson monitor report you can open for this lesson. ${reportsOpenFor(reportDays)}`;
+  const none = (access === "none_readable" && reportReadable === "yes") || (access !== "read_failed" && !!noReportWhy);
+  const text = noReportWhy && access !== "read_failed"
+    ? `No lesson monitor report is made for this lesson: ${noReportWhy}.`
+    : access === "not_own_teacher"
+      ? `Only the lesson's own teacher can open the lesson monitor's ${what}. The office cannot, by design.`
+      : access === "read_failed"
+        ? `The lesson monitor's report could not be read, so its ${what} cannot be shown.`
+        : none
+          ? "There is no lesson monitor report for this lesson."
+          : `No lesson monitor report you can open for this lesson. ${reportsOpenFor(reportDays)}`;
   return (
     <p className="flex items-start gap-2 rounded-hec-md bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
       {none ? <CircleDashed aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /> : <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />}
