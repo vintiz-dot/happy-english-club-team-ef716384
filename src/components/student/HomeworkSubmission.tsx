@@ -51,7 +51,6 @@ import { Upload, FileText, Heart, CheckCircle2, RotateCw, ImageOff, PencilLine, 
 import { format } from "date-fns";
 import { RichTextEditor } from "@/components/rich-text";
 import { RichText } from "@/components/homework/RichText";
-import { todayKey } from "@/lib/date";
 import { soundManager } from "@/lib/soundManager";
 import { StatusBadge, SkeletonText } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
@@ -419,9 +418,10 @@ function WrittenHomeworkSubmission({
             // STU-PAGES-R2 (ruling 7, minor 16): no emoji and no exclamation in any band. Said only when the row
             // was written (a refused insert answers { error }), so the child is never told of an early bird it lost.
             // C4 STU (R7 S2): said by the saved result after the moment, not as a toast here; "early" only before the
-            // due DAY on the school's clock, "on time" on the day itself. The points are the row's own (5, above).
+            // due DAY, "on time" on the day itself, on the same clock as the rule above (the device's, so the word and
+            // the bonus never disagree). The points are the row's own (5, above).
             if (!bonusInsertError) {
-              bonusWritten = { points: 5, early: todayKey() < String(dueSource.due_date).slice(0, 10) };
+              bonusWritten = { points: 5, early: new Date() < new Date(String(dueSource.due_date).slice(0, 10) + "T00:00:00") };
             } else {
               console.error("Early bonus not recorded:", bonusInsertError);
             }
@@ -568,14 +568,13 @@ function WrittenHomeworkSubmission({
         // The moment never blocks taps (C2 STU, R5 M1): a child who already pressed "Change my answer" while it was up
         // is editing, so the dialog is not closed under them (the latest render's `editing`: HandInMoment keeps the
         // newest onComplete).
-        if (!stayOnResult && !editing && onSuccess) {
-          onSuccess();
-          // C4 STU (R7 S2): a sheet that closes after the moment never shows the saved result, so the bonus line is
-          // said as the page shows again (after the moment, never over it)
-          if (bonus) {
-            const k: StudentCopyKey = bonus.early ? "hwd.bonusEarly" : "hwd.bonusOnTime";
-            toast.success(en(k, { n: bonus.points }), sayLine(k, { n: bonus.points }));
-          }
+        const closes = !stayOnResult && !editing && !!onSuccess;
+        if (closes) onSuccess?.();
+        // C4 STU (R7 S2): when the saved result will not be seen (the sheet closes after the moment, or the child is
+        // already changing the answer), the bonus line is said as a toast now, after the moment, never over it
+        if (bonus && (closes || editing)) {
+          const k: StudentCopyKey = bonus.early ? "hwd.bonusEarly" : "hwd.bonusOnTime";
+          toast.success(en(k, { n: bonus.points }), sayLine(k, { n: bonus.points }));
         }
       }}
     />
