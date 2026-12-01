@@ -131,8 +131,9 @@ export function readGotNoAnswer(error: unknown): boolean {
  * The one note above the register's list when the register could not be read again while the rows it read before are
  * still on screen (R11 N1). A classroom Wi-Fi with no internet fails the save AND the read after it; the list, the marks,
  * the search and the Save bar stay, and this says, once, what happened, that the marks are kept, and which button sends
- * them, by the label that button shows (`button`: "Try again" after a failed save, else "Save the register"; null while a
- * save is on its way, when the button says "Saving…" and sends nothing more).
+ * them, by the label that button shows (`button`: "Try again" after a failed save, else "Save the register"; the sheet
+ * keeps that resting label while a retry is on its way, so the sentence does not change under the teacher; null names
+ * no button).
  *  - `noAnswer`: the read got no answer at all (readGotNoAnswer): said as the connection.
  *  - `changed`: marks on screen that are not the stored ones (kept on this device until the server takes them).
  *  - `toSend`: there is something for the button to send (changed marks, or a save that did not go through).

@@ -7,7 +7,9 @@
 // not sonner's raw one) is mounted on the register screens, so a toast, if any is made, is seen in the app's skin.
 //
 //   c7-register-failed      /teacher/attendance?session=ses-c1-done   the register, two kept marks sent, the save fails:
-//                                                                     the footer alone says it (no toast over Try again)
+//                                                                     no toast over Try again. Since C8 (&fail=network,
+//                                                                     the default) the re-read fails too: the rows, marks,
+//                                                                     search and Save bar stay, one note above them
 //   c7-class-next-failed    /teacher/classes/cls-c1-sun?tab=calendar  the register opened from the calendar, the save
 //                                                                     fails, then the sheet is closed keeping the marks
 //                                                                     ("Close without saving"): Next lessons' row says
@@ -204,9 +206,7 @@ const HOME = C1_TCH_DAY_SCREENS["c1-home"];
 const markOf = (name: string, mark: string) => (): HTMLElement | null => {
   const s = sheet();
   const group = s ? Array.from(s.querySelectorAll<HTMLElement>('[role="radiogroup"]')).find((g) => g.getAttribute("aria-label") === `${name}: mark`) : null;
-  const radio = group ? Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]')).find((r) => (r.textContent ?? "").trim() === mark) : null;
-  // Pressed once: a radio already checked is the step done (the autopilot finds it again, so it moves on).
-  return radio ?? null;
+  return group ? Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]')).find((r) => (r.textContent ?? "").trim() === mark) ?? null : null;
 };
 /** The attendance page's row of a lesson, once the sheet has closed. */
 const lessonRow = (id: string) => (): HTMLElement | null => (sheet() ? null : document.querySelector<HTMLElement>(`[data-register-row="${id}"]`));
