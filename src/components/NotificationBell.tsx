@@ -63,7 +63,7 @@ export default function NotificationBell() {
         const { data, error } = await supabase
           .from("notifications")
           .select("*")
-          .or(`type.eq.homework_submitted,type.eq.journal_collaboration,type.eq.economy_request,type.eq.lesson_report_ready`)
+          .or(`type.eq.homework_submitted,type.eq.journal_collaboration,type.eq.economy_request,type.eq.lesson_report_ready,type.eq.lesson_highlights_ready`)
           .order("created_at", { ascending: false })
           .limit(50);
 
@@ -73,7 +73,8 @@ export default function NotificationBell() {
         const filtered = data?.filter((n: any) => {
           const metadata = n.metadata || {};
           // A "report ready" notice is addressed to this teacher (RLS: own rows), also as the class's default teacher.
-          return n.type === "lesson_report_ready" || classIds.includes(metadata.class_id);
+          // "Highlights ready" (lesson highlights, 20261201180000) is addressed to the lesson's teachers the same way.
+          return n.type === "lesson_report_ready" || n.type === "lesson_highlights_ready" || classIds.includes(metadata.class_id);
         }) || [];
 
         return filtered;
@@ -120,6 +121,9 @@ export default function NotificationBell() {
     if (notification.type === 'lesson_report_ready' && metadata.session_id) {
       // The class report a lesson's transcript and class work built (20261127100000): review and approve it.
       navigate(`/teacher/lesson-report/${metadata.session_id}`);
+    } else if (notification.type === 'lesson_highlights_ready' && metadata.session_id) {
+      // The lesson's highlight cards the judge drafted (docs/LESSON_HIGHLIGHTS_BUILD.md): approve them for the TV.
+      navigate(`/teacher/lesson-highlights/${metadata.session_id}`);
     } else if (notification.type === 'class_access_request' && metadata.class_id) {
       // A teacher's "Contact Admin" (request_class_access): open the class.
       navigate(`/admin/classes/${metadata.class_id}`);
