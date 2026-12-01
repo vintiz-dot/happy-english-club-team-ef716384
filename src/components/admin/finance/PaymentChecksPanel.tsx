@@ -60,9 +60,11 @@ export function PaymentChecksPanel({ checks, names, monthLabel, compact, onSelec
             <OctagonAlert className={`h-5 w-5 ${checks.counts.error ? "text-hec-danger" : "text-hec-warn"}`} aria-hidden />
           )}
           Discrepancy checks · {monthLabel}
+          {/* Only the kinds that were found (C4, R7: a "0 notes" chip sat beside "2 must fix"); with
+              none at all the icon and the sentence below say every check passed. */}
           <span className="ml-auto flex flex-wrap gap-1.5">
-            {SEVERITY_ORDER.map((s) => (
-              <Badge key={s} variant={checks.counts[s] ? SEVERITY_BADGE[s] : "outline"} className="tabular-nums">
+            {SEVERITY_ORDER.filter((s) => checks.counts[s] > 0).map((s) => (
+              <Badge key={s} variant={SEVERITY_BADGE[s]} className="tabular-nums">
                 {countWords(s, checks.counts[s])}
               </Badge>
             ))}
