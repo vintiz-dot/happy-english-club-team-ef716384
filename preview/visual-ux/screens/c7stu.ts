@@ -36,6 +36,11 @@
 //   c7stu-catalog-join[-young]      c4stu-catalog             the catalogue's request dialog, focus on Cancel (R10 X6), the
 //                                                             description's Vietnamese in the caption beneath
 // Teen ids are born 2009 and -young ids 2018 unless the link says otherwise.
+//
+// C8 STU: c8stu.ts (R11-STUDENT's states: the grade moment with a long comment, 200 % text, the no-recorder box in
+// view) is imported FIRST here, so its flags are written before anything reads them, as this file's are; its ids are
+// listed with these (C7_STU_SCREENS), so screens/index.ts needs no new line.
+import { C8_STU_SCREENS } from "./c8stu";
 import { STUDENT_ID } from "../fixtures";
 import { files } from "../fakeFiles";
 import { params } from "../helpers";
@@ -142,4 +147,5 @@ export const C7_STU_SCREENS: Record<string, ScreenDef> = {
   "c7stu-upload-fail-video": homeworkPage("hw-video"),
   "c7stu-catalog-join": catalogPage,
   "c7stu-catalog-join-young": catalogPage,
+  ...C8_STU_SCREENS,
 };

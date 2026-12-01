@@ -51,6 +51,18 @@ export async function withRetry<T>(
   throw last;
 }
 
+/**
+ * Stop whatever the browser's voice is reading (C8 STU, R11-STUDENT Y3): a task read aloud must not go on over the list
+ * once its sheet has closed, or over the next homework once "Next homework" has opened it.
+ */
+export function stopSpeaking(): void {
+  try {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+  } catch {
+    /* no voice to stop */
+  }
+}
+
 /** Read a sentence aloud in the browser's English voice, slowly enough for a child. */
 export function speak(text: string, lang = "en-US"): boolean {
   if (typeof window === "undefined" || !("speechSynthesis" in window) || !text.trim()) return false;

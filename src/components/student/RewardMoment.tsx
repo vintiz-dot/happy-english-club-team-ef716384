@@ -20,8 +20,17 @@
  * z-[110], like the hand-in moment (HandInMoment.tsx); <body> carries the band's attributes (BandScope), so the young
  * scale still applies. While it is up it marks <body> (`data-hec-moment`, src/lib/momentOnBody.ts) and the assistant
  * steps out until it closes. Focus, keys, the scrim and the card are unchanged.
+ *
+ * C8 STU (R11-STUDENT Y1, 2 Dec 2026): the card never grows past the screen, and Close is always in view. The young
+ * card was 737 px tall in an 844 px phone with a two-line comment, and the layer could not scroll, so a longer comment,
+ * the early band's larger Pip, browser bars or 200 % text pushed "Close", the moment's only button, off the screen.
+ * Now the layer is capped at the dynamic viewport (100dvh) and padded clear of the safe areas; the card is a column
+ * capped at that height: its words (Pip, the grade, the teacher's comment) scroll inside it, and its buttons sit in a
+ * foot that does not scroll. The foot's hairline shows only while the words above it scroll; the scrolling part is
+ * then reachable by keyboard too. On a short screen (740 px or less) Pip is drawn at 88 px. A card shorter than the
+ * screen is centred and looks as before.
  */
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { Seal } from "@/components/fx/Seal";
@@ -42,6 +51,39 @@ const PIECES = Array.from({ length: 24 }, (_, i) => ({
   delay: (i % 8) * 0.035,
   tone: i % 3 === 0 ? "bg-hec-leaf" : "bg-hec-brass",
 }));
+
+/** Y1: a screen this short (or shorter) draws Pip small, so the grade and the teacher's words keep their room. */
+const SHORT_SCREEN = "(max-height: 740px)";
+/** Pip's size on a short screen (else 168 px for the early band, 112 px for the young). */
+const PIP_SHORT = 88;
+
+/** Is the screen short? Follows the window as it changes (a phone turned, browser bars in and out). */
+function useShortScreen(): boolean {
+  const query = () => {
+    try {
+      return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(SHORT_SCREEN).matches;
+    } catch {
+      return false;
+    }
+  };
+  const [short, setShort] = useState(query);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+    let found: MediaQueryList | null = null;
+    try {
+      found = window.matchMedia(SHORT_SCREEN);
+    } catch {
+      found = null;
+    }
+    if (!found) return undefined;
+    const list = found;
+    const update = () => setShort(list.matches);
+    update();
+    list.addEventListener?.("change", update);
+    return () => list.removeEventListener?.("change", update);
+  }, []);
+  return short;
+}
 
 /** Was this event made before `since` (performance.now() at the moment's arrival)? Old browsers stamp epoch ms. */
 function madeBefore(e: Event, since: { perf: number; epoch: number }): boolean {
@@ -67,6 +109,11 @@ export function RewardMoment({
   const level = useMotionLevel();
   const closeRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  /** Y1: the card's words, which scroll inside it when they are taller than the screen allows */
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const wordsRef = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  const short = useShortScreen();
   const full = level === "full";
   const still = level === "off";
   // the latest close handler, so the focus and key effect below runs once per showing (not on every parent render)
@@ -81,7 +128,10 @@ export function RewardMoment({
     closeRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Tab") {
-        const buttons = Array.from(cardRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]") ?? []);
+        // (Y1: the words' scrolling part is in the ring while it scrolls, so a keyboard can read to the end)
+        const buttons = Array.from(
+          cardRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [data-moment-words][tabindex="0"]') ?? [],
+        );
         if (buttons.length === 0) return;
         e.preventDefault();
         const at = buttons.indexOf(document.activeElement as HTMLElement);
@@ -102,6 +152,20 @@ export function RewardMoment({
   // X1: <body> says a moment is open while this one is up (the assistant's bubble steps out); taken away on close and
   // on unmount. A layout effect, so the mark is there on the frame the moment is first painted.
   useLayoutEffect(() => markMomentOnBody(), []);
+
+  // Y1: do the words scroll? (then the foot shows its hairline and the words take a place in the focus ring). Measured
+  // on the frame it first paints and again whenever the card or the words change size ("Read all", a turned phone).
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return undefined;
+    const check = () => setScrolls(body.scrollHeight > body.clientHeight + 1);
+    check();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const watch = new ResizeObserver(check);
+    watch.observe(body);
+    if (wordsRef.current) watch.observe(wordsRef.current);
+    return () => watch.disconnect();
+  }, []);
 
   // this moment draws its own Pip in the early and young bands: the page's Pip steps out while it is up
   useEffect(() => {
@@ -130,7 +194,7 @@ export function RewardMoment({
         : { initial: { opacity: 0, y: 16, scale: 0.94 }, animate: { opacity: 1, y: 0, scale: 1 }, transition: reward };
 
   const pip: PipPose | null = band === "early" ? "celebrating" : band === "young" ? "excited" : null;
-  const pipSize = band === "early" ? 168 : 112;
+  const pipSize = short ? PIP_SHORT : band === "early" ? 168 : 112;
 
   // X1: drawn on <body> (not inside the page, whose floating controls come later in it), above every overlay
   if (typeof document === "undefined") return null;
@@ -139,19 +203,24 @@ export function RewardMoment({
       role="dialog"
       aria-modal="true"
       aria-label={label}
-      className="fixed inset-0 z-[110] flex cursor-pointer items-center justify-center p-4"
+      // Y1: the screen as it is now (100dvh: the browser's bars taken off), clear of the notch and the home bar. A
+      // column, so the card is centred by its auto margins: if it ever were taller than this, its top stays reachable
+      // by scrolling the layer (centring by alignment would cut it off above the screen).
+      className="fixed inset-0 z-[110] flex max-h-[100dvh] cursor-pointer flex-col overflow-y-auto overscroll-contain px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+      data-hec-moment-layer=""
       onClick={onClose}
       initial={still ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: still ? 0 : dur.reveal, ease }}
     >
-      <div className="absolute inset-0 bg-hec-scrim/60" />
+      <div className="fixed inset-0 bg-hec-scrim/60" />
       {/* C3 STU (R6 N8): a tap on the card (the grade, the teacher's words) does not close it; only the scrim around
-          it and its buttons do */}
+          it and its buttons do. Y1: a column no taller than the layer: the words scroll, the foot with Close does not */}
       <motion.div
         ref={cardRef}
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-full max-w-sm cursor-default rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-center shadow-hec-3 sm:p-8"
+        className="relative z-10 m-auto flex max-h-full w-full max-w-sm shrink-0 cursor-default flex-col rounded-hec-lg border border-hec-line bg-hec-raised text-center shadow-hec-3"
+        data-hec-moment-card=""
         {...cardMotion}
       >
         {band === "young" && full && (
@@ -169,37 +238,57 @@ export function RewardMoment({
           </div>
         )}
 
-        {pip && (
-          <PipImage pose={pip} size={pipSize} cheer className="mx-auto mb-3 block" />
-        )}
-        {band === "teen" && <Seal show label={label} className="mx-auto mb-3" size={44} />}
+        {/* Y1: the words. They scroll inside the card when the screen is too short for them (the foot stays put) */}
+        <div
+          ref={bodyRef}
+          data-moment-words=""
+          tabIndex={scrolls ? 0 : undefined}
+          className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-2 pt-6 sm:px-8 sm:pt-8", scrolls && FOCUS)}
+        >
+          <div ref={wordsRef}>
+            {pip && (
+              <PipImage pose={pip} size={pipSize} cheer className="mx-auto mb-3 block" />
+            )}
+            {band === "teen" && <Seal show label={label} className="mx-auto mb-3" size={44} />}
 
-        {children}
+            {children}
+          </div>
+        </div>
 
-        {action && (
+        {/* Y1: the foot never scrolls, so Close (and "See it") are always on the screen; its hairline shows while the
+            words above it scroll (the border is always 1 px, only its colour changes, so nothing moves) */}
+        <div
+          data-moment-foot=""
+          className={cn(
+            "shrink-0 border-t px-6 pb-6 pt-3 sm:px-8 sm:pb-8",
+            scrolls ? "border-hec-line" : "border-transparent",
+          )}
+        >
+          {action && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                action.onClick();
+              }}
+              className={cn(BUTTON_SECONDARY, "w-full")}
+            >
+              {action.label}
+            </button>
+          )}
+
           <button
+            ref={closeRef}
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              action.onClick();
+              onClose();
             }}
-            className={cn(BUTTON_SECONDARY, "mt-5 w-full")}
+            className={cn(BUTTON, action && "mt-3", "w-full bg-hec-action text-hec-on-action hover:bg-hec-action/90", FOCUS)}
           >
-            {action.label}
+            <Bi k="grade.close" viClassName="text-hec-on-action/80" />
           </button>
-        )}
-
-        <button
-          ref={closeRef}
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onClose();
-          }}
-          className={cn(BUTTON, action ? "mt-3" : "mt-5", "w-full bg-hec-action text-hec-on-action hover:bg-hec-action/90", FOCUS)}
-        >
-          <Bi k="grade.close" />
-        </button>
+        </div>
       </motion.div>
     </motion.div>,
     document.body,

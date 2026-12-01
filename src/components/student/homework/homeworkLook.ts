@@ -36,6 +36,15 @@ export function shortDate(value: string | Date | dayjs.Dayjs): string {
   return d.format(d.year() === dayjs().year() ? "ddd D MMM" : "D MMM YYYY");
 }
 
+/**
+ * The same day for the Vietnamese line beneath: "26/11", with the year when it is not this year ("26/11/2025"). The
+ * form the graded result already uses ("Đã chấm 2/12", C6 STU R9 W5); C8 STU (R11-STUDENT Y4) for the due date too.
+ */
+export function shortDateVi(value: string | Date | dayjs.Dayjs): string {
+  const d = dayjs(value);
+  return d.format(d.year() === dayjs().year() ? "D/M" : "D/M/YYYY");
+}
+
 /** Whole calendar days from today to a due date (negative = past); null when undated. Same counting as dueWords. */
 export function daysUntil(dueDate: string | null | undefined): number | null {
   if (!dueDate) return null;
@@ -60,6 +69,8 @@ export function calmState(homework: any): CalmState {
 export interface LineSpec {
   key: StudentCopyKey;
   vars?: Record<string, string | number>;
+  /** the same line's values for its Vietnamese beneath (the date as "26/11"); C8 STU, R11 Y4 */
+  viVars?: Record<string, string | number>;
 }
 
 /**
@@ -67,17 +78,23 @@ export interface LineSpec {
  * says when it is due, as a plain date, past or not. Never "N days late".
  * C4 STU (R7 S7): due today or tomorrow is the date too ("Due Tue 1 Dec"): the badge beside it already says "Due
  * today" / "Due tomorrow" (calmState), so the card and the sheet's header no longer say it twice.
+ * C8 STU (R11 Y4): `viVars` carries the date in the Vietnamese line's own form ("Hạn nộp 29/11").
  */
 export function dateLine(
   homework: any,
   submission?: { status?: string | null; graded_at?: string | null; submitted_at?: string | null } | null,
 ): LineSpec | null {
   const sub = submission === undefined ? homework?.submission : submission;
-  if (sub?.status === "graded" && sub.graded_at) return { key: "hwl.gradedOn", vars: { date: shortDate(sub.graded_at) } };
+  const on = (key: StudentCopyKey, value: string): LineSpec => ({
+    key,
+    vars: { date: shortDate(value) },
+    viVars: { date: shortDateVi(value) },
+  });
+  if (sub?.status === "graded" && sub.graded_at) return on("hwl.gradedOn", sub.graded_at);
   if ((sub?.status === "graded" || sub?.status === "submitted") && sub.submitted_at) {
-    return { key: "hwl.handedOn", vars: { date: shortDate(sub.submitted_at) } };
+    return on("hwl.handedOn", sub.submitted_at);
   }
   const due = homework?.due_date;
   if (!due) return null;
-  return { key: "next.due", vars: { date: shortDate(due) } };
+  return on("next.due", due);
 }

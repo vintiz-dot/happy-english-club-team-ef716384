@@ -47,6 +47,12 @@
  * task" (every homework, written or video), right under the task it reads; a video homework's recorder no longer
  * has one of its own two steps further down (`taskListen`). It reads the task in the browser's voice (kidVideo
  * `speak`), only where the browser can speak; nothing is sent anywhere.
+ *
+ * C8 STU (R11-STUDENT, 2 Dec 2026):
+ *   Y3  the voice stops when the sheet closes and when "Next homework" opens another (it went on reading the old task
+ *       over the list, or over the new one).
+ *   Y4  for the bands that read Vietnamese, the header's badge and date lines carry their Vietnamese beneath ("Graded /
+ *       Đã chấm", "Due Sun 29 Nov / Hạn nộp 29/11", "Set 26 Nov / Giao ngày 26/11"), like every other line of the sheet.
  */
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -68,10 +74,11 @@ import { BUTTON, BUTTON_QUIET, BUTTON_SECONDARY, FOCUS } from "@/components/stud
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMotionLevel } from "@/components/fx/motion";
 import { useAgeBand } from "@/hooks/useAgeBand";
-import { speak } from "@/lib/video/kidVideo";
+import { speak, stopSpeaking } from "@/lib/video/kidVideo";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
-import { calmState, dateLine } from "./homework/homeworkLook";
+import { calmState, dateLine, type LineSpec } from "./homework/homeworkLook";
+import { BadgeWords, DateWords } from "./homework/StateWords";
 import type { SubmissionPhase } from "./HomeworkSubmission";
 
 const HomeworkSubmission = lazy(() => import("./HomeworkSubmission"));
@@ -186,7 +193,7 @@ export default function HomeworkDetailDialog({
 }: HomeworkDetailDialogProps) {
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
-  const { en } = useCopy();
+  const { en, beneath } = useCopy();
   const { band } = useAgeBand();
   const whatId = useId();
   // where the answer box puts its one primary button, and which state it is in (form, waiting, result, ...)
@@ -231,6 +238,12 @@ export default function HomeworkDetailDialog({
   const state = calmState({ ...homework, submission });
   // the header's line is always the due date; what was handed in or graded is said in the body
   const due = dateLine(homework, null);
+  // when it was set: "Set 26 Nov", and "Giao ngày 26/11" beneath for the bands that read Vietnamese (R11 Y4)
+  const setOn = ((): LineSpec | null => {
+    if (!homework.created_at) return null;
+    const d = new Date(homework.created_at);
+    return Number.isNaN(d.getTime()) ? null : { key: "hwd.set", vars: { date: format(d, "d MMM") }, viVars: { date: format(d, "d/M") } };
+  })();
   const className = homework.classes?.name || en("hwl.classFallback");
   const files: any[] = homework.homework_files || [];
 
@@ -266,6 +279,10 @@ export default function HomeworkDetailDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [homework.id]);
 
+  // R11 Y3: the task read aloud ("Listen to the task", or the recorder's Listen inside this sheet) stops when this
+  // homework goes: the sheet closes, or "Next homework" swaps it for another
+  useEffect(() => () => stopSpeaking(), [homework.id]);
+
   const closeButton = (
     <button
       type="button"
@@ -288,7 +305,11 @@ export default function HomeworkDetailDialog({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="min-w-0 whitespace-normal break-words text-hec-small text-hec-ink-soft">{className}</span>
             {/* STU-PAGES-R3 (m6): the child's "Due today / tomorrow" carries a clock; the read-only staff view is unchanged */}
-            <StatusBadge tone={state.tone} icon={!isReadOnly && state.tone === "warn" ? Clock : undefined}>{en(state.badge)}</StatusBadge>
+            {/* R11 Y4: the badge's Vietnamese under its English for the bands that read it; every state word is short,
+                so each line is kept whole, as the plain English label always was */}
+            <StatusBadge tone={state.tone} icon={!isReadOnly && state.tone === "warn" ? Clock : undefined} nowrap>
+              <BadgeWords k={state.badge} />
+            </StatusBadge>
           </div>
           {isMobile ? (
             <SheetTitle ref={titleRef} tabIndex={-1} className="mt-3 break-words font-display text-hec-h2 font-medium text-hec-ink outline-none sm:text-hec-h1 [[data-hec-scale=young]_&]:font-bold">
@@ -302,14 +323,23 @@ export default function HomeworkDetailDialog({
           {(() => {
             const Desc = isMobile ? SheetDescription : DialogDescription;
             return (
-              <Desc className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-hec-small tabular-nums text-hec-ink-soft">
+              <Desc
+                className={cn(
+                  "mt-2 flex flex-wrap gap-x-4 gap-y-1 text-hec-small tabular-nums text-hec-ink-soft",
+                  beneath ? "items-start" : "items-center",
+                )}
+              >
                 {due && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <CalendarDays className="h-4 w-4 shrink-0" aria-hidden />
-                    {en(due.key, due.vars)}
+                  <span className={cn("inline-flex gap-1.5", beneath ? "items-start" : "items-center")}>
+                    <CalendarDays className={cn("h-4 w-4 shrink-0", beneath && "mt-0.5")} aria-hidden />
+                    <DateWords line={due} />
                   </span>
                 )}
-                {homework.created_at && <span>{en("hwd.set", { date: format(new Date(homework.created_at), "d MMM") })}</span>}
+                {setOn && (
+                  <span className="inline-flex">
+                    <DateWords line={setOn} />
+                  </span>
+                )}
               </Desc>
             );
           })()}

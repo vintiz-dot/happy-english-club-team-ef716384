@@ -10,13 +10,22 @@
  * class are one line (the separator never starts a line); the date is a line of its own below them, "Graded 1 Dec"
  * with "Đã chấm 1/12" beneath for the bands that read Vietnamese; the teacher's words are headed "Your teacher says" /
  * "Cô/thầy nói" (the sheet's label, its Vietnamese in its own case: CAPTION_VI), not a second name for them.
+ *
+ * C8 STU (R11-STUDENT Y1, Y5, 2 Dec 2026): a long comment (a video's approved feedback is a paragraph) shows its first
+ * four lines and "Read all / Đọc hết", which opens the rest in place (the card's words then scroll; Close stays in
+ * view, RewardMoment); a comment that fits shows no button. "See it" still opens the whole homework in its sheet. The
+ * title-and-class line is balanced, so a class name never leaves one word ("(Mon/Wed)") alone on a new line.
  */
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { format } from "date-fns";
+import { ChevronDown } from "lucide-react";
 import { RewardMoment } from "@/components/student/RewardMoment";
 import { Bi } from "@/components/student/band/Bi";
 import { CAPTION_VI } from "@/components/student/homework/homeworkLook";
+import { BUTTON_QUIET } from "@/components/student/nova/ivory";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { useCopy } from "@/lib/copy/useCopy";
+import { cn } from "@/lib/utils";
 
 export interface GradeMomentProps {
   grade: string;
@@ -33,6 +42,19 @@ export interface GradeMomentProps {
   onSee?: () => void;
 }
 
+/**
+ * Y1: a comment longer than this, or of more than four lines, starts folded to four lines. About four lines of the
+ * card's width at the young scale; the fold is measured once drawn, and a comment that fits loses the button.
+ */
+const COMMENT_FOLD_CHARS = 160;
+const COMMENT_FOLD_LINES = 4;
+
+/** Is this comment long enough to start folded? (by its words; the drawn card confirms it, see below) */
+function commentIsLong(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return text.length > COMMENT_FOLD_CHARS || text.split(/\r?\n/).length > COMMENT_FOLD_LINES;
+}
+
 /** "1 Dec", and "1/12" for the Vietnamese beneath: the sheet's own form of the date (HomeworkSubmission). */
 function markedDate(iso?: string | null): { en: string; vi: string } | null {
   if (!iso) return null;
@@ -45,6 +67,19 @@ export function GradeMoment({ grade, title, className, feedback, gradedAt, more,
   const { band } = useAgeBand();
   const line = en("grade.line", { grade });
   const on = markedDate(gradedAt);
+  // Y1: a long comment starts folded to four lines, with "Read all" to open it in place
+  const commentId = useId();
+  const commentRef = useRef<HTMLParagraphElement>(null);
+  const long = commentIsLong(feedback);
+  const [open, setOpen] = useState(false);
+  /** the folded comment turned out to fit in its four lines once drawn: no button (unknown until measured) */
+  const [fits, setFits] = useState(false);
+  useLayoutEffect(() => {
+    const el = commentRef.current;
+    if (!long || open || !el || el.clientHeight === 0) return;
+    setFits(el.scrollHeight <= el.clientHeight + 1);
+  }, [long, open, feedback]);
+  const folds = long && !fits;
   return (
     <RewardMoment
       label={`${en("grade.marked")} ${line}`}
@@ -70,8 +105,9 @@ export function GradeMoment({ grade, title, className, feedback, gradedAt, more,
         </div>
       )}
 
-      {/* the separator stays with the title (a no-break space before it), so a wrapped line never starts with it */}
-      <p className="mt-3 whitespace-normal break-words text-hec-small text-hec-ink-soft">
+      {/* the separator stays with the title (a no-break space before it), so a wrapped line never starts with it; Y5:
+          balanced, so the class name's last word is never alone on a line */}
+      <p className="mt-3 whitespace-normal break-words text-balance text-hec-small text-hec-ink-soft">
         “{title}”{"\u00a0"}· {className}
       </p>
       {on ? (
@@ -90,7 +126,28 @@ export function GradeMoment({ grade, title, className, feedback, gradedAt, more,
           <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
             <Bi k="hwd.teacherSays" viClassName={CAPTION_VI} />
           </p>
-          <p className="mt-1 whitespace-pre-wrap break-words text-hec-body text-hec-ink">{feedback}</p>
+          <p
+            ref={commentRef}
+            id={commentId}
+            className={cn("mt-1 whitespace-pre-wrap break-words text-pretty text-hec-body text-hec-ink", folds && !open && "line-clamp-4")}
+          >
+            {feedback}
+          </p>
+          {folds && (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={commentId}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen((v) => !v);
+              }}
+              className={cn(BUTTON_QUIET, "-ml-3 mt-1 px-3 text-left text-hec-small")}
+            >
+              <Bi k={open ? "grade.readLess" : "grade.readAll"} viClassName="text-hec-caption" />
+              <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0 transition-transform duration-hec-tab ease-hec", open && "rotate-180")} />
+            </button>
+          )}
         </div>
       ) : null}
 

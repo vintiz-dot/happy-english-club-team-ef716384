@@ -596,6 +596,11 @@ export const studentCopy = {
   // step is choosing a video, not recording one
   "vrec.noRecorder": { en: "This browser cannot record. Make your video with the camera app, then choose it here.", vi: "Trình duyệt này không quay video được. Con hãy quay bằng ứng dụng máy ảnh, rồi chọn video ở đây.", draft: true },
   "vrec.step.choose": { en: "Choose", vi: "Chọn", draft: true },
+  // ---- C8 STU (R11-STUDENT Y1): a long teacher comment in the grade moment opens in place; Y2: the camera box when
+  // the camera could not be opened (the line under it says why and what to do)
+  "grade.readAll": { en: "Read all", vi: "Đọc hết", draft: true },
+  "grade.readLess": { en: "Show less", vi: "Thu gọn", draft: true },
+  "vrec.cameraOff": { en: "The camera is off.", vi: "Máy quay đang tắt.", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */

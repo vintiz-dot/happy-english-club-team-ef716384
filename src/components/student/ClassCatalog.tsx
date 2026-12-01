@@ -24,6 +24,10 @@
  * box (Radix focuses the first tabbable element; on a phone that raised the keyboard over "Send request" for a message
  * that may stay empty). Its description puts the Vietnamese beneath in the small caption, like the label and the
  * buttons, instead of one undivided block of English and Vietnamese. The insert is unchanged.
+ *
+ * C8 STU (R11-STUDENT Y5): no single word alone on a last line in the request dialog ("con." ending the description,
+ * "empty)" ending the label): the description wraps `pretty`, the label `balance`. The description's English is in
+ * ink and its Vietnamese in the soft caption beneath, so the two no longer read as one block (R11 2.5).
  */
 import { useId, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -324,12 +328,12 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
             <DialogTitle className="whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink">
               <Bi k="cat.dialogTitle" vars={{ name: selectedClass?.name ?? "" }} />
             </DialogTitle>
-            <DialogDescription className="text-hec-small text-hec-ink-soft">
-              <Bi k="cat.dialogBody" viClassName="mt-1 text-hec-caption" />
+            <DialogDescription className="text-pretty text-hec-small text-hec-ink">
+              <Bi k="cat.dialogBody" viClassName="mt-1.5 text-hec-caption text-hec-ink-soft" />
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            <label htmlFor={messageId} className="block text-hec-small font-medium text-hec-ink">
+            <label htmlFor={messageId} className="block text-balance text-hec-small font-medium text-hec-ink">
               <Bi k="cat.message" viClassName="text-hec-caption" />
             </label>
             <Textarea
