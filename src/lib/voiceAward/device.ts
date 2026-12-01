@@ -78,6 +78,8 @@ export function ensureVoiceContext(): AudioContext | null {
   try {
     if (!shared || shared.state === "closed") {
       if (typeof AudioContext === "undefined") return null;
+      // iPhone: say "record and play" before the context exists, so switching later does not interrupt it.
+      setCaptureAudioSession(true);
       shared = new AudioContext({ latencyHint: "interactive" });
     }
     if (shared.state !== "running") void shared.resume().catch(() => undefined);

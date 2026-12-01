@@ -1,17 +1,34 @@
 /**
- * Voice points assistant: the app-wide provider (owner, 27 Nov 2026).
+ * Voice points assistant: the app-wide provider (owner, 27 Nov 2026; always on since 1 Dec 2026).
  *
  * "HEC add 30 stars to Potato for writing". The browser listens for the wake
- * word and the teacher's own voice (src/lib/voiceAward/listener, loaded only
- * when the teacher switches this on), sends the clip to the `voice-award` edge
- * function (which only READS and answers what was said), and this provider
- * saves through `awardPoints` as the teacher, so RLS stays the boundary.
+ * word and the teacher's own voice (src/lib/voiceAward/listener), sends the
+ * clip to the `voice-award` edge function (which only READS and answers what
+ * was said), and this provider saves through `awardPoints` as the teacher, so
+ * RLS stays the boundary.
+ *
+ * Always on (owner, 1 Dec 2026, decision O4): for a teacher or an admin with a
+ * voiceprint on this device, listening starts at the first tap or key press
+ * after the app opens and goes on until it is closed, between lessons too, on
+ * laptops and iPhones. The person can switch it off for this device (account
+ * menu, or the classroom tools card). What the listener should be doing is the
+ * pure state machine in src/lib/voiceAward/alwaysOn.ts; this file does the
+ * browser work and reports back:
+ *   - ONE listener per person per device: a Web Lock "hec-voice-listener:<user>";
+ *     other windows say "Listening in another window". Never on the projector
+ *     window (/board-window/*) or inside the iPhone app.
+ *   - it stands aside while something else uses the microphone (micClaims.ts):
+ *     the voice set-up, the phone microphone page, the Highlights recorder;
+ *   - an iPhone that takes the microphone away (a call, a locked screen) is
+ *     noticed (a 3-second watchdog) and listening comes back with the page;
+ *   - the lesson is worked out when a command is HEARD, with the server's own
+ *     rule (Hanoi time, 10 minutes either side; lessonNow.ts). With no lesson
+ *     nothing is sent anywhere.
  *
  * The decisions (what a parse means given the card that is open, undo
  * eligibility, the note) are src/lib/voiceAward/flow.ts. This file owns the
- * clock, the timers, the listener and the writes. It survives page changes
- * because it is mounted at the app root. Staff only: for anyone else it
- * renders its children and nothing more.
+ * clock, the timers, the listener and the writes. Staff only: for anyone else
+ * it renders its children and nothing more.
  *
  * Choices: a new award command while a card is open REPLACES that card (nothing
  * was saved, so nothing is lost); clips heard while a request or a save is in
@@ -19,6 +36,8 @@
  */
 import {
   createContext,
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -28,36 +47,71 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { awardPoints, getCurrentSession, type ActiveSession } from "@/lib/pointsHelper";
+import { awardPoints, type ActiveSession } from "@/lib/pointsHelper";
 import { soundManager } from "@/lib/soundManager";
 import { announceVoiceAward } from "@/lib/voiceAward/events";
 import {
-  commandLine,
   decide,
   failureSentence,
   formatNote,
   formatUndoNote,
   lastUndoable,
   saveKey,
-  signed,
   cardTitle,
   undoSentence,
   writesSkillRow,
   type PendingAward,
   type SavedAward,
 } from "@/lib/voiceAward/flow";
-import type { ListenerHandle, ListenerModule, ListenerState, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
+import type { ListenerEvents, ListenerHandle, ListenerModule, ListenerState, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
 import {
   VOICE_AWARD_CANCEL_MS,
   VOICE_AWARD_NOTE_PREFIX,
   type VoiceAwardRequest,
   type VoiceAwardResponse,
 } from "@/lib/voiceAward/types";
+import {
+  initialAlwaysOn,
+  pillText,
+  reduceAlwaysOn,
+  wantsHandle,
+  wantsLock,
+  type AlwaysOnEvent,
+  type AlwaysOnState,
+  type FailWhy,
+  type PillState,
+} from "@/lib/voiceAward/alwaysOn";
+import { claimMic, exclusiveClaimOwner, subscribeMicClaims } from "@/lib/voiceAward/micClaims";
+import { hanoiNow, lessonsInWindow, pickLesson, type LessonPick, type LessonRow } from "@/lib/voiceAward/lessonNow";
+import {
+  closeVoiceContext,
+  ensureVoiceContext,
+  isIOS,
+  isNativeApp,
+  isPhoneWidth,
+  pageWasActivated,
+  readVoicePref,
+  resumeWithin,
+  setCaptureAudioSession,
+  suspendVoiceContext,
+  voiceAudioContext,
+  voiceSupportProblem,
+  watchMicPermission,
+  writeVoicePref,
+} from "@/lib/voiceAward/device";
+import { deleteProfile, loadProfileStatus } from "@/lib/voiceAward/listener/profileStore";
+import { PHONE_NO_AUDIO_MS, ScreenKeeper } from "@/lib/recorder/phoneWake";
 import { VoiceAwardCard } from "@/components/voiceAward/VoiceAwardCard";
 import { VoiceAwardStatusPill } from "@/components/voiceAward/VoiceAwardStatusPill";
+
+const VoiceEnrolDialogLazy = lazy(() =>
+  import("@/components/voiceAward/VoiceEnrolDialog").then((m) => ({ default: m.VoiceEnrolDialog })),
+);
 
 export type VoicePhase =
   | "off"
@@ -95,37 +149,68 @@ export interface VoiceClassOption {
   running: boolean;
 }
 
-export type VoiceProfileState = "unknown" | "checking" | "missing" | "ready";
+export type VoiceProfileState = "unknown" | "checking" | "missing" | "ready" | "outdated";
+
+/** What the header pill shows. */
+export interface VoicePill {
+  state: PillState;
+  /** A word or two beside the dot (wide screens), or a fresh notice for about 5 s. */
+  label: string;
+  /** The full sentence: the pill's label for a screen reader and its tooltip. */
+  detail: string;
+  /** The dot's colour: listening, hearing you, waiting, a problem. */
+  tone: "on" | "hot" | "quiet" | "bad";
+}
 
 interface VoiceAwardValue {
   /** Teacher or admin: the feature exists for this person. */
   allowed: boolean;
+  /** Listening is switched on for this person on this device and a voiceprint exists (as `pref`). */
   enabled: boolean;
   phase: VoicePhase;
   statusLine: string;
-  /** A message to show once (last sentence the assistant said), or null. */
+  /** The last sentence the assistant said, or null. */
   notice: string | null;
+  /** The class of the lesson a command would be for now, or null. */
   classId: string | null;
+  /** Several lessons running: the person picks the class (kept for that lesson only). */
   setClassId(id: string | null): void;
+  /** The classes whose lessons are running now. */
   classes: VoiceClassOption[];
+  /** More than one lesson is running: a command waits until the class is picked. */
+  needsClassPick: boolean;
   session: ActiveSession | null;
   profileState: VoiceProfileState;
   card: VoiceCard | null;
   commands: VoiceCommandEntry[];
-  /** Switch listening on or off. Switching on needs a voiceprint and a lesson running. */
+  /** Same as setPref (kept for older callers). */
   setEnabled(on: boolean): Promise<void>;
   confirm(): void;
   cancel(): void;
   undo(): void;
   /** Reads the voiceprint again (after enrolling or deleting it). */
   refreshProfile(): Promise<void>;
-  /** The enrolment dialog is open: the listener stands aside so two things do not hold the mic. */
+  /** Older callers: stand the listener aside while the microphone is used elsewhere (a claim). */
   setEnrolling(on: boolean): void;
   /** Asks the classroom tools panel to open on this tool. */
   openTool(): void;
+  /* --------------------------------------------------- always on (1 Dec 2026) */
+  pill: VoicePill;
+  /** Listening is switched on for this person on this device (and a voiceprint exists). */
+  pref: boolean;
+  setPref(on: boolean): void;
+  /** Start (or restart) listening: call it from a tap. */
+  start(): void;
+  /** Opens the voice set-up dialog (owned here, so a closing menu cannot unmount it). */
+  openSetup(): void;
+  /** Deletes the voiceprint from this device. */
+  forgetVoice(): Promise<void>;
+  /** A header pill is on screen, so the floating one stays away. Returns the unregister. */
+  registerPill(): () => void;
 }
 
 const noop = () => {};
+const HIDDEN_PILL: VoicePill = { state: "hidden", label: "", detail: "", tone: "quiet" };
 const Ctx = createContext<VoiceAwardValue>({
   allowed: false,
   enabled: false,
@@ -135,6 +220,7 @@ const Ctx = createContext<VoiceAwardValue>({
   classId: null,
   setClassId: noop,
   classes: [],
+  needsClassPick: false,
   session: null,
   profileState: "unknown",
   card: null,
@@ -146,6 +232,13 @@ const Ctx = createContext<VoiceAwardValue>({
   refreshProfile: async () => {},
   setEnrolling: noop,
   openTool: noop,
+  pill: HIDDEN_PILL,
+  pref: false,
+  setPref: noop,
+  start: noop,
+  openSetup: noop,
+  forgetVoice: async () => {},
+  registerPill: () => noop,
 });
 
 export function useVoiceAward(): VoiceAwardValue {
@@ -174,7 +267,9 @@ export function useVoiceLevel(): number {
 /** The event the provider sends and ClassroomToolsLauncher listens for. */
 export const OPEN_VOICE_TOOL_EVENT = "hec-open-voice-award-tool";
 
-const ALREADY_SAVED = "Already saved \u2014 say 'HEC undo' to remove it.";
+const ALREADY_SAVED = "Already saved — say 'HEC undo' to remove it.";
+export const NO_LESSON_SENTENCE = "No lesson is running, so I did nothing.";
+const NOTICE_MS = 5000;
 const SAVED_KEY = (uid: string) => `hec-voice-award-saved:${uid}`;
 const QUERY_KEYS_AFTER_SAVE = [
   "monthly-leader",
@@ -184,6 +279,11 @@ const QUERY_KEYS_AFTER_SAVE = [
   "available-months",
   "live-assessment-students",
   "leaderboard",
+];
+/** Pages that use the microphone for themselves: voice points stands aside there (no edit to those pages). */
+const ROUTE_CLAIMS: { prefix: string; owner: string }[] = [
+  { prefix: "/teacher/recorder/phone", owner: "phone-mic" },
+  { prefix: "/teacher/highlights", owner: "highlights" },
 ];
 
 async function importListener(): Promise<ListenerModule> {
@@ -201,40 +301,97 @@ async function deviceIdForLabel(label: string | null): Promise<string | undefine
   }
 }
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+/** The reason a start failed, in the state machine's words. */
+function failWhy(e: unknown): FailWhy {
+  const why = (e as { why?: string } | null)?.why;
+  if (
+    why === "denied" ||
+    why === "missing" ||
+    why === "busy" ||
+    why === "timeout" ||
+    why === "gesture" ||
+    why === "aborted" ||
+    why === "unsupported"
+  ) {
+    return why;
+  }
+  if ((e as { name?: string } | null)?.name === "AbortError") return "aborted";
+  return "engine";
+}
+
+function sameState(a: AlwaysOnState, b: AlwaysOnState): boolean {
+  const keys = Object.keys(a) as (keyof AlwaysOnState)[];
+  for (const k of keys) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+type Notice = { text: string; kind: "info" | "error"; at: number };
+type Resolved = LessonPick | { kind: "unknown" };
+
+const SUB_LABEL: Partial<Record<VoicePhase, string>> = {
+  recording: "Listening to you",
+  checking: "Checking…",
+  asking: "Thinking…",
+  card: "Awaiting you",
+  saving: "Saving…",
+};
 
 export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const { user, role } = useAuth();
   const queryClient = useQueryClient();
+  const location = useLocation();
   const userId = user?.id ?? null;
   const allowed = !!userId && (role === "teacher" || role === "admin");
+  const pathname = location.pathname || "";
 
-  const [enabled, setEnabledState] = useState(false);
+  /* --------------------------------------------- the always-on state machine */
+  const aoRef = useRef<AlwaysOnState>(initialAlwaysOn());
+  const [ao, setAo] = useState<AlwaysOnState>(aoRef.current);
+  const dispatch = useCallback((e: AlwaysOnEvent): AlwaysOnState => {
+    const prev = aoRef.current;
+    const next = reduceAlwaysOn(prev, e);
+    if (sameState(prev, next)) return prev;
+    aoRef.current = next;
+    setAo(next);
+    return next;
+  }, []);
+
   const [listenerState, setListenerState] = useState<ListenerState>("loading");
   const [listenerDetail, setListenerDetail] = useState<string | null>(null);
   const [busy, setBusy] = useState<"asking" | "saving" | null>(null);
   const [card, setCard] = useState<VoiceCard | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNoticeState] = useState<Notice | null>(null);
+  const [noticeFresh, setNoticeFresh] = useState(false);
   const [commands, setCommands] = useState<VoiceCommandEntry[]>([]);
-  const [classId, setClassIdState] = useState<string | null>(null);
-  const [classTouched, setClassTouched] = useState(false);
-  const [session, setSession] = useState<ActiveSession | null>(null);
+  const [chosenSession, setChosenSession] = useState<string | null>(null);
   const [profile, setProfile] = useState<VoiceProfileBox>({ state: "unknown", profile: null });
-  const [enrolling, setEnrolling] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupMounted, setSetupMounted] = useState(false);
+  const [headerPills, setHeaderPills] = useState(0);
+  const [tick, setTick] = useState(() => Date.now());
+  const [teachVersion, setTeachVersion] = useState(0);
 
-  // Refs the listener callbacks read, so they never see a stale card or session.
+  // Refs the listener callbacks read, so they never see a stale card or lesson.
   const cardRef = useRef<VoiceCard | null>(null);
   const busyRef = useRef<"asking" | "saving" | null>(null);
   const savingRef = useRef(false);
-  const enrollingRef = useRef(false);
-  const sessionRef = useRef<ActiveSession | null>(null);
-  const classIdRef = useRef<string | null>(null);
   const savedRef = useRef<SavedAward[]>([]);
   const timerRef = useRef<number | null>(null);
   const cmdId = useRef(0);
+  const profileRef = useRef<VoiceProfileBox>(profile);
+  const chosenRef = useRef<string | null>(null);
+  const handleRef = useRef<ListenerHandle | null>(null);
+  const startToken = useRef(0);
+  const startBusy = useRef(false);
+  const startAbort = useRef<AbortController | null>(null);
+  const recovering = useRef(false);
+  const teachCache = useRef<Map<string, boolean>>(new Map());
+  const lessonsRef = useRef<{ rows: LessonRow[] | null; failed: boolean }>({ rows: null, failed: false });
+  const refetchLessons = useRef<() => Promise<LessonRow[] | null>>(async () => null);
+  const enrolRelease = useRef<(() => void) | null>(null);
   cardRef.current = card;
-  sessionRef.current = session;
-  classIdRef.current = classId;
+  profileRef.current = profile;
+  chosenRef.current = chosenSession;
 
   // "asking" is a request with the listening service; saving has its own flag so
   // a clip or a finished request can never clear it.
@@ -251,6 +408,29 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     setCommands((prev) => [{ id: ++cmdId.current, at: Date.now(), kind, text }, ...prev].slice(0, 6));
   }, []);
 
+  /** Says something: on the pill for about 5 s, to a screen reader, and as a toast on a phone when it went wrong. */
+  const say = useCallback((text: string | null, kind: "info" | "error" = "info") => {
+    if (!text) {
+      setNoticeState(null);
+      setNoticeFresh(false);
+      return;
+    }
+    setNoticeState({ text, kind, at: Date.now() });
+    setNoticeFresh(true);
+    if (kind === "error" && isPhoneWidth()) {
+      try {
+        toast.error(text);
+      } catch {
+        /* no toaster mounted */
+      }
+    }
+  }, []);
+  useEffect(() => {
+    if (!noticeFresh) return;
+    const t = window.setTimeout(() => setNoticeFresh(false), NOTICE_MS);
+    return () => window.clearTimeout(t);
+  }, [noticeFresh, notice]);
+
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     timerRef.current = null;
@@ -262,115 +442,133 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     setCard(null);
   }, [clearTimer]);
 
-  /* ------------------------------------------------------ the teacher's classes */
-  const classesQ = useQuery({
-    queryKey: ["voice-award-classes", userId, role],
-    enabled: allowed,
-    staleTime: 10 * 60_000,
-    queryFn: async (): Promise<{ id: string; name: string }[]> => {
-      const { data } = await supabase.from("classes").select("id, name").eq("is_active", true).order("name");
-      const rows = (data ?? []) as { id: string; name: string }[];
-      if (role === "admin" || !userId) return rows;
-      const mine = await Promise.all(
-        rows.map(async (c) => {
-          const r = await supabase.rpc("is_teacher_of_class", { user_id: userId, class_id: c.id });
-          return r.data === true ? c : null;
-        }),
-      );
-      return mine.filter((c): c is { id: string; name: string } => !!c);
-    },
-  });
-  const myClasses = classesQ.data;
-
-  // Which of them has a lesson running now: one query, refreshed every minute.
-  const runningQ = useQuery({
-    queryKey: ["voice-award-running", userId, (myClasses ?? []).map((c) => c.id).join(",")],
-    enabled: allowed && !!myClasses?.length,
-    refetchInterval: 60_000,
-    queryFn: async (): Promise<Set<string>> => {
-      const now = new Date().toTimeString().slice(0, 8);
-      const { data } = await supabase
-        .from("sessions")
-        .select("class_id")
-        .in("class_id", (myClasses ?? []).map((c) => c.id))
-        .eq("date", todayIso())
-        .in("status", ["Scheduled", "Held"])
-        .lte("start_time", now)
-        .gte("end_time", now);
-      return new Set((data ?? []).map((r: { class_id: string }) => r.class_id));
-    },
-  });
-
-  const classes: VoiceClassOption[] = useMemo(
-    () => (myClasses ?? []).map((c) => ({ id: c.id, name: c.name, running: runningQ.data?.has(c.id) ?? false })),
-    [myClasses, runningQ.data],
-  );
-
-  // Default: the class whose lesson is running now, until the teacher picks one.
+  /* ------------------------------------------- who, what device, which page */
   useEffect(() => {
-    if (!allowed || classTouched) return;
-    const running = classes.find((c) => c.running);
-    if (running && running.id !== classId) setClassIdState(running.id);
-    else if (!classId && classes.length === 1) setClassIdState(classes[0].id);
-  }, [allowed, classTouched, classes, classId]);
+    dispatch({ type: "USER_CHANGED", allowed });
+    if (!allowed || !userId) return;
+    dispatch({ type: "SUPPORT", problem: voiceSupportProblem() });
+    dispatch({ type: "PREF", on: readVoicePref(userId) !== "off" });
+    // Chrome lets sound start after any earlier tap in this page (the sign-in click, say).
+    if (pageWasActivated()) dispatch({ type: "GESTURE" });
+  }, [allowed, userId, dispatch]);
 
-  const setClassId = useCallback((id: string | null) => {
-    setClassTouched(true);
-    setClassIdState(id);
-  }, []);
+  useEffect(() => {
+    const never = pathname.startsWith("/board-window/") || isNativeApp();
+    dispatch({ type: "ROUTE", mode: never ? "never" : "listen" });
+    const hit = ROUTE_CLAIMS.find((r) => pathname === r.prefix || pathname.startsWith(r.prefix + "/"));
+    if (!hit || !allowed) return;
+    return claimMic(hit.owner, { exclusive: true });
+  }, [pathname, allowed, dispatch]);
 
-  /* ------------------------------------------------ the lesson running now */
-  const refreshSession = useCallback(async (): Promise<ActiveSession | null> => {
-    const cid = classIdRef.current;
-    if (!cid) {
-      setSession(null);
-      return null;
-    }
-    try {
-      const s = (await getCurrentSession(cid)) ?? null;
-      if (classIdRef.current === cid) setSession(s);
-      return s;
-    } catch {
-      /* keep the last answer; the next minute asks again */
-      return sessionRef.current;
-    }
-  }, []);
+  useEffect(() => {
+    const sync = () => dispatch({ type: "CLAIM", owner: exclusiveClaimOwner() });
+    sync();
+    return subscribeMicClaims(sync);
+  }, [dispatch]);
 
   useEffect(() => {
     if (!allowed) return;
-    setSession(null);
-    void refreshSession();
-    const t = window.setInterval(() => void refreshSession(), 60_000);
-    return () => window.clearInterval(t);
-  }, [allowed, classId, refreshSession]);
+    return watchMicPermission((p) => dispatch({ type: "PERMISSION", state: p }));
+  }, [allowed, dispatch]);
 
-  const sessionId = session?.id ?? null;
+  // The page's AudioContext: report its state changes (iPhone "interrupted", a suspend).
+  const watchedCtx = useRef<AudioContext | null>(null);
+  const watchContext = useCallback(
+    (ctx: AudioContext | null) => {
+      if (!ctx || watchedCtx.current === ctx) return;
+      watchedCtx.current = ctx;
+      ctx.addEventListener("statechange", () => {
+        if (voiceAudioContext() === ctx) dispatch({ type: "CTX", state: ctx.state });
+      });
+    },
+    [dispatch],
+  );
+
+  /** Inside a tap: make the page's sound context and ask it to run (nothing awaited before it). */
+  const unlockAudio = useCallback(() => {
+    const ctx = ensureVoiceContext();
+    watchContext(ctx);
+    return ctx;
+  }, [watchContext]);
+
+  // Any tap, click or key press (capture phase): sound may start now.
+  useEffect(() => {
+    if (!allowed) return;
+    const onGesture = () => {
+      const cur = aoRef.current;
+      const mayListen =
+        cur.allowed && cur.pref && cur.route === "listen" && !cur.support && (cur.profile === "ready" || cur.profile === "unknown");
+      if (mayListen) unlockAudio();
+      dispatch({ type: "GESTURE" });
+    };
+    const opts: AddEventListenerOptions = { capture: true, passive: true };
+    window.addEventListener("pointerup", onGesture, opts);
+    window.addEventListener("click", onGesture, opts);
+    window.addEventListener("keydown", onGesture, opts);
+    return () => {
+      window.removeEventListener("pointerup", onGesture, opts);
+      window.removeEventListener("click", onGesture, opts);
+      window.removeEventListener("keydown", onGesture, opts);
+    };
+  }, [allowed, dispatch, unlockAudio]);
+
+  // The page coming and going (iPhone: a locked screen, another app), focus, microphones plugged in.
+  useEffect(() => {
+    if (!allowed) return;
+    const vis = () => dispatch({ type: document.visibilityState === "visible" ? "VISIBLE" : "HIDDEN" });
+    const shown = () => dispatch({ type: "VISIBLE" });
+    const focus = () => dispatch({ type: "FOCUS" });
+    const devices = () => dispatch({ type: "DEVICE_CHANGE" });
+    vis();
+    document.addEventListener("visibilitychange", vis);
+    window.addEventListener("pageshow", shown);
+    window.addEventListener("focus", focus);
+    try {
+      navigator.mediaDevices?.addEventListener?.("devicechange", devices);
+    } catch {
+      /* older browsers */
+    }
+    return () => {
+      document.removeEventListener("visibilitychange", vis);
+      window.removeEventListener("pageshow", shown);
+      window.removeEventListener("focus", focus);
+      try {
+        navigator.mediaDevices?.removeEventListener?.("devicechange", devices);
+      } catch {
+        /* older browsers */
+      }
+    };
+  }, [allowed, dispatch]);
 
   /* ------------------------------------------------------------ voiceprint */
   const refreshProfile = useCallback(async () => {
     if (!userId) return;
-    setProfile((p) => ({ ...p, state: "checking" }));
+    setProfile((p) => (p.state === "ready" ? p : { ...p, state: "checking" }));
+    let box: VoiceProfileBox;
     try {
-      const mod = await importListener();
-      const p = await mod.loadProfile(userId);
-      setProfile({ state: p ? "ready" : "missing", profile: p });
+      const r = await loadProfileStatus(userId);
+      box = { state: r.status, profile: r.profile };
     } catch {
-      setProfile({ state: "unknown", profile: null });
-      setNotice("The voice engine could not be loaded. Check the connection and try again.");
+      box = { state: "missing", profile: null };
     }
-  }, [userId]);
+    profileRef.current = box;
+    setProfile(box);
+    dispatch({ type: "PROFILE", status: box.state === "ready" || box.state === "outdated" ? box.state : "missing" });
+  }, [userId, dispatch]);
 
   /* ---------------------------------------------------------------- saved */
   useEffect(() => {
     // Another person signed in (or out): nothing of the last one may remain.
     savedRef.current = [];
-    setProfile({ state: "unknown", profile: null });
-    setClassIdState(null);
-    setClassTouched(false);
+    const none: VoiceProfileBox = { state: "unknown", profile: null };
+    profileRef.current = none;
+    setProfile(none);
+    setChosenSession(null);
     setCommands([]);
-    setNotice(null);
-    setSession(null);
-    setEnabledState(false);
+    setNoticeState(null);
+    setNoticeFresh(false);
+    teachCache.current = new Map();
+    lessonsRef.current = { rows: null, failed: false };
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     timerRef.current = null;
     cardRef.current = null;
@@ -383,6 +581,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       /* in-memory only */
     }
   }, [userId]);
+
+  useEffect(() => {
+    if (allowed) void refreshProfile();
+  }, [allowed, refreshProfile]);
 
   const rememberSaved = useCallback(() => {
     if (!userId) return;
@@ -401,6 +603,182 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     },
     [queryClient],
   );
+
+  /* ------------------------------------------------------ the lessons today */
+  const voiceOn = wantsLock(ao);
+  useEffect(() => {
+    if (!voiceOn) return;
+    setTick(Date.now());
+    const t = window.setInterval(() => setTick(Date.now()), 30_000);
+    return () => window.clearInterval(t);
+  }, [voiceOn]);
+  const today = hanoiNow(tick).date;
+
+  // ONE query: today's lessons (Hanoi date), refreshed every two minutes. Which of them a command
+  // is for is worked out from these with the clock at the moment the command is heard.
+  const lessonsQ = useQuery({
+    queryKey: ["voice-award-lessons-today", userId, today],
+    enabled: allowed && voiceOn,
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+    queryFn: async (): Promise<LessonRow[]> => {
+      const { data, error } = await supabase
+        .from("sessions")
+        .select("id, class_id, date, start_time, end_time, status, classes(name)")
+        .eq("date", today)
+        .neq("status", "Canceled");
+      if (error) throw error;
+      return ((data ?? []) as unknown as Array<Record<string, unknown>>).map((r) => {
+        const c = r.classes as { name?: string } | Array<{ name?: string }> | null;
+        const name = Array.isArray(c) ? c[0]?.name : c?.name;
+        return {
+          id: String(r.id),
+          class_id: String(r.class_id),
+          date: String(r.date),
+          start_time: String(r.start_time ?? ""),
+          end_time: String(r.end_time ?? ""),
+          status: (r.status as string | null) ?? null,
+          className: name ?? null,
+        };
+      });
+    },
+  });
+  lessonsRef.current = { rows: lessonsQ.data ?? null, failed: lessonsQ.isError };
+  const refetch = lessonsQ.refetch;
+  refetchLessons.current = async () => {
+    try {
+      const r = await refetch();
+      return r.data ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  /** A teacher: does this class count as theirs (default teacher, substitute, slot teacher)? Cached. */
+  const teaches = useCallback(
+    async (classId: string): Promise<boolean> => {
+      if (role === "admin") return true;
+      if (!userId) return false;
+      const key = `${userId}:${classId}`;
+      const known = teachCache.current.get(key);
+      if (known !== undefined) return known;
+      try {
+        const r = await supabase.rpc("is_teacher_of_class", { user_id: userId, class_id: classId });
+        const yes = r.data === true;
+        if (!r.error) {
+          teachCache.current.set(key, yes);
+          setTeachVersion((v) => v + 1);
+        }
+        return yes;
+      } catch {
+        return false;
+      }
+    },
+    [role, userId],
+  );
+
+  /** The lessons that are this person's, with what is known now (no network). */
+  const mineNow = useCallback(
+    (rows: LessonRow[]): LessonRow[] => {
+      if (role === "admin") return rows;
+      return rows.filter((r) => teachCache.current.get(`${userId}:${r.class_id}`) === true);
+    },
+    [role, userId],
+  );
+
+  // Check the classes whose lessons are in their window now (a teacher: about one call a lesson).
+  useEffect(() => {
+    if (!allowed || role === "admin" || !lessonsQ.data) return;
+    const open = lessonsInWindow(lessonsQ.data, hanoiNow(tick));
+    for (const r of open) if (!teachCache.current.has(`${userId}:${r.class_id}`)) void teaches(r.class_id);
+  }, [allowed, role, userId, lessonsQ.data, tick, teaches]);
+
+  const displayPick: LessonPick = useMemo(() => {
+    const rows = lessonsQ.data;
+    if (!rows) return { kind: "none" };
+    void teachVersion; // the teacher cache changed
+    return pickLesson(mineNow(rows), hanoiNow(tick), chosenSession);
+  }, [lessonsQ.data, tick, chosenSession, mineNow, teachVersion]);
+
+  /** At the moment a command is heard: the lesson it is for, by the server's rule. */
+  const resolveLesson = useCallback(async (): Promise<Resolved> => {
+    let rows = lessonsRef.current.rows;
+    if (!rows) rows = await refetchLessons.current(); // not loaded yet: we cannot know there is no lesson
+    if (!rows) return { kind: "unknown" };
+    const now = hanoiNow();
+    const open = lessonsInWindow(rows, now);
+    if (!open.length) return { kind: "none" };
+    if (role !== "admin") await Promise.all(open.map((r) => teaches(r.class_id)));
+    return pickLesson(mineNow(rows), now, chosenRef.current);
+  }, [role, teaches, mineNow]);
+
+  /** The same from what is cached, without waiting (an answer coming back, an undo tap). */
+  const lessonNowSync = useCallback((): LessonPick => {
+    const rows = lessonsRef.current.rows;
+    if (!rows) return { kind: "none" };
+    return pickLesson(mineNow(rows), hanoiNow(), chosenRef.current);
+  }, [mineNow]);
+
+  const classes: VoiceClassOption[] = useMemo(() => {
+    if (displayPick.kind === "none") return [];
+    const list = displayPick.kind === "one" ? [displayPick.lesson] : displayPick.lessons;
+    const seen = new Set<string>();
+    const out: VoiceClassOption[] = [];
+    for (const l of list) {
+      if (seen.has(l.class_id)) continue;
+      seen.add(l.class_id);
+      out.push({ id: l.class_id, name: l.className || "Class", running: true });
+    }
+    // A picked lesson still shows the others, so the pick can be changed.
+    if (displayPick.kind === "one" && displayPick.chosen && lessonsQ.data) {
+      for (const l of lessonsInWindow(mineNow(lessonsQ.data), hanoiNow(tick))) {
+        if (seen.has(l.class_id)) continue;
+        seen.add(l.class_id);
+        out.push({ id: l.class_id, name: l.className || "Class", running: true });
+      }
+    }
+    return out;
+  }, [displayPick, lessonsQ.data, mineNow, tick]);
+
+  const currentLesson = displayPick.kind === "one" ? displayPick.lesson : null;
+  const session: ActiveSession | null = currentLesson
+    ? { id: currentLesson.id, start_time: currentLesson.start_time, end_time: currentLesson.end_time, class_id: currentLesson.class_id }
+    : null;
+  const classId = currentLesson?.class_id ?? null;
+  const needsClassPick = displayPick.kind === "choose";
+
+  const setClassId = useCallback(
+    (id: string | null) => {
+      if (!id) {
+        setChosenSession(null);
+        return;
+      }
+      const rows = lessonsRef.current.rows ?? [];
+      const open = lessonsInWindow(mineNow(rows), hanoiNow());
+      const hit = open.find((r) => r.class_id === id);
+      setChosenSession(hit ? hit.id : null);
+    },
+    [mineNow],
+  );
+
+  // A picked lesson is forgotten once it is over (the pick is for that lesson only).
+  useEffect(() => {
+    if (!chosenSession || !lessonsQ.data) return;
+    const open = lessonsInWindow(lessonsQ.data, hanoiNow(tick));
+    if (!open.some((r) => r.id === chosenSession)) setChosenSession(null);
+  }, [chosenSession, lessonsQ.data, tick]);
+
+  // The lesson moved on while a card was open: close it (nothing was saved). Listening goes on.
+  const currentLessonId = currentLesson?.id ?? null;
+  useEffect(() => {
+    const c = cardRef.current;
+    if (!c || c.mode === "saved" || savingRef.current) return;
+    if (c.sessionId !== currentLessonId) {
+      log("cancelled", cardTitle(c.award));
+      closeCard();
+      say("The lesson ended, so I closed that card. Nothing was saved.");
+    }
+  }, [currentLessonId, closeCard, log, say]);
 
   /* ----------------------------------------------------------------- save */
   const saveCard = useCallback(async () => {
@@ -470,86 +848,89 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         transactionId,
       });
       log("saved", cardTitle(a));
-      setNotice(`Saved ${cardTitle(a)}.`);
+      say(`Saved ${cardTitle(a)}.`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "unknown error";
       if (cardRef.current === c) closeCard();
       log("error", `Could not save ${cardTitle(a)}`);
-      setNotice(`I could not save ${cardTitle(a)} (${msg}). Nothing was changed.`);
+      say(`I could not save ${cardTitle(a)} (${msg}). Nothing was changed.`, "error");
     } finally {
       setSavingFlag(false);
     }
-  }, [userId, clearTimer, closeCard, invalidate, log, rememberSaved, setSavingFlag]);
+  }, [userId, clearTimer, closeCard, invalidate, log, rememberSaved, setSavingFlag, say]);
 
   /* ----------------------------------------------------------------- undo */
-  const doUndo = useCallback(async () => {
-    const found = lastUndoable(savedRef.current, { userId, sessionId: sessionRef.current?.id ?? null });
-    if (!found || !userId) {
-      setNotice(undoSentence(null));
-      log("ignored", "Undo: nothing to undo");
-      return;
-    }
-    if (savingRef.current) {
-      setNotice("Still saving. Try undo again in a moment.");
-      return;
-    }
-    setSavingFlag(true);
-    try {
-      let removed = false;
-      if (found.transactionId) {
-        const { data, error } = await supabase
-          .from("point_transactions")
-          .delete()
-          .eq("id", found.transactionId)
-          .eq("created_by", userId)
-          .select("id");
-        removed = !error && (data?.length ?? 0) > 0;
+  const doUndo = useCallback(
+    async (sessionId: string | null) => {
+      const found = lastUndoable(savedRef.current, { userId, sessionId });
+      if (!found || !userId) {
+        say(undoSentence(null));
+        log("ignored", "Undo: nothing to undo");
+        return;
       }
-      if (writesSkillRow(found) && found.skill) {
-        // Only the skill row written with this award: same values AND made within 10 s of it.
-        const txAt = found.txCreatedAt ? Date.parse(found.txCreatedAt) : NaN;
-        let sid: string | undefined;
-        if (Number.isFinite(txAt)) {
-          const { data: rows } = await supabase
-            .from("skill_assessments")
-            .select("id, created_at")
-            .eq("student_id", found.studentId)
-            .eq("class_id", found.classId)
-            .eq("session_id", found.sessionId)
-            .eq("skill", found.skill)
-            .eq("score", found.points)
+      if (savingRef.current) {
+        say("Still saving. Try undo again in a moment.");
+        return;
+      }
+      setSavingFlag(true);
+      try {
+        let removed = false;
+        if (found.transactionId) {
+          const { data, error } = await supabase
+            .from("point_transactions")
+            .delete()
+            .eq("id", found.transactionId)
             .eq("created_by", userId)
-            .order("created_at", { ascending: false })
-            .limit(5);
-          sid = (rows ?? []).find((r) => r.created_at && Math.abs(Date.parse(r.created_at) - txAt) <= 10_000)?.id as string | undefined;
+            .select("id");
+          removed = !error && (data?.length ?? 0) > 0;
         }
-        if (sid) await supabase.from("skill_assessments").delete().eq("id", sid);
-        else log("ignored", `Left the ${found.skill} skill score in place: I could not be sure which row was the voice one`);
+        if (writesSkillRow(found) && found.skill) {
+          // Only the skill row written with this award: same values AND made within 10 s of it.
+          const txAt = found.txCreatedAt ? Date.parse(found.txCreatedAt) : NaN;
+          let sid: string | undefined;
+          if (Number.isFinite(txAt)) {
+            const { data: rows } = await supabase
+              .from("skill_assessments")
+              .select("id, created_at")
+              .eq("student_id", found.studentId)
+              .eq("class_id", found.classId)
+              .eq("session_id", found.sessionId)
+              .eq("skill", found.skill)
+              .eq("score", found.points)
+              .eq("created_by", userId)
+              .order("created_at", { ascending: false })
+              .limit(5);
+            sid = (rows ?? []).find((r) => r.created_at && Math.abs(Date.parse(r.created_at) - txAt) <= 10_000)?.id as string | undefined;
+          }
+          if (sid) await supabase.from("skill_assessments").delete().eq("id", sid);
+          else log("ignored", `Left the ${found.skill} skill score in place: I could not be sure which row was the voice one`);
+        }
+        if (!removed) {
+          // The row could not be deleted (or was never found): write the opposite instead.
+          await awardPoints({
+            studentIds: [found.studentId],
+            classId: found.classId,
+            skill: "participation",
+            points: -found.points,
+            sessionId: found.sessionId,
+            notes: formatUndoNote(found),
+          });
+        }
+        found.undone = true;
+        rememberSaved();
+        invalidate(found.classId);
+        log("undone", cardTitle(found));
+        say(undoSentence(found));
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "unknown error";
+        log("error", `Could not undo ${cardTitle(found)}`);
+        say(`I could not undo ${cardTitle(found)} (${msg}).`, "error");
+      } finally {
+        setSavingFlag(false);
       }
-      if (!removed) {
-        // The row could not be deleted (or was never found): write the opposite instead.
-        await awardPoints({
-          studentIds: [found.studentId],
-          classId: found.classId,
-          skill: "participation",
-          points: -found.points,
-          sessionId: found.sessionId,
-          notes: formatUndoNote(found),
-        });
-      }
-      found.undone = true;
-      rememberSaved();
-      invalidate(found.classId);
-      log("undone", cardTitle(found));
-      setNotice(undoSentence(found));
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "unknown error";
-      log("error", `Could not undo ${cardTitle(found)}`);
-      setNotice(`I could not undo ${cardTitle(found)} (${msg}).`);
-    } finally {
-      setSavingFlag(false);
-    }
-  }, [userId, invalidate, log, rememberSaved, setSavingFlag]);
+    },
+    [userId, invalidate, log, rememberSaved, setSavingFlag, say],
+  );
 
   /* ------------------------------------------------------ what was said */
   const openCard = useCallback(
@@ -565,6 +946,12 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       };
       cardRef.current = next;
       setCard(next);
+      // A short cue that the card is up. Never while the teacher is being recorded: it went into the clip.
+      try {
+        soundManager.play("notification", { classroom: true });
+      } catch {
+        /* no sound */
+      }
       if (award.sure) timerRef.current = window.setTimeout(() => void saveCard(), VOICE_AWARD_CANCEL_MS);
     },
     [clearTimer, saveCard],
@@ -575,12 +962,13 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       if (!res.ok) {
         // The app is not strict, so `!res.ok` does not narrow the union by itself.
         const msg = failureSentence(res as Extract<VoiceAwardResponse, { ok: false }>);
-        setNotice(msg);
+        say(msg, "error");
         log("error", msg);
         return;
       }
-      // The class or lesson moved on while Gemini was thinking: that answer is about something else.
-      if (classIdRef.current !== asked.classId || sessionRef.current?.id !== asked.sessionId) {
+      // The lesson moved on while Gemini was thinking: that answer is about something else.
+      const now = lessonNowSync();
+      if (now.kind !== "one" || now.lesson.id !== asked.sessionId || now.lesson.class_id !== asked.classId) {
         log("ignored", "Dropped an answer: the class or lesson changed meanwhile");
         return;
       }
@@ -588,7 +976,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const action = decide(res.parse, c && c.mode !== "saved" ? { kind: c.mode, award: c.award } : null);
       switch (action.type) {
         case "show":
-          setNotice(null);
+          say(null);
           openCard(action.award, asked.classId, asked.sessionId);
           break;
         case "save":
@@ -596,57 +984,73 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           break;
         case "drop":
           if (savingRef.current) {
-            setNotice(ALREADY_SAVED);
+            say(ALREADY_SAVED);
             break;
           }
           if (c) log("cancelled", cardTitle(c.award));
           closeCard();
-          setNotice("Cancelled.");
+          say("Cancelled.");
           break;
         case "undo":
-          void doUndo();
+          void doUndo(asked.sessionId);
           break;
         case "say":
-          setNotice(action.message);
+          say(action.message);
           log("ignored", action.message);
           break;
       }
     },
-    [closeCard, doUndo, log, openCard, saveCard],
+    [closeCard, doUndo, log, openCard, saveCard, say, lessonNowSync],
   );
 
   const handleCommand = useCallback(
     async (wavBase64: string) => {
-      const cid = classIdRef.current;
-      const s = sessionRef.current;
       if (busyRef.current === "asking") {
         log("ignored", "Heard you while still working on the last command");
         return;
       }
-      if (!cid || !s) {
-        setNotice("There is no lesson running, so I did not act on that.");
+      // Which lesson, by the server's rule, at the moment it was heard. None: nothing is sent anywhere.
+      const pick = await resolveLesson();
+      if (pick.kind === "none") {
+        say(NO_LESSON_SENTENCE, "error");
+        log("ignored", NO_LESSON_SENTENCE);
         return;
       }
+      if (pick.kind === "unknown") {
+        const msg = "I could not check which lesson is running, so I did nothing. Check the connection.";
+        say(msg, "error");
+        log("error", msg);
+        return;
+      }
+      if (pick.kind === "choose") {
+        const n = new Set(pick.lessons.map((l) => l.class_id)).size;
+        const msg = `${n === 2 ? "Two" : "Several"} lessons are running: pick the class first.`;
+        say(msg, "error");
+        log("ignored", msg);
+        return;
+      }
+      const cid = pick.lesson.class_id;
+      const sid = pick.lesson.id;
       setAsking(true);
       try {
-        const body: VoiceAwardRequest = { classId: cid, sessionId: s.id, audioBase64: wavBase64, mime: "audio/wav" };
+        const body: VoiceAwardRequest = { classId: cid, sessionId: sid, audioBase64: wavBase64, mime: "audio/wav" };
         const { data, error } = await supabase.functions.invoke("voice-award", { body });
         if (error || !data) {
           const msg = "I could not reach the listening service. Check the connection, or use the buttons.";
-          setNotice(msg);
+          say(msg, "error");
           log("error", msg);
           return;
         }
-        handleResponse(data as VoiceAwardResponse, { classId: cid, sessionId: s.id });
+        handleResponse(data as VoiceAwardResponse, { classId: cid, sessionId: sid });
       } catch {
         const msg = "I could not reach the listening service. Check the connection, or use the buttons.";
-        setNotice(msg);
+        say(msg, "error");
         log("error", msg);
       } finally {
         setAsking(false);
       }
     },
-    [handleResponse, log, setAsking],
+    [handleResponse, log, setAsking, resolveLesson, say],
   );
 
   // The listener holds this one function and always calls the newest.
@@ -659,140 +1063,350 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   };
 
   /* --------------------------------------------------------- the listener */
-  const handleRef = useRef<ListenerHandle | null>(null);
-  const profileObj = profile.profile;
-
+  // One listener per person per device: the Web Lock. Other windows wait in its queue.
   useEffect(() => {
-    if (!allowed || !enabled || !profileObj || !sessionId) return;
-    let cancelled = false;
-    let handle: ListenerHandle | null = null;
+    if (!voiceOn || !userId) return;
+    const locks = (navigator as unknown as { locks?: { request: (...a: unknown[]) => Promise<unknown> } }).locks;
+    if (!locks?.request) {
+      dispatch({ type: "LOCK", status: "held" });
+      return;
+    }
+    let done = false;
+    let release: (() => void) | null = null;
+    const ac = new AbortController();
+    const name = `hec-voice-listener:${userId}`;
+    const hold = () => {
+      if (done) return undefined;
+      dispatch({ type: "LOCK", status: "held" });
+      return new Promise<void>((r) => {
+        release = r;
+      });
+    };
+    locks
+      .request(name, { mode: "exclusive", ifAvailable: true }, (lock: unknown) => {
+        if (done) return undefined;
+        if (lock) return hold();
+        dispatch({ type: "LOCK", status: "busy" });
+        locks.request(name, { mode: "exclusive", signal: ac.signal }, () => hold()).catch(() => undefined);
+        return undefined;
+      })
+      .catch(() => {
+        // Locks refused here (an unusual browser setting): listen rather than never.
+        if (!done) dispatch({ type: "LOCK", status: "held" });
+      });
+    return () => {
+      done = true;
+      ac.abort();
+      const r = release as (() => void) | null;
+      if (r) r();
+    };
+  }, [voiceOn, userId, dispatch]);
+
+  const stopListener = useCallback(() => {
+    startToken.current++;
+    startAbort.current?.abort();
+    startAbort.current = null;
+    startBusy.current = false;
+    recovering.current = false;
+    const h = handleRef.current;
+    handleRef.current = null;
+    h?.stop();
+    setLevel(0);
     setListenerState("loading");
     setListenerDetail(null);
-    (async () => {
-      try {
-        const mod = await importListener();
-        const deviceId = await deviceIdForLabel(profileObj.micLabel);
-        const h = await mod.startListener(
-          profileObj,
-          {
-            onState: (st, detail) => {
-              if (cancelled) return;
-              if (st === "error") {
-                setEnabledState(false);
-                setNotice(detail || "The microphone stopped working, so I stopped listening.");
-                return;
-              }
-              setListenerState(st);
-              setListenerDetail(detail ?? null);
-              if (st === "recording") soundManager.play("notification", { classroom: true });
-            },
-            onCommand: (clip) => {
-              if (!cancelled) void commandRef.current(clip.wavBase64);
-            },
-            onRejected: (reason) => {
-              if (!cancelled) rejectedRef.current(reason);
-            },
-            onLevel: (rms) => {
-              if (!cancelled) setLevel(Math.max(0, Math.min(1, rms)));
-            },
-          },
-          deviceId ? { deviceId } : undefined,
-        );
-        if (cancelled) {
-          h.stop();
+  }, []);
+
+  const makeEvents = useCallback(
+    (token: number): ListenerEvents => ({
+      onState: (st, detail) => {
+        if (token !== startToken.current) return;
+        if (st === "error") {
+          dispatch({ type: "ENGINE_ERROR", message: detail ?? null });
           return;
         }
-        handle = h;
-        handleRef.current = h;
-        if (enrollingRef.current) h.pause();
-      } catch (e) {
-        if (cancelled) return;
-        setListenerState("error");
-        setListenerDetail(e instanceof Error ? e.message : "The microphone could not be started.");
-        setEnabledState(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      handle?.stop();
-      if (handleRef.current === handle) handleRef.current = null;
-      setLevel(0);
-    };
-  }, [allowed, enabled, profileObj, sessionId]);
+        setListenerState(st);
+        setListenerDetail(detail ?? null);
+      },
+      onCommand: (clip) => {
+        if (token === startToken.current) void commandRef.current(clip.wavBase64);
+      },
+      onRejected: (reason) => {
+        if (token === startToken.current) rejectedRef.current(reason);
+      },
+      onLevel: (rms) => {
+        if (token === startToken.current) setLevel(Math.max(0, Math.min(1, rms)));
+      },
+      onTrack: (st) => {
+        if (token === startToken.current) dispatch({ type: "TRACK", state: st });
+      },
+    }),
+    [dispatch],
+  );
 
-  // The enrolment dialog holds the microphone while it is open.
-  enrollingRef.current = enrolling;
+  const beginStart = useCallback(async () => {
+    const p = profileRef.current.profile;
+    if (!p || startBusy.current) return;
+    startBusy.current = true;
+    const token = ++startToken.current;
+    const ac = new AbortController();
+    startAbort.current = ac;
+    setListenerState("loading");
+    setListenerDetail(null);
+    try {
+      const problem = voiceSupportProblem();
+      if (problem) {
+        dispatch({ type: "MIC_OPEN_FAIL", why: "unsupported", message: problem });
+        return;
+      }
+      // Already running when a tap started this; Chrome also allows it after any earlier tap.
+      const ctx = unlockAudio();
+      const mod = await importListener();
+      if (token !== startToken.current) return;
+      const deviceId = await deviceIdForLabel(p.micLabel);
+      const h = await mod.startListener(p, makeEvents(token), {
+        ctx,
+        deviceId,
+        signal: ac.signal,
+        onWaitingFocus: () => {
+          if (token === startToken.current) dispatch({ type: "FOCUS_WAIT" });
+        },
+      });
+      if (token !== startToken.current || ac.signal.aborted) {
+        h.stop();
+        return;
+      }
+      handleRef.current = h;
+      dispatch({ type: "MIC_OPEN_OK" });
+      // Before permission the microphones have no names, so the voiceprint's one may not have been found.
+      const used = h.stats().label;
+      if (p.micLabel && used && used !== p.micLabel) {
+        const id = await deviceIdForLabel(p.micLabel);
+        if (id && token === startToken.current) {
+          try {
+            await h.restartMic({ deviceId: id });
+          } catch {
+            /* keep the one that works */
+          }
+        } else if (token === startToken.current) {
+          say(`The microphone you set up with is not plugged in, so I am listening with "${used}". I may miss your commands.`);
+        }
+      }
+    } catch (e) {
+      if (token !== startToken.current) return;
+      dispatch({ type: "MIC_OPEN_FAIL", why: failWhy(e), message: e instanceof Error ? e.message : null });
+    } finally {
+      if (token === startToken.current) startBusy.current = false;
+    }
+  }, [dispatch, makeEvents, unlockAudio, say]);
+
+  /** Get the capture back after the phone took it (or after a pause on an iPhone). */
+  const recoverCapture = useCallback(async () => {
+    const h = handleRef.current;
+    if (!h || recovering.current) return;
+    recovering.current = true;
+    const token = startToken.current;
+    try {
+      const ctx = voiceAudioContext() ?? unlockAudio();
+      const ok = await resumeWithin(ctx, 1000);
+      if (token !== startToken.current) return;
+      if (!ok) {
+        dispatch({ type: "NEEDS_TAP" });
+        return;
+      }
+      const deviceId = await deviceIdForLabel(profileRef.current.profile?.micLabel ?? null);
+      await h.restartMic({ deviceId });
+      if (token !== startToken.current) return;
+      dispatch({ type: "MIC_OPEN_OK" });
+    } catch (e) {
+      if (token !== startToken.current) return;
+      const why = failWhy(e);
+      if (why === "gesture") dispatch({ type: "NEEDS_TAP" });
+      else if (why !== "aborted") dispatch({ type: "MIC_OPEN_FAIL", why, message: e instanceof Error ? e.message : null });
+    } finally {
+      if (token === startToken.current) recovering.current = false;
+    }
+  }, [dispatch, unlockAudio]);
+
+  // Start when the machine says so.
+  const runKind = ao.run.kind;
+  useEffect(() => {
+    if (runKind === "starting" && !handleRef.current) void beginStart();
+  }, [runKind, beginStart]);
+
+  // Stop when it no longer wants a listener (switched off, another person, an error being retried).
+  const keep = wantsHandle(ao);
+  useEffect(() => {
+    if (keep) return;
+    stopListener();
+  }, [keep, stopListener]);
+
+  // Nothing wants the sound at all: let the iPhone's audio session and the context rest.
+  useEffect(() => {
+    if (voiceOn) return;
+    setCaptureAudioSession(false);
+    suspendVoiceContext();
+  }, [voiceOn]);
+
+  // Something else uses the microphone: a laptop pauses the engine; an iPhone lets the microphone go.
+  const claimOwner = ao.claim;
+  const running = runKind === "running";
   useEffect(() => {
     const h = handleRef.current;
-    if (!h) return;
-    if (enrolling) h.pause();
-    else h.resume();
-  }, [enrolling]);
+    if (!h || !running || !claimOwner) return;
+    const ios = isIOS();
+    if (ios) h.releaseMic();
+    else h.pause();
+    return () => {
+      if (handleRef.current !== h) return;
+      if (ios) void recoverCapture();
+      else h.resume();
+    };
+  }, [claimOwner, running, recoverCapture]);
 
-  // The lesson ended (or the class changed): stop, drop any open card, say so.
-  const prevSession = useRef<string | null>(null);
+  // Backgrounded and the page is visible again (or a tap gave the sound back): try to recover.
+  const visible = ao.visible;
+  const recoverCount = ao.recover;
   useEffect(() => {
-    const before = prevSession.current;
-    prevSession.current = sessionId;
-    if (before && before !== sessionId) {
-      closeCard();
-      if (enabled) {
-        setEnabledState(false);
-        setNotice(sessionId ? "The class changed, so I stopped listening." : "The lesson has ended, so I stopped listening.");
-      }
-    }
-  }, [sessionId, enabled, closeCard]);
+    if (runKind === "backgrounded" && visible && !claimOwner) void recoverCapture();
+  }, [runKind, visible, recoverCount, claimOwner, recoverCapture]);
 
-  // Switched off, signed out or unmounted: nothing may keep running.
+  // The watchdog: a capture that stops without saying so (an iPhone) is noticed within 3 s.
+  useEffect(() => {
+    if (!running || claimOwner) return;
+    const t = window.setInterval(() => {
+      const h = handleRef.current;
+      if (!h || recovering.current) return;
+      const st = h.stats();
+      if (st.trackState === "ended") dispatch({ type: "TRACK", state: "ended" });
+      else if (st.contextState && st.contextState !== "running") dispatch({ type: "CTX", state: st.contextState });
+      else if (st.trackMuted) dispatch({ type: "TRACK", state: "muted" });
+      else if (st.sinceAudioMs > PHONE_NO_AUDIO_MS) dispatch({ type: "NO_AUDIO" });
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [running, claimOwner, dispatch]);
+
+  // An engine or worker problem: try again after 2, 5, 15 and 60 s.
+  const retryIn = ao.run.kind === "error" ? ao.run.retryInMs : null;
+  const attempts = ao.attempts;
+  useEffect(() => {
+    if (retryIn === null) return;
+    const t = window.setTimeout(() => dispatch({ type: "RETRY" }), retryIn);
+    return () => window.clearTimeout(t);
+  }, [retryIn, attempts, dispatch]);
+
+  // A problem that waits for the person: say it on a phone too, where the pill has no words.
+  const waitingError = ao.state === "error" && (!!ao.support || ao.run.kind !== "error" || ao.run.retryInMs === null);
+  const errorDetail = waitingError ? pillText(ao).detail : "";
+  useEffect(() => {
+    if (!errorDetail || !isPhoneWidth()) return;
+    try {
+      toast.error(errorDetail);
+    } catch {
+      /* no toaster */
+    }
+  }, [errorDetail]);
+
+  // Keep the screen on while listening in a lesson (an iPhone that locks itself loses the microphone).
+  const holdScreen = ao.state === "listening" && displayPick.kind !== "none";
+  useEffect(() => {
+    if (!holdScreen || typeof document === "undefined") return;
+    const keeper = new ScreenKeeper(navigator as unknown as ConstructorParameters<typeof ScreenKeeper>[0], document);
+    void keeper.start();
+    return () => {
+      void keeper.stop();
+    };
+  }, [holdScreen]);
+
+  // Signed out, another person, or unmounted: nothing may keep running.
   useEffect(() => {
     if (!allowed) {
-      setEnabledState(false);
       closeCard();
+      stopListener();
     }
-  }, [allowed, closeCard]);
-  useEffect(() => () => clearTimer(), [clearTimer]);
+  }, [allowed, closeCard, stopListener]);
+  useEffect(
+    () => () => {
+      clearTimer();
+      stopListener();
+      closeVoiceContext();
+    },
+    [clearTimer, stopListener],
+  );
+  const prevUser = useRef<string | null>(userId);
+  useEffect(() => {
+    if (prevUser.current && prevUser.current !== userId) closeVoiceContext();
+    prevUser.current = userId;
+  }, [userId]);
 
   /* -------------------------------------------------------------- actions */
-  const setEnabled = useCallback(
-    async (on: boolean) => {
-      if (!on) {
-        setEnabledState(false);
-        closeCard();
-        setNotice(null);
-        return;
-      }
+  const openSetup = useCallback(() => {
+    setSetupMounted(true);
+    setSetupOpen(true);
+  }, []);
+
+  const setPref = useCallback(
+    (on: boolean) => {
       if (!userId) return;
-      let p = profile.profile;
-      if (!p) {
-        setProfile((x) => ({ ...x, state: "checking" }));
-        try {
-          p = await (await importListener()).loadProfile(userId);
-        } catch {
-          setProfile({ state: "unknown", profile: null });
-          setNotice("The voice engine could not be loaded. Check the connection and try again.");
-          return;
-        }
-        setProfile({ state: p ? "ready" : "missing", profile: p });
-      }
-      if (!p) {
-        setNotice("Set up your voice first.");
+      if (on && profileRef.current.state !== "ready") {
+        openSetup();
         return;
       }
-      const cid = classIdRef.current;
-      if (!cid) {
-        setNotice("Pick a class first.");
-        return;
+      writeVoicePref(userId, on ? "on" : "off");
+      if (on) {
+        unlockAudio(); // a menu item or a switch is a tap: sound may start now
+        dispatch({ type: "PREF", on: true });
+        dispatch({ type: "GESTURE", onPill: true });
+      } else {
+        dispatch({ type: "PREF", on: false });
+        closeCard();
+        say(null);
       }
-      const running = await refreshSession();
-      if (!running) {
-        setNotice("No lesson of this class is running now.");
-        return;
-      }
-      setNotice(null);
-      setEnabledState(true);
     },
-    [userId, profile.profile, closeCard, refreshSession],
+    [userId, openSetup, unlockAudio, dispatch, closeCard, say],
   );
+  const setEnabled = useCallback(async (on: boolean) => setPref(on), [setPref]);
+
+  const start = useCallback(() => {
+    if (!wantsLock(aoRef.current)) return;
+    unlockAudio();
+    dispatch({ type: "GESTURE", onPill: true });
+  }, [unlockAudio, dispatch]);
+
+  const forgetVoice = useCallback(async () => {
+    if (!userId) return;
+    dispatch({ type: "PREF", on: false });
+    closeCard();
+    try {
+      await deleteProfile(userId);
+    } catch {
+      say("The voiceprint could not be deleted. Try again.", "error");
+      return;
+    }
+    writeVoicePref(userId, null);
+    await refreshProfile();
+    dispatch({ type: "PREF", on: true }); // the default again; nothing listens without a voiceprint
+    say("Your voiceprint was deleted from this device.");
+  }, [userId, dispatch, closeCard, refreshProfile, say]);
+
+  const registerPill = useCallback(() => {
+    setHeaderPills((n) => n + 1);
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      setHeaderPills((n) => Math.max(0, n - 1));
+    };
+  }, []);
+
+  const setEnrolling = useCallback((on: boolean) => {
+    if (on) {
+      if (!enrolRelease.current) enrolRelease.current = claimMic("voice-setup", { exclusive: true });
+    } else {
+      enrolRelease.current?.();
+      enrolRelease.current = null;
+    }
+  }, []);
+  useEffect(() => () => enrolRelease.current?.(), []);
 
   const confirm = useCallback(() => {
     const c = cardRef.current;
@@ -802,13 +1416,13 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const c = cardRef.current;
     if (!c || c.mode === "saved") return;
     if (savingRef.current) {
-      setNotice(ALREADY_SAVED);
+      say(ALREADY_SAVED);
       return;
     }
     log("cancelled", cardTitle(c.award));
     closeCard();
-    setNotice("Cancelled.");
-  }, [closeCard, log]);
+    say("Cancelled.");
+  }, [closeCard, log, say]);
   const undo = useCallback(() => {
     if (busyRef.current === "asking" || savingRef.current) return;
     const c = cardRef.current;
@@ -816,65 +1430,96 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     if (c && c.mode !== "saved") {
       log("cancelled", cardTitle(c.award));
       closeCard();
-      setNotice("Cancelled.");
+      say("Cancelled.");
       return;
     }
-    void doUndo();
-  }, [closeCard, doUndo, log]);
+    const now = lessonNowSync();
+    if (now.kind !== "one") {
+      say(now.kind === "none" ? NO_LESSON_SENTENCE : "Several lessons are running: pick the class first.", "error");
+      return;
+    }
+    void doUndo(now.lesson.id);
+  }, [closeCard, doUndo, log, say, lessonNowSync]);
   const openTool = useCallback(() => {
     window.dispatchEvent(new CustomEvent(OPEN_VOICE_TOOL_EVENT));
   }, []);
 
   /* --------------------------------------------------------- what to show */
-  const phase: VoicePhase = !enabled
-    ? "off"
-    : busy === "saving"
-      ? "saving"
-      : busy === "asking"
-        ? "asking"
-        : card
-          ? "card"
-          : enrolling
-            ? "paused"
-            : listenerState;
+  const pref = ao.pref && profile.state === "ready";
+  const phase: VoicePhase =
+    ao.state === "hidden"
+      ? "off"
+      : busy === "saving"
+        ? "saving"
+        : busy === "asking"
+          ? "asking"
+          : card
+            ? "card"
+            : ao.state === "listening"
+              ? listenerState === "recording" || listenerState === "checking"
+                ? listenerState
+                : "listening"
+              : ao.state === "error"
+                ? "error"
+                : ao.state === "paused_mic_busy" || ao.state === "backgrounded" || ao.state === "other_window" || ao.state === "needs_tap"
+                  ? "paused"
+                  : "loading";
 
-  const statusLine = !enabled
-    ? profile.state === "missing"
+  const pill: VoicePill = useMemo(() => {
+    if (!allowed || ao.state === "hidden") return HIDDEN_PILL;
+    const base = pillText(ao);
+    let label = base.label;
+    let detail = base.detail;
+    let tone: VoicePill["tone"] = "quiet";
+    if (ao.state === "starting" && listenerDetail) {
+      const m = /(\d+)%/.exec(listenerDetail);
+      if (m) label = `Loading ${m[1]}%`;
+      detail = `Voice points: ${listenerDetail}.`;
+    }
+    if (ao.state === "listening") {
+      const hot = phase === "recording" || phase === "checking" || phase === "asking" || phase === "card" || phase === "saving";
+      tone = hot ? "hot" : "on";
+      const sub = SUB_LABEL[phase];
+      const lessonText =
+        displayPick.kind === "one"
+          ? `Lesson: ${displayPick.lesson.className || "this class"}.`
+          : displayPick.kind === "choose"
+            ? "Several lessons are running: pick the class."
+            : "No lesson is running now.";
+      if (sub) label = sub;
+      else if (displayPick.kind === "choose") label = "Pick class";
+      detail = `${sub ? `Voice points: ${sub.replace("…", "").toLowerCase()}.` : base.detail} ${lessonText}`;
+    }
+    if (ao.state === "error") tone = "bad";
+    if (noticeFresh && notice) {
+      label = notice.text;
+      detail = `${notice.text} ${detail}`;
+      if (notice.kind === "error") tone = "bad";
+    }
+    return { state: ao.state, label, detail, tone };
+  }, [allowed, ao, listenerDetail, phase, displayPick, noticeFresh, notice]);
+
+  const statusLine =
+    profile.state === "missing"
       ? "Set up your voice first"
-      : !session
-        ? "No lesson running"
-        : "Off"
-    : phase === "loading"
-      ? "Starting the microphone…"
-      : phase === "listening"
-        ? "Listening for HEC…"
-        : phase === "recording"
-          ? "Listening to you…"
-          : phase === "checking"
-            ? "Checking it is you…"
-            : phase === "asking"
-              ? "Working out what you said…"
-              : phase === "card"
-                ? card?.mode === "waiting"
-                  ? 'Waiting: say "HEC yes" or tap Confirm'
-                  : card?.mode === "saved"
-                    ? "Saved"
-                    : "Saving in a moment: tap Cancel to stop it"
-                : phase === "saving"
-                  ? "Saving…"
-                  : phase === "paused"
-                    ? "Paused while you set up your voice"
-                    : (listenerDetail ?? "The microphone has a problem");
+      : profile.state === "outdated"
+        ? "Set up your voice again: the microphone settings changed"
+        : !ao.pref
+          ? "Off on this device"
+          : pill.state === "hidden"
+            ? "Off"
+            : pill.detail;
 
   const value: VoiceAwardValue = {
     allowed,
-    enabled,
+    enabled: pref,
     phase,
     statusLine,
-    notice,
+    notice: notice?.text ?? null,
     classId,
     setClassId,
     classes,
+    needsClassPick,
     session,
     profileState: profile.state,
     card,
@@ -886,13 +1531,31 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     refreshProfile,
     setEnrolling,
     openTool,
+    pill,
+    pref,
+    setPref,
+    start,
+    openSetup,
+    forgetVoice,
+    registerPill,
   };
 
   return (
     <Ctx.Provider value={value}>
       {children}
-      {allowed && enabled && <VoiceAwardStatusPill />}
+      {/* The floating pill only while no header pill is on screen (pages without the app's header). */}
+      {allowed && headerPills === 0 && pill.state !== "hidden" && <VoiceAwardStatusPill />}
       {allowed && card && <VoiceAwardCard />}
+      {allowed && (
+        <div className="sr-only" role="status" aria-live="polite">
+          {noticeFresh && notice ? notice.text : ""}
+        </div>
+      )}
+      {allowed && setupMounted && (
+        <Suspense fallback={null}>
+          <VoiceEnrolDialogLazy open={setupOpen} onOpenChange={setSetupOpen} />
+        </Suspense>
+      )}
     </Ctx.Provider>
   );
 }

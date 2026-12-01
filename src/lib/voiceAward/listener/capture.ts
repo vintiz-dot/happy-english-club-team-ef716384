@@ -223,7 +223,10 @@ export async function openMic(opts: MicOpenOptions = {}): Promise<Mic> {
   if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
   let stream: MediaStream | null = null;
   try {
+    // No sound without a tap: then do not open the microphone either (no surprise prompt, no mic light).
+    if (!(await resumeWithin(ctx, RESUME_MS))) throw new MicError("gesture", "Tap to start the microphone.");
     stream = await getMic(micConstraints(opts.deviceId), opts);
+    // iPhone may interrupt the context when the audio session switches to recording: ask again.
     if (!(await resumeWithin(ctx, RESUME_MS))) throw new MicError("gesture", "Tap to start the microphone.");
     await loadWorklet(ctx);
     if (opts.signal?.aborted) throw new MicError("aborted", "Stopped.");
