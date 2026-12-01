@@ -195,6 +195,48 @@ export function rosterChildren(rows: RosterAnswer["students"]): RosterChild[] {
 }
 
 /**
+ * What Homework and the Schedule do with the child this DEVICE remembers (StudentProfileContext's stored choice), for a
+ * family login: Aurelia C8 FAM, R11-FAMILY Major 1, the pages' half. Every family that has opened the home has a child
+ * remembered, and when that child leaves the shell's list of children studying now no longer holds him. The shell
+ * forgets him after a complete read (src/lib/rememberedChild.ts, the lead's half); these pages do not wait for that:
+ *  - "show": draw the remembered child's page;
+ *  - "wait": the page's skeleton, no child's page yet (whose login it is, or whether the list holds the child, is not
+ *    known yet; a departed child's page must not flash before the answer);
+ *  - "none": no child is shown, so the page says what is true (FamilyNoChildShown: has left, choose at the top, the
+ *    list failed).
+ * The rules:
+ *  - nothing remembered: none;
+ *  - the live list holds the child: show (any login);
+ *  - a child's own login and staff (the sign-in settled, not a family login): show, unchanged;
+ *  - the sign-in still settling: wait;
+ *  - a family login (or one whose role could not be read, the family rule, asksLeftChildren): the list still out:
+ *    wait; the list failed: show only a child this login's last complete answer named (`known`; R5 Major 1: never
+ *    yesterday's stored choice under no name), else none; a COMPLETE list that does not hold the child, a list of
+ *    nobody included (every child has left): none.
+ */
+export type RememberedShown = "show" | "wait" | "none";
+
+export function rememberedChildShown(input: {
+  remembered: string | null | undefined;
+  roster: Roster;
+  /** A family login, or one whose role could not be read once the sign-in settled (asksLeftChildren). */
+  family: boolean;
+  /** The sign-in is still reading the role. */
+  settling: boolean;
+}): RememberedShown {
+  const id = normalizeChildId(input.remembered);
+  if (!id) return "none";
+  const holds = (ids: readonly string[] | undefined): boolean => (ids ?? []).some((r) => normalizeChildId(r) === id);
+  const roster = input.roster;
+  if (roster.status === "ready" && holds(roster.ids)) return "show";
+  if (input.settling) return "wait";
+  if (!input.family) return "show";
+  if (roster.status === "pending") return "wait";
+  if (roster.status === "failed") return holds(roster.known) ? "show" : "none";
+  return "none";
+}
+
+/**
  * The query string (without "?") that names `id`, every other parameter kept in its order; null when the address
  * already names that child. `search` is a location.search ("?a=1"), a query string or URLSearchParams.
  */
