@@ -210,7 +210,9 @@ export function EnrollmentRequestsManager() {
   // C4 (R7-ADMIN Minor, carried): one filled button on the screen, the first row's "Approve and enrol"; every other
   // row's is outline, so the page has one first step. C5 (R8-ADMIN Minor R2): the rows are shown longest-waiting first
   // (the read is newest first), so that one step is the request that has waited longest, not the newest.
-  const waiting = [...requests].sort((a: any, b: any) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
+  // A request with no date is listed last: it cannot be said to have waited longest.
+  const askedAt = (req: any): string => (req.created_at ? String(req.created_at) : "￿");
+  const waiting = [...requests].sort((a: any, b: any) => askedAt(a).localeCompare(askedAt(b)));
   const approveButton = (req: any, index: number) => (
     <Button
       size="sm"

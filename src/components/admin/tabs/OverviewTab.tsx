@@ -71,8 +71,9 @@ const TODAY_ID = "today";
 
 /**
  * The header's lesson count as a way down to Today (C5, R8-ADMIN Minor H5): below 1280 px Today comes after every
- * decision, and "3 lessons today" offered no way to it. Pressed, Today comes into view (at once under reduced motion or
- * motion "off") and its heading takes the focus; nothing is added to the history. From 1280 Today sits beside the
+ * decision, and "3 lessons today" offered no way to it. Pressed, Today comes into view (a smooth scroll only at motion
+ * level "full" without the OS's reduced-motion request, at once at "calm" or "off", as the Schedule's "Go to Sync
+ * lessons") and its heading takes the focus; nothing is added to the history. From 1280 Today sits beside the
  * decisions, so the count is plain text there. The press target is 44 px tall by its padding, inside the sentence's
  * line (inline padding does not move the line).
  */

@@ -8,7 +8,7 @@
  *   tightGlyph        the one state glyph a box shows at the tightest step (two icons and the number did not fit a
  *                     24 px lane, and what did not fit was clipped)
  *
- * Pure: imports nothing, so the suite loads it with Node's type stripping (scripts/pgtest/schedule-grid.test.mjs).
+ * Pure: imports nothing, so the suite loads it with Node's type stripping (scripts/pgtest/schedule-grid-c5adm.test.mjs).
  */
 
 /** Space kept above the first lesson when the grid opens (px): the box's border and a breath under the day row. */
@@ -36,7 +36,10 @@ export function endsAbove(lesson: { start: number; end: number }, top: number, s
  * lesson, else the next day's, else the first shown), minutes since midnight; `lessons` are every lesson shown.
  * A lesson on another day that started up to 30 minutes earlier and is still running at `first` pulls the opening up
  * to its own start, so no box opens cut across its name. The gap above is OPEN_GAP, or OPEN_GAP_CUE when some lesson
- * ends above the view (its day shows the cue over the top of its column).
+ * would end above the view at OPEN_GAP (its day would show the cue over the top of its column). Judged at OPEN_GAP on
+ * purpose: a lesson ending in the 20 px between the two openings would get a cue over a box at OPEN_GAP and gets none
+ * at OPEN_GAP_CUE, so the wider gap is the one that never covers a box (it costs at most 20 px). Every day shown counts:
+ * a phone scrolls sideways to the others, whose cues are drawn too.
  */
 export function openingScrollTop(
   lessons: ReadonlyArray<{ start: number; end: number }>,

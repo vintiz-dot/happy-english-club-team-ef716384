@@ -17,7 +17,7 @@
  * Four states: loading (skeleton rows), failed (said, with Try again; never "no lessons"), none (a plain sentence),
  * rows. A cancelled lesson stays in the list, worded as cancelled.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -87,6 +87,11 @@ export function ClassLessonsBlock({ classId }: { classId: string }) {
     },
   });
   const now = dayjs();
+  // The open sheet follows the row as the read refreshes it (a lesson cancelled meanwhile is said so in the sheet);
+  // the row pressed is kept only while the list no longer holds it. One object while the row is the same, so the
+  // sheet is not handed a new lesson on every render.
+  const openRow = open ? q.data?.find((lesson) => lesson.id === open.id) ?? open : null;
+  const sheetSession = useMemo(() => (openRow ? forRegister(openRow) : null), [openRow]);
 
   return (
     <Section title="Next lessons" size="md" divided={false} className="mb-4">
@@ -133,7 +138,7 @@ export function ClassLessonsBlock({ classId }: { classId: string }) {
           })}
         </ol>
       )}
-      {open ? <AttendanceDrawer session={forRegister(open)} onClose={() => setOpen(null)} /> : null}
+      {sheetSession ? <AttendanceDrawer session={sheetSession} onClose={() => setOpen(null)} /> : null}
     </Section>
   );
 }

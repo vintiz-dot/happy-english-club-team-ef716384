@@ -108,7 +108,9 @@ const drawer = src("src/components/admin/class/AttendanceDrawer.tsx");
 ok("Next lessons is read under DAY_LESSONS_KEY, which the save invalidates (N1)",
   /queryKey: \[DAY_LESSONS_KEY, "class-next", classId, today\]/.test(block) && /onSuccess: \(kept\) => \{[\s\S]{0,900}invalidateQueries\(\{ queryKey: \[DAY_LESSONS_KEY\] \}\)/.test(drawer));
 ok("Next lessons opens the same register sheet in place, not the attendance page (N1)",
-  /<AttendanceDrawer session=\{forRegister\(open\)\} onClose=\{\(\) => setOpen\(null\)\} \/>/.test(block) && !/registerHref/.test(block) && /<TextLink onClick=\{\(\) => setOpen\(lesson\)\}/.test(block));
+  /<AttendanceDrawer session=\{sheetSession\} onClose=\{\(\) => setOpen\(null\)\} \/>/.test(block) && !/registerHref/.test(block) && /<TextLink onClick=\{\(\) => setOpen\(lesson\)\}/.test(block));
+ok("the open sheet follows the refreshed row, one object while it is the same",
+  /q\.data\?\.find\(\(lesson\) => lesson\.id === open\.id\) \?\? open/.test(block) && /useMemo\(\(\) => \(openRow \? forRegister\(openRow\) : null\), \[openRow\]\)/.test(block));
 ok("Next lessons stays read only", !/\.(insert|update|upsert|delete)\(/.test(block));
 ok("the save refreshes the admin home's Today (H6)", /onSuccess: \(kept\) => \{[\s\S]{0,1200}invalidateQueries\(\{ queryKey: \["today-agenda"\] \}\)/.test(drawer));
 ok("so do the teacher swap and a cancelled or moved lesson", (drawer.match(/invalidateQueries\(\{ queryKey: \["today-agenda"\] \}\)/g) || []).length >= 3);
