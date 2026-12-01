@@ -276,8 +276,9 @@ function build(): DbPart {
         const data = { success: true, saved: kept.length, refused: refused.map((r) => ({ student_id: r.studentId, summary: "5 points for speaking, given in the lesson", kinds: ["individual_points"] })) };
         if (mode === "slow") {
           // Written when the answer arrives (scheduled first, so the page's re-read after the answer sees it).
-          window.setTimeout(write, 6000);
-          return { data, error: null, delay: 6000 };
+          const ms = Number(param("slowms")) || 6000;
+          window.setTimeout(write, ms);
+          return { data, error: null, delay: ms };
         }
         write();
         return { data, error: null };
