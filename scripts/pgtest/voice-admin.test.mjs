@@ -369,9 +369,22 @@ const base = () => ({
     [{ tone: "neutral", text: "Met the bar on 27 Nov 2026", dated: true }, { tone: "warn", text: "Did not meet the bar on 27 Nov 2026", dated: true },
       { tone: "warn", text: "Bar not met on the answers to 27 Nov 2026", dated: true }, { tone: "neutral", text: "Not enough answers yet", dated: false }]);
   const rel = readFileSync(resolve(repo, "src/components/admin/voice/ReliabilitySection.tsx"), "utf8");
-  ok("the region's badge reads the verdict through its freshness and says the age beside a dated one",
+  // C6 LI (R9 Minor 10), an intended change: the age is no longer said beside the verdict (the page said it three times);
+  // the header's badge and the region's facts line keep it.
+  ok("the region's badge reads the verdict through its freshness; the age is not said a third time beside it",
     /reliabilityVerdict\(r\.state, \{ stale, on: day\(r\.publishedAt\) \}\)/.test(rel) && /const stale = diag\?\.state === "stale";/.test(rel)
-      && /Out of date\{age \? `: published \$\{age\}` : ""\}/.test(rel) && (rel.match(/<Verdict r=\{r\} diag=\{diag\} \/>/g) ?? []).length === 2);
+      && !/Out of date\{age/.test(rel) && !/ageWords/.test(rel) && (rel.match(/<Verdict r=\{r\} diag=\{diag\} \/>/g) ?? []).length === 2
+      && /Out of date: published \$\{ago\}/.test(obs) && /ageWords\(d\.ageHours\)/.test(kit));
+  // C6 LI (R9 Minor 10): a request that never reached the database is not blamed on it.
+  eq("readFailureDetail: a fetch that failed did not reach the database; anything else is the database's",
+    [M.readFailureDetail({ message: "TypeError: Failed to fetch" }), M.readFailureDetail(Object.assign(new TypeError("Load failed"))),
+      M.readFailureDetail({ message: "permission denied for function lesson_monitor_voice_overview", code: "42501" }), M.readFailureDetail({ message: "  " }), M.readFailureDetail(null)],
+    ["The request did not reach the database: TypeError: Failed to fetch", "The request did not reach the database: Load failed",
+      "The database said: permission denied for function lesson_monitor_voice_overview", null, null]);
+  ok("the page's disclosures are admin's own on the kit's Disclosure, not a lesson workspace part",
+    !/lessonWorkspace\/ServerDetails/.test(obs) && /<VoiceDisclosure className="mt-2" label="Details for the developer" text=\{readFailureDetail\(error\)\} \/>/.test(obs)
+      && /<VoiceDisclosure label="What these figures are" text=\{BASIS_NOTE\}/.test(obs) && /import \{ Disclosure, useMotionLevel \} from "@\/components\/fx";/.test(kit)
+      && /<Disclosure id=\{id\} open=\{open\}>/.test(kit) && /aria-expanded=\{open\} aria-controls=\{id\}/.test(kit));
   ok("missing or out-of-date figures are said in the published line, not in a second paragraph above the tiles",
     /function Freshness/.test(obs) && /basis-full max-w-prose/.test(obs) && !/!o\.snapshot \|\| stale \?/.test(obs));
   eq("the setting-up steps say what is true now: no laptop, no overnight run, no command line",
