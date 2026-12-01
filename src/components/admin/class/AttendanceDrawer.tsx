@@ -403,7 +403,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
       // closed while the save was on its way gets one, as a save that went through does: nothing else is left to say it.
       if (!mountedRef.current) {
         const lesson = toastLesson();
-        toast.error(lesson ? `Register not saved · ${lesson}` : "Attendance not saved", { description: message });
+        toast.error(lesson ? `Register not saved · ${lesson}` : "Attendance not saved", { description: `${message.replace(/[.\s]+$/, "")}.` });
       }
       // The teacher's marks stay on screen and kept on this device, so Try again sends the same marks (C1 TCH-DAY;
       // they used to be put back to the stored ones). The register is read again so what the server holds is
@@ -646,9 +646,13 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   const titleRef = useRef<HTMLHeadingElement>(null);
   const focusOnListPending = useRef(false);
   const failRef = useRef<HTMLDivElement>(null);
-  // The read fails after the sheet opened (focus is still on the title): Try again takes it.
+  // The read fails after the sheet opened (focus is still on the title): Try again takes it. So it does when the
+  // read after a failed save fails: the focused Save went with the list, and focus fell to the sheet or the page.
   useEffect(() => {
-    if (studentsFailed && document.activeElement === titleRef.current) failRef.current?.querySelector<HTMLElement>("button")?.focus();
+    if (!studentsFailed) return;
+    const active = document.activeElement;
+    const lost = !active || active === document.body || active === failRef.current?.closest('[role="dialog"]');
+    if (active === titleRef.current || lost) failRef.current?.querySelector<HTMLElement>("button")?.focus();
   }, [studentsFailed]);
   const firstMark = () => listRef.current?.querySelector<HTMLElement>('[data-register-chip][tabindex="0"]') ?? null;
   const onOpenAutoFocus = (e: Event) => {
@@ -777,6 +781,9 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   // The last save from this device did not go through, and its marks are still here to send again.
   const failure =
     !saving && outcome?.kind === "failed" && (unsavedCount > 0 || (saveAllMutation.isError && !tookAfterAll)) ? outcome : null;
+  // This opening's save failed and the register's read after it failed too: the list and its Save bar are replaced by
+  // the read's error, which then says the save's failure as well (R10 N1: with no toast, nothing else would).
+  const saveFailedNow = !saving && saveAllMutation.isError && outcome?.kind === "failed" ? outcome : null;
 
   // Save. No Seal (R6-TEACHER Major 1): a register is a repeated task, so its confirmation is the row's "Saved at
   // HH:MM" on the attendance page, or one quiet toast elsewhere, immediate, never a celebration after every lesson.
@@ -1149,12 +1156,24 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
           {studentsLoading && <SkeletonRows rows={6} label="Loading the register" />}
           {studentsFailed && (
             <div ref={failRef}>
-              <ErrorState
-                title="The register could not be loaded"
-                body="Nothing was changed. Try again before marking."
-                onRetry={() => void refetchStudents()}
-                retrying={studentsFetching}
-              />
+              {saveFailedNow ? (
+                // The save failed and the read after it failed too (a dropped connection usually takes both): the
+                // Save bar is gone with the list, so the failure is said here, once. There is no toast while the sheet
+                // is open (R10 N1), so this is what keeps it from going unsaid.
+                <ErrorState
+                  title="Not saved, and the register could not be read again"
+                  body={`${failureLine(saveFailedNow, schoolHm)} Try again reads the register; then Save the register sends your marks again.`}
+                  onRetry={() => void refetchStudents()}
+                  retrying={studentsFetching}
+                />
+              ) : (
+                <ErrorState
+                  title="The register could not be loaded"
+                  body="Nothing was changed. Try again before marking."
+                  onRetry={() => void refetchStudents()}
+                  retrying={studentsFetching}
+                />
+              )}
             </div>
           )}
           {!studentsLoading && !studentsFailed && students && students.length === 0 && (

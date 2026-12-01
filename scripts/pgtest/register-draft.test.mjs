@@ -270,6 +270,10 @@ ok("while the sheet is open a failed save makes no toast: the one toast.error si
 ok("the failure is still recorded for the rows and the footer before anything else", /onError: \(error: any\) => \{\s*const message: string = [^\n]*\n\s*setOutcome\(session\.id, \{ kind: "failed", at: Date\.now\(\), message, fromServer: error\?\.fromServer === true \}\);/.test(onErrorBlock));
 ok("the footer's alert is the one sentence, worded by failureLine", /<p role="alert"[^>]*>[\s\S]{0,200}\{failureLine\(failure, schoolHm\)\}/.test(drawer)
   && (drawer.match(/role="alert"/g) || []).length === 1);
+ok("when the read after a failed save fails too (the Save bar goes with the list), the read's error says the save's failure, and Try again takes the focus",
+  /const saveFailedNow = !saving && saveAllMutation\.isError && outcome\?\.kind === "failed" \? outcome : null;/.test(drawer)
+  && /\{saveFailedNow \? \([\s\S]{0,400}title="Not saved, and the register could not be read again"\s*body=\{`\$\{failureLine\(saveFailedNow, schoolHm\)\}/.test(drawer)
+  && /const lost = !active \|\| active === document\.body \|\| active === failRef\.current\?\.closest\('\[role="dialog"\]'\);/.test(drawer));
 ok("no 'the server said' is written in the sheet itself (comments aside)", !/the server said/.test(drawer.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")));
 ok("the closed-sheet toast names the lesson as the success toast does (one helper, the no-break space kept)",
   /const toastLesson = \(\): string => \{[\s\S]{0,200}`\$\{at\} lesson`/.test(drawer) && (drawer.match(/toastLesson\(\)/g) || []).length === 2);
