@@ -25,12 +25,21 @@ export const SCHEMA = "hec-lesson-monitor/1";
  * mics or a left-out mic file waits for a decision. Nothing here claims encryption, and no report retention is said
  * unless the page read it (reportsDeletedAfter). The owner is asked to confirm these sentences (HANDOFF.md, open
  * decision 5, recorder privacy wording).
+ *
+ * Aurelia C5 (R8 Minor 1): AGENTS.md's other half, "No report, a failed or refused run: the audio stays", is said too
+ * (`noReport` in general, `noReportHere` for a lesson known to get none), and the workspace says only the sentences
+ * that can apply to the lesson on screen (audioPrivacyOf, src/lib/lessonWorkspace.ts). How long the recorder keeps
+ * audio is its own setting (recorder_settings.retention_days), which no page reads, so no number of days is said.
  */
 export const MONITOR_PRIVACY = {
   /** The database's rule (lesson_monitor_can_read_report): only the lesson's own teacher. Said to that teacher. */
   who: "In this app only you can open these reports: not the office, not parents, not children.",
   where: "The school's lesson monitor runs on a cloud server (an Oracle virtual machine). For a class it is switched on for, it takes each recorded lesson within a few minutes of the recording finishing, and sends the audio to transcription services (Groq and Cloudflare) to write the transcript.",
   audio: "The lesson's audio is due for deletion 3 hours after its report is saved. The deletion waits while a teacher is holding the lesson to add Lark mics, or while a left-out mic file waits for a decision.",
+  /** No report, no early deletion (it needs a saved report and a report_made run: recorder_transcribed_audio_deletable). */
+  noReport: "With no report (a class not switched on for the monitor, or a run that was refused or failed), the 3-hour deletion does not apply: the audio is kept until the deletion date the school's recorder settings give every recording, or until someone asks for it to be deleted.",
+  /** The same, for a lesson the page knows gets no report (a stopped or failed recording, a refused run, a class not switched on). */
+  noReportHere: "No lesson monitor report is made for this lesson, so the 3-hour deletion does not apply: its audio is kept until the deletion date the school's recorder settings give every recording, or until someone asks for it to be deleted.",
 } as const;
 
 /**
