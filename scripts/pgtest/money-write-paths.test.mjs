@@ -249,6 +249,8 @@ console.log('\n2. every RPC called is pinned');
     recorder_lark_file_mark_deleted: 'no (service role: records that a mic file\'s audio was deleted)',
     // Voice roll call (20261130210000): reads of children, consent and voice figures, no money (voice-roll-call.test.mjs)
     lesson_voice_roll_call_roster: 'read', lesson_monitor_voice_print_status: 'read',
+    // Daily voice reading (20261201170000): whether the lesson action shows and how many children had their turn; no money.
+    lesson_voice_reading_today: 'read',
     // Lesson highlights (20261201180000): staff of the lesson approve or remove highlight cards for the reception TV; no money.
     lesson_highlights_decide: 'no (staff of the lesson approve or remove lesson highlight cards; 20261201180000)',
   };
