@@ -36,6 +36,8 @@ export async function askClaudeJson<T>(opts: {
   strict?: boolean;
   maxTokens?: number;
   effort?: "low" | "medium" | "high";
+  /** A model id for this call only (lesson-highlights-judge). Unset: CLAUDE_MODEL, as for every other caller. */
+  model?: string;
 }): Promise<ClaudeJsonResult<T>> {
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!apiKey) throw new ClaudeUnavailable("ANTHROPIC_API_KEY is not set");
@@ -45,7 +47,7 @@ export async function askClaudeJson<T>(opts: {
   const system = strict ? opts.system
     : `${opts.system}\n\nReply with ONE JSON object and nothing else (no prose, no code fences), shaped as this JSON schema:\n${JSON.stringify(opts.schema)}`;
   const response = await client.beta.messages.create({
-    model: CLAUDE_MODEL,
+    model: opts.model || CLAUDE_MODEL,
     max_tokens: opts.maxTokens ?? 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
@@ -78,7 +80,7 @@ export async function askClaudeJson<T>(opts: {
   }
   return {
     data,
-    model: String(response.model ?? CLAUDE_MODEL),
+    model: String(response.model ?? (opts.model || CLAUDE_MODEL)),
     usage: {
       input_tokens: Number(response.usage?.input_tokens ?? 0),
       output_tokens: Number(response.usage?.output_tokens ?? 0),
