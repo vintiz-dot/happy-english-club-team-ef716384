@@ -19,16 +19,27 @@
 //   &read=missing              calculate-tuition answers 200 WITHOUT carry for Nguyễn Thảo My
 //   &read=limit                the first three calculate-tuition reads answer 429 (retryAfter 40)
 //   &families=fail             the students read fails (both dialogs: "The families could not be loaded")
-//   &pending=recorded|notrecorded|unknown|deleted|old
+//   &pending=recorded|notrecorded|unknown|deleted|old|aged|legacy|other
 //                              a payment for the Nguyễn family, November 2026, 1.000.000 ₫, was on its way
-//                              when the tab was lost (seeded into this tab's storage); the lookup with its key
-//                              answers recorded / not recorded / 503 could-not-say / recorded-then-deleted / an
-//                              older deploy's refusal (not confirmed). Send again records it (same key).
+//                              when the tab was lost. C5 (R8-FINANCE Major 3): seeded into the store the
+//                              dialogs read (inFlightStorage() = localStorage), owned by the preview's admin
+//                              (ME.userId), sent 12 minutes ago (inside the 30-minute window). The lookup with
+//                              its key answers recorded / not recorded / 503 could-not-say / recorded-then-
+//                              deleted / an older deploy's refusal (not confirmed). Send again records it (same
+//                              key). aged: sent 3 hours ago (no Send again: "Sent at ..., not confirmed");
+//                              legacy: written before owners (no userId: aged form, whoever opens it);
+//                              other: another admin's entry (nothing is shown: the owner rule).
+//                              Without &pending the store is EMPTIED on load (localStorage outlives a capture),
+//                              unless &keep=1 (a reload in the middle of a send, the real lost-tab case).
+//   &batchrun=going            Batch Payment: a run from an earlier opening still finishing in this tab
+//                              (1 of 2 families answered, told to stop): "A Batch Payment run is still
+//                              finishing" and Record off. Made up: nothing is being sent.
 //   &paylimit=1                the first smart-family-payment payment answers 429 (retryAfter 20)
 // Three more families with two children each are added for Batch Payment (no enrolments, so no
 // Summary figure moves): Gia đình Phạm (one child fails under &read=fail), Gia đình Lê (no debt) and
 // Gia đình Trần.
-import { writeInFlight } from "@/lib/familyPaymentGuard";
+import { FAMILY_PAYMENT_IN_FLIGHT_STORE, inFlightStorage, startBatchRun, updateBatchRun, writeInFlight, type InFlightPayment } from "@/lib/familyPaymentGuard";
+import { ME } from "../fixtures";
 import { param } from "../helpers";
 import { c1finWorld } from "./c1fin";
 import type { DbPart, ScreenDef } from "./types";
@@ -87,17 +98,26 @@ export function c4finWorld(): DbPart {
   const payLimit = param("paylimit") === "1";
   const c4Active = !!(param("open") || read || pendingMode || payLimit || param("families"));
 
-  // A payment on its way when the tab was lost: written as the dialogs write it, before the send.
+  // A payment on its way when the tab was lost: written as the dialogs write it, before the send, into
+  // the SAME store the dialogs read (C5, R8-FINANCE Major 3: C4 wrote sessionStorage while the code read
+  // localStorage, so no capture ever showed the panel).
+  const store = typeof window === "undefined" ? null : inFlightStorage();
   if (pendingMode) {
-    try {
-      writeInFlight(window.sessionStorage, [{
-        key: PENDING_KEY, familyId: "fam-1", month: MONTH_B, amount: 1_000_000, method: "Bank Transfer",
-        occurredAt: `${MONTH_B}-28T00:00:00.000Z`, memo: "none", sentAt: Date.now() - 12 * 60 * 1000,
-      }]);
-    } catch { /* storage refused: the panel simply does not show */ }
+    const minutesAgo = pendingMode === "aged" ? 3 * 60 : 12;
+    const entry: InFlightPayment = {
+      key: PENDING_KEY, familyId: "fam-1", month: MONTH_B, amount: 1_000_000, method: "Bank Transfer",
+      occurredAt: `${MONTH_B}-28T00:00:00.000Z`, memo: "none", sentAt: Date.now() - minutesAgo * 60 * 1000,
+      ...(pendingMode === "legacy" ? {} : { userId: pendingMode === "other" ? "user-preview-other-admin" : ME.userId }),
+    };
+    writeInFlight(store, [entry]);
+  } else if (param("keep") !== "1") {
+    // localStorage outlives a capture: a stale entry must not show up in the next screen's shot.
+    try { store?.removeItem(FAMILY_PAYMENT_IN_FLIGHT_STORE); } catch { /* storage refused: nothing kept anyway */ }
   }
-  // Without &pending the tab's own storage is left alone, so a reload in the middle of a send
-  // (the very case R7 Major 3 is about) shows what the dialog kept.
+  // A Batch Payment run from an earlier opening, still finishing in this tab (made up: nothing is sent).
+  if (param("batchrun") === "going" && startBatchRun(MONTH_B, ["fam-1", "fam-c4-pham"])) {
+    updateBatchRun({ done: 1, stopping: true });
+  }
 
   const students = [
     ...((base.tables?.students as any[]) ?? []),
