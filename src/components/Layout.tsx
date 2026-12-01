@@ -37,7 +37,7 @@ import { SectionTabs } from "@/components/SectionTabs";
 import { CheckBadge } from "@/components/admin/CheckBadge";
 import { useCheckProblems } from "@/hooks/useCheckProblems";
 import { problemLines } from "@/lib/checkProblems";
-import { pageTitle } from "@/lib/breadcrumbs";
+import { buildCrumbs, pageTitle } from "@/lib/breadcrumbs";
 
 interface LayoutProps {
   children: ReactNode;
@@ -162,6 +162,16 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
   // One name per page (round 2): the header and the browser tab say "Home" on every home page, and a home page's
   // tab by its own name, whatever title the page passes (src/lib/breadcrumbs.ts pageTitle).
   const shownTitle = pageTitle(location.pathname, location.search, title);
+  // The phone's top bar (R9-ADMIN carried): on a record's page (a student, a class) the page's own heading already
+  // says the record's name, so the bar names the level above it ("Students", "Classes") instead of repeating it.
+  const phoneCrumbs = buildCrumbs(location.pathname, new URLSearchParams(location.search).get("tab"), location.search, title, role);
+  // Only for a record: the address ends in an id and the title is the crumb that stands for it (the last one, one
+  // crumb per part of the address). A page titled by its own kind ("Lesson report", "Payroll", a student's
+  // "Tuition") keeps its title.
+  const parts = location.pathname.split("/").filter(Boolean);
+  const endsInId = /^(?=.*\d)[A-Za-z0-9_-]{16,}$/.test(parts[parts.length - 1] ?? "");
+  const nameAt = title && endsInId && phoneCrumbs.length === parts.length ? phoneCrumbs.length - 1 : -1;
+  const phoneTitle = nameAt > 0 && phoneCrumbs[nameAt].label === title ? phoneCrumbs[nameAt - 1].label : shownTitle;
   const familyTitle = role === "family" ? familyShellTitle(location.pathname, location.search) : null;
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -564,7 +574,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                 )}
               </Button>
               {/* The page's name wraps onto a second line rather than pushing the bell and the account menu off. */}
-              <span className={ivory ? "min-w-0 break-words font-display text-hec-h3 font-medium leading-tight text-hec-ink" : "min-w-0 break-words font-semibold"}>{shownTitle}</span>
+              <span className={ivory ? "min-w-0 break-words font-display text-hec-h3 font-medium leading-tight text-hec-ink" : "min-w-0 break-words font-semibold"}>{phoneTitle}</span>
             </div>
             <div className={ivory ? "flex shrink-0 items-center gap-1" : "flex items-center gap-2"}>
               <VoiceStatusPill />
