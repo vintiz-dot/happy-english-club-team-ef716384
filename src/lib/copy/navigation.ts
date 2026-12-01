@@ -13,7 +13,7 @@ export const navCopy = {
   "family.home": { en: "Home", vi: "Trang chủ", draft: true },
   "family.schedule": { en: "Schedule", vi: "Lịch học", draft: true },
   "family.homework": { en: "Homework", vi: "Bài tập", draft: true },
-  "family.reports": { en: "Reports", vi: "Báo cáo", draft: true },
+  "family.reports": { en: "Class reports", vi: "Báo cáo buổi học", draft: true },
   "family.tuition": { en: "Tuition", vi: "Học phí", draft: true },
   "family.examReports": { en: "Exam reports", vi: "Kết quả kiểm tra", draft: true },
   "family.journal": { en: "Journal", vi: "Nhật ký", draft: true },
