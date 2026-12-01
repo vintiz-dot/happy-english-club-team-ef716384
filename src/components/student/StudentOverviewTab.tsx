@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,6 +7,7 @@ import { StudentEditDrawer } from "@/components/admin/StudentEditDrawer";
 import { ClassLeaderboardShared } from "@/components/shared/ClassLeaderboardShared";
 import { PointsBreakdownChart } from "./PointsBreakdownChart";
 import { describePattern, parseWeeklySlots } from "@/lib/classSchedule";
+import { describeSlots } from "@/lib/classSlotsLine";
 import {
   EmptyState,
   ErrorState,
@@ -250,10 +251,16 @@ export function StudentOverviewTab({
     const details = detailsById.get(cls.id) ?? null;
     const firstRow = rows[0];
     const rowClass = classOf(firstRow);
-    const pattern = details
-      ? describePattern(parseWeeklySlots(details.schedule_template)) ??
-        (details.default_session_length_minutes ? `${details.default_session_length_minutes} min` : null)
-      : null;
+    // C6 (R9-ADMIN Minor P5): "Pattern" showed only a length ("1h 30m"). The class's weekly lessons now, as the class
+    // page's header writes them ("Mon 17:30-19:00, Wed 17:30-19:00"); a class with no weekly slots says its lesson
+    // length, under that name.
+    const slots = details ? parseWeeklySlots(details.schedule_template) : [];
+    const weekly = describeSlots(slots);
+    const lessonLength =
+      details && !weekly
+        ? describePattern(slots) ??
+          (details.default_session_length_minutes ? `${details.default_session_length_minutes} min` : null)
+        : null;
     // The details read applies the class's visibility settings to the teacher; without it, the
     // teacher is the profile row's (as "Ended" shows it).
     const teacherName = details ? details.teacherName : rowClass?.default_teacher?.full_name || null;
@@ -307,8 +314,20 @@ export function StudentOverviewTab({
           {details?.showCurriculum && details.curriculum ? <Fact label="Curriculum">{details.curriculum}</Fact> : null}
           {details?.showAgeRange && details.age_range ? <Fact label="Ages">{details.age_range}</Fact> : null}
           {/* A class running 2h on Wednesday and 90m on Saturday would otherwise
-              advertise a single wrong number: the pattern is shown whole. */}
-          {pattern ? <Fact label="Pattern">{pattern}</Fact> : null}
+              advertise a single wrong number: the pattern is shown whole, each lesson with its day and times, each
+              kept on one line ("Mon 17:30-19:00"), wrapping between them. */}
+          {weekly ? (
+            <Fact label="Weekly lessons" numeric>
+              {weekly.split(", ").map((slot, i) => (
+                <Fragment key={`${slot}-${i}`}>
+                  {i > 0 ? ", " : null}
+                  <span className="whitespace-nowrap">{slot}</span>
+                </Fragment>
+              ))}
+            </Fact>
+          ) : lessonLength ? (
+            <Fact label="Lesson length">{lessonLength}</Fact>
+          ) : null}
         </FactList>
         {details?.teacherBio ? (
           <p className="max-w-prose border-l-2 border-hec-line pl-3 text-hec-small italic text-hec-ink-soft">
