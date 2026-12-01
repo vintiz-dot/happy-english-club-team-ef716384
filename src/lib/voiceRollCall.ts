@@ -10,6 +10,11 @@
  *
  * This file decides everything the screens show: which state a child's print is in (one rule), which card a child
  * gets, who goes first, and what each engine refusal means for a teacher. Pure: no imports.
+ *
+ * The daily reading (owner, 1 Dec 2026): every lesson each child reads a short script (about 25 s) at their own Lark
+ * mic, roll_call_part 'script' with its script_id (20261201170000). A child's first 2 readings wait for the teacher;
+ * after that a reading that is one clear voice, like that child's print and like no one else's, teaches by itself
+ * (lesson_monitor_voice_reading_trust). Anything doubtful waits, with a reason the report words below.
  */
 
 // ---------------------------------------------------------------- 1. how good a child's print is
@@ -95,14 +100,108 @@ export function rollCallOrder(kids: RosterChild[], today: string): RosterChild[]
 /** How many to do in one lesson: about 75 s on the clock each, 5 minutes in all. */
 export const PER_LESSON = 4;
 
+// ---------------------------------------------------------------- 1b. the daily reading's list
+
+/** The register is taken once any child of the lesson has a mark. */
+export function registerTaken(kids: { attendance: string | null }[]): boolean {
+  return kids.some((k) => k.attendance !== null && k.attendance !== "");
+}
+
+/**
+ * Who reads today: consent granted and marked Present or Late. While no register is taken for the lesson, every
+ * consenting child is listed (the screen says so); once it is taken, a child with no mark is not.
+ */
+export function canReadToday(c: RosterChild, taken: boolean): boolean {
+  if (c.consent !== "granted") return false;
+  if (c.attendance === "Present" || c.attendance === "Late") return true;
+  return !taken && (c.attendance === null || c.attendance === "");
+}
+
+/** Why a listed child cannot read today, in words; null when they can. */
+export function notTodayWords(c: RosterChild, taken: boolean): string | null {
+  if (canReadToday(c, taken)) return null;
+  if (c.consent === "withdrawn") return PRINT_WORDS.withdrawn.say;
+  if (c.consent !== "granted") return PRINT_WORDS.no_consent.say;
+  if (c.attendance === "Absent" || c.attendance === "Excused") return `${c.attendance} today.`;
+  return "Not marked Present in the register.";
+}
+
+const micKey = (m: number | null) => (typeof m === "number" && m >= 1 && m <= 4 ? m : 9);
+
+/**
+ * The daily list: those who can read now, by their Lark mic on the board (1 to 4, then children not seated) and
+ * then by name, so the teacher walks round the room; then everyone else by name.
+ */
+export function dailyOrder(kids: RosterChild[], taken: boolean): RosterChild[] {
+  return [...kids].sort((a, b) => {
+    const ca = canReadToday(a, taken) ? 0 : 1, cb = canReadToday(b, taken) ? 0 : 1;
+    if (ca !== cb) return ca - cb;
+    if (ca === 0 && micKey(a.mic) !== micKey(b.mic)) return micKey(a.mic) - micKey(b.mic);
+    return a.name.localeCompare(b.name);
+  });
+}
+
+/** A child with no print, too little, an unknown one or one to renew does the full roll call (read + talk) first. */
+export function needsFullRollCall(state: PrintState): boolean {
+  return state === "none" || state === "some" || state === "unknown" || state === "renew";
+}
+
+/**
+ * Who reads after `currentId`: the next child down the daily list who can read today, has not read or done a roll
+ * call in this lesson, and reads (not the full roll call); wraps round to the top. Null when nobody is left.
+ */
+export function nextReader(order: RosterChild[], currentId: string | null, doneIds: Set<string>, taken: boolean, today: string): RosterChild | null {
+  const start = currentId ? order.findIndex((k) => k.id === currentId) : -1;
+  for (let i = 1; i <= order.length; i++) {
+    const k = order[(start + i + order.length) % order.length];
+    if (!k || k.id === currentId || doneIds.has(k.id)) continue;
+    if (!canReadToday(k, taken)) continue;
+    if (needsFullRollCall(printState(k, today))) continue;
+    return k;
+  }
+  return null;
+}
+
+/** The page's link for a lesson's daily reading (no new route: the roll-call page in daily mode). */
+export function dailyReadingHref(sessionId: string): string {
+  return `/teacher/voice-roll-call/${sessionId}?mode=daily`;
+}
+
 // ---------------------------------------------------------------- 2. the cards (the school's own text)
 
 export type CardBand = "younger" | "older";
-export type Part = "read" | "talk";
+export type Part = "read" | "talk" | "script";
 
-/** Seconds each part aims at (clean speech is about two thirds of it), and where the screen stops a part. */
-export const PART_TARGET_S: Record<Part, number> = { read: 30, talk: 45 };
+/** Seconds each part aims at (clean speech is about two thirds of it), and where the screen stops a read or talk part. */
+export const PART_TARGET_S: Record<Part, number> = { read: 30, talk: 45, script: 25 };
 export const PART_MAX_S = 120;
+
+/** The lesson monitor's floor for one daily reading: clean speech (rollcall SETTINGS script_min_speech_s). */
+export const READING_MIN_S = 8;
+/** Readings a teacher confirms before a child's readings teach by themselves. */
+export const READING_CONFIRMATIONS = 2;
+
+/** A daily script's id as the marks table takes it (lesson_speaker_marks.script_id). */
+export const SCRIPT_ID_RE = /^(picture|junior|teen)-[0-9]{2}$/;
+export function isScriptId(v: unknown): v is string {
+  return typeof v === "string" && SCRIPT_ID_RE.test(v);
+}
+
+/** The script bands as a teacher reads them (the band chip on the daily reading). */
+export type ReadingBand = "picture" | "junior" | "teen";
+export const READING_BANDS: ReadingBand[] = ["picture", "junior", "teen"];
+export const READING_BAND_WORDS: Record<ReadingBand, string> = {
+  picture: "Picture texts (grades 1-3)",
+  junior: "Junior texts (grades 4-6)",
+  teen: "Teen texts (grades 7 and up)",
+};
+export function isReadingBand(v: unknown): v is ReadingBand {
+  return v === "picture" || v === "junior" || v === "teen";
+}
+/** The full roll call's card for a script band: picture texts go with the younger cards. */
+export function cardBandOf(band: ReadingBand): CardBand {
+  return band === "picture" ? "younger" : "older";
+}
 
 export interface ReadLine { text: string; picture?: string }
 export interface Card {
@@ -211,9 +310,13 @@ export function pickCard(band: CardBand, done: number): Card {
   return cards[((Math.trunc(done) % cards.length) + cards.length) % cards.length];
 }
 
-/** The marks the screen writes for a part (lesson_speaker_marks; the server fills class, time and offset). */
-export function partMark(sessionId: string, childId: string, part: Part) {
-  return { session_id: sessionId, kind: "student" as const, student_ids: [childId], roll_call_part: part, client_at: new Date().toISOString() };
+/**
+ * The marks the screen writes for a part (lesson_speaker_marks; the server fills class, time and offset). A daily
+ * reading also names its script (`script_id`, required by the table for that part).
+ */
+export function partMark(sessionId: string, childId: string, part: Part, scriptId?: string | null) {
+  const m = { session_id: sessionId, kind: "student" as const, student_ids: [childId], roll_call_part: part, client_at: new Date().toISOString() };
+  return part === "script" ? { ...m, script_id: isScriptId(scriptId) ? scriptId : null } : m;
 }
 export function stopMark(sessionId: string) {
   return { session_id: sessionId, kind: "stop" as const, student_ids: [] as string[], client_at: new Date().toISOString() };
@@ -240,9 +343,15 @@ export interface RollCallResult {
   soundsLike: string | null;       // another child's id whose print this voice is clearly closer to
   date?: string | null;
   sessionId?: string | null;
-  confirmed?: boolean;
+  confirmed?: boolean;             // a TEACHER answered "this is the child"
   answer?: string | null;
   learned?: boolean;
+  scriptId?: string | null;        // the daily reading's script (picture-03)
+  kind?: string | null;            // the voice group's kind: voice | enrol | roll_call | reading
+  source?: "teacher" | "auto" | null; // who answered the group: a teacher, or the lesson monitor by itself
+  studentId?: string | null;       // whom the answer named
+  wait?: string | null;            // why an unanswered reading waits for the teacher (a code)
+  autoLearned?: boolean;           // the lesson monitor named it as this child by itself, and learned from it
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -250,6 +359,9 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const uuid = (v: unknown): string | null => (typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : null);
 const REASONS: RollCallReason[] = ["no_mic_heard", "mic_unclear", "too_little_speech", "not_one_voice", "no_audio"];
+/** A reason code as the database keeps it (lesson_monitor_voice_groups.wait_reason); anything else is dropped. */
+const code = (v: unknown): string | null => (typeof v === "string" && /^[a-z_]{1,32}$/.test(v) ? v : null);
+const sourceOf = (v: unknown): "teacher" | "auto" | null => (v === "auto" ? "auto" : v === "teacher" ? "teacher" : null);
 
 /** One entry of body.mics.enrol.roll_call or of the status RPC's roll_calls; null when it is not one. */
 export function readResult(x: unknown, childKey = "child"): RollCallResult | null {
@@ -259,9 +371,18 @@ export function readResult(x: unknown, childKey = "child"): RollCallResult | nul
   const outcome = e.outcome === "group" ? "group" : e.outcome === "refused" ? "refused" : null;
   if (!outcome) return null;
   const r = typeof e.reason === "string" ? e.reason : null;
+  const answer = typeof e.answer === "string" ? e.answer : null;
+  // Before 20261201170000 nothing answered by itself: an answer then was a teacher's.
+  const source = sourceOf(e.source) ?? sourceOf(e.answer_source) ?? (answer ? "teacher" : null);
+  const studentId = uuid(e.answered_child) ?? uuid(e.answered_student);
+  const named = e.confirmed === true || (answer === "child" && studentId === childId);
+  // The engine's own note on a reading ("auto": "teach" or why not) is a hint; the database's wait_reason wins.
+  const autoNote = code(e.auto);
+  const scriptId = e.script_id;
+  const wait = answer ? null : code(e.wait_reason) ?? code(e.wait) ?? (autoNote && autoNote !== "teach" ? autoNote : null);
   return {
     childId,
-    part: e.part === "read" || e.part === "talk" ? e.part : null,
+    part: e.part === "read" || e.part === "talk" || e.part === "script" ? e.part : null,
     outcome,
     reason: outcome === "group" ? null : (REASONS.includes(r as RollCallReason) ? (r as RollCallReason) : "other"),
     seconds: num(e.seconds), cleanS: num(e.clean_s), heardS: num(e.heard_s), teacherS: num(e.teacher_s),
@@ -271,10 +392,55 @@ export function readResult(x: unknown, childKey = "child"): RollCallResult | nul
     soundsLike: uuid(e.sounds_like),
     date: typeof e.date === "string" ? e.date : null,
     sessionId: uuid(e.session_id),
-    confirmed: e.confirmed === true,
-    answer: typeof e.answer === "string" ? e.answer : null,
+    confirmed: named && source !== "auto",
+    answer,
     learned: e.learned === true,
+    scriptId: isScriptId(scriptId) ? scriptId : null,
+    kind: code(e.kind),
+    source,
+    studentId,
+    wait,
+    autoLearned: named && source === "auto",
   };
+}
+
+/** A voice group row as "Name the voices" reads it; the 20261201170000 columns are optional (absent before it). */
+export interface GroupAnswer {
+  group_key: string;
+  answer: string | null;
+  student_id: string | null;
+  kind?: string | null;
+  answer_source?: string | null;
+  wait_reason?: string | null;
+}
+
+/** The report's parts with the live answers to their voice groups (the rows win over the report body). */
+export function withGroupRows(results: RollCallResult[], rows: GroupAnswer[] | null | undefined): RollCallResult[] {
+  const by = new Map((rows ?? []).map((r) => [r.group_key, r]));
+  return results.map((r) => {
+    const g = r.group ? by.get(r.group) : undefined;
+    if (!g) return r;
+    const answer = typeof g.answer === "string" ? g.answer : null;
+    const studentId = uuid(g.student_id);
+    const source = answer ? sourceOf(g.answer_source) ?? "teacher" : null;
+    const named = answer === "child" && studentId === r.childId;
+    return {
+      ...r,
+      answer, studentId, source,
+      kind: code(g.kind) ?? r.kind ?? null,
+      wait: answer ? null : code(g.wait_reason) ?? r.wait ?? null,
+      confirmed: named && source !== "auto",
+      autoLearned: named && source === "auto",
+    };
+  });
+}
+
+/** A part's name on the report: "Reading", "Talking", "Daily reading (junior-07)". */
+export function partLabel(r: { part: Part | null; scriptId?: string | null }): string {
+  if (r.part === "read") return "Reading";
+  if (r.part === "talk") return "Talking";
+  if (r.part === "script") return r.scriptId ? `Daily reading (${r.scriptId})` : "Daily reading";
+  return "Turn";
 }
 
 /** A lesson report's roll-call parts (empty for a lesson without one, or a report from before 30 Nov 2026). */
@@ -285,14 +451,82 @@ export function rollCallResults(body: unknown): RollCallResult[] {
 const s1 = (n: number | null) => (n === null ? "?" : `${Math.round(n)} s`);
 const micWord = (m: string | null) => (m ? `mic ${m.slice(3)}` : "a mic");
 
+/** Why a daily reading waits for the teacher (wait_reason codes from the lesson monitor and the auto-name step). */
+export const WAIT_REASONS = [
+  "first_readings", "check", "sounds_like", "weak_match", "close_to_other", "short", "mic_unclear", "not_one_voice",
+  "not_seat_mic", "paused", "auto_share", "auto_off", "no_print", "models_disagree", "no_consent",
+] as const;
+
+/**
+ * One sentence for why a reading waits. `confirmedSoFar`: the child's readings a teacher has confirmed since the
+ * last pause (the trust row), for "reading 1 of 2". Any code this screen does not know: "It needs your check."
+ */
+export function waitWords(wait: string | null | undefined, child: string, o: { confirmedSoFar?: number | null; soundsLike?: string | null } = {}): string {
+  switch (wait) {
+    case "first_readings": {
+      const n = o.confirmedSoFar;
+      return typeof n === "number" && Number.isFinite(n)
+        ? `Reading ${Math.min(Math.max(0, Math.trunc(n)) + 1, READING_CONFIRMATIONS)} of ${READING_CONFIRMATIONS} before ${child}'s readings teach by themselves.`
+        : `One of the first ${READING_CONFIRMATIONS} readings before ${child}'s readings teach by themselves.`;
+    }
+    case "check": return `A spot check: is this ${child}?`;
+    case "sounds_like": return o.soundsLike ? `It sounds more like ${o.soundsLike} than ${child}.` : `It sounds like another child too.`;
+    case "weak_match": return `The match with ${child}'s voiceprint was not strong enough.`;
+    case "close_to_other": return "It is close to another child's voiceprint too.";
+    case "short": return "Too little clear speech to be sure.";
+    case "mic_unclear": return "No single Lark mic carried it clearly.";
+    case "not_one_voice": return "It may be more than one voice.";
+    case "not_seat_mic": return `It came from another mic than the one ${child} sits at.`;
+    case "paused": return `Learning by itself is paused for ${child}: a reading was said not to be them.`;
+    case "auto_share": return `Half of ${child}'s voiceprint already comes from readings learned by themselves.`;
+    case "auto_off": return "Learning by itself is off for now for every child: too many readings were wrong.";
+    case "no_print": return `${child} has no voiceprint to compare it with yet.`;
+    case "models_disagree": return "The two voice checks did not agree.";
+    case "no_consent": return `There is no voiceprint consent on record for ${child}.`;
+    default: return "It needs your check.";
+  }
+}
+
+const WARN_WAITS = new Set(["sounds_like", "close_to_other", "not_one_voice", "mic_unclear", "not_seat_mic", "models_disagree"]);
+
 /** What a teacher reads for one part: a title, why (with the engine's own figures), and what to do next time. */
-export function resultWords(r: RollCallResult, nameOf: (id: string) => string = () => "another child"): { title: string; why: string; next: string | null; tone: "success" | "warn" | "neutral" } {
+export function resultWords(
+  r: RollCallResult,
+  nameOf: (id: string) => string = () => "another child",
+  o: { childName?: string; confirmedSoFar?: number | null } = {},
+): { title: string; why: string; next: string | null; tone: "success" | "warn" | "neutral" } {
+  const child = o.childName ?? nameOf(r.childId);
   if (r.outcome === "group") {
     const warn = r.soundsLike ? ` Careful: this voice sounds more like ${nameOf(r.soundsLike)} than the child you tapped. Listen before you confirm.` : "";
+    if (r.autoLearned) {
+      return {
+        title: "Learned by itself",
+        why: `One clear voice at ${micWord(r.mic)}; closest to ${child}'s voiceprint and to no one else's.`,
+        next: `Not ${child}? Answer "Not ${child}" on the lesson report and it is taken back out.`,
+        tone: "success",
+      };
+    }
     if (r.confirmed) return { title: "Confirmed", why: `${s1(r.cleanS)} of clear speech at ${micWord(r.mic)}.${r.learned ? " Learned by the lesson monitor." : " The lesson monitor learns it on its next run."}`, next: null, tone: "success" };
     if (r.answer && r.answer !== "child") return { title: "Answered: not this child", why: "You answered that this voice is not the tapped child, so nothing of it was learned.", next: "If that was a mistake, change the answer under Name the voices.", tone: "neutral" };
     if (r.answer === "child") return { title: "Named as someone else", why: "You named this voice as a different child; it teaches that child's print.", next: null, tone: "neutral" };
+    if (r.part === "script") {
+      const because = waitWords(r.wait, child, { confirmedSoFar: o.confirmedSoFar, soundsLike: r.soundsLike ? nameOf(r.soundsLike) : null });
+      return {
+        title: "Waiting for you",
+        why: `${because} ${s1(r.cleanS)} of clear speech at ${micWord(r.mic)}.${warn}`,
+        next: `Listen to it, then answer. Nothing is learned until you do.`,
+        tone: r.soundsLike || (r.wait && WARN_WAITS.has(r.wait)) ? "warn" : "neutral",
+      };
+    }
     return { title: "Ready to confirm", why: `${s1(r.cleanS)} of clear speech at ${micWord(r.mic)}.${warn}`, next: "Listen to it under Name the voices and answer \"this is the child\". Nothing is learned until you do.", tone: r.soundsLike ? "warn" : "success" };
+  }
+  if (r.reason === "too_little_speech" && r.part === "script") {
+    return {
+      title: "Too little clear speech",
+      why: `${s1(r.cleanS ?? r.heardS)} of clear speech came through; a daily reading needs ${READING_MIN_S} s.`,
+      next: "Next time the child reads the whole text, loud and clear, at their own mic.",
+      tone: "warn",
+    };
   }
   switch (r.reason) {
     case "no_mic_heard":
@@ -337,21 +571,104 @@ export function byChild(results: RollCallResult[]): { childId: string; parts: Ro
   return [...out.entries()].map(([childId, parts]) => ({ childId, parts }));
 }
 
-/** A one-line summary of a lesson's roll call, for the section heading. */
-export function rollCallSummary(results: RollCallResult[]): string {
-  const kids = byChild(results);
-  const ready = kids.filter((k) => k.parts.some((p) => p.outcome === "group" && !p.confirmed && !p.answer)).length;
-  const done = kids.filter((k) => k.parts.some((p) => p.confirmed)).length;
-  const refused = kids.filter((k) => k.parts.every((p) => p.outcome === "refused")).length;
-  const bits = [`${kids.length} ${kids.length === 1 ? "child" : "children"}`];
-  if (ready) bits.push(`${ready} ready to confirm`);
-  if (done) bits.push(`${done} confirmed`);
-  if (refused) bits.push(`${refused} not usable`);
-  return bits.join(", ");
+/** Where a child stands after a lesson's roll call or reading: one bucket each, the teacher's task first. */
+export type ChildOutcome = "waiting" | "auto" | "confirmed" | "answered" | "refused";
+export function childOutcome(parts: RollCallResult[]): ChildOutcome {
+  const groups = parts.filter((p) => p.outcome === "group");
+  if (groups.some((p) => !p.answer)) return "waiting";
+  if (groups.some((p) => p.autoLearned)) return "auto";
+  if (groups.some((p) => p.confirmed)) return "confirmed";
+  if (groups.length) return "answered";
+  return "refused";
 }
 
+/** A one-line summary of a lesson's roll call and readings, for the section heading. */
+export function rollCallSummary(results: RollCallResult[]): string {
+  const kids = byChild(results);
+  const count = (o: ChildOutcome) => kids.filter((k) => childOutcome(k.parts) === o).length;
+  const auto = count("auto"), done = count("confirmed"), waiting = count("waiting"), refused = count("refused");
+  const bits: string[] = [];
+  if (auto) bits.push(`${auto} learned by ${auto === 1 ? "itself" : "themselves"}`);
+  if (done) bits.push(`${done} confirmed`);
+  if (waiting) bits.push(`${waiting} waiting for you`);
+  if (refused) bits.push(`${refused} not usable`);
+  const head = `${kids.length} ${kids.length === 1 ? "child" : "children"}`;
+  return bits.length ? `${head}: ${bits.join(", ")}` : head;
+}
+
+// ---------------------------------------------------------------- 4. learning by itself (lesson_monitor_voice_reading_trust)
+
+/** A child's reading trust as the status RPC reports it (`reading`); null before 20261201170000. */
+export interface ReadingTrust {
+  confirmed: number | null;        // readings a teacher confirmed since the last pause
+  autoSince: string | null;        // readings teach by themselves since then
+  pausedAt: string | null;
+  pausedReason: string | null;     // teacher_corrected | admin
+  learned: number | null;          // readings learned by themselves (when reported)
+  waiting: number | null;          // readings waiting for a teacher (when reported)
+}
+
+const stamp = (v: unknown): string | null => (typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null);
+
+export function readTrust(v: unknown): ReadingTrust | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = obj(v);
+  return {
+    confirmed: num(o.confirmed) ?? num(o.teacher_confirmed),
+    autoSince: stamp(o.auto_since),
+    pausedAt: stamp(o.paused_at),
+    pausedReason: code(o.paused_reason),
+    learned: num(o.auto_learned) ?? num(o.learned) ?? num(o.readings),
+    waiting: num(o.waiting),
+  };
+}
+
+export type TrustState = "auto" | "waiting" | "paused";
+
+/** Learns by itself once auto_since is set (and not paused since); paused after a correction; else waiting. */
+export function trustState(t: ReadingTrust | null | undefined): TrustState | null {
+  if (!t) return null;
+  if (t.autoSince && (!t.pausedAt || Date.parse(t.autoSince) >= Date.parse(t.pausedAt))) return "auto";
+  if (t.pausedAt) return "paused";
+  return "waiting";
+}
+
+/** "3 Dec" in Hanoi. */
+export function shortDay(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return "";
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(t));
+}
+
+/** The row chip (label) and the class view's line (line) for a child's reading trust; null when not reported. */
+export function trustWords(t: ReadingTrust | null | undefined, child: string): { label: string; line: string; tone: "success" | "warn" | "neutral" } | null {
+  const st = trustState(t);
+  if (!st || !t) return null;
+  const n = Math.min(Math.max(0, Math.trunc(t.confirmed ?? 0)), READING_CONFIRMATIONS);
+  if (st === "auto") {
+    const k = t.learned;
+    return {
+      label: "Learns by itself", tone: "success",
+      line: `Learning by itself since ${shortDay(t.autoSince)}${typeof k === "number" ? ` (${k} reading${k === 1 ? "" : "s"})` : ""}.`,
+    };
+  }
+  if (st === "paused") {
+    const why = t.pausedReason === "admin" ? `Paused ${shortDay(t.pausedAt)} by an admin` : `Paused ${shortDay(t.pausedAt)}: a teacher said a reading was not ${child}`;
+    return {
+      label: n > 0 ? `Paused: ${n} of ${READING_CONFIRMATIONS} confirmed` : "Paused", tone: "warn",
+      line: `${why}; the next ${READING_CONFIRMATIONS} wait for you.${n > 0 ? ` ${n} of ${READING_CONFIRMATIONS} confirmed since.` : ""}`,
+    };
+  }
+  return {
+    label: `Waiting for you: ${n} of ${READING_CONFIRMATIONS} confirmed`, tone: "neutral",
+    line: `Waiting for the teacher: ${n} of ${READING_CONFIRMATIONS} readings confirmed.`,
+  };
+}
+
+// ---------------------------------------------------------------- 5. the class's voiceprints and today's reading
+
 /** The status RPC (lesson_monitor_voice_print_status) as rows the class view renders. */
-export interface StatusChild extends PrintFigures { id: string; name: string; samples: number | null; rollCallS: number | null; rollCalls: RollCallResult[] }
+export interface StatusChild extends PrintFigures { id: string; name: string; samples: number | null; rollCallS: number | null; rollCalls: RollCallResult[]; reading: ReadingTrust | null }
 
 export function readStatus(v: unknown): { publishedAt: string | null; minS: number | null; children: StatusChild[] } {
   const o = obj(v);
@@ -368,12 +685,60 @@ export function readStatus(v: unknown): { publishedAt: string | null; minS: numb
       newest: typeof c.newest === "string" ? c.newest : null, rollCallS: num(c.roll_call_s),
       publishedAt, minS,
       rollCalls: arr(c.roll_calls).map((r) => readResult({ ...obj(r), child: id })).filter((r): r is RollCallResult => r !== null),
+      reading: readTrust(c.reading),
     }];
   });
   return { publishedAt, minS, children };
 }
 
-/** Roll calls a child has done (distinct lessons), for the card rotation. */
+/** Roll calls a child has done (distinct lessons), for the card rotation. Daily readings are not roll calls. */
 export function rollCallsDone(c: { rollCalls: RollCallResult[] }): number {
-  return new Set(c.rollCalls.map((r) => r.sessionId ?? r.date ?? "")).size;
+  return new Set(c.rollCalls.filter((r) => r.part !== "script").map((r) => r.sessionId ?? r.date ?? "")).size;
 }
+
+/** lesson_voice_reading_today(p_session): whether the daily reading applies to a lesson, and how far it got. */
+export interface ReadingToday {
+  applies: boolean;
+  whyNot: "no_monitor" | "no_lark" | "no_consent" | null;
+  classId: string | null;
+  curriculum: string | null;
+  ageRange: string | null;
+  ordinal: number | null;          // the lesson's place among the class's lessons (cancelled ones too): the script
+  present: number;                 // consenting children here (or enrolled, while no register is taken)
+  done: number;                    // children with a reading in this lesson
+}
+
+export function readReadingToday(v: unknown): ReadingToday | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = obj(v);
+  if (typeof o.applies !== "boolean") return null;
+  const why = o.why_not;
+  const ord = num(o.ordinal);
+  return {
+    applies: o.applies,
+    whyNot: why === "no_monitor" || why === "no_lark" || why === "no_consent" ? why : null,
+    classId: uuid(o.class_id),
+    curriculum: typeof o.curriculum === "string" ? o.curriculum : null,
+    ageRange: typeof o.age_range === "string" ? o.age_range : null,
+    ordinal: ord !== null && ord >= 0 ? Math.trunc(ord) : null,
+    present: Math.max(0, Math.trunc(num(o.present) ?? 0)),
+    done: Math.max(0, Math.trunc(num(o.done) ?? 0)),
+  };
+}
+
+/** The lesson action's words: "Daily voice reading · 3 of 7 done" (primary) or "Voice reading 3/7" (a quiet link). */
+export function readingProgressWords(t: Pick<ReadingToday, "present" | "done">, emphasis: "primary" | "secondary"): { text: string; label: string } {
+  const present = t.present, done = Math.min(t.done, t.present);
+  if (present <= 0) return { text: emphasis === "primary" ? "Daily voice reading" : "Voice reading", label: "Daily voice reading" };
+  return {
+    text: emphasis === "primary" ? `Daily voice reading · ${done} of ${present} done` : `Voice reading ${done}/${present}`,
+    label: `Daily voice reading: ${done} of ${present} children done`,
+  };
+}
+
+/** Why a lesson's daily reading does not apply, for the page (the lesson action shows nothing then). */
+export const READING_WHY_NOT: Record<"no_monitor" | "no_lark" | "no_consent", string> = {
+  no_monitor: "The lesson monitor is not on for this class today, so a reading would not be used.",
+  no_lark: "No Lark mics were seen in this class in the last 4 weeks. Read only if the Lark mics are on today.",
+  no_consent: "No child in this lesson has voiceprint consent.",
+};

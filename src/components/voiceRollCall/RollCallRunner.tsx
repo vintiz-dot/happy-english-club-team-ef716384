@@ -15,7 +15,8 @@ export function RollCallRunner({
   name: string;
   mic: number | null;
   card: Card;
-  part: Part;
+  /** The full roll call's two parts; a daily reading has its own runner (ReadingRunner). */
+  part: Exclude<Part, "script">;
   startedAt: number;
   busy: boolean;
   onNext: () => void;
