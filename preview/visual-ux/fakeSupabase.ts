@@ -21,6 +21,7 @@ import { buildDb, getScreen, getState, ME, param, PLUMBING, SIGNED_OUT } from ".
 import { isPicturePath, stubPicture } from "./fakeFiles";
 import { params as askedParams } from "./helpers";
 import { SCHEMA_FUNCTIONS, SCHEMA_RPCS, SCHEMA_TABLES } from "./schema.generated";
+import { c4stuVideoUrl } from "./screens/c4stu";
 
 const SCREEN = getScreen();
 const PERSIST = param("persist") === "1";
@@ -29,6 +30,10 @@ const IN_JOURNEY = SCREEN === "student-home" || SCREEN === "student-homework";
 const PERSIST_KEY = `hec-preview-writes:v1:${IN_JOURNEY ? "student-homework-journey" : SCREEN}`;
 const SAVE = param("save");
 let savesTried = 0;
+// C4 STU: &vupload=hang | fail | fail-first makes supabase.storage uploads (the video hand-in's) never answer, answer an
+// error, or answer an error for the first send's four tries only (the video's Try again then goes through).
+const VUPLOAD = param("vupload");
+let vuploadsTried = 0;
 const said = new Set<string>();
 /** One loud line per distinct problem (a query that runs every render would otherwise flood the console). */
 export const loud = (msg: string) => {
@@ -644,10 +649,17 @@ export const supabase: any = {
   storage: {
     from: () => ({
       getPublicUrl: (p: string) => ({ data: { publicUrl: isPicturePath(p) ? stubPicture(p) : `about:blank#${p}` } }),
-      createSignedUrl: (p: string) => Promise.resolve({ data: { signedUrl: isPicturePath(p) ? stubPicture(p) : `about:blank#${p}` }, error: null }),
+      createSignedUrl: (p: string) => Promise.resolve({ data: { signedUrl: c4stuVideoUrl(p) ?? (isPicturePath(p) ? stubPicture(p) : `about:blank#${p}`) }, error: null }),
       createSignedUrls: (ps: string[]) => Promise.resolve({ data: (ps || []).map((p) => ({ path: p, signedUrl: isPicturePath(p) ? stubPicture(p) : `about:blank#${p}`, error: null })), error: null }),
       list: () => Promise.resolve({ data: [], error: null }),
-      upload: () => new Promise((r) => setTimeout(() => r({ data: { path: "preview" }, error: null }), 250)),
+      upload: () => {
+        vuploadsTried += 1;
+        if (VUPLOAD === "hang") return never();
+        if (VUPLOAD === "fail" || (VUPLOAD === "fail-first" && vuploadsTried <= 4)) {
+          return new Promise((r) => setTimeout(() => r({ data: null, error: { message: `preview: the upload failed (&vupload=${VUPLOAD})` } }), 250));
+        }
+        return new Promise((r) => setTimeout(() => r({ data: { path: "preview" }, error: null }), 250));
+      },
       download: () => Promise.resolve({ data: new Blob(["x"]), error: null }),
       remove: () => Promise.resolve({ data: [], error: null }),
     }),
