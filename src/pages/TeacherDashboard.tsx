@@ -186,7 +186,7 @@ function TeacherDashboardInner() {
           { label: "Class roster", to: `/teacher/classes/${l.class_id}?tab=roster` },
           // The lesson's deck, opened on its class (1 Dec 2026): home -> deck -> Present.
           { label: "Lesson deck", to: `/teacher/books?view=decks&class=${encodeURIComponent(l.class_id)}&session=${encodeURIComponent(l.id)}` },
-          { label: "Materials", to: `/teacher/resources?class=${encodeURIComponent(l.class_id)}` },
+          { label: "Resources", to: `/teacher/resources?class=${encodeURIComponent(l.class_id)}` },
           {
             label: "Homework to grade",
             to: `/teacher/assignments?tab=grade&class=${encodeURIComponent(l.class_id)}&session=${encodeURIComponent(l.id)}`,
