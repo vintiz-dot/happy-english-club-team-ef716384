@@ -16,6 +16,8 @@ import { CLOSING_NOT_KNOWN, FIGURE, SINCE_CLOSE, SOURCE, UNPRICED, type FinanceV
 
 /** The supporting figures, one step under Owed / Collected and the Net figure (Stat draws text-hec-figure). Size only. */
 const SUPPORTING_FIGURES = "[&_.text-hec-figure]:text-hec-h1";
+/** Every definition under a figure keeps a reading measure (C4, R7 Minor 8: ~165 characters a line at 1920). */
+const HINT_MEASURE = "[&_dd]:max-w-prose";
 
 function formatClosedDate(iso: string): string {
   // "D MMM YYYY", the one date form across finance (R2 m14).
@@ -245,7 +247,8 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
           ))}
         </ul>
       )}
-      <p className="mt-2 text-hec-ink-soft">{SINCE_CLOSE.body(monthLabel)}</p>
+      {/* Says which of Recorded's figures differ by what is listed, and which never match (C4, R7 Minor 1). */}
+      <p className="mt-2 text-hec-ink-soft">{SINCE_CLOSE.body(monthLabel, drift.collectedDelta !== 0)}</p>
     </div>
   ) : null;
 
@@ -329,7 +332,8 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
         )}
 
         {/* A closing copy that lacks a billed child who could not be priced: whether the
-            month is closed is not known (C3, QA-ENGINEERING-3). Said once, with Read again. */}
+            month is closed is not known (C3, QA-ENGINEERING-3). Said once; the one Read again
+            is the header's (C4, R7 Minor 2: three sat on one screen). */}
         {data && closingNotKnown && !snapUnknown && (
           <div role="status" className="max-w-prose rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small">
             <p className="flex items-start gap-2 font-medium text-hec-warn">
@@ -339,9 +343,6 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
             <p className="mt-1 text-hec-ink-soft">
               {CLOSING_NOT_KNOWN.body((data.unpricedOutsideSnapshot ?? []).length, monthLabel)}
             </p>
-            <Button variant="outline" size="sm" className="mt-3 min-h-hec-target" onClick={readAgain} disabled={isFetching}>
-              {isFetching ? "Reading again…" : "Read again"}
-            </Button>
           </div>
         )}
 
@@ -392,9 +393,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
             ) : unpricedNames.isError ? (
               <p className="mt-1 text-hec-ink-soft">{UNPRICED.namesFailed}</p>
             ) : null}
-            <Button variant="outline" size="sm" className="mt-3 min-h-hec-target" onClick={readAgain} disabled={isFetching}>
-              {isFetching ? "Reading again…" : "Read again"}
-            </Button>
+            {/* The one Read again is the header's (C4, R7 Minor 2). */}
           </div>
         )}
 
@@ -417,7 +416,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                 and links to the records behind it for the same month. */}
             <Section title="Owed and collected" size="md" as="h3" divided={false}>
               <div className="space-y-6">
-                <StatRow columns={2} phoneColumns={1}>
+                <StatRow columns={2} phoneColumns={1} className={HINT_MEASURE}>
                   {/* A closed month: the other value beside each figure when they differ, and the
                       definition worded for the closing copy (C3, R6 Major 1). Values unchanged. */}
                   <Stat
@@ -445,7 +444,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                     and so does what moved since the close. */}
                 <div className="space-y-2 sm:hidden">{headerNotes}</div>
                 {sinceClosePanel && <div className="sm:hidden">{sinceClosePanel}</div>}
-                <StatRow columns={2} phoneColumns={1} className={SUPPORTING_FIGURES}>
+                <StatRow columns={2} phoneColumns={1} className={`${SUPPORTING_FIGURES} ${HINT_MEASURE}`}>
                   <Stat
                     label="Total Expected Revenue"
                     value={formatVND(displayed.totalExpectedRevenue)}
@@ -476,7 +475,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
 
             {/* Secondary: what was billed, what it cost, then the net */}
             <Section title="Billed and costs" size="md" as="h3">
-              <StatRow columns={4} phoneColumns={1} className={SUPPORTING_FIGURES}>
+              <StatRow columns={4} phoneColumns={1} className={`${SUPPORTING_FIGURES} ${HINT_MEASURE}`}>
                 <Stat
                   label="Billed"
                   value={formatVND(displayed.totalTuitionThisMonth)}
