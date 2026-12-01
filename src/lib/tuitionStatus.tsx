@@ -27,35 +27,15 @@ export function getPaymentStatus(data: TuitionStatusInput): PaymentStatus {
 }
 
 /**
- * Render status badge for tuition - shared across Admin and Student views
+ * Render status badge for tuition - shared across Admin and Student views.
+ * C4 (R7 Minor 9, R6 Minor 11): the raw palette fills (`bg-blue-500`, `green-*`, `amber-*`,
+ * `dark:`) are gone. It draws the same words as before through the Badge's own variants,
+ * which carry both themes, with an icon beside each word (never colour alone): the Ivory
+ * map below. Unpaid stays the warning (R2 Minor 1): red is for overdue, which nothing in
+ * the data says.
  */
 export function getTuitionStatusBadge(status: PaymentStatus, settledInMonth?: string | null) {
-  switch (status) {
-    case 'overpaid':
-      return <Badge className="bg-blue-500">Overpaid</Badge>;
-    case 'settled':
-      return <Badge className="bg-green-500">Settled</Badge>;
-    case 'settled_later':
-      return (
-        <Badge variant="outline" className="border-green-500 text-green-700 bg-green-50 dark:bg-green-950/30">
-          {settledInMonth ? `Settled in ${settledInMonth}` : 'Settled Later'}
-        </Badge>
-      );
-    case 'underpaid':
-      return <Badge variant="outline" className="border-amber-500 text-amber-700">Underpaid</Badge>;
-    case 'unpaid':
-      // One tone for unpaid in every finance view (R2 Minor 1): the warning, with its
-      // word and icon, as getIvoryTuitionStatusBadge draws it. Red is for overdue,
-      // and nothing in the data says a bill is overdue.
-      return (
-        <Badge variant="warning" className="gap-1 whitespace-nowrap">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          Unpaid
-        </Badge>
-      );
-    default:
-      return <Badge variant="secondary">Open</Badge>;
-  }
+  return getIvoryTuitionStatusBadge(status, settledInMonth);
 }
 
 /**
