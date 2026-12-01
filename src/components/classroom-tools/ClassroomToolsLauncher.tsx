@@ -140,8 +140,9 @@ function formatCompact(secs: number): string {
 }
 
 // C4 TCH (R7 N4): where the button sits so that it never covers content or a control.
-//  1. It is an EDGE TAB (44 x 56 px), flush to the right edge, not a round button: the page keeps a 16 px gutter,
-//     so the tab overlaps the page by about as much as the gutter and no more.
+//  1. It is an EDGE TAB (44 x 56 px), flush to the right edge, not a round button. It is wider than a page's 16 px
+//     gutter, so it may cover up to 28 px of a wide page's content column and 12 px of a phone's (32 px gutter),
+//     never a control: measure() below finds anything pressable under it and slides the tab off it.
 //  2. It rises above a fixed or sticky bar at the bottom of the screen (the phone approval bar, a Save bar, the
 //     family bottom bar): any such bar found under it, or any element a page marks with data-tools-clear.
 //  3. It slides up, a lesser step at a time, off any link, button or field it would sit on (arrival, resize,
@@ -149,8 +150,8 @@ function formatCompact(secs: number): string {
 //  4. Where no tool is used (payroll, tuition, finance, reports) it peeks 24 px from the edge, from every width,
 //     and comes out on hover, focus or when a tool is live.
 // Always reachable: a visible tab at every width; the keyboard brings it fully back. Transform only, 140 ms.
-// R8 N2: 44 px wide, the contract's target. The tab is flush to the edge, so the extra width is the page's own gutter
-// (clearAt below proves nothing pressable is under it, plus a 4 px margin to its left).
+// R8 N2: 44 px wide, the contract's target. clearAt below proves nothing pressable is under it, plus a 4 px margin to
+// its left (C6 R9 N8: this comment used to say the extra width is the page's own gutter; it is not, on a phone).
 const TAB_W = 44;
 const TAB_PEEK = 24;
 const TAB_MARGIN = 4;
@@ -307,8 +308,62 @@ export function ClassroomToolsLauncher() {
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const [place, setPlace] = useState<Place>(IN_PLACE);
   // Measured again when the route changes (the page settles over a second), on resize, once scrolling has stopped
-  // and when something is added to or removed from the page (a bar or a control that arrives late). No interval
-  // (R8 N2: it forced layout every 1.5 s on every staff page). Cache reads only, no write.
+  // and when the page's content column changes size (a bar or a control that arrives late moves it). No interval
+  // (R8 N2) and no watch on every DOM change (R9 N8: a page that adds and removes nodes all the time, a meter, a
+  // list, would have been measured four times a second). Cache reads only, no write.
+  useEffect(() => {
+    let timer: number | undefined;
+    const run = () => {
+      try {
+        const next = measurePlace(btnRef.current);
+        if (next) setPlace((prev) => (prev.lift === next.lift && prev.dodge === next.dodge && prev.blocked === next.blocked ? prev : next));
+      } catch {
+        /* leave it where it is */
+      }
+    };
+    const soon = (ms: number) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(run, ms);
+    };
+    const first = [150, 700, 1600].map((ms) => window.setTimeout(run, ms));
+    const onScroll = () => soon(160);
+    // The content column's size, at most one measure per 400 ms (the first change sets the timer, later ones within it
+    // add nothing). Bars outside <main> are fixed to the screen: the route change and the resize find them.
+    let changed: number | undefined;
+    const column = document.querySelector("main") ?? document.body;
+    const observer = typeof ResizeObserver === "function"
+      ? new ResizeObserver(() => {
+          if (changed !== undefined) return;
+          changed = window.setTimeout(() => {
+            changed = undefined;
+            run();
+          }, 400);
+        })
+      : null;
+    // <main> keeps its own box while its page grows, so its direct children (the page, its wrappers) are watched too.
+    observer?.observe(column);
+    Array.from(column.children).slice(0, 8).forEach((child) => observer?.observe(child));
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    phone.addEventListener?.("change", onWidth);
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      phone.removeEventListener?.("change", onWidth);
+    };
+  }, []);
+  // Money pages (payroll, finance, tuition, reports) hold right-aligned amounts, and no classroom tool is used
+  // there: the tab peeks from the edge at every width unless a tool is live (R7 N4: it covered money from 768 px).
+  const location = useLocation();
+  const tab = new URLSearchParams(location.search).get("tab");
+  const moneyPage = location.pathname.startsWith("/teacher/payroll") || location.pathname.startsWith("/tuition")
+    || (location.pathname === "/admin" && (tab === "finance" || tab === "payroll" || tab === "reports" || tab === "tuition"));
+  const [hasFocus, setHasFocus] = useState(false);
+  const [hovering, setHovering] = useState(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const [place, setPlace] = useState<Place>(IN_PLACE);
+  // Measured again when the route changes (the page settles over a second), on resize, once scrolling has stopped
+  // and when the page's content column changes size (a bar or a control that arrives late moves it). No interval
+  // (R8 N2) and no watch on every DOM change (R9 N8: a page that adds and removes nodes all the time, a meter, a
+  // list, would have been measured four times a second). Cache reads only, no write.
   useEffect(() => {
     let timer: number | undefined;
     const run = () => {

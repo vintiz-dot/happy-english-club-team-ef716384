@@ -175,7 +175,7 @@ ok("the tools button is an edge tab: it rises above a bottom bar, slides off con
   /const TAB_W = 44;/.test(launcher) && /\[data-tools-clear\]/.test(launcher) && /export function measurePlace/.test(launcher)
   && /const peek = \(moneyPage \|\| place\.blocked\)/.test(launcher) && !/bottom-4 right-4/.test(launcher) && /transition-\[color,background-color,transform\]/.test(launcher));
 ok("the tools tab is 44 px wide and measures on change, never on a timer (R8 N2)",
-  /const TAB_W = 44;/.test(launcher) && /w-11/.test(launcher) && !/setInterval/.test(launcher) && /new MutationObserver/.test(launcher) && /TAB_MARGIN/.test(launcher));
+  /const TAB_W = 44;/.test(launcher) && /w-11/.test(launcher) && !/setInterval/.test(launcher) && /new ResizeObserver/.test(launcher) && !/new MutationObserver/.test(launcher) && /TAB_MARGIN/.test(launcher));
 ok("the Journal's clear button says what it does: it does not promise every class (R8 N8)",
   !/clearLabel="Show every class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")) && /clearLabel="Choose another class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")));
 ok("the home's links stay on one line where it fits and are a grid only below sm (R8 N4)",
