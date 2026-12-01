@@ -18,6 +18,10 @@
  * Aurelia C4 (R7 Minor 11): the rating is a radio group too (five native radios, arrow keys between them, each named
  * "3 stars" with its Vietnamese), so the form's two single choices are built one way. Send checks everything it needs
  * at once and lists every problem in the one alert (it used to report one per press). The insert is unchanged.
+ *
+ * Aurelia C5 (R8 Minor 11): that alert (and the could-not-send one) stands at the top of the form and takes focus when
+ * Send is pressed, scrolled to at the app's motion level; on a phone it used to wait below the fold, behind the sticky
+ * Send. The checks, the words and the insert are unchanged.
  */
 import { useEffect, useRef, useState } from "react";
 import { Check, CheckCircle2, Star } from "lucide-react";
@@ -29,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useMotionLevel } from "@/components/fx/motion";
 
 const db = supabase as any;
 const RELATIONS = [
@@ -85,11 +90,25 @@ export default function ReceptionFeedback() {
     if (sent) doneRef.current?.focus();
   }, [sent]);
 
+  // C5 (R8 Minor 11): why Send refused (or could not send) is said at the TOP of the form and focused there, at the
+  // app's motion level. It used to sit just above the sticky Send, below the fold on a phone, with focus left on Send.
+  // Only a press of Send moves focus; fixing a field (which also changes the list) never does.
+  const alertRef = useRef<HTMLDivElement>(null);
+  const focusAlert = useRef(false);
+  const level = useMotionLevel();
+  useEffect(() => {
+    if (!focusAlert.current || !alertRef.current) return;
+    focusAlert.current = false;
+    alertRef.current.focus({ preventScroll: true });
+    alertRef.current.scrollIntoView?.({ block: "start", behavior: level === "full" ? "smooth" : "auto" });
+  }, [problems, error, level]);
+
   const send = async () => {
     // Every check first, then one alert that lists them all; nothing is sent until both pass.
     const missing: Array<"message" | "relation"> = [];
     if (message.trim().length < 2) missing.push("message");
     if (!RELATIONS.some((r) => r.value === relation)) missing.push("relation");
+    if (missing.length) focusAlert.current = true;
     if (missing.length) { setSendFailed(false); setError(null); setProblems(missing); return; }
     setProblems([]);
     setBusy(true); setError(null); setSendFailed(false);
@@ -99,7 +118,7 @@ export default function ReceptionFeedback() {
       contact: contact.trim() || null, may_show: mayShow,
     });
     setBusy(false);
-    if (error) { setSendFailed(true); setError(/Too much feedback/.test(error.message) ? WORDS.busyServer : WORDS.failed); return; }
+    if (error) { focusAlert.current = true; setSendFailed(true); setError(/Too much feedback/.test(error.message) ? WORDS.busyServer : WORDS.failed); return; }
     setSent(true);
   };
 
@@ -157,6 +176,27 @@ export default function ReceptionFeedback() {
           </div>
         ) : (
           <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); if (!busy) send(); }} noValidate aria-busy={busy}>
+            {/* Every reason Send refused, in one alert, in the form's order (C4, R7 Minor 11); or why it could not send.
+                At the top of the form and focused when Send is pressed (C5, R8 Minor 11): on a phone it no longer waits
+                below the fold behind the sticky Send. Each field it names is also marked invalid where it is. */}
+            {problems.length > 0 ? (
+              <div id="fb-error" ref={alertRef} tabIndex={-1} role="alert"
+                className="scroll-mt-4 space-y-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+                <ul className="space-y-2">
+                  {problems.map((p) => {
+                    const w = p === "message" ? WORDS.tooShort : WORDS.chooseRelation;
+                    return <li key={p}><Two en={w.en} vi={w.vi} viClassName="text-hec-danger" /></li>;
+                  })}
+                </ul>
+              </div>
+            ) : error ? (
+              <div id="fb-error" ref={alertRef} tabIndex={-1} role="alert"
+                className="scroll-mt-4 space-y-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+                <Two en={error.en} vi={error.vi} viClassName="text-hec-danger" />
+                {sendFailed ? <Two en={WORDS.kept.en} vi={WORDS.kept.vi} viClassName="text-hec-ink-soft" /> : null}
+              </div>
+            ) : null}
+
             {/* One choice of five, as a real radio group (C4, R7 Minor 11), like "I am a..." below: native radios inside
                 each star, arrow keys between them, each named by its number in both languages. Optional: none chosen
                 sends no rating, as before. */}
@@ -247,23 +287,6 @@ export default function ReceptionFeedback() {
                 <span lang="vi" className="mt-1 block text-hec-ink-soft">Trung tâm có thể hiển thị góp ý và tên của tôi trên màn hình tại quầy lễ tân. Nếu bạn không chọn, chỉ trung tâm đọc góp ý của bạn.</span>
               </span>
             </label>
-
-            {problems.length > 0 ? (
-              // Every reason Send refused, in one alert, in the form's order (C4, R7 Minor 11).
-              <div id="fb-error" role="alert" className="space-y-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger">
-                <ul className="space-y-2">
-                  {problems.map((p) => {
-                    const w = p === "message" ? WORDS.tooShort : WORDS.chooseRelation;
-                    return <li key={p}><Two en={w.en} vi={w.vi} viClassName="text-hec-danger" /></li>;
-                  })}
-                </ul>
-              </div>
-            ) : error ? (
-              <div id="fb-error" role="alert" className="space-y-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger">
-                <Two en={error.en} vi={error.vi} viClassName="text-hec-danger" />
-                {sendFailed ? <Two en={WORDS.kept.en} vi={WORDS.kept.vi} viClassName="text-hec-ink-soft" /> : null}
-              </div>
-            ) : null}
 
             {/* The send button stays reachable on a phone: it sticks to the bottom of the visible area, so it sits
                 just above the on-screen keyboard while a field is being typed in. */}

@@ -141,7 +141,8 @@ export default function LessonPlanPicker({ sessionId, classId, date, canEdit }: 
     );
   }
   if (lessons.isLoading || plan.isLoading) return <SkeletonRows rows={2} figure={false} label="Loading the course-book lessons" />;
-  if (!all.length) return <p className={note}>No course book lessons have been added yet.</p>;
+  // Who it waits on and what happens meanwhile (C5, R8 Major 1: the line had no owner and no step).
+  if (!all.length) return <p className={note}>The school has not added this book's lessons yet, so none can be chosen. The report is built from the lesson itself.</p>;
 
   const chosen = plan.data ?? [];
   return (

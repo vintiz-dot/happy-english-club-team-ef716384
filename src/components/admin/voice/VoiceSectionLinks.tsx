@@ -60,7 +60,8 @@ export function VoiceSectionLinks({ diagnostics, className }: { diagnostics: Sec
   const by = new Map<VoiceSectionId, SectionDiagnostic>(diagnostics.map((d) => [d.id, d]));
   return (
     <nav id={REGIONS_ANCHOR} tabIndex={-1} aria-label="Regions of this page" className={cn("min-w-0 scroll-mt-24 focus:outline-none", className)}>
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      {/* Six in a row only from 2xl: at 1280 a sixth of the width wrapped "Partly out of date" (C5, R8 Minor 7). */}
+      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-6">
         {VOICE_SECTIONS.map((s, i) => {
           const d = by.get(s.id);
           const st = d ? diagnosticState(d) : null;

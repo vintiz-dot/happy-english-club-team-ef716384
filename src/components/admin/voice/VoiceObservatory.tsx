@@ -6,11 +6,11 @@
  */
 import { useEffect, useMemo, useRef } from "react";
 import { Clock, RefreshCw } from "lucide-react";
-import { ErrorState, FOCUS, Page, PageHeader, SkeletonCard, SkeletonRows, SkeletonText, StatusBadge } from "@/components/aurelia";
+import { ErrorState, Page, PageHeader, SkeletonCard, SkeletonRows, SkeletonText, StatusBadge } from "@/components/aurelia";
 import { useMotionLevel } from "@/components/fx";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { VOICE_RULES, VOICE_SECTIONS, sectionDiagnostics, snapshotAge, type Overview, type VoiceSectionId } from "@/lib/voiceAdmin";
+import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
+import { VOICE_SECTIONS, ageWords, sectionDiagnostics, snapshotAge, type Overview, type VoiceSectionId } from "@/lib/voiceAdmin";
 import { EnrolmentSection } from "./EnrolmentSection";
 import { HealthSection } from "./HealthSection";
 import { ModelsSection } from "./ModelsSection";
@@ -55,14 +55,16 @@ function Freshness({ o }: { o: Overview }) {
     );
   }
   const published = when(o.snapshot.published_at);
+  // The age in ONE unit across the page (C5, R8 Minor 7): ageWords, as the verdict and the facts lines say it; the
+  // badge says it once, so the sentence does not repeat the rule's hours.
+  const ago = ageWords(age.hours);
   return (
     <>
       <span>Lesson monitor figures published {published ?? "at an unknown time"}</span>
-      {age.stale ? <StatusBadge tone="warn" icon={Clock}>Out of date: {Math.round(age.hours ?? 0)} hours old</StatusBadge> : null}
+      {age.stale ? <StatusBadge tone="warn" icon={Clock}>{ago ? `Out of date: published ${ago}` : "Out of date"}</StatusBadge> : null}
       {age.stale ? (
         <span className="basis-full max-w-prose">
-          They are older than {VOICE_RULES.staleHours} hours, so the seconds of voice, the models' figures and the engine's health may be out
-          of date. {why}
+          The seconds of voice, the models' figures and the engine's health may be out of date. {why}
         </span>
       ) : null}
     </>
@@ -96,10 +98,14 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
         description="How reliably the lesson monitor tells children apart by voice, what teachers have confirmed, who has consented, and whether lessons are being processed. Only administrators can open this page."
         meta={ready ? <Freshness o={o} /> : undefined}
         actions={
-          <Button variant="outline" onClick={onRefresh} disabled={isFetching || isLoading} aria-busy={(isFetching && !isLoading) || undefined}>
-            <RefreshCw aria-hidden="true" className="h-4 w-4" />
-            {isFetching && !isLoading ? "Refreshing…" : "Refresh"}
-          </Button>
+          // A compact outline button on a phone too (C5, R8 Voices raise 2): the header makes each direct child full width,
+          // so it sits in a row of its own and keeps its width; the verdict comes sooner on the first screen.
+          <div className="flex">
+            <Button variant="outline" size="sm" onClick={onRefresh} disabled={isFetching || isLoading} aria-busy={(isFetching && !isLoading) || undefined}>
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />
+              {isFetching && !isLoading ? "Refreshing…" : "Refresh"}
+            </Button>
+          </div>
         }
       />
 
@@ -119,14 +125,9 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
           body={
             <>
               <span className="block">Nothing was changed. Try again; if it keeps failing, tell the developer.</span>
-              {errorMessage(error) ? (
-                <details className="mt-2">
-                  <summary className={cn("inline-flex min-h-hec-target cursor-pointer items-center rounded-hec-sm text-hec-small font-medium text-hec-ink", FOCUS)}>
-                    Details for the developer
-                  </summary>
-                  <span className="mt-1 block break-words">The database said: {errorMessage(error)}</span>
-                </details>
-              ) : null}
+              {/* On the kit's disclosure, like every other "Details" (C5, R8 Voices raise 3), not a bare <details>. */}
+              <ServerDetails className="mt-2" label="Details for the developer"
+                detail={errorMessage(error) ? `The database said: ${errorMessage(error)}` : null} />
             </>
           }
           onRetry={onRefresh}
@@ -139,7 +140,8 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
           {/* What the figures rest on, said once for the page (C2, R5 Minor 10), not under every region. Missing or out-of-date
               figures are said in the published line under the header (C4, R7 Minor 8): one paragraph here, not two.
               C3 (R6 Minor 7): no command line on the page; the command is in docs/project-aurelia/status/C3-LI.md. */}
-          <p className="max-w-prose text-hec-small text-hec-ink-soft">{BASIS_NOTE}</p>
+          {/* C5 (R8 Minor 7): one press away, so one small paragraph is left above the tiles, not two. */}
+          <ServerDetails label="What these figures are" detail={BASIS_NOTE} className="max-w-prose" />
           <VoiceSectionLinks diagnostics={diags} />
           {/* Each region ends with a way back to the list of regions (C2, R5 Minor 10), each named by its region (C4). */}
           <div><ReliabilitySection o={o} diag={diag("reliability")} /><BackToRegions from="Reliability" /></div>

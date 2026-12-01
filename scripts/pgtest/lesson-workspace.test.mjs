@@ -557,9 +557,50 @@ console.log("=== C4 LI (R7 Major 1): one privacy wording, the owner's facts, on 
     /MONITOR_PRIVACY\.who/.test(pilot) && /MONITOR_PRIVACY\.where/.test(pilot) && /MONITOR_PRIVACY\.audio/.test(pilot)
       && /reportsDeletedAfter\(reportDays\)/.test(pilot) && /useMonitorReportDays\(\)/.test(pilot)
       && !/30 days|overnight|school laptop|the morning after/i.test(pilot));
+  // C5 LI (R8 Minor 1), an intended change: the region says the same sentences, but only those that apply to the lesson
+  // (audioPrivacyOf, run below), not the 3-hour deletion for every recording.
   const pl = read("src/components/lessonWorkspace/ProcessingLifecycle.tsx");
-  ok("the workspace's Processing region says the same sentences, only with a recording",
-    /MONITOR_PRIVACY\.where\} \{MONITOR_PRIVACY\.audio\}/.test(pl) && /audio === "present" \|\| audio === "deleted"/.test(pl));
+  ok("the workspace's Processing region says the same sentences, only those audioPrivacyOf says apply",
+    /const privacy = audioPrivacyOf\(audio \?\? null, lifecycle, monitorOn\);/.test(pl)
+      && ["where", "audio", "noReport", "noReportHere"].every((k) => new RegExp(`MONITOR_PRIVACY\\.${k} : null`).test(pl))
+      && !/\{MONITOR_PRIVACY\.where\} \{MONITOR_PRIVACY\.audio\}/.test(pl));
+  // C5 LI (R8 Minor 1): AGENTS' other half, and which sentences a lesson is told.
+  ok("no report: the audio stays, with no number of days and no claim the owner did not make",
+    /3-hour deletion does not apply/.test(P.noReport) && /not switched on for the monitor/.test(P.noReport) && /refused or failed/.test(P.noReport)
+      && /No lesson monitor report is made for this lesson/.test(P.noReportHere)
+      && ![P.noReport, P.noReportHere].some((s) => /laptop|overnight|\bdays?\b|encrypt|never leaves/i.test(s)));
+  const steps = (record, transcribe) => ({ steps: [{ id: "record", state: record }, ...(transcribe ? [{ id: "transcribe", state: transcribe }] : [])] });
+  const AP = (audio, l, on = "unknown") => W.audioPrivacyOf(audio, l, on);
+  eq("deleted audio: only where it went", AP("deleted", steps("done", "done")), { where: true, afterReport: false, noReport: false, noReportHere: false });
+  eq("no recording or not known: nothing", [AP("none", steps("skipped")), AP(null, steps("done", "done"))].map((x) => Object.values(x).some(Boolean)), [false, false]);
+  eq("a saved report: where + the 3-hour deletion", AP("present", steps("done", "done")), { where: true, afterReport: true, noReport: false, noReportHere: false });
+  eq("a stopped or failed recording: this lesson's audio stays, nothing about the monitor",
+    AP("present", steps("failed", "blocked")), { where: false, afterReport: false, noReport: false, noReportHere: true });
+  eq("a refused run: this lesson's audio stays", AP("present", steps("done", "blocked")), { where: false, afterReport: false, noReport: false, noReportHere: true });
+  eq("a class not switched on (as read): this lesson's audio stays", AP("present", steps("done", "current"), "no"), { where: false, afterReport: false, noReport: false, noReportHere: true });
+  eq("waiting, or not visible to this login: both cases with their conditions",
+    [AP("present", steps("done", "current")), AP("present", steps("done", "hidden"), "yes")],
+    [{ where: true, afterReport: true, noReport: true, noReportHere: false }, { where: true, afterReport: true, noReport: true, noReportHere: false }]);
+  const pc = [{ class_id: "c1", enabled: true, starts_on: "2026-11-01", ends_on: null }, { class_id: "c2", enabled: false, starts_on: null, ends_on: null },
+    { class_id: "c3", enabled: true, starts_on: "2026-11-10", ends_on: "2026-11-20" }];
+  eq("monitorOnFor: on in its window, off when disabled or outside, unknown with no row or no read",
+    [W.monitorOnFor(pc, "c1", "2026-11-29"), W.monitorOnFor(pc, "c1", "2026-10-31"), W.monitorOnFor(pc, "c2", "2026-11-29"), W.monitorOnFor(pc, "c3", "2026-11-21"),
+      W.monitorOnFor(pc, "c3", "2026-11-15"), W.monitorOnFor(pc, "c9", "2026-11-15"), W.monitorOnFor(undefined, "c1", "2026-11-29"), W.monitorOnFor(pc, null, "2026-11-29")],
+    ["yes", "no", "no", "no", "yes", "unknown", "unknown", "unknown"]);
+  // The step agrees with the privacy line: a waiting recording of a class not switched on says it will not be transcribed.
+  const off = life({}, { monitorOn: "no" });
+  const offStep = off.steps.find((s) => s.id === "transcribe");
+  eq("a class not switched on: 'will not be transcribed', warn, no 'reads as waiting' caveat",
+    [offStep.state, /not switched on for this class/.test(offStep.detail), off.tone, off.caveat], ["blocked", true, "warn", null]);
+  eq("switch unknown or on: unchanged", [st(life({}, { monitorOn: "unknown" }), "transcribe"), st(life({}, { monitorOn: "yes" }), "transcribe"), st(life({ hasReport: true }, { monitorOn: "no" }), "transcribe")],
+    ["current", "current", "done"]);
+  const hk = read("src/hooks/useLessonWorkspace.ts");
+  ok("the hook applies the switch from the pilot classes' cached read, through select (no new query)",
+    /const pilotRows = useMyPilotClasses\(role === "teacher"\)\.data;/.test(hk) && /select: pilotRows \? withSwitch : undefined/.test(hk)
+      && /lessonLifecycle\(\{ \.\.\.d\.lifecycleInput, monitorOn \}\)/.test(hk));
+  const ws = read("src/components/lessonWorkspace/LessonWorkspace.tsx");
+  ok("the workspace passes monitorOn from the pilot classes it already reads (no new read)",
+    /monitorOn=\{monitorOnFor\(pilot\.data, d\.lesson\?\.classId, d\.lesson\?\.date\)\}/.test(ws) && /const pilot = useMyPilotClasses\(role === "teacher"\);/.test(ws));
   const hook = read("src/hooks/useLessonWorkspace.ts");
   ok("the pilot's window is the workspace's own soft read of the settings (a read, as the caller)",
     /export function useMonitorReportDays/.test(hook) && (hook.match(/from\("lesson_monitor_settings"\)\.select\("report_days"\)\.eq\("id", 1\)\.maybeSingle\(\)/g) ?? []).length === 2);
@@ -899,6 +940,62 @@ console.log("=== C3 review fixes: the jump lands on a field, each photo's tick h
   ok("each photo's share tick is named by its place and caption", /srLabel=\{`Share photo \$\{i \+ 1\} of \$\{draft\.photos\.length\}/.test(page));
 }
 
+console.log("=== C5 LI (R8 Major 1, Minors 2 and 4): the report's one state; a stopped recording in words ===");
+{
+  const f = life({ status: "abandoned", abandonReason: "switch_off" });
+  const r0 = f.steps.find((s) => s.id === "record");
+  eq("switched off: in words, never the code; 'Stopped', not 'Failed'; state, tone and next unchanged",
+    [r0.state, r0.stateWord, f.tone, r0.detail, f.headline],
+    ["failed", "Stopped", "danger", "The recorder was switched off for this class. 50 min of audio were saved.", "Recorded in class: stopped"]);
+  const u = life({ status: "abandoned", abandonReason: "unspecified", recordedS: 0 });
+  eq("a reason the server did not name: 'did not finish', said as failed, never printed",
+    [u.steps[0].stateWord, u.steps[0].detail], ["Failed", "The recording did not finish. No audio was saved."]);
+  eq("abandonWords", ["switch_off", "session_canceled", "deletion requested", "never finished", "  Switch_Off ", "<b>my words</b>", null].map((x) => W.abandonWords(x)),
+    ["The recorder was switched off for this class.", "The lesson was cancelled.", "A deletion was asked for.", "The recording never finished.",
+      "The recorder was switched off for this class.", "The recording did not finish.", "The recording did not finish."]);
+
+  const R0 = { problems: 0, classList: "ready", refused: false, approvedAt: null, canEdit: true };
+  const rr = (over) => W.reportReadiness({ ...R0, ...over });
+  eq("readiness: what is left to fix comes first, counted", [rr({ problems: 2 }).title, rr({ problems: 1 }).title, rr({ problems: 2, refused: true, classList: "failed" }).kind, rr({ problems: 2 }).short],
+    ["2 things to fix before approving", "1 thing to fix before approving", "fix", "2 to fix"]);
+  eq("readiness: a refusal is never 'Ready'", [rr({ refused: true }).kind, rr({ refused: true }).tone, rr({ refused: true }).short], ["refused", "neutral", "Not approved yet"]);
+  eq("readiness: a refusal is said only once Approve can run again (the class list first)",
+    [rr({ refused: true, classList: "loading" }).kind, rr({ refused: true, classList: "failed" }).kind, rr({ refused: true, classList: "lesson_failed" }).kind],
+    ["list_loading", "list_failed", "lesson_failed"]);
+  eq("readiness: approved, then edited here: never the green 'Approved' over changes families have not seen",
+    [rr({ approvedAt: "2026-11-29T10:42:00Z", edited: true }).kind, rr({ approvedAt: "2026-11-29T10:42:00Z", edited: true }).tone, rr({ edited: true }).kind],
+    ["changed", "neutral", "ready"]);
+  eq("readiness: the lesson's details are waited for (the header says the failure)", [rr({ classList: "lesson_failed" }).title, rr({ classList: "lesson_failed" }).tone],
+    ["Waiting for the lesson's details", "neutral"]);
+  eq("readiness: the class list's states", ["loading", "failed", "no_lesson"].map((c) => rr({ classList: c }).kind), ["list_loading", "list_failed", "no_lesson"]);
+  eq("readiness: approved says when; ready says so", [rr({ approvedAt: "2026-11-29T10:42:00Z" }).title, rr({}).title, rr({}).tone],
+    ["Approved for families on 29 Nov 2026, 17:42", "Ready to approve", "success"]);
+  eq("readiness: someone who cannot approve is told only whether it is approved",
+    [rr({ canEdit: false, problems: 3 }).kind, rr({ canEdit: false, approvedAt: "2026-11-29T10:42:00Z" }).kind], ["not_approved", "approved"]);
+  ok("readiness: 'Ready' only with nothing to fix, no refusal and the class list in hand",
+    ["loading", "failed", "lesson_failed", "no_lesson"].every((c) => rr({ classList: c }).title !== "Ready to approve") && rr({ refused: true }).title !== "Ready to approve");
+
+  const page = read2("src/pages/TeacherLessonReportReview.tsx");
+  const editorAt = page.indexOf("const editor = (");
+  const strip = page.indexOf("<ReadinessStrip", editorAt), fieldset = page.indexOf("<fieldset", editorAt), setupAfter = page.indexOf("{draft ? setup : null}", editorAt);
+  ok("with a draft the region opens with its state, then the draft, then the lesson's set-up",
+    editorAt > 0 && strip > editorAt && fieldset > strip && setupAfter > fieldset && /\{draft \? \(\s*<ReadinessStrip[\s\S]{0,900}\) : setup\}/.test(page));
+  ok("the strip and the phone bar say one decision (reportReadiness)", /const readiness = reportReadiness\(\{/.test(page)
+    && /\{readiness\.short\}/.test(page) && /<ReadinessStrip readiness=\{readiness\}/.test(page));
+  ok("after a refusal the page's error keeps no retry of its own, and the one way on says 'Try again'",
+    /<ErrorState title=\{WORDS\.approveFailedTitle\}\s*body=\{<><p>\{WORDS\.approveFailedBody\}<\/p><ServerDetails detail=\{approveFailure\.detail\} \/><\/>\} \/>/.test(page)
+      && /retry \? "Try again"/.test(page));
+  ok("on a phone Rebuild keeps its own width; Build report keeps the full width", /<HeaderActions compact=\{!\(canEdit && !row\)\}>/.test(page)
+    && /size=\{row \? "sm" : "default"\}/.test(page));
+  ok("the phone bar bleeds to both edges (the shell's and the page's gutters)", /sticky bottom-0 z-10 -mx-8 [^"]*px-8 [^"]*sm:-mx-12 sm:px-12 lg:hidden/.test(page));
+  ok("the AI label and who sees it stay in words", /Draft written by the AI/.test(page) && /no family sees any of it until you approve/.test(page));
+  ok("the strip's Approve is an outline that waits for the class list (one filled button per region)",
+    /<ApproveButton outline again=\{!!approved\.data\}[^>]*\n?\s*disabled=\{classList !== "ready"\}/.test(page));
+  ok("an edit sets 'changed'; loading a run and approving clear it",
+    /const edit = \(fn: \(d: Draft\) => void\) => \{\s*setTouched\(true\);/.test(page) && /setReview=\{changeReview\}/.test(page)
+      && (page.match(/setTouched\(false\)/g) ?? []).length === 2 && /edited: touched/.test(page));
+}
+
 // C4 LI (R7 Minors 1 and 12): the real ConfirmDestructiveDialog, rendered in jsdom with a handler that has not answered.
 // Its busy button must SAY the busy label (not a spinner over hidden words), be named by it, and stay open on a refusal.
 console.log("=== C4 LI: the confirm dialog's busy state, rendered ===");
@@ -947,8 +1044,12 @@ console.log("=== C4 LI: the confirm dialog's busy state, rendered ===");
     console.log = logged;
     ok("the dialog renders its action", !!action);
     if (action) {
+      // A pressed button takes focus, and a browser drops focus from a button that becomes disabled; jsdom does neither,
+      // so both are done here as the browser would (C5 LI, R8 Minor 3: the refusal then found focus on nothing).
+      action.focus();
       action.click();
       const busy = await until(() => action.getAttribute("aria-busy") === "true");
+      if (doc.activeElement && doc.activeElement.disabled) doc.activeElement.blur();
       const dialog = doc.querySelector('[role="alertdialog"]');
       ok("busy: the button is marked busy and blocked", !!busy && action.disabled);
       eq("busy: the button's own words are the busy label (its accessible name)", action.textContent.trim(), "Approving…");
@@ -959,6 +1060,11 @@ console.log("=== C4 LI: the confirm dialog's busy state, rendered ===");
       const refused = await until(() => doc.body.textContent.includes("It did not work."));
       ok("refused: the dialog stays open and says so, and the action is back", !!refused && !!doc.querySelector('[role="alertdialog"]')
         && action.textContent.trim() === "Approve and share" && !action.disabled && action.getAttribute("aria-busy") === null);
+      // C5 LI (R8 Minor 3): focus is on the safe button after a refusal, not on the dialog itself.
+      const keep = [...doc.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent.trim() === "Not yet");
+      const focused = await until(() => doc.activeElement === keep);
+      ok("refused: focus is on the safe button ('Not yet'), never left on the dialog", !!keep && !!focused && !keep.disabled,
+        `active: ${doc.activeElement?.tagName} ${doc.activeElement?.getAttribute("role") ?? ""} "${doc.activeElement?.textContent?.trim().slice(0, 30)}"`);
       action.click();
       await until(() => action.getAttribute("aria-busy") === "true");
       w.__settle(true);

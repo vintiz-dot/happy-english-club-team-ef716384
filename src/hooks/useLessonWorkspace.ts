@@ -1,10 +1,12 @@
+import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useMyPilotClasses } from "@/hooks/useLessonMonitor";
 import { recordedLessonState } from "@/lib/recordedLessonState";
 import {
-  canListenFor, classTeacherIdsOf, isStaffRole, lessonLifecycle, monitorView, reportDaysOf, reportReadableFor,
-  type GroupRowIn, type Lifecycle, type MonitorView, type Tri,
+  canListenFor, classTeacherIdsOf, isStaffRole, lessonLifecycle, monitorOnFor, monitorView, reportDaysOf, reportReadableFor,
+  type GroupRowIn, type Lifecycle, type LifecycleInput, type MonitorView, type Tri,
 } from "@/lib/lessonWorkspace";
 
 /**
@@ -69,6 +71,8 @@ export interface LessonWorkspaceData {
   lesson: WorkspaceLesson | null;
   recording: WorkspaceRecording | null;
   lifecycle: Lifecycle;
+  /** What `lifecycle` was made from, so the class's monitor switch (read separately) can be applied (C5). */
+  lifecycleInput?: LifecycleInput;
   /** "present" while the recording's audio exists, "deleted" after retention, "none" with no recording. */
   audio: "present" | "deleted" | "none";
   /**
@@ -119,6 +123,13 @@ export function useLessonWorkspace(sessionId: string | undefined) {
   const userId: string | null = user?.id ?? null;
   const isAdmin = role === "admin";
   const isStaff = isStaffRole(role);
+  // The caller's own pilot classes: the same query (and cache) the workspace already reads for a teacher; an admin's is
+  // not read, so for the office the switch stays unknown (C5).
+  const pilotRows = useMyPilotClasses(role === "teacher").data;
+  const withSwitch = useCallback((d: LessonWorkspaceData): LessonWorkspaceData => {
+    const monitorOn = monitorOnFor(pilotRows, d.lesson?.classId, d.lesson?.date);
+    return monitorOn === "no" && d.lifecycleInput ? { ...d, lifecycle: lessonLifecycle({ ...d.lifecycleInput, monitorOn }) } : d;
+  }, [pilotRows]);
   return useQuery({
     queryKey: ["lesson-workspace", sessionId, role ?? null, userId],
     enabled: !!sessionId,
@@ -217,7 +228,7 @@ export function useLessonWorkspace(sessionId: string | undefined) {
       const draftStatus = draft.data?.status;
       // An empty report read says "no transcript" only when this login could read the report and the read worked.
       const reportReadable: Tri = reports.ok ? reportReadableFor(facts) : "unknown";
-      const lifecycle = lessonLifecycle({
+      const lifecycleInput: LifecycleInput = {
         recording: state,
         recordingRead: recording ? "ok" : recs.ok ? "none" : "unreadable",
         canListen,
@@ -233,7 +244,8 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         draftRead: draft.ok ? "ok" : "failed",
         approvalRead: approved.ok ? "ok" : "failed",
         runsVisible: isAdmin,
-      });
+      };
+      const lifecycle = lessonLifecycle(lifecycleInput);
 
       // The monitor: only when the caller read the report row.
       let groups: GroupRowIn[] = [];
@@ -258,6 +270,7 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         },
         recording,
         lifecycle,
+        lifecycleInput,
         audio: !recording ? "none" : recording.audioDeleted ? "deleted" : "present",
         report: reportRow ? {
           id: reportRow.id, recordingId: reportRow.recording_id, madeAt: reportRow.made_at ?? null,
@@ -275,5 +288,9 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         reportDays,
       };
     },
+    // Aurelia C5 (R8 Minor 1): a class not switched on for the monitor that day (from the caller's own pilot classes, the
+    // same cached read the workspace already makes for a teacher; nothing new is fetched) turns "waiting to be
+    // transcribed" into "will not be", so the step, the header chip and the privacy line agree. Only "no" changes anything.
+    select: pilotRows ? withSwitch : undefined,
   });
 }

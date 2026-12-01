@@ -150,6 +150,18 @@ ok("feedback: the insert is the same row, with no read-back",
     ok("feedback (rendered): the message and the choice are both marked invalid",
       doc.getElementById("fb-message")?.getAttribute("aria-invalid") === "true"
         && [...doc.querySelectorAll('input[name="fb-relation"]')].every((r) => r.getAttribute("aria-invalid") === "true"));
+    // C5 LI (R8 Minor 11): the reasons stand at the top of the form, before the first field, and take focus on Send.
+    const form = doc.querySelector("form");
+    ok("feedback (rendered): the reasons are the form's first thing and hold focus after Send",
+      !!alert && form?.firstElementChild === alert && doc.activeElement === alert, `active: ${doc.activeElement?.id || doc.activeElement?.tagName}`);
+    // Fixing a field changes the list but never moves focus away from where the person is typing.
+    const msg = doc.getElementById("fb-message");
+    msg.focus();
+    const setter = Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, "value").set;
+    setter.call(msg, "Lovely teachers");
+    msg.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await until(() => !doc.getElementById("fb-error")?.textContent.includes("Please write a few words."));
+    ok("feedback (rendered): fixing a field keeps focus in it (only Send moves focus)", doc.activeElement === msg && w.__inserts.length === 0);
   } finally {
     console.log = quiet;
     w.close();

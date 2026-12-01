@@ -360,11 +360,15 @@ export function TranscriptPlayer({
                   {view.endsMissing} line{view.endsMissing === 1 ? " has" : "s have"} no end time stored, so the highlight marks only where {view.endsMissing === 1 ? "it starts" : "they start"}.
                 </p>
               ) : null}
+              {/* `relative` (C5, R8 capture note): the lines' screen-reader words (`sr-only`, absolutely positioned) are then
+                  clipped by this box. Without it their containing block was outside the box, so the lines scrolled out of
+                  it still stretched the page: a jump (scrollIntoView) on the Recording region ran past the end of the
+                  shell into blank paper (measured in Chromium: 274 px past it; `c4li-record-failed`'s 467 px shift). */}
               <div
                 ref={box}
                 onWheel={markScroll}
                 onTouchMove={markScroll}
-                className="rounded-hec-md border border-hec-line bg-hec-surface p-1 lg:max-h-[32rem] lg:overflow-y-auto lg:overscroll-contain"
+                className="relative rounded-hec-md border border-hec-line bg-hec-surface p-1 lg:max-h-[32rem] lg:overflow-y-auto lg:overscroll-contain"
               >
                 {items.length ? (
                   <ol className="space-y-0.5" aria-label={filter === "all" ? "Transcript lines" : `Transcript lines: ${CLASS_WORD[filter as SpeakerClass].toLowerCase()}`}>

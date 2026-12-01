@@ -92,6 +92,12 @@ export interface LifecycleInput {
   approvedAt: string | null;
   /** The caller could read the processing runs (only an admin can): without them a refusal reads as waiting. */
   runsVisible: boolean;
+  /**
+   * Will the lesson monitor take this class's lesson, as read (monitorOnFor over the caller's own pilot classes: switched
+   * on now, and the lesson inside its window)? Only "no" changes anything: a recording waiting to be transcribed then says it will not be, instead
+   * of "waiting" (Aurelia C5, R8 Minor 1: the privacy line and the step must not disagree). Default "unknown".
+   */
+  monitorOn?: Tri;
 }
 
 /**
@@ -185,6 +191,27 @@ const REFUSED_WORDS: Record<string, string> = {
 
 const minutes = (s: number | null): string | null => (s != null && s >= 60 ? `${Math.round(s / 60)} min` : null);
 
+/**
+ * Why the recorder stopped a recording (class_recordings.abandon_reason), in a teacher's words (Aurelia C5, R8 Minor 4: the
+ * raw code reached the sentence). The server's own reasons are named; anything else (a page's own text, "unspecified") is
+ * said as "it did not finish", never printed. The first three are a recording stopped on purpose, not a fault: their step
+ * says "Stopped" rather than "Failed" (the state, its tone and what comes next are unchanged).
+ */
+const ABANDON_WORDS: Record<string, string> = {
+  switch_off: "The recorder was switched off for this class.",
+  session_canceled: "The lesson was cancelled.",
+  "deletion requested": "A deletion was asked for.",
+  "never finished": "The recording never finished.",
+  "stopped after the lesson window": "The recording was stopped after the lesson window.",
+};
+const STOPPED_ON_PURPOSE = new Set(["switch_off", "session_canceled", "deletion requested"]);
+
+/** The record step's sentence for a recording that did not complete. */
+export function abandonWords(reason: string | null | undefined): string {
+  const key = String(reason ?? "").trim().toLowerCase();
+  return ABANDON_WORDS[key] ?? "The recording did not finish.";
+}
+
 export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   const step = (
     id: LifecycleStep["id"], title: string, state: StepState, detail: string, next: string | null = null,
@@ -221,9 +248,13 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
     // 1. record
     if (r.key === "recording") steps.push(step("record", "Recorded in class", "current", "Recording now.", "It is saved when the teacher stops the recorder."));
     else if (r.key === "failed") {
-      steps.push(step("record", "Recorded in class", "failed",
-        `The recording failed${i.abandonReason ? ` (${String(i.abandonReason).slice(0, 80)})` : ""}.${saved ? ` ${saved} of audio were saved.` : i.recordedS === 0 ? " No audio was saved." : ""}`,
-        "No transcript is made from it. You can paste a transcript for this lesson."));
+      // The reason in words, never its code (C5, R8 Minor 4); "failed" is not said twice.
+      const why = i.abandonReason ? abandonWords(i.abandonReason) : "The recording failed.";
+      const failed = step("record", "Recorded in class", "failed",
+        `${why}${saved ? ` ${saved} of audio were saved.` : i.recordedS === 0 ? " No audio was saved." : ""}`,
+        "No transcript is made from it. You can paste a transcript for this lesson.");
+      const onPurpose = STOPPED_ON_PURPOSE.has(String(i.abandonReason ?? "").trim().toLowerCase());
+      steps.push(onPurpose ? { ...failed, stateWord: "Stopped" } : failed);
     } else steps.push(step("record", "Recorded in class", "done", saved ? `${saved} of audio saved.` : "The recording finished."));
 
     // 2. upload
@@ -257,6 +288,11 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
       steps.push(step("transcribe", "Transcribed", "blocked", `It will not be transcribed: ${why}.`, "Paste a transcript if you have one."));
     } else if (r.key === "retry") {
       steps.push(step("transcribe", "Transcribed", "current", `The last attempt failed${i.runReason ? ` (${i.runReason})` : ""}.`, "It is tried again on the next processing run."));
+    } else if (i.monitorOn === "no") {
+      // queued, but the class is not switched on for the monitor that day (as read): nothing will take it (C5).
+      // Today's switch (or the class's window, which is per day): "not switched on", never "was not on that day".
+      steps.push(step("transcribe", "Transcribed", "blocked",
+        "It will not be transcribed: the lesson monitor is not switched on for this class.", "Paste a transcript if you have one."));
     } else if (reportReadable === "yes") {
       // queued: "waiting" only where an empty report read means none was made (Aurelia LI r3, ruling 2).
       steps.push(step("transcribe", "Transcribed", "current", "Waiting to be transcribed.", "The transcript appears here once it is saved."));
@@ -306,7 +342,7 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
       : `${current.title}: ${current.stateWord.toLowerCase()}`;
 
   // Only where the step says "waiting" (the report is readable): a refusal the login cannot see reads as waiting.
-  const caveat = !i.runsVisible && r?.key === "queued" && reportReadable === "yes"
+  const caveat = !i.runsVisible && r?.key === "queued" && reportReadable === "yes" && i.monitorOn !== "no"
     ? "This account cannot see the processing log, so a lesson that will not be transcribed still reads as waiting."
     : null;
 
@@ -484,6 +520,60 @@ export function processingAudio(
   if (audio === "present") return "present";
   if (audio === "deleted") return inHand ? "deleted" : null;
   return null;
+}
+
+/**
+ * Which of the privacy sentences (MONITOR_PRIVACY, src/lib/lessonMonitor.ts) apply to the lesson on screen (Aurelia C5,
+ * R8 Minor 1: the 3-hour deletion was said for every recording, a refused run and deleted audio included).
+ * - "where": where the monitor sends audio (said while audio exists or after it was used, never when no report comes);
+ * - "afterReport": the 3-hour deletion after a saved report;
+ * - "noReport": the general "with no report, the audio stays";
+ * - "noReportHere": this lesson gets no report (a stopped or failed recording, a refused run, a class not switched on).
+ * Decided only from what the page read: the audio line (processingAudio), the lifecycle's steps, and whether the class is
+ * switched on for the monitor on the lesson's day as read (`monitorOn`; "unknown" when not read: then both cases are said).
+ * Audio already deleted says only where it went.
+ */
+export interface AudioPrivacy { where: boolean; afterReport: boolean; noReport: boolean; noReportHere: boolean }
+
+export function audioPrivacyOf(
+  audio: "present" | "deleted" | "none" | null,
+  lifecycle: Pick<Lifecycle, "steps">,
+  monitorOn: Tri,
+): AudioPrivacy {
+  const none: AudioPrivacy = { where: false, afterReport: false, noReport: false, noReportHere: false };
+  if (audio === "deleted") return { ...none, where: true };
+  if (audio !== "present") return none;
+  const record = lifecycle.steps.find((s) => s.id === "record");
+  const transcribe = lifecycle.steps.find((s) => s.id === "transcribe");
+  // A report was saved: the early deletion is due (or waits for the hold), as the sentence says.
+  if (transcribe?.state === "done") return { ...none, where: true, afterReport: true };
+  // No report will come: a recording that did not complete, a refused run, or a class not switched on that day.
+  if (record?.state === "failed" || transcribe?.state === "blocked" || monitorOn === "no") return { ...none, noReportHere: true };
+  // Not known yet (waiting, running, a retry, or a state this login cannot see): both cases, each with its condition.
+  return { where: true, afterReport: true, noReport: true, noReportHere: false };
+}
+
+/**
+ * Will the lesson monitor take this class's lesson? From the caller's own pilot classes as already read
+ * (lesson_monitor_my_classes: a class's row, `enabled`, `starts_on` / `ends_on`): "no" when the class is switched off NOW
+ * (a waiting lesson is then never taken) or the lesson's day is outside its window. "unknown" when they were not read, or
+ * when the class has no row there (that list holds only the classes the caller stands for, so a missing row proves nothing).
+ * The words that use it say "not switched on for this class", never "was not on that day".
+ */
+export function monitorOnFor(
+  rows: { class_id: string; enabled: boolean; starts_on: string | null; ends_on: string | null }[] | null | undefined,
+  classId: string | null | undefined,
+  day: string | null | undefined,
+): Tri {
+  if (!rows || !classId || !day) return "unknown";
+  const row = rows.find((r) => r.class_id === classId);
+  if (!row) return "unknown";
+  if (row.enabled === false) return "no";
+  if (row.enabled !== true) return "unknown"; // a row without the switch says nothing
+  const d = String(day).slice(0, 10);
+  if (row.starts_on && d < String(row.starts_on).slice(0, 10)) return "no";
+  if (row.ends_on && d > String(row.ends_on).slice(0, 10)) return "no";
+  return "yes";
 }
 
 // ---------------------------------------------------------------- 2. the monitor view
@@ -1341,6 +1431,71 @@ export function approvalSummary(c: ApprovalCounts): string[] {
     ? `The review quiz (${c.quiz.questions} ${c.quiz.questions === 1 ? "question" : "questions"}) is set as homework${c.quiz.due ? `, due ${lessonDay(c.quiz.due)}` : ""}.`
     : "No review quiz is set.");
   return out;
+}
+
+/** What the page knows about the class list Approve needs (the lesson's read, then its enrolments with names). */
+export type ClassListState = "ready" | "loading" | "failed" | "lesson_failed" | "no_lesson";
+
+export type ReadinessKind =
+  | "fix" | "refused" | "lesson_failed" | "no_lesson" | "list_failed" | "list_loading" | "approved" | "changed" | "ready" | "not_approved";
+
+export interface ReportReadiness {
+  kind: ReadinessKind;
+  tone: "danger" | "success" | "neutral";
+  /** The state in one line, said first in the Report region. */
+  title: string;
+  /** The same, short, for the phone's approval bar. */
+  short: string;
+}
+
+/**
+ * Where a drafted report stands, said first in the Report region and in the phone's approval bar from ONE decision
+ * (Aurelia C5, R8 Major 1 and Minor 2: the region's first screen said nothing about it, and after a refusal the page said
+ * a green "Ready to approve" twice beside the failure). In order: what is left to fix; the lesson's details, once, as
+ * waiting (the failure itself is said in the page header); the class list; a refused approval (never "Ready" beside it,
+ * and said only once Approve can run again); approved, unless the draft was edited on this page since it was loaded
+ * (edits are saved nowhere until Approve, so families have not seen them: "changed"); ready. Someone who cannot approve
+ * (a TA) is told only whether it is approved.
+ */
+export function reportReadiness(i: {
+  problems: number;
+  classList: ClassListState;
+  refused: boolean;
+  approvedAt: string | null;
+  canEdit: boolean;
+  /** The draft or the review was changed on this page since it was loaded. Default false. */
+  edited?: boolean;
+}): ReportReadiness {
+  const approvedOn = i.approvedAt ? hanoiDateTime(i.approvedAt) : "";
+  const approved: ReportReadiness = {
+    kind: "approved", tone: "success",
+    title: approvedOn ? `Approved for families on ${approvedOn}` : "Approved for families",
+    short: approvedOn ? `Approved ${approvedOn}` : "Approved",
+  };
+  if (!i.canEdit) {
+    return i.approvedAt ? approved : { kind: "not_approved", tone: "neutral", title: "Not approved yet", short: "Not approved yet" };
+  }
+  if (i.problems > 0) {
+    return {
+      kind: "fix", tone: "danger",
+      title: i.problems === 1 ? "1 thing to fix before approving" : `${i.problems} things to fix before approving`,
+      short: `${i.problems} to fix`,
+    };
+  }
+  if (i.classList === "lesson_failed") return { kind: "lesson_failed", tone: "neutral", title: "Waiting for the lesson's details", short: "Waiting for the lesson's details" };
+  if (i.classList === "no_lesson") {
+    return { kind: "no_lesson", tone: "danger", title: "This lesson could not be found, so its report cannot be approved", short: "This lesson could not be found" };
+  }
+  if (i.classList === "failed") {
+    return { kind: "list_failed", tone: "danger", title: "The class list could not be loaded, so the report cannot be approved yet", short: "The class list could not be loaded" };
+  }
+  if (i.classList === "loading") return { kind: "list_loading", tone: "neutral", title: "Loading the class list: Approve is ready once it has loaded", short: "Loading the class list…" };
+  if (i.refused) return { kind: "refused", tone: "neutral", title: "Not approved yet: the last try was refused", short: "Not approved yet" };
+  if (i.approvedAt && i.edited) {
+    return { kind: "changed", tone: "neutral", title: "Changed since it was approved: approve again to share the changes", short: "Changes not shared yet" };
+  }
+  if (i.approvedAt) return approved;
+  return { kind: "ready", tone: "success", title: "Ready to approve", short: "Ready to approve" };
 }
 
 /**

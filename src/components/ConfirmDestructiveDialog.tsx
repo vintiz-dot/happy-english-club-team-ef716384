@@ -20,7 +20,7 @@
  * at the app's motion level "off" and leaves a busy button with no name. Props and tones are unchanged;
  * `ConfirmDialog` is the same component under the name of what it now also does (confirm, not only delete).
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Hourglass } from "lucide-react";
 import {
   AlertDialog,
@@ -63,11 +63,20 @@ export function ConfirmDestructiveDialog({
   const ivory = useIvory();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
 
   // A dialog opened again starts clean.
   useEffect(() => {
     if (open) setFailure(null);
   }, [open]);
+
+  // After a refusal, focus goes back to the safe button (Aurelia C5, R8 Minor 3). While the handler ran, the focused
+  // action was disabled, which drops focus onto the dialog itself; nothing put it back, so a keyboard or screen-reader
+  // user met "It did not work." with focus on nothing they could press. The failure and the end of busy arrive in one
+  // render, so this runs once per refusal, with the safe button enabled again.
+  useEffect(() => {
+    if (failure !== null && !busy) keepRef.current?.focus();
+  }, [failure, busy]);
 
   const confirm = async () => {
     setBusy(true);
@@ -109,7 +118,7 @@ export function ConfirmDestructiveDialog({
           </div>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{keepLabel}</AlertDialogCancel>
+          <AlertDialogCancel ref={keepRef} disabled={busy}>{keepLabel}</AlertDialogCancel>
           <Button
             variant={tone === "confirm" ? "default" : "destructive"}
             className="w-full sm:w-auto"

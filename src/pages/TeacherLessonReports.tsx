@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronUp, Play, ShieldCheck, Trash2, Unlink } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
@@ -20,6 +20,8 @@ import {
 } from "@/hooks/useLessonMonitor";
 import { groupHints, groupSpans, hasVoices, lineVoices, speakerOf } from "@/lib/lessonMonitorVoices";
 import { VoiceGroups } from "@/components/lessonMonitor/VoiceGroups";
+import { VOICE_GROUPS_TARGETS } from "@/components/lessonWorkspace/voiceGroupsFrame";
+import { Disclosure, useMotionLevel } from "@/components/fx";
 
 /**
  * /teacher/lesson-reports - the lesson monitor pilot (Option A, D-28). The
@@ -78,16 +80,7 @@ export default function TeacherLessonReports() {
           actions={<TextLink to="/teacher/class-reports" arrow>All lesson reports</TextLink>}
         />
 
-        {/* Who can read these reports, where the audio goes and how long it is kept: the owner's facts, said in the
-            same words as the lesson workspace (MONITOR_PRIVACY). The report window only when it was read. */}
-        <div className="flex items-start gap-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
-          <ShieldCheck className="h-4 w-4 mt-0.5 shrink-0 text-hec-leaf" aria-hidden />
-          <div className="min-w-0 space-y-1">
-            <p>{MONITOR_PRIVACY.who}{reportsDeletedAfter(reportDays) ? ` ${reportsDeletedAfter(reportDays)}` : ""}</p>
-            <p>{MONITOR_PRIVACY.where}</p>
-            <p>{MONITOR_PRIVACY.audio}</p>
-          </div>
-        </div>
+        <PrivacyBox reportDays={reportDays} />
 
         {selected ? (
           <ReportDetail key={selected} id={selected} onBack={back} />
@@ -112,6 +105,41 @@ export default function TeacherLessonReports() {
         )}
       </Page>
     </Layout>
+  );
+}
+
+/**
+ * Who can read these reports, where the audio goes and how long it is kept: the owner's facts, said in the same words
+ * as the lesson workspace (MONITOR_PRIVACY). The report window only when it was read. Who may open a report is always
+ * shown; where the audio goes, when it is deleted and what happens with no report wait one press away, behind "Where
+ * the audio goes", so the first report is on the first phone screen (C5, R8 "what would raise the score" 3). Every
+ * report listed here has been saved, so the 3-hour deletion applies to them; the no-report case is said with its
+ * condition (R8 Minor 1).
+ */
+function PrivacyBox({ reportDays }: { reportDays: number | null }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const level = useMotionLevel();
+  const days = reportsDeletedAfter(reportDays);
+  return (
+    <div className="flex items-start gap-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
+      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p>{MONITOR_PRIVACY.who}{days ? ` ${days}` : ""}</p>
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
+          className={cn("-ml-1 inline-flex min-h-hec-target items-center gap-1 rounded-hec-sm px-1 font-medium text-hec-ink underline-offset-4 hover:underline", FOCUS)}>
+          <ChevronDown aria-hidden="true" className={cn("h-4 w-4 shrink-0", level !== "off" && "transition-transform duration-hec-tab ease-hec motion-reduce:transition-none", open && "rotate-180")} />
+          Where the audio goes
+        </button>
+        <Disclosure id={id} open={open}>
+          <div className="space-y-1 pb-1">
+            <p>{MONITOR_PRIVACY.where}</p>
+            <p>{MONITOR_PRIVACY.audio}</p>
+            <p>{MONITOR_PRIVACY.noReport}</p>
+          </div>
+        </Disclosure>
+      </div>
+    </div>
   );
 }
 
@@ -261,8 +289,12 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
       </section>
 
       {groups.data && groups.data.length > 0 && (
-        <VoiceGroups reportId={id} rows={groups.data} voices={voices} lines={view.lines} kids={roster.data ?? []}
-          nameOf={nameOf} play={player.gone ? undefined : (t, until) => void player.play(t, until)} hints={hints} spans={spans} />
+        // The same 44 px controls and still saving mark as in the workspace (C5, R8 Minor 6); its card stays, like this
+        // page's other parts.
+        <div className={VOICE_GROUPS_TARGETS}>
+          <VoiceGroups reportId={id} rows={groups.data} voices={voices} lines={view.lines} kids={roster.data ?? []}
+            nameOf={nameOf} play={player.gone ? undefined : (t, until) => void player.play(t, until)} hints={hints} spans={spans} />
+        </div>
       )}
 
       <Feedback row={q.data} />

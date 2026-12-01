@@ -239,14 +239,17 @@ const ResetPassword = () => {
             </Button>
           ) : null}
         </div>
-        <div className="mt-8 border-t border-hec-line pt-6">
-          <Link
-            to="/claim"
-            className={cn("flex min-h-hec-target items-start gap-3 rounded-hec-sm text-hec-small text-hec-ink-soft", FOCUS)}
-          >
-            <KeyRound aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-hec-brass" />
-            <BiLine k="reset.expiredCard" viClassName="text-hec-caption" />
-          </Link>
+        {/* The reason is plain text; the way there is a link that looks like one, in the house link style (brass,
+            underlined, 44 px), so a family with a school login and no email sees where to go (C5, R8 Minor 10). */}
+        <div className="mt-8 flex items-start gap-3 border-t border-hec-line pt-6 text-hec-small text-hec-ink-soft">
+          <KeyRound aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-hec-brass" />
+          <div className="min-w-0 space-y-1">
+            <p><BiLine k="reset.expiredCard" viClassName="text-hec-caption" /></p>
+            <Link to="/claim" className={cn(LINK_BUTTON, "-ml-1 underline")}>
+              <BiLine k="reset.expiredCardLink" viClassName="text-hec-caption font-normal text-current" />
+              <span aria-hidden="true" className="ml-1 shrink-0">→</span>
+            </Link>
+          </div>
         </div>
       </AuthFrame>
     );
