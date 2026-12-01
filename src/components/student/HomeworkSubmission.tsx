@@ -50,6 +50,17 @@
  *   V5  the panels, the read-back failure, the photo-again and too-big lines and every Try again follow the band's
  *       rule (Bi), like the toasts.
  *   V7  a file that is not a photo is called a file ("Your file did not upload."), chosen from the file itself.
+ *
+ * C6 STU (R9-STUDENT, 2 Dec 2026), presentation only; the upload, the upsert, the bonus row, the thank-you insert and
+ * every read keep their arguments:
+ *   W2  a video homework's cue card is told the task the sheet printed, so it is not printed twice.
+ *   W3  "Say thank you" sends no toast: the line that replaces the button ("You said thank you") is a status line, and
+ *       a thank-you that failed is one line under the button, which stays. Nothing covers the sheet's foot.
+ *   W4  the marked result says "Graded" once (the sheet's header badge): its card keeps the grade and the date.
+ *   W5  the marked result's lines carry their Vietnamese for the bands that read it.
+ *   W6  a failed hand-in says only what is still there (the writing and the file, or the file alone), and the chosen
+ *       file's chip is neutral: leaf is for what succeeded, and "ready to send" is not a success.
+ *   W10 a saved answer that cannot be read back yet says so in the one failure look (FailPanel, the quiet note).
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -107,6 +118,9 @@ interface HomeworkSubmissionProps {
 /** The secondary button of the system (nova/ivory), small, for the small actions of the form. */
 const SECONDARY = cn(BUTTON_SECONDARY, "max-w-full px-4 text-hec-small");
 
+/** The Vietnamese under a small capitals label: in its own case, not spaced out (R9 W5). */
+const CAPTION_VI = "text-hec-caption normal-case tracking-normal";
+
 /**
  * The one primary button of the dialog: the same recipe as the dialog's own primary beside it. C3 STU (R6 N1): in the
  * sheet's foot on a phone it fills its own row (the slot is the row's full width), so "Write my answer" and "Send to
@@ -137,14 +151,23 @@ const IMAGE_FILE = /\.(jpe?g|png|webp|gif)$/i;
 const PHOTO_NAME = /\.(jpe?g|png|webp|gif|heic|heif)$/i;
 const isPhoto = (name: string | null | undefined, type?: string) => (type ?? "").startsWith("image/") || PHOTO_NAME.test(name ?? "");
 
-/** What a failed step says, in the school's words; "photo" or "file" by what was chosen (R8 V7). */
-function failWords(stage: SendStage, photo: boolean): { title: StudentCopyKey; body: StudentCopyKey | null } {
+/**
+ * What a failed step says, in the school's words; "photo" or "file" by what was chosen (R8 V7), and "your writing"
+ * only when there is some (R9 W6: a hand-in with only a file said "Your writing and the file ... are still here"
+ * over an empty answer box).
+ */
+function failWords(stage: SendStage, photo: boolean, writing: boolean): { title: StudentCopyKey; body: StudentCopyKey | null } {
   if (stage === "upload") {
     return photo
-      ? { title: "hwd.failUploadTitle", body: "hwd.failUploadBody" }
-      : { title: "hwd.failUploadFileTitle", body: "hwd.failUploadFileBody" };
+      ? { title: "hwd.failUploadTitle", body: writing ? "hwd.failUploadBody" : "hwd.failUploadOnlyBody" }
+      : { title: "hwd.failUploadFileTitle", body: writing ? "hwd.failUploadFileBody" : "hwd.failUploadFileOnlyBody" };
   }
-  if (stage === "save") return { title: "hwd.failSaveTitle", body: photo ? "hwd.failSaveBody" : "hwd.failSaveFileBody" };
+  if (stage === "save") {
+    const body: StudentCopyKey = photo
+      ? writing ? "hwd.failSaveBody" : "hwd.failSaveOnlyBody"
+      : writing ? "hwd.failSaveFileBody" : "hwd.failSaveFileOnlyBody";
+    return { title: "hwd.failSaveTitle", body };
+  }
   if (stage === "tooBig") return { title: "hwd.tooBig", body: null };
   return { title: "hwd.failTitle", body: "hwd.failBody" };
 }
@@ -191,6 +214,9 @@ export default function HomeworkSubmission(props: HomeworkSubmissionProps) {
         // C5 STU (R8 V1): the sheet's foot holds the recorder's one primary, and "Choose a video" beside it
         sendSlot={props.sendSlot}
         asideSlot={props.asideSlot}
+        // C6 STU (R9 W2): the sheet that hands its homework in has printed its body as "1 What to do" (none when the
+        // body is empty); the recorder's cue card does not print it again. No homework given: as before.
+        taskShown={props.homework ? (props.homework.body ?? null) : undefined}
       />
     );
   }
@@ -335,13 +361,15 @@ function WrittenHomeworkSubmission({
       });
       if (error) throw error;
     },
+    // C6 STU (R9 W3): no toast either way. The line that replaces the button says it was sent (a status line, so it is
+    // heard); a failure is one line under the button, which stays for another go. A toast repeated the line and lay
+    // over the sheet's foot, its only control, for four seconds.
     onSuccess: () => {
       setThanked(true);
       soundManager.play("success");
-      toast.success(en("hwd.thankSent"), sayLine("hwd.thankSent"));
     },
-    onError: () => {
-      toast.error(en("hwd.thankFail"), sayLine("hwd.thankFail"));
+    onError: (error: unknown) => {
+      console.error("Thank you not sent:", error);
     },
   });
 
@@ -620,6 +648,10 @@ function WrittenHomeworkSubmission({
   ) : null;
 
   const when = handedWhen(existingSubmission?.submitted_at);
+  /** when it was marked: "1 Dec" as before, and "1/12" beneath for the bands that read Vietnamese (R9 W5) */
+  const gradedAt = existingSubmission?.graded_at ? new Date(existingSubmission.graded_at) : null;
+  const gradedOn = gradedAt && !Number.isNaN(gradedAt.getTime()) ? { en: format(gradedAt, "d MMM"), vi: format(gradedAt, "d/M") } : null;
+  const thankedNow = !!existingReaction || thanked;
 
   if (isGraded) {
     return (
@@ -639,45 +671,64 @@ function WrittenHomeworkSubmission({
                 <CheckCircle2 aria-hidden className="relative h-7 w-7 text-hec-ink" strokeWidth={1.75} />
               )}
             </span>
-            <div className="min-w-0 space-y-1">
-              <StatusBadge tone="brass">{en("hwl.badge.graded")}</StatusBadge>
-              <p className="text-hec-small tabular-nums text-hec-ink-soft">
-                {existingSubmission.graded_at
-                  ? en("hwl.gradedOn", { date: format(new Date(existingSubmission.graded_at), "d MMM") })
-                  : en("hwd.markedNoDate")}
-              </p>
-            </div>
+            {/* R9 W4: "Graded" is said once, by the sheet's header badge; here the date (R9 W5: and its Vietnamese) */}
+            <p className="min-w-0 text-hec-small tabular-nums text-hec-ink-soft">
+              <span>{gradedOn ? en("hwl.gradedOn", { date: gradedOn.en }) : en("hwd.markedNoDate")}</span>
+              {beneath && (
+                <span lang="vi" className="block text-hec-caption">
+                  {gradedOn ? vi("hwl.gradedOn", { date: gradedOn.vi }) : vi("hwd.markedNoDate")}
+                </span>
+              )}
+            </p>
           </div>
 
           {/* Teacher's words, as written */}
           {existingSubmission.teacher_feedback && (
             <div className="min-w-0 space-y-2">
-              <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{en("hwd.teacherSays")}</p>
+              <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+                <Bi k="hwd.teacherSays" viClassName={CAPTION_VI} />
+              </p>
               <div className="rounded-hec-lg border border-hec-line bg-hec-sunken px-4 py-3">
                 <p className="whitespace-pre-wrap break-words text-hec-body text-hec-ink">{existingSubmission.teacher_feedback}</p>
               </div>
-              {!existingReaction && !thanked ? (
-                <button
-                  type="button"
-                  className={cn(SECONDARY, pressClass, FOCUS)}
-                  onClick={() => thankMutation.mutate()}
-                  disabled={thankMutation.isPending}
-                >
-                  <Heart className="h-4 w-4 shrink-0" aria-hidden />
-                  <Bi k="hwd.thanks" />
-                </button>
-              ) : (
-                <p className="flex items-center gap-2 text-hec-small text-hec-ink-soft">
-                  <Heart className="h-4 w-4 shrink-0" aria-hidden /> {en("hwd.thanked")}
+              {/* R9 W3: the button, then one line: "You said thank you" (a status line, heard when it appears) or, after
+                  a failed try, why it was not sent (the button stays for another go). No toast. */}
+              <div className="min-w-0">
+                {!thankedNow && (
+                  <button
+                    type="button"
+                    className={cn(SECONDARY, pressClass, FOCUS)}
+                    onClick={() => thankMutation.mutate()}
+                    disabled={thankMutation.isPending}
+                  >
+                    <Heart className="h-4 w-4 shrink-0" aria-hidden />
+                    <Bi k={thankMutation.isPending ? "hwd.sending" : "hwd.thanks"} viClassName="text-hec-caption" />
+                  </button>
+                )}
+                <p role="status" className="text-hec-small text-hec-ink-soft">
+                  {thankedNow ? (
+                    <span className="flex items-start gap-2">
+                      <Heart className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                      <Bi k="hwd.thanked" className="min-w-0" viClassName="text-hec-caption" />
+                    </span>
+                  ) : null}
                 </p>
-              )}
+                {thankMutation.isError && !thankedNow && (
+                  <p role="alert" className="mt-2 flex items-start gap-2 text-hec-small text-hec-ink">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-hec-danger" aria-hidden />
+                    <Bi k="hwd.thankFail" className="min-w-0" viClassName="text-hec-caption" />
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
           {/* What the student sent */}
           {(existingSubmission.submission_text || existingSubmission.file_name) && (
             <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4">
-              <p className="mb-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{en("hwd.youSent")}</p>
+              <p className="mb-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+                <Bi k="hwd.youSent" viClassName={CAPTION_VI} />
+              </p>
               {existingSubmission.submission_text && (
                 <RichText html={existingSubmission.submission_text} size="sm" />
               )}
@@ -721,22 +772,8 @@ function WrittenHomeworkSubmission({
           {handedLine}
           {bonusLine}
           {listFailed ? (
-            <div role="alert" className="space-y-3">
-              <div className="space-y-1">
-                <p className="text-hec-body font-semibold text-hec-ink">
-                  <Bi k="hwd.readbackFailTitle" />
-                </p>
-                <p className="text-hec-small text-hec-ink-soft">
-                  <Bi k="hwd.readbackFailBody" />
-                </p>
-              </div>
-              {onRetryList && (
-                <button type="button" onClick={onRetryList} disabled={listRetrying} className={cn(SECONDARY, pressClass, FOCUS)}>
-                  <RotateCw className="h-4 w-4 shrink-0" aria-hidden />
-                  <Bi k={listRetrying ? "next.retrying" : "hwd.retry"} viClassName="text-hec-caption" />
-                </button>
-              )}
-            </div>
+            // R9 W10: the one failure look; the quiet note, because the answer IS handed in (the line above says so)
+            <FailPanel tone="warn" title="hwd.readbackFailTitle" onRetry={onRetryList} retrying={listRetrying} />
           ) : (
             <SkeletonText lines={2} label={en("hwd.waiting")} />
           )}
@@ -760,7 +797,9 @@ function WrittenHomeworkSubmission({
           </div>
           {(hasAnswerText(savedText) || existingSubmission?.file_name) && (
             <div className="min-w-0 space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4">
-              <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{en("hwd.youSent")}</p>
+              <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+                <Bi k="hwd.youSent" viClassName={CAPTION_VI} />
+              </p>
               {hasAnswerText(savedText) && <RichText html={savedText} size="sm" />}
               {existingSubmission?.file_name && (
                 <SavedFile storageKey={existingSubmission.storage_key ?? null} fileName={existingSubmission.file_name} onOpen={downloadFile} />
@@ -777,7 +816,8 @@ function WrittenHomeworkSubmission({
   }
 
   // phase === "form"
-  const fail = failedStage && failedStage !== "tooBig" ? failWords(failedStage, isPhoto(file?.name, file?.type)) : null;
+  const fail =
+    failedStage && failedStage !== "tooBig" ? failWords(failedStage, isPhoto(file?.name, file?.type), hasAnswerText(submissionText)) : null;
   const againKey: StudentCopyKey = isPhoto(photoAgain) ? "hwd.photoAgain" : "hwd.fileAgain";
   return (
     <>
@@ -836,8 +876,9 @@ function WrittenHomeworkSubmission({
             </p>
           )}
           {file ? (
-            <div className="flex items-center gap-3 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint p-3">
-              <FileText className="h-6 w-6 shrink-0 text-hec-leaf" aria-hidden />
+            // R9 W6: neutral, not the leaf success look: nothing has been sent yet (and a send may just have failed)
+            <div className="flex items-center gap-3 rounded-hec-md border border-hec-line bg-hec-sunken p-3">
+              <FileText className="h-6 w-6 shrink-0 text-hec-ink-soft" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block whitespace-normal break-words text-hec-body font-medium text-hec-ink">{file.name}</span>
                 <span className="block text-hec-caption text-hec-ink-soft">
@@ -849,7 +890,7 @@ function WrittenHomeworkSubmission({
                 type="button"
                 onClick={removeFile}
                 disabled={sending}
-                className={cn("min-h-hec-target shrink-0 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink hover:bg-hec-sunken disabled:opacity-50", FOCUS)}
+                className={cn("min-h-hec-target shrink-0 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink hover:bg-hec-raised disabled:opacity-50", FOCUS)}
               >
                 <Bi k="hwd.remove" viClassName="text-hec-caption" />
               </button>

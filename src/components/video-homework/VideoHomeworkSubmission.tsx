@@ -30,6 +30,14 @@
  *   V2  A failed send has ONE way to send again: the primary reads "Try again"; the panel only says what happened.
  *   V4  The panel is the only thing that says it: no toast lands on the sheet's foot beside it.
  *   V5  Every line, Try again included, follows the band's rule (Bi / `beneath`), and the recorder is told it.
+ *
+ * C6 STU (R9-STUDENT), presentation only; the uploads, the writes, the analysis call and the tidy-up are unchanged:
+ *   W2  The rpc's `prompt` IS the homework's body (`'prompt', h.body`), which the homework sheet already prints as
+ *       "1 What to do". In a sheet (`taskShown` given) the recorder's cue card shows the prompt only when it differs
+ *       from what the sheet printed; it keeps the words to use and Listen, which still reads the task. Outside a sheet
+ *       (the Record page prints no task) the cue card is as before.
+ *   W5  "What you handed in" carries its Vietnamese for the bands that read it.
+ *   W10 A saved hand-in that cannot be read back yet says so in the one failure look (FailPanel, the quiet note).
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,7 +45,7 @@ import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { CheckCircle2, ChevronDown, RefreshCw, RotateCw, Star } from "lucide-react";
+import { CheckCircle2, ChevronDown, RefreshCw, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { soundManager } from "@/lib/soundManager";
 import { VideoRecorder } from "./VideoRecorder";
@@ -116,6 +124,7 @@ export default function VideoHomeworkSubmission({
   onPhaseChange,
   sendSlot,
   asideSlot,
+  taskShown,
 }: {
   homeworkId: string;
   studentId: string;
@@ -129,6 +138,11 @@ export default function VideoHomeworkSubmission({
   sendSlot?: HTMLElement | null;
   /** where the form's secondary ("Choose a video") goes, beside that primary; not given = under the camera */
   asideSlot?: HTMLElement | null;
+  /**
+   * The task the sheet around this has already printed (the homework's body; null: it printed none). Not given (the
+   * Record page): the cue card is the only place the task is shown (R9 W2).
+   */
+  taskShown?: string | null;
 }) {
   const qc = useQueryClient();
   // The two youngest bands always get the easy recorder, whatever the caller passed (brief G6). Never a teenager's,
@@ -374,7 +388,13 @@ export default function VideoHomeworkSubmission({
   }
 
   // The cue card holds the homework itself: it comes first; the "looking for" list is folded under the recorder.
-  const cue = strip(state.prompt).slice(0, 300) || state.looking_for?.summary || state.title;
+  // R9 W2: in production the prompt is the homework's body, which a sheet has already printed above; there the card
+  // keeps only its words to use and Listen (which reads the task), and the sheet's own title is not repeated either.
+  const prompt = strip(state.prompt);
+  const inSheet = taskShown !== undefined;
+  const promptShown = inSheet && prompt !== "" && prompt === strip(taskShown ?? null);
+  const listenText = prompt.slice(0, 300) || state.looking_for?.summary || state.title;
+  const cue = promptShown ? null : prompt.slice(0, 300) || state.looking_for?.summary || (inSheet ? null : state.title);
   const when = handedWhen(sub?.submitted_at);
 
   /** The "Handed in" line, focused after a hand-in so a screen reader hears it; with its time on the saved result. */
@@ -441,20 +461,8 @@ export default function VideoHomeworkSubmission({
           <div className="min-w-0 space-y-3 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint px-4 py-3">
             {handedLine(false)}
             {readFailed && !isFetching ? (
-              <div role="alert" className="space-y-3">
-                <div className="space-y-1">
-                  <p className="text-hec-body font-semibold text-hec-ink">
-                    <Bi k="hwd.readbackFailTitle" />
-                  </p>
-                  <p className="text-hec-small text-hec-ink-soft">
-                    <Bi k="hwd.readbackFailBody" />
-                  </p>
-                </div>
-                <button type="button" onClick={() => void refetch()} disabled={isFetching} className={cn(SECONDARY, pressClass, FOCUS)}>
-                  <RotateCw className="h-4 w-4 shrink-0" aria-hidden />
-                  <Bi k={isFetching ? "next.retrying" : "hwd.retry"} viClassName="text-hec-caption" />
-                </button>
-              </div>
+              // R9 W10: the one failure look; the quiet note, because the video IS handed in (the line above says so)
+              <FailPanel tone="warn" title="hwd.readbackFailTitle" onRetry={() => void refetch()} retrying={isFetching} />
             ) : (
               <SkeletonText lines={2} label={en("vhw.waiting")} />
             )}
@@ -476,7 +484,9 @@ export default function VideoHomeworkSubmission({
             </p>
           </div>
           <div className="min-w-0 space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4">
-            <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{en("hwd.youSent")}</p>
+            <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+              <Bi k="hwd.youSent" viClassName="text-hec-caption normal-case tracking-normal" />
+            </p>
             <SignedVideo path={sub.video_path} className="aspect-video w-full rounded-hec-md bg-hec-sunken" />
           </div>
           <button type="button" onClick={() => setRecording(true)} className={cn(SECONDARY, pressClass, FOCUS)}>
@@ -509,6 +519,7 @@ export default function VideoHomeworkSubmission({
         <VideoRecorder
           maxSeconds={state.max_seconds || 300}
           cueCard={cue}
+          listenText={listenText}
           vocabulary={state.looking_for?.vocabulary ?? []}
           onUse={startSend}
           onTakeChange={onTakeChange}
