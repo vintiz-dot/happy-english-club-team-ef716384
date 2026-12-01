@@ -1,23 +1,32 @@
 /**
  * TeacherSmartUpload — the OCR ingestion cockpit.
  *
- * Workflow 1 (Student Work): photograph physical work → Google Cloud Vision
- * reads it → the student is auto-identified from the page → the file is
- * routed to their directory → teacher reviews/approves with notes → the
- * student sees it on their profile.
+ * Workflow 1 (Student Work): tap the child's tile and photograph the work
+ * (or drop a pile, and the child is identified from the name on the page) →
+ * Google Cloud Vision reads it → the file is routed to their directory → the
+ * assistant drafts a note as the card comes into view → the teacher reviews,
+ * edits and approves → the student sees it on their profile.
  *
  * Workflow 2 (Vocab Scan): photograph a handwritten vocabulary page →
  * Vision extracts [word, meaning, example] → grammar is validated → Google
  * Custom Search fetches 2-3 images per word → new words land in the
  * student's personal word bank with points auto-awarded.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { files as fileStore } from "@/lib/files";
 import { shrinkPhoto } from "@/lib/shrinkPhoto";
 import { useAuth } from "@/hooks/useAuth";
+import { useTodayLessons } from "@/hooks/useTodayLessons";
+import { useClassRoster } from "@/components/lessonDecks/useClassRoster";
+import { nowBangkok } from "@/lib/date";
 import { fetchAccessibleClasses } from "@/lib/teacherAccess";
+import {
+  autoDraftEligible, cardChild, classReasonLine, draftErrorText, foldName, lastClassKey, orderTiles, pickClass,
+  PAGE_NAME_SURE, type ClassPick, type OrderedTile,
+} from "@/lib/smartUpload/rules";
+import type { TileState } from "@/components/smart-upload/ChildTiles";
 import Layout from "@/components/Layout";
 import { Page, PageHeader, Section, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 import { toast } from "sonner";
@@ -83,49 +92,72 @@ export default function TeacherSmartUpload() {
   const prevQueueLen = useRef<number | null>(null);
   const queryClient = useQueryClient();
   const [classId, setClassId] = useState<string>("");
-  const [studentId, setStudentId] = useState<string>("");
   const [jobs, setJobs] = useState<UploadJob[]>([]);
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [reviewStudent, setReviewStudent] = useState<Record<string, string>>({});
-  // Student-Work tab: individual (OCR auto-routes) vs team (teacher picks
-  // the whole team). Link uploads work in either mode.
+  // Student-Work tab: one child (a tile per child, or a pile the assistant sorts by name) vs a team
+  // (teacher picks the whole team). Link uploads work in either mode.
   const [workMode, setWorkMode] = useState<"individual" | "team">("individual");
   const [teamIds, setTeamIds] = useState<string[]>([]);
   const [linkUrl, setLinkUrl] = useState("");
   const [linkTitle, setLinkTitle] = useState("");
+  const [linkChildId, setLinkChildId] = useState("");
 
   const { data: classes = [], isLoading: classesLoading, isError: classesFailed, refetch: refetchClasses } = useUploadClasses(user?.id, role);
 
-  // C1 (30 Nov 2026): opened from a lesson (`?class=` / `?session=`), step 1 starts on that class, once, when it
-  // is one of the picker's own classes and nothing is chosen yet; the line under the picker says why. A class the
-  // teacher picks is never replaced. Every upload still sends the class the picker shows.
+  // C1 (30 Nov 2026): opened from a lesson (`?class=` / `?session=`), step 1 starts on that class.
+  // Owner, 1 Dec 2026 ("it should intuitively pick the class"): with no link, the page starts on the
+  // teacher's lesson on now, else their last lesson today, else their only class, else the class last
+  // used on this device (pickClass). Once, when nothing is chosen yet; a class the teacher picks is
+  // never replaced, and the line under the picker says why. Every upload sends the class shown.
   const [searchParams, setSearchParams] = useSearchParams();
   const linkCtx = readPageContext(searchParams);
-  const { lesson: linkLesson } = useLessonContext(linkCtx.sessionId);
+  const { lesson: linkLesson, loading: linkLoading } = useLessonContext(linkCtx.sessionId);
   const linkClassId = effectiveClassId(linkCtx, linkLesson && linkLesson !== "failed" ? linkLesson.class_id : null);
   const linkNote = contextNote({
     ctx: linkCtx,
     classes: classesLoading || classesFailed ? null : classes,
     lesson: linkLesson,
   });
-  const [classFromLink, setClassFromLink] = useState<string | null>(null);
-  const linkApplied = useRef<string | null>(null);
+  const { data: todayLessons, isLoading: lessonsLoading } = useTodayLessons();
+  const [picked, setPicked] = useState<ClassPick | null>(null);
+  const pickDone = useRef(false);
   useEffect(() => {
-    if (!linkClassId || classId || linkApplied.current === linkClassId) return;
-    if (!classes.some((c) => c.id === linkClassId)) return;
-    linkApplied.current = linkClassId;
-    setClassFromLink(linkClassId);
-    setClassId(linkClassId);
-  }, [linkClassId, classes, classId]);
-  const classHint =
-    classFromLink && classId === classFromLink && linkNote.kind === "class"
-      ? linkNote.lesson
-        ? `Chosen for you: the class of your lesson on ${linkNote.lesson}.`
-        : "Chosen for you from the link you followed."
-      : null;
+    if (pickDone.current || classId || !user?.id) return;
+    if (classesLoading || classesFailed || classes.length === 0 || linkLoading || lessonsLoading) return;
+    pickDone.current = true;
+    let lastUsed: string | null = null;
+    try { lastUsed = localStorage.getItem(lastClassKey(user.id)); } catch { /* private mode */ }
+    const pick = pickClass({
+      held: classes, linkClassId, lessons: todayLessons ?? [], lastUsed, now: nowBangkok().format("HH:mm"),
+    });
+    if (!pick) return;
+    setPicked(pick);
+    setClassId(pick.classId);
+  }, [classId, user?.id, classes, classesLoading, classesFailed, linkLoading, lessonsLoading, linkClassId, todayLessons]);
+  // The class last used on this device, per person, ids only (re-checked against the teacher's classes).
+  useEffect(() => {
+    if (!classId || !user?.id) return;
+    try { localStorage.setItem(lastClassKey(user.id), classId); } catch { /* private mode */ }
+  }, [classId, user?.id]);
+  const className = classes.find((c) => c.id === classId)?.name ?? null;
+  const classHint = !picked || picked.classId !== classId
+    ? null
+    : picked.reason.kind === "link"
+      ? linkNote.kind === "class"
+        ? linkNote.lesson
+          ? `Chosen for you: the class of your lesson on ${linkNote.lesson}.`
+          : "Chosen for you from the link you followed."
+        : null
+      : classReasonLine(picked.reason, className ?? "this class");
+  const chooseClass = (id: string) => {
+    setClassId(id);
+    setTeamIds([]);
+    setLinkChildId("");
+  };
   const clearLink = () => setSearchParams((prev) => withClass(prev, null), { replace: true });
 
-  const { data: students = [] } = useQuery<StudentOption[]>({
+  const { data: students = [], isLoading: studentsLoading, isError: studentsFailed, refetch: refetchStudents } = useQuery<StudentOption[]>({
     queryKey: ["smart-upload-students", classId],
     enabled: !!classId,
     queryFn: async () => {
@@ -136,25 +168,25 @@ export default function TeacherSmartUpload() {
       const { data, error } = await (supabase as any)
         .from("enrollments")
         // linked_user_id tells us whether the child has an app login. Vocab
-        // scans no longer require one, but it is worth showing in the picker.
+        // scans no longer require one, but it is worth showing on the tile.
         .select("students(id, full_name, linked_user_id)")
         .eq("class_id", classId)
         .or(`end_date.is.null,end_date.gte.${today}`);
-      if (error) {
-        console.error("smart-upload roster fetch failed:", error.message);
-        toast.error("Couldn't load this class's roster", { description: error.message });
-        return [];
-      }
-      return ((data || []) as any[])
-        .map((r: any) => r.students)
-        .filter(Boolean)
-        .sort((a: any, b: any) => a.full_name.localeCompare(b.full_name));
+      // A failed read is the tiles' error state, never an empty class.
+      if (error) throw error;
+      const rows = ((data || []) as any[]).map((r: any) => r.students).filter(Boolean) as StudentOption[];
+      return [...new Map(rows.map((s) => [s.id, s])).values()].sort((a, b) => a.full_name.localeCompare(b.full_name));
     },
   });
+  // Today's register orders the tiles: Present / Late first (the same read the lesson decks use).
+  const { data: roomNow } = useClassRoster(classId || null);
+  const presentIds = roomNow?.from === "present" ? roomNow.students.map((s) => s.id) : null;
+  const tiles = useMemo(() => orderTiles(students, presentIds), [students, presentIds?.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Review queue: everything OCR'd and waiting on the teacher ──────────
+  const queueKey = useMemo(() => ["student-work-review", user?.id], [user?.id]);
   const { data: reviewQueue = [], refetch: refetchQueue, isLoading: queueLoading, isError: queueFailed, isFetching: queueFetching } = useQuery<any[]>({
-    queryKey: ["student-work-review", user?.id],
+    queryKey: queueKey,
     enabled: !!user?.id,
     refetchInterval: 15_000, // pipeline results appear without a reload
     queryFn: async () => {
@@ -222,20 +254,26 @@ export default function TeacherSmartUpload() {
     },
   });
 
-  const updateJob = (fileName: string, patch: Partial<UploadJob>) =>
-    setJobs((prev) => prev.map((j) => (j.fileName === fileName ? { ...j, ...patch } : j)));
+  const updateJob = (id: string, patch: Partial<UploadJob>) =>
+    setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...patch } : j)));
 
   // ── Upload + pipeline invocation ───────────────────────────────────────
-  const runPipeline = async (files: FileList, workflow: "general" | "vocab") => {
+  // `child`: the tile the teacher tapped. Its photo is filed to that child at once (owner, 1 Dec 2026:
+  // "if I pick a student and take a picture why does it ask for the student's name again"); the reader
+  // keeps it and the name on the page becomes only a check. Null = a pile: the reader finds the name.
+  const runPipeline = async (files: FileList, workflow: "general" | "vocab", child: OrderedTile | null) => {
     if (!user) return;
     if (!classId) { toast.error("Choose a class first"); return; }
-    if (workflow === "vocab" && !studentId) { toast.error("Choose the student whose vocab page this is"); return; }
+    if (workflow === "vocab" && !child) { toast.error("Tap the child whose vocabulary page this is"); return; }
+    const childId = child?.id ?? null;
+    const sentClass = classId;
 
-    for (const picked of Array.from(files)) {
-      const file = await shrinkPhoto(picked);
-      setJobs((prev) => [...prev, { fileName: file.name, status: "uploading" }]);
+    for (const original of Array.from(files)) {
+      const jobId = crypto.randomUUID();
+      setJobs((prev) => [...prev, { id: jobId, fileName: original.name, status: "uploading", studentId: childId ?? undefined }]);
       let rowId: string | null = null;
       try {
+        const file = await shrinkPhoto(original);
         const ext = file.name.split(".").pop() || "jpg";
         const path = `incoming/${crypto.randomUUID()}.${ext}`;
         await fileStore.upload("student-work", path, file, file.type || "image/jpeg");
@@ -244,8 +282,8 @@ export default function TeacherSmartUpload() {
           .from("student_work")
           .insert({
             uploaded_by: user.id,
-            class_id: classId,
-            student_id: workflow === "vocab" ? studentId : null,
+            class_id: sentClass,
+            student_id: childId,
             storage_path: path,
             original_filename: file.name,
             mime_type: file.type,
@@ -257,13 +295,13 @@ export default function TeacherSmartUpload() {
         if (insErr) throw insErr;
         rowId = row.id;
 
-        updateJob(file.name, { status: "processing", message: "Reading with Cloud Vision…" });
+        updateJob(jobId, { status: "processing", message: child ? `Filed to ${child.full_name}. Reading the page...` : "Reading the page..." });
 
         const fn = workflow === "vocab" ? "ocr-vocab-scan" : "ocr-student-work";
         const { data: result, error: fnErr } = await supabase.functions.invoke(fn, {
           body:
             workflow === "vocab"
-              ? { work_id: row.id, student_id: studentId, class_id: classId }
+              ? { work_id: row.id, student_id: childId, class_id: sentClass }
               : { work_id: row.id },
         });
         if (fnErr) throw fnErr;
@@ -273,23 +311,29 @@ export default function TeacherSmartUpload() {
           // The words wait for the teacher (review N-8): nothing reaches the
           // child's word bank until they are approved in the queue below.
           const proposed = (result.words || []).filter((w: any) => w.status === "proposed");
-          updateJob(file.name, {
+          updateJob(jobId, {
             status: "done",
             message: `${proposed.length} word(s) to review below`,
             vocabResult: result,
             workId: row.id,
-            studentId,
-            classId,
+            studentId: childId ?? undefined,
+            classId: sentClass,
           });
-          toast.success(`${file.name}: ${proposed.length} word(s) read`, {
-            description: "Check them in the review queue, then approve to add them to the word bank",
+        } else if (child) {
+          const pageName = result.detected_student_name as string | null;
+          const differs = pageName && Number(result.match_confidence ?? 0) >= PAGE_NAME_SURE && foldName(pageName) !== foldName(child.full_name);
+          updateJob(jobId, {
+            status: "done",
+            message: differs
+              ? `Filed to ${child.full_name}, but the page seems to say ${pageName}: check it in the review list`
+              : `Filed to ${child.full_name}: ready to review`,
           });
         } else {
-          updateJob(file.name, {
+          updateJob(jobId, {
             status: "done",
-            message: result.detected_student_name
+            message: result.student_id && result.detected_student_name
               ? `Matched: ${result.detected_student_name} (${Math.round((result.match_confidence || 0) * 100)}%)`
-              : "No confident match — assign the student below",
+              : "No confident match: choose the child in the review list",
           });
         }
       } catch (err: any) {
@@ -306,13 +350,27 @@ export default function TeacherSmartUpload() {
             .eq("id", rowId)
             .eq("status", "processing");
         }
-        updateJob(file.name, { status: "failed", message: detail });
-        toast.error(`${file.name} failed`, { description: detail });
+        updateJob(jobId, { status: "failed", message: detail });
+        toast.error(`${original.name} failed`, { description: detail });
       }
+      // Each photo's card appears as soon as it is read, so its note can be drafted while the next uploads.
+      void refetchQueue();
     }
-    refetchQueue();
     queryClient.invalidateQueries({ queryKey: ["student-work-review"] });
   };
+
+  // What this visit has filed to each child, for the tiles.
+  const tileStates = useMemo(() => {
+    const out: Record<string, TileState> = {};
+    for (const j of jobs) {
+      if (!j.studentId) continue;
+      const s = (out[j.studentId] ??= { count: 0, busy: false, failed: false });
+      if (j.status === "uploading") s.busy = true;
+      else if (j.status === "failed") s.failed = true;
+      else s.count += 1;
+    }
+    return out;
+  }, [jobs]);
 
   // Re-run the vocab scan on a page already uploaded — re-reads the photo,
   // re-extracts, and adds any words the first pass missed (words already in
@@ -320,7 +378,7 @@ export default function TeacherSmartUpload() {
   // or the LLM mis-structured a messy page.
   const rescanVocab = async (job: UploadJob) => {
     if (!job.workId || !job.studentId) return;
-    updateJob(job.fileName, { rescanning: true, message: "Re-reading the page…" });
+    updateJob(job.id, { rescanning: true, message: "Re-reading the page…" });
     try {
       const { data: result, error: fnErr } = await supabase.functions.invoke("ocr-vocab-scan", {
         body: { work_id: job.workId, student_id: job.studentId, class_id: job.classId ?? null },
@@ -328,7 +386,7 @@ export default function TeacherSmartUpload() {
       if (fnErr) throw fnErr;
       if (result?.success === false) throw new Error(result.error || "rescan failed");
       const proposed = (result.words || []).filter((w: any) => w.status === "proposed");
-      updateJob(job.fileName, {
+      updateJob(job.id, {
         rescanning: false,
         status: "done",
         message: `Rescanned — ${proposed.length} new word(s) to review below`,
@@ -339,7 +397,7 @@ export default function TeacherSmartUpload() {
       });
       refetchQueue();
     } catch (err: any) {
-      updateJob(job.fileName, { rescanning: false });
+      updateJob(job.id, { rescanning: false });
       toast.error("Rescan failed", { description: err.message });
     }
   };
@@ -355,7 +413,8 @@ export default function TeacherSmartUpload() {
 
     for (const picked of Array.from(files)) {
       const file = await shrinkPhoto(picked);
-      setJobs((prev) => [...prev, { fileName: file.name, status: "uploading" }]);
+      const jobId = crypto.randomUUID();
+      setJobs((prev) => [...prev, { id: jobId, fileName: file.name, status: "uploading" }]);
       try {
         const ext = file.name.split(".").pop() || "jpg";
         const path = `teams/${crypto.randomUUID()}.${ext}`;
@@ -376,10 +435,10 @@ export default function TeacherSmartUpload() {
             status: "needs_review",
           });
         if (insErr) throw insErr;
-        updateJob(file.name, { status: "done", message: `Team of ${teamIds.length} — ready to review` });
+        updateJob(jobId, { status: "done", message: `Team of ${teamIds.length} — ready to review` });
       } catch (err: any) {
         console.error("team upload error:", err);
-        updateJob(file.name, { status: "failed", message: err.message });
+        updateJob(jobId, { status: "failed", message: err.message });
         toast.error(`${file.name} failed`, { description: err.message });
       }
     }
@@ -398,7 +457,7 @@ export default function TeacherSmartUpload() {
 
       const isTeam = workMode === "team";
       if (isTeam && teamIds.length < 2) throw new Error("Pick at least two students for a team");
-      const primary = isTeam ? teamIds[0] : (studentId || null);
+      const primary = isTeam ? teamIds[0] : (linkChildId || null);
 
       const { error } = await (supabase as any).from("student_work").insert({
         uploaded_by: user.id,
@@ -417,35 +476,76 @@ export default function TeacherSmartUpload() {
       toast.success("Link added — approve it in the review queue");
       setLinkUrl("");
       setLinkTitle("");
+      setLinkChildId("");
       refetchQueue();
       queryClient.invalidateQueries({ queryKey: ["student-work-review"] });
     },
     onError: (e: any) => toast.error("Couldn't add link", { description: e.message }),
   });
 
-  // ── AI feedback: image + student journey context → personalized note ──
-  const [feedbackForId, setFeedbackForId] = useState<string | null>(null);
-  const feedbackMutation = useMutation({
-    mutationFn: async (work: any) => {
-      const chosenStudent = reviewStudent[work.id] || work.student_id;
-      if (!chosenStudent) throw new Error("Assign a student first — feedback is personalized to their journey");
-      setFeedbackForId(work.id);
+  // ── The assistant's note: image + the child's journey → a staff-only draft ──
+  // WHAT WAS WRONG (1 Dec 2026): one mutation for the whole page, Approve left on while the note was
+  // being written, and the error shown as "Edge Function returned a non-2xx status code". Every draft
+  // that day lost the race: Approve published no note, then the draft was refused for reviewed work.
+  // Now each card drafts on its own, Approve waits for it (rules.ts approveBlock), the reason is a
+  // plain line on the card, and a note is drafted by itself, one at a time, as a card comes into view.
+  const [drafting, setDrafting] = useState<Record<string, "auto" | "manual">>({});
+  const [draftErrors, setDraftErrors] = useState<Record<string, string>>({});
+  const triedDraft = useRef(new Set<string>());
+  const draftPausedUntil = useRef(0);
+  const [seenCards, setSeenCards] = useState<Set<string>>(() => new Set());
+  const onSeen = useCallback((id: string) => setSeenCards((p) => (p.has(id) ? p : new Set(p).add(id))), []);
+  const drop = <T,>(rec: Record<string, T>, id: string) => { const { [id]: _gone, ...rest } = rec; return rest; };
+
+  const draftNote = useCallback(async (work: any, how: "auto" | "manual", childId: string | null) => {
+    if (!childId) return;
+    triedDraft.current.add(work.id);
+    setDrafting((p) => ({ ...p, [work.id]: how }));
+    setDraftErrors((p) => drop(p, work.id));
+    try {
       const { data, error } = await supabase.functions.invoke("generate-work-feedback", {
-        body: { work_id: work.id, student_id: chosenStudent },
+        body: { work_id: work.id, student_id: childId },
       });
-      if (error) throw error;
-      if (data?.success === false) throw new Error(data.error || "feedback generation failed");
-      return { workId: work.id, feedback: data.feedback as string, celebrated: data.celebrated as string | null };
-    },
-    onSuccess: ({ workId, feedback, celebrated }) => {
-      setReviewNotes((p) => ({ ...p, [workId]: feedback }));
-      toast.success("AI feedback drafted — edit freely before approving", {
-        description: celebrated ? `Celebrates progress on: ${celebrated}` : undefined,
-      });
-    },
-    onError: (e: any) => toast.error("AI feedback failed", { description: e.message }),
-    onSettled: () => setFeedbackForId(null),
-  });
+      if (error) {
+        const ctx = (error as any).context;
+        let detail = error.message;
+        let retryAfter: number | null = null;
+        try { const b = await ctx?.json?.(); if (b?.error) detail = b.error; if (b?.retryAfter) retryAfter = Number(b.retryAfter); } catch { /* not json */ }
+        throw Object.assign(new Error(detail), { status: typeof ctx?.status === "number" ? ctx.status : null, retryAfter });
+      }
+      if (data?.success === false) throw Object.assign(new Error(data.error || "no draft"), { status: null });
+      const feedback = String(data?.feedback ?? "").trim();
+      if (!feedback) throw Object.assign(new Error("no note came back"), { status: null });
+      // The draft shows in the note box with the "Assistant's draft" badge until the teacher edits it.
+      queryClient.setQueryData<any[]>(queueKey, (rows) => rows?.map((w) => (w.id === work.id ? { ...w, ai_draft: feedback } : w)));
+      if (how === "manual") {
+        setReviewNotes((p) => drop(p, work.id));
+        toast.success("Note drafted: read it and change it freely before approving", {
+          description: data?.celebrated ? `Celebrates progress on: ${data.celebrated}` : undefined,
+        });
+      }
+    } catch (e: any) {
+      if (e?.status === 429) draftPausedUntil.current = Date.now() + (e.retryAfter ? e.retryAfter * 1000 : 120_000);
+      setDraftErrors((p) => ({ ...p, [work.id]: draftErrorText(e?.status ?? null, e?.message) }));
+    } finally {
+      setDrafting((p) => drop(p, work.id));
+    }
+  }, [queryClient, queueKey]);
+
+  // One automatic draft at a time, for a card the teacher has seen (Aurelia: drafting every upload
+  // at once would spend the per-account limit before anyone reads them). Never over words typed, never
+  // twice, never while the page's name and the filed child disagree (the note would name the wrong child).
+  useEffect(() => {
+    if (Object.values(drafting).includes("auto")) return;
+    if (Date.now() < draftPausedUntil.current) return;
+    const next = reviewQueue.find((w) => {
+      if (!seenCards.has(w.id)) return false;
+      const childId = reviewStudent[w.id] || w.student_id;
+      if (!autoDraftEligible({ ...w, student_id: childId }, { typed: reviewNotes[w.id] !== undefined, tried: triedDraft.current.has(w.id) })) return false;
+      return cardChild(w, reviewStudent[w.id], assignableStudents).kind !== "conflict";
+    });
+    if (next) void draftNote(next, "auto", reviewStudent[next.id] || next.student_id);
+  }, [reviewQueue, seenCards, drafting, reviewNotes, reviewStudent, assignableStudents, draftNote]);
 
   // ── Review actions ─────────────────────────────────────────────────────
   const reviewMutation = useMutation({
@@ -453,6 +553,10 @@ export default function TeacherSmartUpload() {
       const chosenStudent = reviewStudent[work.id] || work.student_id;
       if (decision === "approved" && !chosenStudent) {
         throw new Error("Assign a student before approving");
+      }
+      // The button is off meanwhile (rules.ts approveBlock); this holds it for any other path.
+      if (decision === "approved" && drafting[work.id]) {
+        throw new Error("The assistant is still writing the note: read it, then approve");
       }
       const { error } = await (supabase as any)
         .from("student_work")
@@ -539,6 +643,18 @@ export default function TeacherSmartUpload() {
 
   const activeJobs = useMemo(() => jobs.slice(-8).reverse(), [jobs]);
 
+  // The tiles of step 2 (both tabs): the class's children, today's register first.
+  const tileProps = {
+    tiles,
+    loading: !!classId && studentsLoading,
+    failed: !!classId && studentsFailed,
+    onRetry: () => void refetchStudents(),
+    className,
+    disabledReason: !classId ? "Choose a class in step 1 first." : null,
+    fromRegister: !!presentIds?.length,
+    states: tileStates,
+  };
+
   useEffect(() => {
     const before = prevQueueLen.current;
     prevQueueLen.current = reviewQueue.length;
@@ -561,19 +677,16 @@ export default function TeacherSmartUpload() {
         <PageHeader
           eyebrow="Student work"
           title="Smart upload"
-          description="Photograph a child's work. The assistant reads the page and drafts what it finds; you check it and decide. Nothing reaches a child until you approve it."
+          description="Tap a child and photograph their work. The assistant reads the page and drafts a note; you check it and decide. Nothing reaches a child until you approve it."
         />
 
         <ContextPickers
           classId={classId}
-          setClassId={setClassId}
-          studentId={studentId}
-          setStudentId={setStudentId}
+          setClassId={chooseClass}
           classesLoading={classesLoading}
           classesFailed={classesFailed}
           onRetryClasses={() => void refetchClasses()}
           classes={classes}
-          students={students}
           classHint={classHint}
           notice={
             linkNote.kind !== "class" ? (
@@ -596,7 +709,7 @@ export default function TeacherSmartUpload() {
               { value: "vocab", label: "A vocabulary page" },
             ]}
           >
-            {/* ── Student Work: individual (OCR auto-routes) or team ───────── */}
+            {/* ── Student Work: a tile per child, a pile, or a team ────────── */}
             <UnderlineTabsContent value="general">
               <StudentWorkPanel
                 workMode={workMode}
@@ -605,19 +718,22 @@ export default function TeacherSmartUpload() {
                 students={students}
                 teamIds={teamIds}
                 setTeamIds={setTeamIds}
+                tiles={{ ...tileProps, onFiles: (child, files) => void runPipeline(files, "general", child) }}
                 linkTitle={linkTitle}
                 setLinkTitle={setLinkTitle}
                 linkUrl={linkUrl}
                 setLinkUrl={setLinkUrl}
+                linkChildId={linkChildId}
+                setLinkChildId={setLinkChildId}
                 submitLinkMutation={submitLinkMutation}
                 runTeamPhoto={runTeamPhoto}
-                runPipeline={runPipeline}
+                runUnsorted={(files) => void runPipeline(files, "general", null)}
               />
             </UnderlineTabsContent>
 
             {/* ── Vocab Scan ─────────────────────────────────────────────── */}
             <UnderlineTabsContent value="vocab">
-              <VocabScanPanel classId={classId} studentId={studentId} runPipeline={runPipeline} />
+              <VocabScanPanel tiles={{ ...tileProps, onFiles: (child, files) => void runPipeline(files, "vocab", child) }} />
             </UnderlineTabsContent>
           </UnderlineTabs>
         </Section>
@@ -636,8 +752,10 @@ export default function TeacherSmartUpload() {
           retryMutation={retryMutation}
           approveVocabMutation={approveVocabMutation}
           reviewMutation={reviewMutation}
-          feedbackMutation={feedbackMutation}
-          feedbackForId={feedbackForId}
+          drafting={drafting}
+          draftErrors={draftErrors}
+          onDraft={(w) => void draftNote(w, "manual", reviewStudent[w.id] || w.student_id)}
+          onSeen={onSeen}
           vocabDrop={vocabDrop}
           setVocabDrop={setVocabDrop}
           assignableStudents={assignableStudents}

@@ -18,6 +18,7 @@ import { useEffect } from "react";
 import { Mic, MicOff } from "lucide-react";
 import { useVoiceAward, useVoiceLevel } from "@/contexts/VoiceAwardContext";
 import { pillActionText, pillClickStarts } from "@/lib/voiceAward/alwaysOn";
+import { useMotionLevel } from "@/components/fx/motion";
 
 const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
 
@@ -32,6 +33,9 @@ const DOT: Record<"on" | "hot" | "quiet" | "bad", string> = {
 export function VoicePillButton({ className, alwaysLabel = false }: { className?: string; alwaysLabel?: boolean }) {
   const { pill, start, openTool } = useVoiceAward();
   const level = useVoiceLevel();
+  // MOTION_SYSTEM s.5: "off" (also every device that asks for reduced motion) draws the dot still; "calm" moves it
+  // less and never grows it.
+  const motion = useMotionLevel();
   if (pill.state === "hidden") return null;
   const starts = pillClickStarts(pill.state);
   const live = pill.state === "listening";
@@ -52,10 +56,18 @@ export function VoicePillButton({ className, alwaysLabel = false }: { className?
       }
     >
       <span className="relative grid h-5 w-5 shrink-0 place-items-center" aria-hidden="true">
-        {/* the live mic level: opacity and size follow the voice */}
+        {/* the live mic level: opacity and size follow the voice ("full"); opacity only, in steps ("calm"); still ("off") */}
         <span
           className={`absolute inset-0 rounded-full ${DOT[pill.tone]}`}
-          style={live ? { opacity: 0.25 + level * 0.75, transform: `scale(${1 + level * 0.6})` } : { opacity: muted ? 0.35 : 0.6 }}
+          style={
+            !live
+              ? { opacity: muted ? 0.35 : 0.6 }
+              : motion === "off"
+                ? { opacity: 0.8 }
+                : motion === "calm"
+                  ? { opacity: level > 0.15 ? 0.9 : 0.5 }
+                  : { opacity: 0.25 + level * 0.75, transform: `scale(${1 + level * 0.6})` }
+          }
         />
         <Icon className="relative h-3.5 w-3.5" />
       </span>

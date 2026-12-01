@@ -10,19 +10,21 @@
  *   1. Downloads the image and runs Google Cloud Vision DOCUMENT_TEXT_DETECTION.
  *   2. Fuzzy-matches the extracted text against the class roster (or all
  *      active students when no class was chosen) to identify the student.
+ *      When the teacher chose the child at upload (the row arrives with a
+ *      student_id), that child stays and the name read is only a check.
  *   3. Routes the file to `students/<student_id>/general/<file>` when matched.
  *   4. Updates the row → status `needs_review` (teacher approves in the UI;
  *      only `approved` rows are visible to the student, with teacher notes).
  *
  * Input:  { work_id: string }
- * Output: { success, work_id, student_id?, detected_student_name?,
+ * Output: { success, work_id, student_id?, chosen_by_teacher, detected_student_name?,
  *           match_confidence?, ocr_preview?, status }
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { downloadFile, moveFile, fileStoreEnvFromDeno } from "../_lib/file-store.ts";
 import { visionDocumentOcr } from "../_lib/google.ts";
-import { callerHoldsClass } from "../_lib/auth.ts";
+import { callerHoldsClass, callerHoldsStudent } from "../_lib/auth.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 
 const corsHeaders = {
@@ -116,6 +118,12 @@ Deno.serve(async (req) => {
     if (!(await callerHoldsClass(sb, caller, work.class_id))) {
       return respond({ success: false, error: "Not a class you teach" }, 403);
     }
+    // A child chosen at upload must be one the caller may see, like any override; asked before
+    // anything is spent on reading the page.
+    const chosen: string | null = work.student_id ?? null;
+    if (chosen && !(await callerHoldsStudent(sb, caller, chosen))) {
+      return respond({ success: false, error: "You do not teach this student." }, 403);
+    }
 
     // ── 1. Download + OCR ────────────────────────────────────────────────
     const file = await downloadFile(sb, fileStoreEnvFromDeno(), "student-work", work.storage_path);
@@ -157,12 +165,17 @@ Deno.serve(async (req) => {
       if (!best || score > best.score) best = { id: s.id, name: s.full_name, score };
     }
 
-    // Pre-selected student (teacher chose one at upload) always wins.
-    const matched = work.student_id
-      ? { id: work.student_id, name: null as string | null, score: 1 }
-      : best && best.score >= 0.6
-        ? best
-        : null;
+    // A child the teacher chose at upload (Smart Upload's child tiles, owner 1 Dec 2026) is the
+    // answer, and the name read on the page is only a CHECK: it is kept only when it is a real
+    // reading (>= 0.6), so the review card can say "the page says <other child>" and ask before
+    // approving (src/lib/smartUpload/rules.ts cardChild). A weak guess is dropped, never shown as a
+    // contradiction.
+    const sureReading = best && best.score >= 0.6 ? best : null;
+    const matched = chosen
+      ? { id: chosen, name: null as string | null, score: 1 }
+      : sureReading;
+    const detectedName = chosen ? sureReading?.name ?? null : best?.name ?? null;
+    const detectedScore = chosen ? sureReading?.score ?? null : matched ? matched.score : best?.score ?? 0;
 
     // ── 3. Route the file into the student's directory ───────────────────
     let finalPath = work.storage_path;
@@ -182,8 +195,8 @@ Deno.serve(async (req) => {
       .from("student_work")
       .update({
         student_id: matched?.id ?? null,
-        detected_student_name: best?.name ?? null,
-        match_confidence: matched ? matched.score : best?.score ?? 0,
+        detected_student_name: detectedName,
+        match_confidence: detectedScore,
         ocr_text: ocrText,
         ocr_confidence: confidence,
         storage_path: finalPath,
@@ -197,8 +210,9 @@ Deno.serve(async (req) => {
       success: true,
       work_id: workId,
       student_id: matched?.id ?? null,
-      detected_student_name: best?.name ?? null,
-      match_confidence: matched ? matched.score : best?.score ?? 0,
+      chosen_by_teacher: !!chosen,
+      detected_student_name: detectedName,
+      match_confidence: detectedScore,
       ocr_preview: ocrText.slice(0, 400),
       status: "needs_review",
     });

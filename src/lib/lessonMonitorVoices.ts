@@ -32,7 +32,7 @@ export type SpeakerKind = "teacher" | "named" | "tapped" | "suggested" | "severa
 export interface Speaker { kind: SpeakerKind; label: string }
 
 export const VOICE_WORDING = {
-  intro: "The computer grouped the children's lines by voice. Name a group once and every line in it carries the name. Your answers also teach the laptop each child's voice (only children whose parents agreed to voiceprints).",
+  intro: "The computer grouped the children's lines by voice. Name a group once and every line in it carries the name. Your answers also teach the voice engine each child's voice (only children whose parents agreed to voiceprints).",
   suggestion: (name: string) => `Sounds like ${name}?`,
   notSure: "The computer is not sure whose voice this is.",
   several: "Several voices",

@@ -39,8 +39,8 @@ export function PipelineActivity({ activeJobs, rescanVocab }: PipelineActivityPr
   return (
     <Section as="h2" size="md" title="3. What is happening to your photos" description="Newest first. Each photo moves from uploading to reading to ready to review.">
       <ul className="space-y-3">
-        {activeJobs.map((j, i) => (
-          <li key={`${j.fileName}-${i}`} className="flex flex-wrap items-start gap-x-3 gap-y-1 text-hec-small">
+        {activeJobs.map((j) => (
+          <li key={j.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 text-hec-small">
             <StatusBadge tone={j.status === "failed" ? "danger" : JOB_STATE[j.status].tone} icon={j.status === "uploading" || j.status === "processing" ? Loader2 : undefined}>
               {JOB_STATE[j.status].word}
             </StatusBadge>
@@ -52,7 +52,7 @@ export function PipelineActivity({ activeJobs, rescanVocab }: PipelineActivityPr
 
       {/* A clear, itemised word list for each vocab scan, with a
           Rescan control to re-read a thin or messy page. */}
-      {activeJobs.filter((j) => j.vocabResult).map((j, i) => {
+      {activeJobs.filter((j) => j.vocabResult).map((j) => {
         const words: any[] = j.vocabResult.words || [];
         const counts: Record<string, number> = {
           proposed: words.filter((w) => w.status === "proposed").length,
@@ -62,7 +62,7 @@ export function PipelineActivity({ activeJobs, rescanVocab }: PipelineActivityPr
           rejected: words.filter((w) => w.status === "rejected").length,
         };
         return (
-          <Surface key={`words-${i}`} tone="sunken" padding="md" className="mt-4 space-y-3">
+          <Surface key={`words-${j.id}`} tone="sunken" padding="md" className="mt-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className={cn(NAME, "flex items-center gap-2 text-hec-small font-semibold text-hec-ink")}>
                 <BookMarked className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden={true} />
