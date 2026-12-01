@@ -6,11 +6,23 @@
  *
  * C4 STU (R7-STUDENT S1): words only - no emoji and no "!" in its messages, and the Vietnamese beneath the
  * messages in the easy layout. The camera, the recording, the frames and the file pick are unchanged.
+ *
+ * C5 STU (R8-STUDENT V1, V4, V6), presentation only; the camera, the recording, the frames, the file pick and the
+ * take handed to `onUse` are unchanged:
+ *   V1  In a homework sheet the recorder's ONE primary action sits at the sheet's foot (`primarySlot`): "Record my
+ *       video" (it brings the camera into view and opens it; "Choose a video" where the browser cannot record),
+ *       then "Start recording", "I'm finished", "Send this one", and "Try again" after a failed send (`sendFailed`).
+ *       "Choose a video" is the secondary beside it (`secondarySlot`); "Record again" stays beside the player. Not
+ *       given, the buttons sit under the camera, as before (the Record page, a teacher's highlights).
+ *   V4  Its own refusals (a take too short, a video too big or too long, the camera blocked) are said in one line
+ *       under the camera, where the child is looking, never as a toast over the sheet's foot.
+ *   V6  Every word is the student copy (`vrec.*`), and the Vietnamese follows one rule: `viBeneath`, the child's band
+ *       (not given: the easy layout's, as before). One way of addressing the child, "con".
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { Camera, Circle, RefreshCw, Square, Upload, SwitchCamera, Check, Volume2 } from "lucide-react";
-import { toast } from "sonner";
+import { AlertCircle, Camera, Circle, RefreshCw, RotateCw, Square, Upload, SwitchCamera, Check, Volume2, type LucideIcon } from "lucide-react";
 import {
   MAX_UPLOAD_BYTES,
   MIN_SECONDS,
@@ -26,8 +38,23 @@ import { startLivePronunciation, type LivePronunciation } from "@/lib/video/live
 import { formatTimestamp } from "@/lib/videoHomework";
 import { KID_STEPS, inAppBrowser, speak, stepFor } from "@/lib/video/kidVideo";
 import { useIvory } from "@/hooks/useIvory";
+import { fill, studentCopy, type StudentCopyKey } from "@/lib/copy/student";
+import { BUTTON, BUTTON_QUIET } from "@/components/student/nova/ivory";
+import { pressClass } from "@/components/fx/Pressable";
+import { useMotionLevel } from "@/components/fx/motion";
+import { cn } from "@/lib/utils";
 
 type Phase = "idle" | "preview" | "countdown" | "recording" | "review";
+type Vars = Record<string, string | number>;
+
+/** A line said under the camera: the recorder's own refusals and the camera's errors (C5 STU, R8 V4). */
+interface Notice {
+  k: StudentCopyKey;
+  vars?: Vars;
+  /** a second sentence after the first */
+  more?: StudentCopyKey;
+  tone: "warn" | "danger";
+}
 
 interface Props {
   maxSeconds: number;
@@ -42,17 +69,41 @@ interface Props {
    * a failed send uses it so its Try again never sends an older take than the one on screen (C4 STU).
    */
   onTakeChange?: (take: RecordedTake | null) => void;
+  /** The Vietnamese beneath the English: the child's band rule (`viBeneath`). Not given: the easy layout's, as before. */
+  viBeneath?: boolean;
+  /**
+   * Where the one primary action goes (a homework sheet's pinned foot). Not given: every button sits under the camera,
+   * as before. null: the place is not mounted yet (nothing is drawn until it is).
+   */
+  primarySlot?: HTMLElement | null;
+  /** Where the secondary "Choose a video" goes, beside the primary. Not given: under the camera. */
+  secondarySlot?: HTMLElement | null;
+  /** The last send of the take on screen failed: its send button reads "Try again" (the caller offers no other). */
+  sendFailed?: boolean;
 }
 
-export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, busy, kid = false, onTakeChange }: Props) {
+export function VideoRecorder({
+  maxSeconds,
+  cueCard,
+  vocabulary = [],
+  onUse,
+  busy,
+  kid = false,
+  onTakeChange,
+  viBeneath,
+  primarySlot,
+  secondarySlot,
+  sendFailed = false,
+}: Props) {
   const ivory = useIvory();
+  const motion = useMotionLevel();
   const [phase, setPhase] = useState<Phase>("idle");
   const [count, setCount] = useState(3);
   const [elapsed, setElapsed] = useState(0);
   const [facing, setFacing] = useState<"user" | "environment">("user");
   const [take, setTake] = useState<RecordedTake | null>(null);
   const [takeUrl, setTakeUrl] = useState<string | null>(null);
-  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
 
   const liveRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -65,6 +116,15 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
   const timerRef = useRef<number | null>(null);
   const startedAt = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
+
+  /** The words, from the student copy: English, and the Vietnamese only by the one rule. */
+  const showVi = viBeneath ?? kid;
+  const t = (k: StudentCopyKey, vars?: Vars) => fill(studentCopy[k].en, vars);
+  const tv = (k: StudentCopyKey, vars?: Vars) => fill(studentCopy[k].vi, vars);
+  const pinned = primarySlot !== undefined;
+  const scrollBehavior: ScrollBehavior = motion === "full" ? "smooth" : "auto";
 
   const stopStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -88,8 +148,15 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
     takeListener.current?.(take);
   }, [take]);
 
-  const openCamera = async (mode = facing) => {
-    setCameraError(null);
+  // A line under the camera is brought into view (its buttons may be at the sheet's foot, far from it).
+  useEffect(() => {
+    if (notice) noticeRef.current?.scrollIntoView({ block: "nearest", behavior: scrollBehavior });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notice]);
+
+  /** Opens the camera; true when it is open. */
+  const openCamera = async (mode = facing): Promise<boolean> => {
+    setNotice(null);
     stopStream();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -102,14 +169,20 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
         await liveRef.current.play().catch(() => null);
       }
       setPhase("preview");
+      return true;
     } catch (e: any) {
-      setCameraError(
-        e?.name === "NotAllowedError"
-          ? "The camera is blocked. Ask a grown-up to allow the camera and microphone for this site, then try again."
-          : "We couldn't open the camera on this device.",
-      );
+      setNotice({ k: e?.name === "NotAllowedError" ? "vrec.cameraBlocked" : "vrec.cameraFailed", more: "vrec.orChoose", tone: "danger" });
+      return false;
     }
   };
+
+  /** "Record my video" from the sheet's foot: the camera comes into view, then opens. */
+  const startCamera = () => {
+    boxRef.current?.scrollIntoView({ block: "nearest", behavior: scrollBehavior });
+    void openCamera();
+  };
+
+  const chooseFile = () => fileInput.current?.click();
 
   const flip = async () => {
     const next = facing === "user" ? "environment" : "user";
@@ -118,6 +191,7 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
   };
 
   const beginCountdown = () => {
+    setNotice(null);
     setCount(3);
     setPhase("countdown");
     let n = 3;
@@ -215,9 +289,8 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
     const audio = audioMime && audioChunks.current.length ? new Blob(audioChunks.current, { type: audioMime }) : null;
 
     if (duration < MIN_SECONDS) {
-      // C4 STU (R7 S1): no emoji and no "!" for a child; the Vietnamese beneath in the easy layout
-      toast("That was very short. Try telling us a bit more.", kid ? { description: "Video hơi ngắn. Con hãy nói thêm một chút nhé." } : undefined);
-      await openCamera();
+      // C5 STU (R8 V4): said under the camera, which opens again for another go (a camera error says its own line)
+      if (await openCamera()) setNotice({ k: "vrec.short", tone: "warn" });
       return;
     }
     const next: RecordedTake = {
@@ -244,11 +317,9 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
   // For phones that cannot record in the browser: a video from the gallery.
   const pickFile = async (file: File | undefined) => {
     if (!file) return;
+    setNotice(null);
     if (file.size > MAX_UPLOAD_BYTES) {
-      toast.error(
-        "This video is too big (over 100 MB). Try a shorter one, or record it here.",
-        kid ? { description: "Video này quá lớn (trên 100 MB). Hãy chọn video ngắn hơn, hoặc quay ngay tại đây." } : undefined,
-      );
+      setNotice({ k: "vrec.tooBig", tone: "warn" });
       return;
     }
     const url = URL.createObjectURL(file);
@@ -260,10 +331,7 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
       v.src = url;
     });
     if (duration > maxSeconds + 15) {
-      toast.error(
-        `This video is longer than ${Math.round(maxSeconds / 60)} minutes. Please choose a shorter one.`,
-        kid ? { description: `Video này dài hơn ${Math.round(maxSeconds / 60)} phút. Hãy chọn video ngắn hơn.` } : undefined,
-      );
+      setNotice({ k: "vrec.tooLong", vars: { n: Math.round(maxSeconds / 60) }, tone: "warn" });
       URL.revokeObjectURL(url);
       return;
     }
@@ -283,22 +351,65 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
   const remaining = Math.max(0, maxSeconds - elapsed);
   const inApp = kid && typeof navigator !== "undefined" && inAppBrowser(navigator.userAgent);
   const step = stepFor(phase);
-  /** English on top; in the easy layout the Vietnamese sits under it, smaller. */
-  const label = (en: string, vi: string) =>
-    kid ? (
+  const canRecord = canRecordHere();
+  /** English on top; the Vietnamese under it, smaller, when the child reads it (the one rule, `showVi`). */
+  const label = (k: StudentCopyKey, vars?: Vars, viClass?: string): ReactNode =>
+    showVi ? (
       <span className="flex flex-col items-center leading-tight">
-        <span>{en}</span>
-        <span className={ivory ? "text-hec-caption font-normal" : "text-xs font-normal opacity-80"}>{vi}</span>
+        <span>{t(k, vars)}</span>
+        <span lang="vi" className={viClass ?? (ivory ? "text-hec-caption font-normal" : "text-xs font-normal opacity-80")}>{tv(k, vars)}</span>
       </span>
     ) : (
-      en
+      t(k, vars)
     );
   const big = kid ? "h-16 text-lg" : "";
+
+  /**
+   * The one primary of the recorder's state, for the sheet's foot (C5 STU, R8 V1 and V2). During the countdown it
+   * stays, disabled, so the foot does not jump; while sending it says "Sending…", disabled.
+   */
+  const primary: { icon: LucideIcon; k: StudentCopyKey; onClick?: () => void; disabled?: boolean } | null =
+    phase === "idle"
+      ? canRecord
+        ? { icon: Camera, k: "vrec.record", onClick: startCamera }
+        : { icon: Upload, k: "vrec.choose", onClick: chooseFile }
+      : phase === "preview"
+        ? { icon: Circle, k: "vrec.start", onClick: beginCountdown }
+        : phase === "countdown"
+          ? { icon: Circle, k: "vrec.start", disabled: true }
+          : phase === "recording"
+            ? { icon: Square, k: "vrec.finished", onClick: () => void stopRecording() }
+            : take
+              ? busy
+                ? { icon: Check, k: "vrec.sending", disabled: true }
+                : sendFailed
+                  ? { icon: RotateCw, k: "hwd.retry", onClick: () => onUse(take) }
+                  : { icon: Check, k: "vrec.send", onClick: () => onUse(take) }
+              : null;
+  const PrimaryIcon = primary?.icon;
+  const pinnedPrimary = primary && PrimaryIcon ? (
+    <button
+      type="button"
+      onClick={primary.onClick}
+      disabled={primary.disabled}
+      className={cn(BUTTON, pressClass, "w-full py-2 text-center bg-hec-action text-hec-on-action hover:bg-hec-action/90 sm:w-auto")}
+    >
+      <PrimaryIcon className={cn("h-5 w-5 shrink-0", PrimaryIcon === Circle || PrimaryIcon === Square ? "fill-current" : "")} aria-hidden />
+      {label(primary.k, undefined, "text-hec-caption font-normal text-hec-on-action/80")}
+    </button>
+  ) : null;
+  // the secondary beside it: another way to hand in, only while nothing is recorded and the camera is the primary
+  const pinnedSecondary = phase === "idle" && canRecord ? (
+    <button type="button" onClick={chooseFile} className={cn(BUTTON_QUIET, pressClass, "px-3 text-hec-small leading-tight")}>
+      <Upload className="h-4 w-4 shrink-0" aria-hidden />
+      {label("vrec.choose", undefined, "text-hec-caption font-normal text-hec-ink-soft")}
+    </button>
+  ) : null;
 
   return (
     <div className="space-y-3">
       {kid && (
-        <ol className="flex items-center justify-center gap-2" aria-label="Steps">
+        <ol className="flex items-center justify-center gap-2" aria-label={t("vrec.steps")}>
           {KID_STEPS.map((st, n) => (
             <li
               key={st.id}
@@ -314,24 +425,24 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
               }
             >
               <span className="text-xl">{st.emoji}</span>
-              <span className="flex flex-col leading-tight"><span>{n + 1}. {st.en}</span><span className={ivory ? "text-hec-caption font-normal" : "text-[11px] font-normal"}>{st.vi}</span></span>
+              <span className="flex flex-col leading-tight"><span>{n + 1}. {st.en}</span>{showVi && <span lang="vi" className={ivory ? "text-hec-caption font-normal" : "text-[11px] font-normal"}>{st.vi}</span>}</span>
             </li>
           ))}
         </ol>
       )}
       {inApp && (
         <div className={ivory ? "rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-body text-hec-ink" : "rounded-2xl border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/30 p-3 text-sm"}>
-          <p>If the camera does not work, open this page in <strong>Chrome</strong> or <strong>Safari</strong>. You can also choose a video you already made.</p>
-          <p className={ivory ? "mt-1 text-hec-small text-hec-ink-soft" : "text-xs text-muted-foreground mt-1"}>Nếu máy quay không hoạt động, hãy mở trang này bằng Chrome hoặc Safari. Bạn cũng có thể chọn video đã quay sẵn.</p>
+          <p>{t("vrec.inApp")}</p>
+          {showVi && <p lang="vi" className={ivory ? "mt-1 text-hec-small text-hec-ink-soft" : "text-xs text-muted-foreground mt-1"}>{tv("vrec.inApp")}</p>}
         </div>
       )}
       {cueCard && phase !== "review" && (
         <div className={ivory ? "rounded-hec-md border border-hec-line bg-hec-sunken p-3" : "rounded-2xl border-2 border-amber-300/60 bg-amber-50 dark:bg-amber-950/30 p-3"}>
-          <p className={ivory ? "mb-1 text-hec-small font-medium text-hec-ink-soft" : "text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1"}>Your video is about{kid && <span lang="vi" className="block font-normal">Video của con nói về</span>}</p>
+          <p className={ivory ? "mb-1 text-hec-small font-medium text-hec-ink-soft" : "text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1"}>{t("vrec.about")}{showVi && <span lang="vi" className="block font-normal">{tv("vrec.about")}</span>}</p>
           <p className={ivory ? (kid ? "text-hec-h3 text-hec-ink" : "text-hec-body text-hec-ink") : kid ? "text-lg leading-relaxed" : "text-sm leading-relaxed"}>{cueCard}</p>
           {kid && (
-            <Button type="button" variant={ivory ? "secondary" : "outline"} size="sm" className={ivory ? "mt-2 h-11" : "mt-2 h-9"} onClick={() => speak(cueCard)}>
-              <Volume2 className="h-4 w-4 mr-1.5" /> Listen · Nghe
+            <Button type="button" variant={ivory ? "secondary" : "outline"} size="sm" className={ivory ? "mt-2 h-auto min-h-11 py-1" : "mt-2 h-auto min-h-9 py-1"} onClick={() => speak(cueCard)}>
+              <Volume2 className="h-4 w-4 mr-1.5" /> {label("vrec.listen")}
             </Button>
           )}
           {vocabulary.length > 0 && (
@@ -344,7 +455,7 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
         </div>
       )}
 
-      <div className={ivory ? "relative aspect-video overflow-hidden rounded-hec-lg bg-hec-action" : "relative overflow-hidden rounded-2xl bg-black aspect-video"}>
+      <div ref={boxRef} className={ivory ? "relative aspect-video scroll-m-4 overflow-hidden rounded-hec-lg bg-hec-action" : "relative overflow-hidden rounded-2xl bg-black aspect-video"}>
         <video
           ref={liveRef}
           className={`h-full w-full object-cover ${facing === "user" ? "-scale-x-100" : ""} ${phase === "review" || phase === "idle" ? "hidden" : ""}`}
@@ -358,7 +469,7 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
         {phase === "idle" && (
           <div className={ivory ? "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-hec-on-action" : "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-white"}>
             <Camera className="h-10 w-10 opacity-80" />
-            <p className={ivory ? "text-hec-small" : "text-sm opacity-90"}>You can practise and record again as many times as you like.{kid && <span lang="vi" className="block">Con có thể tập và quay lại bao nhiêu lần cũng được.</span>}</p>
+            <p className={ivory ? "text-hec-small" : "text-sm opacity-90"}>{t("vrec.practise")}{showVi && <span lang="vi" className="block">{tv("vrec.practise")}</span>}</p>
           </div>
         )}
         {phase === "countdown" && (
@@ -369,12 +480,12 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
         {phase === "recording" && (
           <div className="absolute top-2 left-2 right-2 flex items-center justify-between">
             <span className={ivory ? "flex items-center gap-1.5 rounded-full bg-hec-danger-fill px-3 py-1 text-hec-caption font-medium tabular-nums text-hec-on-danger" : "flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-1 text-xs font-semibold text-white"}>
-              <span className={ivory ? "h-2 w-2 rounded-full bg-hec-on-danger" : "h-2 w-2 rounded-full bg-white animate-pulse"} /> {label("Recording", "Đang quay")} {formatTimestamp(elapsed)}
+              <span className={ivory ? "h-2 w-2 rounded-full bg-hec-on-danger" : "h-2 w-2 rounded-full bg-white animate-pulse"} /> {label("vrec.recording")} {formatTimestamp(elapsed)}
             </span>
             <span className={ivory
               ? `rounded-full border px-3 py-1 text-hec-caption font-medium tabular-nums ${remaining < 20 ? "border-hec-warn/30 bg-hec-warn-tint text-hec-warn" : "border-hec-line bg-hec-surface text-hec-ink"}`
               : `rounded-full px-2.5 py-1 text-xs font-semibold ${remaining < 20 ? "bg-amber-500 text-white" : "bg-black/50 text-white"}`}>
-              {formatTimestamp(remaining)} left
+              {label("vrec.left", { time: formatTimestamp(remaining) })}
             </span>
           </div>
         )}
@@ -383,54 +494,96 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
             type="button"
             onClick={flip}
             className={ivory ? "absolute right-2 top-2 flex min-h-hec-target min-w-hec-target items-center justify-center rounded-full bg-hec-action/70 text-hec-on-action focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring" : "absolute top-2 right-2 rounded-full bg-black/50 p-2 text-white"}
-            aria-label="Switch camera"
+            aria-label={t("vrec.switchCamera")}
           >
             <SwitchCamera className="h-5 w-5" />
           </button>
         )}
       </div>
 
-      {cameraError && (
-        <div className={ivory ? "text-hec-body text-hec-danger" : "text-sm text-destructive"}>
-          <p>{cameraError}</p>
-          {kid && <p className={ivory ? "text-hec-small" : "text-xs"}>Hãy nhờ người lớn cho phép dùng máy quay và micro, rồi thử lại. Bạn cũng có thể chọn một video có sẵn.</p>}
+      {/* C5 STU (R8 V4): the recorder's own refusals and the camera's errors, under the camera, never as a toast */}
+      {notice && (
+        <div
+          ref={noticeRef}
+          role="alert"
+          className={
+            ivory
+              ? cn(
+                  "flex scroll-m-4 items-start gap-2 rounded-hec-md border p-3 text-hec-small text-hec-ink",
+                  notice.tone === "danger" ? "border-hec-danger/30 bg-hec-danger-tint" : "border-hec-warn/30 bg-hec-warn-tint",
+                )
+              : "text-sm text-destructive"
+          }
+        >
+          {ivory && <AlertCircle className={cn("mt-0.5 h-4 w-4 shrink-0", notice.tone === "danger" ? "text-hec-danger" : "text-hec-warn")} aria-hidden />}
+          <div className="min-w-0 space-y-1">
+            <p>
+              {t(notice.k, notice.vars)}
+              {notice.more ? ` ${t(notice.more)}` : ""}
+            </p>
+            {showVi && (
+              <p lang="vi" className={ivory ? "text-hec-caption text-hec-ink-soft" : "text-xs"}>
+                {tv(notice.k, notice.vars)}
+                {notice.more ? ` ${tv(notice.more)}` : ""}
+              </p>
+            )}
+          </div>
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row gap-2">
-        {phase === "idle" && (
-          <>
-            {canRecordHere() && (
-              <Button size="lg" className={`h-12 flex-1 text-base ${big}`} onClick={() => openCamera()}>
-                <Camera className="h-5 w-5 mr-2" /> {label("Open camera", "Mở máy quay")}
+      {pinned ? (
+        <>
+          {/* the sheet's foot holds the primary (and "Choose a video" beside it); here only what belongs to the take */}
+          {phase === "idle" && canRecord && secondarySlot === undefined && (
+            <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 w-full ${big}`} onClick={chooseFile}>
+              <Upload className="h-5 w-5 mr-2" /> {label("vrec.choose")}
+            </Button>
+          )}
+          {phase === "review" && take && (
+            <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 w-full ${big}`} onClick={retake} disabled={busy}>
+              <RefreshCw className="h-5 w-5 mr-2" /> {label("vrec.again")}
+            </Button>
+          )}
+          {primarySlot && pinnedPrimary ? createPortal(pinnedPrimary, primarySlot) : null}
+          {secondarySlot && pinnedSecondary ? createPortal(pinnedSecondary, secondarySlot) : null}
+        </>
+      ) : (
+        <div className="flex flex-col sm:flex-row gap-2">
+          {phase === "idle" && (
+            <>
+              {canRecord && (
+                <Button size="lg" className={`h-12 flex-1 text-base ${big}`} onClick={() => openCamera()}>
+                  <Camera className="h-5 w-5 mr-2" /> {label("vrec.openCamera")}
+                </Button>
+              )}
+              <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 flex-1 ${big}`} onClick={chooseFile}>
+                <Upload className="h-5 w-5 mr-2" /> {label("vrec.choose")}
               </Button>
-            )}
-            <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 flex-1 ${big}`} onClick={() => fileInput.current?.click()}>
-              <Upload className="h-5 w-5 mr-2" /> {label("Choose a video", "Chọn video")}
+            </>
+          )}
+          {phase === "preview" && (
+            <Button size="lg" variant={ivory ? "brass" : undefined} className={`h-14 flex-1 text-base ${ivory ? "" : "bg-red-600 hover:bg-red-700"} ${kid ? "h-20 text-xl" : ""}`} onClick={beginCountdown}>
+              <Circle className="h-5 w-5 mr-2 fill-current" /> {label("vrec.start")}
             </Button>
-          </>
-        )}
-        {phase === "preview" && (
-          <Button size="lg" variant={ivory ? "brass" : undefined} className={`h-14 flex-1 text-base ${ivory ? "" : "bg-red-600 hover:bg-red-700"} ${kid ? "h-20 text-xl" : ""}`} onClick={beginCountdown}>
-            <Circle className="h-5 w-5 mr-2 fill-current" /> {label("Start recording", "Bắt đầu quay")}
-          </Button>
-        )}
-        {phase === "recording" && (
-          <Button size="lg" variant="secondary" className={`h-14 flex-1 text-base ${kid ? "h-20 text-xl" : ""}`} onClick={() => void stopRecording()}>
-            <Square className="h-5 w-5 mr-2 fill-current" /> {label("I'm finished", "Em xong rồi")}
-          </Button>
-        )}
-        {phase === "review" && take && (
-          <>
-            <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 flex-1 ${big}`} onClick={retake} disabled={busy}>
-              <RefreshCw className="h-5 w-5 mr-2" /> {label("Record again", "Quay lại")}
+          )}
+          {phase === "recording" && (
+            <Button size="lg" variant="secondary" className={`h-14 flex-1 text-base ${kid ? "h-20 text-xl" : ""}`} onClick={() => void stopRecording()}>
+              <Square className="h-5 w-5 mr-2 fill-current" /> {label("vrec.finished")}
             </Button>
-            <Button size="lg" className={`h-12 flex-1 text-base ${big}`} onClick={() => onUse(take)} disabled={busy}>
-              <Check className="h-5 w-5 mr-2" /> {busy ? label("Sending…", "Đang gửi…") : label("Send this one", "Gửi video này")}
-            </Button>
-          </>
-        )}
-      </div>
+          )}
+          {phase === "review" && take && (
+            <>
+              <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 flex-1 ${big}`} onClick={retake} disabled={busy}>
+                <RefreshCw className="h-5 w-5 mr-2" /> {label("vrec.again")}
+              </Button>
+              <Button size="lg" className={`h-12 flex-1 text-base ${big}`} onClick={() => onUse(take)} disabled={busy}>
+                {sendFailed && !busy ? <RotateCw className="h-5 w-5 mr-2" /> : <Check className="h-5 w-5 mr-2" />}
+                {busy ? label("vrec.sending") : sendFailed ? label("hwd.retry") : label("vrec.send")}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
       <input
         ref={fileInput}
         type="file"
