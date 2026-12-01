@@ -903,7 +903,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
             {/* The lesson report (one page since 25 Nov 2026: /class-report/:id only redirects here): plan, talk
                 time, each child, transcript. The ONE link to it in this sheet (the photo part below no longer repeats it). */}
             {(role === "admin" || role === "teacher") && (
-              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-1 justify-center gap-2 px-3 py-2 sm:w-full sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
+              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-auto justify-center gap-1.5 px-2 py-2 sm:w-full sm:flex-1 sm:gap-2 sm:px-3 sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
                 <Link to={`/teacher/lesson-report/${session.id}`} onClick={leaveTo(`/teacher/lesson-report/${session.id}`)}>
                   <FileText className="h-5 w-5 shrink-0" aria-hidden />
                   <span className="flex min-w-0 flex-col">
@@ -921,7 +921,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
             {(role === "admin" || role === "teacher")
               && session.status !== 'Canceled'
               && session.date === dayjs().tz('Asia/Bangkok').format('YYYY-MM-DD') && (
-              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-1 justify-center gap-2 px-3 py-2 sm:w-full sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
+              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-auto justify-center gap-1.5 px-2 py-2 sm:w-full sm:flex-1 sm:gap-2 sm:px-3 sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
                 <Link to={`/teacher/speakers/${session.id}`} onClick={leaveTo(`/teacher/speakers/${session.id}`)}>
                   <Mic className="h-5 w-5 shrink-0" aria-hidden />
                   <span className="flex min-w-0 flex-col">
@@ -938,7 +938,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
             {/* Lesson deck (1 Dec 2026): the deck for this class, opened on it with this lesson named in the address.
                 Always offered: the panel itself says when a class has no decks. */}
             {(role === "admin" || role === "teacher") && session.status !== 'Canceled' && session.class_id && (
-              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-1 justify-center gap-2 px-3 py-2 sm:w-full sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
+              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-auto justify-center gap-1.5 px-2 py-2 sm:w-full sm:flex-1 sm:gap-2 sm:px-3 sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
                 <Link
                   to={`/teacher/books?view=decks&class=${encodeURIComponent(session.class_id)}&session=${encodeURIComponent(session.id)}`}
                   onClick={leaveTo(`/teacher/books?view=decks&class=${encodeURIComponent(session.class_id)}&session=${encodeURIComponent(session.id)}`)}
