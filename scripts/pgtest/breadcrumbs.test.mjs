@@ -86,5 +86,12 @@ const own = walk(resolve(repo, "src")).filter((p) => !/[\\/]components[\\/]ui[\\
   .map((p) => p.slice(repo.length + 1));
 eq("every breadcrumb trail comes from src/lib/breadcrumbs.ts", own, []);
 
+// R10-TEACHER N3: only the LAST crumb is the current page (BreadcrumbPage, aria-current); a level with no page of its
+// own is plain text. AdminTopBar draws BreadcrumbPage once per trail.
+{
+  const bar = readFileSync(new URL("../../src/components/AdminTopBar.tsx", import.meta.url), "utf8");
+  ok("AdminTopBar: BreadcrumbPage only for the last crumb", /\) : isLast \? \(\s*<BreadcrumbPage/.test(bar) && (bar.match(/<BreadcrumbPage/g) ?? []).length === 2);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

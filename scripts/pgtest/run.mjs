@@ -224,6 +224,7 @@ const SUITES = [
   { name: "public paths", file: "public-paths.test.mjs", migrations: [] },
   { name: "schedule grid c5adm", file: "schedule-grid-c5adm.test.mjs", migrations: [] },
   { name: "schedule grid c6adm", file: "schedule-grid-c6adm.test.mjs", migrations: [] },
+  { name: "schedule grid c7adm", file: "schedule-grid-c7adm.test.mjs", migrations: [] },
   {
     name: "pay-rate history",
     file: "payhist.mjs",

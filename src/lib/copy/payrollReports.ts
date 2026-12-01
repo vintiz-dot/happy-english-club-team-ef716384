@@ -159,7 +159,7 @@ export const PROFILE_PAY_FIGURE = {
 /** A closed month whose lessons were corrected after the close (teacherPayrollView: perSessionAvailable false). */
 export const WITHHELD = {
   teacher:
-    "Lessons were corrected after this month closed, so per-lesson and per-day amounts are not shown: they are worked out again today and would not add up to what you were paid. Amount Earned is what was paid.",
+    "Lessons were corrected after this month closed, so per-lesson and per-day amounts are not shown: they are worked out again today and would not add up to what you were paid. Earned is what was paid.",
   admin:
     "Lessons were corrected after this month closed, so per-lesson amounts are not shown: they are worked out again today and would not add up to what was paid. The earned total is what was paid; the difference is in the month-close panel on Payroll.",
   short: "Per-lesson amounts are not shown for this closed month (see the note above).",

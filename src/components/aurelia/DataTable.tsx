@@ -212,6 +212,8 @@ export interface RowItemProps extends Omit<React.LiHTMLAttributes<HTMLLIElement>
   actions?: React.ReactNode;
   /** The whole row opens this route (the title is the link; the row is its target). */
   to?: string;
+  /** History state carried by the `to` link (e.g. the list to come back to). */
+  state?: unknown;
   /** The whole row opens this link. */
   href?: string;
   /** The row is chosen. */
@@ -224,14 +226,14 @@ export interface RowItemProps extends Omit<React.LiHTMLAttributes<HTMLLIElement>
  * `actions` stay pressable above it.
  */
 export const RowItem = React.forwardRef<HTMLLIElement, RowItemProps>(
-  ({ title, description, leading, trailing, fields, actions, to, href, selected = false, className, ...rest }, ref) => {
+  ({ title, description, leading, trailing, fields, actions, to, state, href, selected = false, className, ...rest }, ref) => {
     const linked = to !== undefined || href !== undefined;
     const stretch =
       "rounded-hec-sm after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-hec-ring";
     let titleNode: React.ReactNode = title;
     if (to !== undefined) {
       titleNode = (
-        <Link to={to} className={stretch}>
+        <Link to={to} state={state} className={stretch}>
           {title}
         </Link>
       );
