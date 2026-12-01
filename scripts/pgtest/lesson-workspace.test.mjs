@@ -531,8 +531,38 @@ console.log("=== the hook and the panels ===");
   ok("per-child seconds say they are not a measure of ability or effort", /not a measure of ability or effort/.test(child));
   const panels = ["RecordingPanel", "TranscriptPlayer", "SpeakerStrip", "ProcessingLifecycle", "MonitorFlags", "TargetWordsPanel", "MicHealth", "ChildSpeaking"]
     .map((n) => read(`src/components/lessonWorkspace/${n}.tsx`)).join("\n");
-  ok("no panel repeats the flagged audio claims", !/never leaves|school laptop|3 hours|kept only until/i.test(panels));
+  // C4 (R7 Major 1), an intended change: the audio's journey and its deletion are now said, in the owner's facts, from ONE
+  // place (MONITOR_PRIVACY in lessonMonitor.ts). No panel writes its own sentence about it.
+  ok("no panel restates where audio goes or how long it is kept on its own", !/never leaves|school laptop|3 hours|kept only until|overnight|Oracle|Groq/i.test(panels));
   ok("no panel draws a waveform", !/waveform\s*=|<path[^>]*wave|peaks/i.test(panels));
+}
+
+console.log("=== C4 LI (R7 Major 1): one privacy wording, the owner's facts, on both pages ===");
+{
+  const read = (f) => { try { return readFileSync(resolve(repo, f), "utf8"); } catch { return ""; } };
+  const P = M.MONITOR_PRIVACY;
+  ok("the wording names the cloud server, the transcription services and the 3-hour deletion",
+    /cloud server \(an Oracle virtual machine\)/.test(P.where) && /within a few minutes of the recording finishing/.test(P.where)
+      && /Groq and Cloudflare/.test(P.where) && /due for deletion 3 hours after its report is saved/.test(P.audio)
+      && /holding the lesson to add Lark mics/.test(P.audio) && /left-out mic file waits for a decision/.test(P.audio));
+  const all = `${P.who} ${P.where} ${P.audio}`;
+  ok("it says nothing the owner's record does not: no laptop, no night, no fixed days, no encryption, no 'never leaves'",
+    !/laptop|overnight|tonight|night|30 days|\bdays\b|encrypt|never leaves/i.test(all));
+  eq("a report's window only as read; none read is said as nothing",
+    [M.reportsDeletedAfter(14), M.reportsDeletedAfter(1), M.reportsDeletedAfter(null), M.reportsDeletedAfter(undefined), M.reportsDeletedAfter(0), M.reportsDeletedAfter(2.5)],
+    ["Reports are deleted 14 days after the lesson.", "Reports are deleted 1 day after the lesson.", null, null, null, null]);
+  ok("the old wording is gone", !("forYouOnly" in M.WORDING) && !("deleted30" in M.WORDING));
+  const pilot = read("src/pages/TeacherLessonReports.tsx");
+  ok("the pilot reader says the three sentences and the window as read, and no fixed 30 days",
+    /MONITOR_PRIVACY\.who/.test(pilot) && /MONITOR_PRIVACY\.where/.test(pilot) && /MONITOR_PRIVACY\.audio/.test(pilot)
+      && /reportsDeletedAfter\(reportDays\)/.test(pilot) && /useMonitorReportDays\(\)/.test(pilot)
+      && !/30 days|overnight|school laptop|the morning after/i.test(pilot));
+  const pl = read("src/components/lessonWorkspace/ProcessingLifecycle.tsx");
+  ok("the workspace's Processing region says the same sentences, only with a recording",
+    /MONITOR_PRIVACY\.where\} \{MONITOR_PRIVACY\.audio\}/.test(pl) && /audio === "present" \|\| audio === "deleted"/.test(pl));
+  const hook = read("src/hooks/useLessonWorkspace.ts");
+  ok("the pilot's window is the workspace's own soft read of the settings (a read, as the caller)",
+    /export function useMonitorReportDays/.test(hook) && (hook.match(/from\("lesson_monitor_settings"\)\.select\("report_days"\)\.eq\("id", 1\)\.maybeSingle\(\)/g) ?? []).length === 2);
 }
 
 // ------------------------------------------------------------------ Aurelia C1 LI

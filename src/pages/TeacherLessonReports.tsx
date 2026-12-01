@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, ChevronDown, ChevronUp, Play, ShieldCheck, Trash2, Unlink } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronUp, Play, ShieldCheck, Trash2, Unlink } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import {
-  EmptyState, ErrorState, FOCUS, Page, PageHeader, SkeletonCard, SkeletonRows, SkeletonText, StatusBadge, TextLink,
+  EmptyState, ErrorState, FOCUS, Page, PageHeader, Section, SkeletonCard, SkeletonRows, SkeletonText, StatusBadge, TextLink,
 } from "@/components/aurelia";
-import { lessonDay, playRejection } from "@/lib/lessonWorkspace";
+import { lessonDay, playRejection, serverDetail } from "@/lib/lessonWorkspace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
-  WORDING, chunkAt, duration, mmss, parseWords, toReportView, transcriptItems, type ReportView,
+  MONITOR_PRIVACY, WORDING, chunkAt, duration, mmss, parseWords, reportsDeletedAfter, toReportView, transcriptItems, type ReportView,
 } from "@/lib/lessonMonitor";
+import { useMonitorReportDays } from "@/hooks/useLessonWorkspace";
+import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
 import {
   downloadChunk, useDeleteReport, useFeedback, useLessonRoster, useMyLessons, useMyPilotClasses, useMyReports, useRecordingAudioGone, useReport, useRoomChunks,
   useSetTargets, useStopPilot, useVoiceGroups, type ReportRow,
@@ -21,8 +23,10 @@ import { VoiceGroups } from "@/components/lessonMonitor/VoiceGroups";
 
 /**
  * /teacher/lesson-reports - the lesson monitor pilot (Option A, D-28). The
- * teacher of a pilot class reads the reports of HIS lessons, made overnight on
- * the school laptop. Read-only: the screen renders what the report says
+ * teacher of a pilot class reads the reports of HIS lessons, made by the lesson
+ * monitor a few minutes after each recording finishes (where it runs, where the
+ * audio goes and how long it is kept: MONITOR_PRIVACY, src/lib/lessonMonitor.ts,
+ * the same sentences the lesson workspace says). Read-only: the screen renders what the report says
  * (src/lib/lessonMonitor.ts) and shows every uncertainty in the design's
  * words. Nothing here is for families or children, and the database lets
  * nobody else read these rows.
@@ -62,6 +66,8 @@ export default function TeacherLessonReports() {
   };
   // The class of each report, from the pilot classes already read (no new read): rows say which class they are.
   const classNames = useMemo(() => new Map(pilot.map((c) => [c.class_id, c.class_name])), [pilot]);
+  // The report window as the workspace reads it (C4, R7 Major 1): a number only when it was read.
+  const reportDays = useMonitorReportDays().data ?? null;
 
   return (
     <Layout title="Lesson monitor">
@@ -72,10 +78,16 @@ export default function TeacherLessonReports() {
           actions={<TextLink to="/teacher/class-reports" arrow>All lesson reports</TextLink>}
         />
 
-        <p className="flex items-start gap-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
+        {/* Who can read these reports, where the audio goes and how long it is kept: the owner's facts, said in the
+            same words as the lesson workspace (MONITOR_PRIVACY). The report window only when it was read. */}
+        <div className="flex items-start gap-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
           <ShieldCheck className="h-4 w-4 mt-0.5 shrink-0 text-hec-leaf" aria-hidden />
-          <span>{WORDING.forYouOnly} {WORDING.deleted30}</span>
-        </p>
+          <div className="min-w-0 space-y-1">
+            <p>{MONITOR_PRIVACY.who}{reportsDeletedAfter(reportDays) ? ` ${reportsDeletedAfter(reportDays)}` : ""}</p>
+            <p>{MONITOR_PRIVACY.where}</p>
+            <p>{MONITOR_PRIVACY.audio}</p>
+          </div>
+        </div>
 
         {selected ? (
           <ReportDetail key={selected} id={selected} onBack={back} />
@@ -93,7 +105,7 @@ export default function TeacherLessonReports() {
             ) : (
               <>
                 {pilot.some((c) => c.enabled) && <TargetWords />}
-                {pilot.filter((c) => c.enabled).map((c) => <StopPilot key={c.class_id} classId={c.class_id} name={c.class_name} />)}
+                {pilot.filter((c) => c.enabled).map((c) => <StopPilot key={c.class_id} classId={c.class_id} name={c.class_name} reportDays={reportDays} />)}
               </>
             )}
           </>
@@ -105,7 +117,7 @@ export default function TeacherLessonReports() {
 
 function ReportList({ rows, onOpen, classNames }: { rows: ReportRow[]; onOpen: (id: string) => void; classNames: Map<string, string> }) {
   if (!rows.length) {
-    return <EmptyState compact kind="none" title="No monitor reports yet" body="A report appears here the morning after a recorded lesson of a monitor class has been processed." />;
+    return <EmptyState compact kind="none" title="No monitor reports yet" body="A report appears here a few minutes after a recorded lesson of a monitor class has been processed." />;
   }
   return (
     <ul className="space-y-2" aria-label="Your lesson reports">
@@ -409,15 +421,24 @@ function Feedback({ row }: { row: ReportRow }) {
       </label>
       <fieldset className="flex flex-wrap items-center gap-2 text-hec-small text-hec-ink">
         <legend className="mb-1">Did you use anything from it?</legend>
+        {/* The chosen answer is a pressed outline with a tick (C4, R7 Minor 4): Save is this part's one filled button. */}
         {[["yes", "Yes"], ["no", "No"], ["not_sure", "Not sure"]].map(([v, l]) => (
-          <Button key={v} type="button" variant={used === v ? "default" : "outline"} aria-pressed={used === v} onClick={() => setUsed(v)}>{l}</Button>
+          <Button key={v} type="button" variant="outline" aria-pressed={used === v} onClick={() => setUsed(v)}
+            className={cn(used === v && "border-hec-leaf bg-hec-leaf-tint text-hec-leaf hover:bg-hec-leaf-tint")}>
+            {used === v ? <Check aria-hidden="true" className="h-4 w-4" /> : null}{l}
+          </Button>
         ))}
       </fieldset>
-      <Button type="button" disabled={save.isPending} onClick={() => save.mutate({ id: row.id, minutes: minutes === "" ? null : Math.max(0, Math.min(240, Math.round(Number(minutes)))), used })}>
+      <Button type="button" disabled={save.isPending} aria-busy={save.isPending || undefined} onClick={() => save.mutate({ id: row.id, minutes: minutes === "" ? null : Math.max(0, Math.min(240, Math.round(Number(minutes)))), used })}>
         {save.isPending ? "Saving…" : "Save"}
       </Button>
-      {save.isSuccess && <p className="text-hec-caption text-hec-leaf">Saved. Thank you.</p>}
-      {save.error && <p className="text-hec-caption text-hec-danger">Could not save: {(save.error as Error).message}</p>}
+      {save.isSuccess && <p role="status" className="text-hec-caption text-hec-leaf">Saved. Thank you.</p>}
+      {save.error && (
+        <div role="alert" className="space-y-1 text-hec-small">
+          <p className="text-hec-danger">Your answer was not saved. Try again; the report is not affected.</p>
+          <ServerDetails detail={serverDetail(save.error)} />
+        </div>
+      )}
     </section>
   );
 }
@@ -436,7 +457,12 @@ function DeleteReport({ id, onDone }: { id: string; onDone: () => void }) {
           <Button variant="outline" onClick={() => setSure(false)}>Cancel</Button>
         </>
       )}
-      {del.error && <p className="text-hec-caption text-hec-danger">Could not delete: {(del.error as Error).message}</p>}
+      {del.error && (
+        <div role="alert" className="basis-full space-y-1 text-hec-small">
+          <p className="text-hec-danger">The report was not deleted. It is still here; try again.</p>
+          <ServerDetails detail={serverDetail(del.error)} />
+        </div>
+      )}
     </div>
   );
 }
@@ -447,11 +473,16 @@ function TargetWords() {
   const lessons = useMyLessons(from, to, true);
   const save = useSetTargets();
   const [draft, setDraft] = useState<Record<string, string>>({});
+  // On the page's hairlines, not a bordered card (C4, R7 "what would raise the score" 4). Loading and a failed read are
+  // said as such, never as "no pilot lessons".
   return (
-    <section className={cn(card, "space-y-3")} aria-label="Target words for coming lessons">
-      <h2 className="font-medium text-hec-body text-hec-ink">Target words for coming lessons (optional)</h2>
-      <p className="text-hec-caption text-hec-ink-soft">Type the words you plan to teach, separated by commas. The report will say which were heard. English words only; no names.</p>
-      {(lessons.data ?? []).length === 0 && <p className="text-hec-small text-hec-ink-soft">No pilot lessons in the next 7 days.</p>}
+    <Section title="Target words for coming lessons (optional)" as="h2" size="md" aria-label="Target words for coming lessons"
+      description="Type the words you plan to teach, separated by commas. The report will say which were heard. English words only; no names.">
+      {lessons.isLoading ? (
+        <SkeletonRows rows={2} label="Loading your coming pilot lessons" />
+      ) : lessons.isError ? (
+        <ErrorState title="Your coming pilot lessons could not be loaded" body="Nothing was changed." onRetry={() => void lessons.refetch()} retrying={lessons.isFetching} />
+      ) : (lessons.data ?? []).length === 0 ? <p className="text-hec-small text-hec-ink-soft">No pilot lessons in the next 7 days.</p> : null}
       <ul className="space-y-3">
         {(lessons.data ?? []).map((l) => {
           const value = draft[l.session_id] ?? l.words.join(", ");
@@ -460,33 +491,49 @@ function TargetWords() {
               <label className="block text-hec-small text-hec-ink tabular-nums" htmlFor={`w-${l.session_id}`}>{l.class_name}, {lessonDay(l.lesson_date)} {l.start_time.slice(0, 5)}</label>
               <div className="flex flex-wrap gap-2">
                 <Input id={`w-${l.session_id}`} value={value} onChange={(e) => setDraft({ ...draft, [l.session_id]: e.target.value })} className="flex-1 min-w-[12rem]" placeholder="e.g. elephant, giraffe, zebra" />
-                <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate({ sessionId: l.session_id, words: parseWords(value), structures: l.structures })}>Save</Button>
+                <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate({ sessionId: l.session_id, words: parseWords(value), structures: l.structures })}
+                  aria-label={`Save the target words for ${l.class_name}, ${lessonDay(l.lesson_date)}`}>Save</Button>
               </div>
             </li>
           );
         })}
       </ul>
-      {save.error && <p className="text-hec-caption text-hec-danger">Could not save: {(save.error as Error).message}</p>}
-    </section>
+      {save.error && (
+        <div role="alert" className="mt-3 space-y-1 text-hec-small">
+          <p className="text-hec-danger">The target words were not saved. Try again.</p>
+          <ServerDetails detail={serverDetail(save.error)} />
+        </div>
+      )}
+    </Section>
   );
 }
 
-function StopPilot({ classId, name }: { classId: string; name: string }) {
+function StopPilot({ classId, name, reportDays }: { classId: string; name: string; reportDays: number | null }) {
   const stop = useStopPilot();
   const [sure, setSure] = useState(false);
+  // How long the reports stay, only as read (C4, R7 Major 1): never an assumed number of days.
+  const stay = typeof reportDays === "number" && reportDays >= 1
+    ? `Your existing reports stay until you delete them, or until ${reportDays} day${reportDays === 1 ? "" : "s"} after their lesson.`
+    : "Your existing reports stay until you delete them, or until the school's time for keeping them ends.";
   return (
-    <section className={cn(card, "space-y-2")} aria-label={`Stop the pilot for ${name}`}>
-      <h2 className="font-medium text-hec-body text-hec-ink">Stop the pilot for {name}</h2>
-      <p className="text-hec-caption text-hec-ink-soft">You can stop it at any time. No more reports are made until the office switches it on again. Your existing reports stay until you delete them or 30 days pass.</p>
+    <Section title={`Stop the pilot for ${name}`} as="h2" size="md" aria-label={`Stop the pilot for ${name}`}
+      description={`You can stop it at any time. No more reports are made until the office switches it on again. ${stay}`}>
       {!sure ? (
         <Button variant="outline" onClick={() => setSure(true)}>Stop the pilot</Button>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button variant="destructive" disabled={stop.isPending} onClick={() => stop.mutate(classId)}>Yes, stop it</Button>
+          <Button variant="destructive" disabled={stop.isPending} aria-busy={stop.isPending || undefined} onClick={() => stop.mutate(classId)}>
+            {stop.isPending ? "Stopping…" : "Yes, stop it"}
+          </Button>
           <Button variant="outline" onClick={() => setSure(false)}>Cancel</Button>
         </div>
       )}
-      {stop.error && <p className="text-hec-caption text-hec-danger">Could not stop: {(stop.error as Error).message}</p>}
-    </section>
+      {stop.error && (
+        <div role="alert" className="mt-3 space-y-1 text-hec-small">
+          <p className="text-hec-danger">The pilot was not stopped. Nothing changed; try again.</p>
+          <ServerDetails detail={serverDetail(stop.error)} />
+        </div>
+      )}
+    </Section>
   );
 }

@@ -99,6 +99,21 @@ const EMPTY_LIFE: Lifecycle = lessonLifecycle({
 /** Today in Hanoi (UTC+7), as lesson_monitor__today and the lesson reports list read it. */
 const hanoiToday = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
+/**
+ * The report window alone (lesson_monitor_settings.report_days), for the lesson monitor's own page (Aurelia C4, R7 Major
+ * 1): the same soft read the workspace makes below, so both pages say the same number of days. null when it could not
+ * be read; the page then says no number. Reads only, as the caller.
+ */
+export function useMonitorReportDays(enabled = true) {
+  return useQuery({
+    queryKey: ["lesson-monitor-report-days"],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<number | null> =>
+      reportDaysOf(await soft<any>(db.from("lesson_monitor_settings").select("report_days").eq("id", 1).maybeSingle())),
+  });
+}
+
 export function useLessonWorkspace(sessionId: string | undefined) {
   const { role, user } = useAuth() as any;
   const userId: string | null = user?.id ?? null;

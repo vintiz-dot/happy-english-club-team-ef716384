@@ -48,6 +48,8 @@ const fixtures = {
     export const useNameVoiceGroup = useFeedback, useMyLessons = useMyPilotClasses;
     export const downloadChunk = () => { throw Error("unexpected audio download"); };
   `,
+  // C4 LI (R7 Major 1): the lesson monitor's page reads the report window as the workspace does.
+  "@/hooks/useLessonWorkspace": "export const useMonitorReportDays = () => ({data: 14});",
   "@/components/Layout": "export default ({children}) => children",
   "@/components/lessonReports/ClassReportDownload": "export const useClassReportDownload = () => ({}); export const ReportStage = () => null",
   "@/components/lessonReports/LessonPhotoCapture": "export default () => null",
@@ -107,6 +109,11 @@ try {
   console.log("PASS A new lesson with the same run number, or no draft, starts with its own state");
 
   await go("/teacher/lesson-reports");
+  // C4 LI (R7 Major 1): the privacy line is the owner's facts, with the report window as read (14 here), never 30.
+  assert.match(document.body.textContent, /only you can open these reports: not the office, not parents, not children\. Reports are deleted 14 days after the lesson\./);
+  assert.match(document.body.textContent, /cloud server \(an Oracle virtual machine\)/);
+  assert.match(document.body.textContent, /due for deletion 3 hours after its report is saved/);
+  assert.doesNotMatch(document.body.textContent, /laptop|overnight|30 days/);
   const rows = [...document.querySelectorAll('ul[aria-label="Your lesson reports"] > li')];
   assert.equal(rows.length, 2);
   assert.equal(rows[0].querySelector("a").getAttribute("href"), "/teacher/lesson-report/first?view=recording");
