@@ -296,6 +296,27 @@ await S.endSession();
   ok("R4-2: a sign-out that bypassed the guard clears it too", S.readyFor("t-b", DATE) === null);
 }
 {
+  // 1 Dec 2026: signed out while a lesson was still uploading (the engine is kept), then ANOTHER account signs in:
+  // the first teacher's engine must end, or it keeps sending their uploads with the other account's sign-in.
+  store.m.clear(); T = H("19:09");
+  S.followUser("t-a");
+  const r = armRec("uploading"); S.adopt("t-a", r); await flush();
+  S.followUser(null); await flush();
+  ok("sign-out while uploading: the teacher's engine is kept (the upload goes on)", r.disposed === 0 && S.sessionState() !== null);
+  S.followUser("admin-b"); await flush();
+  ok("then another account signs in: the teacher's engine is ended, not run under the other sign-in", r.disposed === 1 && S.sessionState() === null);
+  S.followUser(null);
+}
+{
+  // The same teacher signing back in after a kept sign-out keeps their own engine.
+  store.m.clear(); T = H("19:09");
+  S.followUser("t-a");
+  const r = armRec("uploading"); S.adopt("t-a", r); await flush();
+  S.followUser(null); S.followUser("t-a"); await flush();
+  ok("sign-out while uploading, the same teacher back: their engine is kept", r.disposed === 0 && S.sessionState() !== null);
+  await S.endSession(); S.followUser(null);
+}
+{
   // A second tab: the engine there cannot take the recorder (prepare refuses): nothing is armed from it.
   store.m.clear(); T = H("09:45");
   S.pressReady("t-a", DATE);

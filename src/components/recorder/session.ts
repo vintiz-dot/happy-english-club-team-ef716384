@@ -729,6 +729,12 @@ export function followUser(userId: string | null) {
     // unless a lesson is being captured or saved - an expired token must not cut a lesson; the
     // server refuses what it must, and the audio stays on this laptop under its owner.
     if (current && current.userId !== userId && (userId !== null || !isBusy(current.state))) void endSession();
+  } else if (userId !== null && current && current.userId !== userId) {
+    // 1 Dec 2026: the teacher signed out while a lesson was still uploading (kept above), then ANOTHER account signed
+    // in on this browser. lastUser was null by then, so nothing ended the first teacher's engine, and it went on
+    // sending their uploads with the new account's sign-in: 484 confirms refused ("Not your recording") in 21 minutes,
+    // and the lesson's upload stood still. The audio stays on this laptop and is sent when its teacher signs in again.
+    void endSession();
   }
   lastUser = userId;
 }
