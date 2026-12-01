@@ -130,8 +130,12 @@ const stageOf = (error: unknown): SendStage =>
 
 const IMAGE_FILE = /\.(jpe?g|png|webp|gif)$/i;
 
-/** A photo is called a photo; anything else the child chose (a PDF, a document) a file (C5 STU, R8 V7). */
-const isPhoto = (name: string | null | undefined, type?: string) => (type ?? "").startsWith("image/") || IMAGE_FILE.test(name ?? "");
+/**
+ * A photo is called a photo; anything else the child chose (a PDF, a document) a file (C5 STU, R8 V7). By name too
+ * for a phone's own photo formats (an iPhone's .heic), which the browser cannot show but which are still photos.
+ */
+const PHOTO_NAME = /\.(jpe?g|png|webp|gif|heic|heif)$/i;
+const isPhoto = (name: string | null | undefined, type?: string) => (type ?? "").startsWith("image/") || PHOTO_NAME.test(name ?? "");
 
 /** What a failed step says, in the school's words; "photo" or "file" by what was chosen (R8 V7). */
 function failWords(stage: SendStage, photo: boolean): { title: StudentCopyKey; body: StudentCopyKey | null } {

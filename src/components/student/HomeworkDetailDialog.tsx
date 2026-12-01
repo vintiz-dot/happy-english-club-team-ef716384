@@ -230,6 +230,8 @@ export default function HomeworkDetailDialog({
     setShowWhat(!(getHomeworkStatus(homework) === "graded" && !isReadOnly));
     // (the answer box is keyed by the homework, so it mounts again and reports its own state: "loading" first)
     scroller.current?.scrollTo({ top: 0 });
+    // (and the phone's close bar loses its hairline: nothing is under it now)
+    setScrolled(false);
     // the button that was pressed is gone with the old answer box: focus goes to the new homework's title
     titleRef.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps

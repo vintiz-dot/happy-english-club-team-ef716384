@@ -51,8 +51,8 @@ type Vars = Record<string, string | number>;
 interface Notice {
   k: StudentCopyKey;
   vars?: Vars;
-  /** a second sentence after the first */
-  more?: StudentCopyKey;
+  /** the sentences after the first */
+  more?: StudentCopyKey[];
   tone: "warn" | "danger";
 }
 
@@ -118,6 +118,9 @@ export function VideoRecorder({
   const fileInput = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
+  /** a camera request is being answered (one at a time: see openCamera) */
+  const openingRef = useRef(false);
+  const [opening, setOpening] = useState(false);
 
   /** The words, from the student copy: English, and the Vietnamese only by the one rule. */
   const showVi = viBeneath ?? kid;
@@ -154,8 +157,15 @@ export function VideoRecorder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notice]);
 
-  /** Opens the camera; true when it is open. */
-  const openCamera = async (mode = facing): Promise<boolean> => {
+  /**
+   * Opens the camera. Answers null when it opened (or a request was already being answered), else the words of what
+   * went wrong, which it has also put under the camera. One request at a time (code review, C5 STU): a second tap on
+   * the foot's "Record my video" while the browser is still asking would open a second camera that nothing stops.
+   */
+  const openCamera = async (mode = facing): Promise<StudentCopyKey | null> => {
+    if (openingRef.current) return null;
+    openingRef.current = true;
+    setOpening(true);
     setNotice(null);
     stopStream();
     try {
@@ -169,10 +179,14 @@ export function VideoRecorder({
         await liveRef.current.play().catch(() => null);
       }
       setPhase("preview");
-      return true;
+      return null;
     } catch (e: any) {
-      setNotice({ k: e?.name === "NotAllowedError" ? "vrec.cameraBlocked" : "vrec.cameraFailed", more: "vrec.orChoose", tone: "danger" });
-      return false;
+      const k: StudentCopyKey = e?.name === "NotAllowedError" ? "vrec.cameraBlocked" : "vrec.cameraFailed";
+      setNotice({ k, more: ["vrec.orChoose"], tone: "danger" });
+      return k;
+    } finally {
+      openingRef.current = false;
+      setOpening(false);
     }
   };
 
@@ -289,8 +303,13 @@ export function VideoRecorder({
     const audio = audioMime && audioChunks.current.length ? new Blob(audioChunks.current, { type: audioMime }) : null;
 
     if (duration < MIN_SECONDS) {
-      // C5 STU (R8 V4): said under the camera, which opens again for another go (a camera error says its own line)
-      if (await openCamera()) setNotice({ k: "vrec.short", tone: "warn" });
+      // C5 STU (R8 V4): said under the camera, which opens again for another go; if it cannot, the line says both
+      const cameraError = await openCamera();
+      setNotice(
+        cameraError
+          ? { k: "vrec.short", more: [cameraError, "vrec.orChoose"], tone: "danger" }
+          : { k: "vrec.short", tone: "warn" },
+      );
       return;
     }
     const next: RecordedTake = {
@@ -371,7 +390,7 @@ export function VideoRecorder({
   const primary: { icon: LucideIcon; k: StudentCopyKey; onClick?: () => void; disabled?: boolean } | null =
     phase === "idle"
       ? canRecord
-        ? { icon: Camera, k: "vrec.record", onClick: startCamera }
+        ? { icon: Camera, k: "vrec.record", onClick: startCamera, disabled: opening }
         : { icon: Upload, k: "vrec.choose", onClick: chooseFile }
       : phase === "preview"
         ? { icon: Circle, k: "vrec.start", onClick: beginCountdown }
@@ -517,14 +536,10 @@ export function VideoRecorder({
         >
           {ivory && <AlertCircle className={cn("mt-0.5 h-4 w-4 shrink-0", notice.tone === "danger" ? "text-hec-danger" : "text-hec-warn")} aria-hidden />}
           <div className="min-w-0 space-y-1">
-            <p>
-              {t(notice.k, notice.vars)}
-              {notice.more ? ` ${t(notice.more)}` : ""}
-            </p>
+            <p>{[t(notice.k, notice.vars), ...(notice.more ?? []).map((k) => t(k))].join(" ")}</p>
             {showVi && (
               <p lang="vi" className={ivory ? "text-hec-caption text-hec-ink-soft" : "text-xs"}>
-                {tv(notice.k, notice.vars)}
-                {notice.more ? ` ${tv(notice.more)}` : ""}
+                {[tv(notice.k, notice.vars), ...(notice.more ?? []).map((k) => tv(k))].join(" ")}
               </p>
             )}
           </div>
@@ -552,7 +567,7 @@ export function VideoRecorder({
           {phase === "idle" && (
             <>
               {canRecord && (
-                <Button size="lg" className={`h-12 flex-1 text-base ${big}`} onClick={() => openCamera()}>
+                <Button size="lg" className={`h-12 flex-1 text-base ${big}`} onClick={() => void openCamera()} disabled={opening}>
                   <Camera className="h-5 w-5 mr-2" /> {label("vrec.openCamera")}
                 </Button>
               )}
