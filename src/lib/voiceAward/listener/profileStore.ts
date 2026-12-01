@@ -3,6 +3,7 @@
  * "hec-voice-award", object store "profiles", key = user id. It is never uploaded.
  */
 import { VOICEPRINT_PROFILE_VERSION, type VoiceprintProfile } from "../listenerApi";
+import { pingVoiceProfileChanged } from "../device";
 
 const DB = "hec-voice-award";
 const STORE = "profiles";
@@ -59,10 +60,14 @@ export async function loadProfile(userId: string): Promise<VoiceprintProfile | n
   return (await loadProfileStatus(userId)).profile;
 }
 
+// Each change is announced to the person's other windows (device.ts), which read the voiceprint again:
+// the listening window then opens again with the new one, or stops when it was deleted.
 export async function saveProfile(profile: VoiceprintProfile): Promise<void> {
   await tx("readwrite", (s) => s.put(profile, profile.userId));
+  pingVoiceProfileChanged(profile.userId);
 }
 
 export async function deleteProfile(userId: string): Promise<void> {
   await tx("readwrite", (s) => s.delete(userId));
+  pingVoiceProfileChanged(userId);
 }

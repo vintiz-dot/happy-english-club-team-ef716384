@@ -103,6 +103,7 @@ import {
   voiceAudioContext,
   voiceSupportProblem,
   watchMicPermission,
+  watchVoiceSettings,
   writeVoicePref,
 } from "@/lib/voiceAward/device";
 import { deleteProfile, loadProfileStatus } from "@/lib/voiceAward/listener/profileStore";
@@ -594,6 +595,23 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (allowed) void refreshProfile();
   }, [allowed, refreshProfile]);
+
+  // Another window of this person switched voice points off (or on), or made or deleted the voiceprint:
+  // this window follows, so the one that is listening stops, or opens again with the new voiceprint.
+  useEffect(() => {
+    if (!allowed || !userId) return;
+    return watchVoiceSettings(userId, {
+      pref: (v) => {
+        const on = v !== "off";
+        dispatch({ type: "PREF", on });
+        if (!on && cardRef.current && cardRef.current.mode !== "saved" && !savingRef.current) {
+          log("cancelled", cardTitle(cardRef.current.award));
+          closeCard();
+        }
+      },
+      profile: () => void refreshProfile(),
+    });
+  }, [allowed, userId, dispatch, closeCard, log, refreshProfile]);
 
   const rememberSaved = useCallback(() => {
     if (!userId) return;

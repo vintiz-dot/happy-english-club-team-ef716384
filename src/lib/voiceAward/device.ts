@@ -195,6 +195,58 @@ export function writeVoicePref(userId: string | null, v: "on" | "off" | null): v
   }
 }
 
+/**
+ * Bumped after the voiceprint is saved or deleted on this device (profileStore), so the person's
+ * other windows read it again: IndexedDB tells no other window, localStorage does ('storage' events).
+ */
+export const VOICE_PROFILE_PING_KEY = (userId: string) => `hec-voice-profile-changed:${userId}`;
+
+export function pingVoiceProfileChanged(userId: string | null): void {
+  if (!userId) return;
+  try {
+    localStorage.setItem(VOICE_PROFILE_PING_KEY(userId), `${Date.now()}:${Math.random().toString(36).slice(2, 8)}`);
+  } catch {
+    /* private window: the other windows read it at their next start */
+  }
+}
+
+/**
+ * Another window of this person on this device switched voice points on or off, or made or deleted
+ * the voiceprint (review 1 Dec 2026: "Off" chosen in one window left the listening window on). A
+ * 'storage' event never reaches the window that made the change. Returns the stop function.
+ */
+export function watchVoiceSettings(
+  userId: string,
+  on: { pref(v: "on" | "off" | null): void; profile(): void },
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  const prefKey = VOICE_PREF_KEY(userId);
+  const pingKey = VOICE_PROFILE_PING_KEY(userId);
+  const handler = (e: StorageEvent) => {
+    if (e.key === null) {
+      // The whole store was cleared.
+      on.pref(readVoicePref(userId));
+      on.profile();
+    } else if (e.key === prefKey) {
+      on.pref(readVoicePref(userId));
+    } else if (e.key === pingKey) {
+      on.profile();
+    }
+  };
+  try {
+    window.addEventListener("storage", handler);
+  } catch {
+    return () => {};
+  }
+  return () => {
+    try {
+      window.removeEventListener("storage", handler);
+    } catch {
+      /* gone */
+    }
+  };
+}
+
 /* ------------------------------------------------------------ the page */
 
 /** A tap or key press has already happened in this page (Chrome lets sound start then). */
