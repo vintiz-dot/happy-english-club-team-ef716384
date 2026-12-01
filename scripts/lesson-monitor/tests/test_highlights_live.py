@@ -155,6 +155,7 @@ class FakeApi:
         self.judge_calls, self.judge_answers = [], [{"status": "ready", "cards": 1}]
         self.downloads, self.located = [], []
         self.run_writes = []
+        self.queries = []
 
     # ---- rpc
     def rpc(self, fn, args=None):
@@ -175,17 +176,22 @@ class FakeApi:
         raise AssertionError(fn)
 
     def select(self, table, q):
+        self.queries.append((table, dict(q)))
         if table == "lesson_speaker_marks":
-            return [dict(m) for m in self.marks]
-        if table == "lesson_highlight_marks":
-            return [dict(m) for m in self.stars]
-        if table == "point_transactions":
+            rows = self.marks
+        elif table == "lesson_highlight_marks":
+            rows = self.stars
+        elif table == "point_transactions":
             assert q["type"] == "eq.participation"
-            return [dict(a) for a in self.awards]
-        if table == "class_recording_chunks":
-            assert q["recording_id"] == f"in.({REC})"
-            return [dict(c) for c in self.chunks]
-        raise AssertionError(table)
+            rows = self.awards
+        elif table == "class_recording_chunks":
+            assert q["recording_id"] == f"in.({REC})" and q["track"] == "in.(room,teacher)"
+            rows = [c for c in self.chunks if c["track"] in ("room", "teacher")]
+        else:
+            raise AssertionError(table)
+        lo = int(q.get("offset", 0))
+        hi = lo + int(q.get("limit", 10 ** 9))
+        return [dict(r) for r in rows[lo:hi]]
 
     def update(self, table, filters, values):
         assert table == "lesson_highlight_runs"
@@ -290,12 +296,13 @@ def test_a_window_waits_until_no_star_can_still_land_on_it(world):
     api, live, calls, lines, clock = world
     api.marks = [mark(20, ids=[KID_A]), mark(30, "teacher")]
     api.add_chunks(60)
-    clock.sec = 60                                            # 30 s after the window's end: a star could still reach it
+    clock.sec = 74     # 44 s after the window's end: a star pressed 30 s after it, saved 10 s late, could still come
     live.tick()
     assert calls == []
-    clock.sec = 62.5
+    clock.sec = 75.5
     live.tick()
     assert len(calls) == 2
+    assert hw.SETTLE_MS >= hw.STAR_BEFORE_MS + hw.STAR_CLIENT_LEAD_MS + hw.STAR_AFTER_MS
 
 
 def test_a_consent_refusal_stops_every_upload_and_skips_the_run(world):
@@ -448,7 +455,7 @@ def test_a_window_one_engine_missed_is_tried_again_before_its_words_count(world,
     live.tick()
     assert [c[0] for c in calls] == ["groq"] and not live.lessons[SESSION].words
     live.tick()
-    assert [c[0] for c in calls] == ["groq", "groq", "cloudflare"]
+    assert [c[0] for c in calls] == ["groq", "cloudflare"]     # Groq's answer was kept: only Cloudflare asked again
     assert sum(w["agree"] for w in next(iter(live.lessons[SESSION].words.values()))) == 3
 
 
@@ -608,13 +615,212 @@ def test_a_late_saved_star_uses_the_press_time_only_within_10_s():
 
 def test_the_live_service_asks_for_the_stars_press_time(world):
     api, live, calls, lines, clock = world
-    seen = []
-    real = api.select
-    api.select = lambda table, q: seen.append((table, q)) or real(table, q)
+    seen = api.queries
     api.stars = [{"at": iso(40), "client_at": iso(36), "student_ids": [KID_A]}]
     api.add_chunks(100)
     clock.sec = 100
     live.tick()
     assert any(t == "lesson_highlight_marks" and "client_at" in q["select"] for t, q in seen)
-    (k,) = live.lessons[SESSION].windows
-    assert live.lessons[SESSION].windows[k]["start"] - T0_MS == 6000 and live.lessons[SESSION].windows[k]["end"] - T0_MS == 38000
+    (take,) = live.lessons[SESSION].takes.values()
+    assert take["a"] == 6000 and take["b"] == 38000
+
+
+# ------------------------------------------------------------------------------------------------ review round 1
+def test_an_engine_out_of_its_allowance_is_not_a_try_and_one_engine_counts_only_at_the_deadline(world):
+    api, live, calls, lines, clock = world
+    live.providers[1].quota.block(10_000)                     # Cloudflare's share is used up for hours
+    api.marks = [mark(20, ids=[KID_A]), mark(30, "teacher")]
+    api.add_chunks(250)
+    clock.sec = 100
+    live.tick()
+    assert [c[0] for c in calls] == ["groq"] and not live.lessons[SESSION].words
+    take = next(iter(live.lessons[SESSION].takes.values()))
+    assert take["fails"] == {}                                # waiting for an allowance is not a failed try
+    clock.sec = 130
+    live.tick()
+    assert [c[0] for c in calls] == ["groq"]                  # Groq's answer kept: its audio is not sent again
+    finish(api, clock, 300)                                   # due for judging from 300 s
+    live.tick()
+    clock.sec = 419
+    live.tick()
+    assert api.judge_calls == []                              # the window still waits for Cloudflare
+    clock.sec = 421
+    live.tick()
+    assert len(api.judge_calls) == 1 and [c[0] for c in calls] == ["groq"]
+    (cand,) = api.judge_calls[0]["candidates"]
+    assert [w["w"] for w in cand["words"]] == ["My", "giraffe", "is", "enormous"]
+    assert not any(w["agree"] for w in cand["words"])
+    judging = [w for w in api.run_writes if w[0] == "update" and w[2].get("status") == "judging"]
+    assert judging and judging[-1][2]["reason"] == "one_engine_windows_1"
+
+
+def test_a_switched_off_engine_and_an_unanswered_consent_check_are_not_tries(world):
+    api, live, calls, lines, clock = world
+    from providers import AuthFailed
+    cf = live.providers[1]
+    real = cf._call
+    broken = [True]
+
+    def refused_key(x, off):
+        if broken[0]:
+            raise AuthFailed("auth_401")
+        return real(x, off)
+    cf._call = refused_key
+    api.marks = [mark(20, ids=[KID_A]), mark(30, "teacher")]
+    api.add_chunks(100)
+    clock.sec = 100
+    live.tick()
+    take = next(iter(live.lessons[SESSION].takes.values()))
+    assert cf.disabled == "auth_401" and take["fails"] == {}
+    live.tick()
+    assert [c[0] for c in calls] == ["groq"]                  # neither re-sent to Groq nor sent to the switched-off one
+    # the key works again (a new process): an unanswered consent check before Cloudflare's upload is not a try either
+    cf.disabled, broken[0] = None, False
+    api.consent = [ApiError(0, "network"), "ok"]
+    live.tick()
+    assert [c[0] for c in calls] == ["groq"] and take["fails"] == {}
+    live.tick()
+    assert [c[0] for c in calls] == ["groq", "cloudflare"] and len(live.lessons[SESSION].words) == 1
+
+
+def test_a_window_that_grew_keeps_the_words_held_when_its_second_try_fails(world):
+    api, live, calls, lines, clock = world
+    from providers import ProviderError
+    api.marks = [mark(20, ids=[KID_A]), mark(30, "teacher")]
+    api.add_chunks(250)
+    clock.sec = 100
+    live.tick()
+    held = next(iter(live.lessons[SESSION].words.values()))
+    assert sum(w["agree"] for w in held) == 3
+    api.stars = [{"at": iso(50), "client_at": None, "student_ids": [KID_A]}]   # a star that reaches back onto it
+
+    def boom(x, off):
+        raise ProviderError("bad_answer")
+    for p in live.providers:
+        p._call = boom
+    for t in (101, 102, 103, 104):
+        clock.sec = t
+        live.tick()
+    assert len(calls) == 2                                    # the grown window [20, 52] failed on both engines
+    finish(api, clock, 300)
+    live.tick()
+    clock.sec = 421
+    live.tick()
+    (cand,) = api.judge_calls[0]["candidates"]
+    assert (cand["source"], cand["t_start_ms"], cand["t_end_ms"]) == ("star", 20000, 52000)
+    assert cand["words"] == held                              # the earlier words, never lost
+    judging = [w for w in api.run_writes if w[0] == "update" and w[2].get("status") == "judging"]
+    assert "reason" not in judging[-1][2]
+
+
+def test_the_kill_switch_also_stops_downloads_in_the_middle_of_a_window(world):
+    api, live, calls, lines, clock = world
+    stop = [False]
+    live.is_stopped = lambda: stop[0]
+    api.marks = [mark(20, ids=[KID_A]), mark(30, "teacher")]
+    api.add_chunks(100)
+    real = api.download
+
+    def then_stop(path):
+        stop[0] = True
+        return real(path)
+    api.download = then_stop
+    clock.sec = 100
+    live.tick()
+    assert len(api.downloads) == 1 and calls == []
+
+
+def test_five_refused_looks_in_a_row_end_the_service_with_the_sign_in_hint():
+    class Refusing:
+        def __init__(self, statuses):
+            self.statuses, self.lines = list(statuses), []
+
+        def tick(self):
+            st = self.statuses.pop(0)
+            if st:
+                raise ApiError(st, "x")
+
+        def log(self, line):
+            self.lines.append(line)
+    live = Refusing([401, 401, 500, 401, 401, 401, 401, 401, 0])
+    assert hl.run(live=live, sleep=lambda s: None) == 1
+    assert len(live.statuses) == 1 and live.lines[-1] == hl.SIGNIN_HINT
+
+
+def test_the_sign_in_is_read_again_before_each_try_and_a_refusal_stops_at_once(tmp_path, monkeypatch):
+    import supa
+    monkeypatch.setattr(supa, "CODEC", Xor())
+    monkeypatch.setenv("HEC_HIGHLIGHTS_SESSION_FILE", str(tmp_path / "h" / "session.bin"))
+    monkeypatch.setenv("HEC_NIGHTLY_SESSION_FILE", str(tmp_path / "session.bin"))
+    monkeypatch.setenv("HEC_SUPABASE_URL", "https://example.invalid")
+    monkeypatch.setenv("HEC_SUPABASE_PUBLISHABLE_KEY", "pk")
+    logged = []
+    monkeypatch.setattr(hl, "log", logged.append)
+    hl.use_own_session()
+    supa.remember("r1")
+    sent = []
+
+    def flaky(method, url, headers, body, timeout=120):
+        sent.append(json.loads(body)["refresh_token"])
+        if len(sent) == 1:
+            supa.remember("r9")                               # another start rotated it meanwhile
+            return 503, b"{}"
+        return 200, json.dumps({"access_token": "a", "refresh_token": "r10", "expires_in": 3600}).encode()
+    assert hl.open_session(transport=flaky, sleep=lambda s: None) is not None
+    assert sent == ["r1", "r9"] and supa.remembered() == "r10"
+    used = []
+
+    def refused(method, url, headers, body, timeout=120):
+        used.append(1)
+        return 400, json.dumps({"error": "invalid_grant"}).encode()
+    assert hl.open_session(transport=refused, sleep=lambda s: None) is None
+    assert used == [1] and supa.remembered() == "r10" and hl.SIGNIN_HINT in logged[-1]
+
+
+def test_chunks_are_read_page_by_page_and_only_the_room_and_teacher_tracks(world, monkeypatch):
+    api, live, calls, lines, clock = world
+    monkeypatch.setattr(hl, "PAGE", 4)
+    api.marks = [mark(100, ids=[KID_A]), mark(110, "teacher")]
+    api.add_chunks(200)                                       # 20 pieces = 5 full pages
+    clock.sec = 200
+    live.tick()
+    pages = [q for t, q in api.queries if t == "class_recording_chunks"]
+    assert [q["offset"] for q in pages] == ["0", "4", "8", "12", "16", "20"]
+    assert len(calls) == 2                                    # the window at 100-110 s was found on page 3
+
+
+def test_the_limits_are_shared_out_three_quarters_to_the_nightly_job():
+    night, mine = json.loads(hl.limits_json("nightly")), json.loads(hl.limits_json("highlights"))
+    assert night == {"groq": {"rpm": 15, "rpd": 1500, "ash": 5400, "asd": 21600, "margin": 0.9},
+                     "cloudflare": {"rpm": 45, "neurons_per_day": 7500, "margin": 0.9}}
+    assert mine == {"groq": {"rpm": 5, "rpd": 500, "ash": 1800, "asd": 7200, "margin": 0.9},
+                    "cloudflare": {"rpm": 15, "neurons_per_day": 2500, "margin": 0.9}}
+    for prov, keys in hl.SHARED.items():
+        for k in keys:
+            assert night[prov][k] + mine[prov][k] <= quota.DEFAULTS[prov][k]
+    setup = (Path(hl.__file__).resolve().parent / "server" / "setup_oracle_vm.sh").read_text(encoding="utf-8")
+    assert "highlights_live.py limits nightly" in setup and "$ETC/limits.json" in setup
+    assert "highlights_live.py limits highlights" in setup and "WARNING: $ETC/limits.json is your own" in setup
+
+
+def test_the_nightly_job_reads_the_written_limits_file(tmp_path, monkeypatch):
+    f = tmp_path / "limits.json"
+    f.write_text(hl.limits_json("nightly"))
+    monkeypatch.setenv("HEC_LIMITS_FILE", str(f))
+    L = quota.load_limits()                                   # what the nightly job's providers count on
+    assert L["groq"]["ash"] == 5400 and L["groq"]["rpm"] == 15 and L["cloudflare"]["neurons_per_day"] == 7500
+    assert L["groq"]["margin"] == 0.9 and L["cloudflare"]["neurons_per_audio_min"] == quota.DEFAULTS["cloudflare"]["neurons_per_audio_min"]
+
+
+def test_old_logs_are_pruned_and_the_r2_memory_is_dropped_with_the_audio(tmp_path, world):
+    api, live, calls, lines, clock = world
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    for day in ("20261001", "20261031", "20261101", "20261201"):
+        (logs / f"highlights-{day}.log").write_text("x")
+    (logs / "other.log").write_text("x")
+    assert hl.prune_logs(logs, datetime(2026, 12, 1)) == 2
+    assert sorted(p.name for p in logs.iterdir()) == ["highlights-20261101.log", "highlights-20261201.log", "other.log"]
+    api._in_r2 = {"a": True}
+    live._drop_cache()
+    assert not hasattr(api, "_in_r2")

@@ -104,8 +104,14 @@ lesson over  (a minute after the recording stops, or 3 min after the lesson's en
 
 It is separate on purpose: the nightly job can spend over an hour on one lesson, and highlights must not wait behind
 it. It has its OWN sealed sign-in (`/var/lib/hec-monitor/highlights/session.bin`: refresh tokens are single-use, so
-two processes sharing one would sign each other out), its OWN quota books (`/var/lib/hec-monitor/highlights/state`)
-and a quarter of the free allowances (`/etc/hec-monitor/limits-highlights.json`), so the nightly job keeps its budget.
+two processes sharing one would sign each other out) and its OWN quota books (`/var/lib/hec-monitor/highlights/state`).
+The two services keep separate books, so the free allowances are shared out between them: `enable-highlights` gives
+this service a quarter (`/etc/hec-monitor/limits-highlights.json`) and the nightly job the other three quarters
+(`/etc/hec-monitor/limits.json`), both with the 0.9 safety margin, so together they stay inside the vendors' real
+limits. If you already had your own `limits.json`, it is left alone and `enable-highlights` prints the numbers to lower
+it to. The nightly job reads its limits when it starts: stop and start it once, between lessons.
+An engine out of its allowance is not a failure: a window waits for it, and only 2 minutes after the lesson is due
+for judging is a window that one engine heard sent alone (the run's reason then says `one_engine_windows_<n>`).
 Same vendors as above (Groq with Zero Data Retention ON, Cloudflare Workers AI): only the windows' audio, a few
 minutes a lesson. Its log carries ids, counts and codes: never a child's name, never a word.
 
@@ -115,8 +121,9 @@ have `lesson-highlights-judge` deployed (before that the service only logs "queu
 1. On the PC, from the repo: `powershell -ExecutionPolicy Bypass -File scripts\lesson-monitor\server\push_to_vm.ps1 -Vm ubuntu@<VM IP> -Key $HOME\.ssh\hec-oracle -SkipModels`
 2. On the VM (`S` as above): `sudo bash $S signin-highlights` - the SAME job account's email and password again
    (hidden). It makes a second, separate session; the nightly job's sign-in is not touched.
-3. `sudo bash $S enable-highlights` - installs the service, writes `limits-highlights.json` if there is none, starts it
-   now and at every boot.
+3. `sudo bash $S enable-highlights` - installs the service, writes `limits-highlights.json` and the nightly job's
+   `limits.json` if they are missing, starts it now and at every boot. Then, between lessons, `sudo bash $S stop` and
+   `sudo bash $S start` so the nightly job takes its three quarters.
 
 Groq Zero Data Retention stays ON (console.groq.com > Settings > Data Controls).
 
@@ -124,7 +131,8 @@ After every later push of the code, run `sudo bash $S enable-highlights` again: 
 code. Watch it: `journalctl -u hec-lesson-highlights --no-pager -n 80`. Stop it: `sudo systemctl stop
 hec-lesson-highlights` (`start` again). The kill switch (`kill-switch on`) also stops its work: while the STOP file
 exists it fetches and sends nothing and forgets what it held. A sign-in that the app refuses (signed out everywhere,
-password changed) shows in the log as "remembered sign-in was refused": run `signin-highlights` again.
+password changed) shows in the log as "the sign-in is no longer accepted" (the service stops after 5 refused looks
+in a row and systemd tries again a minute later): run `signin-highlights` again.
 `HEC_PROVIDERS=groq` in `/etc/hec-monitor/highlights.env` makes it use Groq only (then no word is "agreed" and the
 judge makes no card: keep both).
 

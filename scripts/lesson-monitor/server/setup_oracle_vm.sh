@@ -174,11 +174,24 @@ cmd_enable_highlights() {
   need_root
   for c in seal-key groq-key cloudflare-ai; do [ -f $CRED/$c ] || { echo "missing credential $c"; exit 1; }; done
   [ -f $HL/session.bin ] || { echo "not signed in: run signin-highlights (a second sign-in, separate from signin)"; exit 1; }
-  # A quarter of the free allowances the nightly job counts on; the nightly job keeps its own books (limits.json).
+  # The free allowances are shared: a quarter for this service (limits-highlights.json), three quarters for the
+  # nightly job (limits.json, the file providers/quota.py reads), both with the 0.9 margin. The numbers come from
+  # highlights_live.py (limits_json), so the code and this file cannot disagree.
+  local want
   if [ ! -f $ETC/limits-highlights.json ]; then
-    printf '%s\n' '{"groq": {"rpm": 5, "rpd": 500, "ash": 1800, "asd": 7200}, "cloudflare": {"rpm": 15, "neurons_per_day": 2500}}' \
+    (cd $BASE/code && PYTHONDONTWRITEBYTECODE=1 $PY scripts/lesson-monitor/highlights_live.py limits highlights) \
       > $ETC/limits-highlights.json
     chmod 0644 $ETC/limits-highlights.json
+  fi
+  want=$(cd $BASE/code && PYTHONDONTWRITEBYTECODE=1 $PY scripts/lesson-monitor/highlights_live.py limits nightly)
+  if [ ! -f $ETC/limits.json ]; then
+    printf '%s\n' "$want" > $ETC/limits.json
+    chmod 0644 $ETC/limits.json
+    echo "the nightly job now counts on three quarters of the allowances ($ETC/limits.json); it applies at its next"
+    echo "start: between lessons, sudo bash $0 stop, then start"
+  elif [ "$(cat $ETC/limits.json)" != "$want" ]; then
+    echo "WARNING: $ETC/limits.json is your own settings. So the two services together stay inside the free limits,"
+    echo "lower its numbers to at most: $want"
   fi
   install -m 0644 $BASE/code/scripts/lesson-monitor/server/hec-lesson-highlights.service $HUNIT
   systemctl daemon-reload

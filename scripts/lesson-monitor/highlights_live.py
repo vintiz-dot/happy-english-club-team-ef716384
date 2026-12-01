@@ -19,19 +19,24 @@ Every 30 s:
      monitor's own consent + class switch). Any other answer stops every upload of that lesson at once and sets its
      run `skipped` with that code as the reason. A database that cannot be asked is not a yes: nothing is sent and
      the window waits.
-  5. both engines' words are aligned token by token (the tokens of providers/reconcile.py): a word stands
+  5. each engine's answer for a window is kept between looks, so a retry goes only to the engine still missing. An
+     engine out of its allowance, or switched off (its key refused), is not a failed try: the window waits for it.
+     Only at the judge deadline (2 minutes after the lesson became due for judging) is a window one engine heard
+     accepted alone, and the run's reason then says how many (`one_engine_windows_<n>`).
+  6. both engines' words are aligned token by token (the tokens of providers/reconcile.py): a word stands
      (`agree: true`) only when both engines heard it there. There is no local re-check here: a disagreement, or a
-     piece only one engine transcribed, is `agree: false`.
-  6. judge ONCE, when every recording of the lesson is finished (a minute after the last one ended), or 3 minutes
+     window only one engine transcribed, is `agree: false`.
+  7. judge ONCE, when every recording of the lesson is finished (a minute after the last one ended), or 3 minutes
      after the lesson's end with no new piece for 3 minutes: the run goes `judging`, then
      POST /functions/v1/lesson-highlights-judge {session_id, recording_id, final: true, candidates: [...]} as the job
      account; the judge sets the final state. A call that fails is tried twice more (30 s, then 60 s later), then
      the run is set `failed` with a code.
 
 Its OWN sign-in (a second sealed session of the job account: refresh tokens rotate, so two processes sharing one
-would sign each other out), its OWN quota books and a smaller share of the free allowances (limits-highlights.json),
-so the nightly job keeps its budget. The kill switch (pilot/STOP, or STOP in this service's folder) stops all work.
-Logs carry ids, counts and codes only: never a child's name, never a word of a transcript.
+would sign each other out), its OWN quota books and a quarter of the free allowances (limits-highlights.json); the
+nightly job's limits.json is set to the other three quarters by `setup_oracle_vm.sh enable-highlights`. The kill
+switch (pilot/STOP, or STOP in this service's folder) stops all work. Logs carry ids, counts and codes only: never
+a child's name, never a word of a transcript.
 """
 from __future__ import annotations
 
@@ -42,7 +47,7 @@ import re
 import sys
 import time
 from collections import OrderedDict
-from datetime import datetime
+from datetime import datetime, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -51,20 +56,38 @@ import highlight_windows as hw
 SR = 16000
 POLL_S = 30.0
 PAD_MS = 500                 # audio either side of a window, so a word on its edge is heard whole
-MAX_ATTEMPTS = 3             # per window: a window one or both engines failed on is tried this many times
+MAX_ATTEMPTS = 3             # per window and engine: real failures (not a used-up allowance) before it stops asking
+DEADLINE_GRACE_MS = 120_000  # once the lesson is due for judging, windows still missing an engine wait this long
 JUDGE_TRIES = 3              # the first call and two retries
 JUDGE_RETRY_S = 30.0         # wait before retry k: k * 30 s
 PROVIDER_MAX_WAIT_S = 65.0   # wait for the allowance inside one minute, else the window waits for the next look
 CACHE_BYTES = 256 * 1024 * 1024
+UNAUTHORIZED_LIMIT = 5       # looks in a row refused 401: the sign-in is gone, exit so systemd and the log say so
+LOG_KEEP_DAYS = 30
+PAGE = 1000                  # PostgREST's default row cap
 JUDGE = "lesson-highlights-judge"
 CHUNK_FIELDS = "recording_id,track,seq,t_start_ms,t_end_ms,storage_path,confirmed_at,byte_size,sha256"
 
-# A quarter of the free allowances the nightly job counts on (providers/quota.py DEFAULTS); the owner can change
-# them in /etc/hec-monitor/limits-highlights.json (same shape as limits.json, only these keys).
-LIMITS = {
-    "groq": {"rpm": 5, "rpd": 500, "ash": 1800, "asd": 7200, "margin": 0.9},
-    "cloudflare": {"rpm": 15, "neurons_per_day": 2500, "neurons_per_audio_min": 46.63, "margin": 0.9},
-}
+# The free allowances are shared by the two services: the highlights service gets a quarter, the nightly job the other
+# three quarters (both with quota.py's 0.9 margin). Only these numbers are shared out; rates per minute of audio and
+# the margin stay as they are.
+SHARED = {"groq": ("rpm", "rpd", "ash", "asd"), "cloudflare": ("rpm", "neurons_per_day")}
+HIGHLIGHTS_SHARE = 0.25
+NIGHTLY_SHARE = 0.75
+
+
+def share(fraction: float) -> dict:
+    """quota.py's DEFAULTS with the shared numbers scaled by `fraction` (whole numbers)."""
+    from providers import quota
+    return {prov: {k: (int(round(v * fraction)) if k in SHARED.get(prov, ()) else v) for k, v in vals.items()}
+            for prov, vals in quota.DEFAULTS.items()}
+
+
+def limits_json(which: str) -> str:
+    """The limits file setup_oracle_vm.sh writes: `nightly` (limits.json) or `highlights` (limits-highlights.json)."""
+    frac = {"nightly": NIGHTLY_SHARE, "highlights": HIGHLIGHTS_SHARE}[which]
+    return json.dumps({prov: {k: v for k, v in vals.items() if k in SHARED[prov] or k == "margin"}
+                       for prov, vals in share(frac).items()}, sort_keys=True)
 
 
 # ---------------------------------------------------------------------------------------------------- places
@@ -106,7 +129,7 @@ def limits_file() -> Path:
 
 
 def load_limits(path: Path | None = None) -> dict:
-    out = {k: dict(v) for k, v in LIMITS.items()}
+    out = share(HIGHLIGHTS_SHARE)
     try:
         extra = json.loads(Path(path or limits_file()).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -124,15 +147,33 @@ def stopped() -> bool:
     return (root() / "STOP").exists() or bool(pilot and (Path(pilot) / "STOP").exists())
 
 
+def prune_logs(folder: Path, today: datetime, keep_days: int = LOG_KEEP_DAYS) -> int:
+    """Delete this service's daily logs older than keep_days. Returns how many."""
+    cut = (today - timedelta(days=keep_days)).strftime("%Y%m%d")
+    n = 0
+    for f in folder.glob("highlights-*.log"):
+        stamp = f.stem.split("-", 1)[-1]
+        if len(stamp) == 8 and stamp.isdigit() and stamp < cut:
+            try:
+                f.unlink()
+                n += 1
+            except OSError:
+                pass
+    return n
+
+
 def log(line: str) -> None:
-    """Ids, counts and codes only."""
-    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    """Ids, counts and codes only. A new day's file prunes the files older than LOG_KEEP_DAYS."""
+    now = datetime.now()
     print(f"{line}", flush=True)
     try:
         d = root() / "logs"
         d.mkdir(parents=True, exist_ok=True)
-        with open(d / f"highlights-{datetime.now():%Y%m%d}.log", "a", encoding="utf-8") as fh:
-            fh.write(f"{stamp} {line}\n")
+        f = d / f"highlights-{now:%Y%m%d}.log"
+        if not f.exists():
+            prune_logs(d, now)
+        with open(f, "a", encoding="utf-8") as fh:
+            fh.write(f"{now:%Y-%m-%d %H:%M:%S} {line}\n")
     except OSError:
         pass
 
@@ -230,6 +271,16 @@ def insert_ignore(api, table: str, row: dict, on_conflict: str) -> None:
         raise ApiError(st, _message(raw))
 
 
+def select_all(api, table: str, query: dict) -> list:
+    """Every row, PAGE at a time (PostgREST stops at 1000 rows a request)."""
+    out: list = []
+    while True:
+        rows = api.select(table, dict(query, limit=str(PAGE), offset=str(len(out))))
+        out.extend(rows or [])
+        if not rows or len(rows) < PAGE:
+            return out
+
+
 class Refused(Exception):
     """lesson_highlights_may_continue answered something other than 'ok': the lesson is skipped."""
 
@@ -245,13 +296,17 @@ class Lesson:
         self.sid, self.class_id = sid, class_id
         self.run_made = False
         self.moments = -1
-        self.words: dict[str, list[dict]] = {}      # window key -> words (in memory only; never logged)
-        self.windows: dict[str, dict] = {}          # window key -> the window it was transcribed for
-        self.attempts: dict[str, int] = {}
+        # window key -> {student_id, rid, a, b (the window in recording ms), src (where the audio sent began),
+        # engines: {name: segments in seconds from src}, fails: {name: real failures}}. Words never logged.
+        self.takes: dict[str, dict] = {}
+        self.words: dict[str, list[dict]] = {}      # settled window key -> words
+        self.one_sided: set[str] = set()            # settled with one engine only (at the deadline)
+        self.payload_one_sided = 0
         self.gave_up: set[str] = set()
         self.provider_codes: dict[str, int] = {}
         self.pieces = -1
         self.last_new_piece_ms = now_ms
+        self.finishing_since_ms: int | None = None
         self.refused: str | None = None
         self.judge_tries = 0
         self.judge_next_ms = 0
@@ -260,6 +315,10 @@ class Lesson:
     @property
     def short(self) -> str:
         return self.sid[:8]
+
+    def forget(self) -> None:
+        self.takes.clear()
+        self.words.clear()
 
 
 class Live:
@@ -306,6 +365,8 @@ class Live:
                 if isinstance(e, AudioGone):
                     self._skip(les, recs, "gone")
                 elif isinstance(e, ApiError):
+                    if e.status == 401:
+                        raise           # the sign-in is gone: the run loop counts it
                     self.log(f"{les.short} look failed: http_{e.status}")
                 else:
                     self.log(f"{les.short} look failed: error_{code(type(e).__name__, 30)}")
@@ -314,15 +375,16 @@ class Live:
     def lesson(self, les: Lesson, recs: list[dict]) -> None:
         now = self.now_ms()
         sid = les.sid
-        mark_rows = self.api.select("lesson_speaker_marks", {"session_id": f"eq.{sid}", "select": "*", "order": "at.asc"})
-        star_rows = self.api.select("lesson_highlight_marks", {"session_id": f"eq.{sid}",
-                                                               "select": "at,client_at,student_ids", "order": "at.asc"})
-        award_rows = self.api.select("point_transactions", {
+        mark_rows = select_all(self.api, "lesson_speaker_marks", {"session_id": f"eq.{sid}", "select": "*", "order": "at.asc"})
+        star_rows = select_all(self.api, "lesson_highlight_marks", {"session_id": f"eq.{sid}",
+                                                                    "select": "at,client_at,student_ids", "order": "at.asc"})
+        award_rows = select_all(self.api, "point_transactions", {
             "session_id": f"eq.{sid}", "type": "eq.participation",
             "select": "student_id,points,type,created_by,created_at,notes", "order": "created_at.asc"})
         ids = ",".join(r["recording_id"] for r in recs)
-        chunk_rows = self.api.select("class_recording_chunks", {"recording_id": f"in.({ids})", "select": CHUNK_FIELDS,
-                                                                "order": "track.asc,seq.asc"})
+        chunk_rows = select_all(self.api, "class_recording_chunks", {
+            "recording_id": f"in.({ids})", "track": "in.(room,teacher)", "select": CHUNK_FIELDS,
+            "order": "recording_id.asc,track.asc,seq.asc"})
         tracks = {}
         for r in recs:
             mine = [c for c in chunk_rows if c.get("recording_id") == r["recording_id"]]
@@ -342,9 +404,14 @@ class Live:
 
         lesson_end = max((hw.parse_ts(r.get("lesson_ends_at")) or 0) for r in recs) or None
         finishing = hw.judge_due(recordings, lesson_end, now, les.last_new_piece_ms)
+        if finishing and les.finishing_since_ms is None:
+            les.finishing_since_ms = now
+        deadline = finishing and now >= les.finishing_since_ms + DEADLINE_GRACE_MS
         by_rec = {r["id"]: r for r in recordings}
         pending = False
         for w in windows:
+            if self.is_stopped():
+                return
             k = hw.key(w)
             if k in les.words or k in les.gave_up:
                 continue
@@ -360,7 +427,7 @@ class Live:
                     else:
                         pending = True
                     continue
-            if not self._transcribe(les, w, rec, tracks[rec["id"]]):
+            if not self._transcribe(les, w, rec, tracks[rec["id"]], deadline):
                 pending = True
         if finishing and not pending:
             self._judge(les, recs, recordings, windows, main)
@@ -399,7 +466,7 @@ class Live:
                           {"session_id": les.sid, "class_id": les.class_id, "recording_id": main_id,
                            "status": status, "reason": reason}, "session_id")
         les.closed = True
-        les.words.clear()
+        les.forget()
         self.log(f"{les.short} {status}: {reason}")
 
     def _skip(self, les: Lesson, recs: list[dict], reason: str) -> None:
@@ -408,7 +475,7 @@ class Live:
             self._settle(les, main["recording_id"], "skipped", reason)
         except Exception as e:  # noqa: BLE001 - the run cannot be written now: still stop everything for this lesson
             les.closed = True
-            les.words.clear()
+            les.forget()
             self.log(f"{les.short} uploads stopped ({code(reason)}); run not written ({code(type(e).__name__, 30)})")
         self._drop_cache()
 
@@ -456,6 +523,9 @@ class Live:
     def _drop_cache(self) -> None:
         self._cache.clear()
         self._cache_bytes = 0
+        d = getattr(self.api, "__dict__", None)
+        if isinstance(d, dict):
+            d.pop("_in_r2", None)       # supa.Api.locate's memory of where each piece lives
 
     def window_audio(self, chunks: list[dict], a_ms: int, b_ms: int):
         """[a_ms, b_ms) of the recording as 16 kHz float32, from its confirmed pieces; a hole is silence."""
@@ -466,6 +536,8 @@ class Live:
         if locate is not None and use:
             locate([c["storage_path"] for c in use])
         for c in sorted(use, key=lambda c: int(c["t_start_ms"])):
+            if self.is_stopped():
+                raise InterruptedError("stopped")
             x = self._piece(c)
             at = int(round((int(c["t_start_ms"]) - a_ms) * SR / 1000))
             lo, hi = max(0, at), min(len(out), at + len(x))
@@ -474,73 +546,130 @@ class Live:
         return out
 
     # ---- one window
-    def _transcribe(self, les: Lesson, w: dict, rec: dict, chunks: list[dict]) -> bool:
-        """True when the window is settled (transcribed, or given up), False when it should be tried again."""
-        from providers import NotAllowed, ProviderError
-        k = hw.key(w)
-        a = max(0, w["a"] - PAD_MS)
-        b = w["b"] + PAD_MS
-        if rec.get("audio_end") is not None:
-            b = min(b, rec["audio_end"] - rec["origin"])
+    def _askable(self, p, take: dict, audio_s: float) -> bool:
+        """May this engine be asked about this window now? Not when it answered already, failed it MAX_ATTEMPTS
+        times, is switched off (its key refused), or is out of its allowance for longer than it waits: none of those
+        is a failed try; the window waits (and only the judge deadline accepts it without that engine)."""
+        if p.name in take["engines"] or take["fails"].get(p.name, 0) >= MAX_ATTEMPTS:
+            return False
+        if getattr(p, "disabled", None) and p.disabled != "quota_exhausted":
+            return False
+        q = getattr(p, "quota", None)
+        return q is None or q.wait_for(audio_s) <= getattr(p, "max_wait_s", PROVIDER_MAX_WAIT_S)
+
+    def _transcribe(self, les: Lesson, w: dict, rec: dict, chunks: list[dict], deadline: bool) -> bool:
+        """True when the window is settled (both engines, or at the deadline one engine or none), False when it waits.
+        Each engine's answer is kept between looks: a retry goes only to the engine still missing."""
+        from providers import AuthFailed, NotAllowed, ProviderError, QuotaExhausted
         from supa import ApiError, AudioGone
-        try:
-            x = self.window_audio(chunks, a, b)
-        except AudioGone:
-            raise
-        except ApiError as e:
-            return self._failed_try(les, k, f"download_http_{e.status}")
-        except ValueError as e:
-            return self._failed_try(les, k, "chunk_hash_mismatch" if str(e) == "chunk_hash_mismatch" else "decode_error")
-        send = self._may_send_for(les, rec["id"])
-        got: dict[str, list[dict]] = {}
-        try:
-            for p in self.providers:
-                p.may_send = send
+        k = hw.key(w)
+        src = max(0, w["a"] - PAD_MS)
+        end = w["b"] + PAD_MS
+        if rec.get("audio_end") is not None:
+            end = min(end, rec["audio_end"] - rec["origin"])
+        take = les.takes.setdefault(k, {"student_id": w["student_id"], "rid": rec["id"], "a": w["a"], "b": w["b"],
+                                        "src": src, "engines": {}, "fails": {}})
+        ask = [p for p in self.providers if self._askable(p, take, (end - src) / 1000.0)]
+        waiting = False
+        if ask and not self.is_stopped():
+            x = None
+            try:
+                x = self.window_audio(chunks, src, end)
+            except AudioGone:
+                raise
+            except InterruptedError:
+                return False
+            except (ApiError, ValueError) as e:
+                why = (f"download_http_{e.status}" if isinstance(e, ApiError)
+                       else "chunk_hash_mismatch" if str(e) == "chunk_hash_mismatch" else "decode_error")
+                les.provider_codes[why] = les.provider_codes.get(why, 0) + 1
+                for p in ask:                       # the audio, not an engine: but stop asking after as many tries
+                    take["fails"][p.name] = take["fails"].get(p.name, 0) + 1
+            if x is not None:
+                send = self._may_send_for(les, rec["id"])
                 try:
-                    got[p.name] = p.transcribe_piece(x, 0.0)
-                except NotAllowed:
-                    if les.refused:
-                        raise Refused(les.refused) from None
-                    return False            # the database could not be asked: nothing sent, the window waits
-                except ProviderError as e:
-                    les.provider_codes[e.code] = les.provider_codes.get(e.code, 0) + 1
-                except Exception as e:  # noqa: BLE001 - one engine's bad answer is one engine missing
-                    c = "error_" + code(type(e).__name__, 30)
-                    les.provider_codes[c] = les.provider_codes.get(c, 0) + 1
-        finally:
-            del x
+                    for p in ask:
+                        p.may_send = send
+                        try:
+                            take["engines"][p.name] = p.transcribe_piece(x, 0.0)
+                        except NotAllowed:
+                            if les.refused:
+                                raise Refused(les.refused) from None
+                            waiting = True      # the database could not be asked: nothing sent, not a try
+                            break
+                        except (QuotaExhausted, AuthFailed) as e:
+                            les.provider_codes[e.code] = les.provider_codes.get(e.code, 0) + 1   # not a try
+                        except ProviderError as e:
+                            les.provider_codes[e.code] = les.provider_codes.get(e.code, 0) + 1
+                            if not (getattr(p, "disabled", None) and p.disabled != "quota_exhausted"):
+                                take["fails"][p.name] = take["fails"].get(p.name, 0) + 1
+                        except Exception as e:  # noqa: BLE001 - one engine's bad answer is one engine missing
+                            c = "error_" + code(type(e).__name__, 30)
+                            les.provider_codes[c] = les.provider_codes.get(c, 0) + 1
+                            take["fails"][p.name] = take["fails"].get(p.name, 0) + 1
+                finally:
+                    del x
         names = [p.name for p in self.providers]
-        answered = [n for n in names if n in got]
-        tries = les.attempts.get(k, 0) + 1
-        if not answered or (len(answered) < len(names) and tries < MAX_ATTEMPTS):
-            return self._failed_try(les, k, "provider_missing", tries)
-        primary = got[answered[0]]
-        other = got[answered[1]] if len(answered) > 1 else None
-        lo_s, hi_s = (w["a"] - a) / 1000.0, (w["b"] - a) / 1000.0
-        words = agreed_words(primary, other, lo_s, hi_s)
-        les.words[k] = words
-        les.windows[k] = w
-        self.log(f"{les.short} window transcribed ({'+'.join(answered)}): {len(words)} words, "
-                 f"{sum(1 for x in words if x['agree'])} agreed")
+        have = [n for n in names if n in take["engines"]]
+        if len(have) == len(names) and have:
+            self._settle_window(les, k, take, have)
+            return True
+        if not deadline or waiting:
+            return False
+        if have:
+            self._settle_window(les, k, take, have)
+            les.one_sided.add(k)
+        else:
+            les.gave_up.add(k)
+            self.log(f"{les.short} window given up: no engine answered")
         return True
 
-    def _failed_try(self, les: Lesson, k: str, why: str, tries: int | None = None) -> bool:
-        tries = tries if tries is not None else les.attempts.get(k, 0) + 1
-        les.attempts[k] = tries
-        if tries >= MAX_ATTEMPTS:
-            les.gave_up.add(k)
-            self.log(f"{les.short} window given up after {tries} tries ({why})")
-            return True
-        return False
+    def _settle_window(self, les: Lesson, k: str, take: dict, have: list[str]) -> None:
+        lo_s, hi_s = (take["a"] - take["src"]) / 1000.0, (take["b"] - take["src"]) / 1000.0
+        primary = take["engines"][have[0]]
+        other = take["engines"][have[1]] if len(have) > 1 else None
+        words = agreed_words(primary, other, lo_s, hi_s)
+        les.words[k] = words
+        self.log(f"{les.short} window transcribed ({'+'.join(have)}): {len(words)} words, "
+                 f"{sum(1 for x in words if x['agree'])} agreed")
+
+    def held_words(self, les: Lesson, w: dict) -> list[dict]:
+        """Words both engines settled for EARLIER windows of this child inside w (a window that grew after it was
+        transcribed): the longest first, never two overlapping, in time order. Never lost to a failed second try."""
+        k = hw.key(w)
+        old = [(kk, t) for kk, t in les.takes.items()
+               if kk != k and kk in les.words and kk not in les.one_sided and t["student_id"] == w["student_id"]
+               and t["rid"] == w["recording_id"] and t["a"] >= w["a"] and t["b"] <= w["b"]]
+        picked: list[tuple[str, dict]] = []
+        for kk, t in sorted(old, key=lambda x: x[1]["b"] - x[1]["a"], reverse=True):
+            if all(t["b"] <= o["a"] or t["a"] >= o["b"] for _, o in picked):
+                picked.append((kk, t))
+        out: list[dict] = []
+        for kk, _ in sorted(picked, key=lambda x: x[1]["a"]):
+            out.extend(les.words[kk])
+        return out
+
+    def words_for(self, les: Lesson, w: dict) -> tuple[list[dict], bool]:
+        """(words, one_sided) for a window: its own when both engines answered; else what earlier windows inside it
+        settled with both engines; else its own one-engine words."""
+        k = hw.key(w)
+        own = les.words.get(k)
+        if own is not None and k not in les.one_sided:
+            return own, False
+        held = self.held_words(les, w)
+        if held:
+            return held, False
+        return (own or []), bool(own)
 
     # ---- the judge
     def payload(self, les: Lesson, main: dict, windows: list[dict]) -> dict:
         cands = []
+        les.payload_one_sided = 0
         for w in windows:
-            k = hw.key(w)
-            words = les.words.get(k)
+            words, one = self.words_for(les, w)
             if not words:
                 continue
+            les.payload_one_sided += int(one)
             cands.append({"key": f"w{len(cands) + 1}", "student_id": w["student_id"], "source": w["source"],
                           "t_start_ms": int(w["start"] - main["origin"]), "t_end_ms": int(w["end"] - main["origin"]),
                           "words": [{"w": x["w"], "agree": bool(x["agree"])} for x in words]})
@@ -566,8 +695,10 @@ class Live:
                          "transcription_failed" if failed else "no_words")
             return
         self._live(les, main, len(windows))
-        self.api.update("lesson_highlight_runs", {"session_id": f"eq.{les.sid}", "status": "in.(live,judging)"},
-                        {"status": "judging", "moments": len(windows)})
+        judging = {"status": "judging", "moments": len(windows)}
+        if les.payload_one_sided:       # said on the run, as a code: these windows were heard by one engine only
+            judging["reason"] = f"one_engine_windows_{les.payload_one_sided}"
+        self.api.update("lesson_highlight_runs", {"session_id": f"eq.{les.sid}", "status": "in.(live,judging)"}, judging)
         les.judge_tries += 1
         why = None
         try:
@@ -578,9 +709,9 @@ class Live:
             why = "judge_network" if e.status == 0 else f"judge_http_{e.status}"
         if why is None:
             les.closed = True
-            les.words.clear()
+            les.forget()
             self.log(f"{les.short} judged: {code(res.get('status'))}, {int(res.get('cards') or 0)} card(s) "
-                     f"from {len(body['candidates'])} candidate(s)")
+                     f"from {len(body['candidates'])} candidate(s), {les.payload_one_sided} one-engine")
             self._drop_cache()
             return
         if les.judge_tries >= JUDGE_TRIES:
@@ -604,52 +735,74 @@ def signin() -> int:
 
 
 SIGNIN_TRIES = 5
+SIGNIN_HINT = "the sign-in is no longer accepted: run `sudo bash setup_oracle_vm.sh signin-highlights`"
 
 
 def open_session(transport=None, sleep=time.sleep):
     """The remembered sign-in of THIS service, refreshed. Unlike supa.open_api it never deletes the sealed file
-    when the refresh fails (a dropped line at boot must not cost the owner a new sign-in) and never prompts: a
-    service has no terminal. Returns an Api, or None (the caller exits; systemd starts it again a minute later)."""
+    and never prompts (a service has no terminal). It reads the sealed token again before every try (another start
+    may have rotated it), tries again only after a dropped line or a 5xx, and stops at a definite refusal (a 4xx:
+    the token was used or revoked). Returns an Api, or None (the caller exits; systemd starts it again later)."""
     import supa
     url, key = supa.supabase_conf()
     s = supa.Session(url, key, transport or supa.http)
-    old = supa.remembered()
-    if not old:
-        log("not signed in: run `sudo bash setup_oracle_vm.sh signin-highlights`")
-        return None
     s.on_refresh = supa.remember
     for k in range(SIGNIN_TRIES):
-        if s.sign_in_refresh(old):
+        old = supa.remembered()
+        if not old:
+            log("not signed in: run `sudo bash setup_oracle_vm.sh signin-highlights`")
+            return None
+        st, raw = s._http("POST", f"{url}/auth/v1/token?grant_type=refresh_token",
+                          {"apikey": key, "Content-Type": "application/json"},
+                          json.dumps({"refresh_token": old}).encode())
+        try:
+            ok = st == 200 and bool(json.loads(raw).get("access_token"))
+        except (ValueError, AttributeError):
+            ok = False
+        if ok:
+            s._take(st, raw)
             return supa.Api(s)
+        if st != 0 and st < 500:
+            log(f"{SIGNIN_HINT} (http_{st})")
+            return None
         if k + 1 < SIGNIN_TRIES:
             sleep(10.0 * (k + 1))
-    log("the remembered sign-in was refused or the app could not be reached; if this goes on, run signin-highlights")
+    log("the app could not be reached to sign in; trying again at the next start")
     return None
 
 
-def run(once: bool = False) -> int:
-    use_own_session()
-    api = open_session()
-    if api is None:
-        return 1
-    state = root() / "state"
-    state.mkdir(parents=True, exist_ok=True)
-    provs = build_providers(state)
-    if not provs:
-        log("no provider credentials (groq-key, cloudflare-ai): nothing can be transcribed")
-        return 1
-    log(f"highlights: {', '.join(p.name + ' ' + p.model for p in provs)}; every {int(POLL_S)} s")
-    live = Live(api, provs)
+def run(once: bool = False, live: Live | None = None, sleep=time.sleep) -> int:
+    from supa import ApiError
+    if live is None:
+        use_own_session()
+        api = open_session()
+        if api is None:
+            return 1
+        state = root() / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        provs = build_providers(state)
+        if not provs:
+            log("no provider credentials (groq-key, cloudflare-ai): nothing can be transcribed")
+            return 1
+        log(f"highlights: {', '.join(p.name + ' ' + p.model for p in provs)}; every {int(POLL_S)} s")
+        live = Live(api, provs)
+    refused = 0
     while True:
         t0 = time.time()
         try:
             live.tick()
-        except Exception as e:  # noqa: BLE001 - a dropped line or a refused queue read: try again next look
-            from supa import ApiError
-            log(f"queue not read: {('http_' + str(e.status)) if isinstance(e, ApiError) else code(type(e).__name__, 30)}")
+            refused = 0
+        except ApiError as e:
+            refused = refused + 1 if e.status == 401 else 0
+            live.log(f"look failed: http_{e.status}")
+            if refused >= UNAUTHORIZED_LIMIT:
+                live.log(SIGNIN_HINT)
+                return 1
+        except Exception as e:  # noqa: BLE001 - try again at the next look
+            live.log(f"look failed: {code(type(e).__name__, 30)}")
         if once:
             return 0
-        time.sleep(max(1.0, POLL_S - (time.time() - t0)))
+        sleep(max(1.0, POLL_S - (time.time() - t0)))
 
 
 def main(argv=None) -> int:
@@ -659,7 +812,10 @@ def main(argv=None) -> int:
         return signin()
     if cmd in ("run", "once"):
         return run(once=cmd == "once")
-    print("usage: highlights_live.py run | once | signin")
+    if cmd == "limits" and len(argv) == 2 and argv[1] in ("nightly", "highlights"):
+        print(limits_json(argv[1]))
+        return 0
+    print("usage: highlights_live.py run | once | signin | limits nightly|highlights")
     return 2
 
 

@@ -34,9 +34,11 @@ AWARD_BEFORE_MS = 25_000
 AWARD_AFTER_MS = 3_000
 MANY_WITHIN_MS = 2_000          # "award to many": the attendance-proof rule's 2 seconds
 SPEAKING_FOR_MS = TAP_MAX_MS    # a tap says who is speaking for at most this long
-# A merged window can still grow while a star (30 s back) or an award (25 s back) may land on it: it is transcribed
-# once the server clock is this far past its end (or when the lesson is being finished).
-SETTLE_MS = STAR_BEFORE_MS + 2_000
+# A merged window can still grow while a star (30 s back) or an award (25 s back) may land on it. A star pressed up
+# to 30 s after the window's end reaches back onto it, and is saved up to STAR_CLIENT_LEAD_MS after the press (the
+# bound client_at is trusted within), so the window is transcribed once the server clock is this far past its end
+# (or when the lesson is being finished): 30 + 10 + 2 + 3 s of margin = 45 s.
+SETTLE_MS = STAR_BEFORE_MS + STAR_CLIENT_LEAD_MS + STAR_AFTER_MS + 3_000
 MIN_WINDOW_MS = 1_000
 COVER_TOLERANCE_MS = 250        # a hole this small between two pieces is not a hole
 SOURCE_RANK = {"star": 0, "award": 1, "tap": 2}
