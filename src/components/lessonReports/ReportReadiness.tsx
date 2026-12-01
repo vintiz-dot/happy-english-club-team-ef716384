@@ -64,6 +64,8 @@ export function Dated({ text }: { text: string }) {
 
 /** The Approve and share section's id (the page's EditorSection). */
 export const APPROVE_SECTION_ID = "lr-approve";
+/** The strip's id: the page brings it into view when the check before Approve finds the report approved meanwhile. */
+export const READINESS_ID = "lr-readiness";
 
 /**
  * Take the teacher to a section and put focus on its heading (made focusable for this, tabindex -1), so a keyboard or
@@ -163,7 +165,7 @@ export function ReadinessStrip({ readiness, action, notice }: {
 }) {
   const Icon = READINESS_ICON[readiness.kind];
   return (
-    <section aria-label="Where this report stands" data-readiness={readiness.kind}
+    <section id={READINESS_ID} aria-label="Where this report stands" data-readiness={readiness.kind}
       className={cn("space-y-2 rounded-hec-md border p-4 transition-none", BOX[readiness.tone])}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className={cn("flex min-w-0 flex-1 basis-60 items-start gap-2 text-hec-body font-semibold", AT_ONCE, INK[readiness.tone])}>

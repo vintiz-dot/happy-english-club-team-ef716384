@@ -207,17 +207,43 @@ export function useApproverName(sessionId: string, userId: string | null, enable
     queryKey: key(sessionId, "approver", userId ?? ""),
     enabled: enabled && !!userId,
     staleTime: 5 * 60_000,
-    queryFn: async (): Promise<string | null> => {
-      const [t, p] = await Promise.all([
-        db.from("teachers").select("full_name").eq("user_id", userId).limit(1),
-        db.from("profiles").select("display_name").eq("id", userId).maybeSingle(),
-      ]);
-      const teacher = Array.isArray(t?.data) ? t.data[0]?.full_name : null;
-      const profile = p?.data?.display_name ?? null;
-      const name = typeof teacher === "string" && teacher.trim() ? teacher.trim() : typeof profile === "string" && profile.trim() ? profile.trim() : null;
-      return name;
-    },
+    queryFn: () => readApproverName(userId!),
   });
+}
+
+async function readApproverName(userId: string): Promise<string | null> {
+  const [t, p] = await Promise.all([
+    db.from("teachers").select("full_name").eq("user_id", userId).limit(1),
+    db.from("profiles").select("display_name").eq("id", userId).maybeSingle(),
+  ]);
+  const teacher = Array.isArray(t?.data) ? t.data[0]?.full_name : null;
+  const profile = p?.data?.display_name ?? null;
+  if (typeof teacher === "string" && teacher.trim()) return teacher.trim();
+  if (typeof profile === "string" && profile.trim()) return profile.trim();
+  return null;
+}
+
+/**
+ * The approver's name, read before the approve dialog opens so its words are whole when it opens (they are fixed then).
+ * Shares useApproverName's cache. Never rejects: a name that cannot be read in a few seconds is null.
+ */
+export function useReadApproverName(sessionId: string) {
+  const qc = useQueryClient();
+  return useCallback(async (userId: string | null): Promise<string | null> => {
+    if (!userId) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 4_000); });
+    try {
+      return await Promise.race([
+        qc.fetchQuery({ queryKey: key(sessionId, "approver", userId), queryFn: () => readApproverName(userId), staleTime: 5 * 60_000 }),
+        late,
+      ]);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }, [qc, sessionId]);
 }
 
 /** The records the approval mapping checks against: children enrolled on the day, and whose work is whose. */
