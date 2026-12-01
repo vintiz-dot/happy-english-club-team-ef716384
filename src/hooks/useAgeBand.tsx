@@ -19,7 +19,6 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, skipToken } from "@tanstack/react-query";
-import { motion, useAnimationControls } from "framer-motion";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
@@ -194,24 +193,27 @@ export function AgeBandRoot({ children }: { children: ReactNode }) {
 function BandScope({ children }: { children: ReactNode }) {
   const { band, banded, youngScale } = useAgeBand();
   const level = useMotionLevel();
-  const controls = useAnimationControls();
+  const box = useRef<HTMLDivElement | null>(null);
   const lastBand = useRef<AgeBand | null>(null);
+  // The fade is the browser's own (Web Animations), not framer-motion: this module is imported by the app shell
+  // (AgeBandRoot), so framer-motion here put 110 kB of motion code in every first page, sign-in included
+  // (checkpoint 7 review: mobile sign-in performance). Same 240 ms and the same easing; none when motion is off.
   useEffect(() => {
     const before = lastBand.current;
     lastBand.current = band;
     if (before !== null && before !== band && level !== "off") {
-      controls.start({ opacity: [0, 1], transition: { duration: dur.reveal, ease } });
+      box.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: dur.reveal * 1000, easing: `cubic-bezier(${ease.join(", ")})` });
     }
-  }, [band, level, controls]);
+  }, [band, level]);
 
   return (
-    <motion.div
-      animate={controls}
+    <div
+      ref={box}
       data-hec-band={banded ? band : undefined}
       data-hec-scale={banded && youngScale ? "young" : undefined}
     >
       {children}
-    </motion.div>
+    </div>
   );
 }
 
