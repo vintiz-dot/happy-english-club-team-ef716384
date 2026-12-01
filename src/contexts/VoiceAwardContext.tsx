@@ -1215,6 +1215,17 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     [dispatch],
   );
 
+  /**
+   * A reopened microphone ends a pause (listener/index.ts). When something else took the microphone
+   * while it was opening, stand aside again: a laptop pauses, an iPhone lets the microphone go (the
+   * claim's end gets it back, see the claim effect).
+   */
+  const standAsideIfClaimed = useCallback((h: ListenerHandle) => {
+    if (!aoRef.current.claim || handleRef.current !== h) return;
+    if (isIOS()) h.releaseMic();
+    else h.pause();
+  }, []);
+
   const beginStart = useCallback(async () => {
     const p = profileRef.current.profile;
     if (!p || startBusy.current) return;
@@ -1258,6 +1269,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           recovering.current = true;
           try {
             await h.restartMic({ deviceId: id });
+            if (token === startToken.current) standAsideIfClaimed(h);
           } catch (e) {
             // The old microphone was let go first: get the sound back as after an interruption.
             if (token === startToken.current && failWhy(e) !== "aborted") dispatch({ type: "TRACK", state: "ended" });
@@ -1274,7 +1286,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     } finally {
       if (token === startToken.current) startBusy.current = false;
     }
-  }, [dispatch, makeEvents, unlockAudio, say]);
+  }, [dispatch, makeEvents, unlockAudio, say, standAsideIfClaimed]);
 
   /** Get the capture back after the phone took it (or after a pause on an iPhone). */
   const recoveredAt = useRef<number[]>([]);
@@ -1335,14 +1347,17 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const token = startToken.current;
     try {
       await h.restartMic({ deviceId: id });
-      if (token === startToken.current) say(`Listening with "${label}" again.`);
+      if (token === startToken.current) {
+        standAsideIfClaimed(h);
+        say(`Listening with "${label}" again.`);
+      }
     } catch (e) {
       // The other microphone was let go first: get the sound back as after an interruption.
       if (token === startToken.current && failWhy(e) !== "aborted") dispatch({ type: "TRACK", state: "ended" });
     } finally {
       if (token === startToken.current) recovering.current = false;
     }
-  }, [dispatch, say]);
+  }, [dispatch, say, standAsideIfClaimed]);
   takeBackRef.current = takeBackMic;
 
   // The voiceprint was made again (or replaced): open the listener again with the new one.
