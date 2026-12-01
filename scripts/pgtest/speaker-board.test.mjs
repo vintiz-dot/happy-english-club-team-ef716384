@@ -8,6 +8,10 @@
 //   3. present children only (Present / Late), everyone when no register is read.
 //   4. the recorder screen embeds the board; the old one-shot name chips are gone;
 //      both recording banners are the small ones.
+//   5. (1 Dec 2026, lesson highlights) the strip on the recording bar: keyToTile,
+//      keys ignored while typing / in a modal / with Ctrl-Alt-Meta, the star is
+//      hidden while its table is missing, full screen starts collapsed, and the
+//      strip never touches the recorder.
 import { transform } from 'esbuild';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -87,14 +91,70 @@ console.log('\n4. the screens');
   ok('the recorder screen embeds the board for its lesson', /<SpeakerTapPanel sessionId=\{lesson\.sessionId\} embedded \/>/.test(daily));
   ok('the one-shot name chips are gone', !/Tap a child's name when they speak/.test(daily));
   const panel = read('src', 'components', 'speakers', 'SpeakerTapPanel.tsx');
-  ok('the board lists the present children (presentChildren over the register)', /presentChildren\(roster\.data/.test(panel) && /from\("attendance"\)/.test(panel));
-  ok('the board writes marks through the server-filled insert', /from\("lesson_speaker_marks"\)\.insert\(/.test(panel));
+  // The reads and writes moved into useSpeakerMarks (shared with the strip on the recording bar); the board uses it.
+  const hook = read('src', 'hooks', 'useSpeakerMarks.ts');
+  ok('the board uses the shared hook', /useSpeakerMarks\(sessionId\)/.test(panel));
+  ok('the board lists the present children (presentChildren over the register)', /presentChildren\(roster\.data/.test(hook) && /from\("attendance"\)/.test(hook));
+  ok('the board writes marks through the server-filled insert', /from\("lesson_speaker_marks"\)\.insert\(/.test(hook) && !/lesson_speaker_marks/.test(panel.replace(/\/\*[\s\S]*?\*\//g, '')));
   const page = read('src', 'pages', 'LessonSpeakers.tsx');
   ok('the TA phone page uses the same board', /<SpeakerTapPanel sessionId=\{sessionId\} \/>/.test(page));
   const bar = read('src', 'components', 'recorder', 'RecordingBar.tsx');
   ok('recording bar is the small one', /py-1/.test(bar) && /text-sm font-semibold/.test(bar) && !/text-lg/.test(bar));
   const session = read('src', 'components', 'recorder', 'session.ts');
   ok('floating bar is the small one', /px-3 py-1/.test(session) && /h-8 rounded-md px-3 text-sm/.test(session) && !/min-h-11 rounded-md px-4/.test(session));
+}
+
+console.log('\n5. the strip on the recording bar (1 Dec 2026)');
+{
+  const kids = ['k1', 'k2', 'k3'];
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  ok('keyToTile: 1-9 are the children in order', eq(S.keyToTile('1', kids), { kind: 'student', id: 'k1' }) && eq(S.keyToTile('3', kids), { kind: 'student', id: 'k3' }));
+  ok('keyToTile: a number with no child on it is nothing', S.keyToTile('4', kids) === null && S.keyToTile('9', kids) === null && S.keyToTile('1', []) === null);
+  ok('keyToTile: T teacher, E everyone, 0 nobody, S star, Z undo (either case)',
+    S.keyToTile('t', kids).kind === 'teacher' && S.keyToTile('T', kids).kind === 'teacher' && S.keyToTile('e', kids).kind === 'chorus'
+    && S.keyToTile('0', kids).kind === 'stop' && S.keyToTile('s', kids).kind === 'star' && S.keyToTile('S', kids).kind === 'star' && S.keyToTile('z', kids).kind === 'undo');
+  ok('keyToTile: the deck player\'s keys are not ours (arrows, Space, PageUp/Down, Escape, N)',
+    ['ArrowRight', 'ArrowLeft', ' ', 'PageDown', 'PageUp', 'Escape', 'n', 'N', 'Enter', 'Tab'].every((k) => S.keyToTile(k, kids) === null));
+  const el = (tagName, extra = {}) => ({ tagName, isContentEditable: false, getAttribute: (n) => extra[n] ?? null, ...extra.props });
+  ok('keys ignored while typing: input, textarea, select', ['INPUT', 'input', 'TEXTAREA', 'SELECT'].every((t) => S.keyIgnored({ target: el(t) }, false)));
+  ok('keys ignored in a contenteditable (property or attribute) and in a textbox role',
+    S.keyIgnored({ target: { tagName: 'DIV', isContentEditable: true } }, false) && S.keyIgnored({ target: el('DIV', { contenteditable: 'true' }) }, false)
+    && S.keyIgnored({ target: el('DIV', { contenteditable: '' }) }, false) && S.keyIgnored({ target: el('DIV', { role: 'textbox' }) }, false));
+  ok('contenteditable="false" is not typing', !S.keyIgnored({ target: el('DIV', { contenteditable: 'false' }) }, false));
+  ok('keys ignored while a modal dialog is open', S.keyIgnored({ target: el('BODY') }, true));
+  ok('keys ignored with Ctrl, Alt or Meta, on auto-repeat and while composing',
+    S.keyIgnored({ ctrlKey: true, target: el('BODY') }, false) && S.keyIgnored({ altKey: true }, false) && S.keyIgnored({ metaKey: true }, false)
+    && S.keyIgnored({ repeat: true }, false) && S.keyIgnored({ isComposing: true }, false));
+  ok('a plain key on the page (a button, the body, nothing) is ours', !S.keyIgnored({ target: el('BUTTON') }, false) && !S.keyIgnored({ target: el('BODY') }, false) && !S.keyIgnored({}, false));
+
+  ok('the star is hidden while its table is missing: 42P01, PGRST205, schema cache',
+    S.highlightsMissing({ code: '42P01' }) && S.highlightsMissing({ code: 'PGRST205' })
+    && S.highlightsMissing({ message: 'Could not find the table \'public.lesson_highlight_marks\' in the schema cache' })
+    && S.highlightsMissing({ message: 'relation "public.lesson_highlight_runs" does not exist' }));
+  ok('...but no other error hides it (RLS, offline, a bad child) and no error leaves it shown', !S.highlightsMissing({ code: '42501', message: 'permission denied' }) && !S.highlightsMissing({ message: 'Only children enrolled in this class on the lesson\'s date can be starred' }) && !S.highlightsMissing(null));
+
+  ok('full screen starts collapsed (D5), whatever was stored', S.stripStartsOpen(true, true) === false && S.stripStartsOpen(false, true) === false);
+  ok('outside full screen the last choice is kept; unknown = collapsed', S.stripStartsOpen(true, false) === true && S.stripStartsOpen(false, false) === false && S.stripStartsOpen(null, false) === false);
+  ok('the hold is the board\'s 450 ms', S.LONG_PRESS_MS === 450);
+
+  const strip = read('src', 'components', 'speakers', 'SpeakerBarStrip.tsx');
+  const code = strip.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const boot = read('src', 'components', 'recorder', 'RecorderBoot.tsx');
+  ok('the strip never calls a recorder API (no session / engine / controller import, no stop, startNow, arm)',
+    !/components\/recorder|lib\/recorder|\.\/session|\.\/engine/.test(code.replace(/\/\/ eslint[^\n]*/g, '')) && !/\b(startNow|startRecordingNow|armTick|allowSound|rec\.stop|\.arm\()/.test(code));
+  ok('the star writes only the lesson, the picked children and the device time (the server fills the rest)',
+    /from\("lesson_highlight_marks"\)\.insert\(row\)/.test(code) && /row: Record<string, unknown> = \{ session_id: sessionId, client_at:/.test(code) && /row\.student_ids = ids/.test(code)
+    && !/class_id|made_by|offset_ms|recording_id/.test(code));
+  ok('the star\'s undo deletes that row by its id', /from\("lesson_highlight_marks"\)\.delete\(\)\.eq\("id", id\)/.test(code));
+  ok('the star waits for its table (a probe hides it), and a missing table on insert hides it', /highlight-star-probe/.test(code) && /probe\.data\?\.ok === true/.test(code) && /setGone\(true\)/.test(code));
+  ok('keys are opt-in: the listener exists only while Keys is on, and goes through keyIgnored', /if \(!keysOn/.test(code) && /keyIgnored\(e, modalOpen\(\)\)/.test(code));
+  ok('the modal test does not match the deck player (role=dialog without aria-modal / data-state)', /\[role="dialog"\]\[data-state="open"\]/.test(code) && !/'\[role="dialog"\]'/.test(code));
+  ok('localStorage holds booleans only, under the user id', /PREFS \+ userId/.test(code) && /open: p\.open === true, keys: p\.keys === true/.test(code) && !/full_name|name:/.test(code.slice(code.indexOf('const PREFS'), code.indexOf('function modalOpen'))));
+  ok('"Highlights ready": polled every 30 s for 20 minutes, only for the stopped lesson, linked to the review page',
+    /WATCH_MS = 20 \* 60_000/.test(code) && /30_000/.test(code) && /lesson_highlight_runs/.test(code) && /eq\("status", "draft"\)/.test(code) && /\/teacher\/lesson-highlights\/\$\{sessionId\}/.test(code));
+  ok('RecorderBoot renders the strip through a portal into the bar\'s host, in an error boundary that hides it',
+    /createPortal\(/.test(boot) && /strip\.host/.test(boot) && /class HideOnError/.test(boot) && /getDerivedStateFromError/.test(boot) && /<HideOnError/.test(boot));
+  ok('the strip and its line are shown to teachers and admins only', /role === "teacher" \|\| role === "admin"/.test(boot) && /staff && uid && strip\.host/.test(boot));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

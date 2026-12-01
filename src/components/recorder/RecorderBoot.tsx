@@ -9,13 +9,30 @@
  * Only a teacher or an admin, and only with Ready set today (or audio of
  * theirs still to send from this laptop, 20 Nov 2026): the capture
  * engine is loaded on demand (a dynamic import), never into every page.
+ *
+ * 1 Dec 2026 (lesson highlights): it also renders the who's-speaking strip into the host node that the
+ * recording bar keeps (a portal), while a lesson is recording, and the "Highlights ready" line after Stop.
+ * Both are loaded on demand, sit in their own error boundary and are hidden on any error: they never call a
+ * recorder API, and the bar, Stop and "Start recording now" do not wait for them.
  */
-import { useEffect } from "react";
+import { Component, lazy, Suspense, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { hanoiDate } from "@/lib/recorderUi";
-import { boot, followUser, readyFor, unsentHint } from "./session";
+import { boot, followUser, readyFor, stripSnapshot, subscribeStrip, unsentHint } from "./session";
 import { dayDeps } from "./data";
+
+const SpeakerBarStrip = lazy(() => import("@/components/speakers/SpeakerBarStrip").then((m) => ({ default: m.SpeakerBarStrip })));
+const HighlightsReadyLine = lazy(() => import("@/components/speakers/SpeakerBarStrip").then((m) => ({ default: m.HighlightsReadyLine })));
+
+/** Hides what it holds on any error (a failed load included): the strip is never worth breaking the page for. */
+export class HideOnError extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { /* hidden; nothing to report from a bar */ }
+  render() { return this.state.failed ? null : this.props.children; }
+}
 
 function bootEngine(uid: string) {
   void import("./engine").then(({ browserEngine }) => boot({
@@ -28,6 +45,8 @@ function bootEngine(uid: string) {
 export function RecorderBoot() {
   const { user, role, loading } = useAuth();
   const uid = user?.id ?? null;
+  const strip = useSyncExternalStore(subscribeStrip, stripSnapshot, stripSnapshot);
+  const staff = role === "teacher" || role === "admin";
   useEffect(() => { if (!loading) followUser(uid); }, [uid, loading]);
   useEffect(() => {
     if (!uid || (role !== "teacher" && role !== "admin")) return;
@@ -43,5 +62,18 @@ export function RecorderBoot() {
     void import("./phoneLinkLaptop").then((m) => { if (!gone) end = m.startLaptopLink(supabase, uid, () => bootEngine(uid)); }).catch(() => null);
     return () => { gone = true; end?.(); };
   }, [uid, role]);
-  return null;
+  const stopped = strip.stopped && strip.stopped.userId === uid ? strip.stopped : null;
+  return (
+    <>
+      {staff && uid && strip.host && strip.sessionId
+        ? createPortal(
+          <HideOnError key={strip.sessionId}>
+            <Suspense fallback={null}><SpeakerBarStrip sessionId={strip.sessionId} userId={uid} fullscreen={strip.fullscreen} /></Suspense>
+          </HideOnError>, strip.host)
+        : null}
+      {staff && stopped
+        ? <HideOnError key={stopped.sessionId + stopped.at}><Suspense fallback={null}><HighlightsReadyLine sessionId={stopped.sessionId} stoppedAt={stopped.at} /></Suspense></HideOnError>
+        : null}
+    </>
+  );
 }

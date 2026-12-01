@@ -133,6 +133,8 @@ interface Day {
   refusal: { className: string; reason: string } | null;
   /** R5-2: the ARMED lesson's own start of capture (the next lesson's is in `next`). */
   armedAt: { sessionId: string; className: string; at: string; since?: number } | null;
+  /** 1 Dec 2026 (lesson highlights): the lesson captured now; once it stops, the "Highlights ready" line follows it. */
+  capturingSession?: string | null;
 }
 
 interface Session {
@@ -196,6 +198,8 @@ export interface BarExtra {
   resume?: { status: "resuming" | "resumed" | "not_resumed"; gapSec?: number; reason?: string } | null;
   /** 30 Nov 2026: a lesson's recording window is open now and nothing is being captured (offers "Start recording now"). */
   lessonNow?: boolean;
+  /** 1 Dec 2026 (lesson highlights): the lesson being captured, from the day state (never from the label). */
+  captureSessionId?: string | null;
 }
 
 /** What the bar and the screen say about earlier recordings still on this laptop. */
@@ -209,11 +213,21 @@ export function sendingText(v: SendingView): { text: string; alert: boolean } {
   const pieces = v.total > 0 ? ` (${v.onServer} of ${v.total} pieces there)` : "";
   return { text: `Sending ${which} to the school server${pieces} - keep this tab open`, alert: false };
 }
-export interface BarModel { show: boolean; text: string; redDot: boolean; alert: boolean; stop: boolean; allowSound: boolean; /** 30 Nov 2026: the "Start recording now" button. */ startNow: boolean }
+export interface BarModel { show: boolean; text: string; redDot: boolean; alert: boolean; stop: boolean; allowSound: boolean; /** 30 Nov 2026: the "Start recording now" button. */ startNow: boolean;
+  /** 1 Dec 2026 (lesson highlights): the lesson whose who's-speaking strip rides on the bar (recording or stalled, lesson known). */ speakers: { sessionId: string } | null }
 
-/** What the floating bar says (show false = not drawn). Pure. */
+/**
+ * What the floating bar says (show false = not drawn). Pure. `speakers` is added to whatever the bar says, while
+ * recording or stalled and the lesson being captured is known: nothing else about the bar depends on it.
+ */
 export function floatingBarModel(state: RecorderState, label: string, attached: boolean, extra: BarExtra = {}): BarModel {
-  const off: BarModel = { show: false, text: "", redDot: false, alert: false, stop: false, allowSound: false, startNow: false };
+  const m = barText(state, label, attached, extra);
+  const sid = extra.captureSessionId;
+  return m.show && sid && (state === "recording" || state === "stalled") ? { ...m, speakers: { sessionId: sid } } : m;
+}
+
+function barText(state: RecorderState, label: string, attached: boolean, extra: BarExtra): BarModel {
+  const off: BarModel = { show: false, text: "", redDot: false, alert: false, stop: false, allowSound: false, startNow: false, speakers: null };
   const now = !!extra.lessonNow;
   if (attached && !extra.fullscreen) return off;
   const what = label ? ` - ${label}` : "";
@@ -457,7 +471,21 @@ function onState(s: Session) {
   if (CAPTURING_STATES.includes(s.state) && d.lastArmed) updateReady(s.userId, date, (x) => { x.capturing = d.lastArmed; });
   else if (SAVING_STATES.includes(s.state) || s.state === "complete" || s.state === "abandoned" || s.state === "error")
     updateReady(s.userId, date, (x) => { if (x.capturing) x.capturing = null; });
+  trackStopped(s, d);
   if (!CAPTURING_STATES.includes(s.state) && s.state !== "armed") void armTick();   // back-to-back: the next lesson at once
+}
+
+/** 1 Dec 2026 (lesson highlights): remembers the lesson that was captured, and says when it has stopped. Never throws. */
+function trackStopped(s: Session, d: Day) {
+  try {
+    if (CAPTURING_STATES.includes(s.state)) { const sid = capturingSessionId(s); if (sid) d.capturingSession = sid; return; }
+    const ended = SAVING_STATES.includes(s.state) || s.state === "complete" || s.state === "abandoned" || s.state === "error";
+    if (ended && d.capturingSession) {
+      const sessionId = d.capturingSession;
+      d.capturingSession = null;
+      publishStrip({ stopped: { sessionId, userId: s.userId, at: Date.now() } });
+    }
+  } catch { /* the highlights line is optional */ }
 }
 
 /** The bar's "Allow sound" button, or the screen's click: resumes sound inside the click. */
@@ -795,7 +823,16 @@ export function barExtra(): BarExtra {
     saved: savedText(s.userId),
     resume: resumeView(s.resume, Date.now()),
     lessonNow: lessonNow(s),
+    captureSessionId: capturingSessionId(s),
   };
+}
+
+/** 1 Dec 2026: the lesson this engine is capturing, from the day state (the arm) or the record kept for a reload. */
+function capturingSessionId(s: Session): string | null {
+  if (!CAPTURING_STATES.includes(s.state)) return null;
+  const d = s.day;
+  if (!d) return null;
+  return d.lastArmed ?? readyFor(s.userId, d.date)?.capturing ?? null;
 }
 
 /** 30 Nov 2026: a lesson of today is in its recording window now and this engine is not capturing it. */
@@ -868,6 +905,58 @@ function notifyOverdue(s: Session) {
 const OVERDUE_TITLE = "⚠ NOT RECORDING - ";
 const TITLE_PREFIXES = /^(● RECORDING|◌ ARMED|⚠ NOT RECORDING|◌ WAITING FOR THE SERVER) - /;
 
+// ------------------------------------------------------------ the strip on the bar (1 Dec 2026, lesson highlights)
+//
+// Who's speaking and a star for a great moment ride on the bar of any page (and in full screen). The bar is plain DOM
+// and is rebuilt on every redraw, so the strip lives in a HOST NODE that this module keeps: it is put first in the
+// bar while the lesson is recording or stalled, moves with the bar into and out of full screen, and is left out of
+// the rebuild. React (RecorderBoot) renders the strip into it through a portal and learns of changes through
+// `subscribeStrip`. Nothing here calls a recorder API, and nothing in the bar waits on it.
+
+export interface StripView {
+  /** The host node, while the strip is wanted (recording or stalled, lesson known, the bar drawn). */
+  host: HTMLElement | null;
+  sessionId: string | null;
+  fullscreen: boolean;
+  /** The lesson that was captured and has just stopped (for "Highlights ready"). */
+  stopped: { sessionId: string; userId: string; at: number } | null;
+}
+let stripView: StripView = { host: null, sessionId: null, fullscreen: false, stopped: null };
+let stripHostEl: HTMLElement | null = null;
+const stripListeners = new Set<() => void>();
+
+export const stripSnapshot = (): StripView => stripView;
+export function subscribeStrip(fn: () => void): () => void {
+  stripListeners.add(fn);
+  return () => { stripListeners.delete(fn); };
+}
+function publishStrip(next: Partial<StripView>) {
+  const n = { ...stripView, ...next };
+  if (n.host === stripView.host && n.sessionId === stripView.sessionId && n.fullscreen === stripView.fullscreen && n.stopped === stripView.stopped) return;
+  stripView = n;
+  const run = () => { for (const fn of [...stripListeners]) { try { fn(); } catch { /* a listener never breaks the bar */ } } };
+  if (typeof queueMicrotask === "function") queueMicrotask(run); else run();
+}
+function stripHost(): HTMLElement {
+  if (!stripHostEl) {
+    stripHostEl = document.createElement("div");
+    stripHostEl.setAttribute("data-speaker-strip-host", "");
+  }
+  return stripHostEl;
+}
+/** The host goes first in the bar while wanted, else out of it. Never throws: the bar does not depend on the strip. */
+function syncStrip(el: HTMLElement | null, m: BarModel | null) {
+  try {
+    const sessionId = el && m?.speakers ? m.speakers.sessionId : null;
+    let host: HTMLElement | null = null;
+    if (sessionId && el) {
+      host = stripHost();
+      if (host.parentNode !== el || el.firstChild !== host) el.insertBefore(host, el.firstChild);
+    } else if (stripHostEl?.parentNode) stripHostEl.parentNode.removeChild(stripHostEl);
+    publishStrip({ host, sessionId, fullscreen: !!fullscreenEl() });
+  } catch { /* the strip is optional */ }
+}
+
 function redraw() {
   // 23 Nov 2026: the error boundary does not reload by itself while a lesson is armed, recorded or saved.
   setRecorderBusy(!!current && isBusy(current.state));
@@ -881,7 +970,7 @@ function redraw() {
   const m = current ? floatingBarModel(current.state, current.label, current.attached > 0, barExtra())
     : floatingBarModel("idle", "", !savedText(lastUser), { saved: savedText(lastUser) });
   let el = document.getElementById(BAR_ID);
-  if (!m.show) { el?.remove(); return; }
+  if (!m.show) { el?.remove(); syncStrip(null, null); return; }
   if (!el) {
     el = document.createElement("div");
     el.id = BAR_ID;
@@ -898,7 +987,9 @@ function redraw() {
   el.setAttribute("aria-live", m.alert ? "assertive" : "polite");
   el.classList.toggle("border-destructive", m.redDot || m.alert);
   el.classList.toggle("border-warning", !m.redDot && !m.alert);
-  el.replaceChildren();
+  // Everything but the strip's host node is rebuilt: the host (and the strip in it) must survive every redraw.
+  for (const c of Array.from(el.childNodes)) if (c !== stripHostEl) el.removeChild(c);
+  syncStrip(el, m);
   const row = document.createElement("div");
   row.className = "max-w-3xl mx-auto flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1";
   const text = document.createElement("span");

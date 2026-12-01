@@ -660,5 +660,78 @@ const settle = async () => { await flush(); await new Promise((res) => setTimeou
   S.setStorageForTests(store);
 }
 
+console.log("=== 1 Dec 2026: lesson highlights - the strip on the recording bar ===");
+{
+  const m3 = S.floatingBarModel;
+  ok("speakers: offered while recording with the lesson known", m3("recording", "Mars", false, { captureSessionId: "s9" }).speakers?.sessionId === "s9");
+  ok("speakers: offered while stalled with the lesson known", m3("stalled", "Mars", false, { captureSessionId: "s9" }).speakers?.sessionId === "s9");
+  ok("speakers: not without the lesson (never read from the label)", m3("recording", "Mars", false).speakers === null && m3("recording", "Mars", false, { captureSessionId: null }).speakers === null);
+  ok("speakers: not in any other state, even with a lesson", ["idle", "ready", "armed", "starting", "stopping", "uploading", "finalizing", "complete", "error"].every((st) => m3(st, "Mars", false, { captureSessionId: "s9", next: { className: "Mars", at: "19:25" }, armedAt: "19:25" }).speakers === null));
+  ok("speakers: not while the recorder screen shows its own panel", m3("recording", "", true, { captureSessionId: "s9" }).speakers === null);
+  ok("speakers: in full screen even with the recorder screen attached", m3("recording", "", true, { fullscreen: true, captureSessionId: "s9" }).speakers?.sessionId === "s9");
+  const plain = m3("recording", "Mars", false), withS = m3("recording", "Mars", false, { captureSessionId: "s9" });
+  ok("the bar itself is the same with or without the strip (text, Stop, red dot, alert, start-now)", ["show", "text", "redDot", "alert", "stop", "allowSound", "startNow"].every((k) => plain[k] === withS[k]));
+}
+{
+  // The bar in a real DOM (jsdom): the strip's host node, redraw, full screen, Stop, Start recording now.
+  const { JSDOM } = await import("jsdom");
+  const dom = new JSDOM("<!doctype html><html><body><div id=\"app\"></div></body></html>", { url: "http://localhost/" });
+  const g = globalThis, prev = { document: g.document, window: g.window };
+  g.window = dom.window; g.document = dom.window.document;
+  let fsEl = null;
+  Object.defineProperty(g.document, "fullscreenElement", { configurable: true, get: () => fsEl });
+  const fsChange = async () => { g.document.dispatchEvent(new dom.window.Event("fullscreenchange")); await flush(); };
+  const bar = () => g.document.getElementById("hec-recorder-floating");
+  const btn = (label) => Array.from(bar()?.querySelectorAll("button") ?? []).find((b) => b.textContent === label);
+  try {
+    await S.endSession();
+    store.m.clear(); T = H("09:00");
+    const r = armRec(); let kicked = 0; r.startNow = () => { kicked++; return true; };
+    S.adopt("t-hl", r);
+    S.pressReady("t-hl", DATE); S.setPrepared({ contextRunning: true, devicesOk: true });
+    S.startDay(day([L("s1", "10:00", "11:00")])); await flush();
+    T = H("09:45"); await S.armTick(); await flush();
+    ok("armed: the bar is there and NO strip host is in it", !!bar() && !bar().querySelector("[data-speaker-strip-host]") && S.stripSnapshot().host === null && S.stripSnapshot().sessionId === null);
+    T = H("09:56"); S.setLessonLabel("Mars"); await flush();
+    ok("armed and overdue: Start recording now is on the bar", !!btn("Start recording now"), bar()?.textContent);
+    btn("Start recording now").click(); await settle();
+    ok("...and it still starts the armed lesson (the engine's startNow is called once)", kicked === 1);
+
+    r.emit("starting"); r.emit("recording"); await flush();
+    const v1 = S.stripSnapshot();
+    ok("recording: the host node is the first thing in the bar and the snapshot names the lesson", !!v1.host && v1.sessionId === "s1" && bar().firstChild === v1.host && v1.host.parentNode === bar() && v1.fullscreen === false, JSON.stringify([v1.sessionId, v1.fullscreen]));
+    ok("...the model of the live bar offers it too", S.floatingBarModel(S.sessionState().state, "", false, S.barExtra()).speakers?.sessionId === "s1");
+    const host = v1.host;
+    const inside = g.document.createElement("span"); inside.id = "strip-content"; host.appendChild(inside);   // what the portal renders
+    for (let i = 0; i < 5; i++) { r.emitUpload(i); S.setLessonLabel("Mars " + i); }
+    r.emit("stalled"); r.emit("recording"); await flush();
+    ok("redraw x many (uploads, label, stalled and back): the SAME host node, still first, its content untouched", S.stripSnapshot().host === host && bar().firstChild === host && host.firstChild === inside && g.document.getElementById("strip-content") === inside);
+    ok("...and the bar still has Stop", !!btn("Stop"));
+
+    fsEl = g.document.createElement("div"); g.document.body.appendChild(fsEl); await fsChange();
+    ok("full screen: the bar moves into the full-screen element and takes the host (and its content) along", bar().parentNode === fsEl && S.stripSnapshot().host === host && host.parentNode === bar() && host.firstChild === inside && S.stripSnapshot().fullscreen === true);
+    ok("...Stop is there in full screen", !!btn("Stop") && !btn("Open the recorder"));
+    fsEl = null; await fsChange();
+    ok("full screen over: back in the body, the same host, fullscreen false", bar().parentNode === g.document.body && S.stripSnapshot().host === host && host.firstChild === inside && S.stripSnapshot().fullscreen === false);
+
+    let heard = 0; const off = S.subscribeStrip(() => { heard++; });
+    S.setLessonLabel("same"); await flush();
+    ok("a redraw that changes nothing for the strip does not tell React", heard === 0);
+    btn("Stop").click(); await flush();
+    ok("Stop asks again in the bar (no browser dialog), the host is still in", !!btn("Yes, stop recording") && S.stripSnapshot().host === host);
+    btn("Yes, stop recording").click(); await flush();
+    ok("...and the second click stops the recording (the engine's stop is called once)", r.stopped === 1);
+    ok("after Stop: the strip is released (no host, no lesson) and the stopped lesson is remembered for the Highlights line", S.stripSnapshot().host === null && S.stripSnapshot().sessionId === null && host.parentNode === null
+      && S.stripSnapshot().stopped?.sessionId === "s1" && S.stripSnapshot().stopped?.userId === "t-hl" && Date.now() - S.stripSnapshot().stopped.at < 5000 && heard > 0, JSON.stringify(S.stripSnapshot().stopped));
+    off();
+    r.emit("complete"); await flush();
+    ok("finished: the bar and the host are gone (nothing left on the page)", !bar() && !g.document.querySelector("[data-speaker-strip-host]"));
+    await S.endSession();
+  } finally {
+    fsEl = null;
+    if (prev.document === undefined) { delete g.document; delete g.window; } else { g.document = prev.document; g.window = prev.window; }
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

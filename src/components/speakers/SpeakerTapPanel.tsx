@@ -1,17 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CircleDot, GraduationCap, Loader2, MessagesSquare, MicOff, Undo2, Users } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { MovedToMic } from "@/components/recorder/MicMapBoard";
+import { useSpeakerMarks, type SpeakerKid } from "@/hooks/useSpeakerMarks";
 import {
-  isConversation, NOBODY, offsetLabel, presentChildren, speakingLabel, stateOf, tap, tapOne,
-  type SpeakerKind, type SpeakerState,
+  isConversation, LONG_PRESS_MS, NOBODY, offsetLabel, speakingLabel, tap, tapOne,
+  type SpeakerKind,
 } from "@/lib/speakerMarks";
-
-const LONG_PRESS_MS = 450;
 
 /**
  * Who's speaking: tap a child when they start speaking, tap again when they
@@ -27,15 +25,11 @@ const LONG_PRESS_MS = 450;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
 
-interface Kid { student_id: string; full_name: string; avatar_url: string | null }
-interface Mark { id: string; kind: SpeakerKind; student_ids: string[] | null; at: string; offset_ms: number | null }
+type Kid = SpeakerKid;
 
 const hhmmss = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(iso));
 
 export function SpeakerTapPanel({ sessionId, embedded = false }: { sessionId: string; embedded?: boolean }) {
-  const [busy, setBusy] = useState(false);
-  const [state, setState] = useState<SpeakerState>(NOBODY);
-
   const lesson = useQuery({
     queryKey: ["speaker-lesson", sessionId],
     enabled: !embedded,
@@ -43,26 +37,6 @@ export function SpeakerTapPanel({ sessionId, embedded = false }: { sessionId: st
       const { data } = await db.from("sessions").select("id, date, start_time, end_time, classes(name)").eq("id", sessionId).maybeSingle();
       return data as { date: string; start_time: string; end_time: string; classes: { name: string } | null } | null;
     },
-  });
-  const roster = useQuery({
-    queryKey: ["speaker-roster", sessionId],
-    queryFn: async () => {
-      const { data, error } = await db.rpc("lesson_speaker_roster", { p_session: sessionId });
-      if (error) throw new Error(error.message);
-      return (data ?? []) as Kid[];
-    },
-    retry: false,
-  });
-  // The register of this lesson: only the children marked present are shown.
-  const register = useQuery({
-    queryKey: ["speaker-register", sessionId],
-    queryFn: async () => {
-      const { data, error } = await db.from("attendance").select("student_id, status").eq("session_id", sessionId);
-      if (error) return null;
-      return (data ?? []) as { student_id: string; status: string }[];
-    },
-    refetchInterval: 60_000,
-    retry: false,
   });
   const recording = useQuery({
     queryKey: ["speaker-recording", sessionId],
@@ -75,54 +49,11 @@ export function SpeakerTapPanel({ sessionId, embedded = false }: { sessionId: st
     refetchInterval: 30_000,
     retry: false,
   });
-  const marks = useQuery({
-    queryKey: ["speaker-marks", sessionId],
-    queryFn: async () => {
-      const { data, error } = await db.from("lesson_speaker_marks").select("id, kind, student_ids, at, offset_ms")
-        .eq("session_id", sessionId).order("at", { ascending: false }).order("created_at", { ascending: false }).limit(8);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as Mark[];
-    },
-    retry: false,
-  });
-
-  const latest = marks.data?.[0];
-  useEffect(() => { if (!busy) setState(stateOf(latest)); }, [latest?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const nameOf = useMemo(() => new Map((roster.data ?? []).map((k) => [k.student_id, k.full_name])), [roster.data]);
-  const name = useCallback((id: string) => nameOf.get(id) ?? "a child", [nameOf]);
-  const kids = useMemo(() => {
-    const here = presentChildren(roster.data ?? [], register.data);
-    // A child already marked speaking stays on the board even if the register changed.
-    const extra = (roster.data ?? []).filter((k) => state.studentIds.includes(k.student_id) && !here.includes(k));
-    return [...here, ...extra];
-  }, [roster.data, register.data, state.studentIds]);
+  // The reads and the two writes are shared with the strip on the recording bar (useSpeakerMarks).
+  const { roster, marks, latest, state, busy, kids, name, send, undo } = useSpeakerMarks(sessionId);
   const describe = (m: { kind: SpeakerKind; student_ids: string[] | null }) =>
     m.kind === "teacher" ? "Teacher" : m.kind === "chorus" ? "Everyone (chorus)" : m.kind === "stop" ? "Nobody"
       : `${isConversation(m) ? "Conversation: " : ""}${(m.student_ids ?? []).map(name).join(" + ")}`;
-
-  const send = useCallback(async (next: SpeakerState) => {
-    const before = state;
-    setState(next);
-    setBusy(true);
-    const { error } = await db.from("lesson_speaker_marks").insert({
-      // class, maker, time, recording and offset are the server's (trigger).
-      session_id: sessionId, kind: next.kind, student_ids: next.studentIds, client_at: new Date().toISOString(),
-    });
-    setBusy(false);
-    if (error) { setState(before); toast.error(`Not saved: ${error.message}`); return; }
-    if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(30);
-    void marks.refetch();
-  }, [state, sessionId, marks]);
-
-  const undo = async () => {
-    if (!latest) return;
-    setBusy(true);
-    const { error } = await db.from("lesson_speaker_marks").delete().eq("id", latest.id);
-    setBusy(false);
-    if (error) { toast.error(`Undo failed: ${error.message}`); return; }
-    await marks.refetch();
-  };
 
   if (roster.error) {
     const msg = (roster.error as Error).message;

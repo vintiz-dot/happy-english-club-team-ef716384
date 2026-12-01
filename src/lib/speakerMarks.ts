@@ -75,3 +75,86 @@ export function presentChildren<K extends { student_id: string }>(roster: K[], r
   const here = new Set(register.filter((r) => /^(present|late)$/i.test(r.status)).map((r) => r.student_id));
   return roster.filter((k) => here.has(k.student_id));
 }
+
+/** A hold of this long on a child's tile is the long press (a conversation). */
+export const LONG_PRESS_MS = 450;
+
+// ---------------------------------------------------------------------------
+// Lesson highlights (1 Dec 2026): the strip on the recording bar. The same
+// marks, plus a star for a great moment, and keys (opt-in).
+// ---------------------------------------------------------------------------
+
+/** What a key means on the strip. null = not one of ours. */
+export type KeyAction =
+  | { kind: "student"; id: string }
+  | { kind: "teacher" }
+  | { kind: "chorus" }
+  | { kind: "stop" }
+  | { kind: "star" }
+  | { kind: "undo" };
+
+/**
+ * 1-9 = the children on the chips, in order (a number with no child on it is
+ * nothing); T = teacher, E = everyone, 0 = nobody, S = star, Z = undo. The
+ * deck player's keys (arrows, Space, PageUp/PageDown, Escape, N) are not here.
+ */
+export function keyToTile(key: string, childIds: string[]): KeyAction | null {
+  if (typeof key !== "string" || key.length !== 1) return null;
+  if (key >= "1" && key <= "9") {
+    const id = childIds[Number(key) - 1];
+    return id ? { kind: "student", id } : null;
+  }
+  switch (key.toLowerCase()) {
+    case "0": return { kind: "stop" };
+    case "t": return { kind: "teacher" };
+    case "e": return { kind: "chorus" };
+    case "s": return { kind: "star" };
+    case "z": return { kind: "undo" };
+    default: return null;
+  }
+}
+
+/** The part of a key event this rule reads (a DOM KeyboardEvent fits). */
+export interface KeyEventLike {
+  ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean; repeat?: boolean; isComposing?: boolean;
+  target?: unknown;
+}
+
+/**
+ * True when a key must be left alone: with Ctrl / Alt / Meta, auto-repeat,
+ * while an input method is composing, while the person is typing (input,
+ * textarea, select, contenteditable), or while a modal dialog is open.
+ */
+export function keyIgnored(e: KeyEventLike, modalOpen: boolean): boolean {
+  if (modalOpen) return true;
+  if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.isComposing) return true;
+  const t = e.target as { tagName?: string; isContentEditable?: boolean; getAttribute?: (n: string) => string | null } | null | undefined;
+  if (!t) return false;
+  const tag = String(t.tagName ?? "").toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (t.isContentEditable) return true;
+  const ce = typeof t.getAttribute === "function" ? t.getAttribute("contenteditable") : null;
+  if (ce != null && ce.toLowerCase() !== "false") return true;
+  const role = typeof t.getAttribute === "function" ? t.getAttribute("role") : null;
+  return role === "textbox" || role === "combobox" || role === "searchbox";
+}
+
+/**
+ * The tables of lesson highlights are missing until the owner pastes the
+ * migration (Postgres 42P01, PostgREST PGRST205, or a "schema cache" text).
+ * Everything of highlights then stays hidden instead of showing an error.
+ */
+export function highlightsMissing(err: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code ?? "");
+  const msg = String(err.message ?? "");
+  return code === "42P01" || code === "PGRST205" || /schema cache|relation .* does not exist|could not find the table/i.test(msg);
+}
+
+/**
+ * Whether the strip starts open. In full screen it always starts collapsed
+ * (owner's D5); elsewhere the person's last choice (collapsed when unknown).
+ */
+export function stripStartsOpen(stored: boolean | null | undefined, fullscreen: boolean): boolean {
+  return fullscreen ? false : stored === true;
+}
