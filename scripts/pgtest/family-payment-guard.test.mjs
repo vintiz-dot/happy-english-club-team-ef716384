@@ -771,5 +771,17 @@ console.log("\n25. The server's refusal for a balance it could not read (R8 Mino
   ok("  so it does not hold the family", !g.holdsAfter(g.readFamilyPaymentError({ status: 400, message: sentence })));
 }
 
+console.log("\n26. The preview seeds the store the dialogs read (R8 Major 3: C4 wrote sessionStorage, the code read localStorage)");
+{
+  const fixture = read("preview/visual-ux/screens/c4fin.ts");
+  const seed = fixture.slice(fixture.indexOf("const store = "), fixture.indexOf("// A Batch Payment run from an earlier opening"));
+  ok("the seed goes through inFlightStorage(), the hook's own store", /const store = typeof window === "undefined" \? null : inFlightStorage\(\);/.test(seed) && /writeInFlight\(store, \[entry\]\)/.test(seed));
+  ok("  never through sessionStorage", !/sessionStorage/.test(seed));
+  ok("  owned by the preview's admin (the hook reads only the signed-in admin's)", /userId: pendingMode === "other" \? "user-preview-other-admin" : ME\.userId/.test(seed));
+  ok("  inside the window (12 minutes ago), except &pending=aged (3 hours)", /const minutesAgo = pendingMode === "aged" \? 3 \* 60 : 12;/.test(seed));
+  ok("  and the store is emptied without &pending (unless &keep=1), so one capture does not leak into the next",
+    /else if \(param\("keep"\) !== "1"\) \{[\s\S]{0,200}removeItem\(FAMILY_PAYMENT_IN_FLIGHT_STORE\)/.test(seed));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
