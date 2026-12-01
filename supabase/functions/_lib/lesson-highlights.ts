@@ -164,11 +164,16 @@ export function wordKind(w: string): "english" | "vietnamese" | "other" {
   return "other";
 }
 
-const QUESTION_START = new Set([
-  "what", "where", "when", "who", "whom", "whose", "why", "how", "which",
-  "do", "does", "did", "can", "could", "is", "are", "am", "was", "were", "will", "would", "shall", "should",
-  "may", "might", "have", "has",
-]);
+const WH = new Set(["what", "where", "when", "who", "whom", "whose", "why", "how", "which"]);
+const AUX = new Set(["do", "does", "did", "can", "could", "will", "would", "is", "are", "was", "were", "have", "has", "should"]);
+const PRONOUNS = new Set(["i", "you", "he", "she", "it", "we", "they", "this", "that", "these", "those", "there",
+  "someone", "anyone", "everyone", "somebody", "anybody", "everybody"]);
+const SUBJECT_PRONOUNS = new Set(["i", "you", "he", "she", "we", "they"]);
+const DETERMINERS = new Set(["a", "an", "the", "my", "your", "his", "her", "its", "our", "their", "some", "any", "every", "no"]);
+// Words that end in -ed and are not past tenses a child uses as the verb of a sentence.
+const ED_NOT_VERBS = new Set(["tired", "excited", "bored", "scared", "interested", "worried", "surprised", "naked", "wicked",
+  "crooked", "sacred", "hundred", "wretched", "beloved", "ragged", "rugged", "talented", "striped", "spotted", "colored",
+  "coloured", "favoured", "favored", "kindred", "rooted", "skilled"]);
 
 const VERBS = new Set([
   "am", "is", "are", "was", "were", "be", "been", "being", "have", "has", "had", "do", "does", "did",
@@ -185,8 +190,34 @@ const VERBS = new Set([
   "has", "means", "mean", "meant", "happen", "happens", "happened", "try", "tries", "tried", "grow", "grows", "grew",
 ]);
 
+// A bare 's is a possessive as often as "is" ("my mom's red bag"): only a pronoun's 's counts.
+const PRONOUN_S = /^(it|he|she|that|what|there|here|who|where)'s$/;
 const hasVerb = (tokens: string[]) => tokens.some((t) =>
-  VERBS.has(t) || /n't$/.test(t) || /'(m|re|s|ve|ll|d)$/.test(t) || /^[a-z]{3,}ed$/.test(t));
+  VERBS.has(t) || /n't$/.test(t) || /'(m|re|ve|ll|d)$/.test(t) || PRONOUN_S.test(t)
+  || (/^[a-z]{4,}ed$/.test(t) && !ED_NOT_VERBS.has(t)));
+
+/** Could this word be the subject right after an auxiliary? A pronoun, or a word that is not a verb form. */
+function subjectAfter(aux: string, w: string | undefined): boolean {
+  if (!w) return false;
+  // "Do the dishes", "Have a nice day", "Do it now": after do / have only a subject pronoun makes a question.
+  if (aux === "do" || aux === "have") return SUBJECT_PRONOUNS.has(w);
+  if (PRONOUNS.has(w) || DETERMINERS.has(w)) return true;
+  return !VERBS.has(w) && !AUX.has(w) && !/(ing|ed)$/.test(w) && !/n't$/.test(w);
+}
+
+/**
+ * A question: a trailing question mark, or an auxiliary followed by its subject ("can you swim", "is the dog big"),
+ * or a wh-word followed by an auxiliary ("what is your name"). "What I like is ...", "When I grow up ..." and
+ * "Have a nice day" are not.
+ */
+export function isQuestion(raw: string[], tokens: string[]): boolean {
+  if (tokens.length === 0) return false;
+  if (/\?\s*$/.test(raw[raw.length - 1])) return true;
+  const [a, b] = tokens;
+  if (AUX.has(a) && subjectAfter(a, b)) return true;
+  if (WH.has(a) && AUX.has(b)) return true;
+  return false;
+}
 
 /** Target words of a lesson plan as written, without notes in brackets, deduplicated, at most 60 characters. */
 export function targetTerms(vocab: unknown[], inContext: unknown[]): string[] {
@@ -207,8 +238,9 @@ export function targetTerms(vocab: unknown[], inContext: unknown[]): string[] {
 function forms(t: string): string[] {
   const f = new Set([t]);
   if (t.length >= 3) {
-    f.add(t + "s"); f.add(t + "es"); f.add(t + "ed"); f.add(t + "d"); f.add(t + "ing"); f.add(t + "'s");
-    if (t.endsWith("e")) f.add(t.slice(0, -1) + "ing");
+    f.add(t + "s"); f.add(t + "es"); f.add(t + "ing"); f.add(t + "'s");
+    // "d" only after an e (dance -> danced): fin + d is find, car + d is card.
+    if (t.endsWith("e")) { f.add(t + "d"); f.add(t.slice(0, -1) + "ing"); } else f.add(t + "ed");
     if (t.endsWith("y")) { f.add(t.slice(0, -1) + "ies"); f.add(t.slice(0, -1) + "ied"); }
   }
   return [...f];
@@ -244,7 +276,7 @@ export function measure(rawWords: string[], targets: string[]): HlMeasures {
     else if (k === "vietnamese") viet++;
   }
   const share = english + viet === 0 ? 0 : english / (english + viet);
-  const question = tokens.length > 0 && (/\?\s*$/.test(raw[raw.length - 1]) || QUESTION_START.has(tokens[0]));
+  const question = isQuestion(raw, tokens);
   const hits = targetsIn(tokens, targets);
   return {
     words: tokens.length,

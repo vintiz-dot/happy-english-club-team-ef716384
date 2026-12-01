@@ -158,6 +158,27 @@ const L = await import("data:text/javascript;base64," + Buffer.from(libJs).toStr
     !L.readVerdicts({ moments: [{ key: "m1", ...verdict(), quote_en: "He went." }] }).ok && L.readVerdicts({ moments: [{ key: "m1", ...verdict() }] }).ok);
 }
 
+{
+  // Inflected targets: "d" only after an e.
+  for (const [word, target] of [["find", "fin"], ["card", "car"], ["wind", "win"], ["band", "ban"]]) {
+    eq(`"${word}" is not a form of "${target}"`, L.targetsIn([word], [target]), []);
+  }
+  for (const [word, target] of [["danced", "dance"], ["dancing", "dance"], ["played", "play"], ["fins", "fin"], ["cars", "car"]]) {
+    eq(`"${word}" is a form of "${target}"`, L.targetsIn([word], [target]), [target]);
+  }
+  const Q = (s) => { const raw = s.split(" "); return L.isQuestion(raw, raw.map(L.normToken)); };
+  for (const s of ["What I like is pizza", "When I grow up I want to be a doctor", "Have a nice day", "Do it now",
+    "Do the dishes please", "Is", "Where my bag is"]) ok(`not a question: "${s}"`, !Q(s));
+  for (const s of ["can you swim", "is the dog big", "what is your name", "where do you live", "do you like cats",
+    "did he win", "should we go now", "it is big?", "Are elephants grey"]) ok(`a question: "${s}"`, Q(s));
+  const full = (s) => L.measure(s.split(" "), []).full_sentence;
+  ok("a possessive is not a verb: 'my mom's red bag' is not a sentence", !full("my mom's red bag"));
+  ok("a pronoun's 's is: 'it's a big dog' is a sentence", full("it's a big dog"));
+  ok("an -ed adjective is not a verb: 'a very tired puppy'", !full("a very tired puppy"));
+  ok("short -ed words are not verbs: 'the red shed roof'", !full("the red shed roof"));
+  ok("a past tense is: 'the dog walked home'", full("the dog walked home"));
+}
+
 // ---------------------------------------------------------------------------------------------- the database
 const db = new PGlite();
 const q = async (s, p) => (await db.query(s, p)).rows;
@@ -471,7 +492,7 @@ const body = (sess, candidates, extra = {}) => ({ session_id: sess, recording_id
   const p = claude.calls[claude.calls.length - 1];
   ok("Sonnet, effort low, a strict JSON schema, adaptive thinking",
     p.model === "claude-sonnet-5-5" && p.output_config?.effort === "low" && p.output_config?.format?.type === "json_schema"
-    && p.thinking?.type === "adaptive" && p.max_tokens === 8000, JSON.stringify({ model: p.model, oc: p.output_config?.effort, mt: p.max_tokens }));
+    && p.thinking?.type === "adaptive" && p.max_tokens === 20000, JSON.stringify({ model: p.model, oc: p.output_config?.effort, mt: p.max_tokens }));
   const text = promptOf(p);
   ok("the prompt carries the lesson's targets", /giraffe, enormous, swim/.test(text) && /can \/ can't for ability/.test(text));
   for (const [who, w] of [["an opted-out child", "zebra"], ["an absent child", "dolphin"], ["a child who left the class", "penguin"],
@@ -519,11 +540,17 @@ const body = (sess, candidates, extra = {}) => ({ session_id: sess, recording_id
   const cards = await cardsOf(LESSON);
   const anna = cards.find((c) => c.student_id === K.ANNA), binh = cards.find((c) => c.student_id === K.BINH), khoa = cards.find((c) => c.student_id === K.KHOA);
   await as(VICTOR, "authenticated", `SELECT public.lesson_highlights_decide($1, $2::uuid[], $3::uuid[])`, [LESSON, [anna.id], [binh.id]]);
+  const bellBefore = await q(`SELECT message FROM public.notifications WHERE user_id = $1 AND type = 'lesson_highlights_ready'`, [VICTOR]);
   const a = await newAdmin();
   claude.tweak = mainTweak;
-  const r = await call(a, body(LESSON, MAIN));
+  const r = await call(a, body(LESSON, MAIN, { recording_id: null }));
   claude.tweak = null;
   ok("the rerun is ready with one new draft", r.body?.status === "ready" && r.body?.cards === 1, JSON.stringify(r.body));
+  eq("a rerun without a recording keeps the one stored", (await runOf(LESSON))?.recording_id, REC);
+  const bellAfter = await q(`SELECT message FROM public.notifications WHERE user_id = $1 AND type = 'lesson_highlights_ready'`, [VICTOR]);
+  ok("the rerun of a ready lesson replaces the teacher's bell with the new count (judging, then ready)",
+    bellBefore.length === 1 && /3 highlights are/.test(bellBefore[0].message) && bellAfter.length === 1 && /1 highlight is/.test(bellAfter[0].message),
+    JSON.stringify([bellBefore, bellAfter]));
   const after = await cardsOf(LESSON);
   const a2 = after.find((c) => c.id === anna.id), b2 = after.find((c) => c.id === binh.id);
   eq("Anna's approved card is untouched", [a2?.status, a2?.quote_en], ["approved", anna.quote_en]);
@@ -615,10 +642,68 @@ await mark(L4, SUNNY);
   const r = await call(a, body(L5, MANY));
   ok("a cancelled lesson: skipped, the model not asked", r.body?.status === "skipped" && claude.calls.length === before && (await runOf(L5))?.status === "skipped", JSON.stringify(r.body));
   const L6 = await lesson(SUN);
+  await mark(L6, [SUNNY[1]]);
   const r2 = await call(a, body(L6, []));
   ok("no moments: skipped with a plain reason", r2.body?.status === "skipped" && /No moments/.test(r2.body?.reason ?? "") && (await runOf(L6))?.status === "skipped");
   const r3 = await call(a, body(L6, [C(SUNNY[0], "tap", "I like dogs a lot")]));
   ok("a child not marked present: skipped, nothing drafted", r3.body?.status === "skipped" && (await cardsOf(L6)).length === 0 && claude.calls.length === before, JSON.stringify(r3.body));
+}
+
+// ---------------------------------------------------------------------------------------------- 9. before the register is taken
+{
+  const a = await newAdmin();
+  const L7 = await lesson(SUN);
+  const before = claude.calls.length;
+  const r = await call(a, body(L7, MANY));
+  eq("no register yet: 200, failed, retry, a plain reason, no card",
+    [r.status, r.body?.status, r.body?.retry, r.body?.reason, r.body?.cards], [200, "failed", true, "The register has not been taken yet.", 0]);
+  eq("the run goes back to live with the code, nothing is drafted, the model is not asked",
+    [(await runOf(L7))?.status, (await runOf(L7))?.reason, (await cardsOf(L7)).length, claude.calls.length - before], ["live", "register_not_taken", 0, 0]);
+  const d = await call(a, body(L7, MANY, { dry_run: true }));
+  eq("a dry run answers the same", [d.body?.status, d.body?.retry], ["failed", true]);
+  await mark(L7, SUNNY.slice(0, 3));
+  await mark(L7, SUNNY.slice(3), "Absent");
+  const r2 = await call(a, body(L7, MANY));
+  ok("once the register is taken the same call drafts the present children", r2.body?.status === "ready" && r2.body?.cards === 3
+    && (await runOf(L7))?.status === "ready" && (await runOf(L7))?.reason === null, JSON.stringify(r2.body));
+}
+
+// ---------------------------------------------------------------------------------------------- 10. the database refuses a card
+await db.exec(`CREATE TABLE public.wp4_refuse (student_id uuid PRIMARY KEY);
+  CREATE FUNCTION public.wp4_refuse_card() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $f$
+  BEGIN
+    IF EXISTS (SELECT 1 FROM public.wp4_refuse WHERE student_id = NEW.student_id) THEN
+      RAISE EXCEPTION 'test refusal' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+  END $f$;
+  CREATE TRIGGER wp4_refuse_card BEFORE INSERT ON public.lesson_highlight_cards FOR EACH ROW EXECUTE FUNCTION public.wp4_refuse_card();`);
+{
+  const a = await newAdmin();
+  const L8 = await lesson(SUN);
+  await mark(L8, SUNNY.slice(0, 4));
+  await q(`INSERT INTO public.wp4_refuse SELECT unnest($1::uuid[])`, [SUNNY.slice(0, 2)]);
+  const r = await call(a, body(L8, MANY));
+  ok("two of four refused: ready with the two, and the count in the reason", r.body?.status === "ready" && r.body?.cards === 2
+    && (await runOf(L8))?.reason === "2 cards were refused by the database.", JSON.stringify([r.body, (await runOf(L8))?.reason]));
+  await q(`INSERT INTO public.wp4_refuse SELECT unnest($1::uuid[]) ON CONFLICT DO NOTHING`, [SUNNY.slice(0, 4)]);
+  const r2 = await call(a, body(L8, MANY));
+  ok("all refused: failed, the count only", r2.body?.status === "failed" && r2.body?.reason === "4 cards were refused by the database."
+    && (await runOf(L8))?.status === "failed", JSON.stringify(r2.body));
+  await db.exec(`DROP TRIGGER wp4_refuse_card ON public.lesson_highlight_cards`);
+}
+
+// ---------------------------------------------------------------------------------------------- 11. size
+{
+  const a = await newAdmin();
+  const big = "é".repeat(1_100_000);   // 1.1 million characters, 2.2 MB as UTF-8
+  const res = await handler(new Request("http://localhost/fn", { method: "POST",
+    headers: { "content-type": "application/json", Authorization: `Bearer ${a}` },
+    body: JSON.stringify({ ...body(LESSON, []), pad: big }) }));
+  eq("a body over 2 MB in bytes is refused (counted in bytes, not characters)", res.status, 413);
+  const src = readFileSync(resolve(repo, "supabase/functions/lesson-highlights-judge/index.ts"), "utf8");
+  ok("Content-Length is checked before the body is read", src.indexOf('get("Content-Length")') > 0 && src.indexOf('get("Content-Length")') < src.indexOf("req.text()"));
+  ok("max_tokens is 20000", /const MAX_TOKENS = 20000;/.test(src));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

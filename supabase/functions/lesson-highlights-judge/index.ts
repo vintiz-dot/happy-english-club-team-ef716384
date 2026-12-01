@@ -20,6 +20,9 @@
  * POST { session_id, recording_id, final: true, candidates: [{ key, student_id, source, t_start_ms, t_end_ms,
  *        words: [{ w, agree }] }], dry_run?, model? }      model is honoured only with dry_run
  *   -> { status: "ready" | "failed" | "skipped", reason?, cards, picks? (dry_run) }
+ *   Register not taken yet (the lesson has no attendance row at all): nothing is judged or written, the run goes back
+ *   to "live" with reason register_not_taken, and the answer is 200
+ *   { status: "failed", reason: "The register has not been taken yet.", retry: true, cards: 0 }: ask again later.
  *
  * Logs carry codes and counts, never a child's name or words.
  */
@@ -45,8 +48,9 @@ const GATE: SpendGate = { name: "lesson-highlights-judge", roles: ["admin"], lim
 const DRY_RUN_MODELS = new Set(["claude-haiku-5-5", "claude-sonnet-5-5"]);
 const DEFAULT_MODEL = "claude-sonnet-5-5";
 const MAX_BODY_BYTES = 2_000_000;
-// Up to 45 moments at about 80 tokens each, plus the model's thinking at low effort. Billed by use, not by the cap.
-const MAX_TOKENS = 8000;
+// Up to 45 verdicts at 150-180 tokens each (Vietnamese is token-heavy), plus the model's thinking at low effort.
+// A cut-off reply fails the whole lesson, so the cap is generous: it is billed by use, not by the cap.
+const MAX_TOKENS = 20000;
 
 const TABLES_MISSING = "The lesson highlights tables are not installed yet (migration 20261201180000 is not pasted).";
 
@@ -60,8 +64,10 @@ Deno.serve(async (req) => {
   if (spender instanceof Response) return spender;
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
+  const declared = Number(req.headers.get("Content-Length") ?? "");
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return json({ error: "The request is too large." }, 413);
   const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) return json({ error: "The request is too large." }, 413);
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return json({ error: "The request is too large." }, 413);
   let body: Record<string, unknown>;
   try { body = JSON.parse(text); } catch { return json({ error: "The body is not JSON." }, 400); }
   if (!body || typeof body !== "object") return json({ error: "The body is not an object." }, 400);
@@ -112,13 +118,14 @@ Deno.serve(async (req) => {
 
     const { candidates, dropped: malformed } = cleanCandidates(body.candidates);
 
-    const writeRun = async (status: "ready" | "failed" | "skipped", fields: { reason?: string | null; stats?: HlStats;
-      usage?: unknown; model?: string | null } = {}) => {
+    const writeRun = async (status: "live" | "judging" | "ready" | "failed" | "skipped", fields: { reason?: string | null;
+      stats?: HlStats; usage?: unknown; model?: string | null } = {}) => {
       if (dryRun) return null;
       const { error } = await sb.from("lesson_highlight_runs").upsert({
         session_id: sid,
         class_id: lesson.class_id,
-        recording_id: recordingId,
+        // Left out when unknown, so a recording the lesson monitor stored earlier is kept.
+        ...(recordingId ? { recording_id: recordingId } : {}),
         status,
         reason: fields.reason ? short(fields.reason) : null,
         moments: candidates.length,
@@ -143,6 +150,14 @@ Deno.serve(async (req) => {
     // --------------------------------------------------------------------------------- the lesson's facts
     const facts = await loadFacts(lesson);
     if ("error" in facts) return fail(facts.error);
+
+    // No register yet: every child would drop as absent and the lesson would be skipped for good. Nothing is
+    // judged or written; the run goes back to live so the lesson monitor asks again once the register is taken.
+    if (facts.registerRows === 0) {
+      const e = await writeRun("live", { reason: "register_not_taken" });
+      if (tableMissing(e)) return json({ status: "failed", reason: TABLES_MISSING, cards: 0 });
+      return json({ status: "failed", reason: "The register has not been taken yet.", retry: true, cards: 0 });
+    }
     const targets = await loadTargets();
 
     const { prepared, stats, dropped } = prepare(candidates, facts, targets);
@@ -152,6 +167,7 @@ Deno.serve(async (req) => {
       const reason = candidates.length === 0 ? "No moments were marked in this lesson."
         : "No child marked present had an English moment the judge could use.";
       if (dryRun) return json({ status: "skipped", reason, cards: 0, picks: [], model });
+      await writeRun("judging");
       const del = await deleteDrafts();
       if (del) return fail("The earlier drafts could not be replaced.");
       const status = facts.decided.size > 0 ? "ready" : "skipped";
@@ -205,20 +221,26 @@ Deno.serve(async (req) => {
     }
 
     // --------------------------------------------------------------------------------- the drafts
+    // Judging first, so the final "ready" is a real change: its trigger replaces the teachers' bell with the new
+    // count (a run left "ready" from an earlier pass would only get the add-only notice of the first card).
+    await writeRun("judging", { usage, model: usedModel });
     const del = await deleteDrafts();
     if (del) return fail("The earlier drafts could not be replaced.", { usage, model: usedModel });
-    let inserted = 0;
+    let inserted = 0, refused = 0;
     for (const p of picks) {
       if (await insertCard(p)) inserted++;
+      else refused++;
     }
+    const refusedLine = `${refused} card${refused === 1 ? " was" : "s were"} refused by the database.`;
+    if (picks.length > 0 && inserted === 0) return fail(refusedLine, { usage, model: usedModel });
     const status = inserted > 0 || facts.decided.size > 0 ? "ready" : "skipped";
-    const reason = status === "skipped" ? "No line passed the checks." : null;
+    const reason = status === "skipped" ? "No line passed the checks." : refused > 0 ? refusedLine : null;
     const e = await writeRun(status, { reason, stats, usage, model: usedModel });
     if (e) return json({ status: "failed", reason: "The cards were drafted but the run could not be saved.", cards: inserted });
     return json({ status, ...(reason ? { reason } : {}), cards: inserted });
   }
 
-  async function loadFacts(lesson: { class_id: string; date: string }): Promise<HlFacts | { error: string }> {
+  async function loadFacts(lesson: { class_id: string; date: string }): Promise<(HlFacts & { registerRows: number }) | { error: string }> {
     const [att, enr, decided] = await Promise.all([
       sb.from("attendance").select("student_id, status").eq("session_id", sid),
       sb.from("enrollments").select("student_id, start_date, end_date").eq("class_id", lesson.class_id),
@@ -260,7 +282,7 @@ Deno.serve(async (req) => {
     for (const c of ((decided.error ? [] : decided.data) ?? []) as { student_id: string; status: string }[]) {
       if (c.status === "approved" || c.status === "removed") done.add(String(c.student_id).toLowerCase());
     }
-    return { present, enrolled, optedOut, decided: done };
+    return { present, enrolled, optedOut, decided: done, registerRows: (att.data ?? []).length };
   }
 
   /** The lesson plan's targets. A missing plan (or plan tables) means no targets, never a failure. */
