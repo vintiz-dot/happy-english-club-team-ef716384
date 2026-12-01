@@ -58,6 +58,15 @@ Only results of commands that were actually run are recorded here. All runs are 
 | App type-check | `tsc -p tsconfig.app.json` | 1 Dec | `194632c6` | exit 0 |
 | Production build | `vite build` | 1 Dec | `08257796` | built in 8 min 57 s |
 | Deployed content | wrangler + chunk grep | 1 Dec | `194632c6` | https://087b05de.happy-class-mate.pages.dev; entry 626,877 bytes with no framer-motion; the week key, the payment panel, the draft flush |
+| **R9 reviews + round C6 (checkpoint 9)** | | | | |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 2 Dec | the C6 merge | 35,753 / 169 suites, 2 failed: `tuition bill check` (date-bound) and `app typecheck` (fixed in `c4a45165`) |
+| App type-check | `tsc -p tsconfig.app.json` | 2 Dec | `ecd01f44` tree | exit 0 |
+| The lead's changes | `ONLY=` 12 suites | 2 Dec | `e6aa6000` | 893 assertions, 0 failed |
+| New suites | `school-month-stamps` 21, `preload-sign-in` 26, `public-paths` 25, `student-band-portals` 17, `schedule-grid-c6adm` 68 | 2 Dec | `ecd01f44` | all pass |
+| Sticky bar pins | preview, phone frame 390, CDP measure | 2 Dec | `81ca7578` | the lesson report's bar at y 775-844 after scrolling 1,200 px; `<main>` overflow clip/visible |
+| Tab underline | preview `?screen=auth`, Element.animate spy | 2 Dec | `e6aa6000` | one 200 ms FLIP from the old tab, no framer-motion loaded |
+| Sign-in timing | `aurelia-cont-vitals.mjs`, local builds before / after, alternated | 2 Dec | `641466b6` +/- A41 | JS 866 -> 753 kB; `PERFORMANCE_REPORT.md` 6.3 |
+| Deployed content | GitHub check-runs + chunk grep | 2 Dec | `ecd01f44` | https://3fd63c03.happy-class-mate.pages.dev; preload on /auth; "Go to Approve", "See their bills" |
 
 Earlier note, superseded (it described the branch before the continuation): the type-check, regression run, unit run and build on the final commit are the C3 rows above; eslint and the rollout inventory were run per checkpoint (`IMPLEMENTATION_LEDGER.md`).
 

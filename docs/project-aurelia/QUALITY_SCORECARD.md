@@ -4,6 +4,52 @@ Scores are structured judgments by independent reviewer agents (never the builde
 
 **No interface has reached its bar.** That is the honest headline. What the numbers do show is in the last section.
 
+## Round C5: R9 independent re-reviews (2 Dec 2026, of checkpoint 8 at `194632c6`)
+
+Fresh reviewer agents (Opus), none of them a builder, from the r9 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r9`, 85 shots of the C5 states, made-up data, reduced motion forced) beside r8 and r7, and the code at `16b17292`. Files: `reviews/R9-*.md`. **No Blocker anywhere; no interface at its bar.** Every R9 Major below was fixed in corrective round C6 (checkpoint 9, `ecd01f44`), which has not been re-reviewed yet.
+
+| Interface | Bar | R8 | R9 | New Majors at R9 (all fixed in C6) |
+|---|---|---|---|---|
+| Student home, teen and junior | 95 | 88 | 88 | - |
+| Student home, young and early | 95 | 91 | 91 | - |
+| Homework journey | 95 | 88 | 92.6 | the young scale (56 px targets, larger type) never reached the homework sheet or the hand-in moment: both are portalled outside the band's scope |
+| Lessons and reports (student) | 90 | 79 | 79 | - (not touched) |
+| Other student pages | 90 | 83 | 83 | - |
+| Family home | 95 | 82.4 | 79.4 | a family whose children have all left reads "No children are linked" on the home, with no way to their bills (R8 never saw this page) |
+| Child's portrait | 95 | 89 | 89 | - |
+| Family tuition | 90 | 83 | 86 | - |
+| Class reports | 90 | 87.4 | 87.4 | - |
+| Family navigation | 90 | 88 | 84 | "Class reports · Báo cáo buổi học" wrapped to four lines in the phone bottom bar on every family page |
+| Teacher home | 95 | 92 | 92 | - |
+| Attendance page | 95 | 90 | 91 | - |
+| Register sheet | 95 | 89.4 | 92.4 | - |
+| Assignments and grading | 90 | 87.4 | 87.4 | - |
+| Class page, tools, materials | 90 | 82 | 87.4 | - (R8's Major fixed and seen) |
+| Teacher navigation | 90 | 84 | 84 | - |
+| Teacher payroll page | 90 | 86 | 86 | - |
+| Admin home | 95 | 85 | 87 | - |
+| Directories and profiles | 90 | 84 | 87 | - |
+| Class workspace and Schedule | 90 | 80 | 78 | the week grid opened cut across the weekend's afternoon lessons, the "earlier" cue over them: the opening scroll was clamped by the browser and C5's rules never ran |
+| Reception, requests, approvals, data | 90 | 85 | 85 | - |
+| Admin navigation | 90 | 85 | 85 | - |
+| Finance overview and tuition lists | 90 | 79 | 79 | - |
+| Payment dialogs and recorded payments | 90 | 73 | 77 | the safety panel and "Batch run still finishing" opened out of view, focus on the month field |
+| Admin payroll and the month lock | 90 | 79 | 79 | - |
+| Teacher's payroll page (finance view) | 90 | 80 | 80 | - |
+| Reports and Checks | 90 | 80 | 80 | - |
+| Lesson workspace | 95 | 79 | 81.8 | on a phone or tablet the approval bar never pinned: the shell's <main> was a scroll container that never scrolls |
+| Lesson reports list and pilot reader | 90 | 82 | 86.4 | "teach the laptop" still on both lesson pages (the voice session's file; fixed there, 539537d0) |
+| Voices admin | 95 | 83.4 | 86.4 | - |
+| Sign-in, reset, claim, the bare address | 92 | 88.6 | 87.6 | - (performance rated 4: the phone gates are still missed, A41) |
+| System screens and feedback | 92 | 88.4 | 88.4 | - |
+
+**Read plainly:**
+
+- Eleven of thirty-one interfaces rose, sixteen held, four fell.
+- Most drops come from something seen for the first time: the family home with nobody studying now, the Schedule at real evening hours, and the phone bar after a rename. Sign-in fell one point because its performance gates are still missed.
+- The highest scores: homework journey 92.6, register sheet 92.4 and teacher home 92 (bar 95), young home 91 (bar 95), attendance 91 (bar 95).
+- The reviews found one shell fault behind three pages: the staff <main> made every `sticky` inside a page inert. The lead fixed it in the shell (81ca7578).
+
 ## Round C4: R8 independent re-reviews (1 Dec 2026, of checkpoint 7 at `b1a6ee8e`)
 
 Fresh reviewer agents (Opus), none of them a builder, from the r8 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r8`, 80 shots of the C4 states, made-up data, reduced motion forced) beside r7 and r6, and the code at `7fa2d612`. Files: `reviews/R8-*.md`. **No Blocker anywhere; no interface at its bar.** Every R7 Major is fixed or fixed in part (finance's lost-tab payment only in part). The corrective round C5 works from these files.

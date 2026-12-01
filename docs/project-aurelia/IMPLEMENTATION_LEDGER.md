@@ -1,6 +1,63 @@
-Aurelia final review ready: integrated candidate `194632c6` (1 Dec 2026, https://087b05de.happy-class-mate.pages.dev), checkpoint 8 = round C5 + the checkpoint 7 review fixes. Earlier candidates below for history.
+Aurelia final review ready: integrated candidate `ecd01f44` (2 Dec 2026, https://3fd63c03.happy-class-mate.pages.dev), checkpoint 9 = the R9 reviews, corrective round C6, sign-in's critical path and the month stamps. Earlier candidates below for history.
 
-## Aurelia final review ready: the integrated candidate `194632c6` (1 Dec 2026), checkpoint 8 = round C5 + the checkpoint 7 review fixes
+## Aurelia final review ready: the integrated candidate `ecd01f44` (2 Dec 2026), checkpoint 9 = R9 reviews + round C6
+
+- **Base SHA** `194632c6` (checkpoint 8). **Implementation SHA** `ecd01f44` on main, deployed at **https://3fd63c03.happy-class-mate.pages.dev** (Cloudflare Production; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`: success). https://happy-class-mate.pages.dev serves the same entry (`index-BGtBPVuP.js`).
+- **Deployed content checks:** `/auth` carries the sign-in preload script (`data-hec-preload="sign-in"`); `TeacherLessonReportReview-*.js` holds "Go to Approve"; `family-*.js` holds "See their bills"; `SmartFamilyPaymentModal-*.js` holds the kept-run store; the staff Layout chunk holds `overflow-x-clip` (checked on `81ca7578`'s deploy, unchanged since).
+- **What it holds**, in `git log --first-parent 194632c6..ecd01f44`:
+  - the R9 independent reviews of C5 (`reviews/R9-*.md`; scores in `QUALITY_SCORECARD.md`, round C5);
+  - six corrective builders on the R9 findings (`aurelia/c6-{stu,fam,fin,adm,li,tch}`, status `status/C6-*.md`), merged by the lead with one integration fix each where needed;
+  - the lead's own: the month stamps on the school's clock (A40, `641466b6`), sign-in's critical path (A41, `04fc0a96`), the R9 shell fixes (`e6aa6000`), the phone top bar's title, the family hub's `taskShown`;
+  - other sessions' main (voice daily reading and its R9 fixes, lesson highlights, Smart upload, the recorder's upload lanes), merged as they landed.
+
+### The R9 Majors, one by one
+
+| Interface | R9 Major | What changed | Evidence |
+|---|---|---|---|
+| Homework journey | the young scale never reached the homework sheet or the hand-in moment (portalled outside the band) | `BandScope` (`useAgeBand.tsx`) also sets `data-hec-band` / `data-hec-scale` on `<body>`, where every portal renders, in a layout effect; the newest scope wins; removed with the last scope | new `student-band-portals` 17/17 (renders the real provider, Sheet, Dialog and HandInMoment; 7 of 17 fail on the old file) |
+| Family home | an all-left family reads "No children are linked", no way to the bills | the home asks Tuition's question and decides with the same rule (`childSelection.ts` `emptyRosterState`, new `allLeftNoBills`); "See their bills · Xem hóa đơn" to `/tuition` | `family-child-switch` 41 (7 new); deployed string |
+| Family navigation | "Class reports · Báo cáo buổi học" broke the phone bottom bar | the bar has its own one-word label ("Reports · Báo cáo", `barCopy`); items anchor to the top | `nav-sections` 39 (one-word rule for every bar item) |
+| Class workspace and Schedule | the week grid opened cut across afternoon lessons, the "earlier" cue over them | `openingPlan` (`gridLayout.ts`) picks a reachable opening with no box cut at the top and no cue over a box; the cue hides over a box at any scroll | new `schedule-grid-c6adm` 68/68 (every view height 60-800 px) |
+| Payment dialogs | the safety panel opened out of view, focus on the month field | first focus on the warning heading or the title, scrolled to the top; a later warning scrolled into view without stealing a field's focus; `overflow-anchor: none`; on a phone the family, amount, month and answer come before any button. Also: a cut-short Batch run remembered and held; another admin's payment held | `family-payment-guard` 427, `retry-key` 81, `tx` 26 |
+| Lesson workspace | the phone approval bar never pinned | the shell's staff `<main>` is `overflow-x-clip`, not `overflow-auto` (it was a scroll container that never scrolls); the report's bar and a quiet "Go to Approve" (`ReportReadiness.tsx`) | measured in the preview at 390: the bar at y 775-844 after scrolling 1,200 px; `lesson-workspace` 651; the highlights session confirmed its own bar pins |
+| Lesson reports list | "teach the laptop" (the voice session's file) | reworded by the voice session ("the voice engine") | `539537d0` |
+
+Minors fixed in the same round, per area, are in each `status/C6-*.md` (student W2-W10, family Minors 1-8, finance Minors 1-9, admin S3b/S10/H8/P5 and carried items, lesson report Minors 1-10, teacher N1-N8 and R8 N3).
+
+### The lead's own changes in this checkpoint
+
+- **Months on the school's clock (A40, fixed):** ParticipationPoints, ClassSettings and EnrollmentRateEditor use `monthKey()` / `todayKey()`; `school-month-stamps` 21 fails on any new UTC month stamp in `src/`.
+- **Sign-in's critical path (A41, improved, gates still missed):** no framer-motion on the sign-in path (UnderlineTabs' underline is a Web Animations FLIP, Auth's fade too, the mascot lazy and only from `lg`); sign-in's chunks preloaded with the entry on `/auth` and on `/` signed out. 13 % less JavaScript before sign-in runs; numbers in `PERFORMANCE_REPORT.md` 6.3.
+- **Shell (R9):** public pages keep a signed-out person where they are, other pages replace to `/auth` (`publicPaths.ts`, `public-paths` 25); the sidebar re-reveals its current entry while the menu settles; a teacher's "Classes" crumb is plain text; the phone top bar names the level above a record instead of repeating its name (records only).
+
+### Click-through on the deploy (signed out) and in the preview
+
+1. https://3fd63c03.happy-class-mate.pages.dev/auth on a phone: sign-in paints; Sign in / Create account: the brass underline slides between them.
+2. Preview, phone frame `?screen=c6li-phone-bar`: scroll the draft: the approval bar stays pinned at the bottom; `c6li-go-to-approve`: "Go to Approve" moves to the Approve section.
+3. `?screen=c6fam-home&current=none&left=owing` (390): "The children on this account have left the school", "See their bills".
+4. `?screen=c5fam-home` at 390: the bottom bar reads Home · Schedule · Homework · Reports · More on one line each.
+5. `?screen=c6adm-schedule-week-2` at 1024 / 1280 / 1440: today's lessons whole on the first screen, no cue over a box.
+6. `?screen=fin-periods&sub=summary&month=2026-11&open=family&pending=notrecorded` (390 and 1280): the panel is the first thing in view, its heading focused.
+7. `?screen=c4stu-video&born=2018`: the young child's sheet with 56 px controls and the larger title.
+
+### Commands
+
+| Command | Commit | Result |
+|---|---|---|
+| `node scripts/pgtest/run.mjs` (full) | the C6 merge (`c4a45165`'s parent) | 35,753 assertions across 169 suites; 2 failed: `tuition bill check` (date-bound, 1-5 Dec, the money session's; clears on 6 Dec) and `app typecheck` (a comment inside a JSX expression in `NowNext.tsx`, fixed in `c4a45165`) |
+| `tsc --noEmit -p tsconfig.app.json` | `ecd01f44`'s tree (after merging main's recorder commits) | exit 0, no errors |
+| Targeted suites on the lead's changes | `e6aa6000` | 893 assertions, 0 failed (typecheck, nav sections 39, breadcrumbs 28, public paths 25, navigation reachability 113, preload sign in 26, signup form 43, teacher pages c1 84, family learning navigation, register draft 96, lesson workspace 610, school month stamps 21) |
+| Builders' suites (each in its worktree) | each branch head | student-homework 57, student-band-portals 17, family-child-switch 41, month-roster 42, family-payment-guard 427, retry-key 81, money-write-paths 20, invoice-status 264, schedule-grid-c6adm 68, schedule-grid-c5adm 38, lesson-workspace 650 (+1 after the shell fix), voice-admin 157, lesson-report-approval 55, teacher-pages-c1 84, register-draft 96 |
+| Sign-in timing, before / after | `641466b6` without / with | `PERFORMANCE_REPORT.md` 6.3 |
+| Cloudflare + GitHub checks | `ecd01f44` | success (4 of 4) |
+
+- **Not deployed, on purpose:** `smart-family-payment`'s wait answer (R9-FINANCE Minor 8: calculate-tuition's 429 becomes its own 429 "still being calculated", before anything is written; `retry-key` section 11). It waits for the owner's or the money-gate session's yes. Until then the live v11 refuses that case with "could not be read", which the screens show as a refusal.
+- **Screenshots, R10 set:** `E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r10\<area>\` (78 states of C6, made-up data, reduced motion).
+- **Still unverified:** authenticated journeys on the deploy (no test login), authenticated performance and INP, a screen-reader and keyboard pass by a person, a native Vietnamese reader, motion watched at normal speed, 200 % zoom on every portal, a real iPhone.
+- **Rollback:** Cloudflare Pages "Rollback" to https://087b05de.happy-class-mate.pages.dev (`194632c6`), or `git revert -m 1` of the six `aurelia/c6-*` merges and the lead's commits listed above. No migration changed; no deployed function changed in this checkpoint.
+
+
+## (superseded by checkpoint 9) Aurelia final review ready: the integrated candidate `194632c6` (1 Dec 2026), checkpoint 8 = round C5 + the checkpoint 7 review fixes
 
 - **Base SHA** `b1a6ee8e` (checkpoint 7). **Implementation SHA** `194632c6` on main, deployed at **https://087b05de.happy-class-mate.pages.dev** (Cloudflare Production, source `194632c`; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`: success).
 - **Deployed content checks:**
