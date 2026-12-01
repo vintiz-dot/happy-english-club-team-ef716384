@@ -25,10 +25,11 @@ import { cn } from "@/lib/utils";
 import { mmss } from "@/lib/lessonMonitor";
 import {
   REPLACE_WORDS, approvalReplaces, approvalSummary, approvedMeanwhileWords, approvedNote, backTargetOf, hanoiDateTime, lessonDay,
-  problemTarget, reportReadiness, serverDetail, workspaceRegionOf, type ClassListState, type ReportFixTarget,
+  problemTarget, reportReadiness, sameMoment, serverDetail, workspaceRegionOf, type ClassListState, type ReportFixTarget,
 } from "@/lib/lessonWorkspace";
 import {
-  approvalProblems, buildApproval, readDraft, type Draft, type Met, type QuizKind, type QuizQuestion, type Review,
+  approvalProblems, buildApproval, isApprovalChanged, readDraft, type ApprovalSent, type Draft, type Met, type QuizKind,
+  type QuizQuestion, type Review,
 } from "@/lib/lessonReportApproval";
 import {
   useApprovedReport, useApproveReport, useApproverName, useBuildDraft, useLessonDraft, useLessonInfo, useLessonPhotos,
@@ -96,8 +97,10 @@ import { useAuth } from "@/hooks/useAuth";
  *   Approve reads it again BEFORE any dialog and decides the dialog from that answer: approved meanwhile by someone else
  *   is the replace dialog, naming who and when, with the loss stated; approved meanwhile with nothing newer here opens
  *   nothing and the strip says who approved it; a failed check opens nothing and says so (Check again). The dialog's own
- *   button reads it once more before anything is sent and stops if it changed. The database does not yet refuse a stale
- *   approval: the expected-approval check is the owner's (docs/project-aurelia/status/C8-LI.md).
+ *   button reads it once more before anything is sent and stops if it changed, then sends the approval through
+ *   approve_lesson_report_if_unchanged with the approval time it just read (the lead's addition): the database itself
+ *   refuses an out-of-date page (APPROVAL_CHANGED: the page reads again and says who approved; it never retries on its
+ *   own). Until migration 20261202130000 is pasted (PGRST202) the call is approve_lesson_report as before.
  * - Minor 1: the phone bar is outside the fieldset, the last child of the block that starts at the strip, so it pins from
  *   the first phone screen in every state.
  * - Minor 2: approved with nothing new, Approve and share says a change starts again from the AI's draft, and offers
@@ -279,22 +282,27 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const [checkFailed, setCheckFailed] = useState(false);
   const checkFailedAt = useRef(0);
   const [meanwhile, setMeanwhile] = useState<{ at: string; by: string | null } | null>(null);
-  const ownPending = useRef(false);
+  // This page's own approval time (the guarded function answers it; without the guard it is read right after), and,
+  // while an approval is under way, no new approval time is judged: it may be this page's own.
   const [ownAt, setOwnAt] = useState<string | null>(null);
+  const ownAtRef = useRef<string | null>(null);
+  const nextIsOwn = useRef(false); // our approval went through but its time could not be read: the next new one is ours
+  const [approving, setApproving] = useState(false);
   const seenAt = useRef<string | null | undefined>(undefined);
   // Counted from the first answer read while this page is open (a cached answer from an earlier visit is not one).
   const currentAt = approved.data === undefined || !approved.isFetchedAfterMount ? undefined : (approved.data?.approved_at ?? null);
   useEffect(() => {
-    if (currentAt === undefined) return; // nothing read yet
+    if (currentAt === undefined || approving) return; // nothing read yet, or an approval of this page under way
     const prev = seenAt.current;
     seenAt.current = currentAt;
     if (prev === undefined || currentAt === prev || currentAt === null) return;
-    if (ownPending.current) { ownPending.current = false; setOwnAt(currentAt); return; }
+    if (sameMoment(currentAt, ownAtRef.current)) return;
+    if (nextIsOwn.current) { nextIsOwn.current = false; ownAtRef.current = currentAt; setOwnAt(currentAt); return; }
     setMeanwhile({ at: currentAt, by: approved.data?.approved_by ?? null });
     // The header's lifecycle chip and Processing read the approval on their own: read them again too.
     readWorkspaceAgain();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentAt]);
+  }, [currentAt, approving]);
   // A read that answered after the check failed says what is true now: the failure is over.
   useEffect(() => {
     if (checkFailed && approved.isSuccess && approved.dataUpdatedAt > checkFailedAt.current) setCheckFailed(false);
@@ -304,7 +312,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     ? approvedMeanwhileWords({ at: meanwhile.at, by: meanwhile.by, me, name: approverName.data ?? null })
     : null;
   /** Whether families see this page's version, for an approval time read now. */
-  const hereFor = (at: string | null) => approvedHere && (ownAt === null || at === ownAt);
+  const hereFor = (at: string | null) => approvedHere && (ownAt === null || sameMoment(at, ownAt));
 
   const row = draftRow.data;
   const loadedRun = row?.status === "ready" ? row.run : null;
@@ -316,6 +324,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     setDraftAt(row.finished_at ?? null);
     setApprovedHere(false);
     setOwnAt(null);
+    ownAtRef.current = null;
+    nextIsOwn.current = false;
     // A refusal belonged to the draft it was about.
     setApproveFailure(null);
     setReview((r) => ({ ...r, comments: {}, excluded: d.students.filter((s) => s.attendance === "Absent").map((s) => s.student_id) }));
@@ -430,7 +440,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     setCheckFailed(false);
     const freshAt = fresh?.approved_at ?? null;
     // A new approval time that is not this page's own approval was made elsewhere while the page was open.
-    const elsewhere = freshAt && freshAt !== shownAt && !ownPending.current
+    const elsewhere = freshAt && freshAt !== shownAt && !sameMoment(freshAt, ownAtRef.current) && !nextIsOwn.current
       ? { at: freshAt, by: fresh?.approved_by ?? null }
       : meanwhile && meanwhile.at === freshAt ? meanwhile : null;
     const here = elsewhere ? false : hereFor(freshAt);
@@ -471,21 +481,36 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       sessionId, enrolled: records.data.enrolled, workOwner: records.data.workOwner,
       lessonPhotoIds: (photos.data ?? []).map((p) => p.id), model: row?.model ?? null,
     });
-    // The next new approval time read is this page's own.
-    ownPending.current = true;
+    // While it is under way no new approval time is judged (it may be this page's own). The database is told which approval
+    // the page just read, exactly as it came (the guard, the lead's addition): it refuses if that is no longer the one.
+    setApproving(true);
+    let sent: ApprovalSent;
     try {
-      await approve.mutateAsync(args);
+      sent = await approve.mutateAsync({ args, expectedApprovedAt: latest?.approved_at ?? null });
     } catch (e: unknown) {
-      ownPending.current = false;
+      setApproving(false);
+      if (isApprovalChanged(e)) {
+        // Approved elsewhere since the page read it; nothing was written. Read it again so the page says who approved it
+        // and when, and never send it again on its own: the teacher decides, from the dialog the next Approve opens.
+        try { await readApprovalNow(); } catch { /* the dialog says nothing was sent; the page keeps what it read */ }
+        throw new Error(WORDS.approvedWhileOpen);
+      }
       setApproveFailure({ detail: serverDetail(e) });
       throw new Error(WORDS.approveRefused);
     }
+    // This page's own approval time: the guard answers it; without the guard it is read now (else the next new one is).
+    let mine = sent?.approved_at ?? null;
+    if (!mine) {
+      try { mine = (await readApprovalNow())?.approved_at ?? null; } catch { mine = null; }
+    }
+    ownAtRef.current = mine;
+    nextIsOwn.current = !mine;
+    setOwnAt(mine);
+    setApproving(false);
     toast.success("Report approved and shared with families. Downloading every child's report…");
     // What families see now is this page's version, every change made here included.
     setTouched(false);
     setApprovedHere(true);
-    // Until the new approval time is read, families see this page's version whatever the cached time says.
-    setOwnAt(null);
     setMeanwhile(null);
     setApproveFailure(null);
     // As soon as it is approved, fetch every child's PDF in one zip.

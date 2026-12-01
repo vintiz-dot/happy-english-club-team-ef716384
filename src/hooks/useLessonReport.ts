@@ -2,7 +2,7 @@ import { useCallback, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { shrinkPhoto } from "@/lib/shrinkPhoto";
-import type { ApprovalArgs } from "@/lib/lessonReportApproval";
+import { sendApproval, type ApprovalArgs } from "@/lib/lessonReportApproval";
 
 /**
  * Lesson reports, stage A (docs/LESSON_REPORTS.md): the staff side.
@@ -297,14 +297,17 @@ export function useBuildDraft(sessionId: string) {
   });
 }
 
+/**
+ * Approve. Aurelia C8 (R11 Major 1, the lead's addition): through approve_lesson_report_if_unchanged with the approval time
+ * the page read just before (`expectedApprovedAt`, exactly as PostgREST gave it), so the database itself refuses a page
+ * that is out of date (APPROVAL_CHANGED, nothing written). Until that migration is pasted (PGRST202) the call is
+ * approve_lesson_report with the same arguments as before (sendApproval, src/lib/lessonReportApproval.ts).
+ */
 export function useApproveReport(sessionId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (args: ApprovalArgs) => {
-      const { data, error } = await db.rpc("approve_lesson_report", args);
-      if (error) throw error;
-      return data as { report_id: string; homework_id: string | null };
-    },
+    mutationFn: (v: { args: ApprovalArgs; expectedApprovedAt: string | null }) =>
+      sendApproval((fn, a) => db.rpc(fn, a), v.args, v.expectedApprovedAt),
     onSettled: () => qc.invalidateQueries({ queryKey: key(sessionId) }),
   });
 }

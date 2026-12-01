@@ -1545,6 +1545,17 @@ export interface ApprovalCounts {
 }
 
 /**
+ * Two stored moments are the same moment (Aurelia C8, R11 Major 1): the guarded approval answers its approved_at from a
+ * jsonb and the page reads it from the table, so the same instant may be written two ways. Null is the same only as null.
+ */
+export function sameMoment(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return !a && !b;
+  if (a === b) return true;
+  const x = Date.parse(a), y = Date.parse(b);
+  return Number.isFinite(x) && x === y;
+}
+
+/**
  * Who approved the report while the page was open, and when, in one sentence (Aurelia C8, R11 Major 1). `by` is the
  * approval's approved_by, `me` the signed-in account, `name` the approver's name when it could be read. An approver the
  * page cannot name is said as who may approve: a teacher of the class or an admin.
