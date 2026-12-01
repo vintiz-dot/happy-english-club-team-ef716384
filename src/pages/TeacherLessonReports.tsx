@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, Play, ShieldCheck, Trash2, Unlink } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
@@ -21,7 +21,7 @@ import {
 import { groupHints, groupSpans, hasVoices, lineVoices, speakerOf } from "@/lib/lessonMonitorVoices";
 import { VoiceGroups } from "@/components/lessonMonitor/VoiceGroups";
 import { VOICE_GROUPS_TARGETS } from "@/components/lessonWorkspace/voiceGroupsFrame";
-import { Disclosure, useMotionLevel } from "@/components/fx";
+import { DetailsDisclosure } from "@/components/shared/DetailsDisclosure";
 
 /**
  * /teacher/lesson-reports - the lesson monitor pilot (Option A, D-28). The
@@ -37,6 +37,10 @@ import { Disclosure, useMotionLevel } from "@/components/fx";
  * workspace's Back all return to it. A report tied to a lesson opens that lesson's workspace (carrying this
  * address, so its Back comes here); a report with no lesson keeps everything it supports on this page (play,
  * transcript, naming voices, feedback, delete), and says so. Who may open it is unchanged.
+ *
+ * Aurelia C7 (R10-LI-AUTH): a row reads "Read it here" (the monitor's report, on this page) beside "Open lesson report"
+ * (the page titled "Lesson report"), so the one that says "report" is the one a teacher means (Minor 5). "Where the
+ * audio goes" is the one shared DetailsDisclosure (Minor 7).
  */
 const card = "rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1";
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -117,27 +121,20 @@ export default function TeacherLessonReports() {
  * condition (R8 Minor 1).
  */
 function PrivacyBox({ reportDays }: { reportDays: number | null }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const level = useMotionLevel();
   const days = reportsDeletedAfter(reportDays);
   return (
     <div className="flex items-start gap-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
       <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" aria-hidden />
       <div className="min-w-0 flex-1">
         <p>{MONITOR_PRIVACY.who}{days ? ` ${days}` : ""}</p>
-        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
-          className={cn("-ml-1 inline-flex min-h-hec-target items-center gap-1 rounded-hec-sm px-1 font-medium text-hec-ink underline-offset-4 hover:underline", FOCUS)}>
-          <ChevronDown aria-hidden="true" className={cn("h-4 w-4 shrink-0", level !== "off" && "transition-transform duration-hec-tab ease-hec motion-reduce:transition-none", open && "rotate-180")} />
-          Where the audio goes
-        </button>
-        <Disclosure id={id} open={open}>
+        {/* The one shared disclosure (C7, R10 Minor 7), its text lined up with the paragraph above. */}
+        <DetailsDisclosure label="Where the audio goes" triggerClassName="-ml-1">
           <div className="space-y-1 pb-1">
             <p>{MONITOR_PRIVACY.where}</p>
             <p>{MONITOR_PRIVACY.audio}</p>
             <p>{MONITOR_PRIVACY.noReport}</p>
           </div>
-        </Disclosure>
+        </DetailsDisclosure>
       </div>
     </div>
   );
@@ -174,14 +171,16 @@ function ReportList({ rows, onOpen, classNames }: { rows: ReportRow[]; onOpen: (
                   </span>
                 )}
               </span>
+              {/* "Read it here": the monitor's report opens on this page. "Open lesson report" is the page titled
+                  "Lesson report" (C7, R10 Minor 5: "Open report" opened the other one). */}
               <span className="inline-flex shrink-0 items-center gap-0.5 text-hec-small font-medium text-hec-brass">
-                Open report<ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                Read it here<ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
               </span>
             </button>
             {r.session_id ? (
               // The lesson's workspace, carrying this list so its Back returns here.
               <Link to={`/teacher/lesson-report/${r.session_id}?view=recording`} state={{ from: LIST }} className={LINK}>
-                <span className="min-w-0 whitespace-normal break-words">Open lesson workspace<span className="sr-only"> for {cls ? `${cls}, ` : ""}{day}</span></span>
+                <span className="min-w-0 whitespace-normal break-words">Open lesson report<span className="sr-only"> for {cls ? `${cls}, ` : ""}{day}</span></span>
                 <span aria-hidden="true" className="shrink-0">→</span>
               </Link>
             ) : null}
@@ -238,7 +237,8 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
             carrying this report's address so the workspace's Back returns here (C1 LI). */}
         {q.data.session_id && (
           <Link to={`/teacher/lesson-report/${q.data.session_id}?view=recording`} state={{ from: `${LIST}?report=${encodeURIComponent(id)}` }} className={LINK}>
-            Open lesson workspace
+            {/* Named as the page it opens, "Lesson report" (C7, R10 Minor 5). */}
+            Open lesson report
           </Link>
         )}
         <h2 className="font-display text-hec-h2 text-hec-ink tabular-nums">Lesson of {lessonDay(q.data.session_date)}</h2>
