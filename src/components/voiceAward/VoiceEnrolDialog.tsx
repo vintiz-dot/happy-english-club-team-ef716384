@@ -255,7 +255,7 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
   const remove = async () => {
     setBusy(true);
     try {
-      await forgetVoice();
+      if (!(await forgetVoice())) throw new Error("not deleted");
       setQuality({ ok: true, message: "Your voiceprint was deleted from this device." });
       setStep("done");
     } catch {

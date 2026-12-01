@@ -204,7 +204,7 @@ interface VoiceAwardValue {
   /** Opens the voice set-up dialog (owned here, so a closing menu cannot unmount it). */
   openSetup(): void;
   /** Deletes the voiceprint from this device. */
-  forgetVoice(): Promise<void>;
+  forgetVoice(): Promise<boolean>;
   /** A header pill is on screen, so the floating one stays away. Returns the unregister. */
   registerPill(): () => void;
 }
@@ -237,7 +237,7 @@ const Ctx = createContext<VoiceAwardValue>({
   setPref: noop,
   start: noop,
   openSetup: noop,
-  forgetVoice: async () => {},
+  forgetVoice: async () => false,
   registerPill: () => noop,
 });
 
@@ -1402,20 +1402,22 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "GESTURE", onPill: true });
   }, [unlockAudio, dispatch]);
 
-  const forgetVoice = useCallback(async () => {
-    if (!userId) return;
+  const forgetVoice = useCallback(async (): Promise<boolean> => {
+    if (!userId) return false;
     dispatch({ type: "PREF", on: false });
     closeCard();
     try {
       await deleteProfile(userId);
     } catch {
+      dispatch({ type: "PREF", on: readVoicePref(userId) !== "off" }); // as it was
       say("The voiceprint could not be deleted. Try again.", "error");
-      return;
+      return false;
     }
     writeVoicePref(userId, null);
     await refreshProfile();
     dispatch({ type: "PREF", on: true }); // the default again; nothing listens without a voiceprint
     say("Your voiceprint was deleted from this device.");
+    return true;
   }, [userId, dispatch, closeCard, refreshProfile, say]);
 
   const registerPill = useCallback(() => {
