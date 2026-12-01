@@ -305,8 +305,15 @@ export default function TeacherPayroll() {
   const totalEarned = view ? view.earned : 0;
   const earnedText = formatVND(totalEarned, { fallback: FIGURE_UNAVAILABLE });
   const totalProjected = view ? view.projectedTotal : 0;
+  const projectedText = formatVND(totalProjected, { fallback: FIGURE_UNAVAILABLE });
   const projectedEarnings = view ? view.stillToCome : 0;
   const scheduledSessionsCount = view?.scheduledSessions ?? 0;
+  // R11 N3: the line under "Projected for the month". With the amount unavailable it says the lessons and that their
+  // amount is unavailable, never "Figure unavailable from 2 scheduled lessons" (the fallback put where an amount goes).
+  const scheduledLessons = `${scheduledSessionsCount} ${scheduledSessionsCount === 1 ? "lesson" : "lessons"}`;
+  const stillToComeUnavailable = scheduledSessionsCount === 0
+    ? "No lessons still scheduled"
+    : `${scheduledLessons} still scheduled; their amount is unavailable`;
   const lostIncome = view?.lostIncome ?? null;
 
   // Payroll counted lessons but sent no list of them: said in words, never shown as "no lessons".
@@ -415,7 +422,14 @@ export default function TeacherPayroll() {
               ratio="7-5"
               asideLabel="What these figures are"
               main={
-                <Section title={`Statement for ${monthLabel}`} description={view.closed ? "Earned is as paid when payroll closed the month; the lines under it are worked out today." : "What payroll has for you so far this month."} divided={false}>
+                <Section
+                  title={`Statement for ${monthLabel}`}
+                  description={`${view.closed ? "Earned is as paid when payroll closed the month; the lines under it are worked out today." : "What payroll has for you so far this month."}${
+                    // Said once, why the figures below read "Figure unavailable" (R11 N3).
+                    earnedText === FIGURE_UNAVAILABLE ? " Payroll did not send this month's amounts; they show here once it does." : ""
+                  }`}
+                  divided={false}
+                >
                   <Surface>
                     <dl className="space-y-3 text-hec-body text-hec-ink">
                       <div className="flex items-baseline justify-between gap-4">
@@ -442,10 +456,20 @@ export default function TeacherPayroll() {
                         <dt className="min-w-0 text-hec-ink-soft">
                           {STATEMENT_LABEL.projected}
                           <span className="block text-hec-small tabular-nums text-hec-ink-soft">
-                            <span className="whitespace-nowrap">{projectedEarnings === null ? FIGURE_UNAVAILABLE : `+${formatVND(projectedEarnings)}`}</span> from {scheduledSessionsCount} scheduled {scheduledSessionsCount === 1 ? "lesson" : "lessons"}
+                            {projectedEarnings === null ? (
+                              stillToComeUnavailable
+                            ) : (
+                              <><span className="whitespace-nowrap">{`+${formatVND(projectedEarnings)}`}</span> from {scheduledLessons} scheduled</>
+                            )}
                           </span>
                         </dt>
-                        <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(totalProjected, { fallback: FIGURE_UNAVAILABLE })}</dd>
+                        {/* An unavailable figure is drawn as Earned's is: quiet, body size, soft ink (R11 N3). Before, the
+                            same words were soft under Earned and full ink like a figure here. */}
+                        {projectedText === FIGURE_UNAVAILABLE ? (
+                          <dd className="min-w-0 text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
+                        ) : (
+                          <dd className="shrink-0 whitespace-nowrap tabular-nums">{projectedText}</dd>
+                        )}
                       </div>
                       {/* Money that is not pay: a plain row under a hairline, ink-soft, with its caption. It was a
                           warn-tinted card inside the card, the most coloured thing on the statement (R10 N11); Earned

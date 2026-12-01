@@ -293,6 +293,14 @@ ok("the statement's labels are sentence case and say lessons, here and in the de
   && (payroll.match(/\{STATEMENT_LABEL\.(held|hours|earned|projected|lost)\}/g) || []).length === 10);
 ok("lost income is a plain ink-soft row under a hairline, not a warn-tinted card inside the card",
   !/bg-hec-warn-tint/.test(payroll) && !/TrendingDown/.test(payroll) && /border-t border-hec-line pt-3 text-hec-ink-soft/.test(payroll));
+// C8 TCH (R11 N3): an unavailable projection is drawn as Earned's is, and its caption is a sentence.
+ok("no 'Figure unavailable from N scheduled lessons': the fallback is never put where an amount goes",
+  !/projectedEarnings === null \? FIGURE_UNAVAILABLE/.test(payroll) && /`\$\{scheduledLessons\} still scheduled; their amount is unavailable`/.test(payroll)
+  && /"No lessons still scheduled"/.test(payroll));
+ok("both unavailable figures on the statement wear the same quiet style (soft ink, body size)",
+  (payroll.match(/<dd className="min-w-0 text-right text-hec-body font-normal text-hec-ink-soft">\{FIGURE_UNAVAILABLE\}<\/dd>/g) || []).length === 2
+  && /projectedText === FIGURE_UNAVAILABLE \?/.test(payroll) && /earnedText === FIGURE_UNAVAILABLE \?/.test(payroll));
+ok("why the figures are unavailable is said once, under the statement's title", (payroll.match(/Payroll did not send this month's amounts; they show here once it does\./g) || []).length === 1);
 ok("the CSV keeps its column names", /\["Date", "Class", "Start Time", "End Time", "Status", "Duration \(hrs\)", "Paid", "Rate", "Amount"\]/.test(payroll) && /"Held Total"/.test(payroll) && /"Total Projected"/.test(payroll));
 ok("the HUD reads the school's day and clock, as Next lessons does", /const today = todayKey\(\);/.test(hud) && /const nowTime = dayjs\(\)\.tz\(\)\.format\("HH:mm:ss"\);/.test(hud) && !/toISOString\(\)\.slice\(0, 10\)/.test(hud));
 const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");
