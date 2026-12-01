@@ -228,10 +228,11 @@ export const FINANCE_ACTIONS = {
  */
 export const FAMILY_BALANCES = {
   notRead: "Balance not read",
+  // C5 (R8 Minor 5): front-desk words, not the system's ("the tuition function").
   why: {
-    error: "The tuition function did not answer for this child.",
-    missing: "The tuition function answered without this child's balance.",
-    limited: "The tuition function asked to wait (too many reads at once) and did not answer in time.",
+    error: "No answer came back for this child's balance.",
+    missing: "The answer came back without this child's balance.",
+    limited: "The server asked to wait (too many reads at once) and did not answer in time.",
   },
   readAgain: "Read again",
   reading: "Reading…",
@@ -249,7 +250,10 @@ export const FAMILY_BALANCES = {
   // Batch Payment
   progress: (done: number, total: number) => `Reading balances: ${done} of ${total} ${total === 1 ? "child" : "children"}`,
   waiting: (seconds: number) =>
-    `Waiting ${seconds} s before reading more: the tuition function answers 30 reads a minute. Nothing is skipped.`,
+    `Waiting ${seconds} s before reading more: the server answers 30 balance reads a minute. Nothing is skipped.`,
+  /** Said once to a screen reader when a read wait starts, and when it ends (C5, R8 Minor 7). */
+  waitStarted: "Waiting before reading more balances: the server asked to wait. Nothing is skipped.",
+  waitEnded: "The wait is over: reading the balances again.",
   childNotRead: (name: string) => `${name}: could not be read`,
   skippedTitle: (n: number) => `Not sent with this batch (${n})`,
   skippedIntro: "Each family below is left out of Record, with the reason. Nothing is sent for it.",
@@ -260,16 +264,19 @@ export const FAMILY_BALANCES = {
   totalsUnavailable: (n: number) => `Unavailable: ${n} ${n === 1 ? "family is" : "families are"} not fully read`,
   fillNote: "Families whose balances could not be read are left as they are.",
   paymentWaiting: (seconds: number, family: string) =>
-    `Waiting ${seconds} s before sending ${family}: the payment service takes 10 payments a minute. Nothing has been recorded for ${family} yet.`,
+    `Waiting ${seconds} s before sending ${family}: the server takes 10 payments a minute. Nothing has been recorded for ${family} yet.`,
+  /** Said once to a screen reader when a payment wait starts, and when it ends (C5, R8 Minor 7). */
+  paymentWaitStarted: (family: string) => `Waiting before sending ${family}: the server takes 10 payments a minute. Nothing has been recorded for ${family} yet.`,
+  paymentWaitEnded: "The wait is over: sending again.",
 } as const;
 
 /** Vietnamese drafts of FAMILY_BALANCES, for review (the admin screens show English today). */
 export const FAMILY_BALANCES_VI = {
   notRead: "Chưa đọc được số dư",
   why: {
-    error: "Hàm học phí không trả lời cho học sinh này.",
-    missing: "Hàm học phí trả lời nhưng thiếu số dư của học sinh này.",
-    limited: "Hàm học phí yêu cầu chờ (quá nhiều lượt đọc cùng lúc) và chưa trả lời kịp.",
+    error: "Không nhận được câu trả lời về số dư của học sinh này.",
+    missing: "Câu trả lời không có số dư của học sinh này.",
+    limited: "Máy chủ yêu cầu chờ (quá nhiều lượt đọc cùng lúc) và chưa trả lời kịp.",
   },
   readAgain: "Đọc lại",
   reading: "Đang đọc…",
@@ -285,7 +292,9 @@ export const FAMILY_BALANCES_VI = {
   childrenFailed: "Không tải được các con của gia đình này. Không có gì bị thay đổi.",
   progress: (done: number, total: number) => `Đang đọc số dư: ${done} / ${total} học sinh`,
   waiting: (seconds: number) =>
-    `Chờ ${seconds} giây rồi đọc tiếp: hàm học phí chỉ trả lời 30 lượt đọc mỗi phút. Không bỏ sót ai.`,
+    `Chờ ${seconds} giây rồi đọc tiếp: máy chủ chỉ trả lời 30 lượt đọc số dư mỗi phút. Không bỏ sót ai.`,
+  waitStarted: "Đang chờ trước khi đọc tiếp số dư: máy chủ yêu cầu chờ. Không bỏ sót ai.",
+  waitEnded: "Hết thời gian chờ: đang đọc lại số dư.",
   childNotRead: (name: string) => `${name}: không đọc được`,
   skippedTitle: (n: number) => `Không gửi trong đợt này (${n})`,
   skippedIntro: "Mỗi gia đình dưới đây không được ghi, kèm lý do. Không có gì được gửi cho gia đình đó.",
@@ -296,7 +305,9 @@ export const FAMILY_BALANCES_VI = {
   totalsUnavailable: (n: number) => `Không có số liệu: ${n} gia đình chưa đọc đủ`,
   fillNote: "Các gia đình chưa đọc được số dư được giữ nguyên.",
   paymentWaiting: (seconds: number, family: string) =>
-    `Chờ ${seconds} giây rồi gửi ${family}: dịch vụ thanh toán nhận 10 khoản mỗi phút. Chưa có gì được ghi cho ${family}.`,
+    `Chờ ${seconds} giây rồi gửi ${family}: máy chủ nhận 10 khoản mỗi phút. Chưa có gì được ghi cho ${family}.`,
+  paymentWaitStarted: (family: string) => `Đang chờ trước khi gửi ${family}: máy chủ nhận 10 khoản mỗi phút. Chưa có gì được ghi cho ${family}.`,
+  paymentWaitEnded: "Hết thời gian chờ: đang gửi lại.",
 } as const;
 
 /** Join names for a sentence: "A", "A and B", "A, B and C". */

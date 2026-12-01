@@ -109,6 +109,8 @@ export interface PendingFamilyPayments {
   young: (entry: InFlightPayment) => boolean;
   /** The family's name for the panel ("A family" when it could not be read). */
   nameOf: (familyId: string) => string;
+  /** Read the store again and ask about what is there (a dialog found an entry written by another tab since it opened). */
+  reload: () => void;
 }
 
 /** How many times one lookup or Send again waits for the function's limit (10 a minute) before it is reported. */
@@ -143,6 +145,8 @@ export function usePendingFamilyPayments({
   const [names, setNames] = useState<Map<string, string>>(new Map());
   // The clock the 30-minute window is read against; moved on while a young entry is listed.
   const [now, setNow] = useState(() => Date.now());
+  // Moved on by `reload`: the store is read again while the dialog stays open.
+  const [reloadTick, setReloadTick] = useState(0);
   // The latest callbacks, so the lookups started on open use the dialog's current ones.
   const latest = useRef({ send, nameOf, onSettled });
   latest.current = { send, nameOf, onSettled };
@@ -239,7 +243,9 @@ export function usePendingFamilyPayments({
       // A later open (or close) makes answers to this round stale.
       run.current += 1;
     };
-  }, [open, userId, ask]);
+  }, [open, userId, ask, reloadTick]);
+
+  const reload = useCallback(() => setReloadTick((t) => t + 1), []);
 
   // While a young entry is listed and open, the clock moves on, so it turns aged (no Send again)
   // when its 30 minutes pass without anyone reopening the dialog.
@@ -328,7 +334,7 @@ export function usePendingFamilyPayments({
     [items],
   );
 
-  return { items, pendingFor, sending: items.some((it) => it.state === "sending"), sendAgain, askAgain, forget, young, nameOf: shownName };
+  return { items, pendingFor, sending: items.some((it) => it.state === "sending"), sendAgain, askAgain, forget, young, nameOf: shownName, reload };
 }
 
 /** The id of an item's text, for a Record button's aria-describedby. */
