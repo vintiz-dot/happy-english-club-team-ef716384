@@ -87,6 +87,8 @@ const READINESS_ICON: Record<ReportReadiness["kind"], LucideIcon> = {
   // Nothing is loading: the page waits for Try again in the header, so the mark points there, not an hourglass (R9 Minor 2).
   lesson_failed: ArrowUp,
   approved: CheckCircle2, changed: CircleDashed, ready: CheckCircle2, not_approved: CircleDashed,
+  // C7 (R10 Major 2): whether it was already approved is being read, or could not be.
+  approval_loading: Hourglass, approval_failed: CircleAlert,
 };
 
 const BOX: Record<ReportReadiness["tone"], string> = {
@@ -147,8 +149,10 @@ export function ReadinessStrip({ readiness, action }: { readiness: ReportReadine
  * - changed, refused: the state, and what approving again replaces (`replaces`), then Approve again / Try again; after a
  *   refusal "See why" goes to the error and its details (Minor 2).
  * - fix: the count and the first problem, with Show me (Minor 2).
+ * - whether it was already approved is being read: the state only; could not be read: Try again (that read), never
+ *   Approve, which would replace what families see without saying so (Major 2).
  */
-export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSeeWhy, onRetryList, listRetrying, approve }: {
+export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSeeWhy, onRetryList, listRetrying, onRetryApproval, approvalRetrying, approve }: {
   readiness: ReportReadiness;
   /** How many things are left to fix (approvalProblems' count). */
   problems: number;
@@ -159,12 +163,16 @@ export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSee
   onSeeWhy: () => void;
   onRetryList: () => void;
   listRetrying: boolean;
+  /** Read again whether the report was already approved (after that read failed). */
+  onRetryApproval: () => void;
+  approvalRetrying: boolean;
   /** The page's Approve button (ApproveButton), shown in every state that can approve. */
   approve: ReactNode;
 }) {
   const k = readiness.kind;
-  // The states that offer no Approve here: an approved report with nothing new, and someone who cannot approve.
-  const noAction = k === "approved" || k === "not_approved";
+  // The states that offer no Approve here: an approved report with nothing new, someone who cannot approve, and a page
+  // that does not yet know whether it was approved.
+  const noAction = k === "approved" || k === "not_approved" || k === "approval_loading";
   const status = k === "fix" ? (
     <span className={cn("font-medium", INK.warn)}>{fixBarWords(problems, firstProblem)}</span>
   ) : k === "ready" ? (
@@ -197,6 +205,11 @@ export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSee
           <Button type="button" variant="outline" onClick={onRetryList} disabled={listRetrying} aria-busy={listRetrying || undefined}
             aria-label={listRetrying ? undefined : "Try again: load the class list"}>
             {listRetrying ? "Trying again…" : "Try again"}
+          </Button>
+        ) : k === "approval_failed" ? (
+          <Button type="button" variant="outline" onClick={onRetryApproval} disabled={approvalRetrying} aria-busy={approvalRetrying || undefined}
+            aria-label={approvalRetrying ? undefined : "Try again: read whether this report was already approved"}>
+            {approvalRetrying ? "Trying again…" : "Try again"}
           </Button>
         ) : noAction ? null : approve}
       </div>

@@ -1550,7 +1550,9 @@ export function approvalSummary(c: ApprovalCounts): string[] {
 export type ClassListState = "ready" | "loading" | "failed" | "lesson_failed" | "no_lesson";
 
 export type ReadinessKind =
-  | "fix" | "refused" | "lesson_failed" | "no_lesson" | "list_failed" | "list_loading" | "approved" | "changed" | "ready" | "not_approved";
+  | "fix" | "refused" | "lesson_failed" | "no_lesson" | "list_failed" | "list_loading" | "approved" | "changed" | "ready" | "not_approved"
+  // Whether the report was already approved is not known (its read is under way, or failed): Aurelia C7, R10 Major 2.
+  | "approval_loading" | "approval_failed";
 
 export interface ReportReadiness {
   kind: ReadinessKind;
@@ -1617,6 +1619,9 @@ export function fixBarWords(count: number, first: string | null): string {
  *   when the page holds the AI's draft, that the corrections made to the approved version are not in it (`replaces`);
  * - ready.
  * Someone who cannot approve (a TA) is told only whether it is approved, and whether the draft was rebuilt since.
+ * Whether it was already approved is a fact read like any other: while that read is under way, or after it failed, the
+ * page never says "Ready" or "No family sees any of it", and offers no Approve (C7, R10 Major 2: an approval made then
+ * would replace what families see without a word about it).
  */
 export function reportReadiness(i: {
   problems: number;
@@ -1630,6 +1635,8 @@ export function reportReadiness(i: {
   draftAt?: string | null;
   /** The approval was made on this page from the draft on it, so families see exactly this version. Default false. */
   approvedHere?: boolean;
+  /** The read of the approval (lesson_reports): "ok" (default; `approvedAt` is the answer), "loading" or "failed". */
+  approvalRead?: "ok" | "loading" | "failed";
 }): ReportReadiness {
   const approvedOn = i.approvedAt ? hanoiDateTime(i.approvedAt) : "";
   const when = (s: string | null | undefined) => (s ? Date.parse(s) : Number.NaN);
@@ -1642,8 +1649,24 @@ export function reportReadiness(i: {
   const seen = approvedOn ? `Families see the report approved on ${approvedOn}` : "Families see the approved report";
   const again = i.canEdit ? "Changes here reach them only when you approve again." : "Changes reach them only when the class's teacher approves again.";
   const notYet = i.canEdit ? "No family sees any of it until you approve." : "No family sees any of it until the class's teacher approves it.";
+  // Not known whether it was approved: nothing is said about what families see (C7, R10 Major 2).
+  const approvalUnknown = !i.approvedAt && (i.approvalRead === "loading" || i.approvalRead === "failed");
+  const unknownWords = i.approvalRead === "failed"
+    ? "Whether families already see a version of this report could not be read."
+    : "Whether families already see a version of this report is being read.";
   // While approved, whatever else the state is: what families see is the approved report, not this page.
-  const sub = !i.approvedAt ? notYet : `${seen}. ${again}`;
+  const sub = approvalUnknown ? unknownWords : !i.approvedAt ? notYet : `${seen}. ${again}`;
+  const unknownState: ReportReadiness = i.approvalRead === "failed"
+    ? {
+      kind: "approval_failed", tone: "danger",
+      title: i.canEdit ? "Whether this report was already approved could not be read, so it cannot be approved yet" : "Whether this report was approved could not be read",
+      short: "The approval could not be read", sub: unknownWords, replaces: null,
+    }
+    : {
+      kind: "approval_loading", tone: "neutral",
+      title: i.canEdit ? "Checking whether this report was already approved: Approve is ready once that is known" : "Checking whether this report was approved",
+      short: "Checking the approval…", sub: unknownWords, replaces: null,
+    };
   // The corrections made to the approved version are not on this page (reopened, or rebuilt since).
   const lostWords = "approving again replaces it, and the corrections made to it are not in this draft.";
 
@@ -1669,6 +1692,7 @@ export function reportReadiness(i: {
   };
   if (!i.canEdit) {
     if (rebuilt) return rebuiltState;
+    if (approvalUnknown) return unknownState;
     return i.approvedAt ? approved : { kind: "not_approved", tone: "neutral", title: "Not approved yet", short: "Not approved yet", sub, replaces: null };
   }
   // Nothing new on this page: nothing to approve, whatever the AI's draft would ask again (C7, R10 Major 2).
@@ -1693,6 +1717,7 @@ export function reportReadiness(i: {
     return { kind: "list_failed", tone: "danger", title: "The class list could not be loaded, so the report cannot be approved yet", short: "The class list could not be loaded", sub, replaces: null };
   }
   if (i.classList === "loading") return { kind: "list_loading", tone: "neutral", title: "Loading the class list: Approve is ready once it has loaded", short: "Loading the class list…", sub, replaces: null };
+  if (approvalUnknown) return unknownState;
   if (i.refused) {
     // Approving AGAIN was refused: families still see the earlier approval, so not "not approved yet". Its Try again
     // replaces what they see, as Approve again does. The bar says it was refused, with a way to why (C7, R10 Minor 2).

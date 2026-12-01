@@ -1002,8 +1002,9 @@ console.log("=== C5 LI (R8 Major 1, Minors 2 and 4): the report's one state; a s
     && /size=\{row \? "sm" : "default"\}/.test(page));
   ok("the phone bar bleeds to both edges (the shell's and the page's gutters)", /sticky bottom-0 z-10 -mx-8 [^"]*px-8 [^"]*sm:-mx-12 sm:px-12 lg:hidden/.test(ui));
   ok("the AI label and who sees it stay in words", /Draft written by the AI/.test(ui) && /No family sees any of it until you approve\./.test(src) && /\{readiness\.sub\}/.test(ui));
+  // C7 (R10 Major 2): it also waits until it is known whether the report was already approved.
   ok("the strip's Approve is an outline that waits for the class list (one filled button per region)",
-    /<ApproveButton outline again=\{!!approved\.data\}[^>]*\n?\s*disabled=\{classList !== "ready"\}/.test(page));
+    /<ApproveButton outline again=\{!!approved\.data\}[^>]*\n?\s*disabled=\{classList !== "ready" \|\| !approvalKnown\}/.test(page));
   ok("an edit sets 'changed'; loading a run and approving clear it",
     /const edit = \(fn: \(d: Draft\) => void\) => \{\s*setTouched\(true\);/.test(page) && /setReview=\{changeReview\}/.test(page)
       && (page.match(/setTouched\(false\)/g) ?? []).length === 2 && /edited: touched/.test(page));
@@ -1218,6 +1219,8 @@ console.log("=== C6/C7 LI: the strip's jump and the phone bar per state, rendere
           refused: reportReadiness({ ...base, refused: true }),
           fix2: reportReadiness({ ...base, problems: 2 }),
           fix1: reportReadiness({ ...base, problems: 1 }),
+          approvalLoading: reportReadiness({ ...base, approvalRead: "loading" }),
+          approvalFailed: reportReadiness({ ...base, approvalRead: "failed" }),
         };
         const FIRST = { fix2: "Accept or delete 1 name suggestion.", fix1: "Accept or delete 2 name suggestions.", reopenedWithProblems: "Accept or delete 1 name suggestion." };
         const COUNT = { fix2: 2, fix1: 1, reopenedWithProblems: 2 };
@@ -1231,6 +1234,7 @@ console.log("=== C6/C7 LI: the strip's jump and the phone bar per state, rendere
                 <div key={k} data-case={k}>
                   <ApprovalBar readiness={r} problems={COUNT[k] ?? 0} firstProblem={FIRST[k] ?? null} onShowMe={() => {}}
                     onSeeWhy={() => { window.__seeWhy = k; }} onRetryList={() => {}} listRetrying={false}
+                    onRetryApproval={() => { window.__retriedApproval = k; }} approvalRetrying={false}
                     approve={<button type="button" data-approve="">Approve</button>} />
                 </div>
               ))}
@@ -1288,6 +1292,11 @@ console.log("=== C6/C7 LI: the strip's jump and the phone bar per state, rendere
       hasApprove("editedHere") && text("editedHere").includes(KEPT) && !/corrections/.test(text("editedHere")), text("editedHere"));
     ok("C7 Major 2: a refused Approve again keeps the warning beside Try again", hasApprove("refusedAgain") && text("refusedAgain").includes(LOST), text("refusedAgain"));
     ok("C7 Major 2: a first approval says nothing about replacing", hasApprove("ready") && !/replaces/.test(text("ready")) && !/replaces/.test(text("refused")));
+    ok("C7 Major 2: while it is not known whether the report was approved, no Approve: the state only, or Try again for that read",
+      !hasApprove("approvalLoading") && !bar("approvalLoading").querySelector("button") && /^Checking the approval…$/.test(text("approvalLoading"))
+        && !hasApprove("approvalFailed") && /^The approval could not be read Try again$/.test(text("approvalFailed")), `${text("approvalLoading")} | ${text("approvalFailed")}`);
+    const retryApproval = [...(bar("approvalFailed")?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Try again");
+    if (retryApproval) { retryApproval.click(); ok("…and its Try again reads the approval again", w.__retriedApproval === "approvalFailed"); }
     // Minor 2
     const seeWhy = [...(bar("refused")?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "See why");
     ok("C7 Minor 2: after a refusal the bar says it was refused, with 'See why' beside the way on",
@@ -1398,16 +1407,33 @@ console.log("=== C7 LI (R10-LI-AUTH): nothing new to approve, what Approve again
     W.approvalSummary({ children: 1, leftOut: 0, photos: 0, quiz: null, again: true, lostCorrections: false, approvedAt: AT })[0], "This replaces the report families see now.");
   ok("Major 2: a first approval's dialog says nothing about replacing", !W.approvalSummary({ children: 1, leftOut: 0, photos: 0, quiz: null, again: false, lostCorrections: true, approvedAt: AT })
     .some((l) => /replaces|corrections/.test(l)));
+  // Major 2, the same loss by another road: an approval read under way, or failed, read as "not approved".
+  const al = rr({ approvalRead: "loading" }), af = rr({ approvalRead: "failed" });
+  eq("Major 2: while the approval is being read: never 'Ready', never 'No family sees any of it'",
+    [al.kind, al.tone, al.title, al.sub], ["approval_loading", "neutral", "Checking whether this report was already approved: Approve is ready once that is known",
+      "Whether families already see a version of this report is being read."]);
+  eq("Major 2: when the approval could not be read: said as a failure, Approve held",
+    [af.kind, af.tone, af.short, af.sub], ["approval_failed", "danger", "The approval could not be read", "Whether families already see a version of this report could not be read."]);
+  eq("Major 2: what is left to fix still comes first, without a claim about families; a TA is told it is not known",
+    [rr({ approvalRead: "failed", problems: 2 }).kind, rr({ approvalRead: "failed", problems: 2 }).sub, rr({ approvalRead: "loading", canEdit: false }).kind],
+    ["fix", "Whether families already see a version of this report could not be read.", "approval_loading"]);
+  eq("Major 2: an approval in hand wins over a failed refetch", rr({ approvalRead: "failed", approvedAt: AT }).kind, "approved");
 
   const page = read2("src/pages/TeacherLessonReportReview.tsx");
-  ok("Major 2: onApprove refuses with nothing new, before anything else", /if \(!draft \|\| !sessionId \|\| !records\.data\) return;\s*(?:\/\/[^\n]*\n\s*)*if \(nothingNew\) return;/.test(page)
+  ok("Major 2: onApprove refuses with nothing new (and while the approval is not known), before anything else",
+    /if \(!draft \|\| !sessionId \|\| !records\.data\) return;\s*(?:\/\/[^\n]*\n\s*)*if \(nothingNew \|\| !approvalKnown\) return;/.test(page)
     && /const nothingNew = readiness\.kind === "approved";/.test(page));
+  ok("Major 2: the page reads the approval's own state; every Approve waits for it",
+    /const approvalRead: "ok" \| "loading" \| "failed" = approved\.data \? "ok" : approved\.isError \? "failed" : approved\.isLoading \? "loading" : "ok";/.test(page)
+      && /edited: touched, draftAt, approvedHere, approvalRead,/.test(page) && (page.match(/!approvalKnown\}/g) ?? []).length === 3);
+  ok("Major 2: the dialog's words are fixed when it opens (a successful approval does not rewrite them as it closes)",
+    /setDialogFor\(\{ again: !!approved\.data, lost: !!approved\.data && replacing === "lost", approvedAt: approved\.data\?\.approved_at \?\? null \}\);\s*setApproveOpen\(true\);/.test(page));
   ok("Major 2: Approve and share offers no button and no list of fixes with nothing new",
     /\{nothingNew \? null : \(\s*<div className="hidden lg:block">\s*<ApproveButton again/.test(page) && /\{nothingNew \? \(/.test(page)
       && /Nothing here needs approving\. To change what families see, edit the draft above and approve it again\./.test(page));
   ok("Major 2: the dialog names the loss: danger tone, 'Replace the report families see?', 'Replace what families see'",
-    /tone=\{approved\.data && replacing === "lost" \? "danger" : "confirm"\}/.test(page) && /"Replace the report families see\?"/.test(page)
-      && /approved\.data && replacing === "lost" \? "Replace what families see"/.test(page) && /lostCorrections: replacing === "lost",/.test(page));
+    /tone=\{dialogFor\.lost \? "danger" : "confirm"\}/.test(page) && /title=\{dialogFor\.lost \? "Replace the report families see\?"/.test(page)
+      && /dialogFor\.lost \? "Replace what families see"/.test(page) && /lostCorrections: dialogFor\.lost,/.test(page));
   ok("Major 2: the approve call and its arguments are unchanged (one call)", (page.match(/approve\.mutateAsync\(/g) ?? []).length === 1);
   ok("craft: the header's Approved chip is green only while approved with nothing new",
     /<StatusBadge tone=\{readiness\.kind === "approved" \? "success" : "neutral"\} icon=\{CheckCircle2\}>Approved/.test(page));
