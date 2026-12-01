@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
+import { drawsOwnChildControl } from "@/components/family/childSelection";
 import { loadMyStudents, SHELL_CACHE_ROOT } from "@/hooks/useShellQueries";
 import { navCopy, type NavCopyKey } from "@/lib/copy/navigation";
 import { fill } from "@/lib/copy/student";
@@ -55,7 +56,8 @@ function NavText({ k, vars, viClassName }: { k: NavCopyKey; vars?: Record<string
  * lookup the header switcher makes (src/hooks/useShellQueries.ts), under the shell cache root so sign-out clears it.
  */
 function useViewingName(): string | null {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
+  const { pathname } = useLocation();
   const queryClient = useQueryClient();
   const { studentId } = useStudentProfile();
   const { data } = useQuery({
@@ -66,6 +68,9 @@ function useViewingName(): string | null {
   });
   const kids: Array<{ id: string; full_name: string }> = data ?? [];
   if (kids.length < 2) return null;
+  // C4 FAM (R7 Major 1): a page that names its own child (home, Tuition, a family's reports) says so itself; the
+  // shell's "Viewing:" would name the SELECTED child, which on a left child's bill is another child.
+  if (drawsOwnChildControl(pathname, role)) return null;
   return kids.find((k) => k.id === studentId)?.full_name ?? null;
 }
 
