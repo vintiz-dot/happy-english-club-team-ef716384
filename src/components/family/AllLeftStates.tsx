@@ -8,7 +8,8 @@
  *  - AllLeftWithBills: they have left and their bills are on Tuition: whether anything is still to pay (from the newest
  *    bill's trigger-kept carry, never an amount; R10 Minor 2), and one link there (one child: that child's own bill,
  *    `/tuition?student=<id>`; several: the list on Tuition). On a page about one child (reports, Homework, Schedule)
- *    it first says the page is only for children studying now.
+ *    it also says the page is only for children studying now: LAST, as a quieter caption (C8 FAM, R11 Minor 3: the
+ *    money line and where the bills are come first, so what to do is not under a paragraph about the page's rule).
  *  - AllLeftNoBills (Tuition and the others): they have left, and none has a bill holding money in the twelve months
  *    read: said plainly, never "No children are linked", and an older bill is the school office's.
  *  - NoChildrenLinked: the ONLY place that draws "No children are linked to this account yet" (home.noChildren), and
@@ -73,12 +74,15 @@ function LeftTitle({ name }: { name: string | null }) {
   );
 }
 
-/** "This page shows class reports only for children studying at the school now." Nothing on the home. */
+/**
+ * "This page shows class reports only for children studying at the school now." Nothing on the home. C8 FAM (R11 Minor
+ * 3): the body's LAST line, in caption size (English and Vietnamese alike), so it reads as the reason under what to do.
+ */
 function OnlyStudying({ page }: { page?: FamilyPage }) {
   if (!page || page === "home") return null;
   const what = WHAT[page];
   return (
-    <p>
+    <p className="text-hec-caption">
       {what ? (
         <FamilyBi
           k="left.onlyStudying"
@@ -104,10 +108,10 @@ export function AllLeftNoBills({ students, page }: { students: ReadonlyArray<{ f
       title={<LeftTitle name={soleName(students)} />}
       body={
         <>
-          <OnlyStudying page={page} />
           <p>
             <FamilyBi k="left.noBillsBody" viClassName="text-hec-caption" />
           </p>
+          <OnlyStudying page={page} />
         </>
       }
     />
@@ -142,8 +146,8 @@ export function AllLeftWithBills({ kids, page }: { kids: ReadonlyArray<Pick<Left
       title={<LeftTitle name={name} />}
       body={
         <>
-          <OnlyStudying page={page} />
-          {/* R10 Minor 2: what the page already knows about money, said; no amount (the statement has it) */}
+          {/* R10 Minor 2: what the page already knows about money, said; no amount (the statement has it). C8 FAM (R11
+              Minor 3): first, then where the bills are, then the page's rule as a caption. */}
           {moneyLine ? <p className="font-medium text-hec-ink">{moneyLine}</p> : null}
           <p>
             {oneMonth ? (
@@ -157,6 +161,7 @@ export function AllLeftWithBills({ kids, page }: { kids: ReadonlyArray<Pick<Left
               <FamilyBi k={name ? "home.oneLeftBody" : "home.allLeftBody"} viClassName="text-hec-caption" />
             )}
           </p>
+          <OnlyStudying page={page} />
         </>
       }
       action={
