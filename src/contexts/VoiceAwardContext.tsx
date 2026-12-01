@@ -78,6 +78,7 @@ import {
 import {
   initialAlwaysOn,
   pillText,
+  queuesForLock,
   reduceAlwaysOn,
   wantsHandle,
   wantsLock,
@@ -1072,43 +1073,78 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
 
   /* --------------------------------------------------------- the listener */
   // One listener per person per device: the Web Lock. Other windows wait in its queue.
+  // A window that cannot listen (hidden and not capturing) lets it go (queuesForLock), and a tap on
+  // the pill of a waiting window takes it over (`steal`): the window that lost it stops and waits.
+  const lockQueue = queuesForLock(ao);
   useEffect(() => {
-    if (!voiceOn || !userId) return;
+    if (!lockQueue || !userId) return;
     const locks = (navigator as unknown as { locks?: { request: (...a: unknown[]) => Promise<unknown> } }).locks;
     if (!locks?.request) {
       dispatch({ type: "LOCK", status: "held" });
-      return;
+      return () => {
+        dispatch({ type: "LOCK", status: "none" });
+      };
     }
     let done = false;
     let release: (() => void) | null = null;
-    const ac = new AbortController();
+    let waiting: AbortController | null = null;
     const name = `hec-voice-listener:${userId}`;
-    const hold = () => {
-      if (done) return undefined;
-      dispatch({ type: "LOCK", status: "held" });
-      return new Promise<void>((r) => {
+    const hold = () =>
+      new Promise<void>((r) => {
         release = r;
+        dispatch({ type: "LOCK", status: "held" });
       });
+    const ask = (opts: Record<string, unknown>) => {
+      let granted = false;
+      locks
+        .request(name, opts, (lock: unknown) => {
+          if (done) return undefined;
+          if (!lock) {
+            // ifAvailable: another window has it. Wait in the queue.
+            dispatch({ type: "LOCK", status: "busy" });
+            queue();
+            return undefined;
+          }
+          granted = true;
+          return hold();
+        })
+        .catch((err: unknown) => {
+          if (done) return;
+          if (granted) {
+            // Another window took it over (a tap on its pill): stop listening here and wait for it again.
+            release = null;
+            dispatch({ type: "LOCK", status: "busy" });
+            queue();
+            return;
+          }
+          if ((err as { name?: string } | null)?.name === "AbortError") return; // our own queued request, let go
+          // Locks refused here (an unusual browser setting): listen rather than never.
+          dispatch({ type: "LOCK", status: "held" });
+        });
     };
-    locks
-      .request(name, { mode: "exclusive", ifAvailable: true }, (lock: unknown) => {
-        if (done) return undefined;
-        if (lock) return hold();
-        dispatch({ type: "LOCK", status: "busy" });
-        locks.request(name, { mode: "exclusive", signal: ac.signal }, () => hold()).catch(() => undefined);
-        return undefined;
-      })
-      .catch(() => {
-        // Locks refused here (an unusual browser setting): listen rather than never.
-        if (!done) dispatch({ type: "LOCK", status: "held" });
-      });
+    const queue = () => {
+      waiting?.abort();
+      waiting = new AbortController();
+      ask({ mode: "exclusive", signal: waiting.signal });
+    };
+    ask({ mode: "exclusive", ifAvailable: true });
+    stealRef.current = () => {
+      if (done) return;
+      waiting?.abort();
+      waiting = null;
+      ask({ mode: "exclusive", steal: true });
+    };
     return () => {
       done = true;
-      ac.abort();
+      stealRef.current = null;
+      waiting?.abort();
       const r = release as (() => void) | null;
+      release = null;
       if (r) r();
+      // Let go here (hidden, switched off, another person): the state machine stops the listener.
+      dispatch({ type: "LOCK", status: "none" });
     };
-  }, [voiceOn, userId, dispatch]);
+  }, [lockQueue, userId, dispatch]);
 
   const stopListener = useCallback(() => {
     startToken.current++;
@@ -1438,9 +1474,12 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const setEnabled = useCallback(async (on: boolean) => setPref(on), [setPref]);
 
   const start = useCallback(() => {
-    if (!wantsLock(aoRef.current)) return;
+    const cur = aoRef.current;
+    if (!wantsLock(cur)) return;
     unlockAudio();
+    // Marks the take-over first, so listening starts here as soon as the lock comes.
     dispatch({ type: "GESTURE", onPill: true });
+    if (cur.lock === "busy" && !cur.claim) stealRef.current?.();
   }, [unlockAudio, dispatch]);
 
   const forgetVoice = useCallback(async (): Promise<boolean> => {

@@ -13,7 +13,8 @@
  *   starting         the microphone is opening or the voice model is loading
  *   waiting_focus    the browser holds the microphone until this window is clicked
  *   listening        listening for "HEC"
- *   other_window     another window of this person is listening (one listener per device)
+ *   other_window     another window of this person holds voice points (one listener per device);
+ *                    a tap on the pill takes it over here
  *   paused_mic_busy  something else in the app is using the microphone
  *   backgrounded     the phone stopped the microphone (screen locked, call, another app)
  *   needs_tap        the phone gives the sound back only after a tap
@@ -86,6 +87,12 @@ export interface AlwaysOnState {
   attempts: number;
   /** Goes up whenever the provider should try to get the capture back (it watches the number). */
   recover: number;
+  /**
+   * The person tapped the pill while another window held voice points: the provider takes the
+   * lock from that window, and listening starts here as soon as it arrives (the tap was the ask,
+   * so a permission that reads "prompt" does not hold it back).
+   */
+  takeOver: boolean;
   /** What the pill shows; always derive(state). */
   state: PillState;
 }
@@ -160,6 +167,7 @@ export function initialAlwaysOn(over: Partial<AlwaysOnState> = {}): AlwaysOnStat
     run: { kind: "idle" },
     attempts: 0,
     recover: 0,
+    takeOver: false,
     state: "hidden",
     ...over,
   };
@@ -169,6 +177,20 @@ export function initialAlwaysOn(over: Partial<AlwaysOnState> = {}): AlwaysOnStat
 /** Should this window hold (or queue for) the one-listener-per-device lock? */
 export function wantsLock(s: AlwaysOnState): boolean {
   return s.allowed && s.pref && s.profile === "ready" && !s.support && s.route === "listen";
+}
+
+/**
+ * Should this window hold (or wait in the queue for) the lock NOW? A window that cannot listen
+ * lets it go, so the window in front can have it (review 1 Dec 2026: an iPhone's background tab
+ * kept it while Safari had stopped its microphone, and the tab in front could not listen): it is
+ * hidden and not capturing (not running, and not opening a microphone with the window's focus).
+ * A laptop window that is listening behind another one keeps it.
+ */
+export function queuesForLock(s: AlwaysOnState): boolean {
+  if (!wantsLock(s)) return false;
+  if (s.visible) return true;
+  const r = s.run;
+  return r.kind === "running" || (r.kind === "starting" && !r.focusWait);
 }
 
 /** Should the provider keep a listener (open, opening, or waiting to get its sound back)? */
@@ -189,11 +211,15 @@ function autoStartOk(s: AlwaysOnState): boolean {
 function settle(s: AlwaysOnState): AlwaysOnState {
   let n = s;
   if (!wantsLock(n)) {
-    if (n.lock !== "none" || n.run.kind !== "idle" || n.attempts !== 0) n = { ...n, lock: "none", run: { kind: "idle" }, attempts: 0 };
+    if (n.lock !== "none" || n.run.kind !== "idle" || n.attempts !== 0 || n.takeOver) {
+      n = { ...n, lock: "none", run: { kind: "idle" }, attempts: 0, takeOver: false };
+    }
   } else if (n.lock !== "held") {
     if (n.run.kind !== "idle") n = { ...n, run: { kind: "idle" } };
-  } else if (n.run.kind === "idle" && autoStartOk(n)) {
-    n = { ...n, run: { kind: "starting", focusWait: false } };
+  } else {
+    // The lock is here: start when the page may make sound, or when the pill was tapped to take it over.
+    if (n.run.kind === "idle" && (autoStartOk(n) || (n.takeOver && !n.claim))) n = { ...n, run: { kind: "starting", focusWait: false } };
+    if (n.takeOver) n = { ...n, takeOver: false };
   }
   const state = derive(n);
   return state === n.state ? n : { ...n, state };
@@ -245,6 +271,7 @@ export function reduceAlwaysOn(prev: AlwaysOnState, e: AlwaysOnEvent): AlwaysOnS
         claim: s.claim,
         run: { kind: "idle" },
         attempts: 0,
+        takeOver: false,
       };
       break;
     case "PREF":
@@ -262,6 +289,8 @@ export function reduceAlwaysOn(prev: AlwaysOnState, e: AlwaysOnEvent): AlwaysOnS
     case "LOCK":
       // A lock that arrives after this window stopped wanting it is let go by the provider.
       s = wantsLock(s) ? { ...s, lock: e.status } : { ...s, lock: "none" };
+      // Let go (hidden, switched off): an earlier tap to take it over no longer stands.
+      if (e.status === "none" && s.takeOver) s = { ...s, takeOver: false };
       break;
     case "CLAIM":
       s = { ...s, claim: e.owner || null };
@@ -276,6 +305,11 @@ export function reduceAlwaysOn(prev: AlwaysOnState, e: AlwaysOnEvent): AlwaysOnS
     case "GESTURE": {
       s = { ...s, activated: true };
       const onPill = !!e.onPill;
+      if (onPill && wantsLock(s) && s.lock === "busy" && !s.claim) {
+        // Another window holds voice points: the provider takes the lock over, and this window starts when it comes.
+        s = { ...s, takeOver: true };
+        break;
+      }
       const may = wantsLock(s) && s.lock === "held" && !s.claim;
       if (!may) break;
       if (run.kind === "idle") {
@@ -391,7 +425,8 @@ export function pillText(s: AlwaysOnState): PillText {
     case "listening":
       return { label: "Listening", detail: "Voice points is listening for HEC." };
     case "other_window":
-      return { label: "Other window", detail: "Voice points is listening in another window." };
+      // Not "listening": that window may be waiting for a tap, or be in the background on a phone.
+      return { label: "Other window", detail: "Voice points is on in another window of this app." };
     case "paused_mic_busy":
       return { label: "Paused", detail: `Voice points is paused while ${claimOwnerText(s.claim)} uses the microphone.` };
     case "backgrounded":
@@ -426,5 +461,18 @@ function errorText(s: AlwaysOnState): PillText {
 
 /** Should a click on the pill start (or restart) listening, rather than open the tools? */
 export function pillClickStarts(state: PillState): boolean {
-  return state === "waiting_tap" || state === "needs_tap" || state === "waiting_focus" || state === "error" || state === "backgrounded";
+  return (
+    state === "waiting_tap" ||
+    state === "needs_tap" ||
+    state === "waiting_focus" ||
+    state === "error" ||
+    state === "backgrounded" ||
+    state === "other_window"
+  );
+}
+
+/** What a click on the pill does, said after its sentence (the button's spoken name). */
+export function pillActionText(state: PillState): string {
+  if (state === "other_window") return "Tap to listen in this window instead.";
+  return pillClickStarts(state) ? "Tap to start listening." : "Open voice points.";
 }

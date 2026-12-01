@@ -127,7 +127,7 @@ export function VoiceAwardTool() {
         <div className="flex flex-wrap gap-2">
           {canStart && (
             <QuietButton size="md" onClick={start}>
-              <Mic className="h-4 w-4" aria-hidden /> Start listening
+              <Mic className="h-4 w-4" aria-hidden /> {pill.state === "other_window" ? "Listen in this window" : "Start listening"}
             </QuietButton>
           )}
           <QuietButton size="md" onClick={openSetup}>

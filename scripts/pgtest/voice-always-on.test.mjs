@@ -127,6 +127,7 @@ console.log("state machine: focus, windows, claims, page");
   ok("... no listener here", !A.wantsHandle(o));
   o = apply(o, { type: "LOCK", status: "held" });
   eq("that window closed: this one takes over and starts (it was tapped)", o.state, "starting");
+  ok("other window: the pill does not claim that window is listening (it may be waiting for a tap)", !/listening/.test(A.pillText(apply(A.initialAlwaysOn(), ...ON, { type: "LOCK", status: "busy" })).detail));
 
   let c = apply(listening(), { type: "CLAIM", owner: "voice-setup" });
   eq("the voice set-up uses the microphone: paused", c.state, "paused_mic_busy");
@@ -155,6 +156,46 @@ console.log("state machine: focus, windows, claims, page");
   eq("... but is remembered", h.visible, false);
   h = apply(h, { type: "VISIBLE" });
   eq("visible again", h.visible, true);
+}
+
+console.log("state machine: the lock goes to the window that can listen (review 1 Dec 2026)");
+{
+  // An iPhone with two tabs: the first one in the background had the lock while Safari had stopped its microphone.
+  const busy = () => apply(A.initialAlwaysOn(), ...ON, { type: "PERMISSION", state: "prompt" }, { type: "GESTURE" }, { type: "LOCK", status: "busy" });
+  let t = busy();
+  eq("waiting window: other window", t.state, "other_window");
+  ok("... a click on its pill starts (takes it over)", A.pillClickStarts(t.state));
+  eq("... and says so", A.pillActionText(t.state), "Tap to listen in this window instead.");
+  eq("a random tap there takes nothing over", apply(t, { type: "GESTURE" }).takeOver, false);
+  t = apply(t, { type: "GESTURE", onPill: true });
+  eq("the pill tap asks for the take-over; still the other window's until the lock comes", [t.takeOver, t.state], [true, "other_window"]);
+  t = apply(t, { type: "LOCK", status: "held" });
+  eq("the lock comes: starts at once, though the permission reads 'prompt' (the tap was the ask)", [t.state, t.takeOver], ["starting", false]);
+  eq("... without the take-over, 'prompt' waits for a pill tap", apply(busy(), { type: "LOCK", status: "held" }).state, "waiting_tap");
+  const claimed = apply(busy(), { type: "CLAIM", owner: "voice-setup" }, { type: "GESTURE", onPill: true });
+  eq("while something here uses the microphone, the pill takes nothing over", claimed.takeOver, false);
+  const gone = apply(apply(busy(), { type: "GESTURE", onPill: true }), { type: "LOCK", status: "none" });
+  eq("let go before the lock came (hidden): the take-over lapses", gone.takeOver, false);
+  eq("switched off: the take-over lapses", apply(apply(busy(), { type: "GESTURE", onPill: true }), { type: "PREF", on: false }).takeOver, false);
+
+  // The holder: which windows keep the lock or wait for it.
+  ok("visible, waiting for a tap: queues", A.queuesForLock(ready()));
+  ok("hidden, waiting for a tap: lets it go", !A.queuesForLock(apply(ready(), { type: "HIDDEN" })));
+  ok("hidden and listening (a laptop window behind another): keeps it", A.queuesForLock(apply(listening(), { type: "HIDDEN" })));
+  ok("hidden, the phone stopped the microphone: lets it go", !A.queuesForLock(apply(listening(), { type: "HIDDEN" }, { type: "NO_AUDIO" })));
+  ok("hidden, the phone wants a tap: lets it go", !A.queuesForLock(apply(listening(), { type: "HIDDEN" }, { type: "NO_AUDIO" }, { type: "NEEDS_TAP" })));
+  ok("hidden, opening the microphone: keeps it", A.queuesForLock(apply(ready(), { type: "GESTURE" }, { type: "HIDDEN" })));
+  ok("hidden, waiting for the window's focus: lets it go", !A.queuesForLock(apply(ready(), { type: "GESTURE" }, { type: "FOCUS_WAIT" }, { type: "HIDDEN" })));
+  ok("hidden, a problem being retried: lets it go", !A.queuesForLock(apply(listening(), { type: "ENGINE_ERROR" }, { type: "HIDDEN" })));
+  ok("switched off: nothing", !A.queuesForLock(apply(ready(), { type: "PREF", on: false })));
+  let y = apply(listening(), { type: "HIDDEN" }, { type: "NO_AUDIO" }, { type: "LOCK", status: "none" });
+  eq("let go: the listener stops", [y.lock, y.run.kind, A.wantsHandle(y)], ["none", "idle", false]);
+  y = apply(y, { type: "VISIBLE" });
+  ok("back in front: queues again", A.queuesForLock(y));
+  y = apply(y, { type: "LOCK", status: "held" });
+  eq("... and starts again (tapped before, permission not 'prompt')", y.state, "starting");
+  let st = apply(listening(), { type: "LOCK", status: "busy" });
+  eq("the lock taken over by another window: this one stops and shows the other window", [st.state, st.run.kind, A.wantsHandle(st)], ["other_window", "idle", false]);
 }
 
 console.log("state machine: the phone takes the microphone away");
@@ -321,7 +362,7 @@ console.log("the pill's words and clicks");
     error: apply(listening(), { type: "ENGINE_ERROR" }),
   };
   // The button's spoken name is the sentence plus what a click does (VoicePillButton).
-  const spoken = (s) => `${A.pillText(s).detail} ${A.pillClickStarts(s.state) ? "Tap to start listening." : "Open voice points."}`.toLowerCase();
+  const spoken = (s) => `${A.pillText(s).detail} ${A.pillActionText(s.state)}`.toLowerCase();
   for (const [name, s] of Object.entries(states)) {
     const t = A.pillText(s);
     ok(`${name}: a short label and a full sentence`, s.state === name && t.label.length > 0 && t.label.length <= 28 && /[.]$/.test(t.detail), `${t.label} / ${t.detail}`);
@@ -333,7 +374,8 @@ console.log("the pill's words and clicks");
   ok("mic blocked: its words are in its spoken name too", spoken(blocked).includes("mic blocked"));
   eq("hidden: no words", A.pillText(A.initialAlwaysOn()), { label: "", detail: "" });
   const starts = A.PILL_STATES.filter((s) => A.pillClickStarts(s));
-  eq("a click starts listening in these states (otherwise it opens the tools)", starts, ["waiting_tap", "waiting_focus", "backgrounded", "needs_tap", "error"]);
+  eq("a click starts listening in these states (otherwise it opens the tools)", starts, ["waiting_tap", "waiting_focus", "other_window", "backgrounded", "needs_tap", "error"]);
+  eq("what a click does, said after the sentence", [A.pillActionText("listening"), A.pillActionText("waiting_tap"), A.pillActionText("other_window")], ["Open voice points.", "Tap to start listening.", "Tap to listen in this window instead."]);
 }
 
 console.log("microphone claims");

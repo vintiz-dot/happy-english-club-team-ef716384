@@ -5,8 +5,9 @@
  * voice, a microphone icon, and on wide screens a word or two ("Listening",
  * "Tap to start", "Paused", "Mic problem"; a fresh notice for about 5 s). Its
  * label for a screen reader is a full sentence. A click starts listening when
- * it is waiting for a tap or has a problem; otherwise it opens the classroom
- * tools on the Voice points card.
+ * it is waiting for a tap or has a problem, and takes voice points over from
+ * another window of this person ("Other window"); otherwise it opens the
+ * classroom tools on the Voice points card.
  *
  * While it is mounted it registers with the provider, which then does not
  * draw its own floating pill (so pages without the app's header still show
@@ -16,7 +17,7 @@
 import { useEffect } from "react";
 import { Mic, MicOff } from "lucide-react";
 import { useVoiceAward, useVoiceLevel } from "@/contexts/VoiceAwardContext";
-import { pillClickStarts } from "@/lib/voiceAward/alwaysOn";
+import { pillActionText, pillClickStarts } from "@/lib/voiceAward/alwaysOn";
 
 const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
 
@@ -36,7 +37,7 @@ export function VoicePillButton({ className, alwaysLabel = false }: { className?
   const live = pill.state === "listening";
   const muted = pill.state === "other_window";
   const Icon = live ? Mic : MicOff;
-  const action = starts ? "Tap to start listening." : "Open voice points.";
+  const action = pillActionText(pill.state);
   return (
     <button
       type="button"
