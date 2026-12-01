@@ -38,11 +38,19 @@
  *       homework sheet's "What to do"): `listenText` null and no cue card, so nothing to read here.
  *   X7  The pinned secondary ("Choose a video" at the right of the sheet's foot) keeps its Vietnamese on the same
  *       right edge as its English, instead of centring it under them.
+ *
+ * C8 STU (R11-STUDENT), presentation only; the camera, the recording, the frames, the file pick and the take are
+ * unchanged:
+ *   Y2  When the camera is blocked or could not be opened, the box no longer promises "You can practise and record
+ *       again as many times as you like" over the red line that says the opposite: it shows the camera-off mark and
+ *       "The camera is off." (the line under it says why and what to do).
+ *   Y3  The easy layout's Listen stops reading when the recorder goes (the sheet closed, another homework opened).
+ *   Y5  The box's line is balanced, so its last word ("Allow.") is never alone on a line.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, Camera, Circle, Eye, RefreshCw, RotateCw, Send, Square, Upload, SwitchCamera, Check, Video as VideoIcon, Volume2, type LucideIcon } from "lucide-react";
+import { AlertCircle, Camera, CameraOff, Circle, Eye, RefreshCw, RotateCw, Send, Square, Upload, SwitchCamera, Check, Video as VideoIcon, Volume2, type LucideIcon } from "lucide-react";
 import {
   MAX_UPLOAD_BYTES,
   MIN_SECONDS,
@@ -56,7 +64,7 @@ import {
 } from "@/lib/video/recorder";
 import { startLivePronunciation, type LivePronunciation } from "@/lib/video/livePronunciation";
 import { formatTimestamp } from "@/lib/videoHomework";
-import { KID_STEPS, inAppBrowser, speak, stepFor, type KidStep } from "@/lib/video/kidVideo";
+import { KID_STEPS, inAppBrowser, speak, stepFor, stopSpeaking, type KidStep } from "@/lib/video/kidVideo";
 import { useIvory } from "@/hooks/useIvory";
 import { fill, studentCopy, type StudentCopyKey } from "@/lib/copy/student";
 import { BUTTON, BUTTON_QUIET } from "@/components/student/nova/ivory";
@@ -78,6 +86,9 @@ const STEP_LOOK: Record<KidStep, { icon: LucideIcon; k: StudentCopyKey }> = {
 };
 /** R10 X3: the middle step where this browser cannot record: the child chooses a video made with the camera app. */
 const STEP_CHOOSE: { icon: LucideIcon; k: StudentCopyKey } = { icon: Upload, k: "vrec.step.choose" };
+
+/** R11 Y2: the lines that say the camera could not be opened (blocked, or no camera); the box then says it is off. */
+const CAMERA_DOWN = new Set<StudentCopyKey>(["vrec.cameraBlocked", "vrec.cameraBlockedSelf", "vrec.cameraFailed"]);
 
 /** A line said under the camera: the recorder's own refusals and the camera's errors (C5 STU, R8 V4). */
 interface Notice {
@@ -180,11 +191,18 @@ export function VideoRecorder({
     streamRef.current = null;
   }, []);
 
+  /** R11 Y3: this recorder's Listen has read something aloud (so its going away stops the voice; nobody else's) */
+  const spoke = useRef(false);
+  const listenAloud = (text: string) => {
+    if (speak(text)) spoke.current = true;
+  };
+
   useEffect(() => () => {
     stopStream();
     pronRef.current?.cancel();
     if (timerRef.current) window.clearInterval(timerRef.current);
     if (askTimer.current !== null) window.clearTimeout(askTimer.current);
+    if (spoke.current) stopSpeaking();
   }, [stopStream]);
 
   useEffect(() => () => {
@@ -444,6 +462,13 @@ export function VideoRecorder({
   const words = vocabulary.slice(0, 10);
   const showCue = phase !== "review" && (!!cueCard || words.length > 0 || (kid && !!listen));
   const cueHeading = ivory ? "mb-1 text-hec-small font-medium text-hec-ink-soft" : "text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1";
+  /**
+   * R11 Y2: the camera could not be opened (blocked, or none): the line under the box says why and what to do, so the
+   * box says only that the camera is off (never "practise and record again", which the device cannot do now). A new
+   * request clears the line (openCamera), and the box says it is opening again.
+   */
+  const cameraDown =
+    !!notice && !opening && [notice.k, ...(notice.more ?? [])].some((k) => CAMERA_DOWN.has(k));
   /** the camera box's words before the camera is on (R9 W9); where nothing can record, why, and what to do (R10 X3) */
   const boxWords: StudentCopyKey = !canRecord
     ? "vrec.noRecorder"
@@ -451,7 +476,10 @@ export function VideoRecorder({
       ? asking
         ? "vrec.asking"
         : "vrec.opening"
-      : "vrec.practise";
+      : cameraDown
+        ? "vrec.cameraOff"
+        : "vrec.practise";
+  const BoxIcon = !canRecord ? Upload : cameraDown ? CameraOff : Camera;
 
   /**
    * The one primary of the recorder's state, for the sheet's foot (C5 STU, R8 V1 and V2). During the countdown it
@@ -545,7 +573,7 @@ export function VideoRecorder({
             </>
           ) : null}
           {kid && listen && (
-            <Button type="button" variant={ivory ? "secondary" : "outline"} size="sm" className={ivory ? "mt-2 h-auto min-h-hec-target py-1 first:mt-0" : "mt-2 h-auto min-h-9 py-1 first:mt-0"} onClick={() => speak(listen)}>
+            <Button type="button" variant={ivory ? "secondary" : "outline"} size="sm" className={ivory ? "mt-2 h-auto min-h-hec-target py-1 first:mt-0" : "mt-2 h-auto min-h-9 py-1 first:mt-0"} onClick={() => listenAloud(listen)}>
               <Volume2 className="h-4 w-4 mr-1.5" /> {label(cueCard ? "vrec.listen" : "vrec.listenTask")}
             </Button>
           )}
@@ -564,7 +592,7 @@ export function VideoRecorder({
         </div>
       )}
 
-      <div ref={boxRef} className={ivory ? "relative aspect-video scroll-m-4 overflow-hidden rounded-hec-lg bg-hec-action" : "relative overflow-hidden rounded-2xl bg-black aspect-video"}>
+      <div ref={boxRef} data-hec-camera-box="" className={ivory ? "relative aspect-video scroll-m-4 overflow-hidden rounded-hec-lg bg-hec-action" : "relative overflow-hidden rounded-2xl bg-black aspect-video"}>
         <video
           ref={liveRef}
           className={`h-full w-full object-cover ${facing === "user" ? "-scale-x-100" : ""} ${phase === "review" || phase === "idle" ? "hidden" : ""}`}
@@ -577,11 +605,13 @@ export function VideoRecorder({
         )}
         {phase === "idle" && (
           <div className={ivory ? "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-hec-on-action" : "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-white"}>
-            {/* R10 X3: the upload mark where this browser cannot record (a camera there promised what it cannot do) */}
-            {canRecord ? <Camera className="h-10 w-10 opacity-80" aria-hidden /> : <Upload className="h-10 w-10 opacity-80" aria-hidden />}
+            {/* R10 X3: the upload mark where this browser cannot record (a camera there promised what it cannot do);
+                R11 Y2: the camera-off mark when the camera was blocked or could not be opened */}
+            <BoxIcon className="h-10 w-10 opacity-80" aria-hidden />
             {/* R9 W9: while the camera opens the box says so, and once the request has run long enough that the browser
-                is asking, what to press (a status line: it is announced too); R10 X3: where it cannot record, why */}
-            <p role="status" className={ivory ? "text-hec-small" : "text-sm opacity-90"}>
+                is asking, what to press (a status line: it is announced too); R10 X3: where it cannot record, why;
+                R11 Y5: balanced, so a last word ("Allow.") is never alone on a line */}
+            <p role="status" className={cn("text-balance", ivory ? "text-hec-small" : "text-sm opacity-90")}>
               {t(boxWords)}
               {showVi && <span lang="vi" className="block">{tv(boxWords)}</span>}
             </p>
@@ -632,9 +662,9 @@ export function VideoRecorder({
         >
           {ivory && <AlertCircle className={cn("mt-0.5 h-4 w-4 shrink-0", notice.tone === "danger" ? "text-hec-danger" : "text-hec-warn")} aria-hidden />}
           <div className="min-w-0 space-y-1">
-            <p>{[t(notice.k, notice.vars), ...(notice.more ?? []).map((k) => t(k))].join(" ")}</p>
+            <p className="text-pretty">{[t(notice.k, notice.vars), ...(notice.more ?? []).map((k) => t(k))].join(" ")}</p>
             {showVi && (
-              <p lang="vi" className={ivory ? "text-hec-caption text-hec-ink-soft" : "text-xs"}>
+              <p lang="vi" className={ivory ? "text-pretty text-hec-caption text-hec-ink-soft" : "text-pretty text-xs"}>
                 {[tv(notice.k, notice.vars), ...(notice.more ?? []).map((k) => tv(k))].join(" ")}
               </p>
             )}
