@@ -131,6 +131,8 @@ export interface StudentMonthFinanceData {
   sincePaid?: SincePaid | null;
   /** A closed month answered as charged although today's pricing differs: the function's sentence. */
   heldMessage?: string | null;
+  /** calculate-tuition made no bill for this month (the child had no enrolment in it and nothing is charged). Read as given. */
+  noBill?: boolean;
   
   // Student context
   studentId: string;
@@ -220,6 +222,7 @@ export function useStudentMonthFinance(
 
         // The function's own answers; nothing is worked out here.
         sincePaid: data.sincePaid ?? null,
+        noBill: data.noBill ? true : undefined,
         heldMessage: data.held && !data.held.priced_as_charged && typeof data.held.message === 'string' ? data.held.message : null,
       };
 
