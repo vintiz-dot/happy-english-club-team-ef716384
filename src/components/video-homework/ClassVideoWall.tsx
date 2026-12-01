@@ -6,11 +6,13 @@
  *
  * Presentation: paper cards, 56 px targets and Vietnamese beneath for the two youngest bands, dates with the
  * year and no emoji for a teenager. An empty wall and a failed read each say one calm sentence.
- * C4 STU (R6/R7): every band reads the app's own date ("Sat 28 Nov", the year only when it is not this year).
+ * C4 STU (R6/R7): every band reads the app's own date ("Sat 28 Nov", the year only when it is not this year), the
+ * day of the school's clock (Hanoi), as the hand-in's saved result says it.
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Heart, Play } from "lucide-react";
+import { dayjs } from "@/lib/date";
 import { signedVideoUrl, videoDb } from "@/lib/video/recorder";
 import { SignedVideo } from "./SignedVideo";
 import { PaperCard, PaperMedia } from "@/components/student/walls/PaperCard";
@@ -108,7 +110,7 @@ export function ClassVideoWall({ classId, className, studentId }: { classId: str
               <div className="flex items-start justify-between gap-2 p-3">
                 <div className="min-w-0 flex-1">
                   <p className="whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{v.mine ? <BiText entry={wallsCopy["videos.you"]} /> : v.student_name}</p>
-                  <p className="break-words text-hec-small text-hec-ink-soft">{v.homework_title} · {shortDate(v.submitted_at)}</p>
+                  <p className="break-words text-hec-small text-hec-ink-soft">{v.homework_title} · {shortDate(dayjs(v.submitted_at).tz())}</p>
                 </div>
                 <button
                   type="button"
