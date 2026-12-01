@@ -766,7 +766,8 @@ def answered_by_auto(a: dict) -> bool:
     return a.get("answer_source") == "auto"
 
 
-def _calibration_rows(rid: str, a: dict, g: dict | None, shown_model: str, kind: str = "voice") -> list[dict]:
+def _calibration_rows(rid: str, a: dict, g: dict | None, shown_model: str, kind: str = "voice",
+                      cal: str | None = None) -> list[dict]:
     """One row per model for one answered group: numbers and ids only. Groups kept before several models ran
     (no hidden guesses) give one ECAPA row from the suggestion the teacher was shown, as before.
     Only a TEACHER's answer to an ordinary voice group is a calibration row (D13): an enrolment, roll-call or reading
@@ -786,6 +787,8 @@ def _calibration_rows(rid: str, a: dict, g: dict | None, shown_model: str, kind:
             r["z"] = gs["z"]
         if gs.get("p") is not None:     # calibration in shadow or live
             r["p"] = gs["p"]
+        if cal:                         # which calibration was in force at lesson time ("v3:live", "raw")
+            r["cal"] = cal
         rows.append(r)
     if not rows and a.get("suggested_student"):
         rows.append(dict(base, model=voiceprints.DEFAULT_MODEL, shown=True, blind=False, best=a["suggested_student"],
@@ -845,7 +848,7 @@ def learn_from_answers(api, ctx: dict) -> int:
                     except ValueError:
                         continue
                 learned += 1 if taught else 0
-            for row in _calibration_rows(rid, a, g, shown_model, kind):
+            for row in _calibration_rows(rid, a, g, shown_model, kind, pending.get("cal")):
                 voiceprints.note_calibration(row)
         _lark_segment_calibration(rid, [a for a in rows if not answered_by_auto(a)],
                                   {k for k, g in pend.items() if g.get("blind")})
@@ -991,7 +994,7 @@ def finish_voice(api, row: dict, res) -> None:
                                            "kind": g.get("kind"), "eligible": g.get("eligible"), "wait": g.get("wait"),
                                            "student": g.get("suggested") if g.get("kind") == "reading" else None,
                                            "detail": _auto_detail(g)})
-        for g in res["groups"]}, shown_model, ch=ch)
+        for g in res["groups"]}, shown_model, ch=ch, cal=res.get("cal"))
     n = 0
     for model, by_child in (res.get("samples_by_model") or {shown_model: res["samples"]}).items():
         for sid, items in by_child.items():

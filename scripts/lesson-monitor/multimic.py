@@ -833,7 +833,7 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     rest = [r for r, i in zip(results, inside) if not i]
     # the enrolment groups count toward the offered maximum, so the voice groups get what is left of it
     budget = dict(attribute.SETTINGS, max_groups=max(0, attribute.SETTINGS["max_groups"] - len(egroups)))
-    groups = merge_groups(attribute.make_groups(rest, rid, budget), rest, egroups)
+    groups = merge_groups(attribute.make_groups(rest, rid, budget, prints=prints, roster=klass), rest, egroups)
     n_read = reading_decisions(groups, rid, list(embedders), allowed, seats, calib=calib, log=log)
     short_n, short_s = attribute.not_offered(rest)
     line_sources(body["lines"], lk.source, lk.act)
@@ -861,7 +861,8 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
                     "settings": {"segments": dict(segments.SETTINGS, band_hz=list(segments.SETTINGS["band_hz"])),
                                  "vad": lk.act["vad_engine"], "bleed_db": lk.act["bleed"], "timing_s": lk.timing,
                                  "duplication": dup, "short_s": attribute.SETTINGS["short_s"]}}
-    keep_segments(rid, row.get("session_date"), results)
+    keep_segments(rid, row.get("session_date"), results,
+                  {"cal": cal.tag() if cal is not None else "raw", "norm": norm_status.get(voice.SETTINGS["shown_model"])})
     note_engine(rid, [g["key"] for g in egroups], row.get("session_date"), lk)
     named = sum(1 for r in results if r["named"])
     log(f"{rid} lark: {len(results)} segments, {named} named, {len(groups)} voice groups "
@@ -874,7 +875,7 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
                 waits[k] = waits.get(k, 0) + 1
         log(f"{rid} daily readings: {n_read}; " + ", ".join(f"{k} {v}" for k, v in sorted(waits.items())))
     return {"groups": groups, "samples": {}, "samples_by_model": {}, "shown_model": voice.SETTINGS["shown_model"],
-            "results": results, "ch": "lark"}
+            "results": results, "ch": "lark", "cal": cal.tag() if cal is not None else "raw"}
 
 
 def lesson_norms(models: list[str], allowed: set[str], klass: set[str] | None, prints: dict) -> tuple[dict, dict]:
@@ -977,7 +978,7 @@ def note_engine(rid: str, enrol_keys: list[str], session_date: str | None = None
     pc.out(p).write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
 
 
-def keep_segments(rid: str, session_date: str | None, results: list[dict]) -> None:
+def keep_segments(rid: str, session_date: str | None, results: list[dict], tags: dict | None = None) -> None:
     """Per segment, until the teacher answers its group: its group, length, mic lead, tier and every model's guess
     (ids and scores, no embedding), sealed like the pending voice groups and deleted with them after 30 days. The
     answers then score every model SEGMENT by segment (voice_admin.py accuracy: precision by duration)."""
@@ -999,8 +1000,11 @@ def keep_segments(rid: str, session_date: str | None, results: list[dict]) -> No
         if r.get("vecs"):
             sg["es"] = {m: [round(float(x), 4) for x in v] for m, v in r["vecs"].items()}
         segs.append(sg)
-    voiceprints._write(pc.out(voiceprints.pending_dir() / f"{rid}.segs.vp"),
-                       {"rid": rid, "session_date": session_date or "1970-01-01", "segs": segs})
+    doc = {"rid": rid, "session_date": session_date or "1970-01-01", "segs": segs}
+    for k, v in (tags or {}).items():   # "cal": the calibration's version and mode, "norm": AS-norm's state
+        if v:
+            doc[k] = v
+    voiceprints._write(pc.out(voiceprints.pending_dir() / f"{rid}.segs.vp"), doc)
 
 
 def segment_calibration(rid: str, answers: list[dict], blind_keys: set[str] | None = None) -> int:
@@ -1030,7 +1034,8 @@ def segment_calibration(rid: str, answers: list[dict], blind_keys: set[str] | No
                 # child's raw score and z (target and non-target trials), the lesson's date
                 for k, v in (("lead", sg.get("lead")), ("seated", sg.get("seated")),
                              ("scores", (sg.get("scores") or {}).get(model)), ("z", (sg.get("z") or {}).get(model)),
-                             ("p", gs.get("p")), ("date", d.get("session_date"))):
+                             ("p", gs.get("p")), ("date", d.get("session_date")), ("cal", d.get("cal")),
+                             ("norm", d.get("norm"))):
                     if v is not None:
                         row[k] = v
                 f.write(json.dumps(row, separators=(",", ":")) + "\n")

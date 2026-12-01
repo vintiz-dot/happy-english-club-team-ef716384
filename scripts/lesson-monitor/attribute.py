@@ -261,7 +261,8 @@ def not_offered(results: list[dict], shown: str | None = None) -> tuple[int, flo
     return len(left), round(sum(r["e"] - r["a"] for r in left), 1)
 
 
-def make_groups(results: list[dict], rid: str | None, s: dict = SETTINGS, shown: str | None = None) -> list[dict]:
+def make_groups(results: list[dict], rid: str | None, s: dict = SETTINGS, shown: str | None = None,
+                prints: dict | None = None, roster: set[str] | None = None) -> list[dict]:
     """Voice groups in the shape voice.analyse returns (so finish_voice and learn_from_answers work unchanged), with
     "segments" (indexes into results) instead of lines. Named children first, in the order first heard; then unknown
     segments that could be embedded, grouped by voice SEPARATELY FOR EACH MIC (usually 2-4 children a mic), so a group
@@ -328,10 +329,42 @@ def make_groups(results: list[dict], rid: str | None, s: dict = SETTINGS, shown:
         if not seated:  # no board: the children the teacher's taps put near this mic then (a guess, offered only)
             seated = sorted({c for i in on_mic for c in results[i].get("hint_top") or []})
             seated_by = "taps" if seated else None
-        groups.append({"key": key, "segments": idx, "lines": [], "seconds": round(seconds, 1), "vec": vecs.get(shown),
-                       "vecs": vecs, "suggested": sug, "score": score, "blind": blind, "guesses": guesses,
-                       "mic": mic, "seated": seated, "seated_by": seated_by})
+        by_group = False
+        if sid is None and prints and seconds >= s["group_min_s"]:
+            # an unnamed per-mic group of group_min_s or more (1 Dec 2026): its whole voice is scored against the
+            # class's prints with the SAME naming rule as a segment (a seat counts only from the board, never from
+            # a guess made from taps). A suggestion only: the teacher answers it; the group is never named.
+            gg = group_guesses(vecs, prints, roster, set(seated) if seated_by == "board" else set(), s)
+            if gg:
+                guesses.update({m: {k: v for k, v in d.items() if k != "named"} for m, d in gg.items()})
+            d = gg.get(shown) or {}
+            if d.get("named"):
+                by_group = True
+                sug, score = d["named"], round(float(d["score"]), 3)
+                if voice.is_blind(rid, key, dict(voice.SETTINGS, blind_fraction=s.get("blind_fraction", 0.2))):
+                    sug, score, blind = None, None, True
+        g = {"key": key, "segments": idx, "lines": [], "seconds": round(seconds, 1), "vec": vecs.get(shown),
+             "vecs": vecs, "suggested": sug, "score": score, "blind": blind, "guesses": guesses,
+             "mic": mic, "seated": seated, "seated_by": seated_by}
+        if by_group:
+            g["by_group"] = True
+        groups.append(g)
     return groups
+
+
+def group_guesses(vecs: dict, prints: dict, roster: set[str] | None, seated: set[str], s: dict = SETTINGS) -> dict:
+    """{model: {"best", "score", "second", "named"}} for a group's weighted-mean voice, scored against the roster's
+    prints exactly as a segment is (child_scores + decide)."""
+    out = {}
+    for m, v in (vecs or {}).items():
+        pm = {sid: vs for sid, vs in (prints.get(m) or {}).items() if roster is None or sid in roster}
+        sc = child_scores(np.asarray(v, dtype=np.float64), pm, s["top_k"])
+        if not sc:
+            continue
+        d = decide(sc, seated, voice.threshold_for(m), s)
+        if d.get("best"):
+            out[m] = {"best": d["best"], "score": d["score"], "second": d["second"], "named": d["named"]}
+    return out
 
 
 def speaking_seconds(results: list[dict], teacher_spans: list[tuple[float, float]], s: dict = SETTINGS) -> dict:

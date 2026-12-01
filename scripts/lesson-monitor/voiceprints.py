@@ -304,7 +304,8 @@ def centroids(allowed: set[str] | None = None, min_seconds: float = 0.0, model: 
 PENDING_EXTRAS = ("kind", "eligible", "auto", "wait", "detail", "student")
 
 
-def save_pending(rid: str, session_date: str, groups: dict, shown_model: str = DEFAULT_MODEL, ch: str | None = None) -> None:
+def save_pending(rid: str, session_date: str, groups: dict, shown_model: str = DEFAULT_MODEL, ch: str | None = None,
+                 cal: str | None = None) -> None:
     """groups: {key: (vector, seconds)} or {key: (vector, seconds, extra)}. extra holds
     "vecs" {model: vector}, "guess" {model: {best, score, second}}, "blind" (a suggestion was held back on
     purpose) and "shown" (a suggestion was sent to the database). A plain (vector, seconds) is one ECAPA vector.
@@ -334,6 +335,8 @@ def save_pending(rid: str, session_date: str, groups: dict, shown_model: str = D
     doc = {"rid": rid, "session_date": session_date, "shown_model": shown_model, "groups": out}
     if ch in ("lark", "room"):
         doc["ch"] = ch
+    if cal:   # the calibration's version and mode at lesson time ("v3:shadow", "raw"), copied into its answers' rows
+        doc["cal"] = str(cal)[:24]
     _write(pending_dir() / f"{rid}.vp", doc)
 
 
