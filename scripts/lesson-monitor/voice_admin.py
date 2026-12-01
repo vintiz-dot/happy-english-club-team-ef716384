@@ -413,10 +413,13 @@ def _decide_row(w, r: dict, kind: str, p: float) -> str | None:
     return None
 
 
-def held_out(rows: list[dict], kind: str, lam: float = 1.0) -> dict:
-    """Leave-one-lesson-out: each lesson's segments judged by a fit on the OTHER lessons. Returns per p in
-    P_CANDIDATES {named_s, right_s, wrong_s, coverage, wrong_pct}, the seconds judged, and the held-out LLR trials
-    [(llr, is_target, sec, lesson, blind)] for the evaluation."""
+def held_out(rows: list[dict], kind: str, lam: float = 1.0, judge=None) -> dict:
+    """Leave-one-lesson-out: each lesson's segments judged by a fit on ALL the rows of the OTHER lessons, the same
+    data the calibration that goes live is fitted on (review F2: the blind check used to train each fold on blind rows
+    only, so it validated another model). judge(row): which held-out rows are TALLIED (the blind basis: only blind
+    rows); None = every row. Returns per p in P_CANDIDATES {named_s, right_s, wrong_s, coverage, wrong_pct} over the
+    tallied rows, the seconds tallied, and the held-out LLR trials [(llr, is_target, sec, lesson, blind)] of EVERY row
+    for the evaluation (which picks its own basis from the blind flag)."""
     import scoring
     lessons = sorted({r.get("rid") for r in rows})
     tally = {p: {"named_s": 0.0, "right_s": 0.0, "wrong_s": 0.0} for p in P_CANDIDATES}
@@ -427,7 +430,9 @@ def held_out(rows: list[dict], kind: str, lam: float = 1.0) -> dict:
         X, y, _ = _design(train, kind)
         w = scoring.fit_logistic(X, y, lam) if len(y) else None
         for r in test:
-            total += float(r["sec"])
+            judged = judge is None or bool(judge(r))
+            if judged:
+                total += float(r["sec"])
             if w is None or not scoring.monotone(w):
                 continue
             xs = r.get("z") if kind == "z" else r.get("scores")
@@ -437,6 +442,8 @@ def held_out(rows: list[dict], kind: str, lam: float = 1.0) -> dict:
                     llr_trials.append((float(np.dot(w, scoring.features(float(x), float(r["sec"]), c in seated,
                                                                        r.get("lead")))),
                                        1 if c == r["student"] else 0, float(r["sec"]), str(L), bool(r.get("blind"))))
+            if not judged:
+                continue
             for p in P_CANDIDATES:
                 v = _decide_row(w, r, kind, p)
                 if v:
@@ -477,8 +484,10 @@ def fit_model(rows: list[dict], model: str, lam: float = 1.0) -> dict:
     out["w"] = [round(float(v), 6) for v in w]
     basis = "blind" if data["blind_groups"] >= BLIND_ENOUGH else "all"
     judged = [r for r in rs if r.get("blind")] if basis == "blind" else rs
-    ho = held_out(rs, kind, lam)
-    ho_b = held_out(judged, kind, lam) if basis == "blind" else ho
+    # every fold trains on ALL the other lessons' rows (as the live fit above does) and only the held-out lesson's
+    # blind rows are judged on the blind basis (review F2)
+    ho = held_out(rs, kind, lam, judge=(lambda r: bool(r.get("blind"))) if basis == "blind" else None)
+    ho_b = ho
     out["basis"] = basis
     out["held_out"] = ho_b["by_p"]
     pick = None
@@ -524,23 +533,63 @@ def calibrate(rows: list[dict] | None = None, today: str | None = None, promote:
         return {"version": cur.get("version", 0), "mode": cur.get("mode", "raw"), "written": False,
                 "by_model": {m: {k: v for k, v in d.items() if not k.startswith("_")} for m, d in by_model.items()}}
     d = scoring.calibration_dir()
-    have = [int(p.stem.split(".v")[-1]) for p in d.glob("model.v*.json")] if d.exists() else []
-    version = max(have + [int(cur.get("version") or 0)]) + 1
+    have = [_version_of(p) for p in d.glob("model.v*.json")] if d.exists() else []
+    prev = int(cur.get("version") or 0)
     live = bool(promote and (by_model.get(shown) or {}).get("live_ok"))
     mode = "live" if live else "shadow"
+    fits = json.loads(json.dumps({m: {k: v for k, v in x.items() if not k.startswith("_")} | {"p_auto": 0.99}
+                                  for m, x in fitted.items()}))
+    summary = {m: {k: v for k, v in x.items() if not k.startswith("_")} for m, x in by_model.items()}
+    # the same fit as the current version (no new answers since): nothing new is written (review F4)
+    if prev and cur.get("mode") == mode and _fits_of(d, prev) == fits:
+        cur["fitted_on"] = today
+        cur.pop("why", None)
+        pc.out(d / "current.json").write_text(json.dumps(cur), encoding="utf-8")
+        return {"version": prev, "mode": mode, "written": False, "by_model": summary}
+    version = max([v for v in have if v is not None] + [prev]) + 1
     doc = {"version": version, "fitted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-           "engine": multimic.ENGINE, "norm": dict(scoring.SETTINGS),
-           "by_model": {m: {k: v for k, v in x.items() if not k.startswith("_")} | {"p_auto": 0.99}
-                        for m, x in fitted.items()}}
+           "engine": multimic.ENGINE, "norm": dict(scoring.SETTINGS), "by_model": fits}
     pc.out(d / f"model.v{version}.json").write_text(json.dumps(doc), encoding="utf-8")
-    new = {"version": version, "mode": mode, "fitted_on": today,
-           "p_name": (fitted.get(shown) or {}).get("p_name")}
-    pc.out(d / "current.json").write_text(json.dumps(new), encoding="utf-8")
     # the held-out LLR trials of this fit, for the evaluation (numbers only, kept beside the model)
     trials = {m: x.get("_llr_trials") or [] for m, x in fitted.items()}
     pc.out(d / f"heldout.v{version}.json").write_text(json.dumps(trials), encoding="utf-8")
-    return {"version": version, "mode": mode, "written": True,
-            "by_model": {m: {k: v for k, v in x.items() if not k.startswith("_")} for m, x in by_model.items()}}
+    new = {"version": version, "mode": mode, "fitted_on": today,
+           "p_name": (fitted.get(shown) or {}).get("p_name")}
+    pc.out(d / "current.json").write_text(json.dumps(new), encoding="utf-8")
+    _prune_versions(d, keep={version, prev})
+    return {"version": version, "mode": mode, "written": True, "by_model": summary}
+
+
+def _version_of(p) -> int | None:
+    try:
+        return int(p.name.split(".v", 1)[1].split(".", 1)[0])
+    except (IndexError, ValueError):
+        return None
+
+
+def _fits_of(d, version: int) -> dict | None:
+    """The by_model part of calibration/model.v{version}.json, or None."""
+    import json
+    p = d / f"model.v{int(version)}.json"
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8")).get("by_model")
+    except ValueError:
+        return None
+
+
+def _prune_versions(d, keep: set) -> int:
+    """Only the current calibration and the one before it stay on the VM, each with its held-out file (review F4:
+    one new pair a day, the held-out file growing with every answered segment, was never deleted)."""
+    n = 0
+    for pat in ("model.v*.json", "heldout.v*.json"):
+        for p in d.glob(pat):
+            v = _version_of(p)
+            if v is not None and v not in keep:
+                p.unlink(missing_ok=True)
+                n += 1
+    return n
 
 
 def daily_calibrate(today: str | None = None) -> bool:
@@ -548,10 +597,16 @@ def daily_calibrate(today: str | None = None) -> bool:
     Returns whether a new version was written."""
     from datetime import date as _date
 
+    import json
+
     import scoring
     today = today or _date.today().isoformat()
-    if scoring.read_current().get("fitted_on") == today:
+    cur = scoring.read_current()
+    if cur.get("fitted_on") == today:
         return False
+    # the day's try is recorded BEFORE fitting: a fit that fails is not tried again at every upkeep (review F4)
+    cur["fitted_on"] = today
+    pc.out(scoring.calibration_dir() / "current.json").write_text(json.dumps(cur), encoding="utf-8")
     res = calibrate(today=today)
     if res["written"]:
         pc.log(f"voices: calibration v{res['version']} fitted ({res['mode']})")

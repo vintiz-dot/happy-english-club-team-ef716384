@@ -213,6 +213,28 @@ def test_too_little_data_is_never_fitted():
     assert res["gate"] == "too_little_data" and res["w"] is None
 
 
+def test_the_blind_check_trains_each_fold_on_every_other_lesson_and_judges_blind_rows(monkeypatch):
+    """Review F2: the model that goes live is fitted on ALL rows, so each held-out fold must be too (all the other
+    lessons' rows), with only the held-out lesson's BLIND rows judged."""
+    rows = synth_rows(blind=0.5)
+    sizes = []
+    real = scoring.fit_logistic
+    monkeypatch.setattr(scoring, "fit_logistic",
+                        lambda X, y, lam=1.0, iters=50: sizes.append(len(y)) or real(X, y, lam, iters))
+    res = voice_admin.fit_model(rows, "ecapa")
+    assert res["basis"] == "blind" and res["w"] is not None
+    per: dict = {}
+    for r in rows:
+        per[r["rid"]] = per.get(r["rid"], 0) + len(r["scores"])
+    total = sum(per.values())
+    assert sizes[0] == total                                                     # the fit that goes live
+    assert sorted(sizes[1:]) == sorted(total - n for n in per.values())          # each fold: every other lesson
+    ho = voice_admin.held_out(voice_admin._cal_rows(rows, "ecapa"), "raw", judge=lambda r: r["blind"])
+    assert ho["seconds"] == pytest.approx(sum(r["sec"] for r in rows if r["blind"]), abs=0.11)   # blind rows judged
+    assert len(ho["llr_trials"]) == total                                       # every row's trials, for the evaluation
+    assert res["held_out"] == ho["by_p"]
+
+
 def test_calibrate_promotes_only_on_the_blind_basis_and_versions_its_files(pilot_root, monkeypatch):
     monkeypatch.setitem(voice.SETTINGS, "shown_model", "ecapa")
     res = voice_admin.calibrate(rows=synth_rows(blind=0.0), today="2026-12-01")
@@ -248,6 +270,33 @@ def test_calibrate_with_no_rows_writes_no_version_and_fits_once_a_day(pilot_root
         assert called
     finally:
         voice_admin.calibrate = voice_admin_calibrate
+
+
+def test_calibration_keeps_two_versions_skips_an_unchanged_fit_and_tries_once_a_day(pilot_root, monkeypatch):
+    """Review F4: no new pair of files for an unchanged fit, only the current version and the one before it stay,
+    and a fit that fails is not tried again at every upkeep that day."""
+    monkeypatch.setitem(voice.SETTINGS, "shown_model", "ecapa")
+    rows = synth_rows(blind=0.0)
+    assert voice_admin.calibrate(rows=rows, today="2026-12-01")["version"] == 1
+    res = voice_admin.calibrate(rows=rows, today="2026-12-02")                   # no new answers
+    assert res["written"] is False and res["version"] == 1
+    assert scoring.read_current()["fitted_on"] == "2026-12-02" and scoring.read_current()["version"] == 1
+    for i, day in enumerate(("2026-12-03", "2026-12-04", "2026-12-05")):
+        assert voice_admin.calibrate(rows=synth_rows(blind=0.0, seed=i + 1), today=day)["written"]
+    d = scoring.calibration_dir()
+    assert sorted(p.name for p in d.glob("model.v*.json")) == ["model.v3.json", "model.v4.json"]
+    assert sorted(p.name for p in d.glob("heldout.v*.json")) == ["heldout.v3.json", "heldout.v4.json"]
+    assert scoring.load_calibration().version == 4
+    calls = []
+
+    def boom(**kw):
+        calls.append(kw)
+        raise RuntimeError("fit failed")
+    monkeypatch.setattr(voice_admin, "calibrate", boom)
+    with pytest.raises(RuntimeError):
+        voice_admin.daily_calibrate("2026-12-06")
+    assert voice_admin.daily_calibrate("2026-12-06") is False and len(calls) == 1
+    assert scoring.read_current()["version"] == 4                                 # the calibration in force stays
 
 
 def test_auto_answers_enrolment_and_roll_call_rows_never_feed_the_fit(pilot_root, monkeypatch):
