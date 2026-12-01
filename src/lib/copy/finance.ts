@@ -216,7 +216,7 @@ export const UNPRICED = {
     `The figures shown are the month's closing copy, which includes ${n === 1 ? "this child" : "them"}. The live figures (Show live) and the drift leave them out. Nothing was changed.`,
   /** The closing copy is on screen but lacks some of them too. */
   snapshotLacks: (missing: number) =>
-    `The month's closing copy has no row for ${missing === 1 ? "one of them" : `${missing} of them`} either, so the figures below leave ${missing === 1 ? "that child" : "those children"} out as well, and Net profit is not worked out. Nothing was changed.`,
+    `${missing === 1 ? "One of them is" : `${missing} of them are`} not in the month's closing copy either, so the figures below leave ${missing === 1 ? "that child" : "those children"} out as well, and Net profit is not worked out. Nothing was changed.`,
   namesFailed: "Their names could not be read.",
 } as const;
 
