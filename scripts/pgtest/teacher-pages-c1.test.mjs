@@ -212,6 +212,34 @@ ok("the daily voice reading is its own line under the grid, never a fifth cell (
   /<\/p>\s*<RollCallLessonAction sessionId=\{lesson\.id\} state=\{state\} emphasis="primary" \/>/.test(nowNext)
   && (nowNext.match(/<RollCallLessonAction /g) || []).length === 1);
 ok("the tools button never moves while a dialog is open", /\[role="dialog"\]\[data-state="open"\]/.test(launcher));
+
+// ---------------------------------------------------------------- C7 TCH (R10 N5, N6): Live engagement's chips
+console.log("C7 TCH: Live engagement's chips");
+const LC = await (async () => {
+  const o = await build({ entryPoints: [resolve(repo, "src/components/teacher/liveChip.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+  const fq = join(mkdtempSync(join(tmpdir(), "teacher-pages-c1-lc-")), "module.mjs");
+  writeFileSync(fq, o.outputFiles[0].text);
+  return import(pathToFileURL(fq).href);
+})();
+const chipOf = (attendance, minutesSinceLast, pointsToday, running) => LC.liveChip({ attendance, minutesSinceLast, pointsToday, running });
+// Between lessons: the morning's keen child and a child with no point today look alike, with the day's points in words.
+const keen = chipOf("Present", 180, 12, false);
+const quietAllDay = chipOf("Present", null, 0, false);
+eq("between lessons a child who took part earlier is not painted as a warning", [keen.tone, keen.dot, keen.hint], ["still", false, "12 points today"]);
+eq("...and a child with no point today looks the same, with no 'this lesson' when there is none", [quietAllDay.tone, quietAllDay.dot, quietAllDay.hint], ["still", false, "No points today"]);
+ok("between lessons no chip has a recency dot or a recency tone", [chipOf("Present", 2, 5, false), chipOf("Late", 8, 1, false), chipOf(null, 40, 3, false)].every((c) => c.tone === "still" && !c.dot && !/engaged|this lesson/.test(c.hint)));
+eq("one point is said in the singular", LC.pointsTodayWords(1), "1 point today");
+eq("while a lesson runs engagement is judged as before: hot, warm, cold, none", [chipOf("Present", 3, 4, true).tone, chipOf("Present", 9, 4, true).tone, chipOf("Present", 30, 4, true).tone, chipOf("Present", null, 0, true).tone], ["hot", "warm", "cold", "none"]);
+ok("...each with its dot and its words", [chipOf("Present", 3, 4, true), chipOf("Present", null, 0, true)].every((c) => c.dot) && chipOf("Present", 3, 4, true).hint === "Last engaged 3 min ago · 4 points today");
+eq("Absent: its own word, at any time", [chipOf("Absent", null, 0, true), chipOf("absent", 5, 2, false)].map((c) => [c.tone, c.mark, c.dot]), [["absent", "Absent", false], ["absent", "Absent", false]]);
+eq("Excused: its own tone and word, never Absent's", [chipOf("Excused", null, 0, true), chipOf("Excused", null, 0, false)].map((c) => [c.tone, c.mark, c.hint]), [["excused", "Excused", "Excused today"], ["excused", "Excused", "Excused today"]]);
+const hud = src("src/components/teacher/LiveEngagementHUD.tsx");
+ok("the HUD draws every chip from liveChip, with the lesson's running state", /liveChip\(\{\s*attendance: s\.attendance,\s*minutesSinceLast: minutesSince\(s\.lastActivityAt\),\s*pointsToday: s\.pointsToday,\s*running,\s*\}\)/.test(hud));
+ok("nothing in the HUD is struck through, and Absent wears the register's danger tone and ×, Excused its ⊖",
+  !/line-through/.test(hud) && /tone === "absent" && "border-hec-danger\/30 bg-hec-danger-tint/.test(hud) && /tone === "excused" && "border-hec-line bg-hec-sunken/.test(hud)
+  && /const MarkIcon = mark === "Absent" \? X : CircleMinus;/.test(hud));
+ok("the recency dot is drawn only when liveChip gives one", /\{dot && \(\s*<span/.test(hud));
+ok("the HUD reads the school's day and clock, as Next lessons does", /const today = todayKey\(\);/.test(hud) && /const nowTime = dayjs\(\)\.tz\(\)\.format\("HH:mm:ss"\);/.test(hud) && !/toISOString\(\)\.slice\(0, 10\)/.test(hud));
 const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");
 ok("no 'Clear the link' button is left on a teacher page (R6 Minor 6)", !/clearLabel="Clear the link"/.test(personal) && !/\? "Clear the link"/.test(personal));
 ok("the leaderboard keeps its class in the address (R6 Minor 10)", !/useState<string \| null>\(null\);\s*\n\s*const setSelectedClassId/.test(src("src/pages/TeacherLeaderboards.tsx"))
