@@ -22,7 +22,7 @@ import { useMonthSnapshots } from "@/hooks/useMonthlyFinanceSnapshots";
 import { SmartFamilyPaymentModal } from "@/components/admin/SmartFamilyPaymentModal";
 import { BatchFamilyPaymentModal } from "@/components/admin/BatchFamilyPaymentModal";
 import { QuickPayPanel } from "@/components/admin/QuickPayPanel";
-import { CloseMonthDialog } from "@/components/admin/CloseMonthDialog";
+import { CloseMonthDialog, useClosingKnown } from "@/components/admin/CloseMonthDialog";
 import { EYEBROW, PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 import { FINANCE_ACTIONS, FINANCE_GROUPS, isFinanceView, type FinanceView } from "@/lib/copy/finance";
 
@@ -101,7 +101,10 @@ const FinanceTab = () => {
   // Close dialog makes (it is always mounted below), so no new request; while it is
   // unread or failed the label stays "Close" and the dialog checks for itself.
   const { data: monthCopy } = useMonthSnapshots(currentMonth);
-  const closeLabel = FINANCE_ACTIONS.close(dayjs(currentMonth + "-01").format("MMM YYYY"), (monthCopy?.length ?? 0) > 0);
+  // A month whose closing is "not known" (the Summary found a billed child unpriced and missing
+  // from the copy) says Close, not Re-close (C4, R7 Minor 2); the dialog says why Close is off.
+  const closing = useClosingKnown(currentMonth);
+  const closeLabel = FINANCE_ACTIONS.close(dayjs(currentMonth + "-01").format("MMM YYYY"), (monthCopy?.length ?? 0) > 0 && closing.notKnown === 0);
   const period ={ value: currentMonth, onChange: setCurrentMonth };
   const monthPicker = (
     <MonthPicker {...period} minMonth={earliestMonth} maxMonth={lastPickableMonth()} />
@@ -170,11 +173,16 @@ const FinanceTab = () => {
         // On a phone the description gives way to the month's figures (R5 Major 9).
         description={<span className="hidden sm:inline">Bills, payments, costs and closing, one month at a time.</span>}
         className="mb-6"
+        // The actions sit on their own row under the title at every width (C4, R7 Major 1):
+        // beside it, at 1024 px with the sidebar, the three buttons left the title ~115 px and
+        // it broke letter by letter ("Tuitio / n & / Mone / y").
+        actionsPlacement="below"
         actions={
           <>
-            {/* Phone: one row, the family payment first and the rest in a menu, so the
-                first screen reaches the month's figures (R5 Major 9). Same handlers. */}
-            <div className="flex gap-2 sm:hidden">
+            {/* Phone and small tablet (below md, also a 1280 screen at 200 % zoom): one row,
+                the family payment first and the rest in a menu, so the first screen reaches
+                the month's figures (R5 Major 9, R7 Minor 8). Same handlers. */}
+            <div className="flex min-w-full gap-2 md:hidden">
               <Button onClick={() => setSmartPaymentOpen(true)} className="min-h-hec-target min-w-0 flex-1 gap-2 whitespace-normal">
                 <Wallet className="h-4 w-4 shrink-0" aria-hidden />
                 {FINANCE_ACTIONS.phonePrimary}
@@ -199,7 +207,7 @@ const FinanceTab = () => {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            <div className="hidden sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+            <div className="hidden md:flex md:flex-wrap md:items-center md:gap-3">
               <Button onClick={() => setSmartPaymentOpen(true)} className="min-h-hec-target gap-2">
                 <Wallet className="h-4 w-4" aria-hidden />
                 {FINANCE_ACTIONS.single}
@@ -226,7 +234,7 @@ const FinanceTab = () => {
           Every group's panels are portalled into one place under the nav, so the open
           view always sits below all the groups; Radix keeps the tab/panel wiring. */}
       <nav aria-label="Finance views">
-        <div className="space-y-1 sm:hidden">
+        <div className="space-y-1 md:hidden">
           <Label htmlFor="finance-view-select" className="text-hec-small font-medium text-hec-ink-soft">
             Finance view
           </Label>
@@ -246,7 +254,7 @@ const FinanceTab = () => {
             </SelectContent>
           </Select>
         </div>
-        <div className="hidden flex-wrap items-end gap-x-8 gap-y-4 sm:flex">
+        <div className="hidden flex-wrap items-end gap-x-8 gap-y-4 md:flex">
           {FINANCE_GROUPS.map((group) => (
             <div key={group.key} className="min-w-0 max-w-full">
               <p aria-hidden="true" className={EYEBROW}>{group.label}</p>
