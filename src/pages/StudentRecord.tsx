@@ -41,6 +41,8 @@ const FIT = "px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2";
  * (never an alarm). The recorder itself is not touched.
  * C4 STU (R7 S1): the easy recorder only for the young and early bands (a teenager gets the plain one); a hand-in
  * plays the same moment and saved result as in the homework sheet, with no emoji toast and no server words.
+ * C5 STU (R8-STUDENT V5): the page's words follow the band's rule like every other student page (they were bilingual
+ * for everyone, above a recorder that follows the band): the Vietnamese beneath for the bands that read it.
  */
 export default function StudentRecord() {
   const { studentId } = useStudentProfile();
@@ -97,17 +99,17 @@ export default function StudentRecord() {
     <Layout title={wallsCopy["record.title"].en}>
       <Page variant="reading" className={FIT}>
         <PageHeader
-          title={<BiText always entry={wallsCopy["record.title"]} />}
-          description={<BiText always entry={wallsCopy["record.foot"]} />}
+          title={<BiText entry={wallsCopy["record.title"]} />}
+          description={<BiText entry={wallsCopy["record.foot"]} />}
         />
 
         {!studentId ? (
-          <EmptyState kind="none" as="h2" title={<BiText always entry={wallsCopy["record.title"]} />} body={<Bi k="rec.pick" />} />
+          <EmptyState kind="none" as="h2" title={<BiText entry={wallsCopy["record.title"]} />} body={<Bi k="rec.pick" />} />
         ) : open ? (
           <div className="space-y-3">
             {tasks.length > 1 && (
               <Button variant="quiet" className="h-auto min-h-hec-target whitespace-normal" onClick={() => setOpenId(null)}>
-                <ChevronLeft className="mr-1 h-4 w-4 shrink-0" aria-hidden /> <BiText always entry={wallsCopy["record.all"]} />
+                <ChevronLeft className="mr-1 h-4 w-4 shrink-0" aria-hidden /> <BiText entry={wallsCopy["record.all"]} />
               </Button>
             )}
             <h2 className="break-words font-display text-hec-h2 font-medium text-hec-ink">{open.title}</h2>
@@ -131,18 +133,18 @@ export default function StudentRecord() {
           <EmptyState
             kind="none"
             as="h2"
-            title={<BiText always entry={wallsCopy["record.empty"]} />}
+            title={<BiText entry={wallsCopy["record.empty"]} />}
             body={<></>}
             action={
               <Button asChild variant="outline" className="h-auto min-h-hec-target whitespace-normal">
-                <Link to="/student/videos"><BiText always entry={wallsCopy["record.seeVideos"]} /></Link>
+                <Link to="/student/videos"><BiText entry={wallsCopy["record.seeVideos"]} /></Link>
               </Button>
             }
           />
         ) : (
           <div className="space-y-8">
             {todo.length > 0 && (
-              <Section divided={false} size="md" title={<BiText always entry={wallsCopy["record.todo"]} />}>
+              <Section divided={false} size="md" title={<BiText entry={wallsCopy["record.todo"]} />}>
                 <ul className="space-y-3">
                   {todo.map((t) => (
                     <li key={t.id}><TaskRow task={t} onOpen={() => setOpenId(t.id)} /></li>
@@ -151,7 +153,7 @@ export default function StudentRecord() {
               </Section>
             )}
             {rest.length > 0 && (
-              <Section divided={todo.length > 0} size="md" title={<BiText always entry={wallsCopy["record.sent"]} />}>
+              <Section divided={todo.length > 0} size="md" title={<BiText entry={wallsCopy["record.sent"]} />}>
                 <ul className="space-y-3">
                   {rest.map((t) => (
                     <li key={t.id}><TaskRow task={t} onOpen={() => setOpenId(t.id)} /></li>
@@ -185,16 +187,16 @@ function TaskRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
         <span className="block break-words text-hec-h3 font-medium text-hec-ink">{task.title}</span>
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {task.status === "approved" && (
-            <span className={STATUS_LINE}><CheckCircle2 className="h-4 w-4 shrink-0 text-hec-leaf" aria-hidden /><BiText always entry={wallsCopy["record.approved"]} /></span>
+            <span className={STATUS_LINE}><CheckCircle2 className="h-4 w-4 shrink-0 text-hec-leaf" aria-hidden /><BiText entry={wallsCopy["record.approved"]} /></span>
           )}
           {task.status === "sent" && (
-            <span className={STATUS_LINE}><BiText always entry={wallsCopy["record.withTeacher"]} /></span>
+            <span className={STATUS_LINE}><BiText entry={wallsCopy["record.withTeacher"]} /></span>
           )}
           {task.status === "returned" && (
-            <span className={STATUS_LINE}><RotateCcw className="h-4 w-4 shrink-0" aria-hidden /><BiText always entry={wallsCopy["record.again"]} /></span>
+            <span className={STATUS_LINE}><RotateCcw className="h-4 w-4 shrink-0" aria-hidden /><BiText entry={wallsCopy["record.again"]} /></span>
           )}
           {task.status === "todo" && !task.due && (
-            <span className="text-hec-small text-hec-ink-soft"><BiText always entry={wallsCopy["record.ready"]} /></span>
+            <span className="text-hec-small text-hec-ink-soft"><BiText entry={wallsCopy["record.ready"]} /></span>
           )}
           {/* a due date is a plain date, past or not */}
           {!done && task.due && (

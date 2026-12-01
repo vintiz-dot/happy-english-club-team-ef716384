@@ -20,14 +20,24 @@
  *            "Next homework" at its foot (`onPhaseChange`). A reload shows the same.
  *   graded   the teacher's approved report, the video and the family share button, as before.
  * Every word is the student copy (src/lib/copy/student.ts, `vhw.*`), the Vietnamese beneath for the bands that read it.
+ *
+ * C5 STU (R8-STUDENT V1, V2, V4, V5), presentation and flow only; the uploads, the writes, the analysis call and the
+ * tidy-up are unchanged:
+ *   V1  In a homework sheet the form's ONE primary is at the sheet's foot (`sendSlot`, the recorder's "Record my
+ *       video" ... "Send this one"), with "Choose a video" beside it (`asideSlot`). The task (the recorder's cue card)
+ *       comes first; "What your teacher looks for" is folded under the recorder. A teacher's note on a video sent back
+ *       sits above the recorder: it is why the child is recording again.
+ *   V2  A failed send has ONE way to send again: the primary reads "Try again"; the panel only says what happened.
+ *   V4  The panel is the only thing that says it: no toast lands on the sheet's foot beside it.
+ *   V5  Every line, Try again included, follows the band's rule (Bi / `beneath`), and the recorder is told it.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { AlertCircle, CheckCircle2, RefreshCw, RotateCw, Star } from "lucide-react";
+import { CheckCircle2, ChevronDown, RefreshCw, RotateCw, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { soundManager } from "@/lib/soundManager";
 import { VideoRecorder } from "./VideoRecorder";
@@ -37,12 +47,14 @@ import { ShareVideoButton } from "./ShareVideoButton";
 import { VIDEO_BUCKET, extFor, videoDb, type RecordedTake } from "@/lib/video/recorder";
 import { withRetry } from "@/lib/video/kidVideo";
 import { useAgeBand } from "@/hooks/useAgeBand";
-import { ErrorState, SkeletonText } from "@/components/aurelia";
+import { SkeletonText } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { HandInMoment } from "@/components/student/HandInMoment";
 import { handedWhen } from "@/components/student/homework/handedWhen";
 import { BUTTON_SECONDARY, FOCUS } from "@/components/student/nova/ivory";
 import { pressClass } from "@/components/fx/Pressable";
+import { Disclosure } from "@/components/fx/Disclosure";
+import { FailPanel } from "@/components/student/homework/FailPanel";
 import { useMotionLevel } from "@/components/fx/motion";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { StudentCopyKey } from "@/lib/copy/student";
@@ -102,6 +114,8 @@ export default function VideoHomeworkSubmission({
   onSuccess,
   kid: kidProp = false,
   onPhaseChange,
+  sendSlot,
+  asideSlot,
 }: {
   homeworkId: string;
   studentId: string;
@@ -111,6 +125,10 @@ export default function VideoHomeworkSubmission({
   kid?: boolean;
   /** told whenever the state changes, so a sheet can put the right action at its foot */
   onPhaseChange?: (phase: VideoHandInPhase) => void;
+  /** where the form's one primary goes (a homework sheet's pinned foot); not given = under the camera, as before */
+  sendSlot?: HTMLElement | null;
+  /** where the form's secondary ("Choose a video") goes, beside that primary; not given = under the camera */
+  asideSlot?: HTMLElement | null;
 }) {
   const qc = useQueryClient();
   // The two youngest bands always get the easy recorder, whatever the caller passed (brief G6). Never a teenager's,
@@ -132,6 +150,9 @@ export default function VideoHomeworkSubmission({
   const heldBefore = useRef<string>("none");
   const alertRef = useRef<HTMLDivElement>(null);
   const focusTarget = useRef<HTMLParagraphElement>(null);
+  /** "What your teacher looks for": folded under the task until the child opens it (C5 STU, R8 V1) */
+  const [showCriteria, setShowCriteria] = useState(false);
+  const criteriaId = useId();
 
   /** A toast in the student copy: the Vietnamese beneath only for the bands that read it. */
   const sayLine = (k: StudentCopyKey) => (beneath ? { description: vi(k) } : undefined);
@@ -256,10 +277,10 @@ export default function VideoHomeworkSubmission({
     },
     onError: (e: unknown) => {
       // C4 STU (R7 S1, R6 N4): the child is never shown the storage server's own words ("Upload failed: ..."). The
-      // panel under the recorder says what happened and offers Try again with the same recording; the toast says the
-      // same short line. The server's text stays in the console for whoever looks into it.
+      // panel under the recorder says what happened, and the recorder's send reads "Try again" with the same
+      // recording. C5 STU (R8 V4): no toast beside the panel (it landed on the sheet's foot and was heard twice).
+      // The server's text stays in the console for whoever looks into it.
       console.error("Video hand-in failed:", e);
-      toast.error(en("vhw.failTitle"), sayLine("vhw.failTitle"));
     },
     onSettled: () => setProgress(0),
   });
@@ -277,18 +298,19 @@ export default function VideoHomeworkSubmission({
     },
   });
 
-  /** Sends a take, remembering it (for Try again) and the video the school held before it (for the read-back). */
+  /**
+   * Sends a take, remembering it and the video the school held before it (for the read-back). After a failure the
+   * recorder's send reads "Try again" and sends the SAME take through here: nothing has to be recorded twice.
+   */
   const startSend = (take: RecordedTake) => {
+    if (send.isPending) return;
     lastTake.current = take;
     heldBefore.current = state?.submission?.video_path ?? "none";
     send.mutate(take);
   };
-  const retry = () => {
-    if (lastTake.current && !send.isPending) startSend(lastTake.current);
-  };
   /**
-   * The recorder's take changed (a retake, a new recording, a video chosen from the phone): Try again would send the
-   * OLD take, so the failed send's panel goes and the recorder's own "Send this one" sends the new one (code review).
+   * The recorder's take changed (a retake, a new recording, a video chosen from the phone): the failed send's panel
+   * goes, and the recorder's send says "Send this one" again, for the new take (code review).
    */
   const onTakeChange = (take: RecordedTake | null) => {
     if (take === lastTake.current) return;
@@ -345,21 +367,13 @@ export default function VideoHomeworkSubmission({
     // draw this for a video homework)
     if (isLoading) return <SkeletonText lines={4} label={en("vhw.loading")} />;
     if (readFailed) {
-      return (
-        <ErrorState
-          title={<Bi k="next.error" />}
-          body={<Bi k="hwd.readbackFailBody" />}
-          onRetry={() => void refetch()}
-          retrying={isFetching}
-          retryLabel={en("next.retry")}
-          retryingLabel={en("next.retrying")}
-        />
-      );
+      // the sheet's one failure look, its Try again on the band's rule (C5 STU, R8 V5)
+      return <FailPanel title="next.error" body="hwd.readbackFailBody" onRetry={() => void refetch()} retrying={isFetching} />;
     }
     return null;
   }
 
-  // The cue card holds the homework itself; the "looking for" list sits above it.
+  // The cue card holds the homework itself: it comes first; the "looking for" list is folded under the recorder.
   const cue = strip(state.prompt).slice(0, 300) || state.looking_for?.summary || state.title;
   const when = handedWhen(sub?.submitted_at);
 
@@ -438,7 +452,7 @@ export default function VideoHomeworkSubmission({
                 </div>
                 <button type="button" onClick={() => void refetch()} disabled={isFetching} className={cn(SECONDARY, pressClass, FOCUS)}>
                   <RotateCw className="h-4 w-4 shrink-0" aria-hidden />
-                  {isFetching ? en("next.retrying") : en("hwd.retry")}
+                  <Bi k={isFetching ? "next.retrying" : "hwd.retry"} viClassName="text-hec-caption" />
                 </button>
               </div>
             ) : (
@@ -475,25 +489,14 @@ export default function VideoHomeworkSubmission({
     );
   }
 
-  // phase === "form": what the teacher is looking for, their note, the recorder; sending and a failed send under it
+  // phase === "form" (C5 STU, R8 V1): a teacher's note on a video sent back, the recorder with the task first (its cue
+  // card), sending and a failed send under it, then what the teacher looks for (folded) and the share switch. In a
+  // sheet the recorder's one primary is at the foot.
+  const criteria = state.looking_for?.criteria ?? [];
   return (
     <>
       {momentLayer}
       <div className="min-w-0 space-y-4">
-        {state.looking_for?.criteria?.length ? (
-          <div className="rounded-hec-md bg-hec-sunken p-3">
-            <p className="mb-1 flex items-start gap-1.5 text-hec-small font-medium text-hec-ink-soft">
-              <Star className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <Bi k="vhw.lookingFor" viClassName="text-hec-caption" />
-            </p>
-            <ul className="list-disc space-y-0.5 pl-5 text-hec-body text-hec-ink">
-              {state.looking_for.criteria.map((c) => (
-                <li key={c} className="break-words">{c}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
         {sub?.status === "returned" && sub.teacher_note && (
           <div className="rounded-hec-md border border-hec-line bg-hec-sunken p-3">
             <p className="mb-1 text-hec-small font-medium text-hec-ink-soft">
@@ -511,6 +514,10 @@ export default function VideoHomeworkSubmission({
           onTakeChange={onTakeChange}
           busy={send.isPending}
           kid={kid}
+          viBeneath={beneath}
+          primarySlot={sendSlot}
+          secondarySlot={asideSlot}
+          sendFailed={failed}
         />
 
         {send.isPending && (
@@ -522,32 +529,37 @@ export default function VideoHomeworkSubmission({
           </div>
         )}
 
-        {/* A send that failed says so in the school's words and sends the SAME recording again. */}
-        {failed && (
-          <div
-            ref={alertRef}
-            role="alert"
-            className="flex scroll-mb-24 flex-col gap-3 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-4 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="flex min-w-0 items-start gap-2">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-hec-danger" aria-hidden />
-              <div className="min-w-0 space-y-1">
-                <p className="text-hec-body font-semibold text-hec-ink">
-                  <Bi k="vhw.failTitle" />
-                </p>
-                <p className="text-hec-small text-hec-ink-soft">
-                  <Bi k="vhw.failBody" />
-                </p>
-              </div>
-            </div>
-            {lastTake.current && (
-              <button type="button" onClick={retry} className={cn(SECONDARY, pressClass, FOCUS, "shrink-0 justify-center")}>
-                <RotateCw className="h-4 w-4 shrink-0" aria-hidden />
-                {en("hwd.retry")}
-              </button>
-            )}
+        {/* A send that failed says so in the school's words; the recorder's send now reads "Try again" (R8 V2). */}
+        {failed && <FailPanel ref={alertRef} title="vhw.failTitle" body="vhw.failBody" className="scroll-mb-24" />}
+
+        {criteria.length ? (
+          <div className="min-w-0">
+            <button
+              type="button"
+              onClick={() => setShowCriteria((v) => !v)}
+              aria-expanded={showCriteria}
+              aria-controls={criteriaId}
+              className={cn(
+                "flex min-h-hec-target w-full items-center justify-between gap-3 rounded-hec-md border border-hec-line-strong bg-hec-raised px-4 py-2 text-left text-hec-small font-medium text-hec-ink hover:bg-hec-sunken",
+                pressClass,
+                FOCUS,
+              )}
+            >
+              <span className="flex min-w-0 items-start gap-2">
+                <Star className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
+                <Bi k="vhw.lookingForToggle" viClassName="text-hec-caption" />
+              </span>
+              <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0", showCriteria && "rotate-180")} />
+            </button>
+            <Disclosure id={criteriaId} open={showCriteria}>
+              <ul className="list-disc space-y-0.5 pb-1 pl-9 pt-3 text-hec-body text-hec-ink">
+                {criteria.map((c) => (
+                  <li key={c} className="break-words">{c}</li>
+                ))}
+              </ul>
+            </Disclosure>
           </div>
-        )}
+        ) : null}
 
         {shareRow}
       </div>

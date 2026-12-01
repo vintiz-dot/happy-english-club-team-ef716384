@@ -28,6 +28,15 @@
  * homework" at the foot (S1); on a phone the way back's words start on the content's edge (S10); and when the child's
  * motion is Off (or the device asks for less motion) the sheet and the dialog are drawn in place with no entrance at
  * all, so their first frame is the finished one (a capture at 1280 caught the dialog before its 0 s entrance began).
+ *
+ * C5 STU (1 Dec 2026, R8-STUDENT):
+ *   V1  the foot has a place for the answer box's secondary as well (`asideSlot`: a video's "Choose a video"): on a
+ *       phone it shares the way back's row, at its right, so the foot stays two rows; from `sm` it sits just left of
+ *       the primary in the one row. A video homework's form now reports "form", so its recorder's one primary ("Record
+ *       my video" ... "Send this one") is at the foot like the written "Send to my teacher".
+ *   V3  on a phone the close button lives in a bar of its own that does not scroll (the drag handle centred, the X at
+ *       its right), above the scrolling page, so nothing scrolls under a floating button any more (it covered the
+ *       young recorder's current step). The bar's hairline shows once the page has scrolled under it.
  */
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -108,7 +117,7 @@ const BACK = cn(
  * two lines (the widest, "Send to my teacher" in the young scale, needs about 220 px; the row is 343 px at 375 px);
  * its own width beside the way back from `sm`.
  */
-const FOOT_PRIMARY = cn(PRIMARY, "w-full text-center sm:ml-auto sm:w-auto");
+const FOOT_PRIMARY = cn(PRIMARY, "col-span-2 w-full text-center sm:ml-auto sm:w-auto");
 
 /** A numbered step: the number (or a tick for a result), a heading, then the content. */
 function Step({ n, title, children }: { n: number; title: React.ReactNode; children: React.ReactNode }) {
@@ -156,6 +165,10 @@ export default function HomeworkDetailDialog({
   const whatId = useId();
   // where the answer box puts its one primary button, and which state it is in (form, waiting, result, ...)
   const [sendSlot, setSendSlot] = useState<HTMLDivElement | null>(null);
+  /** where the answer box puts a secondary beside that primary (a video's "Choose a video", C5 STU R8 V1) */
+  const [asideSlot, setAsideSlot] = useState<HTMLDivElement | null>(null);
+  /** the phone's page has scrolled under the close bar: the bar shows its hairline (R8 V3) */
+  const [scrolled, setScrolled] = useState(false);
   const [phase, setPhase] = useState<SubmissionPhase | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   // the title takes focus when the sheet opens and when "Next homework" swaps the item (R5 m2, m3)
@@ -217,6 +230,8 @@ export default function HomeworkDetailDialog({
     setShowWhat(!(getHomeworkStatus(homework) === "graded" && !isReadOnly));
     // (the answer box is keyed by the homework, so it mounts again and reports its own state: "loading" first)
     scroller.current?.scrollTo({ top: 0 });
+    // (and the phone's close bar loses its hairline: nothing is under it now)
+    setScrolled(false);
     // the button that was pressed is gone with the old answer box: focus goes to the new homework's title
     titleRef.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -238,8 +253,7 @@ export default function HomeworkDetailDialog({
   );
 
   const header = (
-    <header className="relative shrink-0 border-b border-hec-line bg-hec-raised px-4 pb-4 pt-3 sm:px-6 sm:pt-5">
-      {isMobile && <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-hec-line-strong" aria-hidden />}
+    <header className={cn("relative shrink-0 border-b border-hec-line bg-hec-raised px-4 pb-4 sm:px-6", isMobile ? "pt-0 sm:pt-2" : "pt-3 sm:pt-5")}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -271,8 +285,8 @@ export default function HomeworkDetailDialog({
             );
           })()}
         </div>
-        {/* On a phone the close button floats over the sheet instead (see below). */}
-        {isMobile ? <div className="h-11 w-11 shrink-0" aria-hidden /> : closeButton}
+        {/* On a phone the close button is in the sheet's own bar, which does not scroll (see below; C5 STU, R8 V3). */}
+        {!isMobile && closeButton}
       </div>
     </header>
   );
@@ -384,6 +398,7 @@ export default function HomeworkDetailDialog({
                 onSuccess={closeAndRefresh}
                 stayOnResult={live}
                 sendSlot={sendSlot}
+                asideSlot={asideSlot}
                 onPhaseChange={setPhase}
                 listFailed={listFailed}
                 listRetrying={listRetrying}
@@ -441,12 +456,19 @@ export default function HomeworkDetailDialog({
   // answer"), ready ("Send to my teacher" / "Send again"), sending ("Sending…"), the saved result ("Next homework",
   // or "See what's next" when nothing else is open) and a marked or loading answer (the way back alone). From `sm`
   // they share one row, as before.
+  // C5 STU (R8 V1): a phone's foot is a grid (the way back and the answer box's secondary on the first row, the one
+  // primary under them across the width); from `sm` one row, the way back at the left and the rest at the right.
   const foot = showFoot ? (
     <div className="shrink-0 border-t border-hec-line bg-hec-raised px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 sm:pb-4">
-      <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+      <div className="grid min-w-0 grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 sm:flex sm:flex-row sm:gap-3">
         {homeLink}
-        {/* the answer box portals its button here while its form is open */}
-        <div ref={setSendSlot} className="flex w-full min-w-0 empty:hidden sm:ml-auto sm:w-auto" />
+        {/* from sm, everything after the way back goes to the right of the row */}
+        <div aria-hidden className="hidden sm:block sm:flex-1" />
+        {/* the answer box's secondary ("Choose a video"): at the right of the way back's row on a phone (its words on
+            the content's right edge), just left of the primary from sm */}
+        <div ref={setAsideSlot} className="col-start-2 row-start-1 -mr-3 flex min-w-0 justify-end empty:hidden sm:mr-0 sm:shrink-0" />
+        {/* the answer box portals its one primary here while its form is open */}
+        <div ref={setSendSlot} className="col-span-2 flex w-full min-w-0 empty:hidden sm:w-auto" />
         {nextAction}
       </div>
     </div>
@@ -463,9 +485,21 @@ export default function HomeworkDetailDialog({
             overlayTime,
           )}
         >
+          {/* C5 STU (R8 V3): the drag handle and the close button in a bar that does not scroll; the page scrolls beneath
+              it, never under a floating button. Its hairline appears once something has scrolled under it. */}
+          <div
+            className={cn(
+              "relative flex shrink-0 items-start justify-end border-b bg-hec-raised px-3 pb-1 pt-2",
+              scrolled ? "border-hec-line" : "border-transparent",
+            )}
+          >
+            <div className="absolute left-1/2 top-2 h-1.5 w-11 -translate-x-1/2 rounded-full bg-hec-line-strong" aria-hidden />
+            {closeButton}
+          </div>
           {/* Header scrolls with the page, so a long title never pins a third of the screen. */}
           <div
             ref={scroller}
+            onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 2)}
             className={cn(
               "min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain",
               foot ? "pb-6" : "pb-[max(1.5rem,env(safe-area-inset-bottom))]",
@@ -475,7 +509,6 @@ export default function HomeworkDetailDialog({
             {body}
           </div>
           {foot}
-          <div className="absolute right-3 top-6 z-20">{closeButton}</div>
         </SheetContent>
       </Sheet>
     );
