@@ -20,6 +20,9 @@ const db = supabase as any;
  * Aurelia C3 (R6 Major 1, the Report region): shaped loading, hec type, hairline rows, 44 px controls with names, a
  * failed read said as failed with Try again (never "not switched on"), a refused save in the house's words with the
  * server's own behind "Details". The reads and both writes are unchanged.
+ *
+ * Aurelia C4: a failed read of the class's book is said as failed with Try again (R7 Minor 6), and "Add" is an outline
+ * button (R7 Minor 4).
  */
 export default function LessonPlanPicker({ sessionId, classId, date, canEdit }: { sessionId: string; classId: string; date: string; canEdit: boolean }) {
   const qc = useQueryClient();
@@ -28,11 +31,13 @@ export default function LessonPlanPicker({ sessionId, classId, date, canEdit }: 
   // The class's own course and level, from its curriculum text. A class whose book
   // is unset, or is not one of ours, gets no picker; the IELTS class (Sun Class) has
   // no course-book lessons to pick from. Never another course's lessons.
+  // A refused or dropped read is a failure, said as one (C4, R7 Minor 6): never "this class's book is not set".
   const book = useQuery({
     queryKey: ["lesson-plan-book", classId],
     staleTime: 10 * 60_000,
     queryFn: async () => {
-      const { data } = await db.from("classes").select("curriculum").eq("id", classId).maybeSingle();
+      const { data, error } = await db.from("classes").select("curriculum").eq("id", classId).maybeSingle();
+      if (error) throw error;
       return { text: (data?.curriculum as string | null) ?? null, ...courseOf(data?.curriculum) };
     },
   });
@@ -113,6 +118,13 @@ export default function LessonPlanPicker({ sessionId, classId, date, canEdit }: 
 
   const note = "text-hec-small text-hec-ink-soft";
   if (book.isLoading) return <SkeletonRows rows={1} figure={false} label="Loading the class's course book" />;
+  if (book.error) {
+    return (
+      <ErrorState title="The class's course book could not be read"
+        body="So the course-book lessons cannot be offered. Nothing was changed, and the report can still be built."
+        onRetry={() => void book.refetch()} retrying={book.isFetching} />
+    );
+  }
   if (curriculum === "hec-ielts-sl") {
     return <p className={note}>This class follows HEC's own IELTS Speaking &amp; Listening programme, which has no course-book lesson to choose. The report is written from the lesson itself.</p>;
   }
@@ -185,7 +197,8 @@ export default function LessonPlanPicker({ sessionId, classId, date, canEdit }: 
               ))}
             </SelectContent>
           </Select>
-          <Button size="sm" onClick={() => { if (pick) add.mutate(pick); }} disabled={!pick || add.isPending} aria-busy={add.isPending || undefined}>
+          {/* Outline (C4, R7 Minor 4): the Report region keeps one filled button, Build report or Approve. */}
+          <Button size="sm" variant="outline" onClick={() => { if (pick) add.mutate(pick); }} disabled={!pick || add.isPending} aria-busy={add.isPending || undefined}>
             <Plus aria-hidden="true" className="h-4 w-4" />{add.isPending ? "Adding…" : "Add"}
           </Button>
         </div>
