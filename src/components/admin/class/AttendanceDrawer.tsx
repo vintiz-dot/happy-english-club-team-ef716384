@@ -117,6 +117,9 @@ const RegisterRow = memo(function RegisterRow({
   onVisit,
 }: RegisterRowProps) {
   const changed = canEdit && mark !== undefined && mark !== student.status;
+  const words = student.full_name.trim().split(/\s+/);
+  const lastWord = words.pop() ?? "";
+  const rest = words.join(" ");
   return (
     <div
       data-student-id={student.id}
@@ -129,14 +132,17 @@ const RegisterRow = memo(function RegisterRow({
         "sm:gap-x-4 sm:border sm:border-hec-line sm:bg-hec-surface sm:px-4 sm:py-2.5",
         // The row the teacher is on is unmistakable without colour: a ring all round and a raised surface.
         "transition-colors duration-hec-hover ease-hec",
-        "focus-within:bg-hec-raised focus-within:ring-2 focus-within:ring-inset focus-within:ring-hec-ring",
+        // R6 Minor 3: only a keyboard focus (focus-visible) lights the row, not the first programmatic focus on open.
+        "has-[:focus-visible]:bg-hec-raised has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-hec-ring",
         "data-[current]:bg-hec-raised data-[current]:ring-2 data-[current]:ring-inset data-[current]:ring-hec-ring",
       )}
     >
       <span className="flex min-w-0 items-center gap-1">
         <span className="flex min-w-0 flex-col">
           <span className="min-w-0 whitespace-normal break-words hyphens-none text-hec-body font-medium leading-snug text-hec-ink">
-            {student.full_name}
+            {/* R6 Minor 11: the proof lock sits right after the last word (never its own column), so a short name
+                is not broken by it ("Lê Minh / Châu"). */}
+            {lastWord ? <>{rest}{rest ? " " : ""}<span className="whitespace-nowrap">{lastWord}{proofReason && <ProofLock reason={proofReason} />}</span></> : student.full_name}
           </span>
           {/* This child's mark on screen is not the stored one yet (changed here, or kept on this device from
               earlier): said in words under the name. "Changed", not "Not saved": that word is kept for a save
@@ -148,7 +154,6 @@ const RegisterRow = memo(function RegisterRow({
             </span>
           )}
         </span>
-        {proofReason && <ProofLock reason={proofReason} />}
       </span>
       {/* Present / Absent / Excused side by side, icon and word each; the chosen one raised and outlined. A tap or
           1 / 2 / 3 sets the mark (the register's setMark: same local state, same proof lock); left / right change
@@ -602,12 +607,23 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   // first child's chosen mark when the list is there and can be marked, else to the sheet's title.
   const titleRef = useRef<HTMLHeadingElement>(null);
   const focusOnListPending = useRef(false);
+  const failRef = useRef<HTMLDivElement>(null);
+  // The read fails after the sheet opened (focus is still on the title): Try again takes it.
+  useEffect(() => {
+    if (studentsFailed && document.activeElement === titleRef.current) failRef.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [studentsFailed]);
   const firstMark = () => listRef.current?.querySelector<HTMLElement>('[data-register-chip][tabindex="0"]') ?? null;
   const onOpenAutoFocus = (e: Event) => {
     e.preventDefault();
     const chip = canEdit ? firstMark() : null;
     if (chip) {
       chip.focus();
+      return;
+    }
+    // R6 Minor 2: a register that could not be read has one action, Try again: it takes the focus, not the title.
+    const retry = failRef.current?.querySelector<HTMLElement>("button");
+    if (studentsFailed && retry) {
+      retry.focus();
       return;
     }
     titleRef.current?.focus();
@@ -859,7 +875,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
           <SheetTitle
             ref={titleRef}
             tabIndex={-1}
-            className="rounded-hec-sm focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+            className="rounded-hec-sm focus:outline-none"
           >
             {canEdit ? "Mark attendance" : "Register"}
           </SheetTitle>
@@ -1072,12 +1088,14 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
 
           {studentsLoading && <SkeletonRows rows={6} label="Loading the register" />}
           {studentsFailed && (
-            <ErrorState
-              title="The register could not be loaded"
-              body="Nothing was changed. Try again before marking."
-              onRetry={() => void refetchStudents()}
-              retrying={studentsFetching}
-            />
+            <div ref={failRef}>
+              <ErrorState
+                title="The register could not be loaded"
+                body="Nothing was changed. Try again before marking."
+                onRetry={() => void refetchStudents()}
+                retrying={studentsFetching}
+              />
+            </div>
           )}
           {!studentsLoading && !studentsFailed && students && students.length === 0 && (
             <EmptyState
@@ -1111,7 +1129,10 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
               marks) is a 2 x 2 block on the right of its row. From sm the card rows are as they were. */}
           <div
             ref={listRef}
-            className={ivory ? "divide-y divide-hec-line border-y border-hec-line sm:space-y-2 sm:divide-y-0 sm:border-y-0" : "space-y-2"}
+            className={ivory
+              // R7 N10: a list with no rows (a failed read, no children, no match) draws no hairlines of its own.
+              ? cn("sm:space-y-2 sm:divide-y-0 sm:border-y-0", !studentsFailed && (filteredStudents?.length ?? 0) > 0 && "divide-y divide-hec-line border-y border-hec-line")
+              : "space-y-2"}
           >
             {!studentsFailed && filteredStudents?.map((student: any) => ivory ? (
               <RegisterRow
