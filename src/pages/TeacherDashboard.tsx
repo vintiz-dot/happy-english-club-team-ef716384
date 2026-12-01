@@ -297,7 +297,7 @@ function TeacherDashboardInner() {
   });
   // A TA the function answered for with no row had no paid lessons yet.
   const payrollKnown = !!payrollView && (payrollView.found || payrollView.answered);
-  const unavailable = <span className="text-hec-body font-normal text-hec-ink-soft">figure unavailable</span>;
+  const unavailable = <span className="text-hec-body font-normal text-hec-ink-soft">Figure unavailable</span>;
 
   useEffect(() => {
     if (!teacherId) return;
@@ -431,7 +431,7 @@ function TeacherDashboardInner() {
               <ul className="space-y-2">
                 {waiting.map(({ lesson, state }) => (
                   <li key={lesson.id} className="space-y-0.5">
-                    <p className="text-hec-small text-hec-ink">
+                    <p className="text-pretty text-hec-small text-hec-ink">
                       <span className="font-semibold [hyphens:none]">{lesson.class_name}</span>
                       <span className="text-hec-ink-soft">
                         {/* lessonState's words: "not marked" = nobody saved this register yet. */}
@@ -606,7 +606,7 @@ function TeacherDashboardInner() {
                       >
                         {classData.name}
                       </span>
-                      {/* One link to the class page (its tabs are not deep-linkable yet), so it says only that. */}
+                      {/* One link to the class page (its tabs are linked from elsewhere with ?tab=, but this row is one plain link), so it says only that. */}
                       <span className="block text-hec-small text-hec-ink-soft">Open class</span>
                     </span>
                     <ChevronRight aria-hidden="true" className="mt-1 h-5 w-5 shrink-0 text-hec-ink-faint group-hover:text-hec-ink" />

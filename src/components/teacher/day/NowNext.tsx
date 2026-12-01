@@ -156,7 +156,7 @@ export function NowNext<T extends DayTimelineLesson>({
         <div className="flex flex-col gap-1 sm:shrink-0 2xl:items-end">
           <LessonActions sessionId={lesson.id} state={state} note={note} emphasis="primary" stretch className="2xl:justify-end" />
           {links && links.length > 0 && (
-            <p className="flex flex-wrap items-center gap-x-4 2xl:justify-end">
+            <p className="grid grid-cols-2 gap-x-4 text-balance sm:max-w-xl 2xl:flex 2xl:max-w-none 2xl:flex-wrap 2xl:items-center 2xl:justify-end">
               {links.map((l) => (
                 <TextLink key={l.to} to={l.to}>
                   {l.label}
