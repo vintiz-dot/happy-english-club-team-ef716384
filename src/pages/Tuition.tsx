@@ -40,16 +40,21 @@ import {
   emptyRosterState,
   leftChildMonth,
   leftChildrenWithBills,
+  leftPartView,
+  leftReadOf,
   monthFromAddress,
   monthsOffered,
   normalizeChildId,
   resolveChild,
+  saysAllLeft,
+  soleLeftChild,
   type LeftRead,
 } from "@/components/family/childSelection";
 import { lessonsToCheck, lineWord, type LessonWordKey } from "@/components/family/tuitionLessonMarks";
 import { useLessonMarks } from "@/components/family/tuition/useLessonMarks";
 import { leftKnownFor, useLeftChildren } from "@/components/family/tuition/useLeftChildren";
 import { LeftChildren, LeftOwingNote } from "@/components/family/tuition/LeftChildren";
+import { AllLeftNoBills } from "@/components/family/AllLeftStates";
 import { billShownInMonth } from "@/lib/finance/monthRoster";
 import { cn } from "@/lib/utils";
 
@@ -220,24 +225,17 @@ function ChildTuition() {
         })
       : [];
   // C4 lead (review): while the sign-in still settles the role, a link to a left child must wait, not be read as
-  // "nobody has left" and replaced by a current child.
+  // "nobody has left" and replaced by a current child. C6 FAM: built by the rule the family home uses too.
+  const leftIds = leftKids.map((k) => k.id);
   const left: LeftRead | undefined = !live
     ? undefined
-    : authLoading
-      ? { status: "pending" }
-    : !leftEnabled
-      ? { status: "ready", ids: [] }
-      : leftQuery.data
-      ? { status: "ready", ids: leftKids.map((k) => k.id) }
-      : leftQuery.isError
-        ? { status: "failed" }
-        : { status: "pending" };
+    : leftReadOf({ settling: authLoading, asked: leftEnabled, answered: !!leftQuery.data, failed: leftQuery.isError, ids: leftIds });
 
   const linkedRaw = searchParams.get(CHILD_PARAM);
   const hasChildParam = searchParams.has(CHILD_PARAM);
   // C5 FAM (R8 Major 1): nobody studies now and exactly one child has left: open that child's bill directly.
   const emptyRoster = live && kids.length === 0;
-  const soleLeftId = emptyRoster && left?.status === "ready" && !normalizeChildId(linkedRaw) && leftKids.length === 1 ? leftKids[0].id : null;
+  const soleLeftId = soleLeftChild({ emptyRoster, left, linked: linkedRaw, leftIds });
   const choice = resolveChild({ linked: soleLeftId ?? linkedRaw, selected, roster: family.roster, left });
   const shownId = choice.kind === "child" ? choice.id : undefined;
   const leftKid = choice.kind === "child" && choice.left ? leftKids.find((k) => k.id === choice.id) ?? null : null;
@@ -266,7 +264,12 @@ function ChildTuition() {
   };
   // R8 Major 1: every child on the account has left (the roster is empty and their bills are listed).
   // (not said twice when the one left child is already on screen under its own "has left" line)
-  const allLeft = emptyRoster && left?.status === "ready" && leftKids.length > 0 && !(shownLeft && leftKids.length === 1);
+  const allLeft = saysAllLeft({ emptyRoster, left, leftIds, shownLeftId: shownLeft ? studentId : null });
+  // C6 FAM (R9 Major 1, Minor 1): what the page says with nobody studying now, decided as on the family home: "is
+  // anyone linked" counts every child who has left that the read returned, not only those with a bill holding money.
+  const emptyState = emptyRoster
+    ? emptyRosterState({ left, leftCount: leftKids.length, leftOnRecord: leftQuery.data?.students.length ?? 0 })
+    : null;
   // R8 Minor 4: a child who has left, other than the one on screen, still has something to pay.
   const owingElsewhere = leftKids.filter((k) => k.owing === "owing" && k.id !== studentId);
 
@@ -335,9 +338,16 @@ function ChildTuition() {
   // link a keyboard user pressed keeps focus.
   const header = (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <MonthPicker value={month} onChange={setMonth} maxMonth={currentMonth} />
-      </div>
+      {/* C6 FAM (R9 Minor 5): the month changes a child's statement, so it is offered only when a child is shown (an
+          all-left page opens on its title, its sentence and the list). While the list of children is read its place is
+          held, so the name does not move down when the picker arrives. */}
+      {studentId ? (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <MonthPicker value={month} onChange={setMonth} maxMonth={currentMonth} />
+        </div>
+      ) : choice.kind === "waiting" ? (
+        <span aria-hidden="true" className="hec-skeleton block h-10 w-[220px] max-w-full rounded-hec-md bg-hec-sunken" />
+      ) : null}
       {live && linkKids.length > 1 && (choice.kind === "child" || choice.kind === "none") ? (
         <SiblingLinks kids={linkKids} currentId={studentId ?? ""} />
       ) : choice.kind === "waiting" && family.expected > 1 ? (
@@ -349,7 +359,9 @@ function ChildTuition() {
           heading changes with it); silent on the first load. R6 Minor 3: the lead line only above a child's name (or
           its placeholder); with no child named the title "Tuition" says it already. */}
       <ChildHeading
-        lead={childName || choice.kind === "waiting" ? <TuitionBi k="tuition.lead" /> : undefined}
+        // C6 FAM (R9 Minor 7): one line (the Vietnamese after a dot, in caption size), so at 200 % zoom the lead costs
+        // the figure one line, not two.
+        lead={childName || choice.kind === "waiting" ? <TuitionBi k="tuition.lead" inline /> : undefined}
         title={
           choice.kind === "waiting" ? (
             // Identity first: until this account's children are read, the name's place is held, never guessed.
@@ -396,18 +408,24 @@ function ChildTuition() {
   // answered; nothing when the read was refused or failed, or there is no such child).
   // R8 Minor 5: a failed read is said only to a family this session already knew had a child who left.
   const leftReadFailedKnown = leftQuery.isError && !leftQuery.data && leftKnownFor(user?.id);
+  const retryLeft = () => {
+    void leftQuery.refetch();
+  };
+  // C6 FAM (R9 Minor 2, Minor 8): never a list of only the child on screen (a link to itself), and a failed read said
+  // once: when the body already says it could not check this account's children, the part says nothing more.
+  const leftPart = live
+    ? leftPartView({ leftIds, shownId: studentId, failedKnown: leftReadFailedKnown, bodySaysUnchecked: emptyState === "unchecked" && !studentId })
+    : "none";
   const frame = (body: ReactNode) => (
     <Layout title="Tuition">
       {/* The shell's <main> already sets the 16 px gutter, so the Page adds none of its own. */}
       <Page variant="reading" className="px-0 pt-0 sm:px-0 lg:px-0">
         {header}
         {body}
-        {live && (leftKids.length > 0 || leftReadFailedKnown) ? (
-          <LeftChildren
-            kids={leftKids}
-            currentId={studentId}
-            readFailed={leftReadFailedKnown ? { onRetry: () => { void leftQuery.refetch(); }, retrying: leftQuery.isFetching } : undefined}
-          />
+        {leftPart === "list" ? (
+          <LeftChildren kids={leftKids} currentId={studentId} />
+        ) : leftPart === "failed" ? (
+          <LeftChildren kids={[]} currentId={studentId} readFailed={{ onRetry: retryLeft, retrying: leftQuery.isFetching }} />
         ) : null}
       </Page>
     </Layout>
@@ -434,14 +452,17 @@ function ChildTuition() {
     // No child studying now (R5 Minor 8: there is no name at the top to choose from).
     if (emptyRoster) {
       // R8 Major 1: "No children are linked" belongs only to a login with NEITHER current nor left children.
-      const state = emptyRosterState({ left, leftCount: leftKids.length });
+      // C6 FAM: the same decision as the family home (childSelection.emptyRosterState).
+      const state = emptyState ?? "noChildren";
       if (state === "pending") return frame(<TuitionStatementSkeleton label={biText("link.loadingChild")} />);
       // every child has left: the note above and the list of their bills below say it all
       if (state === "allLeft") return frame(null);
+      // R9 Minor 1: they have left, and no bill of theirs holds money in the twelve months read
+      if (state === "allLeftNoBills") return frame(<AllLeftNoBills students={leftQuery.data?.students ?? []} />);
       // the left read failed: it cannot be said that nobody is linked
       if (state === "unchecked") {
         return frame(
-          <RetryNote onRetry={() => { void leftQuery.refetch(); }} retrying={leftQuery.isFetching}>
+          <RetryNote onRetry={retryLeft} retrying={leftQuery.isFetching}>
             <FamilyBi k="left.allLeftUnchecked" viClassName="mt-1 text-hec-caption text-hec-ink-soft" />
           </RetryNote>,
         );
@@ -550,7 +571,8 @@ function ChildTuition() {
           as="h2"
           title={
             noBill ? (
-              <TuitionBi k="tuition.noBill.title" vars={{ name: childName ?? "", month: monthLabel }} viVars={viMonth} />
+              // R9 Minor 4: the heading above names the child; this says only what is true of the month
+              <TuitionBi k="tuition.noBill.title" vars={{ month: monthLabel }} viVars={viMonth} />
             ) : (
               <TuitionBi k="tuition.none.title" vars={{ month: monthLabel }} viVars={viMonth} />
             )
@@ -743,7 +765,9 @@ function ChildTuition() {
                 {lessonLines.map(({ session, word }, idx) => (
                   <li key={idx} className="flex min-h-hec-target items-center justify-between gap-3 py-3">
                     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="text-hec-body tabular-nums text-hec-ink">{dayjs(session.date).format("D MMM YYYY")}</span>
+                      {/* R9 Minor 6: the date in a cell of its own width, so the state words form a column; they wrap
+                          under the date only when the row cannot hold them */}
+                      <span className="min-w-[6.5em] shrink-0 whitespace-nowrap text-hec-body tabular-nums text-hec-ink">{dayjs(session.date).format("D MMM YYYY")}</span>
                       {/* the lesson's state word with its Vietnamese (R5 Minor 8); Absent red with its word, as elsewhere */}
                       <StatusBadge tone={word.tone}>
                         {word.en}
