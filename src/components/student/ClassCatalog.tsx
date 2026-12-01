@@ -109,7 +109,6 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
   // taken for "nothing asked for yet"; the request buttons wait until it has answered.
   const {
     data: existingRequests,
-    isSuccess: requestsKnown,
     isError: requestsFailed,
     isFetching: requestsFetching,
     refetch: refetchRequests,
@@ -128,8 +127,13 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
   });
 
   const pendingClassIds = new Set((existingRequests || []).map((r: any) => r.class_id));
-  /** a request may be offered only once the child's own requests are known (a class already asked for says so) */
-  const canAsk = requestsKnown;
+  /**
+   * A request may be offered only once the child's own requests are known (a class already asked for says so). Known =
+   * answered at least once: a later background refetch that fails keeps the answer it had (code review).
+   */
+  const canAsk = existingRequests !== undefined;
+  /** the requests were never read: said above the cards, with Retry */
+  const requestsUnknown = requestsFailed && existingRequests === undefined;
 
   const closeDialog = () => {
     setSelectedClass(null);
@@ -194,7 +198,7 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
     <>
       {/* C4 STU (R7 S6): the child's requests could not be read: said once above the cards, with Retry; the cards stay
           readable and their request buttons wait, so a class already asked for is never offered again */}
-      {requestsFailed && (
+      {requestsUnknown && (
         <ErrorState
           className="mb-4"
           title={<Bi k="cat.requestsFailed" />}
