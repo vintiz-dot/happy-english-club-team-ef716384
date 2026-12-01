@@ -1312,7 +1312,9 @@ console.log("\n42. A run still going holds every family it has not answered yet 
   const L = g.FAMILY_PAYMENT_LEFT_RUN;
   ok("words by life: while it goes, 'not sent yet' and 'on its way now'; the cut-run words only once it has ended",
     L.liveState.queued === "Not sent yet: the run will send it unless it is stopped." && L.liveState.sending === "On its way now: its answer is added here."
-      && /const going = live && \(f\.state === "queued" \|\| f\.state === "sending"\);/.test(pendC8));
+      && /const going = live && \(f\.state === "sending" \|\| \(f\.state === "queued" && !\(liveHere && pending\.liveRunStopping\)\)\);/.test(pendC8));
+  ok("  this tab's own run told to stop (its dialog closed) sends no family it has not reached: those take the ended words at once",
+    /const liveRunStoppingNow = \(\) => currentBatchRun\(\)\?\.stopping === true;/.test(pendC8) && /liveRunStopping,/.test(pendC8));
   ok("  an ended run's queued family no longer claims 'nothing was recorded for it' (it may have been left out: the run recorded nothing)",
     L.state.queued === "Not sent: the run stopped before this family or left it out. The run recorded nothing for it." && !/Nothing was recorded for it/.test(L.state.queued));
   ok("  the intro says every family holds while the run goes, only the sent ones once it has ended",

@@ -221,6 +221,8 @@ export interface PendingFamilyPayments {
   runs: KeptBatchRun[];
   /** The run going in this tab now, if any (its record is listed, without "clear"). */
   liveRunId: string | null;
+  /** That run was told to stop (its dialog was closed or left): the families it has not reached will not be sent (C8). */
+  liveRunStopping: boolean;
   /** Something is listed: the panel is drawn. */
   shown: boolean;
   /** A payment for this family and month is listed and not settled, or a kept run sent one: Record stays off for it. */
@@ -262,6 +264,8 @@ export interface PendingFamilyPayments {
 const PENDING_MAX_WAITS = 3;
 
 const liveRunIdNow = () => currentBatchRun()?.runId ?? null;
+/** This tab's run was told to stop (its dialog was closed or left): it sends no family it has not reached (C8). */
+const liveRunStoppingNow = () => currentBatchRun()?.stopping === true;
 
 /**
  * Every payment kept in flight in this browser, asked about once each time `open` becomes true
@@ -296,6 +300,7 @@ export function usePendingFamilyPayments({
   // Moved on by `reload`: the store is read again while the dialog stays open.
   const [reloadTick, setReloadTick] = useState(0);
   const liveRunId = useSyncExternalStore(subscribeBatchRun, liveRunIdNow, liveRunIdNow);
+  const liveRunStopping = useSyncExternalStore(subscribeBatchRun, liveRunStoppingNow, liveRunStoppingNow);
   // The latest callbacks, so the lookups started on open use the dialog's current ones.
   const latest = useRef({ send, nameOf, onSettled });
   latest.current = { send, nameOf, onSettled };
@@ -656,6 +661,7 @@ export function usePendingFamilyPayments({
     items,
     runs,
     liveRunId,
+    liveRunStopping,
     shown: items.length > 0 || runs.length > 0,
     pendingFor,
     holdOf,
@@ -991,7 +997,9 @@ function LeftRunSection({
           const listedAbove = !!f.key && listedKeys.has(f.key);
           // C8 (R11-FINANCE Major 1): while the run goes, a family not reached yet or on its way now is said as such
           // (and holds Record); the words of a cut run ("the run stopped before this family") only once it has ended.
-          const going = live && (f.state === "queued" || f.state === "sending");
+          // This tab's own run told to stop (its dialog was closed or left) sends no family it has not reached: those
+          // take the ended words at once (they still hold Record until the run has ended).
+          const going = live && (f.state === "sending" || (f.state === "queued" && !(liveHere && pending.liveRunStopping)));
           const words = listedAbove
             ? FAMILY_PAYMENT_LEFT_RUN.listedAbove
             : going && (f.state === "queued" || f.state === "sending")
