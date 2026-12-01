@@ -12,6 +12,11 @@
  *
  * C6 STU (R9-STUDENT W10): the warn note's Try again takes back its own 12 px inner space (`-ml-3`), so when it wraps
  * under the sentence its icon and words sit on the note's icon and sentence columns, not 12 px to their right.
+ *
+ * C7 STU (R10-STUDENT X5): `bare`, for the warn note inside another panel (the leaf "Handed in" box of a hand-in that
+ * could not be read back yet): no border, tint or padding of its own, so it is not a warn box nested in a leaf box.
+ * Its icon takes the 20 px column of the box's own "Handed in" tick, so the sentence starts where that line's does;
+ * Try again stays the quiet text button. Still an alert.
  */
 import { forwardRef } from "react";
 import { AlertCircle, RotateCw } from "lucide-react";
@@ -31,10 +36,12 @@ export interface FailPanelProps {
   onRetry?: () => void;
   retrying?: boolean;
   className?: string;
+  /** the warn note inside another panel: no border, tint or padding of its own (R10 X5); ignored for danger */
+  bare?: boolean;
 }
 
 export const FailPanel = forwardRef<HTMLDivElement, FailPanelProps>(function FailPanel(
-  { title, body, tone = "danger", onRetry, retrying = false, className },
+  { title, body, tone = "danger", onRetry, retrying = false, className, bare = false },
   ref,
 ) {
   const retry = onRetry ? (
@@ -61,12 +68,20 @@ export const FailPanel = forwardRef<HTMLDivElement, FailPanelProps>(function Fai
         ref={ref}
         role="alert"
         className={cn(
-          "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-3 py-2",
+          "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1",
+          !bare && "rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-3 py-2",
           className,
         )}
       >
         <p className="flex min-w-0 flex-1 basis-56 items-start gap-2 text-hec-small text-hec-ink">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden />
+          {bare ? (
+            // the column of the panel's own 20 px tick above it (R10 X5)
+            <span aria-hidden className="flex w-5 shrink-0 justify-center pt-0.5">
+              <AlertCircle className="h-4 w-4 text-hec-warn" aria-hidden />
+            </span>
+          ) : (
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden />
+          )}
           <Bi k={title} viClassName="text-hec-caption" className="min-w-0" />
         </p>
         {retry}

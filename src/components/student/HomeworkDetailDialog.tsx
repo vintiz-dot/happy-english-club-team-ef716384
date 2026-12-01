@@ -42,6 +42,11 @@
  * Grade 1-3 child got the teen's scale here (a 44 px X, regular-weight titles, 16 px body). The band's attributes are
  * now on <body> as well (BandScope, hooks/useAgeBand.tsx), so `min-h-hec-target` is 56 px, the title and the steps'
  * headings are bold and the body is 18 px in the young scale, with no change in this file's classes.
+ *
+ * C7 STU (R10-STUDENT X4, 2 Dec 2026): for the young and early bands, "What to do" carries its own "Listen to the
+ * task" (every homework, written or video), right under the task it reads; a video homework's recorder no longer
+ * has one of its own two steps further down (`taskListen`). It reads the task in the browser's voice (kidVideo
+ * `speak`), only where the browser can speak; nothing is sent anywhere.
  */
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -50,7 +55,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { files as fileStore } from "@/lib/files";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { CalendarDays, CheckCircle2, ChevronDown, ChevronRight, Clock, Download, FileText, X } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronDown, ChevronRight, Clock, Download, FileText, Volume2, X } from "lucide-react";
 import { format } from "date-fns";
 import { getHomeworkStatus } from "@/lib/homeworkStatus";
 import { HomeworkPdfDownload } from "@/components/homework/HomeworkPdfDownload";
@@ -59,9 +64,11 @@ import { StatusBadge, SkeletonText } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { Disclosure } from "@/components/fx/Disclosure";
 import { pressClass } from "@/components/fx/Pressable";
-import { BUTTON, BUTTON_QUIET, FOCUS } from "@/components/student/nova/ivory";
+import { BUTTON, BUTTON_QUIET, BUTTON_SECONDARY, FOCUS } from "@/components/student/nova/ivory";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMotionLevel } from "@/components/fx/motion";
+import { useAgeBand } from "@/hooks/useAgeBand";
+import { speak } from "@/lib/video/kidVideo";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
 import { calmState, dateLine } from "./homework/homeworkLook";
@@ -124,6 +131,19 @@ const BACK = cn(
  */
 const FOOT_PRIMARY = cn(PRIMARY, "col-span-2 w-full text-center sm:ml-auto sm:w-auto");
 
+/** The task's words as a voice reads them: the text of its HTML (entities decoded), never the markup. */
+function taskWords(html: string | null | undefined): string {
+  const raw = String(html ?? "");
+  try {
+    if (typeof DOMParser !== "undefined") {
+      return (new DOMParser().parseFromString(raw, "text/html").body.textContent ?? "").replace(/\s+/g, " ").trim();
+    }
+  } catch {
+    /* fall through to the plain strip */
+  }
+  return raw.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+
 /** A numbered step: the number (or a tick for a result), a heading, then the content. */
 function Step({ n, title, children }: { n: number; title: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -167,6 +187,7 @@ export default function HomeworkDetailDialog({
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
   const { en } = useCopy();
+  const { band } = useAgeBand();
   const whatId = useId();
   // where the answer box puts its one primary button, and which state it is in (form, waiting, result, ...)
   const [sendSlot, setSendSlot] = useState<HTMLDivElement | null>(null);
@@ -224,6 +245,9 @@ export default function HomeworkDetailDialog({
 
   let step = 0;
   const resultFirst = status === "graded" && !isReadOnly;
+  // R10 X4: the young and early bands hear the task from where it is printed (the recorder's easy layout is theirs too)
+  const listenTask =
+    !isReadOnly && (band === "early" || band === "young") && !!homework.body && typeof window !== "undefined" && "speechSynthesis" in window;
   const hasMaterials = files.length > 0 || !!homework.body;
   // once marked, the instructions fold away behind a button; before that they are open
   const [showWhat, setShowWhat] = useState(!resultFirst);
@@ -321,6 +345,17 @@ export default function HomeworkDetailDialog({
               <RichText html={homework.body} />
             </div>
           </Disclosure>
+          {/* R10 X4: under the task it reads (outside the fold's clipping, so its focus ring shows; folded away with it) */}
+          {listenTask && showWhat && (
+            <button
+              type="button"
+              onClick={() => speak(taskWords(homework.body))}
+              className={cn(BUTTON_SECONDARY, pressClass, "mt-3 px-4 text-hec-small")}
+            >
+              <Volume2 className="h-5 w-5 shrink-0" aria-hidden />
+              <Bi k="vrec.listenTask" viClassName="text-hec-caption" />
+            </button>
+          )}
         </Step>
       )}
 
@@ -408,6 +443,8 @@ export default function HomeworkDetailDialog({
                 listFailed={listFailed}
                 listRetrying={listRetrying}
                 onRetryList={onRetryList}
+                // R10 X4: "What to do" reads the task aloud itself, so a video's recorder does not offer it again
+                taskListen={listenTask}
               />
             </Suspense>
           )}
