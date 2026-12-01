@@ -345,15 +345,35 @@ class Query implements PromiseLike<Result> {
     });
   }
   or(expr: string, opts?: { foreignTable?: string; referencedTable?: string }) {
-    if (opts?.foreignTable || opts?.referencedTable) return this;
+    // C4 N2 (additive): an `or` on a referenced table narrows the embedded row the fixture carries (the
+    // `homeworks` object of a submission), as PostgREST does; a row with no such embed is left alone, as before.
+    const ref = opts?.referencedTable ?? opts?.foreignTable;
     const parts = splitTop(String(expr));
     const tests = parts.map((p) => {
       const m = p.trim().match(/^([^.]+)\.(not\.)?(eq|neq|gt|gte|lt|lte|is|in|like|ilike)\.(.*)$/s);
       if (!m) return () => true; // and(...) and the rarer operators: not narrowed in the preview
-      this.col(m[1]);
+      if (!ref) this.col(m[1]);
       const [, c, neg, op, val] = m;
       return (r: Row) => { const ok = cmp(op, get(r, c), val); return neg ? !ok : ok; };
     });
+    if (ref) {
+      this.filters.push((r) => {
+        const emb = r?.[ref];
+        const inner = this.inner.has(ref) ? this.inner.get(ref)! : true;
+        if (Array.isArray(emb)) {
+          const kept = emb.filter((e) => tests.some((t) => t(e)));
+          r[ref] = kept;
+          return inner ? kept.length > 0 : true;
+        }
+        if (emb && typeof emb === "object") {
+          const ok = tests.some((t) => t(emb));
+          if (!ok && !inner) r[ref] = null;
+          return inner ? ok : true;
+        }
+        return true;
+      });
+      return this;
+    }
     this.filters.push((r) => tests.some((t) => t(r)));
     return this;
   }

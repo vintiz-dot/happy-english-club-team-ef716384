@@ -202,7 +202,15 @@ function build(): DbPart {
     { id: "hw-c1-text", class_id: SUN.id, title: "Unit 3 diary", body: "Write five sentences about your weekend.", due_date: today, created_at: iso(-6), created_by: ME.userId, student_ids: null, submission_type: null, video_max_seconds: null, classes: { name: SUN.name }, homework_files: [] },
     { id: "hw-c1-video", class_id: SUN.id, title: "Talk about your pet", body: "A one-minute video.", due_date: today, created_at: iso(-6), created_by: ME.userId, student_ids: null, submission_type: "video", video_max_seconds: 60, classes: { name: SUN.name }, homework_files: [] },
   ];
+  // C4 N2: each submission carries its homework as PostgREST nests it, so the home's counted read (joined
+  // `homeworks!inner(class_id, submission_type)`, filtered on the embed) and the grading list can narrow on it.
+  const nestedHw = (hw: string) => {
+    const h = homeworks.find((x) => x.id === hw)!;
+    return { id: h.id, title: h.title, class_id: h.class_id, submission_type: h.submission_type, classes: { name: h.classes.name } };
+  };
   const sub = (i: number, hw: string, sid: string, graded: boolean) => ({
+    homeworks: nestedHw(hw),
+    students: { full_name: SUN_KIDS.find(([id]) => id === sid)?.[1] ?? "Student" },
     id: `sub-c1-${i}`, homework_id: hw, student_id: sid, status: graded ? "graded" : "submitted", submitted_at: iso(-1, 18), grade: graded ? "A" : null,
     graded_at: graded ? iso(0, 8) : null, teacher_feedback: null, submission_text: hw === "hw-c1-text" ? "On Saturday I went to the park." : null,
     storage_key: null, file_name: null, file_size: null, assignment_instructions: null, celebration_seen_at: null, created_at: iso(-1, 18), updated_at: iso(-1, 18),

@@ -161,7 +161,7 @@ export default function TeacherVocabularyAudit() {
     setSelectedClass(id);
     if (linkCtx.classId || linkCtx.sessionId) setSearchParams((prev) => withClass(prev, null), { replace: true });
   };
-  // "Clear the link": the link and its class go, back to the first class (the page's own start, as before).
+  // "Use my first class": the link and its class go, back to the first class (the page's own start, as before).
   const clearLink = () => {
     const linked = linkApplied.current ?? linkCtx.classId;
     if (linked && selectedClass === linked && classes.length > 0) setSelectedClass(classes[0].id);
@@ -423,7 +423,7 @@ export default function TeacherVocabularyAudit() {
           note={linkNote}
           what="the audit"
           instead="the audit shows your first class"
-          clearLabel="Clear the link"
+          clearLabel="Use my first class"
           onClear={clearLink}
         />
 

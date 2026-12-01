@@ -22,6 +22,7 @@ import { BulkReportExport } from "@/components/reports/BulkReportExport";
 import { CefrDraftsCard } from "@/components/cefr/CefrDraftsCard";
 import { ClassLeaderboardShared } from "@/components/shared/ClassLeaderboardShared";
 import { ManualPointsDialog } from "@/components/shared/ManualPointsDialog";
+import { ClassLessonsBlock } from "@/components/teacher/ClassLessonsBlock";
 import { SetMonitorControl } from "@/components/teacher/SetMonitorControl";
 import { ClassEconomySettings } from "@/components/teacher/ClassEconomySettings";
 import { ClassBoardSettings } from "@/components/leaderboard/ClassBoardSettings";
@@ -401,6 +402,9 @@ export default function TeacherClassDetail() {
             {/* C3 (teacher R6 Major 3): one class, so no Class or Teacher filter and no length chip; the register
                 chip is the header's "Open attendance" already; the rest folds behind "Filters". The grid opens at
                 today's lesson, else the class's next one this week, on the first screen. */}
+            {/* C4 (R7 Major 3): the next lessons with their times, as rows, first on the screen at 1280 and 390; the
+                week grid's narrow blocks drop the time to fit, so the time is said here. */}
+            <ClassLessonsBlock classId={id!} />
             <GlobalCalendar role="teacher" classId={id!} singleClass showRegisterChip={false} />
           </UnderlineTabsContent>
 
@@ -449,12 +453,15 @@ export default function TeacherClassDetail() {
             <EmptyState
               kind="none"
               title="Materials are not kept on the class page"
-              body="Homework for this class is set and graded in Assignments. Shared teaching files and links are in Resources. Notes about the class are in the Journal. Each opens on this class."
+              body="Homework for this class is set and graded in Assignments. Shared teaching files and links are in Resources. Notes about the class are in the Journal. Scanned work and word lists are in Smart upload and the Vocabulary audit. Each opens on this class."
               action={
                 <div className="flex flex-wrap justify-center gap-x-6">
                   <TextLink to={`/teacher/assignments?tab=grade&class=${classParam}`} arrow>Open Assignments</TextLink>
                   <TextLink to={`/teacher/resources?class=${classParam}`} arrow>Open Resources</TextLink>
                   <TextLink to={`/teacher/journal?class=${classParam}`} arrow>Open the Journal</TextLink>
+                  {/* R6 Minor 9: the two pages that read ?class= and were linked from the menu only. */}
+                  <TextLink to={`/teacher/smart-upload?class=${classParam}`} arrow>Smart upload for this class</TextLink>
+                  <TextLink to={`/teacher/vocabulary-audit?class=${classParam}`} arrow>Vocabulary audit</TextLink>
                 </div>
               }
             />

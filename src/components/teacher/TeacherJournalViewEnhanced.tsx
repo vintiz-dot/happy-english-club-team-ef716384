@@ -216,7 +216,7 @@ export function TeacherJournalViewEnhanced() {
         note={linkNote}
         what="the journal"
         instead="no class is chosen yet"
-        clearLabel="Clear the link"
+        clearLabel="Show every class"
         onClear={() => {
           // The link's class goes with the link, back to "Choose a class".
           if (linkApplied.current && selectedClassId === linkApplied.current) setSelectedClassId("");

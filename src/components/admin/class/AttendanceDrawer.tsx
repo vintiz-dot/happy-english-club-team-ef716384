@@ -117,6 +117,9 @@ const RegisterRow = memo(function RegisterRow({
   onVisit,
 }: RegisterRowProps) {
   const changed = canEdit && mark !== undefined && mark !== student.status;
+  const words = student.full_name.trim().split(/\s+/);
+  const lastWord = words.pop() ?? "";
+  const rest = words.join(" ");
   return (
     <div
       data-student-id={student.id}
@@ -129,14 +132,17 @@ const RegisterRow = memo(function RegisterRow({
         "sm:gap-x-4 sm:border sm:border-hec-line sm:bg-hec-surface sm:px-4 sm:py-2.5",
         // The row the teacher is on is unmistakable without colour: a ring all round and a raised surface.
         "transition-colors duration-hec-hover ease-hec",
-        "focus-within:bg-hec-raised focus-within:ring-2 focus-within:ring-inset focus-within:ring-hec-ring",
+        // R6 Minor 3: only a keyboard focus (focus-visible) lights the row, not the first programmatic focus on open.
+        "has-[:focus-visible]:bg-hec-raised has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-hec-ring",
         "data-[current]:bg-hec-raised data-[current]:ring-2 data-[current]:ring-inset data-[current]:ring-hec-ring",
       )}
     >
       <span className="flex min-w-0 items-center gap-1">
         <span className="flex min-w-0 flex-col">
           <span className="min-w-0 whitespace-normal break-words hyphens-none text-hec-body font-medium leading-snug text-hec-ink">
-            {student.full_name}
+            {/* R6 Minor 11: the proof lock sits right after the last word (never its own column), so a short name
+                is not broken by it ("Lê Minh / Châu"). */}
+            {lastWord ? <>{rest}{rest ? " " : ""}<span className="whitespace-nowrap">{lastWord}{proofReason && <ProofLock reason={proofReason} />}</span></> : student.full_name}
           </span>
           {/* This child's mark on screen is not the stored one yet (changed here, or kept on this device from
               earlier): said in words under the name. "Changed", not "Not saved": that word is kept for a save
@@ -148,7 +154,6 @@ const RegisterRow = memo(function RegisterRow({
             </span>
           )}
         </span>
-        {proofReason && <ProofLock reason={proofReason} />}
       </span>
       {/* Present / Absent / Excused side by side, icon and word each; the chosen one raised and outlined. A tap or
           1 / 2 / 3 sets the mark (the register's setMark: same local state, same proof lock); left / right change
@@ -177,9 +182,15 @@ const RegisterRow = memo(function RegisterRow({
 interface AttendanceDrawerProps {
   session: any;
   onClose: () => void;
+  /**
+   * Where a save that took every mark is confirmed once the server has said so.
+   * "toast" (default): a calm one-line toast with the lesson, for a drawer opened from a calendar or the
+   * classroom tools, which have no row to say it. "row": the attendance page, whose row says "Saved at HH:MM".
+   */
+  confirm?: "toast" | "row";
 }
 
-const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
+const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDrawerProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [attendance, setAttendance] = useState<Record<string, string>>({});
   const [showParticipationPoints, setShowParticipationPoints] = useState(false);
@@ -346,12 +357,14 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
       queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
       queryClient.invalidateQueries({ queryKey: ["attendance-tool-counts"] });
       // When some children were kept it says what was saved and who was not changed. A save that took every mark
-      // has no toast of its own while the sheet is open (R5 Minor 14: three confirmations of one daily act): the
-      // Seal and the row's "Saved at" say it, both only after this answer. When the sheet was closed while the save
-      // was on its way, nothing else may say it (the calendars and the classroom tools have no "Saved at" row), so
-      // the toast does.
+      // is confirmed only here, after the server answered: by the row's "Saved at" where the page has one
+      // (confirm "row"), else by one quiet toast naming the lesson (C4 N3). A sheet closed while the save was on
+      // its way always gets the toast: nothing else is left to say it.
       if (kept) toast.warning(kept);
-      else if (!mountedRef.current) toast.success("Attendance saved");
+      else if (confirm === "toast" || !mountedRef.current) {
+        const lesson = [session.class_name || session.classes?.name, session.start_time?.slice(0, 5)].filter(Boolean).join(" ");
+        toast.success(lesson ? `Register saved · ${lesson}` : "Attendance saved");
+      }
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to save attendance");
@@ -402,15 +415,12 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
     },
   });
 
-  // Save, then close. Returns whether the Seal may say "Register complete": false when the sheet was closed by
-  // hand while the save was on its way (the row on the page says "Saved at" then: no second close, and no Seal
-  // over whatever page is open by then), and false when the server kept some marks because of proof or did not
-  // mark the lesson held (R5 Minor 14: the register is not complete then; the warning toasts say what happened).
+  // Save, then close. It throws when the save fails (the sheet then stays open, marks kept). When the sheet was
+  // closed by hand while the save was on its way, nothing closes twice.
   const saveAllAttendance = async () => {
-    const kept = await saveAllMutation.mutateAsync(attendance);
-    if (!mountedRef.current) return false;
+    await saveAllMutation.mutateAsync(attendance);
+    if (!mountedRef.current) return;
     onClose();
-    return !kept && !heldRefusedRef.current;
   };
 
   // What a screen reader hears after a mark changes: "<child's name>: <state>" and nothing else, in a
@@ -597,12 +607,23 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   // first child's chosen mark when the list is there and can be marked, else to the sheet's title.
   const titleRef = useRef<HTMLHeadingElement>(null);
   const focusOnListPending = useRef(false);
+  const failRef = useRef<HTMLDivElement>(null);
+  // The read fails after the sheet opened (focus is still on the title): Try again takes it.
+  useEffect(() => {
+    if (studentsFailed && document.activeElement === titleRef.current) failRef.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [studentsFailed]);
   const firstMark = () => listRef.current?.querySelector<HTMLElement>('[data-register-chip][tabindex="0"]') ?? null;
   const onOpenAutoFocus = (e: Event) => {
     e.preventDefault();
     const chip = canEdit ? firstMark() : null;
     if (chip) {
       chip.focus();
+      return;
+    }
+    // R6 Minor 2: a register that could not be read has one action, Try again: it takes the focus, not the title.
+    const retry = failRef.current?.querySelector<HTMLElement>("button");
+    if (studentsFailed && retry) {
+      retry.focus();
       return;
     }
     titleRef.current?.focus();
@@ -719,10 +740,9 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
   const failure =
     !saving && outcome?.kind === "failed" && (unsavedCount > 0 || (saveAllMutation.isError && !tookAfterAll)) ? outcome : null;
 
-  // Save. It throws when the save fails or is refused. No Seal any more (R6-TEACHER Major 1): a register is a
-  // repeated task, so its confirmation is the row's "Saved at HH:MM" and the toast, immediate, never a 700 ms
-  // celebration after every lesson (house rule: nothing above the tab duration on a teacher's repeated task).
-  const saveAndSeal = async () => {
+  // Save. No Seal (R6-TEACHER Major 1): a register is a repeated task, so its confirmation is the row's "Saved at
+  // HH:MM" on the attendance page, or one quiet toast elsewhere, immediate, never a celebration after every lesson.
+  const save = async () => {
     try {
       await saveAllAttendance();
     } catch {
@@ -855,7 +875,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
           <SheetTitle
             ref={titleRef}
             tabIndex={-1}
-            className="rounded-hec-sm focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+            className="rounded-hec-sm focus:outline-none"
           >
             {canEdit ? "Mark attendance" : "Register"}
           </SheetTitle>
@@ -1068,12 +1088,14 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
 
           {studentsLoading && <SkeletonRows rows={6} label="Loading the register" />}
           {studentsFailed && (
-            <ErrorState
-              title="The register could not be loaded"
-              body="Nothing was changed. Try again before marking."
-              onRetry={() => void refetchStudents()}
-              retrying={studentsFetching}
-            />
+            <div ref={failRef}>
+              <ErrorState
+                title="The register could not be loaded"
+                body="Nothing was changed. Try again before marking."
+                onRetry={() => void refetchStudents()}
+                retrying={studentsFetching}
+              />
+            </div>
           )}
           {!studentsLoading && !studentsFailed && students && students.length === 0 && (
             <EmptyState
@@ -1107,7 +1129,10 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
               marks) is a 2 x 2 block on the right of its row. From sm the card rows are as they were. */}
           <div
             ref={listRef}
-            className={ivory ? "divide-y divide-hec-line border-y border-hec-line sm:space-y-2 sm:divide-y-0 sm:border-y-0" : "space-y-2"}
+            className={ivory
+              // R7 N10: a list with no rows (a failed read, no children, no match) draws no hairlines of its own.
+              ? cn("sm:space-y-2 sm:divide-y-0 sm:border-y-0", !studentsFailed && (filteredStudents?.length ?? 0) > 0 && "divide-y divide-hec-line border-y border-hec-line")
+              : "space-y-2"}
           >
             {!studentsFailed && filteredStudents?.map((student: any) => ivory ? (
               <RegisterRow
@@ -1226,7 +1251,7 @@ const AttendanceDrawer = ({ session, onClose }: AttendanceDrawerProps) => {
               </p>
               </div>
               <Button
-                onClick={() => void saveAndSeal()}
+                onClick={() => void save()}
                 // Also while a save from an earlier opening of this register is still on its way: never two at once.
                 disabled={saving}
                 className="min-h-hec-target w-full sm:w-auto sm:min-w-[12rem] sm:shrink-0"

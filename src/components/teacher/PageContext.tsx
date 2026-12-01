@@ -96,7 +96,7 @@ export function PageContextNote({
             FOCUS,
           )}
         >
-          {problem ? "Clear the link" : clearLabel}
+          {clearLabel}
         </button>
       ) : null}
     </div>

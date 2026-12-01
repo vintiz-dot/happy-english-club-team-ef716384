@@ -15,6 +15,7 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   SLOW_SAVE_MS,
   draftCount,
+  bindOutcomesTo,
   dropLegacyDrafts,
   getOutcome,
   readDraft,
@@ -64,6 +65,10 @@ export function useRegisterNotes(ids: readonly string[], canSave?: (id: string) 
   useEffect(() => {
     dropLegacyDrafts(sessionStore());
   }, []);
+  // The last save's outcome is this person's: another teacher on the same tab does not read it (R6 Minor 12).
+  useEffect(() => {
+    bindOutcomesTo(userId);
+  }, [userId]);
   const saving = ids.some((id) => getOutcome(id)?.kind === "saving");
   const [, setTick] = useState(0);
   useEffect(() => {

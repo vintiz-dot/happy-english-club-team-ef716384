@@ -125,7 +125,7 @@ export function registerNote(
     return {
       kind: "draft",
       word: changesNotSaved(draftCount),
-      sentence: "Kept on this device. Open the register and save to record them.",
+      sentence: "Kept on this device.",
       tone: "warn",
       action: REGISTER_ACTIONS.finish,
     };

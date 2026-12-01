@@ -160,5 +160,29 @@ ok("Resources keeps its class in the address", /withClass\(prev, id === "all" \?
 ok("Assignments and the class page enter without an entrance (teacher budget)",
   /<Page variant="workspace" enter=\{false\}>/.test(src("src/pages/TeacherAssignments.tsx")) && !/<Page variant="(workspace|reading)">/.test(classPage));
 
+// ---------------------------------------------------------------- C4 TCH (R7): what was added this round
+console.log("C4 TCH");
+const lessonsBlock = src("src/components/teacher/ClassLessonsBlock.tsx");
+ok("the class page opens on the next lessons with their time range, read only",
+  /<ClassLessonsBlock classId=\{id!\} \/>/.test(classPage) && /\.from\("sessions"\)[\s\S]{0,120}\.eq\("class_id", classId\)/.test(lessonsBlock)
+  && /<time dateTime=\{`\$\{lesson\.date\}T\$\{start\}`\}>\{start\}<\/time>/.test(lessonsBlock)
+  && !/\.(insert|update|upsert|delete)\(/.test(lessonsBlock));
+ok("the lessons block has its four states (loading, failed, none, rows)", /SkeletonRows/.test(lessonsBlock) && /<ErrorState/.test(lessonsBlock) && /<EmptyState/.test(lessonsBlock) && /<ol aria-label/.test(lessonsBlock));
+ok("the class page's Materials tab links Smart upload and the Vocabulary audit on this class",
+  /\/teacher\/smart-upload\?class=\$\{classParam\}/.test(classPage) && /\/teacher\/vocabulary-audit\?class=\$\{classParam\}/.test(classPage));
+const launcher = src("src/components/classroom-tools/ClassroomToolsLauncher.tsx");
+ok("the tools button is an edge tab: it rises above a bottom bar, slides off controls and peeks on money pages, by transform only",
+  /const TAB_W = 32;/.test(launcher) && /\[data-tools-clear\]/.test(launcher) && /export function measurePlace/.test(launcher)
+  && /const peek = \(moneyPage \|\| place\.blocked\)/.test(launcher) && !/bottom-4 right-4/.test(launcher) && /transition-\[color,background-color,transform\]/.test(launcher));
+ok("the tools button never moves while a dialog is open", /\[role="dialog"\]\[data-state="open"\]/.test(launcher));
+const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");
+ok("no 'Clear the link' button is left on a teacher page (R6 Minor 6)", !/clearLabel="Clear the link"/.test(personal) && !/\? "Clear the link"/.test(personal));
+ok("the leaderboard keeps its class in the address (R6 Minor 10)", !/useState<string \| null>\(null\);\s*\n\s*const setSelectedClassId/.test(src("src/pages/TeacherLeaderboards.tsx"))
+  && /setSearchParams\(\(prev\) => withClass\(prev, id \|\| null\)/.test(src("src/pages/TeacherLeaderboards.tsx")));
+ok("a missing total never prints 0 on the home (N1): earned, projected and rate go through the same unavailable word",
+  !/projectedTotal \?\? 0|earned \?\? 0|stillToCome \?\? 0/.test(home) && />Figure unavailable</.test(home));
+ok("the grading list lists video under its own heading, speaks its real order and exits without animating layout (R6 Minors 5, 13, 14)",
+  /For the video review \(\$\{videosListed\}\)/.test(grading) && /Work waiting for a grade, \$\{orderWords\}/.test(grading) && !/height: 0, paddingBottom: 0/.test(grading));
+
 console.log(`\nteacher-pages-c1: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

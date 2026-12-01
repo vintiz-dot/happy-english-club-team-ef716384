@@ -79,7 +79,7 @@ export function DayTimeline({
                 {start}
               </time>
               <span className="block text-hec-small text-hec-ink-soft">
-                to <time dateTime={`${lesson.date}T${end}`}>{end}</time>
+                <span aria-hidden="true">– </span><span className="sr-only">to </span><time dateTime={`${lesson.date}T${end}`}>{end}</time>
               </span>
             </p>
             <div className="min-w-0 space-y-1">

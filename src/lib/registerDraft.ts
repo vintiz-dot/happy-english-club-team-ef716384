@@ -209,6 +209,22 @@ export function getOutcome(sessionId: string): SaveOutcome | null {
   return outcomes.get(sessionId) ?? null;
 }
 
+/**
+ * The outcomes (a save's "Saved at 14:32", "Not saved") belong to the person signed in, as the kept marks do (R6
+ * Minor 12): when the signed-in person changes on this tab (sign-out, another teacher), every outcome goes. The first
+ * call only records who is here. Memory only.
+ */
+let outcomeOwner: string | null | undefined;
+export function bindOutcomesTo(userId: string | null | undefined): void {
+  const who = userId ?? null;
+  // A person arriving (null to an id, while the session loads) keeps what is there; a person leaving or replaced clears it.
+  if (outcomeOwner && outcomeOwner !== who && outcomes.size > 0) {
+    outcomes.clear();
+    changed();
+  }
+  outcomeOwner = who;
+}
+
 export function setOutcome(sessionId: string, outcome: SaveOutcome | null): void {
   if (outcome) outcomes.set(sessionId, outcome);
   else outcomes.delete(sessionId);

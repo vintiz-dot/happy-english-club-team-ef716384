@@ -59,7 +59,9 @@ export function LessonActions({ sessionId, state, note, emphasis = "secondary", 
   // Which one is filled (primary emphasis only): the report once marked, else an OPEN register.
   const filled: "register" | "report" | null =
     emphasis !== "primary" ? null : marked && showReport ? "report" : state.registerOpen ? "register" : null;
-  const width = stretch ? "w-full sm:w-auto" : undefined;
+  // The hero's buttons (stretch) are one equal-width column on a phone and equal-width cells from sm, never a
+  // ragged stack of two widths (R7 N9); from 2xl they sit at the card's right edge at their own width.
+  const width = stretch ? "w-full 2xl:w-auto" : undefined;
 
   // A held lesson whose register is still open: "Check marks", the attendance page's word for the same state
   // (R4 consistency). In a row of the day it is a quiet link, so a held lesson is not as loud as a waiting
@@ -103,7 +105,13 @@ export function LessonActions({ sessionId, state, note, emphasis = "secondary", 
   );
 
   return (
-    <div className={cn("flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center", className)}>
+    <div
+      className={cn(
+        "flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center",
+        stretch && "sm:grid sm:max-w-xl sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] 2xl:flex 2xl:max-w-none 2xl:flex-row 2xl:flex-wrap",
+        className,
+      )}
+    >
       {filled === "report" ? [report, register] : [register, report]}
     </div>
   );
