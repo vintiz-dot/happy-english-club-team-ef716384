@@ -71,7 +71,8 @@ The full roll call above (read + talk) stays for a child with no print or a weak
 - Each reading is its OWN voice group (kind `reading`), suggested as the tapped child, one sample once taught. The
   report row carries `part: "script"` and the `script_id`.
 - A reading is scored ONLY against the child's teacher-confirmed samples heard on a Lark mic (never against samples the
-  engine taught itself, nor old room-mic taps), and against every consenting child's print in the school.
+  engine taught itself, nor old room-mic taps), and against every consenting child's print in the school, however
+  small (one confirmed reading counts: that is the roll-out, and siblings). With no other print anywhere it waits.
 - A child's first 2 readings wait for the teacher. After that the database trusts the child
   (`lesson_monitor_voice_reading_trust`), and a reading teaches by itself when nothing is doubtful: one clear voice
   (0.65), 8 s clean, at the
@@ -82,8 +83,13 @@ The full roll call above (read + talk) stays for a child with no print or a weak
   `auto`). A teacher who changes or clears such an answer takes the samples out again (`lesson_monitor_voice_untrains`)
   and pauses that child's auto-teach until 2 new confirmations.
 - Automatic samples are never more than half of a print; over the 120-sample cap they go first.
-- About 15 % of readings that would teach themselves go to the teacher anyway (`check`): the teacher's answers measure
-  auto-teach. With 50 or more checked and corrected readings, more than 2 % wrong switches auto-teach off (`auto_off`).
+- About 15 % of readings that would teach themselves go to the teacher anyway (a spot check): the teacher's answers
+  measure auto-teach. The database stores a spot check with NO wait reason (the engine sends `check`, the save turns it
+  into NULL), so which readings were checks is known only in the VM's sealed pending file. On a check, any answer other
+  than "this is <the suggested child>" counts as wrong, "Not <child>" (sent as answer `unknown`) included. With 50 or
+  more checked and corrected readings, more than 2 % wrong switches auto-teach off (`auto_off`).
+- The VM marks a group learned only when its answer still stands as it was read: an answer the teacher changes while
+  the VM is adding the samples is not marked, its samples come back out, and the next look learns the new answer.
 
 **Why a reading waits** (the group's `wait_reason`; the app words each one):
 
@@ -96,17 +102,20 @@ The full roll call above (read + talk) stays for a child with no print or a weak
 | `no_print` | engine | under 20 s of teacher-confirmed Lark samples yet |
 | `weak_match` | engine | not close enough to the child's own confirmed samples |
 | `close_to_other` | engine | too close to another child's print |
+| `no_others` | engine | no other child in the school has a voiceprint yet, so nothing shows it is not someone else |
 | `models_disagree` | engine | the second speaker model does not agree |
 | `auto_share` | engine | the print would become more than half automatic |
 | `auto_off` | engine | auto-teach is switched off (too many wrong) |
-| `check` | engine | a random check: the teacher confirms this one |
+| (none) | engine | a spot check: the engine sends `check`, the database stores no reason (see above) |
 | `first_readings` | database | fewer than 2 readings confirmed by the teacher |
 | `paused` | database | a teacher corrected an automatic reading; 2 new confirmations needed |
 | `no_consent` | database | no voiceprint consent |
 | `not_reading`, `answered`, `not_suggested` | database | not a reading, already answered, or a different child |
 
 **Learning between lessons.** The VM reads the teacher's answers, consent withdrawals and taken-back answers on every
-poll that finds a lesson and at least every 15 minutes, not only when its service starts.
+poll that finds a lesson and at least every 15 minutes, not only when its service starts. A consent withdrawal deletes
+the child's prints AND takes the child's identified voice vectors and scores out of the sealed lesson files (pending
+groups and segments, kept 30 days).
 
 **Measuring it** (Admin > Voices, health part): EER, minDCF (5 % and 1 %) and Cllr per speaker model, raw, AS-norm
 and calibrated, by clip length, on blind answers once there are 30 blind groups. Only teacher answers to ordinary voice
@@ -114,4 +123,7 @@ groups count: enrolment, roll-call and reading groups and automatic answers neve
 AS-norm runs in shadow (its cohort is the consenting children of other classes; off below 12 children or 150 samples).
 `voice_admin.py calibrate` fits the length-aware calibration (once a day on the VM); it goes live by itself only when
 its held-out check on blind answers keeps wrong at or under 2 % of named seconds and names at least as much as today's
-rule.
+rule. The check is leave-one-lesson-out: each lesson's blind segments are judged by a fit on ALL the other lessons'
+answers (the same data as the fit that goes live), with the same seat feature (the children seated at the segment's top
+mic), scores, length and mic lead the live decision uses. Only the current version and the one before it are kept, and
+a fit with no new answers writes nothing.

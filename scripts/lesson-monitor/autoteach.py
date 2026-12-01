@@ -17,6 +17,7 @@ doubtful about it. Anything doubtful waits for the teacher, with a code the app 
   auto_share      the print would become more than half automatic samples
   auto_off        the circuit breaker is off: too many automatic readings were found wrong
   check           a random check: about 15 % of readings that would teach themselves go to the teacher anyway
+                  (the database stores it as NO reason, so only the sealed pending file knows it was a check)
 And from the database, when it refuses to name one (lesson_monitor_auto_name_voice_groups): first_readings, paused,
 no_consent, not_reading, answered, not_suggested.
 
