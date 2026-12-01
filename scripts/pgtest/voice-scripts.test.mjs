@@ -1,10 +1,12 @@
 // Daily reading scripts (src/lib/voiceScripts.ts and src/content/voiceScripts, owner 1 Dec 2026, O1/O3).
 // Held here: the band a class and a child read; the rotation (a class reads a different script
-// each lesson and repeats none within 30 lessons, the same on every device); and every script
-// against the rules: 30 a band, the size of each band, one allowed picture per line in the
-// picture band, the school's own words (no digits, no names, no brands, no song lines), the
-// easiest picture scripts first, and the sounds Vietnamese learners find hard appearing often
-// in every band (orthographic proxies, counted per script). Plain node; made-up class ids.
+// each lesson and repeats none within 30 lessons, the same on every device; the youngest classes
+// rotate through the ten easiest picture scripts only); and every script against the rules: 30 a
+// band, the size of each band, one allowed picture per line in the picture band, the school's own
+// words (no digits, no names, no brands, no song lines), the easiest picture scripts first, long
+// enough for the lesson monitor's reading floor, and the sounds Vietnamese learners find hard
+// appearing often in every band (orthographic proxies, counted per script). Plain node; made-up
+// class ids.
 // VOICE_SCRIPTS_VERBOSE=1 prints the sounds each script has, for whoever writes the next one.
 import { build } from "esbuild";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -76,6 +78,29 @@ eq("an empty band falls back to one that has scripts", V.scriptFor("teen", CLASS
 ok("no scripts at all is an error, not undefined", (() => { try { V.scriptFor("teen", CLASS_IDS[0], 0, { picture: [], junior: [], teen: [] }); return false; } catch { return true; } })());
 eq("a script by its id", [V.scriptById("teen-04", SCRIPTS)?.id, V.scriptById("junior-31", SCRIPTS), V.scriptById("nope", SCRIPTS)], ["teen-04", null, null]);
 
+// The youngest classes (Mars: Look 1, ages 5-6) read only the easiest picture scripts, 01-10.
+console.log("the youngest classes read the easiest scripts");
+const EASY_IDS = Array.from({ length: 10 }, (_, k) => `picture-${String(k + 1).padStart(2, "0")}`);
+eq("ten easy scripts", V.EARLY_SCRIPTS, 10);
+ok("Mars (Look 1, ages 5 - 6) is one of the youngest; Venus (OD L1) is not", V.classReadsEarly("Look 1", "5 - 6") && !V.classReadsEarly("OD L1", null));
+for (const id of CLASS_IDS) {
+  for (const start of [0, 13, 451]) {
+    const ids = Array.from({ length: 30 }, (_, k) => V.scriptFor("picture", id, start + k, SCRIPTS, { early: true }).id);
+    const counts = EASY_IDS.map((e) => ids.filter((x) => x === e).length);
+    ok(`a Look 1 class reads only picture-01..10 over 30 lessons, each three times (${id.slice(0, 8)}, from lesson ${start})`,
+      ids.every((x) => EASY_IDS.includes(x)) && counts.every((n) => n === 3), JSON.stringify(counts));
+    ok(`10 lessons in a row read 10 different easy scripts (${id.slice(0, 8)}, from lesson ${start})`, new Set(ids.slice(0, 10)).size === 10);
+  }
+}
+ok("a Venus class reads all 30 picture scripts in 30 lessons", (() => {
+  const early = V.classReadsEarly("OD L1", null);
+  return new Set(Array.from({ length: 30 }, (_, k) => V.scriptFor("picture", CLASS_IDS[0], 200 + k, SCRIPTS, { early }).id)).size === 30;
+})());
+ok("{ early: false } and no options read the same script", [0, 5, 17, 29].every((o) => V.scriptFor("picture", CLASS_IDS[1], o, SCRIPTS, { early: false }).id === V.scriptFor("picture", CLASS_IDS[1], o, SCRIPTS).id));
+ok("early changes nothing in the junior and teen bands", ["junior", "teen"].every((b) => [0, 3, 11, 26].every((o) => V.scriptFor(b, CLASS_IDS[2], o, SCRIPTS, { early: true }).id === V.scriptFor(b, CLASS_IDS[2], o, SCRIPTS).id)));
+eq("early with fewer picture scripts than ten uses them all", new Set(Array.from({ length: 7 }, (_, k) => V.scriptFor("picture", CLASS_IDS[3], k, { picture: SCRIPTS.picture.slice(0, 7), junior: [], teen: [] }, { early: true }).id)).size, 7);
+eq("early is ignored when an empty picture band falls back to junior", V.scriptFor("picture", CLASS_IDS[4], 40, { picture: [], junior: SCRIPTS.junior, teen: [] }, { early: true }).id, V.scriptFor("junior", CLASS_IDS[4], 40, SCRIPTS).id);
+
 // ---------------------------------------------------------------- 3. which band
 console.log("which band a class reads");
 const cls = [
@@ -105,9 +130,29 @@ const cls = [
   ["oxford discover level 1", null, "picture"],
   ["RH3", null, "junior"],
   ["rh l3", null, "junior"],
-  // the course label wins over the age range
+  ["Reach Higher 3A", null, "junior"],
+  ["Reach Higher, Level 1", "6-7", "picture"],
+  ["Reach Higher, Level 2", "7-8", "picture"],
+  ["Reach Higher, Level 2", null, "picture"],
+  ["Reach Higher Starter", null, "picture"],
+  ["Oxford Discover 1st edition, Level 1", null, "picture"],
+  ["OD 2nd ed L1", null, "picture"],
+  ["Oxford Discover 2e Level 1", null, "picture"],
+  ["Oxford Discover first edition level 3", null, "junior"],
+  // a course label with a known level wins over the age range
   ["OD L1", "11-14", "picture"],
   ["IELTS Y1", "5-6", "teen"],
+  ["Reach Higher, Level 3", "6-7", "junior"],
+  // a level outside the known ones, or none: the age range decides, else the course's usual band
+  ["Oxford Discover 2nd edition, Level 6", "13-15", "teen"],
+  ["Oxford Discover 2nd edition, Level 5", null, "junior"],
+  ["Oxford Discover 2nd edition", "6-7", "picture"],
+  ["Reach Higher, Level 5", "13-15", "teen"],
+  ["Reach Higher, Level 5", null, "junior"],
+  ["Look 3", "7-8", "picture"],
+  ["Look 4", "9-10", "junior"],
+  ["Look 5", "13-14", "teen"],
+  ["Look", "9-12", "junior"],
   // no known course: the age range (mean age 9 or under picture, 12 or under junior)
   ["Phonics club", "6-7", "picture"],
   [null, "9-12", "junior"],
@@ -118,6 +163,13 @@ const cls = [
   [null, "Grade 6", "junior"],
   [null, "grades 2-4", "picture"],
   [null, "lớp 8", "teen"],
+  // a school year before the number is a grade (about age grade + 5.5); "years" after it is an age
+  [null, "Year 6", "junior"],
+  [null, "Years 7-8", "teen"],
+  [null, "Class 3", "picture"],
+  [null, "Class 5", "junior"],
+  [null, "5-6 years", "picture"],
+  [null, "10-12 years old", "junior"],
   // nothing usable: junior
   [null, "1-2", "junior"],
   [null, "adults", "junior"],
@@ -126,6 +178,25 @@ const cls = [
   ["Good manners", null, "junior"],
 ];
 for (const [label, ages, want] of cls) eq(`${JSON.stringify(label)} / ${JSON.stringify(ages)} reads ${want}`, V.classScriptBand(label, ages), want);
+
+console.log("which classes read the easiest picture scripts");
+const earlyCases = [
+  ["Look 1", "5 - 6", true],          // Mars, live label
+  ["OD L1", null, false],             // Venus, live label
+  ["Reach Higher L3", null, false], ["OD L2", "11-14", false], ["OD L3", "9-12", false], ["IELTS Y1", null, false],
+  ["Look 1", null, true], ["Look 2", null, true], ["Look", null, true], ["National Geographic Look, Level 1", null, true],
+  ["Look 3", null, false], ["Look 3", "6-7", true], ["Look 1", "8-10", false],
+  ["Reach Higher, Level 1", null, true], ["Reach Higher Starter", null, true], ["Reach Higher, Level 2", null, false],
+  ["Oxford Discover 2nd edition, Level 1", "5-6", true], ["OD L1", "7-9", false],
+  [null, "5-6", true], [null, "6-7", true], [null, "Grade 1", true], [null, "Grade 2", false], [null, "lớp 1", true],
+  ["Phonics club", "6-7", true], ["Phonics club", null, false],
+  ["IELTS Y1", "5-6", false], [null, null, false], ["", "", false],
+];
+for (const [label, ages, want] of earlyCases) eq(`${JSON.stringify(label)} / ${JSON.stringify(ages)}: ${want ? "the easiest ten" : "the whole band"}`, V.classReadsEarly(label, ages), want);
+eq("a child's plausible age decides (under 7); else the class's", [
+  V.childReadsEarly(5, false), V.childReadsEarly(6, false), V.childReadsEarly(6.9, false), V.childReadsEarly(7, true), V.childReadsEarly(12, true),
+  V.childReadsEarly(null, true), V.childReadsEarly(null, false), V.childReadsEarly(3, true), V.childReadsEarly(25, false), V.childReadsEarly(NaN, true),
+], [true, true, true, false, false, true, false, true, false, true]);
 
 console.log("which band a child reads");
 eq("a plausible age decides", [5, 6, 8, 9, 11, 12, 15, 19].map((a) => V.childScriptBand(a, "junior")), ["picture", "picture", "picture", "junior", "junior", "teen", "teen", "teen"]);
@@ -196,6 +267,41 @@ const easyWords = easy.flatMap((s) => s.lines.flatMap((l) => l.text.replace(/[^A
 ok("picture 01-10: no word over seven letters", easyWords.length === 0, bad(easyWords));
 const meanLine = (list) => { const ls = list.flatMap((s) => s.lines.map((l) => words(l.text))); return ls.reduce((x, y) => x + y, 0) / ls.length; };
 ok("picture 11-30 read longer lines than 01-10", meanLine(rest) > meanLine(easy), `${meanLine(easy).toFixed(2)} then ${meanLine(rest).toFixed(2)}`);
+
+// Long enough for the lesson monitor. It counts a reading's speech only in stretches of at least
+// 1.5 s without a pause (scripts/lesson-monitor/enrol.py SETTINGS min_window_s; a pause of about
+// 0.3 s ends a stretch), drops the first 0.5 s (rollcall.py trim_s) and needs 8 s of such
+// stretches (rollcall.py script_min_speech_s). A child pauses between lines, so in the picture
+// band every line must last 1.5 s on its own. Syllables are estimated (vowel groups, a silent
+// final e / es / ed; it counts low on "lion", "violet"), and a line lasts its syllables over the
+// band's reading speed, taken at the FAST end so a quicker reader still clears the floor.
+const ENGINE = { stretchS: 1.5, trimS: 0.5, floorS: 8.0 };
+const SPEED = { early: 3.0, picture: 3.5, junior: 4.0, teen: 4.5 }; // syllables a second
+function syllables(word) {
+  const w = String(word).toLowerCase().replace(/[^a-z]/g, "");
+  if (!w) return 0;
+  if (w.length <= 3) return 1;
+  let n = ((/^y[aeiouy]/.test(w) ? w.slice(1) : w).match(/[aeiouy]+/g) || []).length;
+  if (/[^aeiouy]e$/.test(w) && !/[^aeiouy]le$/.test(w)) n -= 1;
+  else if (/[^aeiouy]es$/.test(w) && !/(?:s|x|z|ch|sh|ce|ge|[^aeiouy]l)es$/.test(w)) n -= 1;
+  else if (/[^aeiouy]ed$/.test(w) && !/[td]ed$/.test(w)) n -= 1;
+  return Math.max(1, n);
+}
+const lineSyl = (t) => String(t).split(/\s+/).reduce((n, w) => n + syllables(w), 0);
+eq("the syllable estimate", ["cat", "apple", "smiles", "boxes", "orange", "measure", "jumped", "wanted", "yellow", "television", "vegetables"].map(syllables), [1, 2, 1, 2, 2, 2, 1, 2, 2, 4, 4]);
+const speedOf = (s) => (s.band === "picture" ? (Number(s.id.slice(-2)) <= 10 ? SPEED.early : SPEED.picture) : SPEED[s.band]);
+const cleanS = (s) => Math.max(0, s.lines.map((l) => lineSyl(l.text) / speedOf(s)).filter((d) => d >= ENGINE.stretchS).reduce((a, b) => a + b, 0) - ENGINE.trimS);
+const shortLines = (SCRIPTS.picture ?? []).flatMap((s) => s.lines.filter((l) => lineSyl(l.text) / speedOf(s) < ENGINE.stretchS).map((l) => `${s.id}: "${l.text}" (${lineSyl(l.text)} syllables)`));
+ok(`picture: every line lasts ${ENGINE.stretchS} s read without stopping (01-10 at ${SPEED.early}, 11-30 at ${SPEED.picture} syllables a second)`, shortLines.length === 0, bad(shortLines));
+for (const b of BANDS) {
+  const list = SCRIPTS[b] ?? [];
+  const thin = list.filter((s) => cleanS(s) < ENGINE.floorS).map((s) => `${s.id}: ${cleanS(s).toFixed(1)} s`);
+  ok(`${b}: every script gives the monitor ${ENGINE.floorS} s of speech after the ${ENGINE.trimS} s trim`, thin.length === 0, bad(thin));
+  const cs = list.map(cleanS), sy = list.map((s) => s.lines.reduce((n, l) => n + lineSyl(l.text), 0));
+  console.log(`     ${b}: ${Math.min(...sy)}-${Math.max(...sy)} syllables, ${Math.min(...cs).toFixed(1)}-${Math.max(...cs).toFixed(1)} s counted at the fast end`);
+}
+const thinEasy = easy.filter((s) => s.lines.reduce((n, l) => n + lineSyl(l.text), 0) < 30).map((s) => s.id);
+ok("picture 01-10: at least thirty syllables a script, even with short words", thinEasy.length === 0, bad(thinEasy));
 
 // The school's own words: letters and plain punctuation only (no digits), no names, no brands, no song lines.
 const allText = (s) => [s.title, ...s.lines.map((l) => l.text)].join(" ");

@@ -40,7 +40,7 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
     id: "picture-03", band: "picture", title: "My fish", vi: EASY,
     lines: [
       { text: "My fish is orange.", picture: "🐠" },
-      { text: "It swims around, around!", picture: "🌊" },
+      { text: "It swims all around!", picture: "🌊" },
       { text: "It has tiny fins.", picture: "🐟" },
       { text: "I give it dinner.", picture: "😋" },
       { text: "Look, little bubbles!", picture: "✨" },
