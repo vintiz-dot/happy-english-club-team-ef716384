@@ -179,7 +179,7 @@ interface AttendanceDrawerProps {
   onClose: () => void;
   /**
    * Where a save that took every mark is confirmed once the server has said so.
-   * "toast" (default): a calm "Register saved" line with the lesson, for a drawer opened from a calendar or the
+   * "toast" (default): a calm one-line toast with the lesson, for a drawer opened from a calendar or the
    * classroom tools, which have no row to say it. "row": the attendance page, whose row says "Saved at HH:MM".
    */
   confirm?: "toast" | "row";
@@ -358,7 +358,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
       if (kept) toast.warning(kept);
       else if (confirm === "toast" || !mountedRef.current) {
         const lesson = [session.class_name || session.classes?.name, session.start_time?.slice(0, 5)].filter(Boolean).join(" ");
-        toast.success(lesson ? `Register saved · ${lesson}` : "Register saved");
+        toast.success(lesson ? `Register saved · ${lesson}` : "Attendance saved");
       }
     },
     onError: (error: any) => {
