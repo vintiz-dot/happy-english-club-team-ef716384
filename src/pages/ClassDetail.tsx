@@ -26,7 +26,8 @@ import { ManualPointsDialog } from "@/components/shared/ManualPointsDialog";
 import { ClassMonitorCard } from "@/components/admin/class/ClassMonitorCard";
 import { ClassAdminActions } from "@/components/admin/class/ClassAdminActions";
 import { parseWeeklySlots } from "@/lib/classSchedule";
-// "Mon 17:30-19:00, Wed 17:30-19:00": the one line the student profile's class facts also show (C6, R9-ADMIN P5).
+// "Mon 17:30–19:00, Wed 17:30–19:00": the one line the student profile's class facts also show (C6, R9-ADMIN P5);
+// en dash, as the Schedule's boxes write a time range (C7, R10-ADMIN consistency).
 import { describeSlots } from "@/lib/classSlotsLine";
 import { TAB_STRIP_EDGE_CUE, useTabParam } from "@/components/admin/profile/profileKit";
 import { backState, classesDirectoryHref, readReturnTo, returnState } from "@/components/admin/class/returnPath";

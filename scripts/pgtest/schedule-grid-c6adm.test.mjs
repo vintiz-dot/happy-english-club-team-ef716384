@@ -261,15 +261,19 @@ console.log("6. the profile says the class's weekly lessons (R9-ADMIN Minor P5)"
 {
   const S = await load("src/lib/classSlotsLine.ts");
   const slot = (dayOfWeek, startTime, endTime) => ({ dayOfWeek, startTime, endTime });
+  // C7 (R10-ADMIN consistency): a time range is written with an en dash (U+2013), as the Schedule's boxes write it.
   eq("days and times, Monday first, as the class page writes them",
-    S.describeSlots([slot(3, "17:30:00", "19:00:00"), slot(1, "17:30", "19:00")]), "Mon 17:30-19:00, Wed 17:30-19:00");
-  eq("Sunday is the week's last day, as on the Schedule", S.describeSlots([slot(0, "15:00", "16:00"), slot(6, "15:00", "16:00")]), "Sat 15:00-16:00, Sun 15:00-16:00");
+    S.describeSlots([slot(3, "17:30:00", "19:00:00"), slot(1, "17:30", "19:00")]), "Mon 17:30–19:00, Wed 17:30–19:00");
+  eq("Sunday is the week's last day, as on the Schedule", S.describeSlots([slot(0, "15:00", "16:00"), slot(6, "15:00", "16:00")]), "Sat 15:00–16:00, Sun 15:00–16:00");
   eq("no slots: nothing", S.describeSlots([]), null);
   eq("a day's slots by their time, an unpadded \"9:00:00\" written whole", S.describeSlots([slot(6, "10:30", "12:00"), slot(6, "9:00:00", "10:30")]),
-    "Sat 09:00-10:30, Sat 10:30-12:00");
+    "Sat 09:00–10:30, Sat 10:30–12:00");
+  eq("the parts, for a screen that keeps each slot on one line", S.slotParts([slot(4, "17:30", "19:00"), slot(2, "17:30", "19:00")]),
+    ["Tue 17:30–19:00", "Thu 17:30–19:00"]);
+  eq("no slots: no parts", S.slotParts([]), []);
   const overview = src("src/components/student/StudentOverviewTab.tsx");
-  ok("the profile's fact is \"Weekly lessons\" from the class page's own line; \"Lesson length\" only without slots",
-    /label="Weekly lessons"/.test(overview) && /describeSlots\(slots\)/.test(overview) && /label="Lesson length"/.test(overview) && !/label="Pattern"/.test(overview));
+  ok("the profile's fact is \"Weekly lessons\" from the class page's own slots; \"Lesson length\" only without slots",
+    /label="Weekly lessons"/.test(overview) && /slotParts\(slots\)/.test(overview) && !/\.split\(", "\)/.test(overview) && /label="Lesson length"/.test(overview) && !/label="Pattern"/.test(overview));
   ok("the class page reads the same line", /import \{ describeSlots \} from "@\/lib\/classSlotsLine";/.test(src("src/pages/ClassDetail.tsx")) && !/function describeSlots/.test(src("src/pages/ClassDetail.tsx")));
 }
 
