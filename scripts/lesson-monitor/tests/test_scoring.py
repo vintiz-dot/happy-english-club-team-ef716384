@@ -266,6 +266,19 @@ def test_pav_is_monotone_and_keeps_the_mean():
     assert np.all(np.diff(p[order]) >= -1e-12) and p.mean() == pytest.approx(np.mean(y))
 
 
+def test_replay_prints_raw_against_as_norm():
+    import replay
+    rows = [dict(r, z={c: round(10 * (x - 0.3), 3) for c, x in r["scores"].items()}, p=0.97)
+            for r in synth_rows(lessons=1, per=30)]
+    lines = replay.format_eval(rows)
+    assert len(lines) == 1 and "raw: EER" in lines[0] and "as-norm: EER" in lines[0] and "median 0.970" in lines[0]
+    res = [{"a": 0.0, "e": 3.0, "guesses": {"ecapa": {"best": kid(1), "score": 0.8, "second": 0.2, "p": 0.9}},
+            "scores": {"ecapa": {kid(1): 0.8, kid(2): 0.2}}, "z": {"ecapa": {kid(1): 4.0}}, "lead_db": 9.0,
+            "seated_top": [kid(1)]}]
+    row = replay.precision_rows(res, [{"from": 0.0, "to": 3.0, "child": kid(1)}])[0]
+    assert row["scores"] == {kid(1): 0.8, kid(2): 0.2} and row["z"] == {kid(1): 4.0} and row["p"] == 0.9
+
+
 def test_the_health_part_carries_the_evaluation_and_no_child(pilot_root, monkeypatch):
     import multimic
     monkeypatch.setitem(voice.SETTINGS, "shown_model", "ecapa")

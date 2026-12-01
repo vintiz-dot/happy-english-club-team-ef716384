@@ -100,9 +100,35 @@ def precision_rows(results: list[dict], truth: list[dict]) -> list[dict]:
         if who is None:
             continue
         for model, g in (r.get("guesses") or {}).items():
-            out.append({"rid": "replay", "g": f"S{i}", "i": i, "model": model, "answer": "child", "student": who,
-                        "best": g.get("best"), "score": g.get("score"), "second": g.get("second"),
-                        "sec": round(r["e"] - r["a"], 2), "blind": False})
+            row = {"rid": "replay", "g": f"S{i}", "i": i, "model": model, "answer": "child", "student": who,
+                   "best": g.get("best"), "score": g.get("score"), "second": g.get("second"),
+                   "sec": round(r["e"] - r["a"], 2), "blind": False}
+            # 1 Dec 2026: every roster child's raw score, its AS-norm z and the calibration's P, for the evaluation
+            for k, v in (("scores", (r.get("scores") or {}).get(model)), ("z", (r.get("z") or {}).get(model)),
+                         ("p", g.get("p")), ("lead", r.get("lead_db")), ("seated", r.get("seated_top"))):
+                if v is not None:
+                    row[k] = v
+            out.append(row)
+    return out
+
+
+def format_eval(rows: list[dict]) -> list[str]:
+    """Raw against AS-norm (and the calibration's P where recorded): EER and minDCF per model, on these rows."""
+    import evalmetrics
+    out = []
+    for model in sorted({r["model"] for r in rows}):
+        rs = [r for r in rows if r["model"] == model]
+        parts = []
+        for variant, label in (("raw", "raw"), ("z", "as-norm")):
+            s = evalmetrics.summary(evalmetrics.trials(rs, variant))
+            if s["n_tar"]:
+                parts.append(f"{label}: EER {s['eer']}, minDCF(5%) {s['min_dcf_05']}, minDCF(1%) {s['min_dcf_01']} "
+                             f"({s['n_tar']} target / {s['n_non']} other trials)")
+        named_p = [r["p"] for r in rs if r.get("p") is not None]
+        if named_p:
+            parts.append(f"calibrated P on the best child: median {float(np.median(named_p)):.3f}")
+        if parts:
+            out.append(f"{model}: " + "; ".join(parts))
     return out
 
 
@@ -113,7 +139,8 @@ def taps_as_truth(marks: list[dict], duration_s: float) -> list[dict]:
 
 # ------------------------------------------------------------------ the engine on arrays
 def run_engine(room: np.ndarray, teacher: np.ndarray | None, mics: dict[str, np.ndarray], embedders: dict, prints: dict,
-               seats: attribute.Seats, roster, meta: dict | None = None, log=print, files: dict | None = None) -> dict:
+               seats: attribute.Seats, roster, meta: dict | None = None, log=print, files: dict | None = None,
+               norms: dict | None = None, calib=None) -> dict:
     t0 = time.time()
     n = len(room)
     aligned, fits = {}, {}
@@ -139,7 +166,7 @@ def run_engine(room: np.ndarray, teacher: np.ndarray | None, mics: dict[str, np.
     tsp = segments.teacher_segments(act)
     t_seg = time.time() - t1
     t2 = time.time()
-    results = attribute.attribute(segs, aligned, embedders, prints, seats, roster)
+    results = attribute.attribute(segs, aligned, embedders, prints, seats, roster, norms=norms, calib=calib)
     t_att = time.time() - t2
     return {"results": results, "fits": fits, "act": act, "teacher_spans": tsp,
             "timing": {"align": round(t_align), "segments": round(t_seg), "attribute": round(t_att)},
@@ -253,8 +280,14 @@ def main(argv=None) -> int:
                                      voice.SETTINGS["enrol_min_s"], exclude_rid=a.recording)
         print(f"lesson {len(room) / SR / 60:.1f} min, {len(mics)} mic track(s), {sum(len(v) for v in prints.get(voice.SETTINGS['shown_model'], {}).values())} "
               f"voiceprint samples, models: {', '.join(embs)}")
+        # AS-norm and the calibration in shadow (1 Dec 2026): z and P are recorded beside the raw scores, the
+        # raw rule (or a LIVE calibration) decides, exactly as at lesson time
+        norms, norm_status = multimic.lesson_norms(list(embs), allowed if allowed is not None else _all_children(),
+                                                   roster, prints)
+        cal = multimic.shadow_calibration()
+        print(f"AS-norm: {norm_status}; calibration: {cal.tag() if cal is not None else 'raw'}")
         res = run_engine(room, teacher, mics, embs, prints, seats, roster,
-                         files=multimic.mic_files(api, a.recording) if not a.dir else None)
+                         files=multimic.mic_files(api, a.recording) if not a.dir else None, norms=norms, calib=cal)
         if truth is None:
             truth = taps_as_truth(marks, len(room) / SR)
             print(f"truth: {len(truth)} tapped turns from the speaking board")
@@ -262,7 +295,10 @@ def main(argv=None) -> int:
             print(ln)
         import voice_admin
         print("")
-        for ln in voice_admin.format_precision(voice_admin.precision_report(precision_rows(res["results"], truth))):
+        prow = precision_rows(res["results"], truth)
+        for ln in voice_admin.format_precision(voice_admin.precision_report(prow)):
+            print(ln)
+        for ln in format_eval(prow):
             print(ln)
         if res.get("speaking"):
             print(f"speaking seconds: {json.dumps(res['speaking'])}")
