@@ -16,8 +16,8 @@ import { useMyPilotClasses, useReport, useVoiceGroups, voiceGroupsReadFailed } f
 import { toReportView } from "@/lib/lessonMonitor";
 import { groupHints, groupSpans, hasVoices, lineVoices, type GroupRow } from "@/lib/lessonMonitorVoices";
 import {
-  groupParamOf, monitorOnFor, monitorView, parseSeekParam, processingAudio, recordingRowState, seekParamOf, transcriptInHand,
-  workspaceRegionOf, type GroupRowIn, type MonitorView,
+  groupParamOf, monitorOnFor, monitorView, noMonitorReportWhy, parseSeekParam, processingAudio, recordingRowState, seekParamOf,
+  transcriptInHand, workspaceRegionOf, type GroupRowIn, type MonitorView,
 } from "@/lib/lessonWorkspace";
 import { CompactPlayer, Note, RecordingPanel } from "./RecordingPanel";
 import { TranscriptPlayer } from "./TranscriptPlayer";
@@ -136,8 +136,11 @@ function MonitorReadFailed({ onRetry, retrying }: { onRetry: () => void; retryin
  */
 function MonitorAbsent({ d, what, onRetry, retrying }: { d: LessonWorkspaceData; what: string; onRetry: () => void; retrying: boolean }) {
   if (d.monitorAccess === "read_failed") return <MonitorReadFailed onRetry={onRetry} retrying={retrying} />;
+  // When the lifecycle knows no report is ever made (a stopped recording, a refusal, a class switched off), the notice
+  // says that, not who may open one (C7, R10 Minor 4).
+  const noReportWhy = noMonitorReportWhy(d.lifecycle);
   // An admin: the office never reads a monitor report, whatever was recorded.
-  if (d.monitorAccess === "not_own_teacher") return <MonitorNotice access="not_own_teacher" what={what} />;
+  if (d.monitorAccess === "not_own_teacher") return <MonitorNotice access="not_own_teacher" what={what} noReportWhy={noReportWhy} />;
   const seen = d.lifecycle.recordingSeen;
   const recordStep = d.lifecycle.steps.find((s) => s.id === "record");
   // The recorder's rows were read, this login may see them, and there is none: truly no recording.
@@ -169,11 +172,11 @@ function MonitorAbsent({ d, what, onRetry, retrying }: { d: LessonWorkspaceData;
     return (
       <div className="space-y-3">
         <Note className="mb-0" icon={icon} title={`${row.title}: ${row.stateWord.toLowerCase()}`} body={row.detail} />
-        {repeats ? null : <MonitorNotice access={d.monitorAccess} what={what} reportDays={d.reportDays} reportReadable={d.reportReadable} />}
+        {repeats ? null : <MonitorNotice access={d.monitorAccess} what={what} reportDays={d.reportDays} reportReadable={d.reportReadable} noReportWhy={noReportWhy} />}
       </div>
     );
   }
-  return <MonitorNotice access={d.monitorAccess} what={what} reportDays={d.reportDays} reportReadable={d.reportReadable} />;
+  return <MonitorNotice access={d.monitorAccess} what={what} reportDays={d.reportDays} reportReadable={d.reportReadable} noReportWhy={noReportWhy} />;
 }
 
 function RegionLoading() {
@@ -550,7 +553,8 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
               ) : null}
               {/* Then the seconds, closed by default with their summary in the header. */}
               {readFailed ? null : (
-                <ChildSpeaking view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" divided={visible} collapsible={visible} reportDays={d.reportDays} />
+                <ChildSpeaking view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" divided={visible} collapsible={visible} reportDays={d.reportDays}
+                  noReportWhy={noMonitorReportWhy(d.lifecycle)} />
               )}
             </div>
           ) : null)}
@@ -572,7 +576,9 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
                 monitorOn={monitorOnFor(pilot.data, d.lesson?.classId, d.lesson?.date)}
                 onPaste={() => navigate(paste)} onRetry={retry} retrying={retrying}
                 headingAs="h2" divided={false} showChip={false} />
-              <MicHealth view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" reportDays={d.reportDays} />
+              {/* The Microphones notice says no report is made when the lifecycle knows it (C7, R10 Minor 4). */}
+              <MicHealth view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" reportDays={d.reportDays}
+                noReportWhy={noMonitorReportWhy(d.lifecycle)} />
             </div>
           ) : null)}
           {pilotLink}

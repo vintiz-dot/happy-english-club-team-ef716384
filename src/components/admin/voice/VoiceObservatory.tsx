@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { Clock, RefreshCw } from "lucide-react";
 import { ErrorState, Page, PageHeader, SkeletonCard, SkeletonRows, SkeletonText, StatusBadge } from "@/components/aurelia";
 import { useMotionLevel } from "@/components/fx";
+import { DetailsDisclosure } from "@/components/shared/DetailsDisclosure";
 import { Button } from "@/components/ui/button";
 import { VOICE_SECTIONS, ageWords, readFailureDetail, sectionDiagnostics, snapshotAge, type Overview, type VoiceSectionId } from "@/lib/voiceAdmin";
 import { EnrolmentSection } from "./EnrolmentSection";
@@ -17,7 +18,7 @@ import { PrivacySection } from "./PrivacySection";
 import { ReliabilitySection } from "./ReliabilitySection";
 import { VerificationSection } from "./VerificationSection";
 import { BackToRegions, VoiceSectionLinks, goToSection } from "./VoiceSectionLinks";
-import { BASIS_NOTE, VoiceDisclosure, when } from "./voiceKit";
+import { BASIS_NOTE, when } from "./voiceKit";
 
 export interface VoiceObservatoryProps {
   overview: Overview | undefined;
@@ -117,8 +118,9 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
             <>
               <span className="block">Nothing was changed. Try again; if it keeps failing, tell the developer.</span>
               {/* On the kit's disclosure (C5, R8 Voices raise 3), not a bare <details>. A request that never reached the
-                  database is not blamed on it (C6, R9 Minor 10): readFailureDetail. */}
-              <VoiceDisclosure className="mt-2" label="Details for the developer" text={readFailureDetail(error)} />
+                  database is not blamed on it (C6, R9 Minor 10): readFailureDetail. The one shared build of the
+                  disclosure (C7, R10 Minor 7). */}
+              <DetailsDisclosure className="mt-2" label="Details for the developer" text={readFailureDetail(error)} />
             </>
           }
           onRetry={onRefresh}
@@ -132,10 +134,10 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
               figures are said in the published line under the header (C4, R7 Minor 8): one paragraph here, not two.
               C3 (R6 Minor 7): no command line on the page; the command is in docs/project-aurelia/status/C3-LI.md. */}
           {/* C5 (R8 Minor 7): one press away, so one small paragraph is left above the tiles, not two. C6 (R9 Minor 10):
-              on the kit's Disclosure (VoiceDisclosure), and kept with the region links, so it no longer stands alone in
-              a band of empty paper. */}
+              on the kit's Disclosure (now the one shared DetailsDisclosure, C7), and kept with the region links, so it no
+              longer stands alone in a band of empty paper. */}
           <div className="space-y-4">
-            <VoiceDisclosure label="What these figures are" text={BASIS_NOTE} className="max-w-prose" />
+            <DetailsDisclosure label="What these figures are" text={BASIS_NOTE} className="max-w-prose" />
             <VoiceSectionLinks diagnostics={diags} />
           </div>
           {/* Each region ends with a way back to the list of regions (C2, R5 Minor 10), each named by its region (C4). */}

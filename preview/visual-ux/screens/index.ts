@@ -35,6 +35,7 @@ import { C7_TCH_SCREENS } from "./c7tch";
 import { C6LI_SCREENS } from "./c6li";
 import { VOICE_SCREENS } from "./voice";
 import { C6_STU_SCREENS } from "./c6stu";
+import { C7LI_SCREENS } from "./c7li";
 import type { ScreenDef } from "./types";
 
 export const SCREENS: Record<string, ScreenDef> = {
@@ -75,4 +76,5 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...VOICE_SCREENS, // voice (1 Dec 2026): the daily reading, its lesson action, the report's voice part, voice points
   ...C6_STU_SCREENS, // C6 STU: no screens, only flags (&camera, &record, &readback, &thanks, &drive=join)
   ...C7_STU_SCREENS, // C7 STU: one id per student state, every flag implied (R10 section 7)
+  ...C7LI_SCREENS, // C7 LI: R10's states on the first screen from the URL alone (a fold or a tall window, never a scroll or a lift)
 };

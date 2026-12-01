@@ -445,7 +445,8 @@ console.log("=== round 3, ruling 2: 'waiting to be transcribed' only to a login 
   }
   const own = life({});
   // C6 (R9 Minor 6), an intended change: the step is named as a noun, so the chip no longer reads as done.
-  eq("queued, own teacher: still 'Waiting', in progress", [tr(own).state, tr(own).detail, own.headline], ["current", "Waiting to be transcribed.", "Transcription: in progress"]);
+  // C7 (R10 Minor 3), an intended change: nothing runs while it waits, so its word is "Waiting", never "in progress".
+  eq("queued, own teacher: still 'Waiting', current, said as waiting", [tr(own).state, tr(own).detail, own.headline], ["current", "Waiting to be transcribed.", "Transcription: waiting"]);
   eq("queued, own teacher: the row says waiting", W.recordingRowState(own).detail, "Waiting to be transcribed.");
   eq("retry (admin, from the run log) is still said as read", tr(life({ run: { outcome: "failed", reason: "oom" } }, { reportReadable: "no", runsVisible: true })).state, "current");
 }
@@ -967,7 +968,8 @@ console.log("=== C5 LI (R8 Major 1, Minors 2 and 4): the report's one state; a s
   const rr = (over) => W.reportReadiness({ ...R0, ...over });
   eq("readiness: what is left to fix comes first, counted", [rr({ problems: 2 }).title, rr({ problems: 1 }).title, rr({ problems: 2, refused: true, classList: "failed" }).kind, rr({ problems: 2 }).short],
     ["2 things to fix before approving", "1 thing to fix before approving", "fix", "2 to fix"]);
-  eq("readiness: a refusal is never 'Ready'", [rr({ refused: true }).kind, rr({ refused: true }).tone, rr({ refused: true }).short], ["refused", "neutral", "Not approved yet"]);
+  // C7 (R10 Minor 2), an intended change: the bar's short form says it was refused (with "See why" beside it).
+  eq("readiness: a refusal is never 'Ready'", [rr({ refused: true }).kind, rr({ refused: true }).tone, rr({ refused: true }).short], ["refused", "neutral", "Not approved yet: refused"]);
   eq("readiness: a refusal is said only once Approve can run again (the class list first)",
     [rr({ refused: true, classList: "loading" }).kind, rr({ refused: true, classList: "failed" }).kind, rr({ refused: true, classList: "lesson_failed" }).kind],
     ["list_loading", "list_failed", "lesson_failed"]);
@@ -1000,8 +1002,9 @@ console.log("=== C5 LI (R8 Major 1, Minors 2 and 4): the report's one state; a s
     && /size=\{row \? "sm" : "default"\}/.test(page));
   ok("the phone bar bleeds to both edges (the shell's and the page's gutters)", /sticky bottom-0 z-10 -mx-8 [^"]*px-8 [^"]*sm:-mx-12 sm:px-12 lg:hidden/.test(ui));
   ok("the AI label and who sees it stay in words", /Draft written by the AI/.test(ui) && /No family sees any of it until you approve\./.test(src) && /\{readiness\.sub\}/.test(ui));
+  // C7 (R10 Major 2): it also waits until it is known whether the report was already approved.
   ok("the strip's Approve is an outline that waits for the class list (one filled button per region)",
-    /<ApproveButton outline again=\{!!approved\.data\}[^>]*\n?\s*disabled=\{classList !== "ready"\}/.test(page));
+    /<ApproveButton outline again=\{!!approved\.data\}[^>]*\n?\s*disabled=\{classList !== "ready" \|\| !approvalKnown\}/.test(page));
   ok("an edit sets 'changed'; loading a run and approving clear it",
     /const edit = \(fn: \(d: Draft\) => void\) => \{\s*setTouched\(true\);/.test(page) && /setReview=\{changeReview\}/.test(page)
       && (page.match(/setTouched\(false\)/g) ?? []).length === 2 && /edited: touched/.test(page));
@@ -1019,7 +1022,9 @@ console.log("=== C6 LI (R9-LI-AUTH): the phone's approval, rebuilt after approva
   const reb = rr({ approvedAt: AT, draftAt: LATER });
   eq("readiness: a draft rebuilt after the approval is 'changed', worded as rebuilt, never the green Approved",
     [reb.kind, reb.tone, reb.title, reb.short], ["changed", "neutral", "Rebuilt since it was approved: approve again to share it", "Rebuilt, not shared yet"]);
-  eq("…and says what families see instead", reb.sub, "Families see the report approved on 29 Nov 2026, 17:42, not this draft.");
+  // C7 (R10 Major 2), an intended change: and what approving again would do to it.
+  eq("…and says what families see instead", reb.sub,
+    "Families see the report approved on 29 Nov 2026, 17:42, not this draft: approving again replaces it, and the corrections made to it are not in this draft.");
   eq("readiness: a draft written before (or at) the approval, or of unknown time, is approved",
     [rr({ approvedAt: AT, draftAt: AT }).kind, rr({ approvedAt: AT, draftAt: "2026-11-28T10:00:00Z" }).kind, rr({ approvedAt: AT, draftAt: null }).kind, rr({ approvedAt: AT, draftAt: "soon" }).kind],
     ["approved", "approved", "approved", "approved"]);
@@ -1029,8 +1034,10 @@ console.log("=== C6 LI (R9-LI-AUTH): the phone's approval, rebuilt after approva
     [rr({ approvedAt: AT, draftAt: LATER, approvedHere: true }).kind, rr({ approvedAt: AT, draftAt: LATER, approvedHere: true }).sub.startsWith("Families see this version.")], ["approved", true]);
   eq("readiness: a TA is told a rebuilt draft is not shared", [rr({ canEdit: false, approvedAt: AT, draftAt: LATER }).kind, rr({ canEdit: false, approvedAt: AT, draftAt: LATER }).title],
     ["changed", "Rebuilt since it was approved: not shared with families yet"]);
+  // C7 (R10 Major 2), an intended change: "not the approved version", and that nothing here needs approving.
   ok("readiness: a reopened approved report says the page holds the AI's draft; approved on this page, that families see this version",
-    /^This page shows the AI's draft; families see the approved version/.test(rr({ approvedAt: AT }).sub) && /^Families see this version\./.test(rr({ approvedAt: AT, approvedHere: true }).sub)
+    /^This page shows the AI's draft, not the approved version: families see that, with the corrections made when it was approved\. Nothing here needs approving\.$/.test(rr({ approvedAt: AT }).sub)
+      && /^Families see this version\./.test(rr({ approvedAt: AT, approvedHere: true }).sub)
       && /^This page shows the AI's draft/.test(rr({ approvedAt: AT, canEdit: false }).sub));
   // Minor 2
   const subs = [rr({}), rr({ problems: 1 }), rr({ refused: true }), rr({ classList: "failed" }), rr({ classList: "lesson_failed" }), rr({ canEdit: false })].map((x) => x.sub);
@@ -1071,9 +1078,11 @@ console.log("=== C6 LI (R9-LI-AUTH): the phone's approval, rebuilt after approva
   // Major 1
   const page = read2("src/pages/TeacherLessonReportReview.tsx");
   const ui = read2("src/components/lessonReports/ReportReadiness.tsx");
-  ok("Major 1: below lg the strip carries 'Go to Approve' where the bar holds the action (ready, changed, a failed class list)",
-    (page.match(/<QuietAction className="lg:hidden" onClick=\{goToApprove\}>Go to Approve<\/QuietAction>/g) ?? []).length === 2
-      && /readiness\.kind === "ready" \|\| readiness\.kind === "changed"/.test(page) && /const goToApprove = \(\) => \{ goToSection\(APPROVE_SECTION_ID, smoothJump\); \};/.test(page));
+  // C7 (R10 Minor 8), an intended change: the bar pins from the first phone screen, so "Go to Approve" offered Approve a
+  // second way; it is gone. "See why" keeps the jump (goToApprove), from the strip and from the bar.
+  ok("Major 1 / C7 Minor 8: no 'Go to Approve'; 'See why' (strip and bar) keeps the jump to the Approve section",
+    !/Go to Approve<\/QuietAction>/.test(page) && /readiness\.kind === "ready" \|\| readiness\.kind === "changed"/.test(page)
+      && /const goToApprove = \(\) => \{ goToSection\(APPROVE_SECTION_ID, smoothJump\); \};/.test(page) && /onSeeWhy=\{goToApprove\}/.test(page));
   ok("Major 1: the bar is sticky to the bottom below lg, above the safe area, and the classroom-tools tab rises above it",
     /data-tools-clear=""/.test(ui) && /sticky bottom-0 [^"]*pb-\[calc\(0\.75rem\+env\(safe-area-inset-bottom\)\)\][^"]*lg:hidden/.test(ui));
   ok("Major 1: the links go to the Approve section by its one id", /<EditorSection id=\{APPROVE_SECTION_ID\} title="Approve and share"/.test(page) && /export const APPROVE_SECTION_ID = "lr-approve";/.test(ui));
@@ -1086,7 +1095,8 @@ console.log("=== C6 LI (R9-LI-AUTH): the phone's approval, rebuilt after approva
     !!ivoryMain && !/\boverflow-(?:auto|scroll|hidden|y-auto|y-scroll|y-hidden|x-auto|x-scroll|x-hidden)\b/.test(ivoryMain), ivoryMain);
   // Minors 4, 7, 2, 1
   ok("Minor 4: the strip's state changes at once (no colour cross-fade)", /"space-y-2 rounded-hec-md border p-4 transition-none"/.test(ui)
-    && /const AT_ONCE = "transition-none \[&_\*\]:transition-none";/.test(ui) && (ui.match(/AT_ONCE/g) ?? []).length === 3);
+    // C7: the bar's "replaces" line is said at once too (the definition, the strip's title, the bar's status, that line).
+    && /const AT_ONCE = "transition-none \[&_\*\]:transition-none";/.test(ui) && (ui.match(/AT_ONCE/g) ?? []).length === 4);
   ok("Minor 7: after a refusal the strip has 'See why', and the dialog's own button says 'Try again'",
     /<QuietAction onClick=\{goToApprove\}>See why<\/QuietAction>/.test(page) && /actionLabel=\{approveFailure \? "Try again"/.test(page)
       && /Try again now, or press Not yet to read the details on the page\./.test(page));
@@ -1178,10 +1188,11 @@ console.log("=== C4 LI: the confirm dialog's busy state, rendered ===");
   }
 }
 
-// C6 LI (R9 Major 1): the strip's "Go to Approve" and the phone bar, rendered. On a phone the strip no longer relies on the
-// bar being pinned: the link takes the teacher to the Approve section and puts focus on its heading. (Whether the bar
-// pins is the browser's; the Layout case above holds its cause.)
-console.log("=== C6 LI (R9 Major 1): Go to Approve and the phone bar, rendered ===");
+// C6 LI (R9 Major 1) and C7 LI (R10 Major 2, Minors 2 and 8): the strip's quiet jump and the phone bar, rendered from
+// reportReadiness's own states. On a phone the bar pins from the first screen (the Layout case above holds its cause), so
+// "Go to Approve" is gone (C7 Minor 8); "See why" keeps the jump, with focus on the Approve heading and the house's ring.
+// The bar offers Approve only where there is something new to approve, and says what Approve again replaces.
+console.log("=== C6/C7 LI: the strip's jump and the phone bar per state, rendered ===");
 {
   const { JSDOM } = await import("jsdom");
   const out = await build({
@@ -1193,15 +1204,40 @@ console.log("=== C6 LI (R9 Major 1): Go to Approve and the phone bar, rendered =
       resolveDir: repo, loader: "tsx", contents: `
         import { createRoot } from "react-dom/client";
         import { ApprovalBar, APPROVE_SECTION_ID, QuietAction, ReadinessStrip, goToSection } from "@/components/lessonReports/ReportReadiness";
-        const r = { kind: "ready", tone: "success", title: "Ready to approve", short: "Ready to approve", sub: "No family sees any of it until you approve." };
+        import { reportReadiness } from "@/lib/lessonWorkspace";
+        const AT = "2026-11-29T10:42:00Z", LATER = "2026-11-30T02:00:00Z";
+        const base = { problems: 0, classList: "ready", refused: false, approvedAt: null, canEdit: true };
+        const STATES = {
+          ready: reportReadiness(base),
+          reopened: reportReadiness({ ...base, approvedAt: AT, draftAt: AT }),
+          reopenedWithProblems: reportReadiness({ ...base, approvedAt: AT, draftAt: AT, problems: 2 }),
+          approvedHere: reportReadiness({ ...base, approvedAt: AT, draftAt: AT, approvedHere: true }),
+          rebuilt: reportReadiness({ ...base, approvedAt: AT, draftAt: LATER }),
+          editedReopened: reportReadiness({ ...base, approvedAt: AT, edited: true }),
+          editedHere: reportReadiness({ ...base, approvedAt: AT, edited: true, approvedHere: true }),
+          refusedAgain: reportReadiness({ ...base, approvedAt: AT, edited: true, refused: true }),
+          refused: reportReadiness({ ...base, refused: true }),
+          fix2: reportReadiness({ ...base, problems: 2 }),
+          fix1: reportReadiness({ ...base, problems: 1 }),
+          approvalLoading: reportReadiness({ ...base, approvalRead: "loading" }),
+          approvalFailed: reportReadiness({ ...base, approvalRead: "failed" }),
+        };
+        const FIRST = { fix2: "Accept or delete 1 name suggestion.", fix1: "Accept or delete 2 name suggestions.", reopenedWithProblems: "Accept or delete 1 name suggestion." };
+        const COUNT = { fix2: 2, fix1: 1, reopenedWithProblems: 2 };
         function App() {
           return (
             <div>
-              <ReadinessStrip readiness={r}
-                action={<QuietAction className="lg:hidden" onClick={() => { window.__went = goToSection(APPROVE_SECTION_ID, false); }}>Go to Approve</QuietAction>} />
+              <ReadinessStrip readiness={STATES.refused}
+                action={<QuietAction onClick={() => { window.__went = goToSection(APPROVE_SECTION_ID, false); }}>See why</QuietAction>} />
               <section id={APPROVE_SECTION_ID}><h2>Approve and share</h2><p>Nothing is left to fix.</p></section>
-              <ApprovalBar readiness={r} firstProblem={null} onShowMe={() => {}} onRetryList={() => {}} listRetrying={false}
-                approve={<button type="button">Approve and share with families</button>} />
+              {Object.entries(STATES).map(([k, r]) => (
+                <div key={k} data-case={k}>
+                  <ApprovalBar readiness={r} problems={COUNT[k] ?? 0} firstProblem={FIRST[k] ?? null} onShowMe={() => {}}
+                    onSeeWhy={() => { window.__seeWhy = k; }} onRetryList={() => {}} listRetrying={false}
+                    onRetryApproval={() => { window.__retriedApproval = k; }} approvalRetrying={false}
+                    approve={<button type="button" data-approve="">Approve</button>} />
+                </div>
+              ))}
             </div>
           );
         }
@@ -1220,27 +1256,241 @@ console.log("=== C6 LI (R9 Major 1): Go to Approve and the phone bar, rendered =
     w.eval(out.outputFiles[0].text);
     const doc = w.document;
     const until = async (read) => { const end = Date.now() + 5000; do { const v = read(); if (v) return v; await new Promise((r) => setTimeout(r, 15)); } while (Date.now() < end); return null; };
-    const link = await until(() => [...doc.querySelectorAll("button")].find((b) => b.textContent.trim() === "Go to Approve"));
+    const link = await until(() => doc.querySelector('[aria-label="Where this report stands"] button'));
     console.log = logged;
-    ok("the strip renders 'Go to Approve', for phones (lg:hidden), a 44 px target", !!link && /(^| )lg:hidden( |$)/.test(link.className) && /min-h-hec-target/.test(link.className));
+    ok("the strip's 'See why' renders as a 44 px quiet action", !!link && link.textContent.trim() === "See why" && /min-h-hec-target/.test(link.className));
     if (link) {
       link.click();
       ok("pressing it brings the Approve section into view", w.__scrolled === "lr-approve" && w.__went === true, `scrolled: ${w.__scrolled}`);
       const h2 = doc.querySelector("#lr-approve h2");
       ok("…and puts focus on its heading, so a keyboard or screen-reader user lands there too", doc.activeElement === h2 && h2.getAttribute("tabindex") === "-1",
         `active: ${doc.activeElement?.tagName}`);
+      ok("C7 Minor 8: the heading it lands on draws the house's focus ring, not the browser's default",
+        /focus-visible:outline-hec-ring/.test(h2.className) && /focus-visible:outline-offset-2/.test(h2.className) && /rounded-hec-sm/.test(h2.className), h2.className);
     }
-    const bar = doc.querySelector("[data-approval-bar]");
-    ok("the bar is marked for the classroom-tools tab and is sticky at the bottom below lg", !!bar && bar.hasAttribute("data-tools-clear")
-      && /(^| )sticky( |$)/.test(bar.className) && /(^| )bottom-0( |$)/.test(bar.className) && /(^| )lg:hidden( |$)/.test(bar.className));
-    ok("the bar says the state and holds Approve", !!bar && /Ready to approve/.test(bar.textContent) && /Approve and share with families/.test(bar.textContent));
+    const bar = (k) => doc.querySelector(`[data-case="${k}"] [data-approval-bar]`);
+    // The bar's row, item by item, with a space between (JSX puts none between elements).
+    const items = (k) => [...(bar(k)?.firstElementChild?.children ?? [])];
+    const text = (k) => items(k).map((c) => c.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
+    const hasApprove = (k) => !!bar(k)?.querySelector("[data-approve]");
+    const live = (k) => bar(k)?.querySelector('[aria-live="polite"]');
+    ok("the bar is marked for the classroom-tools tab and is sticky at the bottom below lg", !!bar("ready") && bar("ready").hasAttribute("data-tools-clear")
+      && /(^| )sticky( |$)/.test(bar("ready").className) && /(^| )bottom-0( |$)/.test(bar("ready").className) && /(^| )lg:hidden( |$)/.test(bar("ready").className));
+    // Major 2
+    ok("C7 Major 2: a reopened approved report with nothing new: the approved state only, NO Approve in the bar",
+      !hasApprove("reopened") && /^Approved 29 Nov 2026, 17:42$/.test(text("reopened")) && !bar("reopened").querySelector("button"), text("reopened"));
+    ok("C7 Major 2: …even when the AI's draft asks again for decisions made at the approval (no 'to fix', no Show me)",
+      !hasApprove("reopenedWithProblems") && !/to fix/i.test(text("reopenedWithProblems")) && !bar("reopenedWithProblems").querySelector("button"), text("reopenedWithProblems"));
+    ok("C7 Major 2: approved on this page, nothing new since: no Approve either", !hasApprove("approvedHere") && !bar("approvedHere").querySelector("button"));
+    const LOST = "Approving again replaces what families see now, and the corrections made to it are not in this draft.";
+    const KEPT = "Approving again replaces what families see now with this version.";
+    ok("C7 Major 2: a rebuilt draft offers Approve again, and says first that it replaces what families see, without the corrections",
+      hasApprove("rebuilt") && text("rebuilt").includes(LOST)
+        && items("rebuilt").findIndex((c) => c.hasAttribute("data-replaces")) < items("rebuilt").findIndex((c) => c.hasAttribute("data-approve")), text("rebuilt"));
+    ok("C7 Major 2: the teacher's edits on a reopened report: Approve again, the same warning", hasApprove("editedReopened") && text("editedReopened").includes(LOST), text("editedReopened"));
+    ok("C7 Major 2: edits after approving on this page: Approve again, and only that it replaces (the corrections are in this draft)",
+      hasApprove("editedHere") && text("editedHere").includes(KEPT) && !/corrections/.test(text("editedHere")), text("editedHere"));
+    ok("C7 Major 2: a refused Approve again keeps the warning beside Try again", hasApprove("refusedAgain") && text("refusedAgain").includes(LOST), text("refusedAgain"));
+    ok("C7 Major 2: a first approval says nothing about replacing", hasApprove("ready") && !/replaces/.test(text("ready")) && !/replaces/.test(text("refused")));
+    ok("C7 Major 2: while it is not known whether the report was approved, no Approve: the state only, or Try again for that read",
+      !hasApprove("approvalLoading") && !bar("approvalLoading").querySelector("button") && /^Checking the approval…$/.test(text("approvalLoading"))
+        && !hasApprove("approvalFailed") && /^The approval could not be read Try again$/.test(text("approvalFailed")), `${text("approvalLoading")} | ${text("approvalFailed")}`);
+    const retryApproval = [...(bar("approvalFailed")?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Try again");
+    if (retryApproval) { retryApproval.click(); ok("…and its Try again reads the approval again", w.__retriedApproval === "approvalFailed"); }
+    // Minor 2
+    const seeWhy = [...(bar("refused")?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "See why");
+    ok("C7 Minor 2: after a refusal the bar says it was refused, with 'See why' beside the way on",
+      /^Not approved yet: refused See why Approve$/.test(text("refused")) && !!seeWhy && hasApprove("refused"), text("refused"));
+    if (seeWhy) { seeWhy.click(); ok("…and 'See why' is the page's jump to the Approve section", w.__seeWhy === "refused"); }
+    eq("C7 Minor 2: '2 to fix' names the first problem as the first; one problem is the problem itself",
+      [bar("fix2")?.querySelector("p")?.textContent, bar("fix1")?.querySelector("p")?.textContent],
+      ["2 to fix · first: accept or delete 1 name suggestion", "To fix: accept or delete 2 name suggestions"]);
+    // Minor 8
+    ok("C7 Minor 8: ready: the bar's one line is Approve; 'Ready to approve' is there only for a screen reader's live region",
+      hasApprove("ready") && live("ready")?.textContent === "Ready to approve" && /(^| )sr-only( |$)/.test(live("ready").className), live("ready")?.className);
     const strip = doc.querySelector('[aria-label="Where this report stands"]');
     ok("the strip's state changes at once (no colour transition on it or its title)", !!strip && /(^| )transition-none( |$)/.test(strip.className)
-      && /\[&_\*\]:transition-none/.test(strip.querySelector("p")?.className ?? "") && strip.getAttribute("data-readiness") === "ready");
+      && /\[&_\*\]:transition-none/.test(strip.querySelector("p")?.className ?? "") && strip.getAttribute("data-readiness") === "refused");
   } finally {
     console.log = logged;
     w.close();
   }
+}
+
+// C7 LI (R10 Minor 7): ONE disclosure build, rendered: the button names it, toggles aria-expanded, and controls the region;
+// nothing is drawn with nothing to show.
+console.log("=== C7 LI: the one DetailsDisclosure, rendered ===");
+{
+  const { JSDOM } = await import("jsdom");
+  const out = await build({
+    absWorkingDir: repo, bundle: true, write: false, format: "iife", jsx: "automatic", logLevel: "silent",
+    alias: { "@": "./src" },
+    define: { "process.env.NODE_ENV": '"production"', "import.meta.env": "{}" },
+    loader: { ".css": "empty", ".png": "empty", ".jpg": "empty", ".svg": "empty" },
+    stdin: {
+      resolveDir: repo, loader: "tsx", contents: `
+        import { createRoot } from "react-dom/client";
+        import { DetailsDisclosure } from "@/components/shared/DetailsDisclosure";
+        import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
+        createRoot(document.getElementById("app")).render(
+          <div>
+            <div id="a"><ServerDetails detail="permission denied for table lesson_reports" /></div>
+            <div id="b"><ServerDetails detail={null} /></div>
+            <div id="c"><DetailsDisclosure label="Where the audio goes"><p>Three sentences.</p></DetailsDisclosure></div>
+            <div id="d"><DetailsDisclosure label="Nothing" text="" /></div>
+          </div>
+        );
+      `,
+    },
+  });
+  const dom = new JSDOM('<div id="app"></div>', { url: "https://hec.test/", runScripts: "outside-only", pretendToBeVisual: true });
+  const w = dom.window;
+  w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
+  const logged = console.log;
+  console.log = () => {};
+  try {
+    w.eval(out.outputFiles[0].text);
+    const doc = w.document;
+    const until = async (read) => { const end = Date.now() + 5000; do { const v = read(); if (v) return v; await new Promise((r) => setTimeout(r, 15)); } while (Date.now() < end); return null; };
+    const a = await until(() => doc.querySelector("#a button"));
+    console.log = logged;
+    ok("ServerDetails is the shared disclosure: 'Details', closed, controlling its region, 44 px with the house's ring",
+      !!a && a.textContent.trim() === "Details" && a.getAttribute("aria-expanded") === "false" && !!doc.getElementById(a.getAttribute("aria-controls"))
+        && /min-h-hec-target/.test(a.className) && /focus-visible:outline-hec-ring/.test(a.className));
+    if (a) {
+      a.click();
+      const opened = await until(() => a.getAttribute("aria-expanded") === "true");
+      ok("pressing it opens it, and the server's words are there", !!opened && doc.getElementById(a.getAttribute("aria-controls")).textContent.includes("permission denied"));
+    }
+    ok("nothing is drawn with nothing to show", doc.querySelector("#b").children.length === 0 && doc.querySelector("#d").children.length === 0);
+    const c = doc.querySelector("#c button");
+    ok("any content can sit behind it ('Where the audio goes')", !!c && c.textContent.trim() === "Where the audio goes" && doc.getElementById(c.getAttribute("aria-controls"))?.textContent === "Three sentences.");
+  } finally {
+    console.log = logged;
+    w.close();
+  }
+}
+
+console.log("=== C7 LI (R10-LI-AUTH): nothing new to approve, what Approve again replaces, waiting, a stop's quiet consequences ===");
+{
+  const R0 = { problems: 0, classList: "ready", refused: false, approvedAt: null, canEdit: true };
+  const rr = (over) => W.reportReadiness({ ...R0, ...over });
+  const AT = "2026-11-29T10:42:00Z", LATER = "2026-11-30T02:00:00Z";
+  // Major 2
+  eq("approvalReplaces: none before an approval; kept when approved on this page; lost when the page holds the AI's draft",
+    [W.approvalReplaces({ approvedAt: null }), W.approvalReplaces({ approvedAt: AT, approvedHere: true }), W.approvalReplaces({ approvedAt: AT })], ["none", "kept", "lost"]);
+  eq("Major 2: approved with nothing new is 'approved' whatever the AI's draft asks again, and whatever the class list is doing",
+    [rr({ approvedAt: AT, problems: 3 }).kind, rr({ approvedAt: AT, classList: "loading" }).kind, rr({ approvedAt: AT, classList: "failed" }).kind, rr({ approvedAt: AT, draftAt: AT }).kind],
+    ["approved", "approved", "approved", "approved"]);
+  eq("Major 2: the approved state offers no replace line", [rr({ approvedAt: AT }).replaces, rr({ approvedAt: AT, approvedHere: true }).replaces], [null, null]);
+  eq("Major 2: something new brings Approve again back, with what it replaces",
+    [rr({ approvedAt: AT, draftAt: LATER }).replaces, rr({ approvedAt: AT, edited: true }).replaces, rr({ approvedAt: AT, edited: true, approvedHere: true }).replaces],
+    [W.REPLACE_WORDS.lost, W.REPLACE_WORDS.lost, W.REPLACE_WORDS.kept]);
+  ok("Major 2: the words say it plainly", /replaces what families see now, and the corrections made to it are not in this draft/.test(W.REPLACE_WORDS.lost)
+    && /replaces what families see now with this version/.test(W.REPLACE_WORDS.kept));
+  eq("Major 2: edits on a reopened report: the strip's sub-line says the page holds the AI's draft and the corrections go",
+    rr({ approvedAt: AT, edited: true }).sub,
+    "Families see the report approved on 29 Nov 2026, 17:42. This page holds the AI's draft with your changes: approving again replaces it, and the corrections made to it are not in this draft.");
+  eq("Major 2: edits after approving here: the sub-line says it replaces with this version",
+    rr({ approvedAt: AT, edited: true, approvedHere: true }).sub,
+    "Families see the report approved on 29 Nov 2026, 17:42. Approving again replaces it with this version, your new changes included.");
+  eq("Major 2: a refused Approve again keeps the replace line; a refused first approval has none",
+    [rr({ approvedAt: AT, edited: true, refused: true }).replaces, rr({ refused: true }).replaces, rr({ approvedAt: AT, edited: true, refused: true }).short],
+    [W.REPLACE_WORDS.lost, null, "Not approved again: refused"]);
+  eq("Major 2: …and the strip's sub-line says it too, lost or kept",
+    [rr({ approvedAt: AT, edited: true, refused: true }).sub, rr({ approvedAt: AT, edited: true, refused: true, approvedHere: true }).sub],
+    ["Families see the report approved on 29 Nov 2026, 17:42. Approving again replaces it, and the corrections made to it are not in this draft.",
+      "Families see the report approved on 29 Nov 2026, 17:42. Approving again replaces it with this version."]);
+  eq("Major 2: a first approval, a fix and the class list's states have no replace line",
+    [rr({}).replaces, rr({ problems: 1 }).replaces, rr({ classList: "loading" }).replaces, rr({ approvedAt: AT, edited: true, problems: 1 }).replaces], [null, null, null, null]);
+  eq("Major 2: a TA is told, and offered nothing", [rr({ canEdit: false, approvedAt: AT, draftAt: LATER }).replaces, rr({ canEdit: false, approvedAt: AT }).replaces], [null, null]);
+  eq("Major 2: the dialog, approving again from the AI's draft: replaces, when, and that the corrections go",
+    W.approvalSummary({ children: 1, leftOut: 0, photos: 0, quiz: null, again: true, lostCorrections: true, approvedAt: AT }).slice(0, 2),
+    ["This replaces the report families see now, approved on 29 Nov 2026, 17:42.", "The corrections made to that report are not in this draft, so families will no longer see them."]);
+  eq("Major 2: the dialog, approving again what was approved here: replaces only",
+    W.approvalSummary({ children: 1, leftOut: 0, photos: 0, quiz: null, again: true, lostCorrections: false, approvedAt: AT })[0], "This replaces the report families see now.");
+  ok("Major 2: a first approval's dialog says nothing about replacing", !W.approvalSummary({ children: 1, leftOut: 0, photos: 0, quiz: null, again: false, lostCorrections: true, approvedAt: AT })
+    .some((l) => /replaces|corrections/.test(l)));
+  // Major 2, the same loss by another road: an approval read under way, or failed, read as "not approved".
+  const al = rr({ approvalRead: "loading" }), af = rr({ approvalRead: "failed" });
+  eq("Major 2: while the approval is being read: never 'Ready', never 'No family sees any of it'",
+    [al.kind, al.tone, al.title, al.sub], ["approval_loading", "neutral", "Checking whether this report was already approved: Approve is ready once that is known",
+      "Whether families already see a version of this report is being read."]);
+  eq("Major 2: when the approval could not be read: said as a failure, Approve held",
+    [af.kind, af.tone, af.short, af.sub], ["approval_failed", "danger", "The approval could not be read", "Whether families already see a version of this report could not be read."]);
+  eq("Major 2: what is left to fix still comes first, without a claim about families; a TA is told it is not known",
+    [rr({ approvalRead: "failed", problems: 2 }).kind, rr({ approvalRead: "failed", problems: 2 }).sub, rr({ approvalRead: "loading", canEdit: false }).kind],
+    ["fix", "Whether families already see a version of this report could not be read.", "approval_loading"]);
+  eq("Major 2: an approval in hand wins over a failed refetch", rr({ approvalRead: "failed", approvedAt: AT }).kind, "approved");
+
+  const page = read2("src/pages/TeacherLessonReportReview.tsx");
+  ok("Major 2: onApprove refuses with nothing new (and while the approval is not known), before anything else",
+    /if \(!draft \|\| !sessionId \|\| !records\.data\) return;\s*(?:\/\/[^\n]*\n\s*)*if \(nothingNew \|\| !approvalKnown\) return;/.test(page)
+    && /const nothingNew = readiness\.kind === "approved";/.test(page));
+  ok("Major 2: the page reads the approval's own state; every Approve waits for it",
+    /const approvalRead: "ok" \| "loading" \| "failed" = approved\.data \? "ok" : approved\.isError \? "failed" : approved\.isLoading \? "loading" : "ok";/.test(page)
+      && /edited: touched, draftAt, approvedHere, approvalRead,/.test(page) && (page.match(/!approvalKnown\}/g) ?? []).length === 3);
+  ok("Major 2: the dialog's words are fixed when it opens (a successful approval does not rewrite them as it closes)",
+    /setDialogFor\(\{ again: !!approved\.data, lost: !!approved\.data && replacing === "lost", approvedAt: approved\.data\?\.approved_at \?\? null \}\);\s*setApproveOpen\(true\);/.test(page));
+  ok("Major 2: Approve and share offers no button and no list of fixes with nothing new",
+    /\{nothingNew \? null : \(\s*<div className="hidden lg:block">\s*<ApproveButton again/.test(page) && /\{nothingNew \? \(/.test(page)
+      && /Nothing here needs approving\. To change what families see, edit the draft above and approve it again\./.test(page));
+  ok("Major 2: the dialog names the loss: danger tone, 'Replace the report families see?', 'Replace what families see'",
+    /tone=\{dialogFor\.lost \? "danger" : "confirm"\}/.test(page) && /title=\{dialogFor\.lost \? "Replace the report families see\?"/.test(page)
+      && /dialogFor\.lost \? "Replace what families see"/.test(page) && /lostCorrections: dialogFor\.lost,/.test(page));
+  ok("Major 2: the approve call and its arguments are unchanged (one call)", (page.match(/approve\.mutateAsync\(/g) ?? []).length === 1);
+  ok("craft: the header's Approved chip is green only while approved with nothing new",
+    /<StatusBadge tone=\{readiness\.kind === "approved" \? "success" : "neutral"\} icon=\{CheckCircle2\}>Approved/.test(page));
+  // Minor 1
+  ok("Minor 1: below lg an objective's fields take the whole row (Met and Remove under them), two-line fields",
+    /grid min-w-0 flex-1 basis-full items-start gap-3 sm:grid-cols-2 lg:basis-64/.test(page)
+      && /<Labelled label="Objective"><Textarea rows=\{2\} value=\{o\.text\}/.test(page) && /<Labelled label="Objective in Vietnamese"><Textarea rows=\{2\} value=\{o\.text_vi\}/.test(page));
+  // Minor 2
+  eq("Minor 2: fixBarWords", [W.fixBarWords(2, "Accept or delete 1 name suggestion."), W.fixBarWords(1, "Question 3 has no answer."), W.fixBarWords(3, null), W.fixBarWords(1, null)],
+    ["2 to fix · first: accept or delete 1 name suggestion", "To fix: question 3 has no answer", "3 to fix", "1 to fix"]);
+  // Minor 3
+  const retry = life({ run: { outcome: "failed", reason: "error_timeouterror" } }, { runsVisible: true });
+  const rt = retry.steps.find((s) => s.id === "transcribe");
+  eq("Minor 3: a failed attempt waiting for the next run says 'Will try again', never 'In progress'",
+    [rt.state, rt.waiting, rt.stateWord, retry.headline], ["current", "retry", "Will try again", "Transcription: will try again"]);
+  const q = life({}).steps.find((s) => s.id === "transcribe");
+  eq("Minor 3: a queued step says 'Waiting'", [q.waiting, q.stateWord], ["queue", "Waiting"]);
+  eq("Minor 3: running steps keep 'In progress'", [life({ status: "recording" }).steps[0].stateWord, life({ status: "uploading" }).steps[1].stateWord, life({ status: "uploading" }).steps[1].waiting],
+    ["In progress", "In progress", undefined]);
+  const pl = read2("src/components/lessonWorkspace/ProcessingLifecycle.tsx");
+  ok("Minor 3: no 'No progress figure' line on a step that only waits; a retry turns", /s\.state === "current" && !s\.waiting && s\.percent === null/.test(pl)
+    && /if \(s\.waiting === "retry"\) return \{ icon: RotateCw, cls: "text-hec-brass" \};/.test(pl));
+  // Minor 4
+  const sw = life({ status: "abandoned", abandonReason: "switch_off" });
+  eq("Minor 4: after a stop, the steps that will not happen are quiet consequences", sw.steps.filter((s) => s.state === "blocked").map((s) => [s.id, !!s.quiet]),
+    [["upload", true], ["transcribe", true]]);
+  const nf = life({ status: "abandoned", abandonReason: "never finished", recordedS: 0 });
+  const refusedRun = life({ run: { outcome: "refused", reason: "consent_missing" } });
+  ok("Minor 4: a failed recording and a refusal keep the warn of a step that will not happen", nf.steps.filter((s) => s.state === "blocked").every((s) => !s.quiet)
+    && refusedRun.steps.filter((s) => s.state === "blocked").every((s) => !s.quiet));
+  ok("Minor 4: Processing draws a quiet consequence in quiet ink", /if \(s\.quiet\) return \{ icon: Ban, cls: "text-hec-ink-soft" \};/.test(pl) && /const M = markOf\(s\);/.test(pl));
+  eq("Minor 4: noMonitorReportWhy: why no report is ever made, else null",
+    [W.noMonitorReportWhy(sw), W.noMonitorReportWhy(nf), W.noMonitorReportWhy(refusedRun), W.noMonitorReportWhy(life({})), W.noMonitorReportWhy(life({ hasReport: true }))],
+    ["the recording was stopped", "the recording did not finish", "it will not be transcribed, because a child's recording consent is missing", null, null]);
+  const kinds = read2("src/components/lessonWorkspace/speakerKinds.tsx");
+  const ws = read2("src/components/lessonWorkspace/LessonWorkspace.tsx");
+  ok("Minor 4: the notices say no report is made when the lifecycle knows (Microphones, Who spoke, the regions' notice)",
+    /`No lesson monitor report is made for this lesson: \$\{noReportWhy\}\.`/.test(kinds)
+      && /<MicHealth [^>]*\n?\s*noReportWhy=\{noMonitorReportWhy\(d\.lifecycle\)\} \/>/.test(ws)
+      && /noReportWhy=\{noMonitorReportWhy\(d\.lifecycle\)\} \/>/.test(ws) && (ws.match(/noReportWhy=\{noReportWhy\}/g) ?? []).length === 3);
+  // Minor 5
+  const pilot = read2("src/pages/TeacherLessonReports.tsx");
+  ok("Minor 5: the pilot row reads 'Read it here'; the link to the page titled 'Lesson report' says so",
+    /Read it here<ChevronRight/.test(pilot) && /Open lesson report<span className="sr-only"> for/.test(pilot) && !/Open report<ChevronRight/.test(pilot) && !/Open lesson workspace/.test(pilot));
+  // Minor 7
+  const sd = read2("src/components/lessonWorkspace/ServerDetails.tsx");
+  const obs = read2("src/components/admin/voice/VoiceObservatory.tsx");
+  const kit = read2("src/components/admin/voice/voiceKit.tsx");
+  ok("Minor 7: one disclosure build: ServerDetails, Voices and the pilot use DetailsDisclosure; no copy is left",
+    /return <DetailsDisclosure label=\{label\} text=\{detail\} className=\{className\} \/>;/.test(sd) && !/<Disclosure /.test(sd)
+      && /<DetailsDisclosure label="Where the audio goes" triggerClassName="-ml-1">/.test(pilot) && !/<Disclosure /.test(pilot)
+      && /<DetailsDisclosure className="mt-2" label="Details for the developer"/.test(obs) && !/export function VoiceDisclosure/.test(kit)
+      && !/lessonWorkspace\//.test(obs));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

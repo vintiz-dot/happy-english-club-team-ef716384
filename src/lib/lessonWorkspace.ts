@@ -120,6 +120,17 @@ export interface LifecycleStep {
   next: string | null;
   /** Never a made-up figure: true only when a real percentage exists. None exists today. */
   percent: number | null;
+  /**
+   * A "current" step on which nothing is running (Aurelia C7, R10 Minor 3): "queue" waits for the lesson monitor to take
+   * it, "retry" failed and waits for the next run. Its word says so ("Waiting", "Will try again"), never "In progress",
+   * and it carries no "No progress figure" line: there is nothing under way to measure. Absent: running, or not current.
+   */
+  waiting?: "queue" | "retry";
+  /**
+   * A step that will not happen only because the recording was stopped on purpose (C7, R10 Minor 4): a consequence of the
+   * stop, said in quiet ink, never the warn of a refusal or of a class switched off.
+   */
+  quiet?: boolean;
 }
 
 export interface Lifecycle {
@@ -154,6 +165,19 @@ const STATE_WORD: Record<StepState, string> = {
   hidden: "Not visible to you",
   unread: "Could not be loaded",
 };
+
+/** A current step on which nothing is running, in words (Aurelia C7, R10 Minor 3). */
+export const WAITING_WORD: Record<NonNullable<LifecycleStep["waiting"]>, string> = {
+  queue: "Waiting",
+  retry: "Will try again",
+};
+
+/** The step, marked as waiting (its word follows). */
+const waitingStep = (waiting: NonNullable<LifecycleStep["waiting"]>, s: LifecycleStep): LifecycleStep =>
+  ({ ...s, waiting, stateWord: WAITING_WORD[waiting] });
+
+/** The step, marked as a quiet consequence of a stop when `quiet` (C7, R10 Minor 4). */
+const quietIf = (quiet: boolean, s: LifecycleStep): LifecycleStep => (quiet ? { ...s, quiet: true } : s);
 
 /**
  * Each step's name, as a noun (Aurelia C6, R9 Minor 6): the header chip and the list rows print "<name>: <state>", so a
@@ -306,8 +330,9 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
     if (r.key === "recording") steps.push(step("upload", STEP_TITLE.upload, "later", "Starts when the recording stops."));
     else if (r.key === "uploading") steps.push(step("upload", STEP_TITLE.upload, "current", "Uploading the audio.", "Keep the recorder page open until it finishes."));
     else if (r.key === "failed") {
-      steps.push(step("upload", STEP_TITLE.upload, "blocked",
-        stopped ? "Nothing is uploaded after the recorder was stopped." : "Nothing more is uploaded for a failed recording."));
+      // After a stop, a consequence in quiet ink, not a warning (C7, R10 Minor 4).
+      steps.push(quietIf(stopped, step("upload", STEP_TITLE.upload, "blocked",
+        stopped ? "Nothing is uploaded after the recorder was stopped." : "Nothing more is uploaded for a failed recording.")));
     } else steps.push(step("upload", STEP_TITLE.upload, "done", "The audio reached the server."));
 
     // 3. Lark mics: only when the lesson has them
@@ -322,7 +347,7 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
     const before = r.key === "recording" || r.key === "uploading";
     if (before) steps.push(step("transcribe", STEP_TITLE.transcribe, "later", "Starts after the upload."));
     else if (r.key === "failed") {
-      steps.push(step("transcribe", STEP_TITLE.transcribe, "blocked", stopped ? "A stopped recording is not transcribed." : "A failed recording is not transcribed."));
+      steps.push(quietIf(stopped, step("transcribe", STEP_TITLE.transcribe, "blocked", stopped ? "A stopped recording is not transcribed." : "A failed recording is not transcribed.")));
     }
     else if (r.key === "ready") steps.push(step("transcribe", STEP_TITLE.transcribe, "done", "The transcript was saved."));
     else if (r.key === "gone") {
@@ -336,16 +361,18 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
       const why = REFUSED_WORDS[i.runReason ?? ""] ?? "the lesson monitor refused it";
       steps.push(step("transcribe", STEP_TITLE.transcribe, "blocked", `It will not be transcribed, because ${why}.`, "Paste a transcript if you have one."));
     } else if (r.key === "retry") {
-      // The run's code in words, never printed (C6, R9 Minor 5).
-      steps.push(step("transcribe", STEP_TITLE.transcribe, "current", runFailedWords(i.runReason), "It is tried again on the next processing run."));
+      // The run's code in words, never printed (C6, R9 Minor 5). Nothing is running until the next run: "Will try again",
+      // never "In progress" (C7, R10 Minor 3).
+      steps.push(waitingStep("retry", step("transcribe", STEP_TITLE.transcribe, "current", runFailedWords(i.runReason), "It is tried again on the next processing run.")));
     } else if (i.monitorOn === "no") {
       // queued, but the class is not switched on for the monitor that day (as read): nothing will take it (C5).
       // Today's switch (or the class's window, which is per day): "not switched on", never "was not on that day".
       steps.push(step("transcribe", STEP_TITLE.transcribe, "blocked",
         "It will not be transcribed, because the lesson monitor is not switched on for this class.", "Paste a transcript if you have one."));
     } else if (reportReadable === "yes") {
-      // queued: "waiting" only where an empty report read means none was made (Aurelia LI r3, ruling 2).
-      steps.push(step("transcribe", STEP_TITLE.transcribe, "current", "Waiting to be transcribed.", "The transcript appears here once it is saved."));
+      // queued: "waiting" only where an empty report read means none was made (Aurelia LI r3, ruling 2). Nothing runs yet:
+      // its word is "Waiting", not "In progress" (C7, R10 Minor 3).
+      steps.push(waitingStep("queue", step("transcribe", STEP_TITLE.transcribe, "current", "Waiting to be transcribed.", "The transcript appears here once it is saved.")));
     } else {
       steps.push(step("transcribe", STEP_TITLE.transcribe, "hidden", `${PROCESSING_NOT_VISIBLE} ${opensFor}`));
     }
@@ -609,6 +636,22 @@ export function audioPrivacyOf(
   if (record?.state === "failed" || record?.state === "stopped" || transcribe?.state === "blocked" || monitorOn === "no") return { ...none, noReportHere: true };
   // Not known yet (waiting, running, a retry, or a state this login cannot see): both cases, each with its condition.
   return { where: true, afterReport: true, noReport: true, noReportHere: false };
+}
+
+/**
+ * Why no lesson monitor report is ever made for this lesson, when the lifecycle knows none will come (Aurelia C7, R10
+ * Minor 4): the recording was stopped or did not finish, or the transcript will not be made (a refusal, deleted audio, a
+ * class switched off). The notices that stand in for a monitor panel say this instead of who may open a report, which is
+ * beside the point for a report that will not exist. Null when a report may still come (or exists).
+ */
+export function noMonitorReportWhy(lifecycle: Pick<Lifecycle, "steps">): string | null {
+  const record = lifecycle.steps.find((s) => s.id === "record");
+  const transcribe = lifecycle.steps.find((s) => s.id === "transcribe");
+  if (record?.state === "stopped") return "the recording was stopped";
+  if (record?.state === "failed") return "the recording did not finish";
+  // The transcribe step's own sentence, read on from a colon ("it will not be transcribed, because ...").
+  if (transcribe?.state === "blocked") return nowWords({ detail: transcribe.detail, next: null }).replace(/\.$/, "");
+  return null;
 }
 
 /**
@@ -1470,16 +1513,28 @@ export interface ApprovalCounts {
   quiz: { questions: number; due: string | null } | null;
   /** A report of this lesson was approved before. */
   again: boolean;
+  /**
+   * Approving again would lose the corrections made to the approved version: the page holds the AI's draft (reopened, or
+   * rebuilt since), not the version families see (approvalReplaces "lost"; Aurelia C7, R10 Major 2). Default false.
+   */
+  lostCorrections?: boolean;
+  /** When the version families see now was approved, for the "lost" sentence. */
+  approvedAt?: string | null;
 }
 
 /**
  * The approval dialog's sentences (Aurelia C3, R6 Major 1): what reaches families when the teacher confirms, in the
- * counts the approval itself carries.
+ * counts the approval itself carries. Approving again says first that it replaces what families see, and, when the page
+ * holds the AI's draft rather than the approved version, that the corrections made to that version go (C7, R10 Major 2).
  */
 export function approvalSummary(c: ApprovalCounts): string[] {
   const kids = (n: number) => `${n} ${n === 1 ? "child" : "children"}`;
   const out: string[] = [];
-  if (c.again) out.push("This replaces the report families see now.");
+  if (c.again && c.lostCorrections) {
+    const on = c.approvedAt ? hanoiDateTime(c.approvedAt) : "";
+    out.push(`This replaces the report families see now${on ? `, approved on ${on}` : ""}.`);
+    out.push("The corrections made to that report are not in this draft, so families will no longer see them.");
+  } else if (c.again) out.push("This replaces the report families see now.");
   out.push("Each family sees the class part and their own child's part.");
   out.push(c.children > 0
     ? `Parts go out for ${kids(c.children)}${c.leftOut > 0 ? `; ${kids(c.leftOut)} ${c.leftOut === 1 ? "is" : "are"} left out` : ""}.`
@@ -1495,7 +1550,9 @@ export function approvalSummary(c: ApprovalCounts): string[] {
 export type ClassListState = "ready" | "loading" | "failed" | "lesson_failed" | "no_lesson";
 
 export type ReadinessKind =
-  | "fix" | "refused" | "lesson_failed" | "no_lesson" | "list_failed" | "list_loading" | "approved" | "changed" | "ready" | "not_approved";
+  | "fix" | "refused" | "lesson_failed" | "no_lesson" | "list_failed" | "list_loading" | "approved" | "changed" | "ready" | "not_approved"
+  // Whether the report was already approved is not known (its read is under way, or failed): Aurelia C7, R10 Major 2.
+  | "approval_loading" | "approval_failed";
 
 export interface ReportReadiness {
   kind: ReadinessKind;
@@ -1510,17 +1567,61 @@ export interface ReportReadiness {
    * it; Aurelia C6, R9 Minor 2), and a reopened approved report says the page holds the AI's draft (R9 Minor 1).
    */
   sub: string;
+  /**
+   * What approving does to the version families see, said where Approve is offered again (the phone bar, Approve and
+   * share): that it replaces it and, when the page holds the AI's draft, that the corrections made to it are not in this
+   * draft (Aurelia C7, R10 Major 2). Null when nothing is approved yet, and for a state that offers no Approve.
+   */
+  replaces: string | null;
+}
+
+/**
+ * What an approval would do to the version families see now (Aurelia C7, R10 Major 2). "none": nothing is approved yet.
+ * "kept": it was approved on this page from the draft on it, so the draft holds every correction made then. "lost": the
+ * page holds the AI's draft (the approval does not write the teacher's version back), so approving again replaces the
+ * approved version and the corrections made to it are not in this draft.
+ */
+export function approvalReplaces(i: { approvedAt: string | null; approvedHere?: boolean }): "none" | "kept" | "lost" {
+  if (!i.approvedAt) return "none";
+  return i.approvedHere ? "kept" : "lost";
+}
+
+/** The sentence for each case, where Approve is offered again. */
+export const REPLACE_WORDS = {
+  lost: "Approving again replaces what families see now, and the corrections made to it are not in this draft.",
+  kept: "Approving again replaces what families see now with this version.",
+} as const;
+
+/**
+ * The phone bar's line while there is something to fix (Aurelia C7, R10 Minor 2: "2 to fix: Accept or delete 1 name
+ * suggestion" counted two ways). One problem: the problem itself; more: the count, then the first one, named as the first.
+ */
+export function fixBarWords(count: number, first: string | null): string {
+  const lowered = first ? `${first.trim()[0]?.toLowerCase() ?? ""}${first.trim().slice(1)}`.replace(/\.$/, "") : "";
+  if (count <= 0) return "Nothing to fix";
+  if (count === 1) return lowered ? `To fix: ${lowered}` : "1 to fix";
+  return lowered ? `${count} to fix · first: ${lowered}` : `${count} to fix`;
 }
 
 /**
  * Where a drafted report stands, said first in the Report region and in the phone's approval bar from ONE decision
  * (Aurelia C5, R8 Major 1 and Minor 2: the region's first screen said nothing about it, and after a refusal the page said
- * a green "Ready to approve" twice beside the failure). In order: what is left to fix; the lesson's details, once, as
- * what Approve needs (the failure itself and its Try again are in the page header); the class list; a refused approval
- * (never "Ready" beside it, and said only once Approve can run again); approved, unless the draft was rebuilt after the
- * approval (C6, R9 Minor 1: families have seen none of it) or edited on this page since it was loaded (edits are saved
- * nowhere until Approve, so families have not seen them): "changed"; ready. Someone who cannot approve (a TA) is told
- * only whether it is approved, and whether the draft was rebuilt since.
+ * a green "Ready to approve" twice beside the failure). In order:
+ * - approved, with nothing new on this page (the draft neither rebuilt since the approval nor edited here, no refusal):
+ *   "approved", and nothing to approve (Aurelia C7, R10 Major 2: a reopened report holds the AI's draft, not the approved
+ *   version, so an Approve offered there replaced the teacher's corrections with the raw draft). It comes before what is
+ *   left to fix, because the AI's draft asks again for the name suggestions decided at the approval;
+ * - what is left to fix; the lesson's details, once, as what Approve needs (the failure itself and its Try again are in
+ *   the page header); the class list; a refused approval (never "Ready" beside it, and said only once Approve can run
+ *   again);
+ * - a draft rebuilt after the approval (C6, R9 Minor 1: families have seen none of it) or edited on this page since it
+ *   was loaded (edits are saved nowhere until Approve): "changed", saying that approving replaces what families see and,
+ *   when the page holds the AI's draft, that the corrections made to the approved version are not in it (`replaces`);
+ * - ready.
+ * Someone who cannot approve (a TA) is told only whether it is approved, and whether the draft was rebuilt since.
+ * Whether it was already approved is a fact read like any other: while that read is under way, or after it failed, the
+ * page never says "Ready" or "No family sees any of it", and offers no Approve (C7, R10 Major 2: an approval made then
+ * would replace what families see without a word about it).
  */
 export function reportReadiness(i: {
   problems: number;
@@ -1534,6 +1635,8 @@ export function reportReadiness(i: {
   draftAt?: string | null;
   /** The approval was made on this page from the draft on it, so families see exactly this version. Default false. */
   approvedHere?: boolean;
+  /** The read of the approval (lesson_reports): "ok" (default; `approvedAt` is the answer), "loading" or "failed". */
+  approvalRead?: "ok" | "loading" | "failed";
 }): ReportReadiness {
   const approvedOn = i.approvedAt ? hanoiDateTime(i.approvedAt) : "";
   const when = (s: string | null | undefined) => (s ? Date.parse(s) : Number.NaN);
@@ -1541,60 +1644,108 @@ export function reportReadiness(i: {
   // have seen this draft (code review: "Rebuilt ... approve again" beside the success toast).
   const rebuilt = !i.approvedHere && !!i.approvedAt && Number.isFinite(when(i.draftAt)) && Number.isFinite(when(i.approvedAt))
     && when(i.draftAt) > when(i.approvedAt);
+  const replacing = approvalReplaces(i);
+  const replaces = replacing === "none" ? null : REPLACE_WORDS[replacing];
   const seen = approvedOn ? `Families see the report approved on ${approvedOn}` : "Families see the approved report";
   const again = i.canEdit ? "Changes here reach them only when you approve again." : "Changes reach them only when the class's teacher approves again.";
   const notYet = i.canEdit ? "No family sees any of it until you approve." : "No family sees any of it until the class's teacher approves it.";
+  // Not known whether it was approved: nothing is said about what families see (C7, R10 Major 2).
+  const approvalUnknown = !i.approvedAt && (i.approvalRead === "loading" || i.approvalRead === "failed");
+  const unknownWords = i.approvalRead === "failed"
+    ? "Whether families already see a version of this report could not be read."
+    : "Whether families already see a version of this report is being read.";
   // While approved, whatever else the state is: what families see is the approved report, not this page.
-  const sub = !i.approvedAt ? notYet : `${seen}. ${again}`;
+  const sub = approvalUnknown ? unknownWords : !i.approvedAt ? notYet : `${seen}. ${again}`;
+  const unknownState: ReportReadiness = i.approvalRead === "failed"
+    ? {
+      kind: "approval_failed", tone: "danger",
+      title: i.canEdit ? "Whether this report was already approved could not be read, so it cannot be approved yet" : "Whether this report was approved could not be read",
+      short: "The approval could not be read", sub: unknownWords, replaces: null,
+    }
+    : {
+      kind: "approval_loading", tone: "neutral",
+      title: i.canEdit ? "Checking whether this report was already approved: Approve is ready once that is known" : "Checking whether this report was approved",
+      short: "Checking the approval…", sub: unknownWords, replaces: null,
+    };
+  // The corrections made to the approved version are not on this page (reopened, or rebuilt since).
+  const lostWords = "approving again replaces it, and the corrections made to it are not in this draft.";
 
   const approved: ReportReadiness = {
     kind: "approved", tone: "success",
     title: approvedOn ? `Approved for families on ${approvedOn}` : "Approved for families",
     short: approvedOn ? `Approved ${approvedOn}` : "Approved",
-    // Reopened, the page shows the AI's draft (the approval does not write the draft back): say so, once.
-    sub: i.approvedHere ? `Families see this version. ${again}` : `This page shows the AI's draft; families see the approved version, edits included. ${again}`,
+    // Reopened, the page shows the AI's draft (the approval does not write the draft back): say so, once, and that there
+    // is nothing here to approve (C7, R10 Major 2).
+    sub: i.approvedHere
+      ? `Families see this version. ${again}`
+      : i.canEdit
+        ? "This page shows the AI's draft, not the approved version: families see that, with the corrections made when it was approved. Nothing here needs approving."
+        : `This page shows the AI's draft, not the approved version: families see that, with the corrections made when it was approved. ${again}`,
+    replaces: null,
   };
   const rebuiltState: ReportReadiness = {
     kind: "changed", tone: "neutral",
     title: i.canEdit ? "Rebuilt since it was approved: approve again to share it" : "Rebuilt since it was approved: not shared with families yet",
     short: "Rebuilt, not shared yet",
-    sub: `${seen}, not this draft.`,
+    sub: i.canEdit ? `${seen}, not this draft: ${lostWords}` : `${seen}, not this draft.`,
+    replaces: i.canEdit ? replaces : null,
   };
   if (!i.canEdit) {
     if (rebuilt) return rebuiltState;
-    return i.approvedAt ? approved : { kind: "not_approved", tone: "neutral", title: "Not approved yet", short: "Not approved yet", sub };
+    if (approvalUnknown) return unknownState;
+    return i.approvedAt ? approved : { kind: "not_approved", tone: "neutral", title: "Not approved yet", short: "Not approved yet", sub, replaces: null };
   }
+  // Nothing new on this page: nothing to approve, whatever the AI's draft would ask again (C7, R10 Major 2).
+  if (i.approvedAt && !rebuilt && !i.edited && !i.refused) return approved;
   if (i.problems > 0) {
     return {
       kind: "fix", tone: "warn",
       title: i.problems === 1 ? "1 thing to fix before approving" : `${i.problems} things to fix before approving`,
       short: `${i.problems} to fix`,
       sub,
+      replaces: null,
     };
   }
   if (i.classList === "lesson_failed") {
     // Nothing is loading: the page waits for the teacher's Try again in the header (C6, R9 Minor 2), so no hourglass.
-    return { kind: "lesson_failed", tone: "neutral", title: "Approve needs the lesson's details: press Try again above", short: "Needs the lesson's details", sub };
+    return { kind: "lesson_failed", tone: "neutral", title: "Approve needs the lesson's details: press Try again above", short: "Needs the lesson's details", sub, replaces: null };
   }
   if (i.classList === "no_lesson") {
-    return { kind: "no_lesson", tone: "danger", title: "This lesson could not be found, so its report cannot be approved", short: "This lesson could not be found", sub };
+    return { kind: "no_lesson", tone: "danger", title: "This lesson could not be found, so its report cannot be approved", short: "This lesson could not be found", sub, replaces: null };
   }
   if (i.classList === "failed") {
-    return { kind: "list_failed", tone: "danger", title: "The class list could not be loaded, so the report cannot be approved yet", short: "The class list could not be loaded", sub };
+    return { kind: "list_failed", tone: "danger", title: "The class list could not be loaded, so the report cannot be approved yet", short: "The class list could not be loaded", sub, replaces: null };
   }
-  if (i.classList === "loading") return { kind: "list_loading", tone: "neutral", title: "Loading the class list: Approve is ready once it has loaded", short: "Loading the class list…", sub };
+  if (i.classList === "loading") return { kind: "list_loading", tone: "neutral", title: "Loading the class list: Approve is ready once it has loaded", short: "Loading the class list…", sub, replaces: null };
+  if (approvalUnknown) return unknownState;
   if (i.refused) {
-    // Approving AGAIN was refused: families still see the earlier approval, so not "not approved yet".
+    // Approving AGAIN was refused: families still see the earlier approval, so not "not approved yet". Its Try again
+    // replaces what they see, as Approve again does. The bar says it was refused, with a way to why (C7, R10 Minor 2).
     return i.approvedAt
-      ? { kind: "refused", tone: "neutral", title: "Not approved again: the last try was refused", short: "Not approved again", sub }
-      : { kind: "refused", tone: "neutral", title: "Not approved yet: the last try was refused", short: "Not approved yet", sub };
+      ? {
+        kind: "refused", tone: "neutral", title: "Not approved again: the last try was refused", short: "Not approved again: refused",
+        // Its Try again replaces what families see: the strip says so too (C7, R10 Major 2).
+        sub: replacing === "lost"
+          ? `${seen}. Approving again replaces it, and the corrections made to it are not in this draft.`
+          : `${seen}. Approving again replaces it with this version.`,
+        replaces,
+      }
+      : { kind: "refused", tone: "neutral", title: "Not approved yet: the last try was refused", short: "Not approved yet: refused", sub, replaces: null };
   }
   if (rebuilt) return rebuiltState;
   if (i.approvedAt && i.edited) {
-    return { kind: "changed", tone: "neutral", title: "Changed since it was approved: approve again to share the changes", short: "Changes not shared yet", sub };
+    return {
+      kind: "changed", tone: "neutral",
+      title: "Changed since it was approved: approve again to share the changes",
+      short: "Changes not shared yet",
+      sub: replacing === "lost"
+        ? `${seen}. This page holds the AI's draft with your changes: ${lostWords}`
+        : `${seen}. Approving again replaces it with this version, your new changes included.`,
+      replaces,
+    };
   }
   if (i.approvedAt) return approved;
-  return { kind: "ready", tone: "success", title: "Ready to approve", short: "Ready to approve", sub };
+  return { kind: "ready", tone: "success", title: "Ready to approve", short: "Ready to approve", sub, replaces: null };
 }
 
 /**

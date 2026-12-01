@@ -387,10 +387,15 @@ const base = () => ({
       "The page could not read the answer: Cannot read properties of null (reading 'snapshot')",
       "The database said: could not upload failed rows",
       "The database said: permission denied for function lesson_monitor_voice_overview", null, null]);
-  ok("the page's disclosures are admin's own on the kit's Disclosure, not a lesson workspace part",
-    !/lessonWorkspace\/ServerDetails/.test(obs) && /<VoiceDisclosure className="mt-2" label="Details for the developer" text=\{readFailureDetail\(error\)\} \/>/.test(obs)
-      && /<VoiceDisclosure label="What these figures are" text=\{BASIS_NOTE\}/.test(obs) && /import \{ Disclosure, useMotionLevel \} from "@\/components\/fx";/.test(kit)
-      && /<Disclosure id=\{id\} open=\{open\}>/.test(kit) && /aria-expanded=\{open\} aria-controls=\{id\}/.test(kit));
+  // C7 LI (R10 Minor 7), an intended change: the one shared disclosure (src/components/shared/DetailsDisclosure.tsx) on
+  // the kit's Disclosure, not admin's copy of it (VoiceDisclosure, gone) and still not a lesson workspace part.
+  const shared = readFileSync(resolve(repo, "src/components/shared/DetailsDisclosure.tsx"), "utf8");
+  ok("the page's disclosures are the one shared build on the kit's Disclosure, not a lesson workspace part",
+    !/lessonWorkspace\//.test(obs) && /import \{ DetailsDisclosure \} from "@\/components\/shared\/DetailsDisclosure";/.test(obs)
+      && /<DetailsDisclosure className="mt-2" label="Details for the developer" text=\{readFailureDetail\(error\)\} \/>/.test(obs)
+      && /<DetailsDisclosure label="What these figures are" text=\{BASIS_NOTE\}/.test(obs) && !/export function VoiceDisclosure/.test(kit)
+      && /import \{ Disclosure, useMotionLevel \} from "@\/components\/fx";/.test(shared) && /<Disclosure id=\{id\} open=\{open\}>/.test(shared)
+      && /aria-expanded=\{open\}\s*aria-controls=\{id\}/.test(shared));
   ok("missing or out-of-date figures are said in the published line, not in a second paragraph above the tiles",
     /function Freshness/.test(obs) && /basis-full max-w-prose/.test(obs) && !/!o\.snapshot \|\| stale \?/.test(obs));
   eq("the setting-up steps say what is true now: no laptop, no overnight run, no command line",
