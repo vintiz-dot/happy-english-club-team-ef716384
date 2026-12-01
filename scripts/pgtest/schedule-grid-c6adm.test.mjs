@@ -282,6 +282,8 @@ console.log("7. carried items in the profiles");
   ok("held under Sign-in accounts' key (its changes mark it stale) and read again on a miss",
     /\["admin-users", "linked-account-email"\]/.test(held) && /if \(!found && age > JUST_READ\)/.test(held) && /action: "listUsers"/.test(held) &&
       (held.match(/retry: false/g) || []).length === 2);
+  ok("the family's phone child rows carry the way back to the family, as its table's links do",
+    /<RowItem[\s\S]{0,500}title=\{\s*<Link to=\{`\/students\/\$\{student\.id\}`\} state=\{familyReturn\} className=\{ROW_LINK_STRETCH\}>/.test(pages[1]));
   ok("the record pages' tab strips carry the edge shade",
     ["src/pages/StudentDetail.tsx", "src/pages/TeacherProfile.tsx", "src/pages/ClassDetail.tsx"].every((f) => /listClassName=\{TAB_STRIP_EDGE_CUE\}/.test(src(f))));
 }
