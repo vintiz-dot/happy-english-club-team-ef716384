@@ -23,6 +23,11 @@
  * C3 STU (30 Nov 2026, R6 N1): on a phone the pinned foot never breaks a button's words. The way back sits on its own
  * row above the primary, as wide as its words, and the primary takes the whole width of the row below it. From `sm`
  * the two share one row as before.
+ *
+ * C4 STU (1 Dec 2026, R7-STUDENT): a video homework now stays on its saved result after the hand-in too, with "Next
+ * homework" at the foot (S1); on a phone the way back's words start on the content's edge (S10); and when the child's
+ * motion is Off (or the device asks for less motion) the sheet and the dialog are drawn in place with no entrance at
+ * all, so their first frame is the finished one (a capture at 1280 caught the dialog before its 0 s entrance began).
  */
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -80,16 +85,22 @@ const PRIMARY = cn(BUTTON, pressClass, "bg-hec-action text-hec-on-action hover:b
  */
 const OVERLAY_TIME =
   "data-[state=open]:duration-[var(--hec-motion-overlay)] data-[state=closed]:duration-[var(--hec-motion-overlay)]";
-const OVERLAY_NOW = "data-[state=open]:duration-0 data-[state=closed]:duration-0";
+/** Off: no entrance or exit at all (C4 STU): the open sheet is painted finished on its first frame, never at the
+ * keyframes' starting opacity waiting for an animation frame to begin a 0 s animation. Important, because the shared
+ * sheet's and dialog's own animation classes come later in the stylesheet than `animate-none`. */
+const OVERLAY_NOW =
+  "data-[state=open]:duration-0 data-[state=closed]:duration-0 data-[state=open]:!animate-none data-[state=closed]:!animate-none";
 
 /**
  * The quiet way back at the foot (C3 STU, R6 N1). On a phone it is a text button on its own row ABOVE the primary,
  * as wide as its words (`self-start`); from `sm` it sits beside the primary, as before, and may wrap (never cut).
+ * C4 STU (R7 S10): on a phone its words start on the content's left edge, like the primary and every step above it
+ * (`-ml-3` takes back its own 12 px inner space; the target keeps its 44 px height and its width).
  */
 const BACK = cn(
   BUTTON_QUIET,
   pressClass,
-  "self-start whitespace-normal px-3 text-left text-hec-small leading-tight sm:min-w-0 sm:max-w-[48%] sm:shrink sm:self-auto",
+  "-ml-3 self-start whitespace-normal px-3 text-left text-hec-small leading-tight sm:ml-0 sm:min-w-0 sm:max-w-[48%] sm:shrink sm:self-auto",
 );
 
 /**
@@ -368,7 +379,8 @@ export default function HomeworkDetailDialog({
                 studentId={studentId}
                 existingSubmission={submission}
                 homework={homework}
-                // the video flow, and a page that holds a copy of the homework, close after the moment as before
+                // a page that holds a copy of the homework closes after the moment, as before; the live list's page
+                // stays on the saved result, written or video (C4 STU, R7 S1)
                 onSuccess={closeAndRefresh}
                 stayOnResult={live}
                 sendSlot={sendSlot}

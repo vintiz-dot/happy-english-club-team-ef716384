@@ -59,6 +59,8 @@ export interface LineSpec {
 /**
  * The one date line of a card or the dialog header. Finished work says when it was graded or handed in; open work
  * says when it is due, as a plain date, past or not. Never "N days late".
+ * C4 STU (R7 S7): due today or tomorrow is the date too ("Due Tue 1 Dec"): the badge beside it already says "Due
+ * today" / "Due tomorrow" (calmState), so the card and the sheet's header no longer say it twice.
  */
 export function dateLine(
   homework: any,
@@ -71,8 +73,5 @@ export function dateLine(
   }
   const due = homework?.due_date;
   if (!due) return null;
-  const days = daysUntil(due);
-  if (days === 0) return { key: "next.dueToday" };
-  if (days === 1) return { key: "next.dueTomorrow" };
   return { key: "next.due", vars: { date: shortDate(due) } };
 }

@@ -5,11 +5,15 @@
  * order, within 600 ms. Every other visit the header is simply there, and the page under it is usable from the
  * first frame (Welcome never delays its children or the page).
  *
- * Order on screen: the school mark and today's date on one row, the greeting in the display serif, then for junior
- * and teen ONE status sentence made only from what the page holds (how many things are open and when the next is
- * due, or that everything is handed in; nothing while the homework loads or when it failed). Overdue work gets no
- * date words: it is simply the next thing (never "late").
+ * Order on screen: today's date, the greeting in the display serif, then for junior and teen ONE status sentence made
+ * only from what the page holds (how many things are open and when the next is due, or that everything is handed in;
+ * nothing while the homework loads or when it failed). Overdue work gets no date words: it is simply the next thing
+ * (never "late").
  * For a screen reader the heading comes first, then the date and the sentence (flex `order` moves only the picture).
+ *
+ * C4 STU (R7 S8, 1 Dec 2026): the school mark is no longer drawn here. The shell's header shows it at every width
+ * just above, so the top of Home drew it twice (three marks with Pip beside the junior greeting). The Welcome now
+ * brings in the greeting lines alone, in order, on the day's first arrival.
  */
 import type { ReactNode } from "react";
 import { Welcome } from "@/components/fx/Welcome";
@@ -62,16 +66,6 @@ function useStatusLine(data: HomeData): Pair | null {
   return due ? { en: `${open.en} ${due.en}`, vi: `${open.vi} ${due.vi}` } : open;
 }
 
-const MARK = (
-  <img
-    src="/favicon.jpg"
-    alt=""
-    width={40}
-    height={40}
-    className="h-10 w-10 shrink-0 rounded-full border border-hec-line object-cover"
-  />
-);
-
 export function HomeGreeting({
   data,
   band,
@@ -118,7 +112,6 @@ export function HomeGreeting({
         // per child, still once a Hanoi day: a family's shared login greets each child (R1 finding 10)
         scope={`student-home:${data.studentId}`}
         userId={data.userId}
-        mark={MARK}
         lines={lines}
         className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 space-y-0"
         headingClassName={cn(

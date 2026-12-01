@@ -39,6 +39,8 @@ const FIT = "px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2";
  * Aurelia STU-DOING: a header and one list; loading is a list-shaped skeleton that holds the page's height until
  * every video lookup has answered (one pass, no jump); a failed read says so with Retry; a date past is a plain date
  * (never an alarm). The recorder itself is not touched.
+ * C4 STU (R7 S1): the easy recorder only for the young and early bands (a teenager gets the plain one); a hand-in
+ * plays the same moment and saved result as in the homework sheet, with no emoji toast and no server words.
  */
 export default function StudentRecord() {
   const { studentId } = useStudentProfile();
@@ -109,7 +111,9 @@ export default function StudentRecord() {
               </Button>
             )}
             <h2 className="break-words font-display text-hec-h2 font-medium text-hec-ink">{open.title}</h2>
-            <VideoHomeworkSubmission homeworkId={open.id} studentId={studentId} kid />
+            {/* C4 STU (R7 S1): the recorder follows the child's band (the easy one for the young and early bands only),
+                and the hand-in ends on its saved result here too: the moment, "Handed in" with its time, the video */}
+            <VideoHomeworkSubmission homeworkId={open.id} studentId={studentId} />
           </div>
         ) : isError ? (
           <ErrorState

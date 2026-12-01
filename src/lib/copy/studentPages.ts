@@ -10,6 +10,9 @@ export const studentPagesCopy = {
   // Schedule tab (StudentScheduleCalendar)
   "sched.next": { en: "Your next class", vi: "Buổi học tiếp theo của con", draft: true },
   "sched.noNext": { en: "No more classes this month.", vi: "Tháng này không còn buổi học nào.", draft: true },
+  // C4 STU (R7 S4): after the month's last lesson the next class is looked for in the next two weeks
+  "sched.noNextSoon": { en: "No class is planned in the next two weeks.", vi: "Hai tuần tới chưa có buổi học nào.", draft: true },
+  "sched.nextLoading": { en: "Looking for your next class", vi: "Đang tìm buổi học tiếp theo", draft: true },
   "sched.classes": { en: "Classes", vi: "Buổi học", draft: true },
   "sched.upcoming": { en: "Upcoming classes", vi: "Buổi học sắp tới", draft: true },
   "sched.inClass": { en: "In class", vi: "Có mặt", draft: true },

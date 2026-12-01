@@ -11,6 +11,11 @@
  *   ready    the cards, as before, on the Aurelia surface, in sentence case, English with the Vietnamese beneath for
  *            the bands that read it. No card entrance of its own: the page's entrance follows the motion level.
  * The request's toasts go through sonner with the student copy; the server's message goes to the console only.
+ *
+ * C4 STU (R7 S6, 1 Dec 2026): the child's own pending requests are read as before, but a failed read is no longer taken
+ * for "none pending" (that offered "Request to join" again for a class already asked for). While it is being read or
+ * has failed, the cards' request buttons wait (disabled), and a failed read says so above the cards with Retry. The
+ * insert is unchanged. "Sending…" carries its Vietnamese.
  */
 import { useId, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -100,21 +105,35 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
     },
   });
 
-  // Fetch existing requests to disable already-requested classes
-  const { data: existingRequests } = useQuery({
+  // Fetch existing requests to disable already-requested classes. C4 STU (R7 S6): a failed read throws, so it is never
+  // taken for "nothing asked for yet"; the request buttons wait until it has answered.
+  const {
+    data: existingRequests,
+    isError: requestsFailed,
+    isFetching: requestsFetching,
+    refetch: refetchRequests,
+  } = useQuery({
     queryKey: ["enrollment-requests", studentId],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("enrollment_requests" as any)
         .select("class_id, status")
         .eq("student_id", studentId)
         .in("status", ["pending"]);
+      if (error) throw error;
       return (data as any[]) || [];
     },
     enabled: !!studentId,
   });
 
   const pendingClassIds = new Set((existingRequests || []).map((r: any) => r.class_id));
+  /**
+   * A request may be offered only once the child's own requests are known (a class already asked for says so). Known =
+   * answered at least once: a later background refetch that fails keeps the answer it had (code review).
+   */
+  const canAsk = existingRequests !== undefined;
+  /** the requests were never read: said above the cards, with Retry */
+  const requestsUnknown = requestsFailed && existingRequests === undefined;
 
   const closeDialog = () => {
     setSelectedClass(null);
@@ -177,6 +196,21 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
 
   return (
     <>
+      {/* C4 STU (R7 S6): the child's requests could not be read: said once above the cards, with Retry; the cards stay
+          readable and their request buttons wait, so a class already asked for is never offered again */}
+      {requestsUnknown && (
+        <ErrorState
+          className="mb-4"
+          title={<Bi k="cat.requestsFailed" />}
+          body={<Bi k="cat.requestsFailedBody" />}
+          onRetry={() => {
+            void refetchRequests();
+          }}
+          retrying={requestsFetching}
+          retryLabel={en("next.retry")}
+          retryingLabel={en("next.retrying")}
+        />
+      )}
       <ul className="grid gap-4 sm:grid-cols-2">
         {classes.map((cls) => {
           const isPending = pendingClassIds.has(cls.id);
@@ -250,7 +284,12 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
                 ) : (
                   // C2 STU (R5 m18): an outline button on every card, so a catalogue of four is not four primaries;
                   // the one filled button is the request dialog's Send
-                  <button type="button" className={cn(SECONDARY, "w-full")} onClick={() => setSelectedClass(cls)}>
+                  <button
+                    type="button"
+                    className={cn(SECONDARY, "w-full")}
+                    onClick={() => setSelectedClass(cls)}
+                    disabled={!canAsk}
+                  >
                     <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <Bi k="cat.request" viClassName="text-hec-caption" />
                   </button>
@@ -295,7 +334,7 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
               disabled={requestMutation.isPending}
             >
               <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {requestMutation.isPending ? en("cat.sending") : <Bi k="cat.send" viClassName="text-hec-on-action/80 text-hec-caption" />}
+              <Bi k={requestMutation.isPending ? "cat.sending" : "cat.send"} viClassName="text-hec-on-action/80 text-hec-caption" />
             </button>
           </DialogFooter>
         </DialogContent>

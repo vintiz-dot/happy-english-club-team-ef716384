@@ -5,7 +5,9 @@
  * wrapper, transform and opacity only, and it obeys the motion system (docs/project-aurelia/MOTION_SYSTEM.md):
  *
  *   full   he pops in once (the reward spring), then breathes: a slow squash and stretch from his feet with the
- *          faintest sway, every few seconds a little hop and, when `cheer`, three happy hops on arrival.
+ *          faintest sway, every few seconds a little hop and, when `cheer`, two happy hops on arrival (0.45 s
+ *          each, 0.9 s in all: they end inside the shortest moment that shows him, the 1.2 s hand-in card; three of
+ *          0.5 s were cut in the air as the card left, R6/R7 N11).
  *          The breathing is a loop, so it asks for a loop slot (on screen, tab visible, at most two loops on a
  *          page); without a slot he stands still. Tapping or clicking him makes him hop (he is not a button:
  *          nothing is announced and nothing is focusable).
@@ -36,7 +38,7 @@ export interface PipImageProps {
   pose?: PipPose;
   /** px, both sides */
   size: number;
-  /** Three happy hops when he arrives (a reward moment), on top of the breathing. */
+  /** Two happy hops when he arrives (a reward moment), on top of the breathing. */
   cheer?: boolean;
   /** Stand still after arriving (no breathing loop): for a place where a loop would compete with the content. */
   still?: boolean;
@@ -52,6 +54,9 @@ const BREATH = {
 };
 // Now and then he hops once, on top of the breathing.
 const HOP_EVERY_MS = 9000;
+// A reward moment's cheer: two hops of 0.45 s (R6/R7 N11: three of 0.5 s outlasted the 1.2 s hand-in card).
+const CHEER_HOPS = 2;
+const CHEER_HOP_S = 0.45;
 
 export function PipImage({ pose = "hello", size, cheer = false, still = false, className }: PipImageProps) {
   const level = useMotionLevel();
@@ -65,13 +70,13 @@ export function PipImage({ pose = "hello", size, cheer = false, still = false, c
     void hop.start({ y: [0, -height, 0], scaleY: [1, 1.04, 0.97, 1], transition: { duration: 0.55, ease } });
   };
 
-  // Arrival: three hops for a reward moment.
+  // Arrival: two hops for a reward moment, 0.9 s in all, so the last one lands before the 1.2 s hand-in card leaves.
   useEffect(() => {
     if (!full || !cheer) return;
     let cancelled = false;
     (async () => {
-      for (let i = 0; i < 3 && !cancelled; i++) {
-        await hop.start({ y: [0, -18, 0], scaleY: [1, 1.05, 0.96, 1], transition: { duration: 0.5, ease } });
+      for (let i = 0; i < CHEER_HOPS && !cancelled; i++) {
+        await hop.start({ y: [0, -18, 0], scaleY: [1, 1.05, 0.96, 1], transition: { duration: CHEER_HOP_S, ease } });
       }
     })();
     return () => {

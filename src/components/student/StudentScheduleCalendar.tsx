@@ -27,6 +27,10 @@
  * C3 STU (R6, 30 Nov 2026): those absent-day lines now sit ABOVE the month on a phone, so they are read without
  * scrolling past the grid (they were below the fold at 390 px). "Today", "Tomorrow", past and future are the school's
  * day (Hanoi, todayKey / nowBangkok), as the week strip and WeekPath already were, not the device's (N10).
+ *
+ * C4 STU (R7 S4, 1 Dec 2026): "Your next class" no longer answers "No more classes this month." when the next class
+ * is in the first days of next month: once this month has no lesson left, one small read looks two weeks ahead (see
+ * `ahead` below). The month's read is unchanged, and returns the enrolments it already read.
  */
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -82,6 +86,11 @@ const MARK_LOOK: Record<Mark, { entry: CopyEntry; short: CopyEntry; Icon: Lucide
 /** The order a day's marks are drawn in when it had more than one lesson. */
 const MARK_ORDER: Mark[] = ["Absent", "Late", "Excused", "Present"];
 
+/** One of the child's enrolments, as the month read selects it. */
+type EnrolmentSpan = { class_id: string; start_date: string; end_date: string | null };
+/** How far the next class is looked for once this month has no lesson left (C4 STU, R7 S4). */
+const LOOK_AHEAD_DAYS = 14;
+
 export function StudentScheduleCalendar({ studentId, withHeader = false }: StudentScheduleCalendarProps) {
   const { en } = useCopy();
   const { band, viBeneath } = useAgeBand();
@@ -108,7 +117,7 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
         .eq("student_id", studentId);
       if (enrollmentsError) throw enrollmentsError;
 
-      if (!enrollments?.length) return { byDate: {}, streak: 0, longestStreak: 0, xpTrend: [] };
+      if (!enrollments?.length) return { byDate: {}, streak: 0, longestStreak: 0, xpTrend: [], enrollments: [] as EnrolmentSpan[] };
 
       // Helper: was student enrolled in this class on this date?
       const wasEnrolled = (classId: string, date: string) =>
@@ -277,7 +286,8 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
         xpTrend.push({ day: d, xp: dayXp });
       }
 
-      return { byDate, streak, longestStreak, xpTrend };
+      // the enrolments read above, kept so the next-class look-ahead below needs no second enrolment read (C4 STU)
+      return { byDate, streak, longestStreak, xpTrend, enrollments: enrollments as EnrolmentSpan[] };
     },
     enabled: !!studentId,
     staleTime: 5 * 60 * 1000,
@@ -342,8 +352,9 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
   };
 
   // The next class, from the lessons this month's read already holds (today's or later): the first thing a child
-  // looks for on a schedule. Nothing is shown for a month with no class left; nothing is guessed beyond the month.
-  const nextClass = (() => {
+  // looks for on a schedule. C4 STU (R7 S4): when this month has no lesson left, the look-ahead below reads the next
+  // two weeks; nothing is guessed.
+  const nextInMonth = (() => {
     if (!data?.byDate) return null;
     const nowTime = nowBangkok().format("HH:mm");
     const days = Object.keys(data.byDate).filter((d) => d >= today).sort();
@@ -356,6 +367,57 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
     return null;
   })();
   const isThisMonth = selectedMonth === monthKey();
+
+  // C4 STU (R7 S4): after the month's last lesson the page said "No more classes this month." while the next class was
+  // two days away in the next month (the month's read stops at its end). Then ONE small read looks for it: the child's
+  // lessons from the day after this month to two weeks from today, with the month read's columns and filters and its
+  // enrolment rule. An empty answer says "No class is planned in the next two weeks."; a failed one keeps the month's
+  // own sentence (which is still true). The month read and every write are unchanged.
+  const lookAheadTo = nowBangkok().add(LOOK_AHEAD_DAYS, "day").format("YYYY-MM-DD");
+  const lookAheadFrom = endDate.add(1, "day").format("YYYY-MM-DD");
+  const spans = data?.enrollments ?? [];
+  const lookAhead = isThisMonth && !!data && !nextInMonth && spans.length > 0 && lookAheadFrom <= lookAheadTo;
+  // the enrolments are in the key, so a new class or a transfer (the month read refetched) is looked for again
+  const spansKey = spans.map((e) => `${e.class_id}:${e.start_date}:${e.end_date ?? ""}`).join(",");
+  const ahead = useQuery({
+    queryKey: ["student-next-class", studentId, lookAheadFrom, lookAheadTo, spansKey],
+    enabled: lookAhead,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const classIds = [...new Set(spans.map((e) => e.class_id))];
+      const { data: rows, error } = await supabase
+        .from("sessions")
+        .select("id, date, start_time, end_time, status, class_id, class:classes(name), teacher:teachers(full_name, avatar_url)")
+        .in("class_id", classIds)
+        .gte("date", lookAheadFrom)
+        .lte("date", lookAheadTo)
+        .in("status", ["Held", "Scheduled"])
+        .order("date")
+        .order("start_time");
+      if (error) throw error;
+      const enrolled = (s: { class_id: string; date: string }) =>
+        spans.some((e) => e.class_id === s.class_id && e.start_date <= s.date && (!e.end_date || e.end_date >= s.date));
+      const first = (rows || []).find(enrolled);
+      if (!first) return null;
+      return {
+        day: first.date as string,
+        session: {
+          name: (first.class as any)?.name || "Class",
+          time: first.start_time?.slice(0, 5) || "",
+          endTime: first.end_time?.slice(0, 5) || "",
+        },
+      };
+    },
+  });
+  const nextClass = nextInMonth ?? (lookAhead ? ahead.data ?? null : null);
+  /** what to say when no next class is shown: still looking, nothing in two weeks, or this month's own sentence */
+  const noNext: "loading" | "soon" | "month" = !lookAhead
+    ? "month"
+    : ahead.isLoading
+      ? "loading"
+      : ahead.isSuccess
+        ? "soon"
+        : "month";
 
   // M3: the absent days of the month shown, said in full under the grid on a phone (the cells are too small for
   // the word). From the same marks the cells draw; nothing is counted or summed.
@@ -425,8 +487,12 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
                   {nextClass.session.time ? <span>· {nextClass.session.time}{nextClass.session.endTime ? ` – ${nextClass.session.endTime}` : ""}</span> : null}
                 </p>
               </>
+            ) : noNext === "loading" ? (
+              <SkeletonText lines={1} label={P["sched.nextLoading"].en} className="max-w-xs" />
             ) : (
-              <p className="text-hec-body text-hec-ink-soft"><BiText entry={P["sched.noNext"]} always={family} /></p>
+              <p className="text-hec-body text-hec-ink-soft">
+                <BiText entry={noNext === "soon" ? P["sched.noNextSoon"] : P["sched.noNext"]} always={family} />
+              </p>
             )}
           </>
         ) : (
