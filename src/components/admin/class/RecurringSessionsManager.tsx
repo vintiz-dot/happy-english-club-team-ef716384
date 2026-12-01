@@ -429,7 +429,8 @@ export default function RecurringSessionsManager({ classId }: RecurringSessionsM
                   editingIndex === index
                     ? undefined
                     : [
-                        { label: "Time", value: `${slot.startTime} - ${slot.endTime}`, numeric: true },
+                        // A time range with an en dash, as the Schedule writes it (C7, R10-ADMIN consistency).
+                        { label: "Time", value: `${slot.startTime}–${slot.endTime}`, numeric: true },
                         { label: "Length", value: lengthCell(slot), numeric: true },
                         { label: "Teacher", value: teacherName(slot) },
                       ]
@@ -469,7 +470,7 @@ export default function RecurringSessionsManager({ classId }: RecurringSessionsM
                       <span className="font-medium text-hec-ink">{dayNames[slot.dayOfWeek]}</span>
                     </Td>
                     <Td className="tabular-nums">
-                      {slot.startTime} - {slot.endTime}
+                      {slot.startTime}–{slot.endTime}
                     </Td>
                     <Td className="tabular-nums">{lengthCell(slot)}</Td>
                     <Td className="whitespace-normal break-words">{teacherName(slot)}</Td>

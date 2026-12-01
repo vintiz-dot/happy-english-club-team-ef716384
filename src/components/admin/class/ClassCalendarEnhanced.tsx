@@ -483,7 +483,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
                         {format(new Date(session.date), "EEE d MMM")}
                       </span>
                       <span className="col-start-1 text-hec-small tabular-nums text-hec-ink-soft sm:col-start-auto">
-                        {session.start_time?.slice(0, 5)}-{session.end_time?.slice(0, 5)}
+                        {session.start_time?.slice(0, 5)}–{session.end_time?.slice(0, 5)}
                       </span>
                       <span className="col-start-1 min-w-0 whitespace-normal break-words text-hec-small text-hec-ink-soft [hyphens:none] sm:col-start-auto">
                         {teacherName || "No teacher"}

@@ -875,7 +875,9 @@ export default function TimeGridView({
       className="max-h-[max(26rem,70vh)] overflow-auto"
     >
       <div style={{ minWidth: isMobile ? days.length * colMinWidth + 56 : undefined }}>
-        {/* Day headers: they stay on top while the hours scroll under them. */}
+        {/* Day headers: they stay on top while the hours scroll under them. `top-0` of the GRID's own scroll box (this
+            row's nearest scrolling ancestor), not of the window, so it never meets the shell's top bar and takes no
+            --hec-sticky-top (C7, R10-ADMIN Minor N8: that offset is for what sticks to the window). */}
         <div
           ref={dayRowRef}
           className="sticky top-0 z-40 grid border-b border-hec-line bg-hec-surface"
