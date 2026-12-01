@@ -377,7 +377,7 @@ const bodyOf = (o = {}) => ({ familyId: FAM_A, amount: 1_000_000, method: "Bank 
   eq("a malformed entry is dropped, a good one kept", g.readAllInFlight(fakeStorage({ [FLIGHT]: JSON.stringify([e, { ...e, key: "x" }, { ...e, key: K2, amount: -5 }, { ...e, key: K2, memo: "Mrs Lan" }, { ...e, key: K3, userId: "" }]) })).map((x) => x.key), [K1]);
   eq("storage that throws reads as none", g.readAllInFlight(fakeStorage({}, true)), []);
   let threw = false;
-  try { g.writeInFlight(fakeStorage({}, true), [e]); g.rememberInFlight(fakeStorage({}, true), bodyOf(), "none", 1, ADMIN_A); g.forgetInFlight(fakeStorage({}, true), K1); g.forgetInFlightOf(fakeStorage({}, true), ADMIN_A); } catch { threw = true; }
+  try { g.writeInFlight(fakeStorage({}, true), [e]); g.rememberInFlight(fakeStorage({}, true), bodyOf(), "none", 1, ADMIN_A); g.forgetInFlight(fakeStorage({}, true), K1); } catch { threw = true; }
   ok("storage that refuses never throws", !threw);
   g.writeInFlight(s, []);
   ok("none left: the key is removed", !s.data.has(FLIGHT));
@@ -459,20 +459,24 @@ console.log("\n14. The dialogs and the shared panel do it in that order");
   ok("  waits on the payment service's 429 and sends the SAME body again (refused before anything is read)",
     /if \(e\?\.status !== 429 \|\| waits >= PAYMENT_MAX_WAITS\) throw e;/.test(batch) && /sendWithPace\(\(\) => sendSmartFamilyPayment\(body\)/.test(batchRun));
   for (const [name, src] of [["Record a family payment", single], ["Batch Payment", batch]]) {
-    ok(`${name} asks about payments left in flight when it opens (the shared hook) and shows them`, /usePendingFamilyPayments\(\{\s*open,/.test(src) && /<PendingFamilyPaymentsPanel /.test(src));
+    ok(`${name} asks about payments left in flight when it opens (the shared hook) and shows them`, /usePendingFamilyPayments\(\{\s*open,/.test(src) && /<PendingFamilyPaymentsPanel\s/.test(src));
     ok(`${name} asks before leaving while a payment is on its way`, /useLeaveGuard\(/.test(src));
     // C5 (changed on purpose, R8 Major 1): the Recorded link lifts this tab's holds only; it used to forget
     // every key of the month in every tab, one another tab was still sending included.
     ok(`${name}: the Recorded link forgets no payment in flight (an entry goes by its own key, or by "I have checked")`,
       !/forgetMonthInFlight|releaseMonthInFlight/.test(src));
     ok(`${name}: keeps each payment under the signed-in admin`, /const userId = user\?\.id \?\? null;/.test(src) && /rememberInFlight\(inFlightStorage\(\), [a-z]+, [^\n]*, Date\.now\(\), userId\)/.test(src));
-    ok(`${name}: reads the store again just before sending (an entry another tab kept since the dialog opened)`,
-      /familiesWithKeptPayments\(readInFlight\(inFlightStorage\(\), userId, Date\.now\(\)\)/.test(src) && /pending\.reload\(\)/.test(src));
+    // C6 (changed on purpose, R9 Minor 4): every entry kept in this browser, another admin's included, and the kept runs.
+    ok(`${name}: reads the store again just before sending (an entry another tab or admin kept since the dialog opened, a kept run)`,
+      /familiesWithKeptPayments\(readShownInFlight\(inFlightStorage\(\), userId, Date\.now\(\)\)/.test(src)
+        && /familiesHeldByRuns\(readBatchRuns\(inFlightStorage\(\), Date\.now\(\)\)/.test(src) && /pending\.reload\(\)/.test(src));
     ok(`${name}: Record stays off for a family and month with a payment in flight`, /pending\.pendingFor\(/.test(src));
   }
   const openEffect = pend.slice(pend.indexOf("// On open:"), pend.indexOf("const askAgain"));
-  ok("the shared hook reads the signed-in admin's payments in flight when the dialog opens and asks with each one's own key",
-    /readInFlight\(inFlightStorage\(\), userId, at\)/.test(openEffect) && /retryKeyLookup\(entry\.key\)/.test(pend) && /\}, \[open, userId, ask, reloadTick\]\);/.test(pend));
+  // C6 (changed on purpose): every entry kept in this browser (R9 Minor 4), read before the first paint (R9 Major 1).
+  ok("the shared hook reads the payments kept in this browser when the dialog opens, before its first paint, and asks with each one's own key",
+    /readShownInFlight\(inFlightStorage\(\), userId, at\)/.test(openEffect) && /retryKeyLookup\(entry\.key\)/.test(pend) && /\}, \[open, userId, ask, reloadTick\]\);/.test(pend)
+      && /useLayoutEffect\(\(\) => \{\s*if \(!open\) return;/.test(openEffect));
   const sendAgain = pend.slice(pend.indexOf("const sendAgain = useCallback"), pend.indexOf("const pendingFor = useCallback"));
   ok("  Send again only after the lookup said not recorded or could not say",
     /if \(!item \|\| \(item\.state !== "not-recorded" && item\.state !== "unknown"\)\) return;/.test(sendAgain));
@@ -600,11 +604,12 @@ console.log("\n18. The window: Send again only within 30 minutes of the send");
       && sendAgain.indexOf("isYoungInFlight(") < sendAgain.indexOf("latest.current.send("));
   ok("the panel offers Send again only for a young entry", /const canSendAgain = young && \(it\.state === "not-recorded" \|\| it\.state === "unknown" \|\| it\.state === "sending"\);/.test(pend)
     && /\{canSendAgain && \(/.test(pend));
-  ok("an aged entry says when it was sent (time and date) and points to Recorded for that family and month",
-    /FAMILY_PAYMENT_PENDING\.aged\(sentTimeAndDate\(entry\.sentAt\)\), FAMILY_PAYMENT_PENDING\.agedHow\(family, month\)/.test(pend));
+  // C6 (changed on purpose, R9 Minor 2): the server's own line first, then when it was sent, then what to do.
+  ok("an aged entry says the server's answer first, then when it was sent (time and date), and points to Recorded for that family and month",
+    /\? \[answer, FAMILY_PAYMENT_PENDING\.aged\(sentTimeAndDate\(entry\.sentAt\)\), FAMILY_PAYMENT_PENDING\.agedHow\(family, month\)\]/.test(pend));
   eq("  the words", [g.FAMILY_PAYMENT_PENDING.aged("16:42, 30 Nov 2026"), g.FAMILY_PAYMENT_PENDING.agedHow("Nguyễn family", "November 2026")],
-    ["Sent at 16:42, 30 Nov 2026, not confirmed.", "It is too long ago to send again from here: the money may have been entered another way since. Check Recorded payments for Nguyễn family, November 2026. If it is there, or you have entered it, forget this one."]);
-  ok("the clock moves on while a young entry is listed, so it turns aged without a reopen", /setInterval\(\(\) => setNow\(Date\.now\(\)\), 15_000\)/.test(pend));
+    ["Sent at 16:42, 30 Nov 2026.", "It is too long ago to send again from here: the money may have been entered another way since. Check Recorded payments for Nguyễn family, November 2026. If it is there, or you have entered it, forget this one."]);
+  ok("the clock moves on while an entry under 30 minutes is listed, so it turns aged (and forgettable at 10) without a reopen", /setInterval\(\(\) => setNow\(Date\.now\(\)\), 15_000\)/.test(pend));
 }
 
 console.log("\n19. Entries older than 3 days are dropped on read (and on the next write)");
@@ -618,22 +623,29 @@ console.log("\n19. Entries older than 3 days are dropped on read (and on the nex
   eq("the next write (by anyone) removes it from storage, and keeps the live one", g.readAllInFlight(s).map((x) => x.key), [K2]);
   g.forgetInFlight(s, "dddddddd-dddd-4ddd-8ddd-dddddddddddd", T0 + 10 * DAY);
   eq("a forget of another key also tidies what is past its life", g.readAllInFlight(s), []);
-  ok("the hook reads with the clock (no entry past its life reaches the panel)", /readInFlight\(inFlightStorage\(\), userId, at\)/.test(read("src/components/admin/PendingFamilyPayments.tsx")));
+  ok("the hook reads with the clock (no entry past its life reaches the panel)", /readShownInFlight\(inFlightStorage\(\), userId, at\)/.test(read("src/components/admin/PendingFamilyPayments.tsx")));
+  eq("  readShownInFlight drops what is past its life too", (() => {
+    const s2 = fakeStorage();
+    g.rememberInFlight(s2, bodyOf({ idempotencyKey: K1 }), "none", T0, ADMIN_B);
+    return [g.readShownInFlight(s2, ADMIN_A, T0 + 3 * DAY).length, g.readShownInFlight(s2, ADMIN_A, T0 + 3 * DAY + 1000).length];
+  })(), [1, 0]);
 }
 
-console.log("\n20. Sign-out forgets that admin's payments in flight, and no one else's");
+// C6 (R9-FINANCE Minor 4): the title said the opposite of what it asserted since the lead's f4bad720.
+console.log("\n20. Sign-out keeps payments in flight (f4bad720): no forget on sign-out, and its two functions are gone");
 {
   const s = fakeStorage();
   g.rememberInFlight(s, bodyOf({ idempotencyKey: K1 }), "none", T0, ADMIN_A);
   g.rememberInFlight(s, bodyOf({ idempotencyKey: K2, familyId: FAM_B }), "none", T0, ADMIN_B);
-  g.forgetInFlightOf(s, ADMIN_A, T0 + MIN);
-  eq("A signs out: A's entry goes, B's stays", g.readAllInFlight(s).map((x) => x.key), [K2]);
-  g.forgetInFlightOf(s, null, T0 + MIN);
-  eq("no user id: nothing forgotten", g.readAllInFlight(s).map((x) => x.key), [K2]);
-  eq("in node (no window) the sign-out call is a quiet no-op", (() => { try { g.forgetSignedOutPayments(ADMIN_A); return true; } catch { return false; } })(), true);
+  eq("both admins' entries stay in the browser whoever signs in or out", g.readAllInFlight(s).map((x) => x.key), [K1, K2]);
+  ok("the sign-out forget functions are removed (no caller since f4bad720)", g.forgetInFlightOf === undefined && g.forgetSignedOutPayments === undefined
+    && !/forgetSignedOutPayments|forgetInFlightOf/.test(guardSrc));
+  ok("  and no comment in the guard still says sign-out forgets entries", !/signing out forgets them|signOut -> forgetSignedOutPayments|signs? out[^.\n]*forget(s|ten) (them|its|the)/i.test(guardSrc));
   const auth = read("src/hooks/useAuth.tsx");
-  ok("useAuth's signOut does NOT forget payments in flight (C5 lead review: owner-scoped reads already hide them; forgetting lets the same admin credit twice)",
+  ok("useAuth's signOut does NOT forget payments in flight (C5 lead review: forgetting lets the same admin credit twice)",
     !/forgetSignedOutPayments|forgetInFlightOf/.test(auth));
+  ok("C5-FIN.md no longer tells the money gate that sign-out clears entries without the correction",
+    /reversed by the lead in f4bad720/.test(read("docs/project-aurelia/status/C5-FIN.md")));
 }
 
 console.log("\n21. An entry is forgotten only by its own key, or by the person saying 'I have checked'");
@@ -651,10 +663,12 @@ console.log("\n21. An entry is forgotten only by its own key, or by the person s
     /forgetInFlight\(inFlightStorage\(\), item\.entry\.key\);\s*latest\.current\.onSettled\(item\.entry\);/.test(forget) && !/send\(/.test(forget));
   ok("  not while it is being asked about or sent", /if \(!item \|\| item\.state === "asking" \|\| item\.state === "sending" \|\| busyKeys\.current\.has\(key\)\) return;/.test(forget));
   // C5 review: a young entry may still be on its way in another tab; forgetting it would let a second payment through.
-  ok("  only an aged entry offers it, and the hook refuses it for a young one",
-    /\{!busy && aged && \(\s*<Button[\s\S]{0,200}onClick=\{\(\) => pending\.forget\(entry\.key\)\}/.test(pend)
-      && /if \(isYoungInFlight\(item\.entry, Date\.now\(\)\)\) return;/.test(forget)
-      && forget.indexOf("isYoungInFlight(") < forget.indexOf("forgetInFlight("));
+  // C6 (changed on purpose, R9 Minor 1): one rule, mayForgetInFlight, for the button and the hook (section 29).
+  ok("  offered only where mayForgetInFlight allows, and the hook refuses it otherwise, before anything is forgotten",
+    /\{!busy && canForget && \(\s*<Button[\s\S]{0,200}onClick=\{\(\) => pending\.forget\(entry\.key\)\}/.test(pend)
+      && /const canForget = !busy && !done && pending\.mayForget\(it\);/.test(pend)
+      && /if \(!mayForgetInFlight\(item\.entry, item\.state, userId, Date\.now\(\)\)\) return;/.test(forget)
+      && forget.indexOf("mayForgetInFlight(") < forget.indexOf("forgetInFlight("));
   eq("  its words", g.FAMILY_PAYMENT_PENDING.forget, "I have checked: forget this");
   ok("the guard has no month-wide forget", !/export function (forgetMonthInFlight|releaseMonthInFlight)/.test(guardSrc));
   for (const [name, src] of [["Record a family payment", single], ["Batch Payment", batch]]) {
@@ -727,13 +741,16 @@ console.log("\n23. Batch Payment: the run stops when its dialog goes, and one ru
 
   // The dialog's wiring.
   const run = batch.slice(batch.indexOf("const processAllPayments"), batch.indexOf("const retryUnclear"));
-  ok("the dialog reads the store again before a run and starts none while a family in it has a kept payment",
-    /const kept = familiesWithKeptPayments\(readInFlight\(inFlightStorage\(\), userId, Date\.now\(\)\), toProcess\.map\(\(f\) => f\.familyId\), runMonth\);\s*if \(kept\.length > 0\) \{[\s\S]{0,300}return;\s*\}/.test(run)
+  // C6 (changed on purpose): every entry kept in this browser (another admin's too) and the kept runs hold a family.
+  ok("the dialog reads the store again before a run and starts none while a family in it has a kept payment or a kept run sent it",
+    /const kept = \[\.\.\.new Set\(\[\s*\.\.\.familiesWithKeptPayments\(readShownInFlight\(inFlightStorage\(\), userId, Date\.now\(\)\), ids, runMonth\),\s*\.\.\.familiesHeldByRuns\(readBatchRuns\(inFlightStorage\(\), Date\.now\(\)\), ids, runMonth\),\s*\]\)\];\s*if \(kept\.length > 0\) \{[\s\S]{0,300}return;\s*\}/.test(run)
       && run.indexOf("familiesWithKeptPayments(") < run.indexOf("sendSmartFamilyPayment(body)"));
-  ok("  starts none while another run of this tab is going", /if \(!startBatchRun\(runMonth, toProcess\.map\(\(f\) => f\.familyId\)\)\) \{[\s\S]{0,120}return;\s*\}/.test(run)
+  ok("  starts none while another run of this tab is going", /if \(!startBatchRun\(runMonth, toProcess\.map\(\(f\) => f\.familyId\), runId\)\) \{[\s\S]{0,120}return;\s*\}/.test(run)
     && run.indexOf("startBatchRun(") < run.indexOf("setProcessing(true)"));
   ok("  sends through runInOrder, asking the run's own stop flag before each family", /await runInOrder\(toProcess, async \(family\) => \{/.test(run) && /\}, \(\) => stop\.stopped\);/.test(run));
-  ok("  ends the run whatever happens (finally)", /\} finally \{\s*endBatchRun\(\);/.test(run));
+  // C6 (changed on purpose): the kept record of a run whose results are shown here goes first, in the same finally.
+  ok("  ends the run whatever happens (finally)",
+    /\} finally \{\s*(?:\/\/[^\n]*\n\s*)*if \(ranToEnd && !stop\.stopped\) forgetBatchRun\(runStore, runId, Date\.now\(\)\);\s*endBatchRun\(\);/.test(run));
   ok("  a family not reached is listed as not sent, with the reason", /if \(run\.stopped\) \{[\s\S]{0,400}FAMILY_BATCH_RUN\.notReached/.test(run));
   ok("closing the dialog or unmounting it (Back, a route change) stops the run before the next family",
     /useEffect\(\(\) => \{\s*if \(!open\) stopOwnRun\(\);\s*\}, \[open\]\);/.test(batch) && /useEffect\(\(\) => \(\) => stopOwnRun\(\), \[\]\);/.test(batch)
