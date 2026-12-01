@@ -10,6 +10,11 @@
  * Vietnamese for a family); Escape closes it and returns focus to the bubble;
  * a child in the early age band is not offered it (the child's own pages use
  * pictures and a parent's help, not a typed chat).
+ *
+ * C7 STU (R10-STUDENT X1): it steps out while a student moment is open (a grade, a level reached, the hand-in card).
+ * Those moments mark <body> with `data-hec-moment` while they are up (src/lib/momentOnBody.ts); the bubble and an open
+ * panel are hidden (not unmounted, so a conversation is kept) until the mark goes, and Escape is the moment's then.
+ * The bubble had been drawn bright and tappable on the young grade moment's only button.
  */
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
@@ -20,6 +25,7 @@ import { Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMotionLevel } from "@/components/fx/motion";
 import { familyCopy } from "@/lib/copy/family";
+import { momentOnBody, useMomentOnBody } from "@/lib/momentOnBody";
 
 export function AssistantLauncher() {
   const { user, role } = useAuth();
@@ -31,6 +37,8 @@ export function AssistantLauncher() {
   const [open, setOpen] = useState(false);
   const bubbleRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  // a student moment is up over the page: the bubble (and an open panel) step out until it closes
+  const momentUp = useMomentOnBody();
 
   // Opening moves focus into the panel, so a keyboard or screen-reader user lands in it.
   useEffect(() => {
@@ -41,7 +49,8 @@ export function AssistantLauncher() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // while a moment is up, Escape closes the moment, not the hidden panel behind it
+      if (e.key === "Escape" && !momentOnBody()) {
         setOpen(false);
         bubbleRef.current?.focus();
       }
@@ -72,6 +81,7 @@ export function AssistantLauncher() {
             aboveBar
               ? "bottom-[calc(var(--hec-bottom-bar,3.75rem)+4.75rem)] md:bottom-24"
               : "bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-24",
+            momentUp && "hidden",
           )}
         >
           <div
@@ -116,6 +126,7 @@ export function AssistantLauncher() {
           "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
           // The bar publishes its real height (the early band's bar is taller): sit just above it.
           aboveBar ? "bottom-[calc(var(--hec-bottom-bar,3.75rem)+1rem)] md:bottom-6" : "bottom-[calc(1rem+env(safe-area-inset-bottom))] md:bottom-6",
+          momentUp && "hidden",
         )}
       >
         {open ? <X className="h-5 w-5" /> : <Sparkles className="h-5 w-5 text-hec-brass" />}
