@@ -198,6 +198,15 @@ export function useReadApprovalNow(sessionId: string) {
 }
 
 /**
+ * Read the lesson workspace again (its header chip and Processing read the approval on their own, useLessonWorkspace.ts),
+ * when the page learns of an approval made elsewhere (Aurelia C8, R11 Major 1).
+ */
+export function useReadWorkspaceAgain(sessionId: string) {
+  const qc = useQueryClient();
+  return useCallback(() => { void qc.invalidateQueries({ queryKey: ["lesson-workspace", sessionId] }); }, [qc, sessionId]);
+}
+
+/**
  * The name of the person who approved the report, to say who approved it while the page was open: a teacher's name
  * (staff may read every teacher), else their profile's display name (readable only for one's own account), else null.
  * Read only when the page asks (`enabled`); a failed read is null, and the page then says who could have approved it.

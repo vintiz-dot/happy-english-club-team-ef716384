@@ -41,7 +41,14 @@ const fixtures = {
     export const useLessonRecords = () => globalThis.__records ?? ({data: {names: {}}});
     export const useApproveReport = () => ({});
     export const useBuildDraft = () => ({});
+    // C8 LI (R11 Major 1): the check before Approve, the approver's name and the workspace's re-read. Unused here.
+    export const useReadApprovalNow = () => async () => null;
+    export const useReadApproverName = () => async () => null;
+    export const useApproverName = () => ({data: null});
+    export const useReadWorkspaceAgain = () => () => {};
   `,
+  // C8 LI: the page knows who is signed in (to say "you approved it on another page or device").
+  "@/hooks/useAuth": "export const useAuth = () => ({user: {id: 'teacher-1'}});",
   "@/hooks/useLessonMonitor": `
     const row = (id, session_id) => ({
       id, session_id, session_date: "2026-11-20", first_opened_at: null,

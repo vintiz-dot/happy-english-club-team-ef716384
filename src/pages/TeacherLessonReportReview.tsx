@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useParams, useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft, ArrowUp, Check, CheckCircle2, CircleAlert, Download, Hourglass, Lock, Plus, RefreshCw, Sparkles, Trash2, TriangleAlert, X,
 } from "lucide-react";
@@ -33,7 +32,7 @@ import {
 } from "@/lib/lessonReportApproval";
 import {
   useApprovedReport, useApproveReport, useApproverName, useBuildDraft, useLessonDraft, useLessonInfo, useLessonPhotos,
-  useLessonRecords, useLessonReportTeacherCan, useReadApprovalNow, useReadApproverName, type ApprovedReport,
+  useLessonRecords, useLessonReportTeacherCan, useReadApprovalNow, useReadApproverName, useReadWorkspaceAgain, type ApprovedReport,
 } from "@/hooks/useLessonReport";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -273,7 +272,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   // the dialog. The approval this page makes is its own: the first new approval time read after it is this page's
   // (`ownAt`); a later one is someone else's, and families then no longer see this page's version.
   const me = useAuth().user?.id ?? null;
-  const qc = useQueryClient();
+  const readWorkspaceAgain = useReadWorkspaceAgain(sessionId);
   const readApprovalNow = useReadApprovalNow(sessionId);
   const readApproverName = useReadApproverName(sessionId);
   const [checking, setChecking] = useState(false);
@@ -293,7 +292,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     if (ownPending.current) { ownPending.current = false; setOwnAt(currentAt); return; }
     setMeanwhile({ at: currentAt, by: approved.data?.approved_by ?? null });
     // The header's lifecycle chip and Processing read the approval on their own: read them again too.
-    void qc.invalidateQueries({ queryKey: ["lesson-workspace", sessionId] });
+    readWorkspaceAgain();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentAt]);
   // A read that answered after the check failed says what is true now: the failure is over.
@@ -954,7 +953,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
             <EditorSection id={APPROVE_SECTION_ID} title="Approve and share"
               // With an approval: what families see, and what approving again would do to it, any corrections made to it
               // included when the page holds the AI's draft (C7, R10 Major 2). C8 (R11 Minor 2): approved with nothing new,
-              // it says that a change starts again from the AI's draft, never "edit the draft above and approve it again".
+              // it says that a change starts again from the AI's draft (the old advice, to edit the draft and approve it
+              // again, led into the loss the dialog then warned about).
               note={!approvalKnown
                 ? (approvalRead === "loading" && !checkFailed
                   ? "Checking whether this report was already approved."
