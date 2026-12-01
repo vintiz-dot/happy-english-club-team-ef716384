@@ -693,7 +693,9 @@ const DataTab = () => {
                         title={log.action}
                         description={`${log.entity} ${log.entity_id?.slice(0, 8) ?? ""}`}
                         fields={[
-                          { label: "When", value: new Date(log.occurred_at).toLocaleString(), numeric: true },
+                          // C7 (R10-ADMIN P6, the same risk): a date and time is long, so it is not a one-line
+                          // `numeric` field (which may run out of its half of the row); it wraps at its spaces.
+                          { label: "When", value: <span className="tabular-nums">{new Date(log.occurred_at).toLocaleString()}</span> },
                         ]}
                         actions={
                           <details className="w-full cursor-pointer">
