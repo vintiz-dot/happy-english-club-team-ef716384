@@ -154,7 +154,7 @@ export const CLOSING_NOT_KNOWN = {
   badge: "Closing not known",
   title: (month: string) => `Whether ${month} is closed is not known`,
   body: (n: number, month: string) =>
-    `${month} has a closing copy, but ${n === 1 ? "a billed child" : `${n} billed children`} could not be priced and ${n === 1 ? "has" : "have"} no row in it, so it cannot be told whether the month is closed for every billed child. The figures below are live and leave ${n === 1 ? "that child" : "them"} out; Net profit is not worked out. Closing waits until every child is priced: read again once ${n === 1 ? "that child" : "they"} can be priced.`,
+    `${month} has a closing copy, but ${n === 1 ? "a billed child" : `${n} billed children`} could not be priced and ${n === 1 ? "is" : "are"} not in it, so it cannot be told whether the month is closed for every billed child. The figures below are live and leave ${n === 1 ? "that child" : "them"} out; Net profit is not worked out. Closing waits until every child is priced: read again once ${n === 1 ? "that child" : "they"} can be priced.`,
   /** In the Close dialog when the Summary has not read the month in this visit (C4, R7 Minor 2). */
   summaryFirstTitle: (month: string) => `Read the Summary for ${month} first`,
   summaryFirst: (month: string) =>
@@ -163,9 +163,9 @@ export const CLOSING_NOT_KNOWN = {
   summaryFailedTitle: (month: string) => `The Summary could not read ${month}`,
   summaryFailed: (month: string) =>
     `Closing needs the Summary's read of ${month}, and its last read failed, so whether every billed child was priced is not known. Open the Summary and read it again; Close is offered here as soon as it has read the month.`,
-  /** In the Close dialog, when the Summary's last read found this. */
+  /** In the Close dialog, when the Summary's last read found this. C7 (R10 Minor 7): "is not in the closing copy", not "no row". */
   close: (n: number, month: string) =>
-    `Closing is unavailable: the Summary's last read of ${month} found ${n === 1 ? "a billed child" : `${n} billed children`} that could not be priced, with no row in the month's closing copy, so whether ${month} is closed is not known. A close now would leave ${n === 1 ? "that child" : "them"} out again. Read the Summary again once every child is priced.`,
+    `Closing is unavailable: the Summary's last read of ${month} found ${n === 1 ? "a billed child" : `${n} billed children`} that could not be priced and ${n === 1 ? "is" : "are"} not in the month's closing copy, so whether ${month} is closed is not known. A close now would leave ${n === 1 ? "that child" : "them"} out again. Read the Summary again once every child is priced.`,
 } as const;
 
 /**
