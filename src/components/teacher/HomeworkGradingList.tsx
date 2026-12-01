@@ -264,7 +264,12 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
   const inView: any[] = view === "waiting" ? waiting : latestFiltered;
   const searching = filters.q.trim() !== "";
   const shown: any[] = useMemo(
-    () => sortByHandedIn(inView.filter((s: any) => submissionMatches(s, filters.q)), filters.sort),
+    () => {
+      const ordered = sortByHandedIn(inView.filter((s: any) => submissionMatches(s, filters.q)), filters.sort);
+      // To grade lists the written work first and the videos after it, under their own heading, so the chip's
+      // count is exactly the cards above that heading (R6 Minor 5). The order within each part is the teacher's.
+      return view === "waiting" ? [...ordered.filter((s) => !isVideoWork(s)), ...ordered.filter(isVideoWork)] : ordered;
+    },
     // inView is rebuilt every render; these are what it is made of.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [waitingQuery.data, latestQuery.data, classFilter, view, filters.q, filters.sort],
@@ -272,6 +277,7 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
   // "Grade the next one" follows the list as the teacher sees it: this search and this order. Read by the save's
   // onSuccess, which runs with the closure of the render that called mutate.
   const nextCandidates: any[] = view === "waiting" ? shown : waiting;
+  const videosListed = view === "waiting" ? shown.filter(isVideoWork).length : 0;
   const waitingRef = useRef<any[]>(nextCandidates);
   waitingRef.current = nextCandidates;
   const windowed = pageWindow(shown.length, filters.page, HOMEWORK_PAGE_SIZE);
@@ -888,7 +894,7 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
       )?.id ?? null;
     body = (
       <>
-        <ul className="-mb-3 md:-mb-4" aria-label={view === "waiting" ? "Work waiting for a grade, oldest first" : "Submissions"}>
+        <ul className="-mb-3 md:-mb-4" aria-label={view === "waiting" ? `Work waiting for a grade, ${orderWords}` : "Submissions"}>
           <AnimatePresence initial={false}>
             {paged.slice.map((submission: any) => {
               const homework = submission.homeworks;
@@ -905,17 +911,23 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
               return (
                 <motion.li
                   key={submission.id}
-                  // The gap is the wrapper's own bottom padding so that, when the card leaves, its height can
-                  // close and the cards below rise with it. 180 ms, inside the teacher's 200 ms budget.
+                  // The gap is the wrapper's own bottom padding. 180 ms exit, inside the teacher's 200 ms budget.
                   className="pb-3 md:pb-4"
                   exit={
                     !leaving
                       ? undefined
                       : level === "full"
-                        ? { opacity: 0, x: -16, height: 0, paddingBottom: 0, overflow: "hidden", transition: { duration: 0.18 } }
+                        // Opacity and x only (R6 Minor 14: the contract allows transform and opacity); the cards below
+                        // close up when it is gone, without animating layout.
+                        ? { opacity: 0, x: -16, transition: { duration: 0.18 } }
                         : { opacity: 0, transition: { duration: 0.18 } }
                   }
                 >
+                  {view === "waiting" && kind === "video" && submission.id === paged.slice.find(isVideoWork)?.id ? (
+                    <h3 className="pb-2 pt-1 text-hec-small font-medium text-hec-ink-soft">
+                      {`For the video review (${videosListed})`}
+                    </h3>
+                  ) : null}
                   <Surface padding="md" className="long-list-item space-y-4">
                     <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 flex-1 space-y-1">
