@@ -30,7 +30,8 @@ export const APP_ROUTES: string[] = [
 /** A level of the URL that is not a page itself, and the page that stands for it. */
 export const PARENT_PAGES: Record<string, string> = {
   "/teacher": "/teacher/dashboard",
-  "/teacher/classes": "/teacher/dashboard",
+  // No "/teacher/classes" (R6 Minor 7, R9-TEACHER): a teacher has no list of classes, and "Classes" taking them
+  // to Home read as a broken link. The level is plain text; "Teacher" before it is the way home.
   // The list of lesson reports every staff role can open (was the pilot reader, which admins cannot open).
   "/teacher/lesson-report": "/teacher/class-reports",
   // A lesson's highlights review sits under the same list (the highlights session, 1 Dec 2026).

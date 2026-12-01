@@ -219,6 +219,8 @@ const SUITES = [
   { name: "payroll screen rows", file: "payroll-rows.test.mjs", migrations: [] },
   { name: "teacher payroll totals", file: "teacher-payroll-totals.test.mjs", migrations: [] },
   { name: "school month stamps", file: "school-month-stamps.test.mjs", migrations: [] },
+  { name: "preload sign in", file: "preload-sign-in.test.mjs", migrations: [] },
+  { name: "public paths", file: "public-paths.test.mjs", migrations: [] },
   { name: "schedule grid c5adm", file: "schedule-grid-c5adm.test.mjs", migrations: [] },
   {
     name: "pay-rate history",

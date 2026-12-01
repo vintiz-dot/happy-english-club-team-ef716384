@@ -49,7 +49,7 @@ eq("every stand-in parent page is a route", Object.entries(B.PARENT_PAGES).filte
 
 // The trails the owner met.
 eq("enrolment changes uses its menu name", B.buildCrumbs("/classes/", null), [{ label: "Enrolment changes" }]);
-eq("a teacher's class: Teacher and Classes go to the teacher dashboard", B.buildCrumbs("/teacher/classes/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/teacher/dashboard", "/teacher/dashboard", null]);
+eq("a teacher's class: Teacher goes home; Classes is plain text (no list of classes to go to)", B.buildCrumbs("/teacher/classes/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/teacher/dashboard", null, null]);
 eq("an admin's class: Admin, then Classes on the classes tab", B.buildCrumbs("/admin/classes/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/admin", "/admin?tab=classes", null]);
 eq("a lesson report: back to the list of lesson reports", B.buildCrumbs("/teacher/lesson-report/abc-1234567890abcdef1234", null).map((c) => c.href ?? null), ["/teacher/dashboard", "/teacher/class-reports", null]);
 // R2-LESSON-INTELLIGENCE F12: an admin on a page under /teacher starts from the admin's Home, not "Teacher".

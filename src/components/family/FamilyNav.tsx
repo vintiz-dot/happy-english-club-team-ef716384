@@ -242,14 +242,15 @@ export function FamilyNav() {
                   onClick={() => start(item)}
                   aria-current={current ? "page" : undefined}
                   className={cn(
-                    "relative flex min-h-hec-target min-w-hec-target flex-1 flex-col items-center justify-center gap-1 px-1 pb-2 pt-3 text-center text-hec-caption leading-tight text-hec-ink-soft transition-colors duration-hec-1 ease-hec",
+                    // justify-start (R9-FAMILY Major 2): the icons stay on one line even if a label ever wraps.
+                    "relative flex min-h-hec-target min-w-hec-target flex-1 flex-col items-center justify-start gap-1 px-1 pb-2 pt-3 text-center text-hec-caption leading-tight text-hec-ink-soft transition-colors duration-hec-1 ease-hec",
                     "aria-[current=page]:font-medium aria-[current=page]:text-hec-ink",
                     FOCUS,
                   )}
                 >
                   {current && <span aria-hidden className="absolute left-1/2 top-0 h-0.5 w-6 -translate-x-1/2 rounded-full bg-hec-brass" />}
                   <Icon className="h-5 w-5" aria-hidden />
-                  <NavText k={item.copy} />
+                  <NavText k={item.barCopy ?? item.copy} />
                 </Link>
               </li>
             );
@@ -262,7 +263,7 @@ export function FamilyNav() {
               aria-controls="family-nav-more"
               aria-current={phoneMoreActive ? "page" : undefined}
               className={cn(
-                "relative flex min-h-hec-target min-w-hec-target flex-1 flex-col items-center justify-center gap-1 px-1 pb-2 pt-3 text-center text-hec-caption leading-tight transition-colors duration-hec-1 ease-hec",
+                "relative flex min-h-hec-target min-w-hec-target flex-1 flex-col items-center justify-start gap-1 px-1 pb-2 pt-3 text-center text-hec-caption leading-tight transition-colors duration-hec-1 ease-hec",
                 phoneMoreActive || moreOpen ? "font-medium text-hec-ink" : "text-hec-ink-soft",
                 FOCUS,
               )}

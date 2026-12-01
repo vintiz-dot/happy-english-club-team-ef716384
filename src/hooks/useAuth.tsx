@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { User, Session } from "@supabase/supabase-js";
 import { useNavigate } from "react-router-dom";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
+import { isPublicPath } from "@/lib/publicPaths";
 
 type UserRole = "admin" | "teacher" | "family" | "student";
 
@@ -52,9 +53,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (event === "SIGNED_OUT" || event === "TOKEN_REFRESHED") {
           if (event === "SIGNED_OUT") {
             setAuthState({ user: null, session: null, role: null, loading: false });
-            // R7/R8 (reset page): the reset page says itself that the person is no longer signed in, with the way on;
-            // sending it to /auth at once replaced that notice before anyone could read it. Every other page goes.
-            if (typeof window === "undefined" || window.location.pathname !== "/auth/reset-password") navigate("/auth");
+            // R7/R8 (reset page), R9 Minor 11 (every public page): a public page says itself that the person is no
+            // longer signed in, or needs no sign-in at all (feedback, an access card, a video link); sending it to
+            // /auth threw away what was on it. Every other page goes to sign-in, REPLACING its entry, so Back does
+            // not return to a page that would only redirect again.
+            if (typeof window === "undefined" || !isPublicPath(window.location.pathname)) navigate("/auth", { replace: true });
             return;
           }
         }

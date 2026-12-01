@@ -103,14 +103,36 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
   // footer does not). After a page change the menu scrolls itself so the current entry is wholly visible; only the
   // menu moves, never the page.
   const sidebarNavRef = useRef<HTMLElement | null>(null);
+  // R9-ADMIN N6: measured once, the entry could still end under the footer when the menu's height settled later
+  // (groups opening, the footer's name wrapping, fonts). It is measured again whenever the menu or its contents
+  // change size, and a hidden entry is brought to the middle of the menu, not to its edge.
   useEffect(() => {
     const nav = sidebarNavRef.current;
-    const item = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!nav || !item) return;
-    const navBox = nav.getBoundingClientRect();
-    const box = item.getBoundingClientRect();
-    if (box.top < navBox.top) nav.scrollTop -= navBox.top - box.top + 8;
-    else if (box.bottom > navBox.bottom) nav.scrollTop += box.bottom - navBox.bottom + 8;
+    if (!nav) return;
+    const reveal = () => {
+      const item = nav.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!item) return;
+      const navBox = nav.getBoundingClientRect();
+      const box = item.getBoundingClientRect();
+      if (box.top >= navBox.top && box.bottom <= navBox.bottom) return;
+      nav.scrollTop += box.top - navBox.top - (navBox.height - box.height) / 2;
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(nav);
+    if (nav.firstElementChild) observer.observe(nav.firstElementChild);
+    // Follow only while the menu settles after the page change (about a second and a half), and never once the
+    // person uses the menu: opening a group must not pull the menu back to the current entry.
+    const USER = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const stop = () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      for (const t of USER) nav.removeEventListener(t, stop);
+    };
+    const timer = window.setTimeout(stop, 1500);
+    for (const t of USER) nav.addEventListener(t, stop, { passive: true });
+    return stop;
   }, [location.pathname, location.search]);
   const { data: identity } = useIdentity();
   const userName = identity?.name ?? "";
@@ -636,7 +658,11 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
         <main
           id={mainId}
           tabIndex={-1}
-          className={ivory ? "flex-1 overflow-auto px-4 py-4 pb-24 sm:px-6 md:py-6 lg:px-8 lg:py-8" : "flex-1 p-4 md:p-6 lg:p-8 overflow-auto"}
+          // overflow-x-clip, not overflow-auto (R9-LI-AUTH Major 1): `auto` made <main> a scroll container that never
+          // scrolls (the document does), so nothing `sticky` inside a page ever pinned: the lesson report's phone
+          // approval bar, Split's side column, the highlights review bar. `clip` keeps wide content from widening the
+          // page without being a scroll container. The student and family <main> above already used it.
+          className={ivory ? "min-w-0 flex-1 overflow-x-clip px-4 py-4 pb-24 sm:px-6 md:py-6 lg:px-8 lg:py-8" : "min-w-0 flex-1 overflow-x-clip p-4 md:p-6 lg:p-8"}
         >
           {/* What the assistant set up, until the admin says it looks right or undoes it */}
           <AiActionBanner />

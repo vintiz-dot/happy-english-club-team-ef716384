@@ -14,6 +14,9 @@ export const navCopy = {
   "family.schedule": { en: "Schedule", vi: "Lịch học", draft: true },
   "family.homework": { en: "Homework", vi: "Bài tập", draft: true },
   "family.reports": { en: "Class reports", vi: "Báo cáo buổi học", draft: true },
+  // The phone bottom bar's own word (R9-FAMILY Major 2): five items share 390 px, so a label is one short word.
+  // The desktop row, the More sheet, the header and the tab keep "Class reports".
+  "family.reports.bar": { en: "Reports", vi: "Báo cáo", draft: true },
   "family.tuition": { en: "Tuition", vi: "Học phí", draft: true },
   "family.examReports": { en: "Exam reports", vi: "Kết quả kiểm tra", draft: true },
   "family.journal": { en: "Journal", vi: "Nhật ký", draft: true },

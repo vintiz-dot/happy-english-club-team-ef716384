@@ -300,6 +300,8 @@ export interface FamilyNavItem {
   id: string;
   /** Key in src/lib/copy/navigation.ts (English with the Vietnamese beneath). */
   copy: NavCopyKey;
+  /** A shorter key for the phone bottom bar only, where a label must be one short word (DESIGN_SYSTEM s.15). */
+  barCopy?: NavCopyKey;
   path: string;
   icon: string;
   place: FamilyNavPlace;
@@ -309,7 +311,7 @@ export const FAMILY_NAV: FamilyNavItem[] = [
   { id: "home", copy: "family.home", path: "/family/dashboard", icon: "Home", place: "bar" },
   { id: "schedule", copy: "family.schedule", path: "/student/dashboard?tab=schedule", icon: "CalendarDays", place: "bar" },
   { id: "homework", copy: "family.homework", path: "/student/assignments", icon: "BookOpenCheck", place: "bar" },
-  { id: "reports", copy: "family.reports", path: "/student/lesson-reports", icon: "ClipboardList", place: "bar" },
+  { id: "reports", copy: "family.reports", barCopy: "family.reports.bar", path: "/student/lesson-reports", icon: "ClipboardList", place: "bar" },
   { id: "tuition", copy: "family.tuition", path: "/tuition", icon: "Wallet", place: "row" },
   { id: "exam-reports", copy: "family.examReports", path: "/student/dashboard?tab=reports", icon: "FileBarChart2", place: "more" },
   { id: "journal", copy: "family.journal", path: "/student/journal", icon: "NotebookPen", place: "more" },

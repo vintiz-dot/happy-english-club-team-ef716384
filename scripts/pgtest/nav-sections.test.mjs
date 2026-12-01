@@ -74,5 +74,25 @@ const src = (p) => readFileSync(resolve(repo, p), 'utf8');
 ok('Layout reads navGroupsFor and renders SectionTabs', /navGroupsFor\(/.test(src('src/components/Layout.tsx')) && /<SectionTabs/.test(src('src/components/Layout.tsx')));
 ok('CommandPalette lists pages from the definition', /allMembers\(navGroupsFor/.test(src('src/components/CommandPalette.tsx')));
 
+// R9-FAMILY Major 2: the family phone bar holds five items in 390 px, so each label is ONE short word
+// (DESIGN_SYSTEM s.15). "Class reports / Báo cáo buổi học" wrapped to four lines and lifted its icon.
+{
+  const words = src('src/lib/copy/navigation.ts');
+  const entry = (k) => {
+    const m = words.match(new RegExp(`"${k.replace(/\./g, '\\.')}": \\{ en: "([^"]+)", vi: "([^"]+)"`));
+    return m ? { en: m[1], vi: m[2] } : null;
+  };
+  const bar = nav.FAMILY_NAV.filter((i) => i.place === 'bar');
+  for (const i of bar) {
+    const w = entry(i.barCopy ?? i.copy);
+    ok(`family bar "${i.id}": one short English word (${w && w.en})`, !!w && !/\s/.test(w.en) && w.en.length <= 9);
+    ok(`family bar "${i.id}": at most two Vietnamese words (${w && w.vi})`, !!w && w.vi.split(/\s+/).length <= 2);
+  }
+  ok('Reports keeps its long name off the bar', nav.FAMILY_NAV.find((i) => i.id === 'reports')?.copy === 'family.reports' && !!entry('family.reports') && entry('family.reports').en === 'Class reports');
+  const fn = src('src/components/family/FamilyNav.tsx');
+  ok('the phone bar reads barCopy first', /<NavText k=\{item\.barCopy \?\? item\.copy\} \/>/.test(fn));
+  ok('bar items anchor to the top (a wrapped label cannot lift an icon)', !/flex-1 flex-col items-center justify-center gap-1 px-1 pb-2 pt-3/.test(fn));
+}
+
 console.log(`\nnav-sections: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
