@@ -4,22 +4,34 @@
  * Why: on the class page the week grid is narrow (Tue/Thu in a column of a few words) and its blocks drop the time to
  * fit; the class name and the teacher are known on this page, the time is what a teacher came for. So the first
  * screen says it in rows: day, time range, state, and the register when it can be opened. Read only: one read of
- * this class's sessions from today on, nothing written, no pay or register rule of its own (the state is the
- * day's `lessonState`, the register link is the day's `registerHref`).
+ * this class's sessions from today on, nothing written here, no pay or register rule of its own (the state is the
+ * day's `lessonState`).
+ *
+ * C5 (R8-TEACHER Major N1):
+ *   - The read sits under the day lessons' key (`DAY_LESSONS_KEY`), which the register's save refreshes, so a row
+ *     says "Lesson held" as soon as the save is through, wherever on this page it was made. Its key was its own, and
+ *     the row kept "Register not marked" beside the toast "Register saved" for up to a minute.
+ *   - "Mark attendance" opens the register here, the same sheet as the week grid below (`AttendanceDrawer`, with its
+ *     toast), instead of leaving for the attendance page: one act, one route, one confirmation on this screen.
  *
  * Four states: loading (skeleton rows), failed (said, with Try again; never "no lessons"), none (a plain sentence),
  * rows. A cancelled lesson stays in the list, worded as cancelled.
  */
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { EmptyState, ErrorState, Section, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
+import AttendanceDrawer from "@/components/admin/class/AttendanceDrawer";
+import { DAY_LESSONS_KEY } from "@/hooks/useTodayLessons";
 import { dayjs, todayKey } from "@/lib/date";
-import { registerHref } from "./day/LessonActions";
 import { KIND_ICON } from "./day/DayTimeline";
 import { lessonState, REGISTER_ACTIONS } from "./day/lessonState";
 
 const HOW_MANY = 6;
+
+/** The columns the register sheet reads from a lesson (the day lists' own: useTodayLessons), on this class's rows. */
+const LESSON_SELECT = "id, date, start_time, end_time, status, notes, class_id, teacher_id, classes(id, name)";
 
 interface ClassLesson {
   id: string;
@@ -27,6 +39,11 @@ interface ClassLesson {
   start_time: string;
   end_time: string;
   status: string;
+  notes: string | null;
+  class_id: string;
+  teacher_id: string | null;
+  /** The joined class: an object, or a one-item array, as PostgREST returns it. */
+  classes: { id: string; name: string } | Array<{ id: string; name: string }> | null;
 }
 
 /** "Today", "Tomorrow", else "Tue 2 Dec". */
@@ -42,14 +59,24 @@ export function timeRange(start: string, end: string): string {
   return `${start.slice(0, 5)} – ${end.slice(0, 5)}`;
 }
 
+/** The lesson as the register sheet takes it: the day lists' shape (class_name and classes beside the row). */
+function forRegister(lesson: ClassLesson) {
+  const cls = Array.isArray(lesson.classes) ? lesson.classes[0] ?? null : lesson.classes;
+  return { ...lesson, class_name: cls?.name ?? "Class", classes: cls ?? { id: lesson.class_id, name: "Class" } };
+}
+
 export function ClassLessonsBlock({ classId }: { classId: string }) {
   const today = todayKey();
+  const [open, setOpen] = useState<ClassLesson | null>(null);
   const q = useQuery<ClassLesson[]>({
-    queryKey: ["teacher-class-next-lessons", classId, today],
+    // Under the day lessons' key: AttendanceDrawer's save (and its teacher swap, cancel and move) invalidates
+    // [DAY_LESSONS_KEY], so this list follows the register (N1). The second part keeps it apart from the day's own
+    // lists ([DAY_LESSONS_KEY, userId, day]).
+    queryKey: [DAY_LESSONS_KEY, "class-next", classId, today],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("sessions")
-        .select("id, date, start_time, end_time, status")
+        .select(LESSON_SELECT)
         .eq("class_id", classId)
         .gte("date", today)
         .order("date", { ascending: true })
@@ -95,7 +122,9 @@ export function ClassLessonsBlock({ classId }: { classId: string }) {
                   <StatusBadge tone={state.tone} icon={Icon}>{state.word}</StatusBadge>
                 </span>
                 {state.registerOpen && state.kind !== "cancelled" ? (
-                  <TextLink to={registerHref(lesson.id)} className="whitespace-nowrap sm:justify-self-end">
+                  // The same register sheet as the week grid below, opened here (N1); focus comes back to this button
+                  // when it closes.
+                  <TextLink onClick={() => setOpen(lesson)} className="whitespace-nowrap sm:justify-self-end">
                     {state.held ? REGISTER_ACTIONS.check : REGISTER_ACTIONS.mark}
                   </TextLink>
                 ) : null}
@@ -104,6 +133,7 @@ export function ClassLessonsBlock({ classId }: { classId: string }) {
           })}
         </ol>
       )}
+      {open ? <AttendanceDrawer session={forRegister(open)} onClose={() => setOpen(null)} /> : null}
     </Section>
   );
 }
