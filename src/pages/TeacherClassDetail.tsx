@@ -22,6 +22,7 @@ import { BulkReportExport } from "@/components/reports/BulkReportExport";
 import { CefrDraftsCard } from "@/components/cefr/CefrDraftsCard";
 import { ClassLeaderboardShared } from "@/components/shared/ClassLeaderboardShared";
 import { ManualPointsDialog } from "@/components/shared/ManualPointsDialog";
+import { ClassLessonsBlock } from "@/components/teacher/ClassLessonsBlock";
 import { SetMonitorControl } from "@/components/teacher/SetMonitorControl";
 import { ClassEconomySettings } from "@/components/teacher/ClassEconomySettings";
 import { ClassBoardSettings } from "@/components/leaderboard/ClassBoardSettings";
@@ -401,6 +402,9 @@ export default function TeacherClassDetail() {
             {/* C3 (teacher R6 Major 3): one class, so no Class or Teacher filter and no length chip; the register
                 chip is the header's "Open attendance" already; the rest folds behind "Filters". The grid opens at
                 today's lesson, else the class's next one this week, on the first screen. */}
+            {/* C4 (R7 Major 3): the next lessons with their times, as rows, first on the screen at 1280 and 390; the
+                week grid's narrow blocks drop the time to fit, so the time is said here. */}
+            <ClassLessonsBlock classId={id!} />
             <GlobalCalendar role="teacher" classId={id!} singleClass showRegisterChip={false} />
           </UnderlineTabsContent>
 
