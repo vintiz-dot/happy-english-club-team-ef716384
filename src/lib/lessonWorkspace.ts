@@ -1722,7 +1722,14 @@ export function reportReadiness(i: {
     // Approving AGAIN was refused: families still see the earlier approval, so not "not approved yet". Its Try again
     // replaces what they see, as Approve again does. The bar says it was refused, with a way to why (C7, R10 Minor 2).
     return i.approvedAt
-      ? { kind: "refused", tone: "neutral", title: "Not approved again: the last try was refused", short: "Not approved again: refused", sub, replaces }
+      ? {
+        kind: "refused", tone: "neutral", title: "Not approved again: the last try was refused", short: "Not approved again: refused",
+        // Its Try again replaces what families see: the strip says so too (C7, R10 Major 2).
+        sub: replacing === "lost"
+          ? `${seen}. Approving again replaces it, and the corrections made to it are not in this draft.`
+          : `${seen}. Approving again replaces it with this version.`,
+        replaces,
+      }
       : { kind: "refused", tone: "neutral", title: "Not approved yet: the last try was refused", short: "Not approved yet: refused", sub, replaces: null };
   }
   if (rebuilt) return rebuiltState;

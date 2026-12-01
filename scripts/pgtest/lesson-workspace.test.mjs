@@ -1397,6 +1397,10 @@ console.log("=== C7 LI (R10-LI-AUTH): nothing new to approve, what Approve again
   eq("Major 2: a refused Approve again keeps the replace line; a refused first approval has none",
     [rr({ approvedAt: AT, edited: true, refused: true }).replaces, rr({ refused: true }).replaces, rr({ approvedAt: AT, edited: true, refused: true }).short],
     [W.REPLACE_WORDS.lost, null, "Not approved again: refused"]);
+  eq("Major 2: …and the strip's sub-line says it too, lost or kept",
+    [rr({ approvedAt: AT, edited: true, refused: true }).sub, rr({ approvedAt: AT, edited: true, refused: true, approvedHere: true }).sub],
+    ["Families see the report approved on 29 Nov 2026, 17:42. Approving again replaces it, and the corrections made to it are not in this draft.",
+      "Families see the report approved on 29 Nov 2026, 17:42. Approving again replaces it with this version."]);
   eq("Major 2: a first approval, a fix and the class list's states have no replace line",
     [rr({}).replaces, rr({ problems: 1 }).replaces, rr({ classList: "loading" }).replaces, rr({ approvedAt: AT, edited: true, problems: 1 }).replaces], [null, null, null, null]);
   eq("Major 2: a TA is told, and offered nothing", [rr({ canEdit: false, approvedAt: AT, draftAt: LATER }).replaces, rr({ canEdit: false, approvedAt: AT }).replaces], [null, null]);
