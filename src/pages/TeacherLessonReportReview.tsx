@@ -24,8 +24,8 @@ import {
 import { cn } from "@/lib/utils";
 import { mmss } from "@/lib/lessonMonitor";
 import {
-  approvalSummary, backTargetOf, hanoiDateTime, lessonDay, problemTarget, reportReadiness, serverDetail, workspaceRegionOf,
-  type ClassListState, type ReportFixTarget,
+  REPLACE_WORDS, approvalReplaces, approvalSummary, backTargetOf, hanoiDateTime, lessonDay, problemTarget, reportReadiness,
+  serverDetail, workspaceRegionOf, type ClassListState, type ReportFixTarget,
 } from "@/lib/lessonWorkspace";
 import {
   approvalProblems, buildApproval, readDraft, type Draft, type Met, type QuizKind, type QuizQuestion, type Review,
@@ -75,6 +75,19 @@ import {
  * draft rebuilt after the approval is "Rebuilt since it was approved", never the green "Approved" (Minor 1); "Not
  * approved" is said once and the lesson failure once (Minor 2); what is left to fix is warn, not red (Minor 3); after a
  * refusal the strip has "See why" and the dialog's own button says "Try again" (Minor 7).
+ *
+ * Aurelia C7 (R10-LI-AUTH):
+ * - Major 2: a reopened approved report holds the AI's draft, not the approved version (approve_lesson_report does not
+ *   write the teacher's version back: loading it here needs backend). With nothing new on the page (not rebuilt since,
+ *   not edited here) nothing offers Approve: not the phone bar, not the strip, not Approve and share, and onApprove
+ *   refuses. Approve again comes back only with something new, and the bar, the strip, Approve and share and the dialog
+ *   then say that it replaces what families see and, when the page holds the AI's draft, that the corrections made to
+ *   the approved version are not in it (the dialog's button then reads "Replace what families see").
+ * - Minor 1: below `lg` an objective's two fields have the whole row (Met and Remove under them), as two-line fields.
+ * - Minor 2: the phone bar after a refusal has "See why"; "N to fix" names the first problem as the first.
+ * - Minor 8: "Go to Approve" is gone (the bar pins, so Approve was offered twice on the first phone screen).
+ * - The header's "Approved" chip is green only while the report is approved with nothing new; beside "Rebuilt" or
+ *   "Changed" it is neutral (R10's craft list).
  */
 const MET: Met[] = ["yes", "partly", "no", "unknown"];
 
@@ -281,6 +294,11 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     problems: problems.length, classList, refused: !!approveFailure, approvedAt: approved.data?.approved_at ?? null, canEdit,
     edited: touched, draftAt, approvedHere,
   });
+  // What approving again would do to the version families see (C7, R10 Major 2): "lost" when the page holds the AI's
+  // draft, so the corrections made to the approved version are not in it.
+  const replacing = approvalReplaces({ approvedAt: approved.data?.approved_at ?? null, approvedHere });
+  // Approved with nothing new on this page: nothing to approve (the strip, the bar and Approve and share offer none).
+  const nothingNew = readiness.kind === "approved";
 
   const runBuild = async () => {
     const redo = !!approved.data;
@@ -303,6 +321,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
 
   const onApprove = () => {
     if (!draft || !sessionId || !records.data) return;
+    // Nothing new since the approval: the page holds the AI's draft, and approving it would replace the corrected
+    // report families see (C7, R10 Major 2). No control offers it; this holds even if one did.
+    if (nothingNew) return;
     if (problems.length) { jumpTo(problems[0]); return; }
     // A refusal stays said until an approval goes through (C6, R9 Minor 7): the dialog opened from "Try again" says
     // "Try again" too, and the strip keeps "See why" while it is open.
@@ -346,8 +367,11 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
         ? { questions: Array.isArray(args.p_quiz.questions) ? args.p_quiz.questions.length : 0, due: review.quiz.due_date || null }
         : null,
       again: !!approved.data,
+      // The page holds the AI's draft: the corrections made to the approved version go (C7, R10 Major 2).
+      lostCorrections: replacing === "lost",
+      approvedAt: approved.data?.approved_at ?? null,
     });
-  }, [approveOpen, draft, review, records.data, photos.data, row?.model, sessionId, approved.data]);
+  }, [approveOpen, draft, review, records.data, photos.data, row?.model, sessionId, approved.data, replacing]);
 
   /** Take the teacher to where a problem is fixed, and put focus on the first field there. */
   function jumpTo(problem: string) {
@@ -385,9 +409,10 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
 
   // The strip's next action. On a desktop Approve and the class list's retry stand here (an OUTLINE Approve: the
   // region's one filled button stays at the end of the draft, after it has been read, C5 review). Below `lg` the
-  // approval bar holds them, and the strip does not rely on the bar alone (C6, R9 Major 1): a quiet "Go to Approve"
-  // takes the teacher to the Approve section, with focus on its heading; the bar sits just under it. After a refusal,
-  // "See why" goes to the same place, where the error and its details are (R9 Minor 7).
+  // approval bar holds them; it pins to the bottom of the screen from the first phone screen on, so the strip no longer
+  // carries "Go to Approve" (C7, R10 Minor 8: Approve was offered two ways). After a refusal, "See why" goes to Approve
+  // and share, where the error and its details are (R9 Minor 7). An approved report with nothing new offers nothing
+  // (C7, R10 Major 2).
   const smoothJump = level === "full";
   const goToApprove = () => { goToSection(APPROVE_SECTION_ID, smoothJump); };
   const stripApprove = (
@@ -404,17 +429,11 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       <QuietAction onClick={goToApprove}>See why</QuietAction>
     </span>
   ) : readiness.kind === "ready" || readiness.kind === "changed" ? (
-    <>
-      <QuietAction className="lg:hidden" onClick={goToApprove}>Go to Approve</QuietAction>
-      {stripApprove}
-    </>
+    stripApprove
   ) : readiness.kind === "list_failed" ? (
-    <>
-      <QuietAction className="lg:hidden" onClick={goToApprove}>Go to Approve</QuietAction>
-      <Button type="button" variant="outline" className="hidden lg:inline-flex" onClick={retryClassList} disabled={classListRetrying} aria-busy={classListRetrying || undefined}>
-        {classListRetrying ? "Trying again…" : "Load the class list again"}
-      </Button>
-    </>
+    <Button type="button" variant="outline" className="hidden lg:inline-flex" onClick={retryClassList} disabled={classListRetrying} aria-busy={classListRetrying || undefined}>
+      {classListRetrying ? "Trying again…" : "Load the class list again"}
+    </Button>
   ) : null;
 
   // The region the workspace opens on.
@@ -480,10 +499,13 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               <ul className="divide-y divide-hec-line border-y border-hec-line">
                 {draft.objectives.map((o, i) => (
                   <li key={i} className="space-y-2 py-3">
+                    {/* Below `lg` the two fields have the whole row, Met and Remove under them; each is two lines tall
+                        and the labels stay on one line, so neither is cut to a few words on a tablet and both start
+                        at the same height (C7, R10 Minor 1: "Name six sea a" at 768). */}
                     <div className="flex flex-wrap items-end gap-2">
-                      <div className="grid min-w-0 flex-1 basis-64 gap-3 sm:grid-cols-2">
-                        <Labelled label="Objective"><Input value={o.text} aria-label={`Objective, number ${i + 1}`} onChange={(e) => edit((d) => { d.objectives[i].text = e.target.value; })} /></Labelled>
-                        <Labelled label="Objective in Vietnamese"><Input value={o.text_vi} aria-label={`Objective in Vietnamese, number ${i + 1}`} onChange={(e) => edit((d) => { d.objectives[i].text_vi = e.target.value; })} /></Labelled>
+                      <div className="grid min-w-0 flex-1 basis-full items-start gap-3 sm:grid-cols-2 lg:basis-64">
+                        <Labelled label="Objective"><Textarea rows={2} value={o.text} aria-label={`Objective, number ${i + 1}`} onChange={(e) => edit((d) => { d.objectives[i].text = e.target.value; })} /></Labelled>
+                        <Labelled label="Objective in Vietnamese"><Textarea rows={2} value={o.text_vi} aria-label={`Objective in Vietnamese, number ${i + 1}`} onChange={(e) => edit((d) => { d.objectives[i].text_vi = e.target.value; })} /></Labelled>
                       </div>
                       <div className="min-w-0 space-y-1">
                         <span aria-hidden="true" className="block text-hec-caption font-medium text-hec-ink-soft">Met</span>
@@ -767,16 +789,26 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           {canEdit && (
             <>
               <EditorSection id={APPROVE_SECTION_ID} title="Approve and share"
-                note={approved.data
-                  ? "Approving again replaces what families see now with this version."
-                  : "Nothing reaches a family until you approve."}>
+                // With an approval: what families see, and what approving again would do to it, the corrections made to
+                // it included when the page holds the AI's draft (C7, R10 Major 2).
+                note={!approved.data
+                  ? "Nothing reaches a family until you approve."
+                  : nothingNew
+                    ? `Families see the version approved on ${hanoiDateTime(approved.data.approved_at)}.`
+                    : replacing === "lost" ? REPLACE_WORDS.lost : REPLACE_WORDS.kept}>
                 <div className="space-y-4">
                   {approveFailure && (
                     // No retry of its own (C5, R8 Minor 2): the one way on is the Approve button, which says "Try again".
                     <ErrorState title={WORDS.approveFailedTitle}
                       body={<><p>{WORDS.approveFailedBody}</p><ServerDetails detail={approveFailure.detail} /></>} />
                   )}
-                  {problems.length > 0 ? (
+                  {nothingNew ? (
+                    // Nothing to approve, so nothing to fix either (the AI's draft asks again for what was decided then).
+                    <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
+                      <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" />
+                      <span>Nothing here needs approving. To change what families see, edit the draft above and approve it again.</span>
+                    </p>
+                  ) : problems.length > 0 ? (
                     <div className="space-y-2">
                       {/* What is left to fix is an ordinary draft: warn, never the red of a failure (C6, R9 Minor 3). */}
                       <p className="flex items-start gap-2 text-hec-small font-medium text-hec-warn">
@@ -797,8 +829,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                   ) : null}
                   {/* The state in words, from the same decision as the region's first line (reportReadiness). "Ready" is
                       said there and in the phone bar, never a third time here, and never beside a refusal (C5, R8 Minor 2). */}
-                  {problems.length > 0 || readiness.kind === "refused" ? null
-                    : readiness.kind === "ready" || readiness.kind === "approved" || readiness.kind === "changed" ? (
+                  {nothingNew || problems.length > 0 || readiness.kind === "refused" ? null
+                    : readiness.kind === "ready" || readiness.kind === "changed" ? (
                       <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
                         <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" />
                         <span>Nothing is left to fix. You will see what goes to families before anything is sent.</span>
@@ -828,17 +860,21 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                         ) : null}
                       </div>
                     )}
-                  <div className="hidden lg:block">
-                    <ApproveButton again={!!approved.data} retry={readiness.kind === "refused"} busy={!!approve.isPending}
-                      disabled={problems.length > 0 || classList !== "ready"} onClick={onApprove} />
-                  </div>
+                  {/* No Approve while there is nothing new to approve (C7, R10 Major 2). */}
+                  {nothingNew ? null : (
+                    <div className="hidden lg:block">
+                      <ApproveButton again={!!approved.data} retry={readiness.kind === "refused"} busy={!!approve.isPending}
+                        disabled={problems.length > 0 || classList !== "ready"} onClick={onApprove} />
+                    </div>
+                  )}
                 </div>
               </EditorSection>
 
               {/* On a phone the approval stays in reach while the teacher works down the draft (ReportReadiness.tsx):
-                  what is left to fix and a way to it, or Approve; the same decision as the region's first line. */}
-              <ApprovalBar readiness={readiness} firstProblem={problems[0] ?? null} onShowMe={() => jumpTo(problems[0])}
-                onRetryList={retryClassList} listRetrying={classListRetrying}
+                  what is left to fix and a way to it, or Approve; the same decision as the region's first line. With
+                  nothing new to approve it says the approved state only (C7, R10 Major 2). */}
+              <ApprovalBar readiness={readiness} problems={problems.length} firstProblem={problems[0] ?? null} onShowMe={() => jumpTo(problems[0])}
+                onSeeWhy={goToApprove} onRetryList={retryClassList} listRetrying={classListRetrying}
                 approve={(
                   <ApproveButton again={!!approved.data} retry={readiness.kind === "refused"} busy={!!approve.isPending}
                     disabled={classList !== "ready"} onClick={onApprove} />
@@ -871,7 +907,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               <>
                 <LessonLifecycleChip sessionId={sessionId} />
                 {approved.data && (
-                  <StatusBadge tone="success" icon={CheckCircle2}>Approved {hanoiDateTime(approved.data.approved_at)}</StatusBadge>
+                  // Green only while the report is approved with nothing new: beside "Rebuilt" or "Changed" it is the
+                  // plain fact of when families' version was approved (C7, R10 craft).
+                  <StatusBadge tone={readiness.kind === "approved" ? "success" : "neutral"} icon={CheckCircle2}>Approved {hanoiDateTime(approved.data.approved_at)}</StatusBadge>
                 )}
               </>
             )}
@@ -925,10 +963,13 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           onConfirm={runBuild}
         />
         <ConfirmDestructiveDialog
-          tone="confirm"
+          // Replacing the approved version with a draft that lacks its corrections is a loss, said as one: the danger
+          // tone, a title and a button that name it (C7, R10 Major 2). Every other approval is a plain confirmation.
+          tone={approved.data && replacing === "lost" ? "danger" : "confirm"}
           open={approveOpen}
           onOpenChange={setApproveOpen}
-          title={approved.data ? "Approve this report again?" : "Approve and share this report with families?"}
+          title={approved.data && replacing === "lost" ? "Replace the report families see?"
+            : approved.data ? "Approve this report again?" : "Approve and share this report with families?"}
           description={approvalLines ? (
             // `text-pretty`: no word left alone on a line ("part." was, R8 Minor 5).
             <span className="block space-y-1">
@@ -937,7 +978,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           ) : <span className="text-pretty">Each family sees the class part and their own child's part.</span>}
           keepLabel="Not yet"
           // After a refusal its own button is named as the page's is (C6, R9 Minor 7).
-          actionLabel={approveFailure ? "Try again" : approved.data ? "Approve again" : "Approve and share"}
+          actionLabel={approveFailure ? "Try again" : approved.data && replacing === "lost" ? "Replace what families see"
+            : approved.data ? "Approve again" : "Approve and share"}
           busyLabel="Approving…"
           onConfirm={confirmApprove}
         />
