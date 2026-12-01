@@ -178,8 +178,8 @@ export default function TeacherClassReports() {
         <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-hec-ink-soft" />
       </Link>
       {r.state === "approved" && (
-        <div className="flex items-center sm:shrink-0">
-          <ClassReportDownloadButton sessionId={r.id} label="Download reports" />
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+          <ClassReportDownloadButton sessionId={r.id} label="Download reports" context={`${r.className || "Lesson"}, ${lessonDay(r.date)}`} />
         </div>
       )}
     </li>
@@ -204,8 +204,8 @@ export default function TeacherClassReports() {
         <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-hec-ink-soft" />
       </Link>
       {r.state === "approved" && (
-        <div className="flex items-center pb-2 sm:shrink-0 sm:pb-0">
-          <ClassReportDownloadButton sessionId={r.id} label="Download reports" />
+        <div className="flex flex-wrap items-center gap-2 pb-2 sm:shrink-0 sm:pb-0">
+          <ClassReportDownloadButton sessionId={r.id} label="Download reports" context={`${r.className || "Lesson"}, ${lessonDay(r.date)}`} />
         </div>
       )}
     </li>

@@ -60,7 +60,7 @@ const fixtures = {
   // C4 LI (R7 Major 1): the lesson monitor's page reads the report window as the workspace does.
   "@/hooks/useLessonWorkspace": "export const useMonitorReportDays = () => ({data: 14});",
   "@/components/Layout": "export default ({children}) => children",
-  "@/components/lessonReports/ClassReportDownload": "export const useClassReportDownload = () => ({}); export const ReportStage = () => null",
+  "@/components/lessonReports/ClassReportDownload": "export const useClassReportDownload = () => ({}); export const ReportStage = () => null; export const DownloadFailed = () => null; export const downloadBusyLabel = () => '';",
   "@/components/lessonReports/LessonPhotoCapture": "export default () => null",
   "@/components/lessonReports/LessonPlanPicker": "export default () => null",
   "@/components/lessonWorkspace/LessonWorkspace": `

@@ -17,7 +17,7 @@ import { ErrorState, FOCUS, NAME, Page, PageHeader, Section, SkeletonText, Statu
 import { useMotionLevel } from "@/components/fx";
 import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspace/LessonWorkspace";
 import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
-import { ReportStage, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
+import { DownloadFailed, ReportStage, downloadBusyLabel, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
 import { cn } from "@/lib/utils";
 import { mmss } from "@/lib/lessonMonitor";
 import {
@@ -805,15 +805,14 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                 {approved.data && (
                   <Button variant="outline" onClick={() => { void download.run(sessionId); }} disabled={download.busy} aria-busy={download.busy || undefined}>
                     <Download aria-hidden="true" className="h-4 w-4" />
-                    {download.busy && download.progress?.total
-                      ? `Building ${download.progress.done + (download.progress.done < download.progress.total ? 1 : 0)} of ${download.progress.total}…`
-                      : download.busy ? "Preparing the reports…" : "Download all children's reports"}
+                    {download.busy ? downloadBusyLabel(download.progress) : "Download all children's reports"}
                   </Button>
                 )}
               </>
             ) : undefined}
           />
           <ReportStage stageRef={download.stageRef} />
+          <DownloadFailed failure={download.failure ?? null} />
           {/* A failed read of the lesson is a failure with Try again, never "Lesson not found" (C4, R7 Minor 3). */}
           {lesson.isError ? (
             <ErrorState title="This lesson's details could not be loaded"
