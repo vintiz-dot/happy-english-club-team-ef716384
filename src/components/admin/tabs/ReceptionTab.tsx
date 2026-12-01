@@ -261,7 +261,14 @@ export default function ReceptionTab() {
         onValueChange={setView}
         listClassName="max-sm:flex-wrap max-sm:gap-x-4"
         items={[
-          { value: "content", label: "On the screen", count: data.items.length },
+          // C8 (R11-ADMIN carried consistency): one count grammar in the strip, a number and what it counts, as
+          // Feedback's "2 unread" ("On the screen 1" read as a different kind of figure beside it).
+          {
+            value: "content",
+            label: "On the screen",
+            count: data.items.length,
+            countSuffix: data.items.length === 1 ? "item" : "items",
+          },
           { value: "highlights", label: "Class highlights" },
           {
             value: "feedback",
