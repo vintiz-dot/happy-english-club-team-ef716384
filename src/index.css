@@ -2203,8 +2203,11 @@ html[data-hec-theme="ivory"][data-hec-tide]:not(.dark) {
   from { opacity: 0; translate: 0 8px; }
   to { opacity: 1; translate: 0 0; }
 }
+/* C5 lead (R8 LI): fill `backwards`, not `both`: a kept `translate: 0 0` after arrival made every Page the containing
+   block of its position:fixed children (the phone's audio player, the PDF stage sat against the page, not the screen).
+   The from-state still applies during any delay; after arrival the page has no translate at all. */
 .hec-page-enter {
-  animation: hec-page-in var(--hec-motion-page, 320ms) var(--hec-ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: hec-page-in var(--hec-motion-page, 320ms) var(--hec-ease, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
 }
 html[data-hec-motion="off"] .hec-page-enter {
   animation: none;
