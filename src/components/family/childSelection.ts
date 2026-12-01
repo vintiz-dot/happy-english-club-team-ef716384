@@ -296,6 +296,33 @@ export function leftChildrenWithBills<B extends { student_id?: unknown; month?: 
 }
 
 /**
+ * C5 FAM (R8 Major 1): what Tuition says when the roster answered and lists NOBODY studying now.
+ *  - "noChildren": nothing is linked to this login (the left read answered with nobody, or there is none to ask): the
+ *    school office links the account.
+ *  - "pending": the left read is still out, so neither "no children" nor "all have left" can be said yet.
+ *  - "allLeft": every child on the account has left and their bills are listed: say so and lead with the bills.
+ *  - "unchecked": the left read failed, so it cannot be said that nobody is linked (never "no children are linked").
+ */
+export type EmptyRosterState = "noChildren" | "pending" | "allLeft" | "unchecked";
+export function emptyRosterState(input: { left: LeftRead | undefined; leftCount: number }): EmptyRosterState {
+  const left = input.left;
+  if (!left) return "noChildren";
+  if (left.status === "pending") return "pending";
+  if (left.status === "failed") return "unchecked";
+  return input.leftCount > 0 ? "allLeft" : "noChildren";
+}
+
+/**
+ * C5 FAM (R8 Minor 1): the month a left child's statement opens on. The address names none (the left row links the
+ * child only), so it is the child's newest month with money: the tabs back to a current child keep no old month.
+ * An address that names a month keeps it.
+ */
+export function leftChildMonth(kid: Pick<LeftChild, "months"> | null | undefined, addressed: string | null | undefined): string | null {
+  if (typeof addressed === "string" && addressed) return addressed;
+  return kid?.months[0] ?? null;
+}
+
+/**
  * A child's age in whole years on `today` ("YYYY-MM-DD", the school's calendar day) from the date of birth the roster
  * already holds; null when either date is unreadable or the result is not a plausible pupil's age. Two siblings whose
  * names start alike are told apart by it (with the full name, never cut); the date of birth itself is never shown.

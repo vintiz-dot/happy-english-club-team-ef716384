@@ -47,7 +47,7 @@ export function ChildHeading({
       <h1 className={cn(NAME, "font-display text-hec-display font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold")}>
         {title}
       </h1>
-      {description ? <div className="max-w-prose pt-1 text-hec-body text-hec-ink-soft">{description}</div> : null}
+      {description ? <div className="max-w-prose text-pretty pt-1 text-hec-body text-hec-ink-soft">{description}</div> : null}
       <p className="sr-only" aria-live="polite">
         {announce ?? ""}
       </p>
@@ -101,11 +101,9 @@ export function ChildUnconfirmed({
  */
 export function RetryNote({ children, onRetry, retrying }: { children: ReactNode; onRetry: () => void; retrying: boolean }) {
   return (
-    <div
-      role="status"
-      className="flex min-w-0 flex-col gap-3 rounded-hec-md border border-hec-warn/40 bg-hec-surface p-4 sm:flex-row sm:items-start"
-    >
-      <div className="min-w-0 flex-1 text-pretty text-hec-small text-hec-ink">{children}</div>
+    <div className="flex min-w-0 flex-col gap-3 rounded-hec-md border border-hec-warn/40 bg-hec-surface p-4 sm:flex-row sm:items-start">
+      {/* C5 FAM (R8): the live region is the words only; a button inside role="status" is read as part of the message */}
+      <div role="status" className="min-w-0 flex-1 text-pretty text-hec-small text-hec-ink">{children}</div>
       <Button type="button" variant="outline" className="min-h-hec-target shrink-0 self-start" onClick={onRetry} disabled={retrying}>
         <RotateCw aria-hidden="true" className={cn("h-4 w-4", retrying && "motion-safe:animate-spin")} />
         {retrying ? biText("home.retrying") : biText("home.retry")}

@@ -12,6 +12,29 @@ export const familyTuitionCopy = {
 
   // ---- Aurelia FIN-TUITION: the statement (src/pages/Tuition.tsx, family and student view)
   "tuition.title": { en: "Tuition", vi: "Học phí", draft: true },
+  // C5 FAM (R7 Minor 4): the line above the child's name. It does not say the month: the month picker above and the
+  // statement's own titles already do (at 200 % zoom the month was on screen twice before the first figure).
+  "tuition.lead": { en: "Tuition statement", vi: "Bảng kê học phí", draft: true },
+  // C5 FAM (R8 Minor 2): a left child's month with no bill (calculate-tuition made none: no lessons that month)
+  "tuition.noBill.title": { en: "{name} had no lessons in {month}, so there is no bill", vi: "{name} không có buổi học nào trong tháng {month}, nên không có hóa đơn", draft: true },
+  // C5 FAM (R8 Minor 6): the invoice download's words (Tuition passes `bilingual`; staff screens keep their English)
+  "invoice.download": { en: "Download invoice", vi: "Tải hóa đơn", draft: true },
+  "invoice.downloaded": { en: "Invoice downloaded", vi: "Đã tải hóa đơn", draft: true },
+  "invoice.ready": { en: "Invoice ready", vi: "Hóa đơn đã sẵn sàng", draft: true },
+  "invoice.readyBody": { en: "Ready to print or save as PDF", vi: "Sẵn sàng để in hoặc lưu thành PDF", draft: true },
+  "invoice.failed": { en: "The bill could not be made just now", vi: "Chưa tạo được hóa đơn", draft: true },
+  "invoice.failedBody": { en: "Please try again, or ask the school office.", vi: "Vui lòng thử lại hoặc hỏi văn phòng trung tâm.", draft: true },
+  "invoice.print": { en: "Print / Save as PDF", vi: "In / Lưu PDF", draft: true },
+  "invoice.close": { en: "Close", vi: "Đóng", draft: true },
+  // C5 FAM (R8 Minor 6): the period picker's words for a family login
+  "period.week": { en: "Week", vi: "Tuần", draft: true },
+  "period.month": { en: "Month", vi: "Tháng", draft: true },
+  "period.term": { en: "Term", vi: "Học kỳ", draft: true },
+  "period.all": { en: "All time", vi: "Tất cả", draft: true },
+  "period.label": { en: "Period", vi: "Khoảng thời gian", draft: true },
+  "period.whichWeek": { en: "Which week", vi: "Tuần nào", draft: true },
+  "period.whichTerm": { en: "Which term", vi: "Học kỳ nào", draft: true },
+  "period.whichMonth": { en: "Which month", vi: "Tháng nào", draft: true },
   // C3 FAM (R6 Minor 7): "choose a child" is familyCopy child.chooseAbove, the same line as the class reports.
   "tuition.loading": { en: "Loading the bill for {month}", vi: "Đang tải hóa đơn tháng {month}", draft: true },
   "tuition.failed.title": { en: "The bill for {month} could not be loaded", vi: "Chưa tải được hóa đơn tháng {month}", draft: true },

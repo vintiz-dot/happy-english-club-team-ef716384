@@ -17,6 +17,8 @@ import {
   ageInYears,
   answerIsFor,
   drawsOwnChildControl,
+  emptyRosterState,
+  leftChildMonth,
   leftChildrenWithBills,
   owingFromCarry,
   monthFromAddress,
@@ -421,6 +423,35 @@ check("a free place's lesson (state free, price 0) is read like any other, never
   const marks = { status: "ready", rows: [{ session_id: "ses-1", marked_by: "t" }, { session_id: "ses-2", marked_by: null }], seeds: ["ses-2"] };
   assert.deepEqual(word(line("2026-11-02"), marks, free), { key: "present", unchecked: false });
   assert.deepEqual(word(line("2026-11-04"), marks, free), { key: "noMark", unchecked: false });
+});
+
+check("a family whose children have all left is never told 'no children are linked' (R8 Major 1)", () => {
+  assert.equal(emptyRosterState({ left: { status: "ready", ids: ["a"] }, leftCount: 1 }), "allLeft");
+  assert.equal(emptyRosterState({ left: { status: "ready", ids: [] }, leftCount: 0 }), "noChildren");
+  // not asked (a child's own login, no family): nothing left to find
+  assert.equal(emptyRosterState({ left: undefined, leftCount: 0 }), "noChildren");
+  // while the left read is out, neither can be said; when it failed, "no children are linked" cannot be said either
+  assert.equal(emptyRosterState({ left: { status: "pending" }, leftCount: 0 }), "pending");
+  assert.equal(emptyRosterState({ left: { status: "failed" }, leftCount: 0 }), "unchecked");
+});
+
+check("a left child opens on its own newest month, not on the page's old month (R8 Minor 1)", () => {
+  const huy = { months: ["2026-09", "2026-08"] };
+  assert.equal(leftChildMonth(huy, null), "2026-09");
+  assert.equal(leftChildMonth(huy, ""), "2026-09");
+  // a month the address names stays
+  assert.equal(leftChildMonth(huy, "2026-08"), "2026-08");
+  // a current child (no left record) has no month of its own: the page's default applies
+  assert.equal(leftChildMonth(null, null), null);
+  assert.equal(leftChildMonth(null, "2026-10"), "2026-10");
+});
+
+check("the only child who has left is chosen on its own when the roster is empty", () => {
+  const roster = { status: "ready", ids: [] };
+  const left = { status: "ready", ids: ["kid-huy"] };
+  assert.deepEqual(resolveChild({ linked: "kid-huy", selected: null, roster, left }), { kind: "child", id: "kid-huy", linkIgnored: false, left: true });
+  // no address and no one to choose from: nothing is shown (the page says every child has left)
+  assert.deepEqual(resolveChild({ linked: null, selected: null, roster, left }), { kind: "none", linkIgnored: false });
 });
 
 console.log(`PASS ${pass} cases: the address names the child, only this family's children, late answers never paint`);

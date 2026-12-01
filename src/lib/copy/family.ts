@@ -262,7 +262,18 @@ export const familyCopy = {
   "left.owing": { en: "Still to pay", vi: "Còn phải đóng", draft: true },
   "left.clear": { en: "Nothing left to pay", vi: "Đã đóng đủ", draft: true },
   "left.unknown": { en: "Could not be checked just now", vi: "Chưa kiểm tra được", draft: true },
-  "left.readFailed": { en: "We could not check for children who have left, so nothing is said about them.", vi: "Chưa kiểm tra được các con đã nghỉ học, nên chưa có thông tin về các con.", draft: true },
+  "left.readFailed": { en: "We could not check the bills of children who have left just now.", vi: "Chưa kiểm tra được hóa đơn của các con đã nghỉ học lúc này.", draft: true },
+  // C5 FAM (R8 Major 1): every child on the account has left. Said instead of "No children are linked".
+  "left.allLeft": { en: "The children on this account have left the school. Their bills are below.", vi: "Các con trong tài khoản này đã nghỉ học. Hóa đơn của các con ở bên dưới.", draft: true },
+  // ...and when the bills of those children could not be read just now (never "no children are linked")
+  "left.allLeftUnchecked": { en: "We could not check this account's children just now. Try again, or ask the school office.", vi: "Chưa kiểm tra được các con trong tài khoản này lúc này. Vui lòng thử lại hoặc hỏi văn phòng trung tâm.", draft: true },
+  // C5 FAM (R8 Minor 3): the second line of a left child's tab, where a current child has the age
+  "left.tabNote": { en: "Has left", vi: "Đã nghỉ học", draft: true },
+  // C5 FAM (R8 Minor 4): a calm line near the current child's figure; never an amount
+  "left.owingOne": { en: "A bill for {name}, who has left, is still to pay.", vi: "Hóa đơn của {name}, con đã nghỉ học, vẫn còn phải đóng.", draft: true },
+  "left.owingMany": { en: "Bills for {n} children who have left are still to pay.", vi: "Còn {n} hóa đơn của các con đã nghỉ học chưa đóng đủ.", draft: true },
+  "left.seeBill": { en: "See the bill", vi: "Xem hóa đơn", draft: true },
+  "left.seeList": { en: "See the list", vi: "Xem danh sách", draft: true },
   // {month} "September 2026" in English, "09/2026" in Vietnamese
   "left.latest": { en: "Bill for {month}", vi: "Hóa đơn tháng {month}", draft: true },
   "left.more": { en: "and {n} more", vi: "và {n} tháng khác", draft: true },

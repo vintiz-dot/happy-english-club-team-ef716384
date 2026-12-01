@@ -20,6 +20,17 @@ export interface LeftChildrenAnswer {
   bills: Array<{ student_id: string; month: string; total_amount: number | null; base_amount: number | null; recorded_payment: number | null; carry_out_debt: number | null }>;
 }
 
+/**
+ * C5 FAM (R8 Minor 5): the users (this session, memory only) for whom a read already found a child who has left. Only
+ * for them is a failed read worth a note on the page; for the many families that never had a child leave it would be
+ * news ("which child has left?") on a read that failed. Ids only, never a name.
+ */
+const knownLeft = new Set<string>();
+export const leftKnownFor = (userId: string | undefined): boolean => !!userId && knownLeft.has(userId);
+export const rememberLeftChildren = (userId: string): void => {
+  knownLeft.add(userId);
+};
+
 export function useLeftChildren(opts: { userId: string | undefined; first: string | null; last: string | null; enabled: boolean }) {
   const { userId, first, last } = opts;
   const enabled = opts.enabled && !!userId && !!first && !!last;
@@ -44,6 +55,7 @@ export function useLeftChildren(opts: { userId: string | undefined; first: strin
       if (st.error) throw st.error;
       const students = (st.data ?? []).filter((s) => !!s && typeof s.id === "string");
       if (!students.length) return { students: [], bills: [] };
+      knownLeft.add(userId!);
       const inv = await supabase
         .from("invoices")
         .select("student_id, month, total_amount, base_amount, recorded_payment, carry_out_debt")

@@ -17,19 +17,30 @@
 //                                                   "could not be checked"; with &marks=fail they read Held and the note
 //                   &bill=due|overdue|part|paid &bill2=...   as on family-tuition (two children owing: &bill=due&bill2=overdue)
 //                   The parts have ids to scroll to: #left-children and #tuition-lessons.
+//                   C5 FAM: &current=none  every child on the account has left (no child studying now): with three left
+//                                          children the note "have left the school" and the list of bills; with
+//                                          &left=owing one left child, whose bill opens directly
+//                                          &link=left now opens the left child's OWN month, with its bill (the address names
+//                                          no month); &link=left&nobill=1 the month with no bill (no download offered)
+//                                          &left=fail&known=1  the failed read, said to a family that had a child leave
+//                   Scroll: see c5fam.ts (&at=left|lessons|bill), which wraps this screen.
 //   c4fam-reports   the class reports page for a family, as family-reports. &roster=failnow: the roster answers, then
-//                   0.6 s after load the next read fails and the shell's roster is asked again at once (no 32 s wait):
-//                   the RetryNote / the switcher's failed state show immediately. &link=left|other as family-reports.
+//                   0.6 s after load the page's cached roster answer is replaced by a FAILED one and every later read of
+//                   the families row fails (C5 FAM: the cache entry is set directly; asking the shell again made its own
+//                   loader delete the entry, so the page never settled on "failed"): the RetryNote shows on the page.
+//                   The header switcher's failed state is NOT drawn on this page (drawsOwnChildControl); see it on
+//                   /student/assignments with the same flag. &link=left|other as family-reports.
 //
 // Real family-side stand-ins for the two R7 shots that were admin screens:
 //   c3-family-two-owing   -> ?screen=c4fam-tuition&bill=due&bill2=overdue   (two children, both with something to pay)
 //   c3-student-leaving    -> ?screen=c4fam-tuition&link=left                 (a child who has left, from the family side)
 import { hanoiMonth, param } from "../helpers";
-import { buildDb } from "../fixtures";
+import { ME, buildDb } from "../fixtures";
 import { BILL_KINDS, tuitionAnswer, type BillKind } from "./money";
 import { FAMILY_CHILD_ID, FAMILY_ID, FAMILY_SCREENS, LEFT_CHILD_ID, SECOND_CHILD_ID, familyShell } from "./family";
 import type { ScreenDef } from "./types";
-import { SHELL_CACHE_ROOT } from "@/hooks/useShellQueries";
+import { shellStudentsKey } from "@/hooks/useShellQueries";
+import { rememberLeftChildren } from "@/components/family/tuition/useLeftChildren";
 
 const HA_ID = "kid-left-ha";
 const MINH_ID = "kid-left-minh";
@@ -114,8 +125,14 @@ const withFreePlace = (answer: ReturnType<typeof tuitionAnswer>) => {
 };
 
 const fixLink = (q: URLSearchParams) => {
-  if (q.get("link") === "left") q.set("student", leftAsked() === "clear" ? HA_ID : leftAsked() === "unknown" ? MINH_ID : LEFT_CHILD_ID);
+  if (q.get("link") === "left") {
+    q.set("student", leftAsked() === "clear" ? HA_ID : leftAsked() === "unknown" ? MINH_ID : LEFT_CHILD_ID);
+    // a month in which the left child had no lessons: calculate-tuition made no bill (nothing to download)
+    if (q.get("nobill") === "1") q.set("month", monthBack(4));
+  }
   else if (q.get("link") === "other") q.set("student", "kid-other-family");
+  // nobody studies now: the page's default address names Khôi, who is then not on the account's roster
+  else if (q.get("current") === "none") q.delete("student");
 };
 
 /**
@@ -130,8 +147,10 @@ function scheduleFailNow() {
   window.setTimeout(() => {
     const db = buildDb() as { fail?: string[] };
     if (Array.isArray(db.fail) && !db.fail.includes("families")) db.fail.push("families");
+    // The page's own roster answer becomes the failed one at once (rosterView: complete false = failed, named from the
+    // last complete answer the page holds). Not invalidated: the shell's other readers would delete the entry.
     const qc = (window as any).__hecPreviewQueryClient;
-    void qc?.invalidateQueries({ queryKey: [SHELL_CACHE_ROOT] });
+    qc?.setQueryData(shellStudentsKey(ME.userId), { students: [], complete: false });
   }, 600);
 }
 
@@ -150,11 +169,14 @@ export const C4_FAM_SCREENS: Record<string, ScreenDef> = {
       const fail = [...(marks === "fail" ? ["attendance"] : []), ...(leftAsked() === "fail" ? ["invoices"] : [])];
       const pause = marks === "pending" ? ["attendance"] : [];
       const free = param("free") === "1";
+      // &left=fail&known=1: this session already knew of a left child, so the failed read is said (otherwise it is silent)
+      if (param("known") === "1") rememberLeftChildren(ME.userId);
       const shown = new Set(leftKidsShown());
       return {
         tables: {
           ...shell,
-          students: [...shell.students.filter((s) => s.is_active || shown.has(s.id)), ...leftStudents()],
+          // &current=none: every child on the account has left (the roster lists nobody studying now)
+          students: [...shell.students.filter((s) => (s.is_active && param("current") !== "none") || shown.has(s.id)), ...leftStudents()],
           attendance: register(),
           invoices: leftBills(),
         },
@@ -165,15 +187,14 @@ export const C4_FAM_SCREENS: Record<string, ScreenDef> = {
           "calculate-tuition": (body: any) => {
             const id = body?.studentId ?? FAMILY_CHILD_ID;
             const month = body?.month ?? hanoiMonth();
-            if (id === LEFT_CHILD_ID) {
-              return { data: tuitionAnswer({ studentId: id, month, kind: month === monthBack(2) ? "part" : "none", className: "Flyers Falcons (Sat)", classId: "cls-f3" }), error: null };
-            }
-            if (id === HA_ID) {
-              return { data: tuitionAnswer({ studentId: id, month, kind: month === monthBack(5) ? "paid" : "none", className: "Flyers Falcons (Sat)", classId: "cls-f3" }), error: null };
-            }
-            if (id === MINH_ID) {
-              return { data: tuitionAnswer({ studentId: id, month, kind: month === monthBack(3) ? "paid" : "none", className: "Flyers Falcons (Sat)", classId: "cls-f3" }), error: null };
-            }
+            // a left child's month with no bill: calculate-tuition answers the figures with `noBill` and saves nothing
+            const leftAnswer = (billMonth: string, kind: BillKind) => {
+              const answer = tuitionAnswer({ studentId: id, month, kind: month === billMonth ? kind : "none", className: "Flyers Falcons (Sat)", classId: "cls-f3" });
+              return { data: month === billMonth ? answer : { ...answer, noBill: { month, reason: "not_enrolled" }, invoiceSaved: false }, error: null };
+            };
+            if (id === LEFT_CHILD_ID) return leftAnswer(monthBack(2), "part");
+            if (id === HA_ID) return leftAnswer(monthBack(5), "paid");
+            if (id === MINH_ID) return leftAnswer(monthBack(3), "paid");
             const isFirst = id === FAMILY_CHILD_ID;
             const base = tuitionAnswer({
               studentId: id,

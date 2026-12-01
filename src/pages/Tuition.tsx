@@ -37,6 +37,8 @@ import {
 import {
   CHILD_PARAM,
   answerIsFor,
+  emptyRosterState,
+  leftChildMonth,
   leftChildrenWithBills,
   monthFromAddress,
   monthsOffered,
@@ -46,8 +48,8 @@ import {
 } from "@/components/family/childSelection";
 import { lessonsToCheck, lineWord, type LessonWordKey } from "@/components/family/tuitionLessonMarks";
 import { useLessonMarks } from "@/components/family/tuition/useLessonMarks";
-import { useLeftChildren } from "@/components/family/tuition/useLeftChildren";
-import { LeftChildren } from "@/components/family/tuition/LeftChildren";
+import { leftKnownFor, useLeftChildren } from "@/components/family/tuition/useLeftChildren";
+import { LeftChildren, LeftOwingNote } from "@/components/family/tuition/LeftChildren";
 import { billShownInMonth } from "@/lib/finance/monthRoster";
 import { cn } from "@/lib/utils";
 
@@ -193,18 +195,7 @@ function ChildTuition() {
   const [searchParams, setSearchParams] = useSearchParams();
   const currentMonth = dayjs().format("YYYY-MM");
   const rawMonth = searchParams.get("month");
-  const month = monthFromAddress(rawMonth, currentMonth) ?? currentMonth;
-  const setMonth = (m: string) => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (m === currentMonth) next.delete("month");
-        else next.set("month", m);
-        return next;
-      },
-      { replace: true },
-    );
-  };
+  const addressedMonth = monthFromAddress(rawMonth, currentMonth);
 
   // This login's own children: the shell's cached lookup (ProfileSwitcher and ProfilePicker ask the same question),
   // with this login's last complete answer held to NAME the child when the read fails (useFamilyRoster, C2 FAM).
@@ -214,8 +205,9 @@ function ChildTuition() {
   // C3 FAM (R6 Major 2): this family's children who have left with a bill holding money in a month the page offers.
   // Asked only once the roster answered (a failed roster names nobody new); refused or failed: nothing said or added.
   // Only a family login has children who have left (a child's own login reads none): no read, nothing to wait for.
-  const leftEnabled = live && role === "family";
-  const offered = monthsOffered(currentMonth, month);
+  // R8 Minor 9: a login whose role could not be read gets the family rule here too, as the class reports do.
+  const leftEnabled = live && (role === "family" || (!authLoading && (role === null || role === undefined)));
+  const offered = monthsOffered(currentMonth, addressedMonth ?? currentMonth);
   const leftQuery = useLeftChildren({ userId: user?.id, first: offered?.first ?? null, last: offered?.last ?? null, enabled: leftEnabled });
   const leftKids =
     leftQuery.data && offered
@@ -243,7 +235,10 @@ function ChildTuition() {
 
   const linkedRaw = searchParams.get(CHILD_PARAM);
   const hasChildParam = searchParams.has(CHILD_PARAM);
-  const choice = resolveChild({ linked: linkedRaw, selected, roster: family.roster, left });
+  // C5 FAM (R8 Major 1): nobody studies now and exactly one child has left: open that child's bill directly.
+  const emptyRoster = live && kids.length === 0;
+  const soleLeftId = emptyRoster && left?.status === "ready" && !normalizeChildId(linkedRaw) && leftKids.length === 1 ? leftKids[0].id : null;
+  const choice = resolveChild({ linked: soleLeftId ?? linkedRaw, selected, roster: family.roster, left });
   const shownId = choice.kind === "child" ? choice.id : undefined;
   const leftKid = choice.kind === "child" && choice.left ? leftKids.find((k) => k.id === choice.id) ?? null : null;
   const childName = shownId
@@ -255,6 +250,25 @@ function ChildTuition() {
   const linkIgnored = (choice.kind === "child" || choice.kind === "none") && choice.linkIgnored;
   const rosterFailed = choice.kind === "child" && choice.rosterFailed === true;
   const shownLeft = !!leftKid && !!studentId;
+  // R8 Minor 1: the address names no month for a left child (the row links the child only): that child's newest month
+  // with money. A month the parent picks is written to the address, so it stays when it is this month.
+  const month = leftChildMonth(shownLeft ? leftKid : null, addressedMonth) ?? currentMonth;
+  const setMonth = (m: string) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (m === currentMonth && !shownLeft) next.delete("month");
+        else next.set("month", m);
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  // R8 Major 1: every child on the account has left (the roster is empty and their bills are listed).
+  // (not said twice when the one left child is already on screen under its own "has left" line)
+  const allLeft = emptyRoster && left?.status === "ready" && leftKids.length > 0 && !(shownLeft && leftKids.length === 1);
+  // R8 Minor 4: a child who has left, other than the one on screen, still has something to pay.
+  const owingElsewhere = leftKids.filter((k) => k.owing === "owing" && k.id !== studentId);
 
   // The app's one selection follows the child on screen (Back to the other child, a shared link, the only child).
   // Never a child who has left: the header, Homework and Schedule list the children studying now (R6 Major 2).
@@ -310,7 +324,10 @@ function ChildTuition() {
 
   // The links' row: the children studying now and, while a child who has left is on screen, that child too (current),
   // so a family with one child at the school still has a way back from the left child's bill (R6 Major 2).
-  const linkKids = leftKid && studentId ? [...kids, { id: leftKid.id, full_name: leftKid.full_name, date_of_birth: null }] : kids;
+  const linkKids =
+    leftKid && studentId
+      ? [...kids, { id: leftKid.id, full_name: leftKid.full_name, date_of_birth: null, note: { en: familyCopy["left.tabNote"].en, vi: familyCopy["left.tabNote"].vi } }]
+      : kids;
 
   // Month control, the account's children (two or more: the page's ONE child control, the header switcher steps
   // aside here), then the child's full name: the page's anchor, on screen before the statement and through a switch
@@ -332,7 +349,7 @@ function ChildTuition() {
           heading changes with it); silent on the first load. R6 Minor 3: the lead line only above a child's name (or
           its placeholder); with no child named the title "Tuition" says it already. */}
       <ChildHeading
-        lead={childName || choice.kind === "waiting" ? <TuitionBi k="tuition.forMonth" vars={{ month: monthLabel }} viVars={viMonth} /> : undefined}
+        lead={childName || choice.kind === "waiting" ? <TuitionBi k="tuition.lead" /> : undefined}
         title={
           choice.kind === "waiting" ? (
             // Identity first: until this account's children are read, the name's place is held, never guessed.
@@ -358,6 +375,14 @@ function ChildTuition() {
           viMonth={viMonthLabel}
         />
       ) : null}
+      {/* R8 Major 1: every child on the account has left: said plainly, in place of "no children are linked". */}
+      {allLeft ? (
+        <p role="note" className="max-w-prose text-pretty text-hec-small text-hec-ink-soft">
+          <FamilyBi k="left.allLeft" viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
+        </p>
+      ) : null}
+      {/* R8 Minor 4: a child who has left still has a bill to pay; no amount here, the bill has it. */}
+      {studentId && owingElsewhere.length > 0 ? <LeftOwingNote kids={owingElsewhere} /> : null}
       {/* R5 Major 1: the list of children failed, the child is named from the list read earlier: said, with Retry. */}
       {rosterFailed && childName ? (
         <RosterFailedNote name={childName} onRetry={family.retry} retrying={family.retrying} />
@@ -369,18 +394,19 @@ function ChildTuition() {
 
   // R6 Major 2: the quiet part for the children who have left, after whatever the page shows (only once the roster
   // answered; nothing when the read was refused or failed, or there is no such child).
+  // R8 Minor 5: a failed read is said only to a family this session already knew had a child who left.
+  const leftReadFailedKnown = leftQuery.isError && !leftQuery.data && leftKnownFor(user?.id);
   const frame = (body: ReactNode) => (
     <Layout title="Tuition">
       {/* The shell's <main> already sets the 16 px gutter, so the Page adds none of its own. */}
       <Page variant="reading" className="px-0 pt-0 sm:px-0 lg:px-0">
         {header}
         {body}
-        {live && (leftKids.length > 0 || (leftQuery.isError && !leftQuery.data)) ? (
+        {live && (leftKids.length > 0 || leftReadFailedKnown) ? (
           <LeftChildren
             kids={leftKids}
             currentId={studentId}
-            currentMonth={currentMonth}
-            readFailed={leftQuery.isError && !leftQuery.data ? { onRetry: () => { void leftQuery.refetch(); }, retrying: leftQuery.isFetching } : undefined}
+            readFailed={leftReadFailedKnown ? { onRetry: () => { void leftQuery.refetch(); }, retrying: leftQuery.isFetching } : undefined}
           />
         ) : null}
       </Page>
@@ -405,8 +431,21 @@ function ChildTuition() {
   }
 
   if (!studentId) {
-    // No child on the account (R5 Minor 8: there is no name at the top to choose from): the home's own words.
-    if (live && kids.length === 0) {
+    // No child studying now (R5 Minor 8: there is no name at the top to choose from).
+    if (emptyRoster) {
+      // R8 Major 1: "No children are linked" belongs only to a login with NEITHER current nor left children.
+      const state = emptyRosterState({ left, leftCount: leftKids.length });
+      if (state === "pending") return frame(<TuitionStatementSkeleton label={biText("link.loadingChild")} />);
+      // every child has left: the note above and the list of their bills below say it all
+      if (state === "allLeft") return frame(null);
+      // the left read failed: it cannot be said that nobody is linked
+      if (state === "unchecked") {
+        return frame(
+          <RetryNote onRetry={() => { void leftQuery.refetch(); }} retrying={leftQuery.isFetching}>
+            <FamilyBi k="left.allLeftUnchecked" viClassName="mt-1 text-hec-caption text-hec-ink-soft" />
+          </RetryNote>,
+        );
+      }
       return frame(
         <EmptyState
           as="h2"
@@ -501,16 +540,24 @@ function ChildTuition() {
   ) : null;
 
   if (tuitionData.totalAmount === 0) {
+    // R8 Minor 2: calculate-tuition made no bill for this month (no lessons): never "the bill", never a download of one.
+    const noBill = tuitionData.noBill === true && !!childName;
     return frame(
       <>
         {refreshFailed}
         <EmptyState
           kind="none"
           as="h2"
-          title={<TuitionBi k="tuition.none.title" vars={{ month: monthLabel }} viVars={viMonth} />}
+          title={
+            noBill ? (
+              <TuitionBi k="tuition.noBill.title" vars={{ name: childName ?? "", month: monthLabel }} viVars={viMonth} />
+            ) : (
+              <TuitionBi k="tuition.none.title" vars={{ month: monthLabel }} viVars={viMonth} />
+            )
+          }
           body={
             <>
-              <TuitionBi k="tuition.none.body" />
+              {noBill ? null : <TuitionBi k="tuition.none.body" />}
               {tuitionData.carryOutDebt > 0 && (
                 <span className="mt-2 block">
                   <TuitionBi k="tuition.none.openEarlier" vars={{ amount: formatVND(tuitionData.carryOutDebt) }} />
@@ -524,7 +571,7 @@ function ChildTuition() {
             </>
           }
         />
-        {documents}
+        {noBill ? null : documents}
       </>,
     );
   }

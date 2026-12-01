@@ -7,6 +7,11 @@ import { InvoicePrintView } from "./InvoicePrintView";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { InvoiceData, BankInfo } from "@/lib/invoice/types";
 import { tryMakeDocument, invoiceDocData, downloadBlob } from "@/lib/hecDocs";
+import { familyTuitionCopy, type FamilyTuitionCopyKey } from "@/lib/copy/familyTuition";
+
+/** C5 FAM (R8 Minor 6): one key's words, English with the Vietnamese after it when the family's page asks for both. */
+const words = (k: FamilyTuitionCopyKey, bilingual: boolean) =>
+  bilingual ? `${familyTuitionCopy[k].en} · ${familyTuitionCopy[k].vi}` : familyTuitionCopy[k].en;
 
 interface InvoiceDownloadButtonProps {
   /** C4 FAM: the family's page says every word in Vietnamese too. Staff screens keep the English. */
@@ -42,21 +47,22 @@ export function InvoiceDownloadButton({
       const doc = await tryMakeDocument("invoice", await invoiceDocData(invoice, bankInfo, month));
       if (doc) {
         downloadBlob(doc.blob, doc.filename);
-        toast({ title: "Invoice downloaded", description: doc.filename });
+        toast({ title: words("invoice.downloaded", bilingual), description: doc.filename });
         return;
       }
 
       toast({
-        title: "Invoice Loaded",
-        description: "Ready to print or save as PDF",
+        title: words("invoice.ready", bilingual),
+        description: words("invoice.readyBody", bilingual),
       });
       setShowPreview(true);
     } catch (error: any) {
-      toast({
-        title: "Error loading invoice",
-        description: error.message,
-        variant: "destructive",
-      });
+      // A family reads a plain sentence, never the raw error; staff keep the error's own text.
+      toast(
+        bilingual
+          ? { title: words("invoice.failed", true), description: words("invoice.failedBody", true), variant: "destructive" }
+          : { title: "Error loading invoice", description: error.message, variant: "destructive" },
+      );
     } finally {
       setLoading(false);
     }
@@ -90,8 +96,8 @@ export function InvoiceDownloadButton({
           <Download className="h-4 w-4" />
         )}
         <span className="ml-2">
-          Download invoice
-          {bilingual ? <span lang="vi"> · Tải hóa đơn</span> : null}
+          {familyTuitionCopy["invoice.download"].en}
+          {bilingual ? <span lang="vi"> · {familyTuitionCopy["invoice.download"].vi}</span> : null}
         </span>
       </Button>
 
@@ -102,10 +108,10 @@ export function InvoiceDownloadButton({
               <div className="flex justify-end gap-2 mb-4 no-print">
                 <Button onClick={handlePrint} disabled={making}>
                   {making && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                  Print / Save as PDF{bilingual ? <span lang="vi"> · In / Lưu PDF</span> : null}
+                  {familyTuitionCopy["invoice.print"].en}{bilingual ? <span lang="vi"> · {familyTuitionCopy["invoice.print"].vi}</span> : null}
                 </Button>
                 <Button variant="outline" onClick={() => setShowPreview(false)}>
-                  Close{bilingual ? <span lang="vi"> · Đóng</span> : null}
+                  {familyTuitionCopy["invoice.close"].en}{bilingual ? <span lang="vi"> · {familyTuitionCopy["invoice.close"].vi}</span> : null}
                 </Button>
               </div>
               <InvoicePrintView invoice={invoiceData} bankInfo={bankInfo} />
