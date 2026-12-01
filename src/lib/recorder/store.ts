@@ -41,6 +41,25 @@ export interface RecorderStore {
   bytesHeld(recordingId?: string): Promise<number>;
 }
 
+/**
+ * A write made from a copy read BEFORE the server acknowledged the Stop must
+ * not bring the Stop back (1 Dec 2026). The uploader and the controller both
+ * read a recording, change a field, and write the whole row; one of them may
+ * hold a copy with `stopPending: true` while the other has already saved the
+ * acknowledgement. Once stored says the Stop is answered (`stopPending` false
+ * and a server status past recording/armed), a copy that still says pending
+ * and has the older status takes the stored Stop fields: the answer, its
+ * counters, and an abandonment. A first Stop is untouched (stored.stopPending
+ * is not `false` with a later status then), and so is crash recovery.
+ */
+export function keepAckedStop(stored: LocalRecording | undefined, r: LocalRecording): LocalRecording {
+  if (!stored || stored.stopPending !== false || r.stopPending !== true) return r;
+  if (stored.serverStatus === "recording" || stored.serverStatus === "armed" || stored.serverStatus === r.serverStatus) return r;
+  const out: LocalRecording = { ...r, stopPending: false, stopAttempts: stored.stopAttempts, stopNextAt: stored.stopNextAt, serverStatus: stored.serverStatus };
+  if (stored.phase === "abandoned") { out.phase = "abandoned"; out.abandonedAt = stored.abandonedAt ?? r.abandonedAt; }
+  return out;
+}
+
 const key = (r: string, t: string, s: number) => `${r}|${t}|${String(s).padStart(6, "0")}`;
 
 /** In-memory store with the same contract (unit tests, and a fallback when IndexedDB is unavailable). */
@@ -52,7 +71,7 @@ export class MemoryStore implements RecorderStore {
   markers = new Map<string, MarkerRecord>();
   manifests = new Map<string, { bytes: Uint8Array; sha256: string }>();
   private clone<T>(v: T): T { return structuredClone(v); }
-  async putRecording(r: LocalRecording) { this.recordings.set(r.id, this.clone(r)); }
+  async putRecording(r: LocalRecording) { this.recordings.set(r.id, this.clone(keepAckedStop(this.recordings.get(r.id), r))); }
   async getRecording(id: string) { const r = this.recordings.get(id); return r ? this.clone(r) : undefined; }
   async listRecordings() { return [...this.recordings.values()].map((r) => this.clone(r)); }
   async addChunk(meta: ChunkMeta, bytes: Uint8Array) {
@@ -155,7 +174,14 @@ export class IdbStore implements RecorderStore {
   constructor(readonly db: IDBDatabase) {}
   private tx(stores: string[], mode: IDBTransactionMode = "readonly") { return this.db.transaction(stores, mode, { durability: "strict" } as any); }
 
-  async putRecording(r: LocalRecording) { const t = this.tx(["recordings"], "readwrite"); t.objectStore("recordings").put(r); await done(t); }
+  async putRecording(r: LocalRecording) {
+    // Read and write in ONE transaction, so a write from an older copy cannot undo an acknowledged Stop saved in between.
+    const t = this.tx(["recordings"], "readwrite");
+    const os = t.objectStore("recordings");
+    const get = os.get(r.id);
+    get.onsuccess = () => { os.put(keepAckedStop(get.result as LocalRecording | undefined, r)); };
+    await done(t);
+  }
   async getRecording(id: string) { return (await req(this.tx(["recordings"]).objectStore("recordings").get(id))) as LocalRecording | undefined; }
   async listRecordings() { return (await req(this.tx(["recordings"]).objectStore("recordings").getAll())) as LocalRecording[]; }
 

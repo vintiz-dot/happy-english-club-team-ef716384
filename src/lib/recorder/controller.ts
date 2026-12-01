@@ -226,6 +226,10 @@ export class Recorder {
   private wakeLock: any = null;
   private lockRelease: (() => void) | null = null;
   private driving = new Map<string, Promise<void>>();
+  private stopping = new Map<string, Promise<void>>();
+  private stoppingSoon = new Map<string, Promise<void>>();
+  private preStarting = new Map<string, Promise<boolean>>();
+  private lastStopKick = -1e15;
   private driveAgain = new Set<string>();
   private lastTickCall: number | null = null;
   private deferredOnce = false;
@@ -530,7 +534,7 @@ export class Recorder {
           const giveUpAt = ms(rec.captureClosesAt) + (rec.lateAfterMs ?? 600000) + 6 * 3600000;
           deferStop = p0.pending > 0 && !p0.halted && this.serverNow() < giveUpAt;
         }
-        if (!deferStop && (rec.stopNextAt ?? 0) <= this.serverNow()) await this.sendStop(rec);
+        if (!deferStop && (rec.stopNextAt ?? 0) <= this.serverNow()) await this.sendStop(rec);   // fresh-checked and single-flight: a Stop stopSoon already sent is not sent again
       }
       rec = (await this.o.store.getRecording(recordingId))!;
       await this.sendMarkers(rec);
@@ -555,8 +559,60 @@ export class Recorder {
     }
   }
 
-  /** B4: send Stop; only a refusal the server stated is final, everything else is retried with backoff. */
-  private async sendStop(rec: LocalRecording) {
+  /**
+   * 1 Dec 2026: a Stop must not wait behind the upload queue. drive() is one
+   * pass per recording and a pass lasts as long as the backlog (up to an hour);
+   * a Stop asked for during it used to be sent only after it, by when the
+   * window had closed and the server abandoned the recording although every
+   * chunk was confirmed. This sends ONLY the Stop, at once, with the guards
+   * driveOnce applies before its own Stop: the server's start answered, the
+   * pre-start sent, a Stop that is due (stopNextAt), and not already too late
+   * (a too-late Stop stays driveOnce's: uploads first, ruling (b) / M4).
+   * Called from the stop path, and from tick() while a drive pass is running.
+   */
+  stopSoon(recordingId: string): Promise<void> {
+    const have = this.stoppingSoon.get(recordingId);
+    if (have) return have;
+    const p = this.stopSoonOnce(recordingId).catch((e) => this.events.emit("error", toRecorderError(e))).finally(() => this.stoppingSoon.delete(recordingId));
+    this.stoppingSoon.set(recordingId, p);
+    return p;
+  }
+
+  private async sendPreStart(rec: LocalRecording): Promise<boolean> {
+    // One statement at a time: driveOnce and stopSoon may both ask.
+    const have = this.preStarting.get(rec.id);
+    if (have) return have;
+    const p = this.sendPreStartOnce(rec).finally(() => this.preStarting.delete(rec.id));
+    this.preStarting.set(rec.id, p);
+    return p;
+  }
+
+  /** At most one Stop call per recording in flight; it re-reads the recording and sends only a Stop still pending. */
+  private sendStop(rec: LocalRecording): Promise<void> {
+    const have = this.stopping.get(rec.id);
+    if (have) return have;
+    const p = this.sendStopOnce(rec.id).finally(() => this.stopping.delete(rec.id));
+    this.stopping.set(rec.id, p);
+    return p;
+  }
+
+  private async stopSoonOnce(recordingId: string): Promise<void> {
+    const rec = await this.o.store.getRecording(recordingId);
+    if (!rec || !this.isMine(rec)) return;
+    if (!rec.stopPending || rec.stopRefused) return;
+    if (rec.phase !== "stopped" && rec.phase !== "finalized") return;
+    if (!rec.startedAtServer) return;                       // N-B1: lateStart is driveOnce's
+    if ((rec.stopNextAt ?? 0) > this.serverNow()) return;   // backoff
+    if (this.serverNow() > ms(rec.captureClosesAt) + (rec.lateAfterMs ?? 600000)) return;   // already too late: deferral rule stays driveOnce's
+    if (!(await this.sendPreStart(rec))) return;            // never a Stop before the pre-start
+    await this.sendStop(rec);
+  }
+
+  private async sendStopOnce(recordingId: string) {
+    // Fresh copy: the one the caller holds may be older than an acknowledged Stop.
+    const rec = await this.o.store.getRecording(recordingId);
+    if (!rec || !rec.stopPending || rec.stopRefused) return;
+    if ((rec.stopNextAt ?? 0) > this.serverNow()) return;
     try {
       const row = await this.o.backend.stop(rec.id, rec.stopReason ?? "manual", rec.clientEndedAt ?? new Date(this.o.now()).toISOString());
       rec.serverStatus = row.status; rec.stopPending = false; rec.stopAttempts = 0; rec.stopNextAt = 0;
@@ -569,6 +625,7 @@ export class Recorder {
       }
       await this.saveRec(rec);
       if (rec.phase === "abandoned") await this.afterAbandoned(rec.id);
+      else if (this.driving.has(rec.id)) this.driveAgain.add(rec.id);   // the running pass was started before the Stop: one more to finalize
     } catch (e) {
       const err = toRecorderError(e);
       if (err.code === "not_signed_in") await this.refreshAuth();
@@ -896,10 +953,19 @@ export class Recorder {
       this.lastParkedTry = perf;
       this.chain(() => this.retryParked());
     }
+    // A drive pass can last as long as the upload backlog: a Stop that is due is not left waiting for it.
+    if (this.driving.size && perf - this.lastStopKick > 1000) {
+      this.lastStopKick = perf;
+      void this.kickStops();
+    }
     if (perf - this.lastUploadKick > 5000) {
       this.lastUploadKick = perf;
       void this.kickUploads();
     }
+  }
+
+  private async kickStops() {
+    for (const id of [...this.driving.keys()]) await this.stopSoon(id);
   }
 
   /** B2: the wall clock moved by more than the monotonic clock: log it and measure the server again. */
@@ -1298,7 +1364,7 @@ export class Recorder {
   }
 
   /** N-B1: tell the server where its start sits on the chunks' timeline, before any chunk. */
-  private async sendPreStart(rec: LocalRecording): Promise<boolean> {
+  private async sendPreStartOnce(rec: LocalRecording): Promise<boolean> {
     if (rec.preStartAcked || !rec.preStartMs) return true;
     if (!this.o.backend.setPreStart) { rec.preStartAcked = true; await this.saveRec(rec); return true; }
     // Given up already (a stated refusal): never asked again, never said twice.
@@ -1678,6 +1744,7 @@ export class Recorder {
     await this.saveRec(rec);
     this.releaseWakeLock();
     this.setState("uploading");
+    await this.stopSoon(rec.id);   // the Stop first, not behind the upload queue
     await this.drive(rec.id);
   }
 
