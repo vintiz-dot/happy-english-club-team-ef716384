@@ -177,7 +177,8 @@ export interface ProfileFact {
 /**
  * TextLink's own look, for a decision's action. C4 (R7-ADMIN Minor): the 44 px target is kept by padding with an
  * equal negative margin (as the home's "How this is worked out"), so a link that wraps under its sentence sits one
- * small gap below it instead of 42 px, and every item is the same distance from the next.
+ * small gap below it instead of 42 px, and every item is the same distance from the next. The item's row gap (12 px)
+ * is as tall as the target's reach above the link, so the target never covers the sentence's last line.
  */
 const DECISION_LINK = cn(
   "-my-3 inline-flex min-h-hec-target items-center rounded-hec-sm text-hec-small font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline",
@@ -227,7 +228,7 @@ export function DecisionLine({
       </h2>
       <ul className="mt-1 space-y-0">
         {items.map((item) => (
-          <li key={item.id} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
+          <li key={item.id} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-3 py-2">
             <span className="min-w-0 whitespace-normal break-words text-hec-body text-hec-ink">
               {words?.[item.id] ?? item.text}
             </span>

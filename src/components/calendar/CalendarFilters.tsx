@@ -187,7 +187,7 @@ export function filtersHaveContent({
   const choices =
     part !== "alerts" &&
     ((!fixedClass && (classes.length > 0 || teachers.length > 0)) ||
-      stateChipsShown({ statuses, value, actionableCount, showRegisterChip }).length > 1 ||
+      (statuses.length > 1 && stateChipsShown({ statuses, value, actionableCount, showRegisterChip }).length > 0) ||
       (part === "all" ? hasActiveFilters(value) : choiceFiltersOn(value)));
   return alerts || choices;
 }
@@ -335,7 +335,9 @@ export default function CalendarFilters({
 
       {/* Only statuses actually present in the visible range, so this is a
           working filter rather than a six-item legend that never changes. */}
-      {choicesPart && stateChips.length > 1 && (
+      {/* Offered when the period holds more than one state (a working filter); the register's own state is left to
+          the register chip, so this may draw a single chip (filter to "Held" alone, say). */}
+      {choicesPart && statuses.length > 1 && stateChips.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           {stateChips.map((key) => {
             const meta = STATUS_META_IVORY[key];

@@ -137,6 +137,9 @@ function EventBlock({
 
   // Measured after render and before paint, one step at a time: the box's content against the box. A word of the
   // name wider than the box goes straight to the marker (it could only be shown cut or broken inside the word).
+  // It runs after every render, so a marker that the key renumbers wider ("12") is measured again and steps on to
+  // 4 if it no longer fits; the marker is left out of the signature on purpose, since restarting at step 0 would
+  // take the box out of the key and renumber it again.
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el || fit === 4) return;
@@ -185,9 +188,10 @@ function EventBlock({
   const marked = event.enrolled_count ? `${event.enrolled_count} marked` : null;
   const teacherShown = showTeacher && !!event.teacher_name;
   const label = short
-    ? // A box with the marker starts with the start time it shows (the marker is decoration), then the full name.
+    ? // A box with the marker starts with what it shows, its number and start time ("1, 17:30", so "click 1" works for
+      // a voice user, WCAG 2.5.3), then the full name and what the box leaves out.
       eventAccessibleName(
-        [fit === 3 && start],
+        [marker !== null && String(marker), fit === 3 && start],
         [
           event.class_name,
           fit === 3 ? `until ${end}` : `${start} to ${end}`,
@@ -535,9 +539,10 @@ export default function TimeGridView({
   }, [anchorKey, events, todayKey, startMin, isMobile, todayIndex, colMinWidth, days]);
 
   // Lessons scrolled away above the hours in view (C4, R7-ADMIN Minor): the grid opens at today's first lesson, so a
-  // Saturday 15:00 lesson sat above the view with only "2 lessons" to say it existed. Per day, the lessons that end
-  // at or above the top of the view; kept as one string and set only when it changes, so scrolling re-renders the
-  // grid only when a lesson goes out of view or comes back.
+  // Saturday 15:00 lesson sat above the view with only "2 lessons" to say it existed. Per day, the lessons whose box
+  // ends at or above the top of the view (the box's end as layoutDay draws it: at least 30 minutes, which is taller
+  // than its minimum height); kept as one string and set only when it changes, so scrolling re-renders the grid only
+  // when a lesson goes out of view or comes back.
   const dayKeys = days.map((day) => day.format("YYYY-MM-DD")).join(",");
   const [aboveSig, setAboveSig] = useState("");
   useEffect(() => {

@@ -285,7 +285,12 @@ export function StudentOverviewTab({
           })}
           {/* One rate per enrolment: each enrolment may carry its own (C4, R7-ADMIN Major P2). */}
           {rows.map((enrollment: any) => (
-            <Fact key={`rate-${enrollment.id}`} label={sessionRateLabel(enrollment)} numeric>
+            <Fact
+              key={`rate-${enrollment.id}`}
+              // Two enrolments in one class (a re-enrolment) each say which one they are.
+              label={`${sessionRateLabel(enrollment)}${rows.length > 1 ? `, from ${shortDate(enrollment.start_date)}` : ""}`}
+              numeric
+            >
               <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd ?? rowClass?.session_rate_vnd} />
             </Fact>
           ))}

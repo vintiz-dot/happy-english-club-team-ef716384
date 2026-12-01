@@ -16,9 +16,9 @@ export interface StatusBadgeProps extends React.HTMLAttributes<HTMLSpanElement> 
   icon?: LucideIcon | null;
   /**
    * Keep the label on one line (true) or let it wrap inside the pill (false). Default: one line for a short
-   * plain-text label (SHORT_LABEL characters or fewer), so in a narrow row the whole badge moves to its own line
-   * instead of breaking into a tall pill ("Register / not / taken", C4 R7-ADMIN Major H4); a longer or composed
-   * label (a sentence, a list of classes, a name) may still wrap, so it never runs out of a narrow card.
+   * plain-text label (18 characters or fewer), so in a narrow row the whole badge moves to its own line instead
+   * of breaking into a tall pill ("Register / not / taken", C4 R7-ADMIN Major H4); a longer or composed label (a
+   * sentence, a list of classes, a name) may still wrap, so it never runs out of a narrow card.
    */
   nowrap?: boolean;
 }
@@ -31,8 +31,12 @@ const ICON: Record<Tone, LucideIcon> = {
   brass: Award,
 };
 
-/** A state word longer than this is a sentence, not a label: it may wrap. "Register not taken" is 18. */
-const SHORT_LABEL = 24;
+/**
+ * A state word longer than this may wrap. "Register not taken" is 18: about 170 px with its icon and padding, so a
+ * label kept whole fits any row or aside it sits in (the narrowest, a third of a 1024 px page, is about 190 px).
+ * Longer labels keep wrapping as before, so no other screen's badge can now run out of a narrow card.
+ */
+const SHORT_LABEL = 18;
 
 /** The label as plain text when it is plain text (a string, a number, or a list of them); else null. */
 function plainText(node: React.ReactNode): string | null {
