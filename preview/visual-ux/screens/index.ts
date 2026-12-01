@@ -25,6 +25,7 @@ import { C4ADM_SCREENS } from "./c4adm";
 import { C5_STU_SCREENS } from "./c5stu";
 import { C5ADM_SCREENS } from "./c5adm";
 import { C5LI_SCREENS } from "./c5li";
+import { VOICE_SCREENS } from "./voice";
 import type { ScreenDef } from "./types";
 
 export const SCREENS: Record<string, ScreenDef> = {
@@ -55,4 +56,5 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C5_STU_SCREENS,
   ...C5ADM_SCREENS,
   ...C5LI_SCREENS,
+  ...VOICE_SCREENS, // voice (1 Dec 2026): the daily reading, its lesson action, the report's voice part, voice points
 };

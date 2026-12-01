@@ -125,6 +125,14 @@ const TeacherExamReports = lazy(() => import("@/pages/TeacherExamReports"));
 const TeacherLanguageSupport = lazy(() => import("@/pages/TeacherLanguageSupport"));
 const TeacherVocabularyAudit = lazy(() => import("@/pages/TeacherVocabularyAudit"));
 const TeacherLeaderboards = lazy(() => import("@/pages/TeacherLeaderboards"));
+// Voice (1 Dec 2026, screens/voice.ts): the roll call / daily reading page, and the app's voice points provider (the
+// header pill and the account menu's section read it). Only the voice-* screens get the provider, so every other
+// screen renders exactly as before.
+const VoiceRollCall = lazy(() => import("@/pages/VoiceRollCall"));
+const VOICE_SCREEN = screen.startsWith("voice-");
+const VoiceAwardProvider = lazy(() => import("@/contexts/VoiceAwardContext").then((m) => ({ default: m.VoiceAwardProvider })));
+const MaybeVoiceAward = ({ children }: { children: React.ReactNode }) =>
+  VOICE_SCREEN ? <Suspense fallback={null}><VoiceAwardProvider>{children}</VoiceAwardProvider></Suspense> : <>{children}</>;
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 } },
@@ -145,6 +153,7 @@ createRoot(document.getElementById("root")!).render(
         <Toaster />
         <BrowserRouter>
           <AuthProvider>
+            <MaybeVoiceAward>
             <AgeBandRoot>
             <IvoryScope>
               <Suspense fallback={null}>
@@ -174,6 +183,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/teacher/language-support" element={<TeacherLanguageSupport />} />
                   <Route path="/teacher/vocabulary-audit" element={<TeacherVocabularyAudit />} />
                   <Route path="/teacher/leaderboards" element={<TeacherLeaderboards />} />
+                  <Route path="/teacher/voice-roll-call/:sessionId" element={<VoiceRollCall />} />
                   <Route path="/student/dashboard" element={<StudentDashboard />} />
                   <Route path="/student/assignments" element={<StudentAssignments />} />
                   <Route path="/family/dashboard" element={<FamilyDashboard />} />
@@ -209,6 +219,7 @@ createRoot(document.getElementById("root")!).render(
               </Suspense>
             </IvoryScope>
             </AgeBandRoot>
+            </MaybeVoiceAward>
           </AuthProvider>
         </BrowserRouter>
       </TooltipProvider>
