@@ -257,6 +257,17 @@ ok("every link but Language support carries the class", (classPage.match(/\{ lab
 ok("on a phone the tab strip fades over a fixed 2rem, and the selected tab is scrolled clear of it (R10 N9)",
   /\[mask-image:linear-gradient\(to_right,black_calc\(100%_-_2rem\),transparent\)\]/.test(classPage) && /const TAB_FADE_PX = 32;/.test(classPage)
   && /'\[role="tab"\]\[data-state="active"\]'/.test(classPage) && /list\.scrollLeft \+= Math\.min\(over, left\)/.test(classPage) && !/black_80%/.test(classPage));
+// R10 N11: the payroll statement.
+const payroll = src("src/pages/TeacherPayroll.tsx");
+const payrollShown = payroll.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+ok("the statement's labels are sentence case and say lessons, here and in the definitions",
+  /held: "Lessons held",\s*hours: "Hours",\s*earned: "Earned",\s*projected: "Projected for the month",\s*lost: "Lost income",/.test(payroll)
+  && !/>\s*(Held Sessions|Total Hours|Amount Earned|Projected Total|Lost Income|Session Details)\s*</.test(payrollShown)
+  && !/"(Session Details|No sessions scheduled for this month)"|Your sessions in/.test(payrollShown)
+  && (payroll.match(/\{STATEMENT_LABEL\.(held|hours|earned|projected|lost)\}/g) || []).length === 10);
+ok("lost income is a plain ink-soft row under a hairline, not a warn-tinted card inside the card",
+  !/bg-hec-warn-tint/.test(payroll) && !/TrendingDown/.test(payroll) && /border-t border-hec-line pt-3 text-hec-ink-soft/.test(payroll));
+ok("the CSV keeps its column names", /\["Date", "Class", "Start Time", "End Time", "Status", "Duration \(hrs\)", "Paid", "Rate", "Amount"\]/.test(payroll) && /"Held Total"/.test(payroll) && /"Total Projected"/.test(payroll));
 ok("the HUD reads the school's day and clock, as Next lessons does", /const today = todayKey\(\);/.test(hud) && /const nowTime = dayjs\(\)\.tz\(\)\.format\("HH:mm:ss"\);/.test(hud) && !/toISOString\(\)\.slice\(0, 10\)/.test(hud));
 const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");
 ok("no 'Clear the link' button is left on a teacher page (R6 Minor 6)", !/clearLabel="Clear the link"/.test(personal) && !/\? "Clear the link"/.test(personal));
