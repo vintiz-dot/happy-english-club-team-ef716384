@@ -115,7 +115,7 @@ const SessionDrawer = ({ session, onClose, onEdit, onRefresh }: SessionDrawerPro
                 <div className="min-w-0">
                   <dt className="text-hec-caption font-medium text-hec-ink-soft">Time</dt>
                   <dd className="text-hec-body tabular-nums text-hec-ink">
-                    {session.start_time?.slice(0, 5)} - {session.end_time?.slice(0, 5)}
+                    {session.start_time?.slice(0, 5)}–{session.end_time?.slice(0, 5)}
                   </dd>
                 </div>
               </div>

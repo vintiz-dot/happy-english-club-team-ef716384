@@ -245,7 +245,7 @@ export default function SessionDetailDrawer({ session, onClose }: SessionDetailD
               </Badge>
             </SheetTitle>
             <SheetDescription className="tabular-nums">
-              {dayjs(session.date).format("MMM D, YYYY")} • {session.start_time?.slice(0, 5)} - {session.end_time?.slice(0, 5)}
+              {dayjs(session.date).format("MMM D, YYYY")} • {session.start_time?.slice(0, 5)}–{session.end_time?.slice(0, 5)}
             </SheetDescription>
           </SheetHeader>
 

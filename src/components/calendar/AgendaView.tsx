@@ -227,8 +227,11 @@ export default function AgendaView({
               transition={{ delay: Math.min(groupIdx * entrance.step, 0.12), duration: motionDur.hover }}
               className="space-y-3"
             >
-              {/* Date header */}
-              <div className="sticky top-0 z-10 flex items-center gap-3 bg-hec-surface py-2">
+              {/* Date header. It sticks to the window, so it sticks BELOW the shell's sticky top bar (C7, R10-ADMIN
+                  Minor N8: since the staff <main> stopped being a scroll container it pinned at the window's top,
+                  behind the bar, its last 3 px showing under it). --hec-sticky-top is the bar's height, set by the
+                  shell; 0 where no shell sets it. */}
+              <div className="sticky top-[var(--hec-sticky-top,0px)] z-10 flex items-center gap-3 bg-hec-surface py-2">
                 <div
                   className={cn(
                     "flex h-12 w-12 shrink-0 items-center justify-center rounded-hec-md text-hec-h3 tabular-nums",

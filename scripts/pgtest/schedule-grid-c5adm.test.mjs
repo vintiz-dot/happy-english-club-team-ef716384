@@ -46,18 +46,20 @@ const open = (lessons, first, view) => G.openingPlan(lessons, first, { startMin:
 // Today's first lesson 17:30, nothing else around it: 8 px above it (was 30 minutes, 32 px).
 eq("alone: the first lesson 8 px under the day row", open([L("17:30", "19:00")], m("17:30")), Math.round((m("17:30") - axis) * PX - 8));
 // A lesson on another day already running at 17:30, started at 17:15: the opening moves up to it, so it opens whole.
-eq("a lesson running at the opening time, started 15 min earlier, pulls the opening up to its start",
-  open([L("17:30", "19:00"), L("17:15", "18:45")], m("17:30")), Math.round((m("17:15") - axis) * PX - 8));
+// C7 (R10-ADMIN Minor S11): 8 px above 17:15 the 17:00 label (just under its line) would be cut by the top edge, so the
+// opening takes the place where that label is whole at the edge, the 17:15 lesson whole under it.
+eq("a lesson running at the opening time, started 15 min earlier, pulls the opening up to its start (the 17:00 label whole)",
+  open([L("17:30", "19:00"), L("17:15", "18:45")], m("17:30")), Math.floor((m("17:00") - axis) * PX + G.HOUR_LABEL_GAP));
 // C6: one that started 60 minutes earlier pulls it up too, while the first lesson stays whole on screen (no box is
 // cut at the top edge); with a view too short for both, it opens at the first lesson as before.
 eq("one that started 60 min earlier pulls it up while the first lesson stays whole",
   open([L("17:30", "19:00"), L("16:30", "18:00")], m("17:30")), Math.round((m("16:30") - axis) * PX - 8));
 eq("... and not when the view is too short for both: at the first lesson, as before",
   open([L("17:30", "19:00"), L("16:30", "18:00")], m("17:30"), 100), Math.round((m("17:30") - axis) * PX - 8));
-// A lesson that ended before the opening: its day shows the "↑ earlier" cue over the top of its column, so the
-// gap is wider and a box at the top is not covered by it.
-eq("a lesson above the view: the gap leaves room for the cue",
-  open([L("17:30", "19:00"), L("15:00", "16:30")], m("17:30")), Math.round((m("17:30") - axis) * PX - G.OPEN_GAP_CUE));
+// A lesson that ended before the opening: its day shows the "↑ earlier" cue. C7 (R10-ADMIN Minors S12, S13): the cue
+// sits in the day row's own line now, not over the top of the column, so the gap stays the plain 8 px (it was 28).
+eq("a lesson above the view: the cue is in the day row, the gap stays 8 px",
+  open([L("17:30", "19:00"), L("15:00", "16:30")], m("17:30")), Math.round((m("17:30") - axis) * PX - G.OPEN_GAP));
 eq("never above the axis", open([L("16:00", "17:00")], m("16:00")), 0);
 ok("the cue's rule and the opening's are one (endsAbove)", G.endsAbove(L("15:00", "16:30"), (m("16:30") - axis) * PX, axis, PX) && !G.endsAbove(L("15:00", "16:31"), (m("16:30") - axis) * PX, axis, PX));
 ok("a lesson shorter than 30 minutes ends, as drawn, 30 minutes after its start", G.drawnEnd(m("18:00"), m("18:10")) === m("18:30"));

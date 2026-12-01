@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -86,6 +86,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
   const location = useLocation();
   const [params] = useSearchParams();
   const urlSession = params.get("session");
+  const queryClient = useQueryClient();
 
   const { data: sessions, refetch, isLoading, isError, isFetching } = useQuery({
     queryKey: ["enhanced-class-sessions", classId, format(month, "yyyy-MM")],
@@ -482,7 +483,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
                         {format(new Date(session.date), "EEE d MMM")}
                       </span>
                       <span className="col-start-1 text-hec-small tabular-nums text-hec-ink-soft sm:col-start-auto">
-                        {session.start_time?.slice(0, 5)}-{session.end_time?.slice(0, 5)}
+                        {session.start_time?.slice(0, 5)}–{session.end_time?.slice(0, 5)}
                       </span>
                       <span className="col-start-1 min-w-0 whitespace-normal break-words text-hec-small text-hec-ink-soft [hyphens:none] sm:col-start-auto">
                         {teacherName || "No teacher"}
@@ -602,6 +603,9 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
           onClose={() => setAddSessionDate(null)}
           onSuccess={() => {
             refetch();
+            // C7 (R10-ADMIN Minor H8b): a lesson added here for today is on the admin home's Today at once, as from
+            // the Schedule's Add a lesson. A read only.
+            void queryClient.invalidateQueries({ queryKey: ["today-agenda"] });
             setAddSessionDate(null);
           }}
         />

@@ -1,11 +1,13 @@
 /**
  * The Schedule's week and day grid: the rules that need no browser (C5, R8-ADMIN Major S3, Minors S5 and S8; C6,
- * R9-ADMIN Major S9).
+ * R9-ADMIN Major S9; C7, R10-ADMIN Minors S12 and S13).
  *
  *   openingPlan       where the grid's own scroll box opens, and how far the time axis runs on past its last hour so
  *                     that place can be scrolled to (C6: it was worked out without knowing how far the box scrolls, so
  *                     with evening lessons the browser clamped it and the grid opened cut across earlier lessons)
- *   boxUnderCue       whether a day's "↑ earlier" cue would sit over one of that day's boxes (it is then not drawn)
+ *   cueLineNeeded     whether the day row keeps its line for the "↑ earlier" cues (C7: the cue sits in the day row now,
+ *                     never over the grid, so it can neither cover a lesson nor push the opening about)
+ *   hourLabelTop      where an hour's label is drawn: just under its line, so a line at the top edge keeps its label
  *   BOX_PADDING       a box's side padding at each step, as classes and pixels (boxTextWidth: what is left for text)
  *   rowFits           whether a short box's row (marker, start time, glyphs) ends inside the box's content edge
  *   classNumbers     the number each class shows when its box is too small for its name: one order for the period,
@@ -13,18 +15,26 @@
  *   tightGlyph        the one state glyph a box shows at the tightest step (two icons and the number did not fit a
  *                     24 px lane, and what did not fit was clipped)
  *
- * Pure: imports nothing, so the suites load it with Node's type stripping (scripts/pgtest/schedule-grid-c5adm.test.mjs
- * and schedule-grid-c6adm.test.mjs).
+ * Pure: imports nothing, so the suites load it with Node's type stripping (scripts/pgtest/schedule-grid-c5adm.test.mjs,
+ * schedule-grid-c6adm.test.mjs and schedule-grid-c7adm.test.mjs).
  */
 
 /** Space kept above the first lesson when the grid opens (px): the box's border and a breath under the day row. */
 export const OPEN_GAP = 8;
 /**
- * The band at the top of a day's column that its "↑ earlier" cue covers (px): a 4 px gap, a 20 px pill and a breath.
- * The grid opens with this much room above a box whose day shows the cue, and the cue is not drawn while a box of its
- * day is inside it.
+ * The height of the day row's cue line (px): a 20 px "↑ earlier" pill with 4 px above and below, the whole line its
+ * press area. C7 (R10-ADMIN Minors S12 and S13): the cue used to hang under the day row over the top of its column. The
+ * opening had to keep a 28 px band free for it, which at 1024 x 900 ran the axis on by two empty evening hours, and its
+ * invisible 44 px press area lay over the top of the lesson below it. In the day row it covers nothing.
  */
-export const OPEN_GAP_CUE = 28;
+export const CUE_LINE = 28;
+/** The space between an hour's line and the top of its label (px). */
+export const HOUR_LABEL_GAP = 2;
+/**
+ * An hour label's height (px): the caption on one line with no leading, 13 px (15 px in the young scale), rounded up.
+ * The opening prefers a place where no label is cut by the top edge (labelCut in openingPlan).
+ */
+export const HOUR_LABEL_H = 16;
 /** The axis never runs past midnight. */
 const DAY_END = 24 * 60;
 
@@ -39,27 +49,36 @@ export function endsAbove(lesson: { start: number; end: number }, top: number, s
 }
 
 /**
- * True when one of a day's boxes is in view inside the band its "↑ earlier" cue covers (the top OPEN_GAP_CUE px of the
- * column at scroll position `top`). The cue is then not drawn: it would sit over that box's name or time (R9-ADMIN
- * Major S9). The opening below avoids that case; this is for every other scroll position.
+ * True when the day row needs its cue line (C7): some lesson's box can be scrolled wholly above the view, so some day
+ * can show "↑ earlier". `maxTop` is the furthest the grid scrolls WITHOUT the line (px from the axis's start; the line
+ * only makes the view shorter, so a grid that needs no line without it needs none with it either, and the answer
+ * cannot flip back and forth). A grid that does not scroll, or whose lessons all start in the first screen's reach,
+ * keeps no empty line under the days.
  */
-export function boxUnderCue(
-  dayLessons: ReadonlyArray<{ start: number; end: number }>,
-  top: number,
+export function cueLineNeeded(
+  lessons: ReadonlyArray<{ start: number; end: number }>,
   startMin: number,
   pxPerMin: number,
+  maxTop: number,
 ): boolean {
-  return dayLessons.some(
-    (lesson) =>
-      !endsAbove(lesson, top, startMin, pxPerMin) && (lesson.start - startMin) * pxPerMin < top + OPEN_GAP_CUE - 0.5,
-  );
+  return maxTop > 0 && lessons.some((lesson) => endsAbove(lesson, maxTop, startMin, pxPerMin));
 }
 
-/** A lesson as the opening sees it: minutes since midnight, and its day (the column its cue would sit over). */
+/**
+ * Where an hour's label is drawn (px from the axis's start): just under its line (C7, R10-ADMIN Minor S11). It was
+ * centred on its line, so the first hour of an axis (the day view opened at its top) and any hour line the grid opened
+ * on had half its label under the sticky day row ("16:00" cut through). Under its line, a label whose line is in view
+ * is whole, and the opening prefers a place where no label straddles the top edge (openingPlan's labelCut).
+ */
+export function hourLabelTop(minutes: number, startMin: number, pxPerMin: number): number {
+  return (minutes - startMin) * pxPerMin + HOUR_LABEL_GAP;
+}
+
+/** A lesson as the opening sees it: minutes since midnight, and its day. */
 export interface GridLesson {
   start: number;
   end: number;
-  /** The lesson's date. Lessons without one count as one column (the stricter reading). */
+  /** The lesson's date: with `firstDay`, which of the lessons starting at `first` is the one the grid opens at. */
   day?: string;
 }
 
@@ -85,17 +104,18 @@ export interface OpeningPlan {
  *
  * The opening is the LOWEST scroll position (the closest to "the first lesson at the top", C5) at which:
  *   - the first lesson is at least OPEN_GAP under the day row, and whole on screen (or, when it is taller than the
- *     view, its top within OPEN_GAP_CUE of the day row);
- *   - no box is cut by the top edge: each one is wholly under it or wholly above it;
- *   - no day that will show its "↑ earlier" cue has a box inside the cue's band (OPEN_GAP_CUE).
+ *     view, its top exactly OPEN_GAP under the day row);
+ *   - no box is cut by the top edge: each one is wholly under it or wholly above it.
+ * C7 (R10-ADMIN Minor S12): the third rule (no box inside a day's "↑ earlier" band) is gone with the band: the cue sits
+ * in the day row now. At 1024 x 900 that rule alone refused the opening that shows the weekend's 15:00 lessons and
+ * today's whole, and the axis was run on by two empty evening hours instead.
  * Where the box can scroll that far, that is the answer. Where it cannot (the axis ends an hour after the last lesson,
  * so with evening lessons the box stops short, and the browser clamped the old opening into the afternoon's boxes),
  * the lowest such position the box CAN reach is taken: higher, so the earlier lessons are on screen whole as well.
  * Only when there is none (a short box: the first lesson would not be whole) does the axis run on by whole hours so
  * the opening can be reached; those hours are drawn empty, as any hour without a lesson.
- * When no position meets all three (a long lesson running across the opening on another day, and a view too short
- * to open above it with the first lesson whole), the grid opens at the first lesson as C5 did, and the cue is not
- * drawn over a box (boxUnderCue).
+ * When no position meets both (a long lesson running across the opening on another day, and a view too short to open
+ * above it with the first lesson whole), the grid opens at the first lesson as C5 did.
  */
 export function openingPlan(
   lessons: ReadonlyArray<GridLesson>,
@@ -120,36 +140,43 @@ export function openingPlan(
     }
   }
   // The part of the first lesson that must be on screen: all of it, or what a view opened just above it can show.
-  const need = Math.min(anchorEnd, anchorTop - OPEN_GAP_CUE + view);
+  const need = Math.min(anchorEnd, anchorTop - OPEN_GAP + view);
 
   const isAbove = (box: { b: number }, top: number) => box.b <= top + 1;
   const cuts = (top: number) => boxes.some((box) => !isAbove(box, top) && box.a < top - 0.5);
-  const cueOverBox = (top: number) => {
-    const cueDays = new Set(boxes.filter((box) => isAbove(box, top)).map((box) => box.day));
-    return boxes.some((box) => cueDays.has(box.day) && !isAbove(box, top) && box.a < top + OPEN_GAP_CUE - 0.5);
-  };
   const fits = (top: number) => top >= 0 && top <= anchorTop - OPEN_GAP && top + view >= need - 0.5;
-  const clean = (top: number) => fits(top) && !cuts(top) && !cueOverBox(top);
+  const clean = (top: number) => fits(top) && !cuts(top);
+  // C7 (R10-ADMIN Minor S11): the hour lines, and whether one's label (just under its line, hourLabelTop) is cut by the
+  // top edge, part above it and part below. A place that cuts no label is preferred; only when there is none is one
+  // cut, never at the price of a box or of the first lesson.
+  const lines: number[] = [];
+  for (let minutes = Math.ceil(startMin / 60) * 60; minutes < endMin; minutes += 60) lines.push(y(minutes));
+  const labelCut = (top: number) =>
+    lines.some((line) => line + HOUR_LABEL_GAP < top - 0.5 && top < line + HOUR_LABEL_GAP + HOUR_LABEL_H - 0.5);
 
-  // Every position worth trying: a box's start less either gap, a box's end, the first lesson less either gap, the
-  // top of the axis and (when there is one) the bottom of the scroll.
-  const candidates = [Math.floor(anchorTop - OPEN_GAP), Math.floor(anchorTop - OPEN_GAP_CUE), 0];
+  // Every position worth trying: a box's start less the gap, a box's end, the first lesson less the gap, the top of
+  // the axis, an hour's label top (the label whole at the top edge; a box starting on that hour would be cut there, so
+  // no box is ever drawn flush under the day row) and the place just under that label, and (when there is one) the
+  // bottom of the scroll.
+  const candidates = [Math.floor(anchorTop - OPEN_GAP), 0];
   for (const box of boxes) {
-    candidates.push(Math.floor(box.a - OPEN_GAP), Math.floor(box.a - OPEN_GAP_CUE), Math.ceil(box.b));
+    candidates.push(Math.floor(box.a - OPEN_GAP), Math.ceil(box.b));
   }
-  const pick = (limit: number): number | null => {
+  for (const line of lines) {
+    candidates.push(Math.floor(line + HOUR_LABEL_GAP), Math.ceil(line + HOUR_LABEL_GAP + HOUR_LABEL_H));
+  }
+  const pickWith = (limit: number, labels: boolean): number | null => {
     let best: number | null = null;
     for (const top of [...candidates, Math.floor(limit)]) {
       if (!Number.isFinite(top) || top > limit || (best !== null && top <= best)) continue;
-      if (clean(top)) best = top;
+      if (clean(top) && (!labels || !labelCut(top))) best = top;
     }
     return best;
   };
+  const pick = (limit: number): number | null => pickWith(limit, true) ?? pickWith(limit, false);
 
   const atFirst = Math.max(0, Math.floor(anchorTop - OPEN_GAP));
-  const ideal =
-    pick(Number.POSITIVE_INFINITY) ??
-    (cueOverBox(atFirst) ? Math.max(0, Math.floor(anchorTop - OPEN_GAP_CUE)) : atFirst);
+  const ideal = pick(Number.POSITIVE_INFINITY) ?? atFirst;
   const maxTop = Number.isFinite(view) ? Math.max(0, Math.floor(y(endMin) - view)) : Number.POSITIVE_INFINITY;
   if (ideal <= maxTop) return { top: ideal, extendMin: 0 };
   const reachable = pick(maxTop);

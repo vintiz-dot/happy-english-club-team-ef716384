@@ -43,24 +43,21 @@ const m = (hhmm) => { const [h, mm] = hhmm.split(":").map(Number); return h * 60
 const hm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(Math.round(minutes % 60)).padStart(2, "0")}`;
 const L = (day, start, end) => ({ day, start: m(start), end: m(end) });
 
-// What a screen shows at an opening: every box, the top edge, each day's cue, the first lesson.
+// What a screen shows at an opening: every box, the top edge, the first lesson. C7 (R10-ADMIN Minors S12, S13): the
+// "↑ earlier" cue sits in the day row's own line now, never over the grid, so there is no "pill on a box" to check;
+// the openings below are the C7 rule's (schedule-grid-c7adm.test.mjs models the cue line's height too).
 function check(lessons, first, firstDay, axis, view, plan) {
   const y = (minutes) => (minutes - axis.startMin) * axis.pxPerMin;
   const T = plan.top;
   const bodyEnd = y(Math.min(24 * 60, axis.endMin + plan.extendMin));
   const maxTop = Math.max(0, bodyEnd - view);
   const cut = lessons.filter((l) => !G.endsAbove(l, T, axis.startMin, axis.pxPerMin) && y(l.start) < T - 0.5);
-  const days = [...new Set(lessons.map((l) => l.day))];
-  const cueOver = days.filter((d) => {
-    const own = lessons.filter((l) => l.day === d);
-    return own.some((l) => G.endsAbove(l, T, axis.startMin, axis.pxPerMin)) && G.boxUnderCue(own, T, axis.startMin, axis.pxPerMin);
-  });
   const anchor = lessons.filter((l) => l.day === firstDay && l.start === first);
   const anchorEnd = Math.max(...anchor.map((l) => y(G.drawnEnd(l.start, l.end))));
-  const whole = T <= y(first) - G.OPEN_GAP + 0.5 && T + view >= Math.min(anchorEnd, y(first) - G.OPEN_GAP_CUE + view) - 0.5;
-  return { reachable: T <= maxTop + 0.5, cut, cueOver, whole, opensAt: hm(axis.startMin + T / axis.pxPerMin) };
+  const whole = T <= y(first) - G.OPEN_GAP + 0.5 && T + view >= Math.min(anchorEnd, y(first) - G.OPEN_GAP + view) - 0.5;
+  return { reachable: T <= maxTop + 0.5, cut, whole, opensAt: hm(axis.startMin + T / axis.pxPerMin) };
 }
-const clean = (r) => r.reachable && r.cut.length === 0 && r.cueOver.length === 0 && r.whole;
+const clean = (r) => r.reachable && r.cut.length === 0 && r.whole;
 
 // ---------------------------------------------------------------- 1. the opening with the clamp (S9)
 console.log("1. the grid opens where its box can scroll (R9-ADMIN Major S9)");
@@ -76,10 +73,9 @@ console.log("1. the grid opens where its box can scroll (R9-ADMIN Major S9)");
   const r = check(lessons, m("17:30"), "tue", axis, view, plan);
   ok("R9 (d): the opening can be scrolled to", r.reachable, JSON.stringify(plan));
   ok("R9 (d): no box crosses the top edge (the 15:00 box was cut under the day row)", r.cut.length === 0, r.opensAt);
-  ok("R9 (d): no cue pill over a box (\"↑ 09:00\" sat on the 15:00 box's teacher)", r.cueOver.length === 0, r.opensAt);
   ok("R9 (d): today's 17:30-19:00 lesson is whole on screen", r.whole, r.opensAt);
   // What C5 did with the same box: 28 px above 17:30, which the browser clamped to the furthest the box scrolls.
-  const c5 = Math.min(Math.round((m("17:30") - axis.startMin) * PX - G.OPEN_GAP_CUE), (axis.endMin - axis.startMin) * PX - view);
+  const c5 = Math.min(Math.round((m("17:30") - axis.startMin) * PX - 28), (axis.endMin - axis.startMin) * PX - view);
   const before = check(lessons, m("17:30"), "tue", axis, view, { top: c5, extendMin: 0 });
   ok("the case catches the bug: C5's clamped opening cut the 15:00 box", before.cut.length === 1, before.opensAt);
 }
@@ -112,21 +108,18 @@ for (const [size, view] of SIZES) {
   const plan = G.openingPlan(WEEK2, m("17:30"), AXIS2, view);
   const r = check(WEEK2, m("17:30"), "tue", AXIS2, view, plan);
   opened[size] = { ...plan, at: r.opensAt };
-  ok(`week-2 at ${size}: reachable, nothing cut at the top, no pill on a box, today's lesson whole (opens ${r.opensAt}${plan.extendMin ? `, axis +${plan.extendMin / 60} h` : ""})`,
+  ok(`week-2 at ${size}: reachable, nothing cut at the top, today's lesson whole (opens ${r.opensAt}${plan.extendMin ? `, axis +${plan.extendMin / 60} h` : ""})`,
     clean(r), JSON.stringify({ plan, ...r }));
 }
-// What each size does, in words.
-ok("1280 x 900 and 1440 x 900 (the box stops at 15:24 / 15:10): open higher, the weekend's 15:00 boxes whole under Saturday's cue band",
-  opened["1280 x 900"].top <= Math.floor((m("15:00") - m("08:00")) * PX - G.OPEN_GAP_CUE) && opened["1440 x 900"].top <= Math.floor((m("15:00") - m("08:00")) * PX - G.OPEN_GAP_CUE) &&
-  opened["1280 x 900"].extendMin === 0 && opened["1440 x 900"].extendMin === 0, JSON.stringify(opened));
+// What each size does, in words (C7: no cue band in the grid, so no size runs the axis on).
+ok("1280 x 900, 1440 x 900 and 1024 x 900 (the box stops short of 17:22): open above the weekend's 15:00 boxes, whole, no hours added",
+  ["1280 x 900", "1440 x 900", "1024 x 900"].every((size) => opened[size].top <= Math.floor((m("15:00") - m("08:00")) * PX - G.OPEN_GAP) && opened[size].extendMin === 0),
+  JSON.stringify(opened));
 ok("1280 x 800: opens at the furthest the box scrolls (16:00 has ended there: the 15:00 boxes are above, with their cues)",
   opened["1280 x 800"].top === Math.max(0, Math.floor((m("20:00") - m("08:00")) * PX - 194)) && opened["1280 x 800"].extendMin === 0, JSON.stringify(opened["1280 x 800"]));
 ok("1024 x 768: today's 17:30 near the top (C5's place, or the furthest the 240 px box scrolls), the 15:00 boxes above with their cues",
   opened["1024 x 768"].top <= Math.floor((m("17:30") - m("08:00")) * PX - G.OPEN_GAP) && opened["1024 x 768"].top >= Math.ceil((m("16:00") - m("08:00")) * PX) &&
   opened["1024 x 768"].extendMin === 0, JSON.stringify(opened["1024 x 768"]));
-ok("1024 x 900: no reachable place keeps today's lesson whole with the 15:00 boxes whole, so the axis runs on (whole hours, empty)",
-  opened["1024 x 900"].extendMin > 0 && opened["1024 x 900"].extendMin % 60 === 0 && opened["1024 x 900"].top === Math.floor((m("17:30") - m("08:00")) * PX - G.OPEN_GAP),
-  JSON.stringify(opened["1024 x 900"]));
 
 // Every view height, for three openings (a weekday's 17:30, Saturday's 09:00 when today is Friday or Saturday, Sunday's
 // 15:00): the four rules hold everywhere.
@@ -139,7 +132,7 @@ ok("1024 x 900: no reachable place keeps today's lesson whole with the 15:00 box
       if (!clean(r)) bad.push({ first, view, plan, r });
     }
   }
-  ok("week-2, every view from 60 to 800 px and three openings: reachable, nothing cut, no pill on a box, the first lesson whole",
+  ok("week-2, every view from 60 to 800 px and three openings: reachable, nothing cut, the first lesson whole",
     bad.length === 0, JSON.stringify(bad.slice(0, 3)));
 }
 
@@ -152,19 +145,14 @@ ok("1024 x 900: no reachable place keeps today's lesson whole with the 15:00 box
 // A whole axis that fits the box: no scroll at all.
 eq("a box taller than the whole axis opens at its top", G.openingPlan(WEEK2, m("17:30"), AXIS2, 900), { top: 0, extendMin: 0 });
 
-// ---------------------------------------------------------------- 2. the cue is never drawn over a box
-console.log("2. the \"↑ earlier\" cue and the boxes of its day");
+// ---------------------------------------------------------------- 2. the cue and its press
+// C7 (R10-ADMIN Minors S12, S13): the cue sits in the day row's own line (schedule-grid-c7adm.test.mjs), so C6's
+// "no cue over a box" rule (boxUnderCue) went with the band it guarded.
+console.log("2. the \"↑ earlier\" cue's press");
 {
   const axis = m("08:00");
   const y = (t) => (m(t) - axis) * PX;
-  const sat = [L("sat", "09:00", "10:30"), L("sat", "15:00", "16:00")];
-  ok("a box starting inside the cue's band: no cue", G.boxUnderCue(sat, y("15:00") - 10, axis, PX));
-  ok("a box cut at the top edge: no cue", G.boxUnderCue(sat, y("15:30"), axis, PX));
-  ok("a box starting just under the band: the cue is drawn", !G.boxUnderCue(sat, y("15:00") - G.OPEN_GAP_CUE, axis, PX));
-  ok("boxes all above the top: the cue is drawn", !G.boxUnderCue(sat, y("16:00"), axis, PX));
   const grid = src("src/components/calendar/TimeGridView.tsx");
-  ok("the grid draws a day's cue only while none of its boxes is under it",
-    /boxUnderCue\(lessons, top, startMin, PX_PER_MIN\)/.test(grid) && /!aboveDay\?\.blocked \? above\[above\.length - 1\] : null/.test(grid));
   ok("the cues are read before the first paint and again after every fit of the box (R9 (c))",
     /useLayoutEffect\(\(\) => \{\s*const el = scrollRef\.current;\s*if \(!el\) return;\s*const perDay/.test(grid) && /reopenRef\.current\(\);/.test(grid) && /readRef\.current\(\);\s*\};/.test(grid));
   ok("the cue's press uses the opening's rule with the earlier lesson first (on its own day)",
@@ -261,15 +249,19 @@ console.log("6. the profile says the class's weekly lessons (R9-ADMIN Minor P5)"
 {
   const S = await load("src/lib/classSlotsLine.ts");
   const slot = (dayOfWeek, startTime, endTime) => ({ dayOfWeek, startTime, endTime });
+  // C7 (R10-ADMIN consistency): a time range is written with an en dash (U+2013), as the Schedule's boxes write it.
   eq("days and times, Monday first, as the class page writes them",
-    S.describeSlots([slot(3, "17:30:00", "19:00:00"), slot(1, "17:30", "19:00")]), "Mon 17:30-19:00, Wed 17:30-19:00");
-  eq("Sunday is the week's last day, as on the Schedule", S.describeSlots([slot(0, "15:00", "16:00"), slot(6, "15:00", "16:00")]), "Sat 15:00-16:00, Sun 15:00-16:00");
+    S.describeSlots([slot(3, "17:30:00", "19:00:00"), slot(1, "17:30", "19:00")]), "Mon 17:30–19:00, Wed 17:30–19:00");
+  eq("Sunday is the week's last day, as on the Schedule", S.describeSlots([slot(0, "15:00", "16:00"), slot(6, "15:00", "16:00")]), "Sat 15:00–16:00, Sun 15:00–16:00");
   eq("no slots: nothing", S.describeSlots([]), null);
   eq("a day's slots by their time, an unpadded \"9:00:00\" written whole", S.describeSlots([slot(6, "10:30", "12:00"), slot(6, "9:00:00", "10:30")]),
-    "Sat 09:00-10:30, Sat 10:30-12:00");
+    "Sat 09:00–10:30, Sat 10:30–12:00");
+  eq("the parts, for a screen that keeps each slot on one line", S.slotParts([slot(4, "17:30", "19:00"), slot(2, "17:30", "19:00")]),
+    ["Tue 17:30–19:00", "Thu 17:30–19:00"]);
+  eq("no slots: no parts", S.slotParts([]), []);
   const overview = src("src/components/student/StudentOverviewTab.tsx");
-  ok("the profile's fact is \"Weekly lessons\" from the class page's own line; \"Lesson length\" only without slots",
-    /label="Weekly lessons"/.test(overview) && /describeSlots\(slots\)/.test(overview) && /label="Lesson length"/.test(overview) && !/label="Pattern"/.test(overview));
+  ok("the profile's fact is \"Weekly lessons\" from the class page's own slots; \"Lesson length\" only without slots",
+    /label="Weekly lessons"/.test(overview) && /slotParts\(slots\)/.test(overview) && !/\.split\(", "\)/.test(overview) && /label="Lesson length"/.test(overview) && !/label="Pattern"/.test(overview));
   ok("the class page reads the same line", /import \{ describeSlots \} from "@\/lib\/classSlotsLine";/.test(src("src/pages/ClassDetail.tsx")) && !/function describeSlots/.test(src("src/pages/ClassDetail.tsx")));
 }
 

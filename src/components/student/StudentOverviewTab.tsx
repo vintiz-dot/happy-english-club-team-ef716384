@@ -7,7 +7,7 @@ import { StudentEditDrawer } from "@/components/admin/StudentEditDrawer";
 import { ClassLeaderboardShared } from "@/components/shared/ClassLeaderboardShared";
 import { PointsBreakdownChart } from "./PointsBreakdownChart";
 import { describePattern, parseWeeklySlots } from "@/lib/classSchedule";
-import { describeSlots } from "@/lib/classSlotsLine";
+import { slotParts } from "@/lib/classSlotsLine";
 import {
   EmptyState,
   ErrorState,
@@ -252,10 +252,11 @@ export function StudentOverviewTab({
     const firstRow = rows[0];
     const rowClass = classOf(firstRow);
     // C6 (R9-ADMIN Minor P5): "Pattern" showed only a length ("1h 30m"). The class's weekly lessons now, as the class
-    // page's header writes them ("Mon 17:30-19:00, Wed 17:30-19:00"); a class with no weekly slots says its lesson
-    // length, under that name.
+    // page's header writes them ("Mon 17:30–19:00, Wed 17:30–19:00"); a class with no weekly slots says its lesson
+    // length, under that name. C7: the slots come as parts (slotParts), not a joined line taken apart again.
     const slots = details ? parseWeeklySlots(details.schedule_template) : [];
-    const weekly = describeSlots(slots);
+    const weeklyParts = slotParts(slots);
+    const weekly = weeklyParts.length > 0 ? weeklyParts : null;
     const lessonLength =
       details && !weekly
         ? describePattern(slots) ??
@@ -315,10 +316,10 @@ export function StudentOverviewTab({
           {details?.showAgeRange && details.age_range ? <Fact label="Ages">{details.age_range}</Fact> : null}
           {/* A class running 2h on Wednesday and 90m on Saturday would otherwise
               advertise a single wrong number: the pattern is shown whole, each lesson with its day and times, each
-              kept on one line ("Mon 17:30-19:00"), wrapping between them. */}
+              kept on one line ("Mon 17:30–19:00"), wrapping between them. */}
           {weekly ? (
             <Fact label="Weekly lessons" numeric>
-              {weekly.split(", ").map((slot, i) => (
+              {weekly.map((slot, i) => (
                 <Fragment key={`${slot}-${i}`}>
                   {i > 0 ? ", " : null}
                   <span className="whitespace-nowrap">{slot}</span>
@@ -485,17 +486,18 @@ export function StudentOverviewTab({
                         title={enrollment.class?.name || "Class"}
                         description={`Teacher: ${enrollment.class?.default_teacher?.full_name || "Not set"}`}
                         fields={[
-                          {
-                            label: "Dates",
-                            value: `${shortDate(enrollment.start_date)}${enrollment.end_date ? ` to ${shortDate(enrollment.end_date)}` : " to now"}`,
-                            numeric: true,
-                          },
+                          // C7 (R10-ADMIN Major P6): the dates are two fields, From and To, as the Enrolments tab
+                          // writes them. One "15 Jun 2026 to 15 Aug 2026" field kept on one line was wider than its
+                          // half of the phone row and was printed over the session rate. Session rate is not
+                          // `numeric` either: its amount stays whole by itself (Money) and its note wraps under it,
+                          // inside its own half.
+                          { label: "From", value: shortDate(enrollment.start_date), numeric: true },
+                          { label: "To", value: enrollment.end_date ? shortDate(enrollment.end_date) : "Now", numeric: true },
                           {
                             label: "Session rate",
                             value: (
                               <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd} stacked ended={hasEnded(enrollment)} />
                             ),
-                            numeric: true,
                           },
                           ...(enrollment.discount_type
                             ? [
