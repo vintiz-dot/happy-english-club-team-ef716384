@@ -98,7 +98,8 @@ export async function resumeWithin(ctx: AudioContext | null, ms = 1000): Promise
   } catch {
     /* the state says it */
   }
-  return ctx.state === "running";
+  // resume() changes the state; read it afresh (TypeScript keeps the narrowing from before the await).
+  return (ctx.state as AudioContextState) === "running";
 }
 
 /** Nothing uses the sound now: let the context sleep (it is resumed by the next tap or start). */

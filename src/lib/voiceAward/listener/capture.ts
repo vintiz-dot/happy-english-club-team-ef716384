@@ -172,7 +172,8 @@ async function resumeWithin(ctx: AudioContext, ms: number): Promise<boolean> {
   } catch {
     /* the state says it */
   }
-  return ctx.state === "running";
+  // resume() changes the state; read it afresh (TypeScript keeps the narrowing from before the await).
+  return (ctx.state as AudioContextState) === "running";
 }
 
 const modules = new WeakMap<BaseAudioContext, Promise<void>>();
