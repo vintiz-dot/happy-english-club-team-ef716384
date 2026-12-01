@@ -5,7 +5,7 @@
  * never a debt of 0; a "too many requests" answer waits (shared pause, shown on screen)
  * and tries again. Display only: what is sent with a payment is unchanged.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { functionErrorBody, statusOfFunctionError } from "@/lib/familyPaymentGuard";
 import { functionErrorMessage } from "@/lib/functionError";
@@ -72,6 +72,22 @@ export function useSecondsUntil(until: number): number {
     return () => window.clearInterval(timer);
   }, [until]);
   return until > now ? Math.ceil((until - now) / 1000) : 0;
+}
+
+/**
+ * What a screen reader hears about a wait (C5, R8-FINANCE Minor 7): `start` once when the wait
+ * begins and `end` once when it is over, never the countdown each second (the visible countdown
+ * is drawn aria-hidden beside it). Both sentences must not change while the wait runs.
+ */
+export function useWaitAnnouncement(waiting: boolean, start: string, end: string): string {
+  const [said, setSaid] = useState("");
+  const was = useRef(false);
+  useEffect(() => {
+    if (waiting && !was.current) setSaid(start);
+    else if (!waiting && was.current) setSaid(end);
+    was.current = waiting;
+  }, [waiting, start, end]);
+  return said;
 }
 
 /** Several children, a few at a time (calculate-tuition takes 30 a minute), answers in the same order. */

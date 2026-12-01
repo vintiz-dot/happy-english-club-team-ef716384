@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PayRateHistory } from "@/components/admin/staff/PayRateHistory";
 import { describeRate } from "@/lib/payRate";
 import { teacherPayrollView } from "@/lib/teacherPayrollView";
+import { Money } from "@/components/aurelia";
 
 interface TAProfileDrawerProps {
   ta: any;
@@ -237,13 +238,15 @@ export function TAProfileDrawer({ ta, onClose }: TAProfileDrawerProps) {
                     </CardTitle>
                   </CardHeader>
                 </Card>
-                <Card>
+                {/* The whole figure, never "1620K" (C5, R7 Minor 7 carried in R8): the money card spans
+                    both columns so the amount always fits whole, through the one formatter. */}
+                <Card className="col-span-2">
                   <CardHeader className="pb-2">
                     <CardDescription className="flex items-center gap-1.5 text-xs">
                       <DollarSign className="h-3.5 w-3.5" />
-                      Earnings (VND)
+                      Earnings
                     </CardDescription>
-                    <CardTitle className="text-2xl">{taFigures && taFigures.earned !== null ? `${(taFigures.earned / 1000).toFixed(0)}K` : unavailable}</CardTitle>
+                    <CardTitle className="text-hec-h3">{taFigures && taFigures.earned !== null ? <Money amount={taFigures.earned} /> : unavailable}</CardTitle>
                   </CardHeader>
                 </Card>
               </div>

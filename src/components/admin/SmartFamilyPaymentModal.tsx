@@ -20,7 +20,8 @@ import { showSeal } from "@/components/fx/showSeal";
 import { ErrorState, StatusBadge, TextLink } from "@/components/aurelia";
 import { FAMILY_BALANCES, joinNames } from "@/lib/copy/finance";
 import { newReadPause, type BalanceRead } from "@/lib/familyBalanceRead";
-import { readChildBalance, readChildBalances, useSecondsUntil } from "./readFamilyBalances";
+import { readChildBalance, readChildBalances, useSecondsUntil, useWaitAnnouncement } from "./readFamilyBalances";
+import { useAuth } from "@/hooks/useAuth";
 import {
   PendingFamilyPaymentsPanel,
   invalidateAfterFamilyPayment,
@@ -34,8 +35,8 @@ import {
   FAMILY_PAYMENT_RETRY,
   afterLookup,
   afterResend,
+  familiesWithKeptPayments,
   forgetInFlight,
-  forgetMonthInFlight,
   functionErrorBody,
   holdFamily,
   holdsAfter,
@@ -43,6 +44,7 @@ import {
   newRetryKey,
   readFamilyPaymentError,
   readGuard,
+  readInFlight,
   recordedHref,
   releaseFamily,
   releaseMonth,
@@ -148,7 +150,12 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   // While calculate-tuition asks to wait (429), until when (display only).
   const [waitUntil, setWaitUntil] = useState(0);
   const waitSeconds = useSecondsUntil(waitUntil);
+  // Said once when a wait starts and once when it ends, never each second (C5, R8 Minor 7).
+  const waitSaid = useWaitAnnouncement(waitSeconds > 0, FAMILY_BALANCES.waitStarted, FAMILY_BALANCES.waitEnded);
   const pauseRef = useRef(newReadPause(setWaitUntil));
+  // The signed-in admin (C5, R8 Major 1): a payment kept in flight is theirs, and only theirs are shown.
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   // Each family or month read gets a number; an answer to an older one is dropped.
   const balanceRun = useRef(0);
 
@@ -179,6 +186,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   // keys each time the dialog opens; Send again uses the same key.
   const pending = usePendingFamilyPayments({
     open,
+    userId,
     send: sendSmartFamilyPayment,
     nameOf: (id) => families.find((f) => f.id === id)?.name ?? null,
     onSettled: (entry) => releaseHold(entry.familyId, entry.month),
@@ -359,12 +367,12 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   const formMonthLabel = dayjs(`${formData.month}-01`).format("MMMM YYYY");
   // Held only by a payment in flight (listed in the panel above): the panel is where it is settled.
   const heldOnlyByPending = pendingHere && !isHeld(holds, selectedFamilyId, formData.month);
-  // Opens Finance > Recorded for the month and counts as having looked for every held
-  // family of that month (the same rule as Batch Payment), its payments in flight included;
-  // the dialog closes so the list shows.
+  // Opens Finance > Recorded for the month and counts as having looked for every family this
+  // tab held for that month (the same rule as Batch Payment); the dialog closes so the list
+  // shows. A payment kept in flight is NOT forgotten here (C5, R8 Major 1): another tab may
+  // still be sending it. It goes when its own key is answered, or by "I have checked" on it.
   const checkRecorded = (month: string) => {
     setHolds((prev) => releaseMonth(prev, month));
-    forgetMonthInFlight(inFlightStorage(), month);
     handleClose();
   };
 
@@ -390,6 +398,14 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       return;
     }
 
+    // Read the store again just before sending (C5, R8 Major 1): a payment for this family and
+    // month kept since the dialog opened (another tab of this admin) holds it too. Shown above.
+    if (familiesWithKeptPayments(readInFlight(inFlightStorage(), userId, Date.now()), [selectedFamilyId], formData.month).length > 0) {
+      toast.warning(FAMILY_PAYMENT_PENDING.holdsRecord(selectedFamilyName, formMonthLabel));
+      pending.reload();
+      return;
+    }
+
     setLoading(true);
     setSubmitError(null);
     setUnclear(null);
@@ -408,9 +424,10 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
         // payment sent again (Retry) is never a second one.
         idempotencyKey: newRetryKey(),
       };
-      // Kept in this tab BEFORE it is sent (C4, R7 Major 3): a tab lost on the way still
-      // knows the payment and its key, and the next dialog asks about it first.
-      rememberInFlight(inFlightStorage(), payload, formData.memo.trim() ? "typed" : "none", Date.now());
+      // Kept in this browser BEFORE it is sent (C4, R7 Major 3), owned by the admin sending it
+      // (C5): a tab lost on the way still knows the payment and its key, and the next dialog
+      // this admin opens asks about it first.
+      rememberInFlight(inFlightStorage(), payload, formData.memo.trim() ? "typed" : "none", Date.now(), userId);
       sent = payload;
 
       const data = await sendSmartFamilyPayment(payload);
@@ -615,9 +632,11 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                 {loadingBalances && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}
               </div>
 
-              {/* The tuition function asked to wait: said, never a silent gap (C4). */}
+              {/* The server asked to wait: said, never a silent gap (C4). A screen reader hears the
+                  start and the end; the countdown itself is not announced each second (C5, R8 Minor 7). */}
+              <p role="status" className="sr-only">{waitSaid}</p>
               {waitSeconds > 0 && (
-                <p role="status" className="text-hec-small text-hec-ink-soft">{FAMILY_BALANCES.waiting(waitSeconds)}</p>
+                <p aria-hidden="true" className="text-hec-small text-hec-ink-soft">{FAMILY_BALANCES.waiting(waitSeconds)}</p>
               )}
 
               {childrenFailed ? (
@@ -628,7 +647,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                 />
               ) : loadingBalances ? (
                 <div className="border border-hec-line rounded-hec-md divide-y divide-hec-line" role="status" aria-label="Reading each child's balance">
-                  {[1, 2, 3].map((i) => (
+                  {/* Two rows: every family listed here has two or more children (C5, R8 Minor 6). */}
+                  {[1, 2].map((i) => (
                     <div key={i} className="flex items-center justify-between p-3">
                       <div className="flex items-center gap-3">
                         <Skeleton className="h-6 w-6 rounded-full" />
@@ -826,7 +846,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                       Payment allocation preview
                     </div>
                     <p className="text-hec-caption text-hec-ink-soft">
-                      A preview worked out on this page from the debts above. smart-family-payment decides the real split when you record the payment; the message afterwards says what it did.
+                      A preview worked out on this page from the debts above. The server decides the real split when you record the payment; the message afterwards says what it did.
                     </p>
 
                     <div className="space-y-2">

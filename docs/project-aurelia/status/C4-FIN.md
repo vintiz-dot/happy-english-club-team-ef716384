@@ -1,5 +1,7 @@
 Where I am / next step: done. Every R7-FINANCE item in my files is written and committed on `aurelia/c4-fin` (base `1bc496e1`); code-review (medium) ran and its 7 findings are fixed. Suites pass (see the end). Not type-checked and not rendered in a browser (shared machine); the preview addresses were rendered in JSDOM over the preview's fake client (scratch check, outside the repo) and each reached its state. Next: the lead type-checks, renders the URLs below at 390 / 768 / 1024 / 1280 with reduced motion, and passes the money-gate note on.
 
+Correction (C5, R8-FINANCE section 3): after this round the lead moved the in-flight record from sessionStorage to **localStorage** (`04363938`, `inFlightStorage()`); "this tab's sessionStorage" below (Major F3 and the money-gate note) describes the C4 build, not what shipped. Since C5 each entry also has an owner (the admin who sent it), Send again is offered for 30 minutes only, and entries are dropped after 3 days: see `status/C5-FIN.md`.
+
 # C4-FIN status (finance: corrective round 4, R7-FINANCE)
 
 ## One line per finding

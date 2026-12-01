@@ -262,6 +262,9 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
   // whether the month is closed is not known, and a close now would leave the child out
   // again (C3, QA-ENGINEERING-3). Close is not offered; the reason is said above it.
   const { read: summaryRead, failed: summaryFailed, notKnown: notKnownCount } = useClosingKnown(month);
+  // Closing is blocked by the Summary (not read yet, or a child unpriced): the panel saying so comes
+  // first, the "Pressing Close..." sentence is not said, and the fields wait with the button (C5, R8 Minor 2).
+  const closeBlocked = !summaryRead || notKnownCount > 0;
   const closeDisabled =
     closeMutation.isPending ||
     counting ||
@@ -291,6 +294,51 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
         </DialogHeader>
 
         <div className="space-y-4 text-hec-small text-hec-ink">
+          {/* C5 (R8-FINANCE Minor 2): what keeps Close off comes FIRST, before the counts and the fields. */}
+          {/* The Summary has not read this month in this visit (C4, R7 Minor 2): whether a billed
+              child is unpriced and missing from the closing copy cannot be told yet, so Close
+              waits for it. The link opens the Summary, which reads it; Close follows by itself. */}
+          {!summaryRead && (
+            <div role="status" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
+              <p className="flex items-start gap-2 font-medium text-hec-warn">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0">
+                  {summaryFailed ? CLOSING_NOT_KNOWN.summaryFailedTitle(formatMonthLabel(month)) : CLOSING_NOT_KNOWN.summaryFirstTitle(formatMonthLabel(month))}
+                </span>
+              </p>
+              <p className="mt-1 text-hec-ink-soft">
+                {summaryFailed ? CLOSING_NOT_KNOWN.summaryFailed(formatMonthLabel(month)) : CLOSING_NOT_KNOWN.summaryFirst(formatMonthLabel(month))}
+              </p>
+              <TextLink
+                to={`/admin?tab=finance&sub=summary&month=${encodeURIComponent(month)}`}
+                onClick={onClose}
+                arrow
+              >
+                {`Summary for ${formatMonthLabel(month)}`}
+              </TextLink>
+            </div>
+          )}
+
+          {/* Whether the month is closed is not known (C3): Close is off, and this says why. */}
+          {summaryRead && notKnownCount > 0 && (
+            <div role="status" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
+              <p className="flex items-start gap-2 font-medium text-hec-warn">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0">{CLOSING_NOT_KNOWN.title(formatMonthLabel(month))}</span>
+              </p>
+              <p className="mt-1 text-hec-ink-soft">{CLOSING_NOT_KNOWN.close(notKnownCount, formatMonthLabel(month))}</p>
+              {/* This is the Summary's last read, kept in the page: the Summary reads it again
+                  on its own (Read again there), and Close follows as soon as it is known. */}
+              <TextLink
+                to={`/admin?tab=finance&sub=summary&month=${encodeURIComponent(month)}`}
+                onClick={onClose}
+                arrow
+              >
+                {`Summary for ${formatMonthLabel(month)}`}
+              </TextLink>
+            </div>
+          )}
+
           {countsUnknown ? (
             <div role="alert" className="space-y-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4">
               <p className="flex items-start gap-2 font-medium text-hec-warn">
@@ -333,7 +381,7 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               <Row label="To be snapshotted" value={willActuallyWrite} bold />
             </div>
           )}
-          {!counting && !countsUnknown && (
+          {!counting && !countsUnknown && !closeBlocked && (
             <p className="break-words text-hec-small text-hec-ink-soft">
               {willActuallyWrite === 0
                 ? alreadyClosedCount > 0
@@ -353,6 +401,7 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               value={closeReason}
               onChange={(e) => setCloseReason(e.target.value)}
               maxLength={500}
+              disabled={closeBlocked}
             />
           </div>
 
@@ -367,6 +416,7 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
                   checked={allowSupersede}
                   onCheckedChange={(v) => setAllowSupersede(!!v)}
                   className="mt-1"
+                  disabled={closeBlocked}
                 />
                 <span>
                   Re-close anyway. Existing snapshots will be marked superseded (kept for audit) and a new
@@ -384,53 +434,10 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
                     value={supersedeReason}
                     onChange={(e) => setSupersedeReason(e.target.value)}
                     maxLength={500}
+                    disabled={closeBlocked}
                   />
                 </div>
               )}
-            </div>
-          )}
-
-          {/* The Summary has not read this month in this visit (C4, R7 Minor 2): whether a billed
-              child is unpriced and missing from the closing copy cannot be told yet, so Close
-              waits for it. The link opens the Summary, which reads it; Close follows by itself. */}
-          {!summaryRead && (
-            <div role="status" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
-              <p className="flex items-start gap-2 font-medium text-hec-warn">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="min-w-0">
-                  {summaryFailed ? CLOSING_NOT_KNOWN.summaryFailedTitle(formatMonthLabel(month)) : CLOSING_NOT_KNOWN.summaryFirstTitle(formatMonthLabel(month))}
-                </span>
-              </p>
-              <p className="mt-1 text-hec-ink-soft">
-                {summaryFailed ? CLOSING_NOT_KNOWN.summaryFailed(formatMonthLabel(month)) : CLOSING_NOT_KNOWN.summaryFirst(formatMonthLabel(month))}
-              </p>
-              <TextLink
-                to={`/admin?tab=finance&sub=summary&month=${encodeURIComponent(month)}`}
-                onClick={onClose}
-                arrow
-              >
-                {`Summary for ${formatMonthLabel(month)}`}
-              </TextLink>
-            </div>
-          )}
-
-          {/* Whether the month is closed is not known (C3): Close is off, and this says why. */}
-          {summaryRead && notKnownCount > 0 && (
-            <div role="status" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
-              <p className="flex items-start gap-2 font-medium text-hec-warn">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="min-w-0">{CLOSING_NOT_KNOWN.title(formatMonthLabel(month))}</span>
-              </p>
-              <p className="mt-1 text-hec-ink-soft">{CLOSING_NOT_KNOWN.close(notKnownCount, formatMonthLabel(month))}</p>
-              {/* This is the Summary's last read, kept in the page: the Summary reads it again
-                  on its own (Read again there), and Close follows as soon as it is known. */}
-              <TextLink
-                to={`/admin?tab=finance&sub=summary&month=${encodeURIComponent(month)}`}
-                onClick={onClose}
-                arrow
-              >
-                {`Summary for ${formatMonthLabel(month)}`}
-              </TextLink>
             </div>
           )}
 

@@ -157,19 +157,25 @@ export function createPaymentKeyStore(storage: KeyStorage | null = null, makeKey
 /** The button that lets a genuinely different payment of the same amount through. */
 export const DIFFERENT_PAYMENT_LABEL = "This is a different payment - record it too";
 
+/** "2026-11" -> "November 2026" (Aurelia C5, R8-FINANCE Minor 9: a month in words, as every finance screen says it). */
+function monthWords(month: string): string {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return month;
+  return new Date(`${month}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
 /** What a screen says when record-payment refused an attempt as a duplicate of one that got no answer before. */
 export function waitingDuplicateMessage(a: PaymentAttempt, who?: string): string {
   const what = a.kind === "correction" ? "correction" : "payment";
-  return `An identical ${what} of ${formatVND(Math.trunc(Number(a.amount)))} for ${a.month}${who ? ` (${who})` : ""} was sent earlier `
-    + `and got no answer at the time. It WAS recorded, so this one was not recorded again (that would count it twice). `
+  return `An identical ${what} of ${formatVND(Math.trunc(Number(a.amount)))} for ${monthWords(a.month)}${who ? ` (${who})` : ""} was sent earlier `
+    + `and got no answer at the time. It was recorded then, so this one was not recorded again (that would count it twice). `
     + `Reload to see it. If this really is a different ${what} of the same amount, choose "${DIFFERENT_PAYMENT_LABEL}" and save again.`;
 }
 
 /** What a screen shows before saving when the entry is exactly one that got no answer before. */
 export function waitingNotice(a: PaymentAttempt): string {
   const what = a.kind === "correction" ? "correction" : "payment";
-  return `An identical ${what} of ${formatVND(Math.trunc(Number(a.amount)))} for ${a.month} was sent earlier and got no answer. `
-    + `Saving again is safe: if that one was recorded, nothing more is recorded.`;
+  return `An identical ${what} of ${formatVND(Math.trunc(Number(a.amount)))} for ${monthWords(a.month)} was sent earlier and got no answer. `
+    + `Saving this same entry again records it at most once: if that one was recorded, nothing more is recorded.`;
 }
 
 function sessionStore(): KeyStorage | null {

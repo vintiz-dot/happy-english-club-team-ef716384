@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle,
@@ -18,7 +18,8 @@ import {
   Users, Check, Loader2, Wallet, ChevronRight, ChevronLeft,
   CheckCircle2, XCircle, CircleHelp, RotateCw,
 } from "lucide-react";
-import { ErrorState, StatusBadge, TextLink } from "@/components/aurelia";
+import { ErrorState, Money, StatusBadge, TextLink } from "@/components/aurelia";
+import { useAuth } from "@/hooks/useAuth";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatVND } from "@/lib/money";
@@ -27,9 +28,9 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { showSeal } from "@/components/fx/showSeal";
-import { FAMILY_BALANCES, FINANCE_ACTIONS, joinNames } from "@/lib/copy/finance";
+import { FAMILY_BALANCES, FAMILY_BATCH_RUN, FINANCE_ACTIONS, joinNames } from "@/lib/copy/finance";
 import { newReadPause, retryAfterSeconds, type BalanceRead } from "@/lib/familyBalanceRead";
-import { readChildBalances, useSecondsUntil } from "./readFamilyBalances";
+import { readChildBalances, useSecondsUntil, useWaitAnnouncement } from "./readFamilyBalances";
 import {
   PendingFamilyPaymentsPanel,
   invalidateAfterFamilyPayment,
@@ -75,8 +76,10 @@ import {
   afterLookup,
   afterResend,
   batchDefaultMemo,
+  currentBatchRun,
+  endBatchRun,
+  familiesWithKeptPayments,
   forgetInFlight,
-  forgetMonthInFlight,
   functionErrorBody,
   holdFamily,
   holdsAfter,
@@ -84,15 +87,21 @@ import {
   newRetryKey,
   readFamilyPaymentError,
   readGuard,
+  readInFlight,
   recordedHref,
   releaseFamily,
   releaseMonth,
   rememberInFlight,
   retryKeyLookup,
+  runInOrder,
   sessionGuardStorage,
   inFlightStorage,
   settlesInFlight,
+  startBatchRun,
   statusOfFunctionError,
+  subscribeBatchRun,
+  updateBatchRun,
+  waitUnlessStopped,
   writeGuard,
   type FamilyPaymentOutcome,
 } from "@/lib/familyPaymentGuard";
@@ -151,6 +160,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   const [readProgress, setReadProgress] = useState({ done: 0, total: 0 });
   const [waitUntil, setWaitUntil] = useState(0);
   const waitSeconds = useSecondsUntil(waitUntil);
+  // Said once when a wait starts and once when it ends, never each second (C5, R8 Minor 7).
+  const waitSaid = useWaitAnnouncement(waitSeconds > 0, FAMILY_BALANCES.waitStarted, FAMILY_BALANCES.waitEnded);
   const pauseRef = useRef(newReadPause(setWaitUntil));
   // Each read of the selection gets a number; an answer to an older one is dropped.
   const debtRun = useRef(0);
@@ -159,6 +170,28 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   // The payment service asked to wait (429) before the next family (C4, R7 Minor 4): shown, never a silent drop.
   const [payWait, setPayWait] = useState<{ until: number; family: string } | null>(null);
   const payWaitSeconds = useSecondsUntil(payWait?.until ?? 0);
+  const payWaitSaid = useWaitAnnouncement(
+    !!payWait && payWaitSeconds > 0,
+    FAMILY_BALANCES.paymentWaitStarted(payWait?.family ?? "the next family"),
+    FAMILY_BALANCES.paymentWaitEnded,
+  );
+  // The signed-in admin (C5, R8 Major 1): each payment kept in flight is theirs.
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  // C5 (R8 Major 2): the run going in this tab, if any (a dialog opened again while an earlier
+  // run still finishes sees it), and the stop flag of the run THIS dialog started. Closing or
+  // leaving the dialog sets it; the loop then stops before the next family. One flag per run,
+  // so reopening the dialog never un-stops a run that was told to stop.
+  const tabRun = useSyncExternalStore(subscribeBatchRun, currentBatchRun, currentBatchRun);
+  const runStop = useRef<{ stopped: boolean } | null>(null);
+  const stopOwnRun = () => {
+    if (runStop.current && !runStop.current.stopped) {
+      runStop.current.stopped = true;
+      updateBatchRun({ stopping: true });
+    }
+  };
+  // A run of an earlier opening of this dialog (or of another one in this tab) is still finishing.
+  const earlierRunGoing = !!tabRun && !processing;
   const [results, setResults] = useState<ProcessingResult[]>([]);
   // The selected families the last run did not send, with the reason (C4).
   const [skippedAtRun, setSkippedAtRun] = useState<SkippedFamily[]>([]);
@@ -179,11 +212,22 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   // Families settled for a month (a Retry, or a payment found in flight, answered recorded or deleted).
   const releaseHolds = (familyIds: string[], month: string) =>
     setUnconfirmed((prev) => familyIds.reduce((acc, id) => releaseFamily(acc, id, month), new Set(prev)));
-  // Recorded lists every bill of the month, so opening it counts as having looked
-  // for every no-answer family of that month at once, its payments in flight included.
+  // Recorded lists every bill of the month, so opening it counts as having looked for every
+  // no-answer family this tab held for that month at once. A payment kept in flight is NOT
+  // forgotten here (C5, R8 Major 1): another tab may still be sending it; it goes when its own
+  // key is answered, or by "I have checked" on it.
   const lookedAt = (month: string) => {
     setUnconfirmed((prev) => releaseMonth(prev, month));
-    forgetMonthInFlight(inFlightStorage(), month);
+  };
+  /**
+   * Hold one family and month at once, in storage as well as on screen (C5, R8 Major 2): a run
+   * cut short by Back still leaves the hold for each family whose answer was unclear.
+   */
+  const holdNow = (familyId: string, month: string) => {
+    const storage = sessionGuardStorage();
+    const next = holdFamily(readGuard(storage), familyId, month);
+    writeGuard(storage, next);
+    setUnconfirmedState(next);
   };
   // The payments of the last run that got no clear answer, as they were sent (keys
   // included), by family, while this dialog stays open: Retry sends exactly these
@@ -208,7 +252,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
    * before anything is read, so the SAME body, key included, is sent again; C4, R7 Minor 4).
    * Any other answer is the family's answer.
    */
-  const sendWithPace = async (call: () => Promise<any>, familyName: string) => {
+  const sendWithPace = async (call: () => Promise<any>, familyName: string, shouldStop: () => boolean = () => false) => {
     for (let waits = 0; ; waits++) {
       try {
         return await call();
@@ -216,8 +260,11 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
         if (e?.status !== 429 || waits >= PAYMENT_MAX_WAITS) throw e;
         const seconds = retryAfterSeconds(429, e?.body ?? null) ?? 30;
         setPayWait({ until: Date.now() + seconds * 1000, family: familyName });
-        await new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
+        // The dialog closed during the wait (C5, R8 Major 2): nothing is sent again; the 429
+        // itself is the answer (refused before anything was read, so nothing was recorded).
+        const stopped = await waitUnlessStopped(seconds * 1000, shouldStop);
         setPayWait(null);
+        if (stopped) throw e;
       }
     }
   };
@@ -239,11 +286,20 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   // keys each time the dialog opens; Send again uses the same key.
   const pending = usePendingFamilyPayments({
     open,
+    userId,
     send: sendSmartFamilyPayment,
     nameOf: (id) => families.find((f) => f.id === id)?.name ?? null,
     onSettled: (entry) => releaseHolds([entry.familyId], entry.month),
     queryClient,
   });
+
+  // Closed while a run is going (the parent closed it), or unmounted (Back, a route change): the
+  // run stops before the next family (C5, R8 Major 2). The family on its way keeps its in-flight
+  // entry until its answer comes, and that answer is still written to storage.
+  useEffect(() => {
+    if (!open) stopOwnRun();
+  }, [open]);
+  useEffect(() => () => stopOwnRun(), []);
 
   // Load families on open
   useEffect(() => {
@@ -489,98 +545,133 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   // Process all payments
   const processAllPayments = async () => {
     if (!tuitionMonth.confirmed) { toast.error("Confirm the tuition month before recording payments"); return; }
-    setProcessing(true);
-    setStep("processing");
-    setProcessingProgress(0);
-
+    const runMonth = sharedSettings.month;
+    const runMonthLabel = dayjs(`${runMonth}-01`).format("MMMM YYYY");
     // Every family whose every child was read and whose amount is above 0 (C4); the
     // others are listed with the reason in the results, as they were before Record.
     const toProcess = toSend;
+    // C5 (R8 Major 2): a family with a payment kept in flight (another tab of this admin may have
+    // written one since the dialog opened) is not sent: the store is read again here, now.
+    const kept = familiesWithKeptPayments(readInFlight(inFlightStorage(), userId, Date.now()), toProcess.map((f) => f.familyId), runMonth);
+    if (kept.length > 0) {
+      const names = toProcess.filter((f) => kept.includes(f.familyId)).map((f) => f.familyName);
+      toast.warning(FAMILY_BATCH_RUN.keptFound(joinNames(names), names.length, runMonthLabel));
+      pending.reload();
+      return;
+    }
+    // One run at a time in this tab (C5, R8 Major 2): an earlier run still finishing keeps this one from starting.
+    if (!startBatchRun(runMonth, toProcess.map((f) => f.familyId))) {
+      toast.warning(FAMILY_BATCH_RUN.stillGoing);
+      return;
+    }
+    const stop = { stopped: false };
+    runStop.current = stop;
+    setProcessing(true);
+    setStep("processing");
+    setProcessingProgress(0);
     setSkippedAtRun(skipped);
 
     const newResults: ProcessingResult[] = [];
     const newUnclear = new Map<string, SentPayment>();
     setRetryNote(null);
     let completed = 0;
+    // Stopped before every family was sent (the dialog was closed or left): never a Seal then.
+    let stoppedEarly = false;
 
-    for (const family of toProcess) {
-      const amount = amountIn(familyAmounts, family.familyId);
-      const familyDebt = debtOfFamily(family) ?? 0;
-      let sent: SentPayment | null = null;
+    try {
+      // One family after another; the run stops before the next family once the dialog is
+      // closed or left (stop.stopped). The family on its way finishes: its answer is its own.
+      const run = await runInOrder(toProcess, async (family) => {
+        const amount = amountIn(familyAmounts, family.familyId);
+        const familyDebt = debtOfFamily(family) ?? 0;
+        let sent: SentPayment | null = null;
 
-      try {
-        const body = {
-          familyId: family.familyId,
-          amount,
-          method: sharedSettings.method,
-          occurredAt: new Date(sharedSettings.occurredAt).toISOString(),
-          memo: sharedSettings.memo || batchDefaultMemo(family.familyName),
-          month: sharedSettings.month,
-          // Only when the extra-credit line was shown (OVERPAYMENT).
-          leftoverHandling: amount > familyDebt ? "credit_next_bill" : undefined,
-          // One key per family's payment (A35): the function records it as the payment's
-          // id, so this payment sent again (Retry) is never a second one.
-          idempotencyKey: newRetryKey(),
-        };
-        // Kept in this tab BEFORE it is sent (C4, R7 Major 3): a tab lost mid-run still
-        // knows each payment on its way and its key; the next dialog asks about it first.
-        rememberInFlight(inFlightStorage(), body, sharedSettings.memo.trim() ? "typed" : "batch-default", Date.now());
-        sent = body;
-        const data = await sendWithPace(() => sendSmartFamilyPayment(body), family.familyName);
-        // A definite answer: no longer in flight.
-        forgetInFlight(inFlightStorage(), body.idempotencyKey);
+        try {
+          const body = {
+            familyId: family.familyId,
+            amount,
+            method: sharedSettings.method,
+            occurredAt: new Date(sharedSettings.occurredAt).toISOString(),
+            memo: sharedSettings.memo || batchDefaultMemo(family.familyName),
+            month: sharedSettings.month,
+            // Only when the extra-credit line was shown (OVERPAYMENT).
+            leftoverHandling: amount > familyDebt ? "credit_next_bill" : undefined,
+            // One key per family's payment (A35): the function records it as the payment's
+            // id, so this payment sent again (Retry) is never a second one.
+            idempotencyKey: newRetryKey(),
+          };
+          // Kept in this browser BEFORE it is sent (C4, R7 Major 3), owned by this admin (C5):
+          // a tab lost mid-run still knows each payment on its way and its key; the next dialog
+          // asks about it first.
+          rememberInFlight(inFlightStorage(), body, sharedSettings.memo.trim() ? "typed" : "batch-default", Date.now(), userId);
+          sent = body;
+          const data = await sendWithPace(() => sendSmartFamilyPayment(body), family.familyName, () => stop.stopped);
+          // A definite answer: no longer in flight.
+          forgetInFlight(inFlightStorage(), body.idempotencyKey);
 
-        newResults.push({
-          familyId: family.familyId,
-          familyName: family.familyName,
-          success: true,
-          outcome: "recorded",
-          amount,
-          allocationsCount: data?.allocations?.length || 0,
-        });
-      } catch (e: any) {
-        const message: string = e?.message || "No answer from the server";
-        const status: number | null = typeof e?.status === "number" ? e.status : null;
-        // The one reading both family dialogs make (C3, QA-ENGINEERING-3): refused
-        // only for a refusal that provably wrote nothing. A deploy from before the
-        // retry key also answers 400 when its own database call failed in transport,
-        // possibly after the payment committed; that answer is "unknown" (it may have
-        // been recorded).
-        const outcome = readFamilyPaymentError({ status, message });
-        newResults.push({
-          familyId: family.familyId,
-          familyName: family.familyName,
-          success: false,
-          outcome,
-          amount,
-          allocationsCount: 0,
-          error: message,
-        });
-        // Refused or already recorded is a definite answer; no answer keeps it in flight, with its key.
-        if (sent && settlesInFlight(outcome)) forgetInFlight(inFlightStorage(), sent.idempotencyKey);
-        // No clear answer: kept, with its key, for Retry while this dialog is open.
-        if (outcome === "unknown" && sent) newUnclear.set(family.familyId, sent);
+          newResults.push({
+            familyId: family.familyId,
+            familyName: family.familyName,
+            success: true,
+            outcome: "recorded",
+            amount,
+            allocationsCount: data?.allocations?.length || 0,
+          });
+        } catch (e: any) {
+          const message: string = e?.message || "No answer from the server";
+          const status: number | null = typeof e?.status === "number" ? e.status : null;
+          // The one reading both family dialogs make (C3, QA-ENGINEERING-3): refused
+          // only for a refusal that provably wrote nothing. A deploy from before the
+          // retry key also answers 400 when its own database call failed in transport,
+          // possibly after the payment committed; that answer is "unknown" (it may have
+          // been recorded).
+          const outcome = readFamilyPaymentError({ status, message });
+          newResults.push({
+            familyId: family.familyId,
+            familyName: family.familyName,
+            success: false,
+            outcome,
+            amount,
+            allocationsCount: 0,
+            error: message,
+          });
+          // Refused or already recorded is a definite answer; no answer keeps it in flight, with its key.
+          if (sent && settlesInFlight(outcome)) forgetInFlight(inFlightStorage(), sent.idempotencyKey);
+          // No clear answer: kept, with its key, for Retry while this dialog is open.
+          if (outcome === "unknown" && sent) newUnclear.set(family.familyId, sent);
+          // Every press with no clear answer (or "already recorded") waits for the admin to look
+          // before it can be sent again, from here or from Record a family payment. Written at
+          // once (C5), so a run cut short still leaves it.
+          if (holdsAfter(outcome)) holdNow(family.familyId, runMonth);
+        }
+
+        completed++;
+        updateBatchRun({ done: completed });
+        setProcessingProgress(Math.round((completed / toProcess.length) * 100));
+      }, () => stop.stopped);
+
+      // Stopped early: the families not reached are listed as not sent, with the reason (never in silence).
+      stoppedEarly = run.stopped;
+      if (run.stopped) {
+        const reached = new Set(newResults.map((r) => r.familyId));
+        setSkippedAtRun((prev) => [
+          ...prev,
+          ...toProcess.filter((f) => !reached.has(f.familyId)).map((f) => ({ familyId: f.familyId, familyName: f.familyName, reason: FAMILY_BATCH_RUN.notReached })),
+        ]);
       }
-
-      completed++;
-      setProcessingProgress(Math.round((completed / toProcess.length) * 100));
+    } finally {
+      endBatchRun();
+      if (runStop.current === stop) runStop.current = null;
     }
 
     setUnclearSent(newUnclear);
     setResults(newResults);
-    setResultsMonth(sharedSettings.month);
-    // Every press with no clear answer (or "already recorded") waits for the admin to
-    // look before it can be sent again, from here or from Record a family payment.
-    const toHold = newResults.filter((r) => holdsAfter(r.outcome));
-    if (toHold.length > 0) {
-      setUnconfirmed((prev) =>
-        toHold.reduce((acc, r) => holdFamily(acc, r.familyId, sharedSettings.month), new Set(prev)),
-      );
-    }
+    setResultsMonth(runMonth);
     setProcessing(false);
     setStep("results");
-    // every family's payment was recorded (the function answered yes for each)
-    if (newResults.length > 0 && newResults.every(r => r.success)) showSeal("Recorded");
+    // every family's payment was recorded (the function answered yes for each), and none was left
+    // unsent by a stop (C5 review: the Seal is global and would show on the page the admin moved to)
+    if (!stoppedEarly && newResults.length > 0 && newResults.every(r => r.success)) showSeal("Recorded");
 
     // Every list the payments changed, the admin home's balances included (C4).
     invalidateAfterFamilyPayment(queryClient);
@@ -615,12 +706,16 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       }
       const updates = new Map<string, Partial<ProcessingResult>>();
       const settled: string[] = [];
+      // Stops before the next family once the dialog is closed or left (C5, R8 Major 2).
+      const stop = { stopped: false };
+      runStop.current = stop;
       for (const r of pendingResults) {
+        if (stop.stopped) break;
         const sent = unclearSent.get(r.familyId)!;
         try {
           // Paced on the payment limit like the first run (C4 review): a 429 is refused before
           // anything is read, so the same body, key included, goes again after the wait.
-          const data = await sendWithPace(() => sendSmartFamilyPayment(sent), r.familyName);
+          const data = await sendWithPace(() => sendSmartFamilyPayment(sent), r.familyName, () => stop.stopped);
           if (afterResend({ data }, sent.idempotencyKey) === "recorded") {
             updates.set(r.familyId, { success: true, outcome: "recorded", allocationsCount: data?.allocations?.length || 0, error: undefined, repeat: data?.repeat === true });
             settled.push(r.familyId);
@@ -650,6 +745,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
         invalidateAfterFamilyPayment(queryClient);
       }
     } finally {
+      if (runStop.current?.stopped === false) runStop.current = null;
       setRetrying(false);
     }
   };
@@ -671,10 +767,19 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
   // Families to send that cannot be sent again until the admin has looked at Recorded
   // (an earlier press for this month got no answer), or whose payment sent before this
-  // page was left is not settled yet (C4). Record stays off while any is to be sent.
+  // page was left is not settled yet (C4). Record stays off while any is to be sent: no run
+  // starts while a family in it is held or has a payment kept in flight (C5, R8 Major 2).
   const waitingToBeChecked = toSend.filter(
     (f) => isHeld(unconfirmed, f.familyId, sharedSettings.month) || pending.pendingFor(f.familyId, sharedSettings.month),
   );
+  // The same families, by why (C5, R8 Minor 5): a tab hold has its link on the row; a payment
+  // kept in flight is checked in the panel at the top.
+  const heldList = waitingToBeChecked.filter((f) => isHeld(unconfirmed, f.familyId, sharedSettings.month)).map((f) => f.familyName);
+  const pendingList = waitingToBeChecked
+    .filter((f) => !isHeld(unconfirmed, f.familyId, sharedSettings.month) && pending.pendingFor(f.familyId, sharedSettings.month))
+    .map((f) => f.familyName);
+  const heldNames = joinNames(heldList);
+  const pendingNames = joinNames(pendingList);
   const monthLabel = dayjs(`${sharedSettings.month}-01`).format("MMMM YYYY");
   // Opens Finance > Recorded for the month and counts as having looked (for every
   // no-answer family of that month); the dialog closes so the list is visible.
@@ -730,7 +835,21 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
         <Separator />
 
         <ScrollArea className="flex-1 pr-4" style={{ minHeight: 0 }}>
-          {/* Payments sent before this page was left, asked about first (C4, R7 Major 3). */}
+          {/* A run started by an earlier opening of this dialog is still finishing in this tab (C5,
+              R8 Major 2): no new run until it ends. */}
+          {(step === "select" || step === "configure") && earlierRunGoing && tabRun && (
+            <div className="py-2">
+              <div role="status" className="space-y-1 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small" data-batch-run-going="">
+                <p className="flex items-center gap-2 font-medium text-hec-warn">
+                  <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+                  <span className="min-w-0">{FAMILY_BATCH_RUN.earlierTitle}</span>
+                </p>
+                <p className="text-hec-ink-soft">{FAMILY_BATCH_RUN.earlierBody(tabRun.done, tabRun.familyIds.length, tabRun.stopping)}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Payments sent with no confirmed answer, asked about first (C4, R7 Major 3; C5). */}
           {(step === "select" || step === "configure") && pending.items.length > 0 && (
             <div className="py-2">
               <PendingFamilyPaymentsPanel pending={pending} onCheckRecorded={checkRecorded} />
@@ -793,17 +912,19 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
               {/* Shared settings */}
               <div className="space-y-3 pt-2">
                 <p className="text-hec-small font-semibold text-hec-ink">Payment details</p>
+                {/* The month first, its confirmation directly under it: the same order as Record a
+                    family payment (C5, R8 Minor 6). */}
+                <div className="min-w-0 space-y-2 min-[400px]:max-w-[50%] min-[400px]:pr-1.5">
+                  <Label className="text-hec-small font-medium text-hec-ink" htmlFor="batch-family-month">Tuition month</Label>
+                  <Input
+                    id="batch-family-month"
+                    type="month"
+                    value={sharedSettings.month}
+                    onChange={e => setSharedSettings(p => ({ ...p, month: e.target.value }))}
+                  />
+                </div>
                 {tuitionMonth.field}
                 <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
-                  <div className="min-w-0 space-y-2">
-                    <Label className="text-hec-small font-medium text-hec-ink" htmlFor="batch-family-month">Tuition month</Label>
-                    <Input
-                      id="batch-family-month"
-                      type="month"
-                      value={sharedSettings.month}
-                      onChange={e => setSharedSettings(p => ({ ...p, month: e.target.value }))}
-                    />
-                  </div>
                   <div className="min-w-0 space-y-2">
                     <Label className="text-hec-small font-medium text-hec-ink" htmlFor="batch-family-method">Method</Label>
                     <Select
@@ -841,6 +962,9 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
             </div>
           )}
 
+          {/* One live region for the balance reads' wait (C5, R8 Minor 7): its start and its end. */}
+          <p role="status" className="sr-only">{step === "configure" ? waitSaid : ""}</p>
+
           {/* STEP 2: CONFIGURE AMOUNTS */}
           {step === "configure" && (
             <div className="space-y-4 py-2">
@@ -852,9 +976,10 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                       ? FAMILY_BALANCES.progress(readProgress.done, readProgress.total)
                       : `Loading the children of ${selectedFamilyIds.size} ${selectedFamilyIds.size === 1 ? "family" : "families"}…`}
                   </p>
-                  {/* calculate-tuition asked to wait: said, and nothing is dropped (C4). */}
+                  {/* The server asked to wait: said, and nothing is dropped (C4). The countdown is
+                      not announced each second (C5, R8 Minor 7): the start and end are, below. */}
                   {waitSeconds > 0 && (
-                    <p className="max-w-prose text-center text-hec-small font-medium text-hec-warn">{FAMILY_BALANCES.waiting(waitSeconds)}</p>
+                    <p aria-hidden="true" className="max-w-prose text-center text-hec-small font-medium text-hec-warn">{FAMILY_BALANCES.waiting(waitSeconds)}</p>
                   )}
                 </div>
               ) : (
@@ -880,7 +1005,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                     {notFullyRead.length > 0 ? ` ${FAMILY_BALANCES.fillNote}` : ""}
                   </p>
                   {waitSeconds > 0 && (
-                    <p role="status" className="text-hec-small text-hec-warn">{FAMILY_BALANCES.waiting(waitSeconds)}</p>
+                    <p aria-hidden="true" className="text-hec-small text-hec-warn">{FAMILY_BALANCES.waiting(waitSeconds)}</p>
                   )}
 
                   <div className="border border-hec-line rounded-hec-md divide-y divide-hec-line">
@@ -1035,14 +1160,14 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                   {/* Every selected family that will not be sent, with the reason (C4). */}
                   {skipped.length > 0 && skippedList(skipped, "batch-family-skipped-title")}
 
-                  {/* Why Record is off, in words (a `disabled` only; what is sent is unchanged). */}
+                  {/* Why Record is off, in words (a `disabled` only; what is sent is unchanged). C5 (R8
+                      Minor 5): a tab hold points to its row's link; a payment kept in flight to the panel
+                      at the top, where it is checked. */}
                   {waitingToBeChecked.length > 0 && (
-                    <p className="text-hec-small text-hec-warn" role="status">
-                      Record is off: {waitingToBeChecked.map((f) => f.familyName).join(", ")}{" "}
-                      {waitingToBeChecked.length === 1 ? "has" : "have"} a payment for {monthLabel} that got no answer.
-                      Check Recorded payments from {waitingToBeChecked.length === 1 ? "its row" : "their rows"}, or set{" "}
-                      {waitingToBeChecked.length === 1 ? "its amount" : "their amounts"} to 0.
-                    </p>
+                    <div className="space-y-1 text-hec-small text-hec-warn" role="status" data-batch-held="">
+                      {heldNames ? <p>{FAMILY_BATCH_RUN.recordOffHeld(heldNames, heldList.length, monthLabel)}</p> : null}
+                      {pendingNames ? <p>{FAMILY_BATCH_RUN.recordOffPending(pendingNames, pendingList.length, monthLabel)}</p> : null}
+                    </div>
                   )}
                 </>
               )}
@@ -1055,52 +1180,47 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
               <Loader2 className="h-8 w-8 motion-safe:animate-spin text-hec-brass" aria-hidden="true" />
               <div className="text-center space-y-1">
                 <p className="text-hec-body font-medium text-hec-ink">Recording the payments…</p>
-                <p className="text-hec-small text-hec-ink-soft">
-                  Keep this page open until every family has an answer. Each payment is kept in this tab with its key,
-                  so one cut off is asked about the next time this dialog opens.
-                </p>
+                <p className="text-hec-small text-hec-ink-soft">{FAMILY_BATCH_RUN.processing}</p>
               </div>
               <Progress value={processingProgress} className="w-full max-w-64" aria-label="Payments processed" />
               <p className="text-hec-small text-hec-ink-soft tabular-nums">{processingProgress}%</p>
-              {/* The payment service asked to wait (C4, R7 Minor 4): the same payment goes again after. */}
+              {/* The payment service asked to wait (C4, R7 Minor 4): the same payment goes again after.
+                  The countdown is not announced each second (C5, R8 Minor 7). */}
               {payWait && payWaitSeconds > 0 && (
-                <p role="status" className="max-w-prose text-center text-hec-small font-medium text-hec-warn">
+                <p aria-hidden="true" className="max-w-prose text-center text-hec-small font-medium text-hec-warn">
                   {FAMILY_BALANCES.paymentWaiting(payWaitSeconds, payWait.family)}
                 </p>
               )}
             </div>
           )}
+          {/* One live region for the payment wait (processing and a Retry): its start and its end. */}
+          <p role="status" className="sr-only">{step === "processing" || step === "results" ? payWaitSaid : ""}</p>
 
           {/* STEP 4: RESULTS */}
           {step === "results" && (
             <div className="space-y-4 py-2">
               {/* Summary: three outcomes, each with its word (C2, R5 Major 5). A press with
-                  no answer is never counted as failed: it may have been recorded. */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <Card>
-                  <CardContent className="pt-4 sm:pt-6 text-center">
-                    <p className="font-sans text-hec-h1 font-semibold text-hec-leaf tabular-nums">{successCount}</p>
-                    <p className="text-hec-caption text-hec-ink-soft">Recorded</p>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardContent className="pt-4 sm:pt-6 text-center">
-                    <p className="font-sans text-hec-h1 font-semibold text-hec-danger tabular-nums">{refusedCount}</p>
-                    <p className="text-hec-caption text-hec-ink-soft">Not recorded</p>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardContent className="pt-4 sm:pt-6 text-center">
-                    <p className="font-sans text-hec-h1 font-semibold text-hec-warn tabular-nums">{noAnswerCount}</p>
-                    <p className="text-hec-caption text-hec-ink-soft">No answer</p>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardContent className="pt-4 sm:pt-6 text-center">
-                    <p className="whitespace-nowrap font-sans text-hec-h1 font-semibold text-hec-ink tabular-nums">{formatVND(totalProcessed)}</p>
-                    <p className="text-hec-caption text-hec-ink-soft">Recorded in all</p>
-                  </CardContent>
-                </Card>
+                  no answer is never counted as failed: it may have been recorded. A count of 0 is
+                  drawn in ink, its colour only when there is something to see (C5, R8 Major 4). */}
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                {([
+                  { label: "Recorded", count: successCount, tone: "text-hec-leaf" },
+                  { label: "Not recorded", count: refusedCount, tone: "text-hec-danger" },
+                  { label: "No answer", count: noAnswerCount, tone: "text-hec-warn" },
+                ] as const).map((tile) => (
+                  <Card key={tile.label}>
+                    <CardContent className="p-3 text-center sm:p-4">
+                      <p className={`font-sans text-hec-h1 font-semibold tabular-nums ${tile.count > 0 ? tile.tone : "text-hec-ink"}`}>{tile.count}</p>
+                      <p className="text-hec-caption text-hec-ink-soft">{tile.label}</p>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+              {/* The total the admin checks against the bank statement, on its own full-width row so
+                  an eight-digit figure is never cut (C5, R8 Major 4). */}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-hec-md border border-hec-line bg-hec-surface px-4 py-3" data-batch-total="">
+                <span className="text-hec-small font-medium text-hec-ink-soft">{FAMILY_BATCH_RUN.recordedInAll}</span>
+                <Money amount={totalProcessed} className="text-hec-h3 font-semibold text-hec-ink" />
               </div>
               {noAnswerCount > 0 && (
                 <p role="alert" className="rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small text-hec-ink">
@@ -1210,13 +1330,22 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                 <ChevronLeft className="h-4 w-4 mr-1" aria-hidden="true" />
                 Back
               </Button>
+              {/* No figure until every balance is read, then how many families and how much, and how
+                  many are left out (C5, R8 Minor 3). Off while a run still finishes in this tab (Major 2). */}
               <Button
-                className="min-h-hec-target"
+                className="min-h-hec-target whitespace-normal text-center"
                 onClick={processAllPayments}
-                disabled={loadingDebts || grandTotalPayment <= 0 || waitingToBeChecked.length > 0}
+                disabled={loadingDebts || grandTotalPayment <= 0 || waitingToBeChecked.length > 0 || earlierRunGoing}
               >
-                <Wallet className="h-4 w-4 mr-1.5" aria-hidden="true" />
-                <span className="tabular-nums">Record <span className="whitespace-nowrap">{formatVND(grandTotalPayment)}</span></span>
+                <Wallet className="h-4 w-4 mr-1.5 shrink-0" aria-hidden="true" />
+                {loadingDebts ? (
+                  FAMILY_BATCH_RUN.recordReading
+                ) : (
+                  <span className="tabular-nums">
+                    {FAMILY_BATCH_RUN.recordFamilies(toSend.length)}{" · "}<Money amount={grandTotalPayment} />
+                    {skipped.length > 0 ? <>{" "}<span className="whitespace-nowrap">{FAMILY_BATCH_RUN.notSent(skipped.length)}</span></> : null}
+                  </span>
+                )}
               </Button>
             </>
           )}

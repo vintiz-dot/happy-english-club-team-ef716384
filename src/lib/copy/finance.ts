@@ -104,6 +104,17 @@ export const FIGURE = {
     `The tuition in this figure is the closing copy's; teacher salary is Payroll's${salary ? ` (${salary})` : ""}, and the operating costs are read now.`,
 } as const;
 
+/** The since-close panel's first sentence (C5, R8 Minor 1: the only one shown before "Why"). */
+const SINCE_CLOSE_LEAD = (month: string) =>
+  `Something was recorded or changed for ${month} after it closed (a payment, a lesson or a discount).`;
+/** The rest, behind the panel's "Why" disclosure. */
+const SINCE_CLOSE_MORE = (month: string, collectedListed: boolean) =>
+  "The Summary shows the closing copy; Finance > Recorded and each child's bill show today's figures."
+  + (collectedListed
+    ? " Recorded's Total recorded is today's, so it differs from the closing copy as the Total Collected line above does (once the saved bills are refreshed, hourly)."
+    : "")
+  + " Recorded's Still owed adds up each bill's balance without taking credit on other bills off, so it is not the same figure as Outstanding, before or after the close.";
+
 /**
  * A closed month whose figures moved after the close (C3, R6 Major 1), said in text under the
  * Summary's header and beside each figure, never only in a tooltip. Figures arrive formatted.
@@ -113,14 +124,17 @@ export const SINCE_CLOSE = {
   // C4 (R7 Minor 1): "they differ by what is listed here" held for Collected only. Recorded's
   // Still owed adds bill balances without netting credit, so it never matches Outstanding.
   // `collectedListed`: whether the Total Collected line is in the list above.
-  body: (month: string, collectedListed = true) =>
-    `Something was recorded or changed for ${month} after it closed (a payment, a lesson or a discount). The Summary shows the closing copy; Finance > Recorded and each child's bill show today's figures.`
-    + (collectedListed
-      ? " Recorded's Total recorded is today's, so it differs from the closing copy as the Total Collected line above does (once the saved bills are refreshed, hourly)."
-      : "")
-    + " Recorded's Still owed adds up each bill's balance without taking credit on other bills off, so it is not the same figure as Outstanding, before or after the close.",
+  body: (month: string, collectedListed = true) => `${SINCE_CLOSE_LEAD(month)} ${SINCE_CLOSE_MORE(month, collectedListed)}`,
+  /** C5 (R8 Minor 1): the panel shows only this first sentence; the rest sits behind `why`. */
+  lead: (month: string) => SINCE_CLOSE_LEAD(month),
+  more: (month: string, collectedListed = true) => SINCE_CLOSE_MORE(month, collectedListed),
+  why: "Why Recorded shows other figures",
+  whyHide: "Hide why Recorded shows other figures",
   /** One figure: "Total Collected: 13.460.000 ₫ as closed · 13.760.000 ₫ now (+300.000 ₫)". */
   line: (label: string, asClosed: string, now: string, delta: string) => `${label}: ${asClosed} as closed · ${now} now (${delta})`,
+  /** The words around the figures when each figure is drawn on its own (C5, R8 Minor 1: never split from its ₫). */
+  asClosedWord: "as closed",
+  nowWord: "now",
   /** Beside Total Collected (the snapshot on screen). */
   collectedNow: (now: string, up: boolean) =>
     up
@@ -228,10 +242,11 @@ export const FINANCE_ACTIONS = {
  */
 export const FAMILY_BALANCES = {
   notRead: "Balance not read",
+  // C5 (R8 Minor 5): front-desk words, not the system's ("the tuition function").
   why: {
-    error: "The tuition function did not answer for this child.",
-    missing: "The tuition function answered without this child's balance.",
-    limited: "The tuition function asked to wait (too many reads at once) and did not answer in time.",
+    error: "No answer came back for this child's balance.",
+    missing: "The answer came back without this child's balance.",
+    limited: "The server asked to wait (too many reads at once) and did not answer in time.",
   },
   readAgain: "Read again",
   reading: "Reading…",
@@ -249,7 +264,10 @@ export const FAMILY_BALANCES = {
   // Batch Payment
   progress: (done: number, total: number) => `Reading balances: ${done} of ${total} ${total === 1 ? "child" : "children"}`,
   waiting: (seconds: number) =>
-    `Waiting ${seconds} s before reading more: the tuition function answers 30 reads a minute. Nothing is skipped.`,
+    `Waiting ${seconds} s before reading more: the server answers 30 balance reads a minute. Nothing is skipped.`,
+  /** Said once to a screen reader when a read wait starts, and when it ends (C5, R8 Minor 7). */
+  waitStarted: "Waiting before reading more balances: the server asked to wait. Nothing is skipped.",
+  waitEnded: "The wait is over: reading the balances again.",
   childNotRead: (name: string) => `${name}: could not be read`,
   skippedTitle: (n: number) => `Not sent with this batch (${n})`,
   skippedIntro: "Each family below is left out of Record, with the reason. Nothing is sent for it.",
@@ -260,16 +278,73 @@ export const FAMILY_BALANCES = {
   totalsUnavailable: (n: number) => `Unavailable: ${n} ${n === 1 ? "family is" : "families are"} not fully read`,
   fillNote: "Families whose balances could not be read are left as they are.",
   paymentWaiting: (seconds: number, family: string) =>
-    `Waiting ${seconds} s before sending ${family}: the payment service takes 10 payments a minute. Nothing has been recorded for ${family} yet.`,
+    `Waiting ${seconds} s before sending ${family}: the server takes 10 payments a minute. Nothing has been recorded for ${family} yet.`,
+  /** Said once to a screen reader when a payment wait starts, and when it ends (C5, R8 Minor 7). */
+  paymentWaitStarted: (family: string) => `Waiting before sending ${family}: the server takes 10 payments a minute. Nothing has been recorded for ${family} yet.`,
+  paymentWaitEnded: "The wait is over: sending again.",
+} as const;
+
+/**
+ * Batch Payment's run (C5, R8-FINANCE Major 2 and Minor 3): one run at a time in a tab, stopped
+ * before the next family when the dialog is closed or left, and no run while a family in it has
+ * a payment kept in flight. `names` arrive joined, with their `count`; `month` in words.
+ */
+export const FAMILY_BATCH_RUN = {
+  keptFound: (names: string, count: number, month: string) =>
+    `Not started: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} you sent with no confirmed answer. It is listed at the top of this dialog: check it there first. Nothing was sent.`,
+  stillGoing: "Not started: a Batch Payment run is still finishing in this tab. Wait for it to end, then press Record again. Nothing was sent.",
+  notReached: "not sent: the run was stopped before this family (the dialog was closed or left)",
+  earlierTitle: "A Batch Payment run is still finishing in this tab",
+  earlierBody: (done: number, total: number, stopping: boolean) =>
+    `${done} of ${total} ${total === 1 ? "family has" : "families have"} an answer. `
+    + (stopping ? "It was stopped and ends once the family on its way now has its answer. " : "")
+    + "A new run can start when it has ended. Any payment from it whose answer is lost is listed under \"Payments you sent with no confirmed answer\".",
+  processing:
+    "Keep this page open until every family has an answer. Each payment is kept in this browser before it is sent, so one cut off is asked about the next time a family payment dialog opens. Closing or leaving this dialog stops the run before the next family.",
+  /** Why Record is off: families this tab holds (their rows link to Recorded). */
+  recordOffHeld: (names: string, count: number, month: string) =>
+    `Record is off: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} that got no clear answer. Check Recorded payments from the link on ${count === 1 ? "its row" : "their rows"}, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
+  /** Why Record is off: families with a payment kept in flight (listed at the top). */
+  recordOffPending: (names: string, count: number, month: string) =>
+    `Record is off: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} you sent with no confirmed answer. Each is listed at the top of this dialog: check Recorded payments there, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
+  /** The footer's Record while balances are read: no figure yet (C5, R8 Minor 3). */
+  recordReading: "Record",
+  recordFamilies: (n: number) => `Record ${n} ${n === 1 ? "family" : "families"}`,
+  notSent: (n: number) => `(${n} not sent)`,
+  /** Results (C5, R8 Major 4): the total on its own row. */
+  recordedInAll: "Recorded in all",
+} as const;
+
+/** Vietnamese drafts of FAMILY_BATCH_RUN, for review. */
+export const FAMILY_BATCH_RUN_VI = {
+  keptFound: (names: string, _count: number, month: string) =>
+    `Chưa bắt đầu: ${names} có một khoản cho ${month} bạn đã gửi nhưng chưa có xác nhận. Khoản đó được liệt kê ở đầu hộp thoại: hãy kiểm tra ở đó trước. Chưa gửi gì.`,
+  stillGoing: "Chưa bắt đầu: một đợt Thanh toán hàng loạt vẫn đang chạy nốt trong thẻ này. Hãy chờ đợt đó xong rồi bấm Ghi lại. Chưa gửi gì.",
+  notReached: "chưa gửi: đợt này đã dừng trước gia đình này (hộp thoại bị đóng hoặc rời đi)",
+  earlierTitle: "Một đợt Thanh toán hàng loạt vẫn đang chạy nốt trong thẻ này",
+  earlierBody: (done: number, total: number, stopping: boolean) =>
+    `${done} / ${total} gia đình đã có câu trả lời. `
+    + (stopping ? "Đợt này đã được dừng và sẽ kết thúc khi gia đình đang gửi có câu trả lời. " : "")
+    + "Có thể bắt đầu đợt mới khi đợt này kết thúc. Khoản nào của đợt này bị mất câu trả lời sẽ được liệt kê trong \"Các khoản bạn đã gửi nhưng chưa có xác nhận\".",
+  processing:
+    "Hãy giữ trang này mở cho đến khi mọi gia đình có câu trả lời. Mỗi khoản được lưu trong trình duyệt này trước khi gửi, nên khoản nào bị cắt ngang sẽ được hỏi lại lần sau khi mở hộp thoại thanh toán gia đình. Đóng hoặc rời hộp thoại này sẽ dừng đợt gửi trước gia đình tiếp theo.",
+  recordOffHeld: (names: string, _count: number, month: string) =>
+    `Chưa thể ghi: ${names} có một khoản cho ${month} chưa có câu trả lời rõ ràng. Hãy kiểm tra Khoản đã ghi từ đường dẫn ở dòng của gia đình đó, hoặc đặt số tiền về 0.`,
+  recordOffPending: (names: string, _count: number, month: string) =>
+    `Chưa thể ghi: ${names} có một khoản cho ${month} bạn đã gửi nhưng chưa có xác nhận. Mỗi khoản được liệt kê ở đầu hộp thoại: hãy kiểm tra Khoản đã ghi ở đó, hoặc đặt số tiền về 0.`,
+  recordReading: "Ghi",
+  recordFamilies: (n: number) => `Ghi ${n} gia đình`,
+  notSent: (n: number) => `(${n} không gửi)`,
+  recordedInAll: "Tổng đã ghi",
 } as const;
 
 /** Vietnamese drafts of FAMILY_BALANCES, for review (the admin screens show English today). */
 export const FAMILY_BALANCES_VI = {
   notRead: "Chưa đọc được số dư",
   why: {
-    error: "Hàm học phí không trả lời cho học sinh này.",
-    missing: "Hàm học phí trả lời nhưng thiếu số dư của học sinh này.",
-    limited: "Hàm học phí yêu cầu chờ (quá nhiều lượt đọc cùng lúc) và chưa trả lời kịp.",
+    error: "Không nhận được câu trả lời về số dư của học sinh này.",
+    missing: "Câu trả lời không có số dư của học sinh này.",
+    limited: "Máy chủ yêu cầu chờ (quá nhiều lượt đọc cùng lúc) và chưa trả lời kịp.",
   },
   readAgain: "Đọc lại",
   reading: "Đang đọc…",
@@ -285,7 +360,9 @@ export const FAMILY_BALANCES_VI = {
   childrenFailed: "Không tải được các con của gia đình này. Không có gì bị thay đổi.",
   progress: (done: number, total: number) => `Đang đọc số dư: ${done} / ${total} học sinh`,
   waiting: (seconds: number) =>
-    `Chờ ${seconds} giây rồi đọc tiếp: hàm học phí chỉ trả lời 30 lượt đọc mỗi phút. Không bỏ sót ai.`,
+    `Chờ ${seconds} giây rồi đọc tiếp: máy chủ chỉ trả lời 30 lượt đọc số dư mỗi phút. Không bỏ sót ai.`,
+  waitStarted: "Đang chờ trước khi đọc tiếp số dư: máy chủ yêu cầu chờ. Không bỏ sót ai.",
+  waitEnded: "Hết thời gian chờ: đang đọc lại số dư.",
   childNotRead: (name: string) => `${name}: không đọc được`,
   skippedTitle: (n: number) => `Không gửi trong đợt này (${n})`,
   skippedIntro: "Mỗi gia đình dưới đây không được ghi, kèm lý do. Không có gì được gửi cho gia đình đó.",
@@ -296,7 +373,9 @@ export const FAMILY_BALANCES_VI = {
   totalsUnavailable: (n: number) => `Không có số liệu: ${n} gia đình chưa đọc đủ`,
   fillNote: "Các gia đình chưa đọc được số dư được giữ nguyên.",
   paymentWaiting: (seconds: number, family: string) =>
-    `Chờ ${seconds} giây rồi gửi ${family}: dịch vụ thanh toán nhận 10 khoản mỗi phút. Chưa có gì được ghi cho ${family}.`,
+    `Chờ ${seconds} giây rồi gửi ${family}: máy chủ nhận 10 khoản mỗi phút. Chưa có gì được ghi cho ${family}.`,
+  paymentWaitStarted: (family: string) => `Đang chờ trước khi gửi ${family}: máy chủ nhận 10 khoản mỗi phút. Chưa có gì được ghi cho ${family}.`,
+  paymentWaitEnded: "Hết thời gian chờ: đang gửi lại.",
 } as const;
 
 /** Join names for a sentence: "A", "A and B", "A, B and C". */

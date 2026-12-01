@@ -24,6 +24,7 @@ import { DIFFERENT_PAYMENT_LABEL, paymentKeys, receiptDateToday, recordPayment, 
 import { cashWarning, parseCash } from "@/lib/cashEntry";
 import { formatVND } from "@/lib/money";
 import { showSeal } from "@/components/fx/showSeal";
+import { invalidateAdminHomeAfterPayment } from "@/lib/paymentRefresh";
 
 interface BatchPaymentDialogProps {
   open: boolean;
@@ -158,6 +159,8 @@ export const BatchPaymentDialog = ({ open, onClose, items, month, onSuccess }: B
       });
       // Background refresh for eventual consistency
       queryClient.invalidateQueries({ queryKey: ["admin-tuition-live", month] });
+      // The admin home's balances and the Finance overview too (C5, R8-ADMIN H7).
+      invalidateAdminHomeAfterPayment(queryClient);
 
       if (failCount === 0) {
         toast.success(`Recorded payments for ${successCount} student${successCount > 1 ? 's' : ''}`);

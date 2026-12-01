@@ -125,6 +125,7 @@ const reset = async () => {
   calcCalls = 0;
   rpcModes = [];
   failPlan = {};
+  calcPlan = {};
 };
 const n = async (t, where = '') => (await db.query(`SELECT count(*)::int AS n FROM public.${t} ${where}`)).rows[0].n;
 const state = async () => ({
@@ -141,6 +142,7 @@ const keyedLegs = async (k) => (await db.query(`SELECT tx_key, debit FROM public
 let calcCalls = 0;
 let rpcModes = [];     // per record_family_payment call, in order: 'normal' | 'lost-after-commit' | 'lost-before' | 'throw' | 'crossed'
 let failPlan = {};     // table -> [fail?, fail?, ...]: its next reads, in order (true = answers with an error)
+let calcPlan = {};     // student id -> 'error' | 'missing' | 'throw' | 'text': how calculate-tuition answers for that child (C5)
 
 function query(table) {
   const where = [], params = [];
@@ -210,6 +212,12 @@ globalThis.__rkClient = () => ({
     invoke: async (fn, { body }) => {
       if (fn !== 'calculate-tuition') return { data: null, error: new Error(`no function ${fn}`) };
       calcCalls++;
+      // C5 (R8-FINANCE Minor 8): a child's read that fails, answers without the figure, or throws.
+      const mode = calcPlan[body.studentId];
+      if (mode === 'error') return { data: null, error: new Error('Edge Function returned a non-2xx status code') };
+      if (mode === 'missing') return { data: { studentId: body.studentId, error: 'no carry' }, error: null };
+      if (mode === 'text') return { data: { carry: { carryOutDebt: '500000', carryOutCredit: 0 } }, error: null };
+      if (mode === 'throw') throw new TypeError('fetch failed');
       const b = (await db.query(`SELECT * FROM public.invoices WHERE student_id = $1 AND month = $2`, [body.studentId, body.month])).rows[0];
       if (!b) return { data: { carry: { carryOutDebt: 0, carryOutCredit: 0 }, baseAmount: 0, totalDiscount: 0, totalAmount: 0 }, error: null };
       const owed = b.total_amount + b.carry_in_debt - b.carry_in_credit - b.recorded_payment;
@@ -491,6 +499,42 @@ console.log('\n9. Refusals keep their sentences; a key lookup that cannot be rea
   const blinder = await send(pay({ idempotencyKey: K1 }));
   ok('  the same, and the second lookup cannot read: 409 "already recorded" from the database, read as already (hold)',
     blinder.status === 409 && blinder.body.duplicate === true && reading(blinder) === 'already' && (await n('payments')) === 1 && (await recorded(S1)) === 1000000, blinder);
+}
+
+console.log('\n10. A child whose balance cannot be read: refused before anything is written (C5, R8-FINANCE Minor 8)');
+{
+  // Before: the child was dropped (`return null`) or read as owing 0 (`carryOutDebt ?? 0`), and the
+  // payment went on the other children: a split the screen never showed.
+  const SENTENCE = (n, of) => `The balance of ${n} of the family's ${of} children for ${MONTH} could not be read. Nothing was recorded.`;
+  for (const [what, mode] of [
+    ['calculate-tuition answered an error', 'error'],
+    ['calculate-tuition answered without the figure', 'missing'],
+    ['calculate-tuition answered the figure as text', 'text'],
+    ['the call to calculate-tuition threw', 'throw'],
+  ]) {
+    await reset();
+    calcPlan = { [S2]: mode };
+    const before = await state();
+    const r = await send(pay({ idempotencyKey: K1, amount: 1600000 }));
+    ok(`${what} for one child: 400 with the fixed sentence, keyed`,
+      r.status === 400 && r.body.error === SENTENCE(1, 2) && r.body.keyed === true && r.body.retryKey === K1, r);
+    ok('  nothing written: no payment, no allocation, no ledger leg, no audit row, no bill raised', same(await state(), before), { before, after: await state() });
+    ok('  the screens read it as refused (nothing recorded: no hold, the admin may read again and send)', reading(r) === 'refused' && !guard.holdsAfter(reading(r)));
+    ok('  the key was not used: the same payment sent once the balance reads records it, once',
+      (calcPlan = {}, (await send(pay({ idempotencyKey: K1, amount: 1600000 }))).status === 200) && (await n('payments')) === 1
+        && (await recorded(S1)) === 1000000 && (await recorded(S2)) === 600000);
+  }
+  await reset();
+  calcPlan = { [S1]: 'error', [S2]: 'missing' };
+  const both = await send(pay({ idempotencyKey: K2, amount: 300000 }));
+  ok('both children unread: "2 of the family\'s 2", nothing written', both.status === 400 && both.body.error === SENTENCE(2, 2) && (await n('payments')) === 0 && (await n('audit_log')) === 0, both);
+  await reset();
+  calcPlan = { [S2]: 'error' };
+  const noKey = await send(pay({ amount: 300000 }));
+  ok('a tab with no key (before A35) is refused the same way', noKey.status === 400 && noKey.body.error === SENTENCE(1, 2) && (await n('payments')) === 0, noKey);
+  await reset();
+  const fine = await send(pay({ idempotencyKey: K1 }));
+  ok('every balance read (a settled child answers 0, read): recorded as before', fine.status === 200 && fine.body.success === true && (await n('payments')) === 1, fine.body);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

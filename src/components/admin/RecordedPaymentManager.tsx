@@ -27,6 +27,7 @@ import { billShownInMonth } from "@/lib/finance/monthRoster";
 import { ErrorState, RowList, RowItem, Table, Thead, Tbody, Th, Tr, Td, TdNum, TextLink } from "@/components/aurelia";
 import { useMonthSnapshots } from "@/hooks/useMonthlyFinanceSnapshots";
 import { RECORDED_TILE } from "@/lib/copy/finance";
+import { invalidateAdminHomeAfterPayment } from "@/lib/paymentRefresh";
 
 /**
  * True below Tailwind's `xl` (1280 px). The eight-column table needs that much
@@ -278,11 +279,13 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
       // only money coming in is "Recorded"; a correction back out gets no seal
       if (attempt.kind === "payment") showSeal("Recorded");
       setEditingInvoice(null);
-      
+
       // Invalidate React Query caches
       queryClient.invalidateQueries({ queryKey: ["student-tuition", invoice.student_id, invoice.month] });
       queryClient.invalidateQueries({ queryKey: ["admin-tuition"] });
       queryClient.invalidateQueries({ queryKey: ["payment-checks", invoice.month] });
+      // The admin home's balances and the Finance overview too (C5, R8-ADMIN H7).
+      invalidateAdminHomeAfterPayment(queryClient);
 
       loadInvoices();
     } catch (error: any) {
@@ -355,11 +358,13 @@ export function RecordedPaymentManager({ period }: { period?: { value: string; o
       toast.success("Recorded payment reversed successfully");
       setReversingInvoice(null);
       setReversalReason("");
-      
+
       // Invalidate React Query caches
       queryClient.invalidateQueries({ queryKey: ["student-tuition", invoice.student_id, invoice.month] });
       queryClient.invalidateQueries({ queryKey: ["admin-tuition"] });
       queryClient.invalidateQueries({ queryKey: ["payment-checks", invoice.month] });
+      // The admin home's balances and the Finance overview too (C5, R8-ADMIN H7).
+      invalidateAdminHomeAfterPayment(queryClient);
 
       loadInvoices();
     } catch (error: any) {

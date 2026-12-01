@@ -28,6 +28,9 @@ import { teacherPayrollView } from "@/lib/teacherPayrollView";
 import { formatVND } from "@/lib/money";
 import { PROFILE_PAY_FIGURE, WITHHELD } from "@/lib/copy/payrollReports";
 
+/** A payroll total calculate-payroll sent as a number (C5): anything else is said as "Figure unavailable". */
+const totalKnown = (v: unknown): boolean => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
+
 interface TeacherProfilePayrollProps {
   teacherId: string;
   selectedMonth: string;
@@ -169,10 +172,15 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
           <div className="grid gap-4 md:grid-cols-2">
             <Surface>
               <p className="text-hec-small font-medium text-hec-ink-soft">{payrollData?.closed ? "Paid at the close" : "Current (Actual)"}</p>
-              <p className="mt-1 whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums text-hec-ink">
-                {/* C4 (A38): a total calculate-payroll did not send reads "Figure unavailable", never 0. */}
-                {formatVND(payrollData ? payrollData.earned : 0, { fallback: "Figure unavailable" })}
-              </p>
+              {/* C4 (A38): a total calculate-payroll did not send reads "Figure unavailable", never 0.
+                  C5 (R7 Minor 7 carried in R8): said at body size, so it is never set or clipped as a figure. */}
+              {payrollData && !totalKnown(payrollData.earned) ? (
+                <p className="mt-1 text-hec-body font-medium text-hec-ink-soft">Figure unavailable</p>
+              ) : (
+                <p className="mt-1 whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums text-hec-ink">
+                  {formatVND(payrollData ? payrollData.earned : 0, { fallback: "Figure unavailable" })}
+                </p>
+              )}
               <div className="mt-2 space-y-1">
                 <p className="text-hec-small tabular-nums text-hec-ink-soft">
                   {monthLabel} · From {payrollData?.heldSessions || 0} held lesson{(payrollData?.heldSessions || 0) === 1 ? "" : "s"}
@@ -185,9 +193,13 @@ export function TeacherProfilePayroll({ teacherId, selectedMonth, onMonthChange 
 
             <Surface>
               <p className="text-hec-small font-medium text-hec-ink-soft">Projected Total</p>
-              <p className="mt-1 whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums text-hec-ink">
-                {formatVND(payrollData ? payrollData.projectedTotal : 0, { fallback: "Figure unavailable" })}
-              </p>
+              {payrollData && !totalKnown(payrollData.projectedTotal) ? (
+                <p className="mt-1 text-hec-body font-medium text-hec-ink-soft">Figure unavailable</p>
+              ) : (
+                <p className="mt-1 whitespace-nowrap font-sans text-hec-figure font-semibold tabular-nums text-hec-ink">
+                  {formatVND(payrollData ? payrollData.projectedTotal : 0, { fallback: "Figure unavailable" })}
+                </p>
+              )}
               <div className="mt-2 space-y-2">
                 {/* Held and scheduled together, said as both (it read "N scheduled sessions"). */}
                 <p className="text-hec-small tabular-nums text-hec-ink-soft">

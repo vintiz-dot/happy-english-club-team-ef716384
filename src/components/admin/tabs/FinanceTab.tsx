@@ -181,10 +181,11 @@ const FinanceTab = () => {
         actionsPlacement="below"
         actions={
           <>
-            {/* Phone and small tablet (below md, also a 1280 screen at 200 % zoom): one row,
-                the family payment first and the rest in a menu, so the first screen reaches
-                the month's figures (R5 Major 9, R7 Minor 8). Same handlers. */}
-            <div className="flex min-w-full gap-2 md:hidden">
+            {/* Phone and tablet (below lg, also a 1280 screen at 200 % zoom): one row, the
+                family payment first and the rest in a menu, so the first screen reaches the
+                month's figures (R5 Major 9, R7 Minor 8; C5, R8 Minor 9: at 768 the three buttons
+                took two rows). Same handlers. */}
+            <div className="flex min-w-full gap-2 lg:hidden">
               <Button onClick={() => setSmartPaymentOpen(true)} className="min-h-hec-target min-w-0 flex-1 gap-2 whitespace-normal">
                 <Wallet className="h-4 w-4 shrink-0" aria-hidden />
                 {FINANCE_ACTIONS.phonePrimary}
@@ -209,7 +210,7 @@ const FinanceTab = () => {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            <div className="hidden md:flex md:flex-wrap md:items-center md:gap-3">
+            <div className="hidden lg:flex lg:flex-wrap lg:items-center lg:gap-3">
               <Button onClick={() => setSmartPaymentOpen(true)} className="min-h-hec-target gap-2">
                 <Wallet className="h-4 w-4" aria-hidden />
                 {FINANCE_ACTIONS.single}
@@ -236,7 +237,8 @@ const FinanceTab = () => {
           Every group's panels are portalled into one place under the nav, so the open
           view always sits below all the groups; Radix keeps the tab/panel wiring. */}
       <nav aria-label="Finance views">
-        <div className="space-y-1 md:hidden">
+        {/* The view picker below lg too (C5, R8 Minor 9: at 768 the groups took two tab rows). */}
+        <div className="space-y-1 lg:hidden">
           <Label htmlFor="finance-view-select" className="text-hec-small font-medium text-hec-ink-soft">
             Finance view
           </Label>
@@ -256,7 +258,7 @@ const FinanceTab = () => {
             </SelectContent>
           </Select>
         </div>
-        <div className="hidden flex-wrap items-end gap-x-8 gap-y-4 md:flex">
+        <div className="hidden flex-wrap items-end gap-x-8 gap-y-4 lg:flex">
           {FINANCE_GROUPS.map((group) => (
             <div key={group.key} className="min-w-0 max-w-full">
               <p aria-hidden="true" className={EYEBROW}>{group.label}</p>
