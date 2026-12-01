@@ -140,7 +140,16 @@ globalThis.window = {
   removeEventListener: (type, f) => { pageListeners.get(type)?.delete(f); },
 };
 const firePage = (type) => { for (const f of [...(pageListeners.get(type) ?? [])]) f(); };
-const hooks = { refs: [], deps: [], cleanups: [], i: 0, e: 0, pending: [] };
+// The page's visibility (a phone putting the browser away): the draft listens for it on `document` (R9-STUDENT: the
+// visibilitychange branch was the one flush with no case).
+const docListeners = new Map();
+globalThis.document = {
+  visibilityState: "visible",
+  addEventListener: (type, f) => { if (!docListeners.has(type)) docListeners.set(type, new Set()); docListeners.get(type).add(f); },
+  removeEventListener: (type, f) => { docListeners.get(type)?.delete(f); },
+};
+const fireDoc = (type) => { for (const f of [...(docListeners.get(type) ?? [])]) f(); };
+const hooks ={ refs: [], deps: [], cleanups: [], i: 0, e: 0, pending: [] };
 globalThis.__hecDraftReact = {
   useRef: (v) => { const k = hooks.i++; if (!hooks.refs[k]) hooks.refs[k] = { current: v }; return hooks.refs[k]; },
   useCallback: (f, deps) => {
@@ -194,8 +203,23 @@ console.log("draft: a reload inside the debounce keeps the last sentence (checkp
   render({ ...props, text: "<p>First sentence. Second sentence. Third.</p>" });
   firePage("beforeunload");
   ok("beforeunload does too", d.parseDraft(store.get(K) ?? null)?.text === "<p>First sentence. Second sentence. Third.</p>");
+  // a phone puts the browser away (the app switcher, the lock button): visibilitychange to hidden, inside the debounce
+  render({ ...props, text: "<p>First sentence. Second sentence. Third. Fourth.</p>" });
+  document.visibilityState = "visible";
+  fireDoc("visibilitychange");
+  ok("visibilitychange while the page is still visible writes nothing early",
+    d.parseDraft(store.get(K) ?? null)?.text === "<p>First sentence. Second sentence. Third.</p>");
+  document.visibilityState = "hidden";
+  fireDoc("visibilitychange");
+  ok("visibilitychange to hidden inside the 400 ms writes the fourth sentence at once",
+    d.parseDraft(store.get(K) ?? null)?.text === "<p>First sentence. Second sentence. Third. Fourth.</p>");
+  store.delete(K);
+  fireDoc("visibilitychange");
+  ok("hidden again with nothing typed since writes nothing (only a pending debounce is flushed)", !store.has(K));
+  document.visibilityState = "visible";
   unmount();
   ok("unmounting removes the page listeners", [...pageListeners.values()].every((set) => set.size === 0));
+  ok("and the visibility listener", [...docListeners.values()].every((set) => set.size === 0));
   store.delete(K);
 }
 console.log("draft: nothing is written back after the hand-in was saved");
