@@ -8,10 +8,12 @@ import { Button } from "@/components/ui/button";
 import { ErrorState, NAME, Page, PageHeader, Section, SkeletonText, StatusBadge, TextLink } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
 import { useLessonInfo } from "@/hooks/useLessonReport";
+import { givenName } from "@/lib/givenName";
 import { cn } from "@/lib/utils";
 import {
-  classFigures, countCards, decisionSummary, firstName, hanoiToday, headerTitle, isDropped, isMissingHighlights, onTvSentence,
-  orderCards, planDecision, pollMs, primaryAction, readDecision, refusalWords, runView, tagLine, tvWindow, whyLines,
+  classFigures, countCards, decisionSummary, earliestApprovedMs, hanoiToday, headerTitle, isDropped, isMissingHighlights,
+  onTvSentence, orderCards, planDecision, pollMs, primaryAction, pruneDropped, readDecision, refusalWords, runView, tagLine,
+  tvWindow, whyLines,
   type CardRow, type RunRow,
 } from "@/lib/lessonHighlights";
 
@@ -34,8 +36,11 @@ export default function LessonHighlightsReview() {
   const qc = useQueryClient();
   const lesson = useLessonInfo(sessionId);
 
-  const run = useQuery({
-    queryKey: ["lesson-highlights", sessionId, "run"],
+  // The two queries poll by each other's cache, not by each other's variable: a reference both ways makes their types circular.
+  const runKey = ["lesson-highlights", sessionId, "run"];
+  const cardsKey = ["lesson-highlights", sessionId, "cards"];
+  const run = useQuery<RunRow | null>({
+    queryKey: runKey,
     enabled: !!sessionId,
     retry: false,
     queryFn: async (): Promise<RunRow | null> => {
@@ -43,21 +48,24 @@ export default function LessonHighlightsReview() {
       if (error) throw error;
       return (data ?? null) as RunRow | null;
     },
-    refetchInterval: (q: any) => (q.state.error ? false : pollMs(q.state.data ?? null, 0) || false),
+    // No run row yet: ask again only for a lesson of today with no card (pollMs). A past lesson with no run never polls.
+    refetchInterval: (q: any) => (q.state.error ? false
+      : pollMs(q.state.data ?? null, qc.getQueryData<CardRow[]>(cardsKey)?.length ?? 0, lesson.data?.date, hanoiToday(Date.now())) || false),
   });
-  const cards = useQuery({
-    queryKey: ["lesson-highlights", sessionId, "cards"],
+  const cards = useQuery<CardRow[]>({
+    queryKey: cardsKey,
     enabled: !!sessionId,
     retry: false,
     queryFn: async (): Promise<CardRow[]> => {
       const { data, error } = await db.from("lesson_highlight_cards")
-        .select("id, student_id, quote_en, quote_vi, tag, tag_word, source, why, status, show_until, t_start_ms")
+        .select("id, student_id, quote_en, quote_vi, tag, tag_word, source, why, status, show_until, t_start_ms, decided_at")
         .eq("session_id", sessionId);
       if (error) throw error;
       return (data ?? []) as CardRow[];
     },
     // While the run is live or judging the drafts are still arriving.
-    refetchInterval: (q: any) => (q.state.error || run.isError ? false : pollMs(run.data ?? null, 0) || false),
+    refetchInterval: (q: any) => (q.state.error || qc.getQueryState(runKey)?.error ? false
+      : pollMs(qc.getQueryData<RunRow | null>(runKey) ?? null, q.state.data?.length ?? 0, lesson.data?.date, hanoiToday(Date.now())) || false),
   });
   const roster = useQuery({
     queryKey: ["lesson-highlights", sessionId, "roster"],
@@ -66,19 +74,19 @@ export default function LessonHighlightsReview() {
     staleTime: 60_000,
     queryFn: async (): Promise<Kid[]> => {
       const { data, error } = await db.rpc("lesson_speaker_roster", { p_session: sessionId });
-      if (error) return [];
+      if (error) throw new Error(error.message);
       return (data ?? []) as Kid[];
     },
   });
 
-  // A draft the teacher has dropped but not yet sent. Cleared as the server settles each one.
+  // The CHILDREN whose draft the teacher has dropped but not yet sent (a judge rerun gives a child's draft a new id).
   const [dropped, setDropped] = useState<Set<string>>(new Set());
   // A card the server refused, with why (kept for this visit only: the card itself is saved as removed).
   const [refused, setRefused] = useState<Record<string, string>>({});
   const [busyCard, setBusyCard] = useState<string | null>(null);
 
   const kids = useMemo(() => new Map((roster.data ?? []).map((k) => [k.student_id, k])), [roster.data]);
-  const nameOf = (id: string) => firstName(kids.get(id)?.full_name);
+  const nameOf = (id: string) => givenName(kids.get(id)?.full_name) || "A child";
   const list = useMemo(() => orderCards(cards.data ?? [], nameOf), [cards.data, kids]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const missing = isMissingHighlights(run.error as any) || isMissingHighlights(cards.error as any);
@@ -86,9 +94,14 @@ export default function LessonHighlightsReview() {
   const now = Date.now();
   const win = L ? tvWindow(L.date, L.end_time, now) : null;
   const counts = countCards(list);
-  const view = runView(run.data ?? null, list.length);
+  const view = runView(run.data ?? null, counts);
   const figures = classFigures(run.data ?? null);
   const action = primaryAction(list, dropped);
+  const namesReady = roster.isSuccess;
+  const approvedAtMs = earliestApprovedMs(list);
+  const tvSentence = onTvSentence(win, {
+    showUntil: list.find((c) => c.status === "approved")?.show_until, todayIso: hanoiToday(now), approvedAtMs,
+  });
 
   const decide = useMutation({
     mutationFn: async (v: { approve: string[]; remove: string[] }) => {
@@ -101,12 +114,16 @@ export default function LessonHighlightsReview() {
   const send = async (approve: string[], remove: string[]): Promise<boolean> => {
     try {
       const r = await decide.mutateAsync({ approve, remove });
-      if (r.refusedCards.length) {
-        setRefused((prev) => ({ ...prev, ...Object.fromEntries(r.refusedCards.map((x) => [x.card_id, x.reason])) }));
-      }
-      setDropped((prev) => { const n = new Set(prev); for (const id of [...approve, ...remove]) n.delete(id); return n; });
-      await qc.invalidateQueries({ queryKey: ["lesson-highlights", sessionId, "cards"] });
-      toast.success(decisionSummary(r));
+      // An earlier refusal is cleared for every card sent again; a new one is recorded.
+      setRefused((prev) => {
+        const next = { ...prev };
+        for (const id of [...approve, ...remove]) delete next[id];
+        for (const x of r.refusedCards) next[x.card_id] = x.reason;
+        return next;
+      });
+      const fresh = await cards.refetch();
+      if (fresh.data) setDropped((prev) => pruneDropped(fresh.data!, prev));
+      if (r.refused > 0) toast.warning(decisionSummary(r)); else toast.success(decisionSummary(r));
       return true;
     } catch (e: any) {
       toast.error("That did not go through. Nothing was changed.", { description: String(e?.message ?? "").slice(0, 160) || undefined });
@@ -114,14 +131,18 @@ export default function LessonHighlightsReview() {
     }
   };
 
-  const showAll = () => {
-    const { approve, remove } = planDecision(list, dropped);
-    void send(approve, remove);
+  // Plan from the server's own cards, read just now: a card someone else removed meanwhile is never approved again.
+  const showAll = async () => {
+    const fresh = await cards.refetch();
+    if (!fresh.data) { toast.error("The highlights could not be read. Nothing was changed."); return; }
+    const { approve, remove } = planDecision(fresh.data, dropped);
+    if (approve.length + remove.length === 0) { toast.info("Nothing left to decide."); return; }
+    await send(approve, remove);
   };
 
   const toggle = async (c: CardRow) => {
     if (c.status === "draft") {
-      setDropped((prev) => { const n = new Set(prev); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; });
+      setDropped((prev) => { const n = new Set(prev); if (n.has(c.student_id)) n.delete(c.student_id); else n.add(c.student_id); return n; });
       return;
     }
     setBusyCard(c.id);
@@ -178,6 +199,12 @@ export default function LessonHighlightsReview() {
           </div>
         </div>
 
+        {list.length > 0 && roster.isError && (
+          <ErrorState className="mb-0" title="The children's names could not be loaded"
+            body="Without names you cannot tell whose card is whose, so showing them on the TV is switched off until they load."
+            onRetry={() => void roster.refetch()} retrying={roster.isFetching} />
+        )}
+
         {list.length > 0 && (
           <Section title="Star sentences" as="h2" size="md"
             description="Each child's own words. Take off any you would not put on the TV, then show the rest.">
@@ -232,7 +259,7 @@ export default function LessonHighlightsReview() {
                         <summary className="cursor-pointer min-h-hec-target py-2">Why this one (staff only)</summary>
                         <dl className="mt-1 space-y-1">
                           {why.map((w) => (
-                            <div key={w.label} className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+                            <div key={w.key} className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
                               <dt className="font-medium text-hec-ink sm:w-40 sm:shrink-0">{w.label}</dt>
                               <dd className="min-w-0 break-words">{w.value}</dd>
                             </div>
@@ -255,8 +282,8 @@ export default function LessonHighlightsReview() {
           <div role="status" className="flex items-start gap-3 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint p-4 text-hec-small text-hec-ink">
             <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" />
             <div className="space-y-1">
-              <p className="font-medium">{onTvSentence(win, list.find((c) => c.status === "approved")?.show_until).en}</p>
-              <p className="text-hec-ink-soft">{onTvSentence(win, list.find((c) => c.status === "approved")?.show_until).vi}</p>
+              <p className="font-medium">{tvSentence.en}</p>
+              <p className="text-hec-ink-soft">{tvSentence.vi}</p>
             </div>
           </div>
         )}
@@ -265,12 +292,12 @@ export default function LessonHighlightsReview() {
           // The one primary button stays in reach on a phone.
           <div className="sticky bottom-0 z-10 -mx-4 border-t border-hec-line bg-hec-paper px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0">
             <Button type="button" size="lg" className="min-h-hec-target w-full whitespace-normal sm:w-auto"
-              disabled={action.disabled || decide.isPending} aria-busy={decide.isPending || undefined}
-              onClick={showAll}>
+              disabled={action.disabled || decide.isPending || !namesReady || cards.isFetching} aria-busy={decide.isPending || undefined}
+              onClick={() => void showAll()}>
               <Tv aria-hidden="true" className="h-5 w-5" />
               {decide.isPending ? "Sending…" : action.label}
             </Button>
-            <p className="mt-1 text-hec-small text-hec-ink-soft">{action.labelVi}. Nothing is on the TV until you press this.</p>
+            <p className="mt-1 text-hec-small text-hec-ink-soft">{action.labelVi}. {action.hint}</p>
           </div>
         )}
       </>

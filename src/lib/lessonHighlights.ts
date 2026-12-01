@@ -22,6 +22,7 @@ export interface CardRow {
   t_start_ms?: number | null;
   why?: unknown;
   show_until?: string | null;
+  decided_at?: string | null;
 }
 
 export interface RunRow {
@@ -41,12 +42,6 @@ export function isMissingHighlights(error: { code?: string; message?: string } |
   return code === "PGRST205" || code === "42P01" || code === "PGRST202" || code === "42883"
     || /lesson_highlight\w*.*(does not exist|schema cache|could not find)/i.test(msg)
     || /could not find the (table|function) .*lesson_highlight/i.test(msg);
-}
-
-/** What the screen reads out for a child: the first word of the name (the card on the TV shows a first name). */
-export function firstName(full: string | null | undefined): string {
-  const t = String(full ?? "").trim().split(/\s+/)[0];
-  return t || "A child";
 }
 
 // ---------------------------------------------------------------------------------------------- tags
@@ -98,36 +93,62 @@ export function countCards(cards: readonly { status: string }[]): { draft: numbe
   return n;
 }
 
-/** Whether the card is shown as kept or as dropped: a draft by the page's local set, a decided card by its status. */
-export function isDropped(card: { id: string; status: string }, dropped: ReadonlySet<string>): boolean {
-  return card.status === "draft" ? dropped.has(card.id) : card.status === "removed";
+/**
+ * Drops are tracked by CHILD (one card per child per lesson), not by card id: a judge rerun replaces the drafts nobody
+ * decided with new ids, and a child the teacher dropped must stay dropped.
+ *
+ * Whether the card is shown as kept or as dropped: a draft by the page's set of children, a decided card by its status.
+ */
+export function isDropped(card: { student_id: string; status: string }, dropped: ReadonlySet<string>): boolean {
+  return card.status === "draft" ? dropped.has(card.student_id) : card.status === "removed";
+}
+
+/** The dropped children who still have a draft card (the others were settled, or their draft is gone). */
+export function pruneDropped(cards: readonly { student_id: string; status: string }[], dropped: ReadonlySet<string>): Set<string> {
+  const keep = new Set<string>();
+  for (const c of cards) if (c.status === "draft" && dropped.has(c.student_id)) keep.add(c.student_id);
+  return keep;
 }
 
 /**
- * The one tap: every DRAFT card not dropped is approved, every dropped DRAFT card is removed. Cards already decided
- * are not touched here (they go through the RPC one at a time).
+ * The one tap: every DRAFT card whose child is not dropped is approved, every dropped DRAFT card is removed. Plan it
+ * from cards read from the server a moment ago: only a card whose SERVER status is still 'draft' is listed, so a card
+ * someone else removed meanwhile is never approved again by this tap. Decided cards go through the RPC one at a time.
  */
-export function planDecision(cards: readonly { id: string; status: string }[], dropped: ReadonlySet<string>): { approve: string[]; remove: string[] } {
+export function planDecision(cards: readonly { id: string; student_id: string; status: string }[], dropped: ReadonlySet<string>): { approve: string[]; remove: string[] } {
   const approve: string[] = [], remove: string[] = [];
   for (const c of cards) {
     if (c.status !== "draft") continue;
-    (dropped.has(c.id) ? remove : approve).push(c.id);
+    (dropped.has(c.student_id) ? remove : approve).push(c.id);
   }
   return { approve, remove };
 }
 
-/** The primary button: its words, and whether there is anything to send. */
-export function primaryAction(cards: readonly { id: string; status: string }[], dropped: ReadonlySet<string>): { label: string; labelVi: string; disabled: boolean } {
+/** The primary button: its words, a line under it, and whether there is anything to send. */
+export function primaryAction(cards: readonly { id: string; student_id: string; status: string }[], dropped: ReadonlySet<string>): { label: string; labelVi: string; hint: string; disabled: boolean } {
   const { approve, remove } = planDecision(cards, dropped);
   const anyDecided = cards.some((c) => c.status !== "draft");
-  if (approve.length + remove.length === 0) return { label: "Show all on TV", labelVi: "Hiện tất cả lên TV", disabled: true };
-  if (approve.length === 0) return { label: "Show none on TV", labelVi: "Không hiện gì lên TV", disabled: false };
+  const hint = anyDecided ? "Cards you decided before stay as they are." : "Nothing is on the TV until you press this.";
+  if (approve.length + remove.length === 0) return { label: "Show all on TV", labelVi: "Hiện tất cả lên TV", hint, disabled: true };
+  if (approve.length === 0) return { label: "Show none on TV", labelVi: "Không hiện gì lên TV", hint, disabled: false };
   if (remove.length === 0) {
     return anyDecided
-      ? { label: `Show ${approve.length} new on TV`, labelVi: `Hiện ${approve.length} thẻ mới lên TV`, disabled: false }
-      : { label: "Show all on TV", labelVi: "Hiện tất cả lên TV", disabled: false };
+      ? { label: `Show ${approve.length} new on TV`, labelVi: `Hiện ${approve.length} thẻ mới lên TV`, hint, disabled: false }
+      : { label: "Show all on TV", labelVi: "Hiện tất cả lên TV", hint, disabled: false };
   }
-  return { label: `Show ${approve.length} on TV`, labelVi: `Hiện ${approve.length} thẻ lên TV`, disabled: false };
+  return { label: `Show ${approve.length} on TV`, labelVi: `Hiện ${approve.length} thẻ lên TV`, hint, disabled: false };
+}
+
+/** When the earliest approved card was approved (ms), or null when none says. */
+export function earliestApprovedMs(cards: readonly { status: string; decided_at?: string | null }[]): number | null {
+  let best: number | null = null;
+  for (const c of cards) {
+    if (c.status !== "approved") continue;
+    const t = c.decided_at ? Date.parse(c.decided_at) : NaN;
+    if (!Number.isFinite(t)) return null; // an approved card with no time: do not claim it was on the TV
+    if (best === null || t < best) best = t;
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------------------------------------- the run
@@ -169,29 +190,43 @@ export function reasonWords(reason: string | null | undefined): string {
   return "";
 }
 
-export function runView(run: RunRow | null | undefined, cardCount: number): RunView {
+export interface CardCounts { draft: number; approved: number; removed: number }
+
+const total = (c: CardCounts) => c.draft + c.approved + c.removed;
+const kids = (n: number) => `${n} ${n === 1 ? "child" : "children"}`;
+
+/** The cards' state in a sentence, by what is left to decide. */
+function cardsSentence(c: CardCounts): string {
+  if (c.draft > 0 && c.approved + c.removed === 0) return `${kids(c.draft)} to check. Nothing is on the TV until you show it.`;
+  if (c.draft > 0) return `${c.draft} more to check. The ${c.approved} you showed ${c.approved === 1 ? "is" : "are"} on the TV list.`;
+  if (c.approved > 0) return `All checked: ${c.approved} on the TV list${c.removed > 0 ? `, ${c.removed} removed` : ""}.`;
+  return `All checked: none will be shown (${c.removed} removed).`;
+}
+
+export function runView(run: RunRow | null | undefined, counts: CardCounts): RunView {
+  const n = total(counts);
   if (!run) {
-    return cardCount > 0
-      ? { kind: "ready", tone: "success", title: "Highlights are ready", body: `${cardCount} ${cardCount === 1 ? "child" : "children"} to check.`, detail: null }
+    return n > 0
+      ? { kind: "ready", tone: "success", title: "Highlights are ready", body: cardsSentence(counts), detail: null }
       : { kind: "none", tone: "neutral", title: "No highlights yet",
           body: "They are found while the lesson is recorded. Tap a child or the star on the recording bar and they appear here.", detail: null };
   }
   const reason = run.reason ?? null;
   switch (run.status) {
     case "live": {
-      const n = Math.max(0, Math.floor(Number(run.moments ?? 0)));
+      const m = Math.max(0, Math.floor(Number(run.moments ?? 0)));
       return { kind: "live", tone: "neutral", title: "Listening",
-        body: n === 0 ? "Listening: no moments yet." : `Listening: ${n} ${n === 1 ? "moment" : "moments"} so far.`, detail: null };
+        body: m === 0 ? "Listening: no moments yet." : `Listening: ${m} ${m === 1 ? "moment" : "moments"} so far.`, detail: null };
     }
     case "judging":
       return { kind: "judging", tone: "neutral", title: "Choosing the best moments",
         body: "The lesson is over. The highlights are being chosen. This page updates by itself.", detail: null };
     case "ready":
-      return cardCount === 0
+      return n === 0
         ? { kind: "ready", tone: "neutral", title: "Nothing to show from this lesson",
             body: "No child's moment was clear enough to show. Nothing goes on the TV.", detail: null }
-        : { kind: "ready", tone: "success", title: "Highlights are ready",
-            body: `${cardCount} ${cardCount === 1 ? "child" : "children"} to check. Nothing is on the TV until you show it.`, detail: null };
+        : { kind: "ready", tone: "success", title: counts.draft > 0 ? "Highlights are ready" : "Highlights checked",
+            body: cardsSentence(counts), detail: null };
     case "failed": {
       const w = reasonWords(reason);
       return { kind: "failed", tone: "danger", title: "The highlights could not be made",
@@ -207,9 +242,17 @@ export function runView(run: RunRow | null | undefined, cardCount: number): RunV
   }
 }
 
-/** How often the page asks again (ms), or 0 for never. Every 15 s while the lesson is still being listened to or judged. */
-export function pollMs(run: RunRow | null | undefined, cardCount: number): number {
-  if (!run) return cardCount > 0 ? 0 : 15_000;
+/**
+ * How often the page asks again (ms), or 0 for never: every 15 s while the lesson is still being listened to or
+ * judged, and while a lesson of today has no run row yet and no card. A lesson of an earlier day with no run never
+ * polls (nothing is coming); cards that exist with no run row do not poll either.
+ */
+export function pollMs(run: RunRow | null | undefined, cardCount: number, lessonDate?: string | null, todayIso?: string | null): number {
+  if (!run) {
+    if (cardCount > 0) return 0;
+    if (lessonDate && todayIso && lessonDate < todayIso) return 0;
+    return 15_000;
+  }
   return run.status === "live" || run.status === "judging" ? 15_000 : 0;
 }
 
@@ -264,7 +307,7 @@ export function hanoiToday(nowMs: number): string {
 /** The pick-up window is the lesson's end plus this many minutes. */
 export const PICKUP_MINUTES = 15;
 
-export interface TvWindow { until: string; over: boolean }
+export interface TvWindow { until: string; over: boolean; untilMs: number }
 
 /**
  * Until when approved cards are on the reception TV at pick-up: the lesson's end + 15 minutes, in Hanoi time.
@@ -277,22 +320,45 @@ export function tvWindow(date: string | null | undefined, endTime: string | null
   const endUtc = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2])) - 7 * 3600_000;
   const untilUtc = endUtc + PICKUP_MINUTES * 60_000;
   const local = new Date(untilUtc + 7 * 3600_000);
-  return { until: `${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`, over: nowMs > untilUtc };
+  return { until: `${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`, over: nowMs > untilUtc, untilMs: untilUtc };
 }
 
-/** The sentence under an approved set (and on each approved card's badge row). */
-export function onTvSentence(win: TvWindow | null, showUntil?: string | null): Bilingual {
+export interface TvSentenceOptions {
+  /** The approved cards' show_until (YYYY-MM-DD). */
+  showUntil?: string | null;
+  /** Today in Hanoi (YYYY-MM-DD): a show_until before it has ended. */
+  todayIso?: string | null;
+  /** When the earliest approved card was approved (ms). Unknown = do not claim the cards were on the TV. */
+  approvedAtMs?: number | null;
+}
+
+/**
+ * The sentence under an approved set. "Was on the TV until HH:MM" only when the set was approved before the pick-up
+ * window closed; approved after it, the cards were never shown at pick-up and only the next drop-off is promised, and
+ * only while show_until has not passed (the feed shows nothing after it).
+ */
+export function onTvSentence(win: TvWindow | null, opts: TvSentenceOptions = {}): Bilingual {
+  const { showUntil, todayIso, approvedAtMs } = opts;
+  if (showUntil && todayIso && showUntil < todayIso) {
+    return { en: `Their time on the reception TV has ended (it was until ${dayLabel(showUntil)}).`,
+      vi: `Thời gian hiện trên TV đã hết (đến hết ${dayLabel(showUntil)}).` };
+  }
   const dropoff = showUntil ? ` (until ${dayLabel(showUntil)})` : "";
   const dropoffVi = showUntil ? ` (đến hết ${dayLabel(showUntil)})` : "";
   if (!win) {
     return { en: `On the reception TV at pick-up, and at the next drop-off${dropoff}.`,
       vi: `Hiện trên TV ở quầy lễ tân lúc đón học sinh và buổi học sau${dropoffVi}.` };
   }
-  return win.over
+  if (!win.over) {
+    return { en: `On the reception TV until ${win.until}, and at the next drop-off${dropoff}.`,
+      vi: `Hiện trên TV ở quầy lễ tân đến ${win.until}, và vào buổi học sau${dropoffVi}.` };
+  }
+  const inTime = typeof approvedAtMs === "number" && approvedAtMs <= win.untilMs;
+  return inTime
     ? { en: `It was on the reception TV until ${win.until}. It shows again at the next drop-off${dropoff}.`,
         vi: `Đã hiện trên TV đến ${win.until}. Sẽ hiện lại vào buổi học sau${dropoffVi}.` }
-    : { en: `On the reception TV until ${win.until}, and at the next drop-off${dropoff}.`,
-        vi: `Hiện trên TV ở quầy lễ tân đến ${win.until}, và vào buổi học sau${dropoffVi}.` };
+    : { en: `The pick-up time (${win.until}) has passed, so these were not shown at pick-up. They show at the next drop-off${dropoff}.`,
+        vi: `Đã quá giờ đón (${win.until}) nên chưa hiện lúc đón. Sẽ hiện vào buổi học sau${dropoffVi}.` };
 }
 
 // ---------------------------------------------------------------------------------------------- the decision's answer
@@ -349,7 +415,7 @@ const WHY_LABELS: Record<string, string> = {
   star: "Starred by the teacher",
 };
 
-export interface WhyLine { label: string; value: string }
+export interface WhyLine { key: string; label: string; value: string }
 
 /**
  * The staff-only reasons behind a card, as short labelled lines. Reads `why` defensively: strings, numbers,
@@ -371,7 +437,7 @@ export function whyLines(why: unknown, limit = 8): WhyLine[] {
     if (!value) continue;
     if (value.length > 280) value = `${value.slice(0, 277)}...`;
     const label = WHY_LABELS[k] ?? (k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
-    out.push({ label, value });
+    out.push({ key: k, label, value });
   }
   return out;
 }

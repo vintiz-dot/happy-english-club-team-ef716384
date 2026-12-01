@@ -43,52 +43,79 @@ eq("same order whatever the statuses", V.orderCards(cs.map((c, i) => ({ ...c, st
 eq("input array is not changed", cs.map((c) => c.id), ["c", "a", "b", "z", "y"]);
 eq("no names: id breaks the tie", V.orderCards([card("b", { t_start_ms: 1 }), card("a", { t_start_ms: 1 })]).map((c) => c.id), ["a", "b"]);
 
-// ---------------------------------------------------------------- 3. the one tap
+// ---------------------------------------------------------------- 3. the one tap (drops are by CHILD: student id "s-<card id>")
 const set = (...ids) => new Set(ids);
 const three = [card("a"), card("b"), card("c")];
 eq("nothing dropped: approve all", V.planDecision(three, set()), { approve: ["a", "b", "c"], remove: [] });
-eq("one dropped draft goes in remove", V.planDecision(three, set("b")), { approve: ["a", "c"], remove: ["b"] });
-eq("every card dropped", V.planDecision(three, set("a", "b", "c")), { approve: [], remove: ["a", "b", "c"] });
-eq("a decided card is never in the lists", V.planDecision([card("a", { status: "approved" }), card("b", { status: "removed" }), card("c")], set("a", "b")), { approve: ["c"], remove: [] });
-eq("a drop id that is no card is ignored", V.planDecision(three, set("nope")), { approve: ["a", "b", "c"], remove: [] });
+eq("one dropped draft goes in remove", V.planDecision(three, set("s-b")), { approve: ["a", "c"], remove: ["b"] });
+eq("every card dropped", V.planDecision(three, set("s-a", "s-b", "s-c")), { approve: [], remove: ["a", "b", "c"] });
+eq("a decided card is never in the lists", V.planDecision([card("a", { status: "approved" }), card("b", { status: "removed" }), card("c")], set("s-a", "s-b")), { approve: ["c"], remove: [] });
+eq("a drop for a child with no card is ignored", V.planDecision(three, set("s-nope")), { approve: ["a", "b", "c"], remove: [] });
 eq("no cards", V.planDecision([], set()), { approve: [], remove: [] });
-// "remove wins" is the server's rule; the page never puts a card in both lists
-{ const p = V.planDecision(three, set("a")); ok("no card in both lists", !p.approve.some((x) => p.remove.includes(x))); }
+{ const p = V.planDecision(three, set("s-a")); ok("no card in both lists", !p.approve.some((x) => p.remove.includes(x))); }
 
-eq("button, nothing dropped", V.primaryAction(three, set()), { label: "Show all on TV", labelVi: "Hiện tất cả lên TV", disabled: false });
-eq("button, one dropped", V.primaryAction(three, set("a")).label, "Show 2 on TV");
-eq("button, all dropped sends the removals", V.primaryAction(three, set("a", "b", "c")).label, "Show none on TV");
-ok("button, all dropped is still pressable", V.primaryAction(three, set("a", "b", "c")).disabled === false);
+// A card someone else removed meanwhile (the server says 'removed'): planned from the fresh read it is NOT in p_approve.
+eq("a card removed meanwhile is left out of approve", V.planDecision([card("a"), card("b", { status: "removed" })], set()), { approve: ["a"], remove: [] });
+// A judge rerun replaces an undecided draft with a NEW id for the same child: the drop follows the child.
+{
+  const before = [card("old1", { student_id: "kid-1" }), card("old2", { student_id: "kid-2" })];
+  const after = [card("new1", { student_id: "kid-1" }), card("new2", { student_id: "kid-2" })];
+  const d = set("kid-1");
+  eq("rerun: the dropped child's new card is still dropped", V.planDecision(after, d), { approve: ["new2"], remove: ["new1"] });
+  ok("rerun: shown as dropped", V.isDropped(after[0], d) && !V.isDropped(after[1], d));
+  eq("same plan before the rerun, by the child", V.planDecision(before, d), { approve: ["old2"], remove: ["old1"] });
+}
+eq("pruneDropped keeps a child with a draft", [...V.pruneDropped([card("a")], set("s-a"))], ["s-a"]);
+eq("pruneDropped drops a settled child", [...V.pruneDropped([card("a", { status: "approved" })], set("s-a"))], []);
+eq("pruneDropped drops a child with no card", [...V.pruneDropped([card("a")], set("s-zz"))], []);
+
+eq("button, nothing dropped", V.primaryAction(three, set()), { label: "Show all on TV", labelVi: "Hiện tất cả lên TV", hint: "Nothing is on the TV until you press this.", disabled: false });
+eq("button, one dropped", V.primaryAction(three, set("s-a")).label, "Show 2 on TV");
+eq("button, all dropped sends the removals", V.primaryAction(three, set("s-a", "s-b", "s-c")).label, "Show none on TV");
+ok("button, all dropped is still pressable", V.primaryAction(three, set("s-a", "s-b", "s-c")).disabled === false);
 eq("button, nothing left to decide", V.primaryAction([card("a", { status: "approved" })], set()).disabled, true);
 eq("button, new draft after an approval", V.primaryAction([card("a", { status: "approved" }), card("b")], set()).label, "Show 1 new on TV");
+ok("button hint no longer says 'nothing is on the TV' once something was decided", !/Nothing is on the TV/.test(V.primaryAction([card("a", { status: "approved" }), card("b")], set()).hint));
 eq("button, no cards", V.primaryAction([], set()).disabled, true);
 
-ok("a draft is dropped by the local set", V.isDropped(card("a"), set("a")) && !V.isDropped(card("a"), set()));
+ok("a draft is dropped by the local set", V.isDropped(card("a"), set("s-a")) && !V.isDropped(card("a"), set()));
 ok("a removed card is dropped whatever the set", V.isDropped(card("a", { status: "removed" }), set()));
-ok("an approved card is not dropped, even if the set holds its id", !V.isDropped(card("a", { status: "approved" }), set("a")));
+ok("an approved card is not dropped, even if the set holds its child", !V.isDropped(card("a", { status: "approved" }), set("s-a")));
 eq("counts", V.countCards([card("a"), card("b", { status: "approved" }), card("c", { status: "removed" }), card("d", { status: "approved" })]), { draft: 1, approved: 2, removed: 1 });
 
 // ---------------------------------------------------------------- 4. run states in words
-eq("no run, no cards", V.runView(null, 0).kind, "none");
-ok("no run, no cards: says how it fills", /star|tap/i.test(V.runView(null, 0).body));
-eq("live, 4 moments", V.runView({ status: "live", moments: 4 }, 0).body, "Listening: 4 moments so far.");
-eq("live, 1 moment", V.runView({ status: "live", moments: 1 }, 0).body, "Listening: 1 moment so far.");
-eq("live, none yet", V.runView({ status: "live", moments: 0 }, 0).body, "Listening: no moments yet.");
-eq("live with a missing count", V.runView({ status: "live" }, 0).body, "Listening: no moments yet.");
-eq("judging", V.runView({ status: "judging" }, 0).kind, "judging");
-ok("ready with cards says nothing is on the TV yet", /Nothing is on the TV until you show it/.test(V.runView({ status: "ready" }, 5).body));
-eq("ready, five cards", V.runView({ status: "ready" }, 5).title, "Highlights are ready");
-eq("ready with no cards", V.runView({ status: "ready" }, 0).title, "Nothing to show from this lesson");
-{ const f = V.runView({ status: "failed", reason: "consent_missing" }, 0);
+eq("no run, no cards", V.runView(null, { draft: 0, approved: 0, removed: 0 }).kind, "none");
+ok("no run, no cards: says how it fills", /star|tap/i.test(V.runView(null, { draft: 0, approved: 0, removed: 0 }).body));
+eq("live, 4 moments", V.runView({ status: "live", moments: 4 }, { draft: 0, approved: 0, removed: 0 }).body, "Listening: 4 moments so far.");
+eq("live, 1 moment", V.runView({ status: "live", moments: 1 }, { draft: 0, approved: 0, removed: 0 }).body, "Listening: 1 moment so far.");
+eq("live, none yet", V.runView({ status: "live", moments: 0 }, { draft: 0, approved: 0, removed: 0 }).body, "Listening: no moments yet.");
+eq("live with a missing count", V.runView({ status: "live" }, { draft: 0, approved: 0, removed: 0 }).body, "Listening: no moments yet.");
+eq("judging", V.runView({ status: "judging" }, { draft: 0, approved: 0, removed: 0 }).kind, "judging");
+ok("ready with cards says nothing is on the TV yet", /Nothing is on the TV until you show it/.test(V.runView({ status: "ready" }, { draft: 5, approved: 0, removed: 0 }).body));
+eq("ready, five cards", V.runView({ status: "ready" }, { draft: 5, approved: 0, removed: 0 }).title, "Highlights are ready");
+// After the teacher showed some: the box must not keep saying "to check / nothing is on the TV".
+{
+  const all = V.runView({ status: "ready" }, { draft: 0, approved: 5, removed: 0 });
+  eq("all shown: checked, in words", all.body, "All checked: 5 on the TV list.");
+  eq("all shown: title", all.title, "Highlights checked");
+  ok("all shown: no 'nothing is on the TV'", !/Nothing is on the TV|to check/.test(all.body));
+  const some = V.runView({ status: "ready" }, { draft: 2, approved: 3, removed: 0 });
+  eq("some shown, some to decide", some.body, "2 more to check. The 3 you showed are on the TV list.");
+  eq("shown and removed", V.runView({ status: "ready" }, { draft: 0, approved: 4, removed: 1 }).body, "All checked: 4 on the TV list, 1 removed.");
+  eq("all removed", V.runView({ status: "ready" }, { draft: 0, approved: 0, removed: 2 }).body, "All checked: none will be shown (2 removed).");
+  eq("no run row but cards: the same words", V.runView(null, { draft: 0, approved: 1, removed: 0 }).body, "All checked: 1 on the TV list.");
+}
+eq("ready with no cards", V.runView({ status: "ready" }, { draft: 0, approved: 0, removed: 0 }).title, "Nothing to show from this lesson");
+{ const f = V.runView({ status: "failed", reason: "consent_missing" }, { draft: 0, approved: 0, removed: 0 });
   eq("failed: a known code is worded", f.body, "A child's family has not agreed to the lesson being listened to. Nothing was sent to the TV.");
   eq("failed: the raw reason is kept for Details", f.detail, "consent_missing");
   eq("failed tone", f.tone, "danger"); }
-eq("failed: an unknown code is not shown as the body", V.runView({ status: "failed", reason: "E_WEIRD_42" }, 0).body, "Nothing was sent to the TV.");
-eq("failed: a plain sentence is kept", V.runView({ status: "failed", reason: "The assistant was busy" }, 0).body, "The assistant was busy. Nothing was sent to the TV.");
-eq("failed with no reason", V.runView({ status: "failed" }, 0).body, "Nothing was sent to the TV.");
-eq("skipped: class off", V.runView({ status: "skipped", reason: "class_off" }, 0).body, "Lesson listening is switched off for this class.");
-eq("skipped with no reason", V.runView({ status: "skipped" }, 0).body, "This lesson was left out. Nothing goes on the TV.");
-for (const st of ["live", "judging", "ready", "failed", "skipped"]) ok(`${st}: a title`, V.runView({ status: st }, 0).title.length > 3);
+eq("failed: an unknown code is not shown as the body", V.runView({ status: "failed", reason: "E_WEIRD_42" }, { draft: 0, approved: 0, removed: 0 }).body, "Nothing was sent to the TV.");
+eq("failed: a plain sentence is kept", V.runView({ status: "failed", reason: "The assistant was busy" }, { draft: 0, approved: 0, removed: 0 }).body, "The assistant was busy. Nothing was sent to the TV.");
+eq("failed with no reason", V.runView({ status: "failed" }, { draft: 0, approved: 0, removed: 0 }).body, "Nothing was sent to the TV.");
+eq("skipped: class off", V.runView({ status: "skipped", reason: "class_off" }, { draft: 0, approved: 0, removed: 0 }).body, "Lesson listening is switched off for this class.");
+eq("skipped with no reason", V.runView({ status: "skipped" }, { draft: 0, approved: 0, removed: 0 }).body, "This lesson was left out. Nothing goes on the TV.");
+for (const st of ["live", "judging", "ready", "failed", "skipped"]) ok(`${st}: a title`, V.runView({ status: st }, { draft: 0, approved: 0, removed: 0 }).title.length > 3);
 
 eq("polls while live", V.pollMs({ status: "live" }, 0), 15000);
 eq("polls while judging", V.pollMs({ status: "judging" }, 0), 15000);
@@ -96,6 +123,11 @@ eq("does not poll once ready", V.pollMs({ status: "ready" }, 3), 0);
 eq("does not poll once failed", V.pollMs({ status: "failed" }, 0), 0);
 eq("polls while there is no run yet", V.pollMs(null, 0), 15000);
 eq("does not poll with cards and no run row", V.pollMs(null, 2), 0);
+eq("a lesson of today with no run and no card polls", V.pollMs(null, 0, "2026-12-01", "2026-12-01"), 15000);
+eq("a lesson of an earlier day with no run never polls", V.pollMs(null, 0, "2026-11-30", "2026-12-01"), 0);
+eq("a lesson of an earlier day with no run, no card, no date known: polls (unknown)", V.pollMs(null, 0, null, "2026-12-01"), 15000);
+eq("a live run polls even on a later day", V.pollMs({ status: "live" }, 0, "2026-11-30", "2026-12-01"), 15000);
+eq("ready never polls, cards or not", V.pollMs({ status: "ready" }, 0, "2026-12-01", "2026-12-01"), 0);
 
 eq("class figures", V.classFigures({ status: "ready", stats: { children_spoke: 6, english_lines: 14, target_words_used: ["a", "b", "c"] } }), ["6 children spoke English", "14 English sentences found", "3 of today's words used"]);
 eq("class figures, singular", V.classFigures({ status: "ready", stats: { children_spoke: 1, english_lines: 1, target_words_used: ["a"] } }), ["1 child spoke English", "1 English sentence found", "1 of today's word used"]);
@@ -113,18 +145,48 @@ eq("Hanoi today, after midnight in Hanoi", V.hanoiToday(Date.UTC(2026, 11, 1, 17
 
 // The lesson ends 18:30 in Hanoi (11:30 UTC): the pick-up window closes at 18:45 (11:45 UTC).
 const end = Date.UTC(2026, 11, 1, 11, 30);
+const closes = end + 15 * 60000;
 eq("TV until: lesson end + 15", V.tvWindow("2026-12-01", "18:30:00", end).until, "18:45");
+eq("TV window knows when it closes", V.tvWindow("2026-12-01", "18:30:00", end).untilMs, closes);
 eq("TV window open at the lesson's end", V.tvWindow("2026-12-01", "18:30:00", end).over, false);
-eq("TV window open at 18:45 exactly", V.tvWindow("2026-12-01", "18:30:00", end + 15 * 60000).over, false);
-eq("TV window over a minute later", V.tvWindow("2026-12-01", "18:30:00", end + 15 * 60000 + 1).over, true);
+eq("TV window open at 18:45 exactly", V.tvWindow("2026-12-01", "18:30:00", closes).over, false);
+eq("TV window over a minute later", V.tvWindow("2026-12-01", "18:30:00", closes + 1).over, true);
 eq("TV until, across the hour", V.tvWindow("2026-12-01", "17:55", end).until, "18:10");
 eq("TV until, across midnight", V.tvWindow("2026-12-01", "23:50:00", end).until, "00:05");
 eq("TV window with no end time", V.tvWindow("2026-12-01", null, end), null);
-eq("TV sentence while open", V.onTvSentence({ until: "18:45", over: false }).en, "On the reception TV until 18:45, and at the next drop-off.");
-ok("TV sentence, Vietnamese names the time", V.onTvSentence({ until: "18:45", over: false }).vi.includes("18:45"));
-eq("TV sentence after the window", V.onTvSentence({ until: "18:45", over: true }).en, "It was on the reception TV until 18:45. It shows again at the next drop-off.");
-eq("TV sentence with the last day", V.onTvSentence({ until: "18:45", over: false }, "2026-12-08").en, "On the reception TV until 18:45, and at the next drop-off (until Tue 8 Dec).");
+
+const open = V.tvWindow("2026-12-01", "18:30:00", end);
+const over = V.tvWindow("2026-12-01", "18:30:00", closes + 3600000);
+eq("TV sentence while open", V.onTvSentence(open).en, "On the reception TV until 18:45, and at the next drop-off.");
+ok("TV sentence, Vietnamese names the time", V.onTvSentence(open).vi.includes("18:45"));
+eq("TV sentence with the last day", V.onTvSentence(open, { showUntil: "2026-12-08", todayIso: "2026-12-01" }).en, "On the reception TV until 18:45, and at the next drop-off (until Tue 8 Dec).");
 ok("TV sentence with no lesson times still says something", /pick-up/.test(V.onTvSentence(null).en));
+// Approved BEFORE the window closed: it really was on the TV.
+{
+  const s1 = V.onTvSentence(over, { showUntil: "2026-12-08", todayIso: "2026-12-01", approvedAtMs: closes - 60000 });
+  eq("approved in time, window over: was on the TV", s1.en, "It was on the reception TV until 18:45. It shows again at the next drop-off (until Tue 8 Dec).");
+  ok("approved in time: Vietnamese too", s1.vi.includes("18:45"));
+  eq("approved at the very end still counts", /was on the reception TV/.test(V.onTvSentence(over, { approvedAtMs: closes }).en), true);
+}
+// Approved AFTER the window closed: never shown at pick-up, so it must not say it was.
+{
+  const s2 = V.onTvSentence(over, { showUntil: "2026-12-08", todayIso: "2026-12-01", approvedAtMs: closes + 60000 });
+  ok("approved late: never says it was on the TV", !/was on the reception TV/.test(s2.en) && !/Đã hiện trên TV/.test(s2.vi));
+  ok("approved late: says it shows at the next drop-off", /next drop-off/.test(s2.en) && /pick-up time \(18:45\) has passed/.test(s2.en));
+  const s3 = V.onTvSentence(over, { approvedAtMs: null });
+  ok("approval time unknown: does not claim it was on the TV", !/was on the reception TV/.test(s3.en));
+}
+// show_until has passed: no drop-off promise.
+{
+  const s4 = V.onTvSentence(open, { showUntil: "2026-11-30", todayIso: "2026-12-01" });
+  ok("show_until past: no 'next drop-off'", !/drop-off/.test(s4.en) && /has ended/.test(s4.en));
+  const s5 = V.onTvSentence(over, { showUntil: "2026-11-30", todayIso: "2026-12-01", approvedAtMs: 0 });
+  ok("show_until past, window over: still no drop-off promise", !/drop-off/.test(s5.en));
+  ok("show_until today is not past", /next drop-off/.test(V.onTvSentence(open, { showUntil: "2026-12-01", todayIso: "2026-12-01" }).en));
+}
+eq("earliest approval time", V.earliestApprovedMs([{ status: "approved", decided_at: "2026-12-01T11:50:00Z" }, { status: "approved", decided_at: "2026-12-01T11:40:00Z" }, { status: "removed", decided_at: "2026-12-01T10:00:00Z" }]), Date.UTC(2026, 11, 1, 11, 40));
+eq("earliest approval: none approved", V.earliestApprovedMs([{ status: "draft" }]), null);
+eq("earliest approval: an approved card with no time is unknown", V.earliestApprovedMs([{ status: "approved", decided_at: null }]), null);
 
 // ---------------------------------------------------------------- 6. the RPC's answer, and the refusals
 eq("decision read", V.readDecision({ approved: 4, removed: 1, refused: 1, refused_cards: [{ card_id: "x", reason: "opted_out" }] }),
@@ -147,15 +209,12 @@ ok("a schema-cache message with no code", V.isMissingHighlights({ message: "rela
 ok("another error is an error", !V.isMissingHighlights({ code: "42501", message: "permission denied for table lesson_highlight_cards" }));
 ok("no error is no error", !V.isMissingHighlights(null) && !V.isMissingHighlights(undefined));
 
-// ---------------------------------------------------------------- 8. names, and the staff-only why
-eq("first name", V.firstName("Minh Khoi"), "Minh");
-eq("first name, one word", V.firstName("Potato"), "Potato");
-eq("first name, padded", V.firstName("  Lan  Anh "), "Lan");
-eq("first name, unknown", V.firstName(null), "A child");
+// ---------------------------------------------------------------- 8. the staff-only why
+ok("the lib no longer carries its own name rule (the app has src/lib/givenName.ts)", V.firstName === undefined);
 
 {
   const w = V.whyLines({ score: 7.123, evidence: "Used the new word on her own", word_count: 6, target_hit: true, agreed_words: ["i", "like"], deep: { a: 1 }, empty: "", nothing: null, fn: undefined });
-  eq("why: the assistant's note comes first", w[0], { label: "The assistant's note", value: "Used the new word on her own" });
+  eq("why: the assistant's note comes first", w[0], { key: "evidence", label: "The assistant's note", value: "Used the new word on her own" });
   ok("why: numbers rounded", w.some((l) => l.label === "Score" && l.value === "7.12"));
   ok("why: booleans in words", w.some((l) => l.label === "Today's word used" && l.value === "yes"));
   ok("why: short lists joined", w.some((l) => l.label === "Agreed words" && l.value === "i, like"));
@@ -165,6 +224,11 @@ eq("why: not an object", V.whyLines("x"), []);
 eq("why: null", V.whyLines(null), []);
 eq("why: an array is not an object", V.whyLines([1, 2]), []);
 eq("why: capped", V.whyLines(Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["k" + i, "v"])), 3).length, 3);
+{
+  const dup = V.whyLines({ words: "a b", word_count: 2 });
+  eq("why: two fields with one label have different keys", dup.map((l) => l.label), ["Words", "Words"]);
+  ok("why: keys are unique", new Set(dup.map((l) => l.key)).size === dup.length);
+}
 ok("why: a long note is cut", V.whyLines({ evidence: "x".repeat(500) })[0].value.length <= 280);
 
 console.log(`\nlesson-highlights-view: ${pass} passed, ${fail} failed`);
