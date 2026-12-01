@@ -215,7 +215,9 @@ class FakeApi:
         a = self.judge_answers.pop(0) if len(self.judge_answers) > 1 else self.judge_answers[0]
         if isinstance(a, Exception):
             raise a
-        if isinstance(a, dict) and a.get("status"):
+        if isinstance(a, dict) and a.get("retry") is True:    # register not taken: the judge sets the run back to live
+            self.runs[SESSION].update(status="live", reason="register_not_taken")
+        elif isinstance(a, dict) and a.get("status"):
             self.runs[SESSION]["status"] = a["status"]
         return a
 
@@ -824,3 +826,48 @@ def test_old_logs_are_pruned_and_the_r2_memory_is_dropped_with_the_audio(tmp_pat
     api._in_r2 = {"a": True}
     live._drop_cache()
     assert not hasattr(api, "_in_r2")
+
+
+def test_a_judge_that_asks_to_wait_for_the_register_is_asked_again_every_5_minutes(world):
+    api, live, calls, lines, clock = world
+    api.marks = [mark(20, ids=[KID_A]), mark(30, "teacher")]
+    api.add_chunks(100)
+    wait = {"status": "failed", "reason": "The register has not been taken yet.", "retry": True, "cards": 0}
+    api.judge_answers = [wait, wait, {"status": "ready", "cards": 1}]
+    finish(api, clock, 200)
+    live.tick()
+    assert len(api.judge_calls) == 1 and api.runs[SESSION]["status"] == "live"   # the judge set it back to live
+    consent_before = api.consent_calls
+    for t in (230, 300, 499):
+        clock.sec = t
+        live.tick()
+    assert len(api.judge_calls) == 1 and api.consent_calls == consent_before     # nothing before 5 minutes
+    clock.sec = 500
+    live.tick()
+    assert len(api.judge_calls) == 2 and api.consent_calls == consent_before + 1  # the normal flow: consent first
+    clock.sec = 800
+    live.tick()
+    assert len(api.judge_calls) == 3 and api.runs[SESSION]["status"] == "ready"
+    assert api.judge_calls[0] == api.judge_calls[2]                               # the same words, kept meanwhile
+    assert len(calls) == 2                                                        # transcribed once
+    judging = [w for w in api.run_writes if w[0] == "update" and w[2].get("status") == "judging"]
+    assert len(judging) == 3
+    assert not any(w[2].get("status") == "failed" for w in api.run_writes)        # never written failed
+    clock.sec = 1200
+    live.tick()
+    assert len(api.judge_calls) == 3
+    assert not any("register" in ln.lower() for ln in lines)                      # codes only in the log
+
+
+def test_a_lesson_waiting_for_its_register_is_forgotten_when_it_leaves_the_queue(world):
+    api, live, calls, lines, clock = world
+    api.marks = [mark(20, ids=[KID_A]), mark(30, "teacher")]
+    api.add_chunks(100)
+    api.judge_answers = [{"status": "failed", "reason": "The register has not been taken yet.", "retry": True, "cards": 0}]
+    finish(api, clock, 200)
+    live.tick()
+    assert SESSION in live.lessons
+    api.runs[SESSION]["status"] = "skipped"                  # e.g. the day is over: no longer in the queue
+    clock.sec = 600
+    live.tick()
+    assert SESSION not in live.lessons and len(api.judge_calls) == 1

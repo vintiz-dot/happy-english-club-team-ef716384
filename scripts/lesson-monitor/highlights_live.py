@@ -30,7 +30,9 @@ Every 30 s:
      after the lesson's end with no new piece for 3 minutes: the run goes `judging`, then
      POST /functions/v1/lesson-highlights-judge {session_id, recording_id, final: true, candidates: [...]} as the job
      account; the judge sets the final state. A call that fails is tried twice more (30 s, then 60 s later), then
-     the run is set `failed` with a code.
+     the run is set `failed` with a code. An answer with `retry: true` (the register is not taken yet; the judge
+     set the run back to live) is neither: the lesson is kept and the judge asked again every 5 minutes, until an
+     answer without retry or until the lesson leaves the queue at the end of the Hanoi day.
 
 Its OWN sign-in (a second sealed session of the job account: refresh tokens rotate, so two processes sharing one
 would sign each other out), its OWN quota books and a quarter of the free allowances (limits-highlights.json); the
@@ -60,6 +62,7 @@ MAX_ATTEMPTS = 3             # per window and engine: real failures (not a used-
 DEADLINE_GRACE_MS = 120_000  # once the lesson is due for judging, windows still missing an engine wait this long
 JUDGE_TRIES = 3              # the first call and two retries
 JUDGE_RETRY_S = 30.0         # wait before retry k: k * 30 s
+JUDGE_WAIT_S = 300.0         # the judge answered retry: true (the register is not taken yet): ask again this much later
 PROVIDER_MAX_WAIT_S = 65.0   # wait for the allowance inside one minute, else the window waits for the next look
 CACHE_BYTES = 256 * 1024 * 1024
 UNAUTHORIZED_LIMIT = 5       # looks in a row refused 401: the sign-in is gone, exit so systemd and the log say so
@@ -309,6 +312,7 @@ class Lesson:
         self.finishing_since_ms: int | None = None
         self.refused: str | None = None
         self.judge_tries = 0
+        self.judge_waits = 0                         # answers with retry: true (not failures)
         self.judge_next_ms = 0
         self.closed = False
 
@@ -707,6 +711,17 @@ class Live:
                 why = "judge_bad_answer"
         except ApiError as e:
             why = "judge_network" if e.status == 0 else f"judge_http_{e.status}"
+        if why is None and res.get("retry") is True:
+            # The judge could not judge YET (the register has not been taken): it wrote no cards and set the run back
+            # to live. Not settled and not a failed call: the words stay, the next call (consent, judging, call) is in
+            # JUDGE_WAIT_S, until an answer without retry or until the lesson leaves the queue (the Hanoi day ends).
+            les.judge_tries -= 1
+            les.judge_waits += 1
+            les.judge_next_ms = now + int(JUDGE_WAIT_S * 1000)
+            self.log(f"{les.short} judge asked to wait ({code(res.get('status'))}, retry {les.judge_waits}); "
+                     f"asking again in {int(JUDGE_WAIT_S)} s")
+            self._drop_cache()
+            return
         if why is None:
             les.closed = True
             les.forget()
