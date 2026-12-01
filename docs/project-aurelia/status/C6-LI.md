@@ -8,7 +8,7 @@ Presentation, flow and wording only. No rpc, write, calculation, permission, mig
 
 - **Major 1 (the phone approval bar never pins)**:
   - The root is the lead's: `<main>` in `Layout.tsx` is `overflow-auto` while the document scrolls, so `sticky` inside it resolves against `<main>` and never pins. Lead-only line below.
-  - My side: the strip, the bar and the quiet jumps moved to `src/components/lessonReports/ReportReadiness.tsx` (new). The bar is `sticky bottom-0` below `lg`, padded by `env(safe-area-inset-bottom)`, full bleed, and marked `data-tools-clear`, so the classroom-tools tab (`ClassroomToolsLauncher.measurePlace`) always rises above it, pinned or not measured as sticky.
+  - My side: the strip, the bar and the quiet jumps moved to `src/components/lessonReports/ReportReadiness.tsx` (new). The bar is `sticky bottom-0` below `lg`, padded by `env(safe-area-inset-bottom)`, full bleed, and marked `data-tools-clear`, so the classroom-tools tab (`ClassroomToolsLauncher.measurePlace`) rises above it whenever it sits along the bottom of the screen, whether or not its sticky position is detected.
   - The strip no longer relies on the bar alone. Below `lg`, where the bar holds the state's action (ready, changed, a failed class list), the strip carries a quiet **"Go to Approve"**: it scrolls the Approve and share section into view (smooth only at motion "full") and puts focus on its heading (`goToSection`, tabindex -1), so a keyboard or screen-reader user lands there too. The bar sits right under that section even when it does not pin.
   - Cases: `lesson-workspace.test.mjs` "C6 LI (R9 Major 1): Go to Approve and the phone bar, rendered" (jsdom: the link scrolls `#lr-approve` and focuses its heading; the bar's classes and marks), plus source cases for the bar and the wiring, plus **one case on `Layout.tsx`** (the ivory `<main>` must not carry an `overflow-auto/scroll/hidden` class). That case FAILS on this branch alone and passes once the lead's change is in the code it runs on. A jsdom case cannot see whether the bar pins; the capture screens below can.
   - Not touched: `LessonHighlightsReview.tsx:293` (another session's file, same sticky bar): the lead tells them.
@@ -48,9 +48,18 @@ Base `http://localhost:8091/?screen=<id>`; phone `/phone.html?w=390&h=844&q=scre
 
 Still valid from C5 (their words changed with this round): `c5li-report` (390: "Go to Approve" on the strip, the bar), `c5li-report-problems` (warn, not red), `c5li-report-approved` (the reopened sub-line), `c5li-report-refused` ("See why"), `c5li-lesson-failed` (the header says it once; the strip "Approve needs the lesson's details"), `c5li-recording-stopped` (neutral, stop mark), `c5li-approve-refused-dialog` (now its button says "Try again" after the refusal), `c5li-monitor` (Open report), `c5li-voices-stale`, `c5li-voices-fail`.
 
+## Code review (medium) and what it changed
+
+Five findings on my diff:
+- (important, fixed) Right after approving a rebuilt draft, the strip still said "Rebuilt ... approve again" until the approval time was read again: `rebuilt` now ignores a draft approved on this page (`approvedHere`). Case added.
+- (fixed) A stopped recording whose report (from a pasted transcript) was approved stayed neutral with "Recording in class: stopped": an approved report is a success and every step is done; after a stop, the transcript that will not come is no longer the step needing attention. Cases added.
+- (fixed) `readFailureDetail` called every TypeError a network failure and matched "load failed" anywhere: only the browsers' fetch-failure words count; another TypeError reads "The page could not read the answer: ...". Cases added.
+- (kept, on purpose) A refusal now stays said until an approval goes through or a new draft loads, also after edits: "the last try was refused" stays true, and its details stay one press away while the teacher fixes things; Try again says it again if it is refused again.
+- (not mine to fix) `VoiceDisclosure` repeats `ServerDetails`' few lines: R9 asked admin not to borrow the lesson workspace part, and a shared "details" disclosure belongs in the kit (`@/components/aurelia`, lead-only). Suggested for the lead: an aurelia `DetailsDisclosure` both can use.
+
 ## Suites (run directly, final run on the branch head)
 
-`lesson-workspace` 647 pass, **1 fail = the Layout case, which waits for the lead's change**; `voice-admin` 157; `lesson-report-approval` 55; `lesson-monitor-voices-view` 28; `lesson-monitor-view` 48; `lesson-report-navigation` 4; `navigation-reachability` 113; `session-class-report` 73; `lesson-report-view` 22; `lesson-report-batch` 24; `recorded-lesson-state` 53; `scripts/finance-reception-navigation.test.mjs` (bundles the preview, c6li.ts included) 0 fail.
+`lesson-workspace` 650 pass, **1 fail = the Layout case, which waits for the lead's change**; `voice-admin` 157; `lesson-report-approval` 55; `lesson-monitor-voices-view` 28; `lesson-monitor-view` 48; `lesson-report-navigation` 4; `navigation-reachability` 113; `session-class-report` 73; `lesson-report-view` 22; `lesson-report-batch` 24; `recorded-lesson-state` 53; `scripts/finance-reception-navigation.test.mjs` (bundles the preview, c6li.ts included) 0 fail.
 
 Tests changed for an intended change (disclosed): a switched-off recording is `stopped` and neutral (was `failed` / danger, with a true failure added for danger); the queued chip reads "Transcription: in progress"; "Recording in class: stopped"; the lesson-failed strip's words; the strip and bar checks read `ReportReadiness.tsx`; Voices' verdict no longer carries the age.
 
@@ -61,4 +70,5 @@ Tests changed for an intended change (disclosed): a switched-off recording is `s
 2. Tell the lesson highlights session: `LessonHighlightsReview.tsx:293` has the same sticky bar.
 3. Tell the recorder's owner: `recordedLessonState.ts:152/164` print `abandon_reason` and the run reason raw; `abandonWords` / `runFailedWords` (`lessonWorkspace.ts`) say them in words.
 4. Major 2 (voice session): `lessonMonitorVoices.ts:35` / `:4`, `VoiceGroups.tsx:17` still say the answers "teach the laptop".
-5. Type-check, lint, `run.mjs`, and the captures above (light and dark).
+5. Optional, kit: one "details" disclosure in `@/components/aurelia` for `ServerDetails` and `VoiceDisclosure`.
+6. Type-check, lint, `run.mjs`, and the captures above (light and dark).
