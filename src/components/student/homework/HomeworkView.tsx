@@ -264,8 +264,13 @@ export function HomeworkView(p: HomeworkViewProps) {
   const streak: ReactNode = assignments.length > 0 ? <HomeworkStreakCard studentId={p.studentId} assignments={assignments} /> : null;
   // C1 STU-HW: the dialog holds the live item, so after a hand-in it stays on the saved result read back from the list;
   // it is drawn in every state of the page (a failed refetch after a hand-in must not take the dialog away).
+  // C8 STU (R11 section 7, readback-fail-390): drawn is not enough, it must be the SAME dialog. The failed page is a
+  // shorter list of siblings (no grade moment, no tabs), so without a key React met the dialog at another place, took
+  // it down and built a new one: the hand-in's state was gone and the child saw an empty form ("Write my answer"), as
+  // if nothing had been handed in, instead of "It is handed in, but it could not be shown yet." The key keeps it.
   const dialog = p.selectedHomework ? (
     <HomeworkDetailDialog
+      key="homework-sheet"
       homework={p.selectedHomework}
       studentId={p.studentId}
       onClose={() => p.onSelectHomework(null)}
