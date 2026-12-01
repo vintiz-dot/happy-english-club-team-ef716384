@@ -22,9 +22,11 @@ import {
 import { countLessons, dayCountParts, dayCountWords } from "./lib/lessonCount";
 import {
   BOX_PADDING,
-  boxUnderCue,
+  CUE_LINE,
   classNumbers,
+  cueLineNeeded,
   endsAbove,
+  hourLabelTop,
   openingPlan,
   rowFits,
   tightGlyph,
@@ -382,8 +384,9 @@ function EventBlock({
             ref={nameRef}
             className={cn(
               // Wraps only between words (break-normal): a word wider than the box is measured above and sends
-              // the name to the key, never broken or cut.
-              "min-w-0 whitespace-normal break-normal [hyphens:none] text-hec-caption font-semibold leading-tight",
+              // the name to the key, never broken or cut. Balanced (C7, R10-ADMIN Minor S14), so a wrapped name never
+              // leaves one word alone on its last line; the fitting above measures the balanced lines.
+              "min-w-0 whitespace-normal break-normal text-balance [hyphens:none] text-hec-caption font-semibold leading-tight",
               compact && "tracking-tight",
               past ? past.text : color.text,
               treatment.label,
@@ -438,8 +441,9 @@ function EventBlock({
           {" "}
           {teacherShown && (
             // A teacher's name, like the class's, wraps only between words; one that does not fit is dropped from
-            // the box by the fitting (it stays in the accessible name and the lesson's sheet).
-            <div className="whitespace-normal break-normal [hyphens:none] text-hec-caption leading-tight text-hec-ink-soft">
+            // the box by the fitting (it stays in the accessible name and the lesson's sheet). Balanced (C7, S14):
+            // "Thầy Phạm Văn / Sơn" left one syllable alone; it reads "Thầy Phạm / Văn Sơn".
+            <div className="whitespace-normal break-normal text-balance [hyphens:none] text-hec-caption leading-tight text-hec-ink-soft">
               {event.teacher_name}
             </div>
           )}
@@ -581,6 +585,9 @@ export default function TimeGridView({
   // whenever the box changes size or what it shows changes, so it is never one worked out for another height (the
   // box is fitted again in a later frame, and the key of numbered boxes arrives in a second commit). After that,
   // nothing moves it but a new period. An instant jump, not an animation.
+  // C7 (R10-ADMIN Minors S12 and S13): the "↑ earlier" cues sit in a line of the day row (cueRoom, below), not over the
+  // top of the columns, so the opening keeps no band free for them: at 1024 x 900 the week opens on the weekend's
+  // 15:00 lessons and today's, whole, with no empty evening hours added.
   const firstDayKey = days[0]?.format("YYYY-MM-DD");
   const todayIndex = days.findIndex((day) => day.isSame(now, "day"));
   const todayKey = todayIndex >= 0 ? days[todayIndex].format("YYYY-MM-DD") : undefined;
@@ -591,12 +598,25 @@ export default function TimeGridView({
     () => events.map((e) => ({ start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time), day: e.date })),
     [events],
   );
-  // The height of the hours in view under the day row (px).
+  // The height of the hours in view under the day row (px), its cue line included when it is drawn.
   const viewHeight = (el: HTMLElement) => el.clientHeight - (dayRowRef.current?.offsetHeight ?? 0);
+  // C7 (R10-ADMIN Minors S12 and S13): the day row's line for the "↑ earlier" cues, kept only while some lesson can be
+  // scrolled wholly above the view (cueLineNeeded), measured as the grid would scroll WITHOUT the line, so drawing the
+  // line never changes the answer. Measured with every opening and fit, before the first paint; a change opens the grid
+  // again for the shorter (or taller) view.
+  const [cueRoom, setCueRoom] = useState(false);
+  const measureCueRoom = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const line = dayRowRef.current?.querySelector<HTMLElement>("[data-cue-line]")?.offsetHeight ?? 0;
+    const needed = cueLineNeeded(planLessons, startMin, PX_PER_MIN, el.scrollHeight - line - el.clientHeight);
+    setCueRoom((was) => (was === needed ? was : needed));
+  };
   // Opens the grid for what is shown now; false when there is nothing to open at yet.
   const openGrid = (): boolean => {
     const el = scrollRef.current;
     if (!el) return false;
+    measureCueRoom();
     const first = openingMinutes(events, todayKey);
     if (first === null) return false;
     // The day `openingMinutes` took its time from: today, else the next day with a lesson, else the first shown.
@@ -621,6 +641,7 @@ export default function TimeGridView({
   const reopenGrid = () => {
     const o = opened.current;
     if (o && o.key === anchorKey && !o.touched) openGrid();
+    else measureCueRoom();
     readRef.current();
   };
   const reopenRef = useRef(reopenGrid);
@@ -733,6 +754,12 @@ export default function TimeGridView({
     readRef.current();
   }, [extendMin, anchorKey]);
 
+  // The cue line came or went (C7): the view under the day row changed by its height, so the opening is worked out
+  // again for it, in the same commit, before the paint (unless the person has moved the grid).
+  useLayoutEffect(() => {
+    reopenRef.current();
+  }, [cueRoom]);
+
   // The person's own move of the grid (a wheel, a touch, a press, a key) ends the re-opening for this period.
   useEffect(() => {
     const el = scrollRef.current;
@@ -753,9 +780,9 @@ export default function TimeGridView({
   // ends at or above the top of the view (the box's end as layoutDay draws it: at least 30 minutes, which is taller
   // than its minimum height); kept as one string and set only when it changes, so scrolling re-renders the grid only
   // when a lesson goes out of view or comes back.
-  // C6 (R9-ADMIN Major S9): read before the first paint (a layout effect, after the opening), again after every fit of
-  // the box (reopenGrid), and with each day's "a box is under the cue" (boxUnderCue): the cue is then not drawn, so it
-  // never sits on a lesson's name or time. "!" ends a day's part when it is.
+  // C6 (R9-ADMIN Major S9): read before the first paint (a layout effect, after the opening) and again after every fit
+  // of the box (reopenGrid). C7: the cue sits in the day row's own line, so it is drawn whenever its day has a lesson
+  // above (no box can be under it any more).
   const dayKeys = days.map((day) => day.format("YYYY-MM-DD")).join(",");
   const [aboveSig, setAboveSig] = useState("");
   useLayoutEffect(() => {
@@ -768,13 +795,12 @@ export default function TimeGridView({
     const read = () => {
       const top = el.scrollTop;
       const sig = perDay
-        .map((lessons) => {
-          const ids = lessons
+        .map((lessons) =>
+          lessons
             .filter((lesson) => endsAbove(lesson, top, startMin, PX_PER_MIN))
             .map((lesson) => lesson.id)
-            .join(";");
-          return ids && boxUnderCue(lessons, top, startMin, PX_PER_MIN) ? `${ids}!` : ids;
-        })
+            .join(";"),
+        )
         .join("|");
       setAboveSig(sig);
     };
@@ -791,19 +817,12 @@ export default function TimeGridView({
       readRef.current = () => {};
     };
   }, [dayKeys, byDate, startMin]);
-  const aboveByDay = useMemo(
-    () =>
-      aboveSig.split("|").map((part) => {
-        const blocked = part.endsWith("!");
-        return { ids: new Set((blocked ? part.slice(0, -1) : part).split(";").filter(Boolean)), blocked };
-      }),
-    [aboveSig],
-  );
+  const aboveByDay = useMemo(() => aboveSig.split("|").map((part) => new Set(part.split(";").filter(Boolean))), [aboveSig]);
 
   // The cue's press: the nearest earlier lesson comes into view just under the day row, at once (no animation, under
   // every motion setting), and takes focus, since the cue itself goes once nothing is above. C6: by the opening's own
   // rule with that lesson first (openingPlan on the axis as drawn): no box is left cut at the top edge (a lesson just
-  // before it is brought in whole as well), and a day with lessons further up keeps its cue's band free.
+  // before it is brought in whole as well).
   const showLesson = (event: CalendarEvent) => {
     const el = scrollRef.current;
     if (!el) return;
@@ -875,16 +894,17 @@ export default function TimeGridView({
             const countParts = dayCountParts(counted);
             const aboveDay = aboveByDay[dayIndex];
             const above =
-              aboveDay && aboveDay.ids.size > 0
+              aboveDay && aboveDay.size > 0
                 ? dayEvents
-                    .filter((e) => aboveDay.ids.has(e.id))
+                    .filter((e) => aboveDay.has(e.id))
                     .sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time))
                 : [];
-            // The nearest of them (the latest to start) is the one the cue brings into view. No cue while one of this
-            // day's boxes is in the band it would cover (C6, R9-ADMIN Major S9: it sat on a lesson's time and teacher).
-            const nearest = above.length > 0 && !aboveDay?.blocked ? above[above.length - 1] : null;
+            // The nearest of them (the latest to start) is the one the cue brings into view.
+            const nearest = above.length > 0 ? above[above.length - 1] : null;
             return (
-              <div key={dayKey} className="relative min-w-0">
+              // A column: the day's button over the cue line, which every column keeps at the same height while the
+              // line is drawn (the row's columns stretch to its tallest, the button takes what the line leaves).
+              <div key={dayKey} className="flex min-w-0 flex-col">
                 <button
                   type="button"
                   onClick={() => onOpenDay?.(dayKey)}
@@ -892,7 +912,7 @@ export default function TimeGridView({
                   className={cn(
                     // C5 (R8-ADMIN Major S3): the day and its date share one line (they were two, about 36 px of the
                     // first screen at every width), wrapping under each other only in a column too narrow for both.
-                    "flex h-full min-h-hec-target w-full min-w-0 flex-col items-center justify-start gap-0.5 rounded-hec-sm px-0.5 py-1.5 transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken/60",
+                    "flex min-h-hec-target w-full min-w-0 flex-1 flex-col items-center justify-start gap-0.5 rounded-hec-sm px-0.5 py-1.5 transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken/60",
                     "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hec-ring",
                   )}
                 >
@@ -923,27 +943,33 @@ export default function TimeGridView({
                     ) : null}
                   </span>
                 </button>
-                {/* The cue for lessons above the view: a small pill just under the day row (the row keeps its height),
-                    its 44 px target reaching down over the top of the column. */}
-                {nearest ? (
-                  <button
-                    type="button"
-                    onClick={() => showLesson(nearest)}
-                    aria-label={
-                      above.length === 1
-                        ? `Show the earlier lesson on ${day.format("dddd D MMMM")}: ${formatTime(nearest.start_time)}, ${nearest.class_name}`
-                        : `${above.length} earlier lessons on ${day.format("dddd D MMMM")}. Show the latest, ${formatTime(nearest.start_time)}, ${nearest.class_name}`
-                    }
-                    className={cn(
-                      "absolute left-1/2 top-full z-10 flex min-h-hec-target -translate-x-1/2 items-start rounded-hec-sm pt-1",
-                      FOCUS,
-                    )}
-                  >
-                    <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-hec-line-strong bg-hec-raised px-1.5 text-hec-caption font-medium tabular-nums text-hec-ink shadow-hec-1">
-                      <ArrowUp aria-hidden className="h-3 w-3 shrink-0" />
-                      {above.length === 1 ? formatTime(nearest.start_time) : `${above.length} earlier`}
-                    </span>
-                  </button>
+                {/* The cue for lessons above the view, in the day row's own line (C7, R10-ADMIN Minors S12 and S13). It
+                    hung under the row over the top of the column: the opening kept a band free for it, and its
+                    invisible 44 px press area lay over the lesson below it, so a press on that lesson's name scrolled
+                    the grid instead. Here the whole line under the day is its press area, over nothing. */}
+                {cueRoom ? (
+                  <div data-cue-line className="flex min-w-0 items-stretch" style={{ height: CUE_LINE }}>
+                    {nearest ? (
+                      <button
+                        type="button"
+                        onClick={() => showLesson(nearest)}
+                        aria-label={
+                          above.length === 1
+                            ? `Show the earlier lesson on ${day.format("dddd D MMMM")}: ${formatTime(nearest.start_time)}, ${nearest.class_name}`
+                            : `${above.length} earlier lessons on ${day.format("dddd D MMMM")}. Show the latest, ${formatTime(nearest.start_time)}, ${nearest.class_name}`
+                        }
+                        className={cn(
+                          "group flex w-full min-w-0 items-center justify-center rounded-hec-sm",
+                          "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hec-ring",
+                        )}
+                      >
+                        <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-hec-line-strong bg-hec-raised px-1.5 text-hec-caption font-medium tabular-nums text-hec-ink shadow-hec-1 transition-colors duration-hec-hover ease-hec group-hover:bg-hec-sunken">
+                          <ArrowUp aria-hidden className="h-3 w-3 shrink-0" />
+                          {above.length === 1 ? formatTime(nearest.start_time) : `${above.length} earlier`}
+                        </span>
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
             );
@@ -961,11 +987,14 @@ export default function TimeGridView({
             className={cn(isMobile ? "sticky left-0 z-30 bg-hec-surface" : "relative")}
             style={{ height: bodyHeight }}
           >
+            {/* C7 (R10-ADMIN Minor S11): each hour's label just under its line (hourLabelTop), not centred on it, so the
+                first hour of a day opened at its top, or an hour the grid opened on, is not half under the day row. */}
             {hourStarts.map((m) => (
               <div
                 key={m}
-                style={{ top: (m - startMin) * PX_PER_MIN }}
-                className="absolute right-2 -translate-y-1/2 text-hec-caption tabular-nums text-hec-ink-faint"
+                style={{ top: hourLabelTop(m, startMin, PX_PER_MIN) }}
+                // One line, no leading: the label is HOUR_LABEL_H tall, the height the opening keeps clear of the edge.
+                className="absolute right-2 text-hec-caption leading-none tabular-nums text-hec-ink-faint"
               >
                 {String(Math.floor(m / 60)).padStart(2, "0")}:00
               </div>
