@@ -28,6 +28,14 @@
 //     screen can ask it safely before it sends a payment again.
 // A request without a key (a tab opened before this change) is recorded as
 // before, under an id made here.
+//
+// A CHILD'S BALANCE THAT CANNOT BE READ IS REFUSED (Aurelia C5, R8-FINANCE
+// Minor 8). calculate-tuition answering an error, throwing, or answering
+// without a whole, non-negative carryOutDebt used to drop that child (or read
+// them as owing 0), so the payment went on the other children: a split the
+// screen never showed. Now the whole payment is refused with "The balance of N
+// of the family's M children for YYYY-MM could not be read. Nothing was
+// recorded." before anything is written; the screens read it as a refusal.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.75.0';
 import { z } from 'https://deno.land/x/zod@v3.22.4/mod.ts';
@@ -302,8 +310,13 @@ Deno.serve(async (req) => {
 
     // Step 2: Fetch live balances for each sibling
     const siblingBalances: SiblingBalance[] = [];
-    
-    // Parallel fetch for all siblings
+
+    // Parallel fetch for all siblings. A balance that could not be read (calculate-tuition
+    // answered an error, threw, or answered without a whole, non-negative carryOutDebt) is
+    // NOT a debt of 0 and the child is NOT left out: either would put the money on the other
+    // children, a split the screen never showed. The payment is refused below, before anything
+    // is written (Aurelia C5, R8-FINANCE Minor 8), the same rule the screens read balances by
+    // (src/lib/familyBalanceRead.ts readBalanceAnswer).
     const balancePromises = siblings.map(async (sibling) => {
       try {
         const { data: tuitionData, error: tuitionError } = await supabase.functions.invoke('calculate-tuition', {
@@ -315,7 +328,11 @@ Deno.serve(async (req) => {
           return null;
         }
 
-        const debt = tuitionData?.carry?.carryOutDebt ?? 0;
+        const debt = tuitionData?.carry?.carryOutDebt;
+        if (typeof debt !== 'number' || !Number.isFinite(debt) || debt < 0) {
+          console.error(`No balance figure for ${sibling.id}:`, tuitionData?.carry ?? null);
+          return null;
+        }
         const credit = tuitionData?.carry?.carryOutCredit ?? 0;
 
         return {
@@ -336,6 +353,12 @@ Deno.serve(async (req) => {
     });
 
     const balanceResults = await Promise.all(balancePromises);
+    // Refused before anything is written (no audit row, no payment): the split cannot be worked
+    // out without every child's balance. The screens hold this sentence as a known refusal.
+    const unread = balanceResults.filter((r) => r === null).length;
+    if (unread > 0) {
+      throw new Error(`The balance of ${unread} of the family's ${siblings.length} children for ${month} could not be read. Nothing was recorded.`);
+    }
     for (const result of balanceResults) {
       if (result) siblingBalances.push(result);
     }
