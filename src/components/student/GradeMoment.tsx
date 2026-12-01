@@ -5,10 +5,16 @@
  * teacher's words, unedited. The teacher's name is not on this page's data, so none is shown. Nothing here is
  * computed or invented. The form by band is RewardMoment's; the grade itself is a medallion in the style of the
  * badge shelf (a brass rim and an inner ring), except for the teen band, whose Seal is the medallion.
+ *
+ * C7 STU (R10-STUDENT X2, 2 Dec 2026): it says the graded result the way the homework sheet does. The title and the
+ * class are one line (the separator never starts a line); the date is a line of its own below them, "Graded 1 Dec"
+ * with "Đã chấm 1/12" beneath for the bands that read Vietnamese; the teacher's words are headed "Your teacher says" /
+ * "Cô/thầy nói" (the sheet's label, its Vietnamese in its own case: CAPTION_VI), not a second name for them.
  */
 import { format } from "date-fns";
 import { RewardMoment } from "@/components/student/RewardMoment";
 import { Bi } from "@/components/student/band/Bi";
+import { CAPTION_VI } from "@/components/student/homework/homeworkLook";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { useCopy } from "@/lib/copy/useCopy";
 
@@ -27,14 +33,15 @@ export interface GradeMomentProps {
   onSee?: () => void;
 }
 
-function markedDate(iso?: string | null): string | null {
+/** "1 Dec", and "1/12" for the Vietnamese beneath: the sheet's own form of the date (HomeworkSubmission). */
+function markedDate(iso?: string | null): { en: string; vi: string } | null {
   if (!iso) return null;
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : format(d, "d MMM");
+  return Number.isNaN(d.getTime()) ? null : { en: format(d, "d MMM"), vi: format(d, "d/M") };
 }
 
 export function GradeMoment({ grade, title, className, feedback, gradedAt, more, onClose, onSee }: GradeMomentProps) {
-  const { en } = useCopy();
+  const { en, vi, beneath } = useCopy();
   const { band } = useAgeBand();
   const line = en("grade.line", { grade });
   const on = markedDate(gradedAt);
@@ -63,14 +70,26 @@ export function GradeMoment({ grade, title, className, feedback, gradedAt, more,
         </div>
       )}
 
+      {/* the separator stays with the title (a no-break space before it), so a wrapped line never starts with it */}
       <p className="mt-3 whitespace-normal break-words text-hec-small text-hec-ink-soft">
-        “{title}” · {className}
-        {on ? <span className="tabular-nums"> · {en("hwl.gradedOn", { date: on })}</span> : null}
+        “{title}”{"\u00a0"}· {className}
       </p>
+      {on ? (
+        <p className="mt-1 text-hec-small tabular-nums text-hec-ink-soft">
+          <span className="block">{en("hwl.gradedOn", { date: on.en })}</span>
+          {beneath && (
+            <span lang="vi" className="block text-hec-caption">
+              {vi("hwl.gradedOn", { date: on.vi })}
+            </span>
+          )}
+        </p>
+      ) : null}
 
       {feedback ? (
         <div className="mt-4 rounded-hec-md border border-hec-line bg-hec-paper p-3 text-left">
-          <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft"><Bi k="grade.wrote" /></p>
+          <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+            <Bi k="hwd.teacherSays" viClassName={CAPTION_VI} />
+          </p>
           <p className="mt-1 whitespace-pre-wrap break-words text-hec-body text-hec-ink">{feedback}</p>
         </div>
       ) : null}
