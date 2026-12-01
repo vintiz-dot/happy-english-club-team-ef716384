@@ -243,13 +243,14 @@ ok("the register search folds accents (R5 Minor 4)", /foldForSearch\(query\)/.te
 // C4 N3: a save that took every mark is confirmed after the server answered, by the row where the page has one
 // (the attendance page passes confirm="row"), else by one toast naming the lesson. Warnings stay.
 ok("a save that took everything says 'Register saved' with the lesson, only in onSuccess, unless the page's row says it (C4 N3)",
-  /if \(kept\) toast\.warning\(kept\);\s*else if \(confirm === "toast" \|\| !mountedRef\.current\) \{/.test(drawer)
+  /if \(kept\) toast\.warning\(kept\);[\s\S]{0,200}?else if \(!heldRefusedRef\.current && \(confirm === "toast" \|\| !mountedRef\.current\)\) \{/.test(drawer)
   && (drawer.match(/toast\.success\(lesson \? `Register saved/g) || []).length === 1 && /if \(notHeld\) toast\.warning\(notHeld\);/.test(drawer)
   && /confirm = "toast"/.test(drawer));
 ok("the attendance page, whose rows say 'Saved at', is the one place that passes confirm=\"row\"",
   /<AttendanceDrawer session=\{open\} onClose=\{onDrawerClose\} confirm="row" \/>/.test(src("src/pages/TeacherAttendance.tsx"))
   && !/confirm="row"/.test(src("src/components/classroom-tools/AttendanceTool.tsx")));
 ok("a sheet closed while saving still says the save went through, whatever the page", /confirm === "toast" \|\| !mountedRef\.current/.test(drawer));
+ok("no 'Register saved' toast beside the refused-Held warning, which already says the register was saved (C4 lead)", /else if \(!heldRefusedRef\.current && /.test(drawer));
 // R6-TEACHER Major 1: a register save is a repeated task: no Seal (a 700 ms celebration) after it, ever.
 ok("no Seal after a register save (the row's Saved at or the toast confirms it)",
   !/showSeal\(/.test(drawer.replace(/import \{ showSeal \}[^\n]*\n/, "")));
