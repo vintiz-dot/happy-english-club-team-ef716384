@@ -104,6 +104,17 @@ export const FIGURE = {
     `The tuition in this figure is the closing copy's; teacher salary is Payroll's${salary ? ` (${salary})` : ""}, and the operating costs are read now.`,
 } as const;
 
+/** The since-close panel's first sentence (C5, R8 Minor 1: the only one shown before "Why"). */
+const SINCE_CLOSE_LEAD = (month: string) =>
+  `Something was recorded or changed for ${month} after it closed (a payment, a lesson or a discount).`;
+/** The rest, behind the panel's "Why" disclosure. */
+const SINCE_CLOSE_MORE = (month: string, collectedListed: boolean) =>
+  "The Summary shows the closing copy; Finance > Recorded and each child's bill show today's figures."
+  + (collectedListed
+    ? " Recorded's Total recorded is today's, so it differs from the closing copy as the Total Collected line above does (once the saved bills are refreshed, hourly)."
+    : "")
+  + " Recorded's Still owed adds up each bill's balance without taking credit on other bills off, so it is not the same figure as Outstanding, before or after the close.";
+
 /**
  * A closed month whose figures moved after the close (C3, R6 Major 1), said in text under the
  * Summary's header and beside each figure, never only in a tooltip. Figures arrive formatted.
@@ -113,14 +124,17 @@ export const SINCE_CLOSE = {
   // C4 (R7 Minor 1): "they differ by what is listed here" held for Collected only. Recorded's
   // Still owed adds bill balances without netting credit, so it never matches Outstanding.
   // `collectedListed`: whether the Total Collected line is in the list above.
-  body: (month: string, collectedListed = true) =>
-    `Something was recorded or changed for ${month} after it closed (a payment, a lesson or a discount). The Summary shows the closing copy; Finance > Recorded and each child's bill show today's figures.`
-    + (collectedListed
-      ? " Recorded's Total recorded is today's, so it differs from the closing copy as the Total Collected line above does (once the saved bills are refreshed, hourly)."
-      : "")
-    + " Recorded's Still owed adds up each bill's balance without taking credit on other bills off, so it is not the same figure as Outstanding, before or after the close.",
+  body: (month: string, collectedListed = true) => `${SINCE_CLOSE_LEAD(month)} ${SINCE_CLOSE_MORE(month, collectedListed)}`,
+  /** C5 (R8 Minor 1): the panel shows only this first sentence; the rest sits behind `why`. */
+  lead: (month: string) => SINCE_CLOSE_LEAD(month),
+  more: (month: string, collectedListed = true) => SINCE_CLOSE_MORE(month, collectedListed),
+  why: "Why Recorded shows other figures",
+  whyHide: "Hide why Recorded shows other figures",
   /** One figure: "Total Collected: 13.460.000 ₫ as closed · 13.760.000 ₫ now (+300.000 ₫)". */
   line: (label: string, asClosed: string, now: string, delta: string) => `${label}: ${asClosed} as closed · ${now} now (${delta})`,
+  /** The words around the figures when each figure is drawn on its own (C5, R8 Minor 1: never split from its ₫). */
+  asClosedWord: "as closed",
+  nowWord: "now",
   /** Beside Total Collected (the snapshot on screen). */
   collectedNow: (now: string, up: boolean) =>
     up

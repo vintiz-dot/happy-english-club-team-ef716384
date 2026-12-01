@@ -4,7 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { DurationVarianceNotice } from "@/components/shared/DurationVarianceNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Lock, AlertTriangle, Eye, EyeOff, HelpCircle, RotateCw } from "lucide-react";
+import { Lock, AlertTriangle, Eye, EyeOff, HelpCircle, RotateCw, ChevronDown } from "lucide-react";
+import { Disclosure } from "@/components/fx/Disclosure";
 import { useFinanceOverview, LOST_REVENUE_THRESHOLD_VND, FinanceMetrics } from "@/hooks/useFinanceOverview";
 import { useEarliestFinanceMonth } from "@/hooks/useEarliestFinanceMonth";
 import { MonthPicker } from "@/components/MonthPicker";
@@ -40,6 +41,8 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   const selectedMonth = period?.value ?? localMonth;
   const setSelectedMonth = period?.onChange ?? setLocalMonth;
   const [showLiveOnClosed, setShowLiveOnClosed] = useState(false);
+  // The since-close panel's "Why Recorded shows other figures" (C5, R8 Minor 1): closed at first.
+  const [sinceCloseWhy, setSinceCloseWhy] = useState(false);
 
   const { data, isLoading, isError, refetch, isFetching, dataUpdatedAt } = useFinanceOverview(selectedMonth);
 
@@ -148,19 +151,20 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   // was recorded after the close" could be false. The unpriced panel then says the live
   // figures and the drift leave them out (UNPRICED.snapshotHas), and nothing here is claimed.
   const drift = data?.isClosed && data.snapshot && data.drift && data.drift.hasMaterialDrift && unpriced === 0 ? data.drift : null;
-  const signedVND = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatVND(Math.abs(n))}`;
+  // Each moved figure, kept as numbers so every amount is drawn whole by Money (C5, R8 Minor 1: the
+  // panel used to break "(−300.000 / ₫)"). The figures are the hook's, as reported; nothing added up here.
   const sinceClose = drift && data?.snapshot
     ? [
         drift.collectedDelta !== 0
-          ? SINCE_CLOSE.line("Total Collected", formatVND(data.snapshot.totalCollected), formatVND(data.live.totalCollected), signedVND(drift.collectedDelta))
+          ? { label: "Total Collected", asClosed: data.snapshot.totalCollected, now: data.live.totalCollected, delta: drift.collectedDelta }
           : null,
         drift.outstandingDelta !== 0
-          ? SINCE_CLOSE.line("Outstanding, net of credit", formatVND(data.snapshot.totalOutstanding), formatVND(data.live.totalOutstanding), signedVND(drift.outstandingDelta))
+          ? { label: "Outstanding, net of credit", asClosed: data.snapshot.totalOutstanding, now: data.live.totalOutstanding, delta: drift.outstandingDelta }
           : null,
         drift.revenueDelta !== 0
-          ? SINCE_CLOSE.line("Total Expected Revenue", formatVND(data.snapshot.totalExpectedRevenue), formatVND(data.live.totalExpectedRevenue), signedVND(drift.revenueDelta))
+          ? { label: "Total Expected Revenue", asClosed: data.snapshot.totalExpectedRevenue, now: data.live.totalExpectedRevenue, delta: drift.revenueDelta }
           : null,
-      ].filter((l): l is string => !!l)
+      ].filter((l): l is { label: string; asClosed: number; now: number; delta: number } => !!l)
     : [];
   // Beside a figure: the other value, when the two differ (the snapshot on screen: today's;
   // the live figures on screen: the closing copy's). Text, never only a tooltip.
@@ -234,21 +238,46 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   // A closed month whose figures moved after the close (C3, R6 Major 1): what moved, in
   // text a keyboard and a screen reader reach, so the Summary and Recorded never show two
   // figures for one month without a sentence saying why. Drawn in one place at a time.
+  // C5 (R8 Minor 1): each figure and each change through Money (never split from its ₫), and only the
+  // first sentence shown; the rest behind "Why Recorded shows other figures", so the figures below are
+  // in the first screen at 1280 as they are on a phone.
   const sinceClosePanel: ReactNode = data && drift ? (
-    <div role="status" className="max-w-prose rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small">
-      <p className="flex items-start gap-2 font-medium text-hec-warn">
+    <div className="max-w-prose rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small" data-since-close="">
+      {/* The title is the live region, not the panel: opening "Why" is not read out again (R8 Minor 7). */}
+      <p role="status" className="flex items-start gap-2 font-medium text-hec-warn">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <span className="min-w-0">{SINCE_CLOSE.title(closedOn)}</span>
       </p>
       {sinceClose.length > 0 && (
         <ul className="mt-2 space-y-0.5 text-hec-ink">
-          {sinceClose.map((line) => (
-            <li key={line} className="break-words tabular-nums">{line}</li>
+          {sinceClose.map((l) => (
+            <li key={l.label} className="tabular-nums">
+              {`${l.label}: `}
+              <Money amount={l.asClosed} />
+              {` ${SINCE_CLOSE.asClosedWord} · `}
+              <Money amount={l.now} />
+              {` ${SINCE_CLOSE.nowWord} (`}
+              <Money amount={l.delta} signed />
+              {")"}
+            </li>
           ))}
         </ul>
       )}
-      {/* Says which of Recorded's figures differ by what is listed, and which never match (C4, R7 Minor 1). */}
-      <p className="mt-2 text-hec-ink-soft">{SINCE_CLOSE.body(monthLabel, drift.collectedDelta !== 0)}</p>
+      <p className="mt-2 text-hec-ink-soft">{SINCE_CLOSE.lead(monthLabel)}</p>
+      {/* Says which of Recorded's figures differ by what is listed, and which never match (C4, R7 Minor 1), behind a disclosure. */}
+      <button
+        type="button"
+        onClick={() => setSinceCloseWhy((v) => !v)}
+        aria-expanded={sinceCloseWhy}
+        aria-controls="finance-since-close-why"
+        className="mt-1 inline-flex min-h-hec-target items-center gap-1 rounded-hec-sm font-medium text-hec-brass underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+      >
+        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-hec-tab ease-hec motion-reduce:transition-none ${sinceCloseWhy ? "rotate-180" : ""}`} aria-hidden />
+        {sinceCloseWhy ? SINCE_CLOSE.whyHide : SINCE_CLOSE.why}
+      </button>
+      <Disclosure open={sinceCloseWhy} id="finance-since-close-why">
+        <p className="pt-1 text-hec-ink-soft">{SINCE_CLOSE.more(monthLabel, drift.collectedDelta !== 0)}</p>
+      </Disclosure>
     </div>
   ) : null;
 
