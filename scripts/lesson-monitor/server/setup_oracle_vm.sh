@@ -11,6 +11,8 @@
 #   sudo bash setup_oracle_vm.sh status | logs | stop | start
 #   sudo bash setup_oracle_vm.sh kill-switch on|off   # the STOP file: nothing downloads, a running job stops and deletes
 #   sudo bash setup_oracle_vm.sh delete-everything    # the service, the user, every file, every secret (asks first)
+#   sudo bash setup_oracle_vm.sh signin-highlights    # lesson highlights: a SECOND sign-in of the job account, its own file
+#   sudo bash setup_oracle_vm.sh enable-highlights    # lesson highlights: install, start now and at every boot (again after a push)
 #
 # `install` expects what push_to_vm.ps1 copied to /opt/hec-monitor/incoming: code.tar (scripts/lesson-monitor and
 # scripts/lesson-eval/common.py from the repo), models/ (faster-whisper large-v3-turbo and the six voice models),
@@ -23,6 +25,8 @@ PILOT=$DATA/pilot
 ETC=/etc/hec-monitor
 CRED=/etc/credstore.encrypted
 UNIT=/etc/systemd/system/hec-lesson-monitor.service
+HUNIT=/etc/systemd/system/hec-lesson-highlights.service   # lesson highlights (1 Dec 2026), its own service
+HL=$DATA/highlights                                        # its own sign-in, quota books and logs
 USR=hecmon
 PY=$BASE/venv/bin/python
 AUDIO_TMPFS_SIZE=${AUDIO_TMPFS_SIZE:-3G}
@@ -152,6 +156,37 @@ cmd_enable() { need_root; for c in seal-key groq-key cloudflare-ai; do [ -f $CRE
   [ -f $DATA/session.bin ] || { echo "not signed in: run signin"; exit 1; }
   systemctl enable --now hec-lesson-monitor; systemctl --no-pager status hec-lesson-monitor | head -5; }
 
+# Lesson highlights (owner, 1 Dec 2026; highlights_live.py). Its own sign-in: refresh tokens are single-use, so the
+# nightly job and this service must never share one sealed session (each would sign the other out).
+cmd_signin_highlights() {
+  need_root
+  [ -f $CRED/seal-key ] || { echo "run seal-key first"; exit 1; }
+  [ -x $PY ] || { echo "run install first"; exit 1; }
+  install -d -m 0700 -o $USR -g $USR $HL
+  systemd-run --quiet --wait --collect --pty --uid=$USR --gid=$USR \
+    -p WorkingDirectory=$BASE/code -p EnvironmentFile=$ETC/env \
+    -p "LoadCredentialEncrypted=seal-key:$CRED/seal-key" \
+    -E HEC_HIGHLIGHTS_ROOT=$HL -E HEC_HIGHLIGHTS_SESSION_FILE=$HL/session.bin -E HEC_NIGHTLY_SESSION_FILE=$DATA/session.bin \
+    $PY scripts/lesson-monitor/highlights_live.py signin
+}
+
+cmd_enable_highlights() {
+  need_root
+  for c in seal-key groq-key cloudflare-ai; do [ -f $CRED/$c ] || { echo "missing credential $c"; exit 1; }; done
+  [ -f $HL/session.bin ] || { echo "not signed in: run signin-highlights (a second sign-in, separate from signin)"; exit 1; }
+  # A quarter of the free allowances the nightly job counts on; the nightly job keeps its own books (limits.json).
+  if [ ! -f $ETC/limits-highlights.json ]; then
+    printf '%s\n' '{"groq": {"rpm": 5, "rpd": 500, "ash": 1800, "asd": 7200}, "cloudflare": {"rpm": 15, "neurons_per_day": 2500}}' \
+      > $ETC/limits-highlights.json
+    chmod 0644 $ETC/limits-highlights.json
+  fi
+  install -m 0644 $BASE/code/scripts/lesson-monitor/server/hec-lesson-highlights.service $HUNIT
+  systemctl daemon-reload
+  systemctl enable hec-lesson-highlights
+  systemctl restart hec-lesson-highlights   # picks up code pushed since it started
+  systemctl --no-pager status hec-lesson-highlights | head -5
+}
+
 cmd_kill_switch() {
   need_root
   case "${1:-}" in
@@ -167,7 +202,8 @@ cmd_delete_everything() {
   read -r -p "Type DELETE to remove the lesson monitor, its sign-in, voiceprints, secrets and files from this VM: " ok
   [ "$ok" = DELETE ] || { echo "nothing deleted"; exit 1; }
   systemctl disable --now hec-lesson-monitor 2>/dev/null || true
-  rm -f $UNIT; systemctl daemon-reload
+  systemctl disable --now hec-lesson-highlights 2>/dev/null || true
+  rm -f $UNIT $HUNIT; systemctl daemon-reload
   if mountpoint -q $PILOT/audio && ! umount $PILOT/audio; then
     echo "Could not unmount $PILOT/audio (something still uses it). Nothing was removed; stop what uses it and run again."
     exit 1
@@ -195,5 +231,7 @@ case "${1:-}" in
   logs) journalctl -u hec-lesson-monitor --no-pager -n "${2:-80}" ;;
   kill-switch) cmd_kill_switch "${2:-}" ;;
   delete-everything) cmd_delete_everything ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  signin-highlights) cmd_signin_highlights ;;
+  enable-highlights) cmd_enable_highlights ;;
+  *) sed -n '2,17p' "$0"; exit 1 ;;
 esac

@@ -1,0 +1,57 @@
+# Lesson highlights, live (owner, 1 Dec 2026): while a lesson is recorded, transcribes just the moments the teacher
+# tapped or starred and the awards, with Groq + Cloudflare (no local re-check), and hands the words to the judge
+# (lesson-highlights-judge) when the lesson is over. A SEPARATE service from hec-lesson-monitor (which can be busy
+# with one lesson for over an hour), with its OWN sign-in, quota books and a smaller share of the free allowances.
+# Installed by `setup_oracle_vm.sh enable-highlights`; `systemctl stop hec-lesson-highlights` stops it.
+[Unit]
+Description=HEC lesson highlights (live transcription of tapped and starred moments)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=hecmon
+Group=hecmon
+WorkingDirectory=/opt/hec-monitor/code
+EnvironmentFile=/etc/hec-monitor/env
+# Optional overrides for this service only (e.g. HEC_PROVIDERS=groq).
+EnvironmentFile=-/etc/hec-monitor/highlights.env
+Environment=HEC_HIGHLIGHTS_ROOT=/var/lib/hec-monitor/highlights
+# Its own sealed sign-in: a second session of the job account. Refresh tokens are single-use, so sharing the nightly
+# job's file would sign one of the two out at the next refresh. The code refuses to start on the nightly job's file.
+Environment=HEC_HIGHLIGHTS_SESSION_FILE=/var/lib/hec-monitor/highlights/session.bin
+Environment=HEC_NIGHTLY_SESSION_FILE=/var/lib/hec-monitor/session.bin
+Environment=HEC_HIGHLIGHTS_LIMITS_FILE=/etc/hec-monitor/limits-highlights.json
+# Read only for the kill switch (pilot/STOP): `setup_oracle_vm.sh kill-switch on` stops this service's work too.
+Environment=HEC_PILOT_ROOT=/var/lib/hec-monitor/pilot
+Environment=PYTHONUNBUFFERED=1
+# Secrets: sealed on disk by systemd-creds with this machine's key; decrypted only into the service's private,
+# memory-only credential folder ($CREDENTIALS_DIRECTORY) while it runs. Never in the repo, never in the env.
+LoadCredentialEncrypted=seal-key:/etc/credstore.encrypted/seal-key
+LoadCredentialEncrypted=groq-key:/etc/credstore.encrypted/groq-key
+LoadCredentialEncrypted=cloudflare-ai:/etc/credstore.encrypted/cloudflare-ai
+ExecStart=/opt/hec-monitor/venv/bin/python scripts/lesson-monitor/highlights_live.py run
+Restart=on-failure
+RestartSec=60
+# Hardening: it writes only its own folder (sign-in, quota books, logs). Audio is decoded and cut in RAM only and
+# never written anywhere.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/hec-monitor/highlights
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+MemoryMax=3G
+# Logs (journald) carry ids, counts and codes only: never a word of a transcript, a name or a token.
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -80,6 +80,54 @@ sudo bash $S enable
 
 Every day after that: nothing. `sudo bash $S status` / `logs` shows what it did (ids, counts, timings, codes).
 
+## Lesson highlights, live (owner, 1 Dec 2026)
+
+A second service, `hec-lesson-highlights` (`highlights_live.py`), runs beside the nightly job. While a lesson is
+recorded it turns the teacher's speaker taps, stars ("Great moment") and in-class awards into short windows, one child
+each (`highlight_windows.py`), transcribes just those windows with Groq + Cloudflare as the pieces arrive, and when
+the lesson is over sends the WORDS (never audio) to the `lesson-highlights-judge` edge function, which drafts at most
+one card per child for the lesson's staff to approve (`docs/LESSON_HIGHLIGHTS_BUILD.md`, WP5).
+
+```
+every 30 s   lesson_highlights_live_queue()          today's recorded lessons not settled yet
+             speaker taps, stars, awards -> windows   tap: to the next mark, 2-60 s; star: 30 s before, 2 s after;
+                                                      award to ONE child: 25 s before, 3 s after; merged per child
+             pieces under a window CONFIRMED?         else the window waits; fetched as the nightly job does (R2 first),
+                                                      decoded and cut in RAM only: no audio file is written
+             lesson_highlights_may_continue = ok?     asked before EVERY upload; any other answer stops every upload of
+                                                      that lesson and sets its run `skipped` with that code
+             Groq + Cloudflare, word by word          a word counts only where both engines heard it (no local re-check)
+lesson over  (a minute after the recording stops, or 3 min after the lesson's end with no new piece)
+             run `judging` -> lesson-highlights-judge (words + agree flags) -> the judge sets ready / failed / skipped;
+             a failed call is tried twice more, then the run is `failed` with a code
+```
+
+It is separate on purpose: the nightly job can spend over an hour on one lesson, and highlights must not wait behind
+it. It has its OWN sealed sign-in (`/var/lib/hec-monitor/highlights/session.bin`: refresh tokens are single-use, so
+two processes sharing one would sign each other out), its OWN quota books (`/var/lib/hec-monitor/highlights/state`)
+and a quarter of the free allowances (`/etc/hec-monitor/limits-highlights.json`), so the nightly job keeps its budget.
+Same vendors as above (Groq with Zero Data Retention ON, Cloudflare Workers AI): only the windows' audio, a few
+minutes a lesson. Its log carries ids, counts and codes: never a child's name, never a word.
+
+**Owner's steps on the VM (once):** first paste `20261201180000_lesson_highlights.sql` in the Supabase SQL editor and
+have `lesson-highlights-judge` deployed (before that the service only logs "queue not read" every 30 s). Then:
+
+1. On the PC, from the repo: `powershell -ExecutionPolicy Bypass -File scripts\lesson-monitor\server\push_to_vm.ps1 -Vm ubuntu@<VM IP> -Key $HOME\.ssh\hec-oracle -SkipModels`
+2. On the VM (`S` as above): `sudo bash $S signin-highlights` - the SAME job account's email and password again
+   (hidden). It makes a second, separate session; the nightly job's sign-in is not touched.
+3. `sudo bash $S enable-highlights` - installs the service, writes `limits-highlights.json` if there is none, starts it
+   now and at every boot.
+
+Groq Zero Data Retention stays ON (console.groq.com > Settings > Data Controls).
+
+After every later push of the code, run `sudo bash $S enable-highlights` again: it restarts the service on the new
+code. Watch it: `journalctl -u hec-lesson-highlights --no-pager -n 80`. Stop it: `sudo systemctl stop
+hec-lesson-highlights` (`start` again). The kill switch (`kill-switch on`) also stops its work: while the STOP file
+exists it fetches and sends nothing and forgets what it held. A sign-in that the app refuses (signed out everywhere,
+password changed) shows in the log as "remembered sign-in was refused": run `signin-highlights` again.
+`HEC_PROVIDERS=groq` in `/etc/hec-monitor/highlights.env` makes it use Groq only (then no word is "agreed" and the
+judge makes no card: keep both).
+
 ## Retiring the laptop pilot (owner, 27 Nov 2026: no laptop fallback)
 
 Once the server has saved its first real report (`sudo bash $S logs` shows "report saved"), on the PC, in PowerShell as
