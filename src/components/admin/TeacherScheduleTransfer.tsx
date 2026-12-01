@@ -168,6 +168,8 @@ export function TeacherScheduleTransfer() {
       queryClient.invalidateQueries({ queryKey: ["transfer-target-sessions"] });
       queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      // C6 (R9-ADMIN Minor H8): today's lessons on the admin home name their teacher; read them again.
+      queryClient.invalidateQueries({ queryKey: ["today-agenda"] });
       setShowConfirmDialog(false);
       setStep("done");
     },
