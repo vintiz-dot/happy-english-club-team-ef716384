@@ -115,7 +115,7 @@ export function RollCallResults({ body, rows, nameOf, headingAs = "h2", reportId
           const child = nameOf(k.childId);
           // One answer per voice group: a full roll call's read and talk share one group; a reading has its own.
           const readingGroups = [...new Map(k.parts.filter((p) => p.part === "script" && p.outcome === "group" && p.group)
-            .map((p) => [p.group as string, p])).values()];
+            .map((p): [string, RollCallResult] => [p.group as string, p])).values()];
           return (
             <li key={k.childId} className="space-y-2 py-3">
               <p className="text-hec-body font-semibold text-hec-ink">{child}</p>
