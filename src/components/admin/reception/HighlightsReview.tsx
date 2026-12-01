@@ -25,7 +25,7 @@ const plusDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString(
 /** Admin > Reception: approve class highlights for the TV, and record families who said no. */
 export default function HighlightsReview() {
   const qc = useQueryClient();
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["hl-review"] }); qc.invalidateQueries({ queryKey: ["hl-optout"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["hl-review"] }); qc.invalidateQueries({ queryKey: ["hl-optout"] }); qc.invalidateQueries({ queryKey: ["hl-lesson-cards"] }); };
 
   const list = useQuery({
     queryKey: ["hl-review"],
@@ -86,8 +86,10 @@ export default function HighlightsReview() {
 }
 
 type LessonCard = {
-  id: string; session_id: string; quote_en: string; quote_vi: string | null; tag: string; tag_word: string | null;
-  show_until: string | null; students?: { full_name: string } | null; classes?: { name: string } | null; sessions?: { date: string } | null;
+  id: string; session_id: string; class_id: string; student_id: string; quote_en: string; quote_vi: string | null; tag: string; tag_word: string | null;
+  show_until: string | null; students?: { full_name: string; reception_video_opt_out?: boolean } | null; classes?: { name: string } | null; sessions?: { date: string } | null;
+  /** why the feed will not show it, when it will not (the feed checks both again) */
+  hidden?: "opted out" | "no longer in the class" | null;
 };
 const TAG_WORDS: Record<string, string> = {
   target_word: "used the lesson's word", full_sentence: "full sentence", question: "asked a question",
@@ -106,7 +108,7 @@ function LessonCards() {
     queryKey: ["hl-lesson-cards"],
     queryFn: async () => {
       const { data, error } = await supabase.from("lesson_highlight_cards" as any)
-        .select("id, session_id, quote_en, quote_vi, tag, tag_word, show_until, students(full_name), classes(name), sessions(date)")
+        .select("id, session_id, class_id, student_id, quote_en, quote_vi, tag, tag_word, show_until, students(full_name, reception_video_opt_out), classes(name), sessions(date)")
         .eq("status", "approved").gte("show_until", hanoiToday())
         .order("created_at", { ascending: false }).limit(100);
       if (error) {
@@ -114,7 +116,21 @@ function LessonCards() {
         if (missing) return null;
         throw error;
       }
-      return (data ?? []) as unknown as LessonCard[];
+      const cards = (data ?? []) as unknown as LessonCard[];
+      // The feed shows a card only while its child is in the class today and not opted out: mark the others.
+      const today = hanoiToday();
+      const enrolled = new Set<string>();
+      const kids = [...new Set(cards.map((c) => c.student_id))];
+      if (kids.length) {
+        const { data: en } = await supabase.from("enrollments").select("student_id, class_id")
+          .in("student_id", kids).lte("start_date", today).or(`end_date.is.null,end_date.gte.${today}`);
+        for (const e of en ?? []) enrolled.add(`${e.student_id}|${e.class_id}`);
+      }
+      return cards.map((c) => ({
+        ...c,
+        hidden: c.students?.reception_video_opt_out ? "opted out" as const
+          : !enrolled.has(`${c.student_id}|${c.class_id}`) ? "no longer in the class" as const : null,
+      }));
     },
   });
   const remove = useMutation({
@@ -149,7 +165,9 @@ function LessonCards() {
                 {c.quote_vi && <div className="text-muted-foreground">{c.quote_vi}</div>}
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   <Badge variant="secondary">{TAG_WORDS[c.tag] ?? c.tag}{c.tag === "target_word" && c.tag_word ? `: ${c.tag_word}` : ""}</Badge>
-                  <span className="text-muted-foreground">shown until {c.show_until ?? "?"}</span>
+                  {c.hidden
+                    ? <Badge variant="destructive">Not shown: {c.hidden}</Badge>
+                    : <span className="text-muted-foreground">shown until {c.show_until ?? "?"}</span>}
                 </div>
               </div>
               <Button size="sm" variant="outline" disabled={remove.isPending}

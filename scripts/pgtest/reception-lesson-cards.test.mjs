@@ -30,8 +30,8 @@ const L = await import(pathToFileURL(libOut).href);
 const TODAY = "2026-12-01";
 const ids = { ann: "id-ann", ben: "id-ben", cat: "id-cat", dan: "id-dan", eve: "id-eve" };
 const kids = new Map([
-  [ids.ann, { name: "Ann Demo", photo: "https://x/ann.jpg" }], [ids.ben, { name: "Ben Demo", photo: null }],
-  [ids.cat, { name: "Cat Demo", photo: null }], [ids.dan, { name: "Dan Demo", photo: null }], [ids.eve, { name: "Eve Demo", photo: null }],
+  [ids.ann, { name: "Demo Ann", photo: "https://x/ann.jpg" }], [ids.ben, { name: "Demo Ben", photo: null }],
+  [ids.cat, { name: "Demo Cat", photo: null }], [ids.dan, { name: "Demo Dan", photo: null }], [ids.eve, { name: "Demo Eve", photo: null }],
 ]);
 // Dan has left Jupiter; Cat is still in it but her family said no.
 const roster = new Map([["jup", new Set([ids.ann, ids.ben, ids.cat])], ["sky", new Set([ids.eve])]]);
@@ -51,9 +51,12 @@ console.log("=== cards (B) ===");
     card({ student_id: "id-ghost" }),                                // unknown child
   ];
   const f = L.lessonFieldsForToday(base({ cards: rows })).get("s-jup");
-  eq("only the children still in the class and not opted out", f.cards.map((c) => c.name), ["Ann Demo", "Ben Demo"]);
+  eq("only the children still in the class and not opted out, by given name (the last word)", f.cards.map((c) => c.name), ["Ann", "Ben"]);
   eq("a card carries name, photo, words, translation, tag and tag word only",
     Object.keys(f.cards[0]).sort(), ["name", "photo", "quote_en", "quote_vi", "tag", "tag_word"]);
+  const one = (name) => L.publicCard(card({ student_id: "k" }), { today: TODAY, roster: new Map([["jup", new Set(["k"])]]), kids: new Map([["k", { name, photo: null }]]), optedOut: new Set() }).name;
+  eq("a Vietnamese full name shows its given name: the last word", one("Nguyễn  Minh Anh "), "Anh");
+  eq("a one-word name stays as it is", one("Pip"), "Pip");
   eq("the quote is the child's words, spaces tidied", f.cards[1].quote_en, "Why do penguins live in the cold?");
   eq("a card without a tag word has none", f.cards[1].tag_word, null);
   ok("no id, why, source or timing anywhere in the answer", !/id-|SECRET|card-1|t_start|source/.test(JSON.stringify([...L.lessonFieldsForToday(base({ cards: rows })).values()])));
@@ -97,7 +100,10 @@ console.log("=== numbers (C) ===");
 {
   const run = { session_id: "s-jup", status: "ready", stats: { children_spoke: 3, english_lines: 11, target_words_used: ["enormous", "habitat"], secret: "SECRET" } };
   const withCard = L.lessonFieldsForToday(base({ cards: [card()], runs: [run] })).get("s-jup");
-  eq("numbers ride with an approved card", withCard.numbers, { children_spoke: 3, english_lines: 11, words: ["enormous", "habitat"] });
+  eq("numbers ride with an approved card", withCard.numbers, { children_spoke: 3, english_lines: 11, words_count: 2, words: ["enormous", "habitat"] });
+  const ten = Array.from({ length: 10 }, (_, i) => `word${i}`);
+  const tenN = L.lessonFieldsForToday(base({ cards: [card()], runs: [{ ...run, stats: { ...run.stats, target_words_used: ten } }] })).get("s-jup").numbers;
+  eq("the real count of words is sent, and only the chips are capped at six", [tenN.words_count, tenN.words.length], [10, 6]);
   ok("only the class-level figures are copied", !/SECRET/.test(JSON.stringify(withCard)));
   eq("no approved card shown: no numbers", L.lessonFieldsForToday(base({ cards: [card({ status: "draft" })], runs: [run] })).get("s-jup").numbers, undefined);
   eq("a card that was dropped (opted out) does not make numbers", L.lessonFieldsForToday(base({ cards: [card({ student_id: ids.cat })], runs: [run] })).get("s-jup").numbers, undefined);
@@ -111,21 +117,24 @@ console.log("=== stars (D) ===");
   const pts = (over) => ({ session_id: "s-jup", student_id: ids.ann, points: 3, type: "participation", notes: "SECRET-NOTE", ...over });
   const input = base({
     points: [pts(), pts({ student_id: ids.ben, points: 2, type: "homework" }), pts({ student_id: ids.cat, points: 5 }), pts({ student_id: ids.dan, points: 1 }),
-      pts({ points: -1, type: "correction" }), pts({ student_id: ids.ben, points: 4, type: "adjustment" }), pts({ session_id: "s-sky", student_id: ids.ann, points: 9 }),
-      pts({ points: 2, type: "participation" })],
-    skills: [{ session_id: "s-jup", student_id: ids.ann, skill: "speaking", score: 4 }, { session_id: "s-jup", student_id: ids.ann, skill: "speaking" },
-      { session_id: "s-sky", student_id: ids.ben, skill: "writing" }],
+      pts({ points: -1, type: "correction" }), pts({ session_id: "s-sky", student_id: ids.ann, points: 9 }), pts({ points: 2, type: "participation" })],
+    // a skill score is never read: a low mark must not read as praise
+    skills: [{ session_id: "s-jup", student_id: ids.ben, skill: "focus", score: 1 }],
   });
   const st = L.lessonFieldsForToday(input).get("s-jup").stars;
-  eq("opted-out and departed children are dropped; another lesson's points are not counted", st.map((k) => [k.name, k.points]), [["Ann Demo", 5], ["Ben Demo", 2]]);
-  eq("a child with a skill score is labelled by the skill", st[0].skills, [{ en: "Speaking", vi: "Nói" }]);
-  eq("with no skill score the point type labels it", st[1].skills, [{ en: "Homework", vi: "Bài tập về nhà" }]);
-  eq("a correction or an adjustment is never a star", st.length, 2);
+  eq("net points of the lesson (deductions included); opted-out and departed children dropped; another lesson's points not counted",
+    st.map((k) => [k.name, k.points]), [["Demo Ann", 4], ["Demo Ben", 2]]);
+  eq("labelled by the kind of award", st.map((k) => k.skills.map((x) => x.en)), [["Class participation"], ["Homework"]]);
+  ok("a skill score never labels a star", !/Focus/.test(JSON.stringify(st)));
+  eq("stars keep the full name, as the points scenes do", st[0].name, "Demo Ann");
+  eq("a child whose net is 0 or below is not listed", L.lessonFieldsForToday({ ...input, points: [pts({ points: 3 }), pts({ points: -3, type: "correction" }), pts({ student_id: ids.ben, points: 2, type: "homework" }), pts({ student_id: ids.ben, points: -5, type: "correction" })] })
+    .get("s-jup").stars, undefined);
+  eq("a correction does not label, but its deduction counts", L.lessonFieldsForToday({ ...input, points: [pts({ points: 5 }), pts({ points: -2, type: "correction" })] }).get("s-jup").stars.map((k) => [k.points, k.skills.map((x) => x.en)]), [[3, ["Class participation"]]]);
   ok("the notes and the scores never leave", !/SECRET|score|notes/.test(JSON.stringify(st)));
   eq("a star is a name, photo, points and labels only", Object.keys(st[0]).sort(), ["name", "photo", "points", "skills"]);
   eq("when opt-outs cannot be read, no stars", L.lessonFieldsForToday({ ...input, optedOut: null }).get("s-jup").stars, undefined);
   const order = L.lessonFieldsForToday({ ...input, points: [pts({ student_id: ids.ben, points: 9, type: "homework" }), pts({ points: 1 })] }).get("s-jup").stars.map((k) => k.name);
-  eq("alphabetical, never ranked by points", order, ["Ann Demo", "Ben Demo"]);
+  eq("alphabetical, never ranked by points", order, ["Demo Ann", "Demo Ben"]);
 }
 
 console.log("=== arrive mode: last lesson ===");
@@ -172,7 +181,7 @@ function world(over = {}) {
       reception_settings: [{ id: true, display_token: TOKEN, scene_seconds: 14, sections: { lesson_highlights: true }, feedback_url: null, zalo_url: null, google_review_url: null }],
       classes: [{ id: "cJ", name: "Jupiter", curriculum: "Reach Higher", age_range: "8-9", description: "", max_students: 12, is_active: true },
         { id: "cS", name: "SKY 1", curriculum: "Oxford", age_range: "10-11", description: "", max_students: 12, is_active: true }],
-      enrollments: [enr("ann", "cJ", "Ann Demo"), enr("ben", "cJ", "Ben Demo"), enr("cat", "cJ", "Cat Demo"), enr("eve", "cS", "Eve Demo")],
+      enrollments: [enr("ann", "cJ", "Demo Ann"), enr("ben", "cJ", "Demo Ben"), enr("cat", "cJ", "Demo Cat"), enr("eve", "cS", "Demo Eve")],
       student_points: [], monthly_leaders: [], reception_items: [], reception_feedback: [], homework_submissions: [], attendance: [], class_highlights: [],
       sessions: [
         { id: "sJ", class_id: "cJ", date: today, start_time: "17:10:00", end_time: "18:40:00", status: "Scheduled" },
@@ -197,6 +206,7 @@ function world(over = {}) {
       point_transactions: [
         { session_id: "sJ", student_id: "ann", points: 3, type: "participation", notes: "SECRET-NOTE-ann", homework_title: "SECRET-HW" },
         { session_id: "sJ", student_id: "cat", points: 4, type: "participation", notes: "SECRET-NOTE-cat" },
+        { session_id: "sJ", student_id: "ann", points: -1, type: "correction", notes: "SECRET-NOTE-ann2" },
         { session_id: "sJ", student_id: "ben", points: -2, type: "correction", notes: "SECRET-NOTE-ben" },
       ],
       skill_assessments: [{ session_id: "sJ", student_id: "ann", skill: "speaking", score: 4, teacher_comment: "SECRET-COMMENT" }],
@@ -286,9 +296,9 @@ const OLD_KEYS = ["class_name", "end", "highlight_ids", "start"];
   eq("the feed answers", r.status, 200);
   const j = sess(r, "Jupiter");
   eq("Jupiter's recap", [j.recap.lesson, j.recap.words, j.recap.grammar, j.recap.ask_en], ["Read (Unit 3)", ["enormous", "creature", "habitat"], "Comparatives", "How do animals survive?"]);
-  eq("Jupiter's cards: approved, still enrolled, not opted out", j.cards.map((c) => c.name), ["Ann Demo", "Ben Demo"]);
-  eq("Jupiter's numbers", j.numbers, { children_spoke: 3, english_lines: 11, words: ["enormous"] });
-  eq("Jupiter's stars: Cat (family said no) is dropped", j.stars.map((s) => [s.name, s.points, s.skills.map((k) => k.en)]), [["Ann Demo", 3, ["Speaking"]]]);
+  eq("Jupiter's cards: approved, still enrolled, not opted out (given names)", j.cards.map((c) => c.name), ["Ann", "Ben"]);
+  eq("Jupiter's numbers", j.numbers, { children_spoke: 3, english_lines: 11, words_count: 1, words: ["enormous"] });
+  eq("Jupiter's stars: net of the deduction; Cat (family said no) is dropped; Ben (net below 0) is not listed", j.stars.map((s) => [s.name, s.points, s.skills.map((k) => k.en)]), [["Demo Ann", 2, ["Class participation"]]]);
   eq("Jupiter's last lesson is not shown to itself except as earlier cards", [j.last.lesson_date, j.last.cards.map((c) => c.quote_en)], [addDays(today, -3), ["Last time I drew a lion."]]);
   const s = sess(r, "SKY 1");
   eq("SKY 1 has no cards today but shows its last lesson", [s.cards, s.last.cards.map((c) => c.quote_en)], [undefined, ["My favourite season is summer."]]);
@@ -303,8 +313,7 @@ const OLD_KEYS = ["class_name", "end", "highlight_ids", "start"];
   ok("the cards are read without `why`", cardQ && !/\bwhy\b/.test(cardQ.select) && !/decided_by/.test(cardQ.select), cardQ?.select);
   const ptsQ = W.queries.find((q) => q.table === "point_transactions");
   ok("points are read without `notes`", ptsQ && !/notes|homework_title/.test(ptsQ.select), ptsQ?.select);
-  const skQ = W.queries.find((q) => q.table === "skill_assessments");
-  ok("skills are read without scores or comments", skQ && !/score|teacher_comment/.test(skQ.select), skQ?.select);
+  ok("skill scores are not read at all", !W.queries.some((q) => q.table === "skill_assessments"));
 }
 {
   W = world({ sloppy: true }); // the database's own status / expiry filters are not trusted
@@ -313,7 +322,7 @@ const OLD_KEYS = ["class_name", "end", "highlight_ids", "start"];
   const r = await feed();
   const all = JSON.stringify(r.body);
   ok("a draft, a removed and an expired card are dropped by the feed itself", !/nobody approved|removed sentence|expired sentence/.test(all));
-  eq("and the good cards remain", sess(r, "Jupiter").cards.map((c) => c.name), ["Ann Demo", "Ben Demo"]);
+  eq("and the good cards remain", sess(r, "Jupiter").cards.map((c) => c.name), ["Ann", "Ben"]);
 }
 {
   W = world({ missing: ["students"] }); // the opt-outs cannot be read
@@ -364,6 +373,9 @@ ok("the section is opt-in on the TV (exactly true)", /sections\.lesson_highlight
 ok("the TV builds the lesson scenes only when the section is on", /var ls = lhOn\(\) \? lessonOf\(f, c\) : null/.test(appJs));
 ok("pick-up scenes: recap, cards, numbers, stars", /Today we learned/.test(appJs) && /Star sentences/.test(appJs) && /Our class today/.test(appJs) && /Stars of the lesson/.test(appJs));
 ok("drop-off scenes: 'Last lesson in X' / 'Buổi trước lớp X'", /"Last lesson in " \+ c\.class_name, "Buổi trước lớp " \+ c\.class_name/.test(appJs));
+ok("the number cards do not touch", /\.lh-nums \.bignum \{ margin: 0 16px/.test(read("public/reception-tv/styles.css")) && /bignums lh-nums/.test(appJs));
+ok("the TV shows the real word count", /n\.words_count/.test(appJs));
+ok("the tag sits beside a truncating name, not inside it", /class="lh-nm"/.test(appJs) && /\.lh-nm \{[^}]*text-overflow: ellipsis/.test(read("public/reception-tv/styles.css")) && /\.lh-tag \{[^}]*flex-shrink: 0/.test(read("public/reception-tv/styles.css")));
 ok("a quote is cut at three lines", /-webkit-line-clamp: 3/.test(read("public/reception-tv/styles.css")) && /max-height:" \+ line \* 3/.test(appJs));
 
 // run the TV's own sizing and grouping in Node: pull the pure helpers out of app.js
@@ -373,9 +385,10 @@ ok("a quote is cut at three lines", /-webkit-line-clamp: 3/.test(read("public/re
   vm.runInNewContext(`${grab("quoteSize")}\n${grab("groupsOf")}\nresult = { quoteSize: quoteSize, groupsOf: groupsOf };`, box);
   const { quoteSize, groupsOf } = box.result;
   const sizes = [[10, 1], [70, 3], [120, 3], [170, 3], [220, 3], [220, 1]].map(([len, n]) => quoteSize(len, n));
+  ok("a card alone gets the largest type, two the next, three the least", quoteSize(100, 1) > quoteSize(100, 2) && quoteSize(100, 2) > quoteSize(100, 3), [1, 2, 3].map((n) => quoteSize(100, n)).join(","));
   ok("type shrinks as a quote lengthens", sizes[1] > sizes[2] && sizes[2] > sizes[3] && sizes[3] > sizes[4], sizes.join(","));
   // Three lines of the text column (1792 px less the photo and margins) of Playfair italic, about 0.55 em a character
-  const width = { 1: 1490, 2: 1540, 3: 1500 };
+  const width = { 1: 1522, 2: 1542, 3: 1500 };
   ok("the longest quote fits in three lines at TV size, whatever the number of cards",
     [1, 2, 3].every((n) => [70, 120, 170, 220].every((len) => len * 0.55 * quoteSize(len, n) <= 3 * width[n])),
     [1, 2, 3].map((n) => quoteSize(220, n)).join(","));
@@ -393,6 +406,7 @@ const tab = read("src/components/admin/tabs/ReceptionTab.tsx");
 ok("Admin > Reception > Screen lists 'Lesson highlights at pick-up' and it starts off", /key: "lesson_highlights", label: "Lesson highlights at pick-up", optIn: true/.test(tab) && /!s\.optIn/.test(tab) && /s\.optIn \? f\.sections\[s\.key\] === true/.test(tab));
 const review = read("src/components/admin/reception/HighlightsReview.tsx");
 ok("the admin list removes a card through lesson_highlights_decide", /lesson_highlights_decide/.test(review) && /p_remove: \[c\.id\]/.test(review) && /p_approve: \[\]/.test(review));
+ok("the admin list marks cards the feed would not show, and refreshes with the page", /Not shown: \{c\.hidden\}/.test(review) && /reception_video_opt_out/.test(review) && /queryKey: \["hl-lesson-cards"\] \}\); \};/.test(review));
 ok("the admin list shows approved cards still within show_until", /\.eq\("status", "approved"\)\.gte\("show_until"/.test(review));
 const feedSrc = read("supabase/functions/reception-feed/index.ts");
 ok("the feed switches on the section only when exactly true", /settings\.sections\?\.lesson_highlights === true/.test(feedSrc));

@@ -12,8 +12,9 @@
  *               class and not opted out. Name, photo, the child's own words,
  *               the Vietnamese line, the tag. Never an id, never `why`.
  *   numbers  C  the run's class-level figures, only while a card is shown.
- *   stars    D  the points each child earned in this lesson, with skill
- *               labels. Never the free-text notes of an award.
+ *   stars    D  each child's NET points for this lesson (deductions and
+ *               corrections included; listed only above 0), labelled by the
+ *               kind of award. Never the free-text notes, never a skill score.
  *   last     the class's most recent EARLIER lesson's approved cards, for
  *               the next drop-off ("Last lesson in X").
  *
@@ -46,11 +47,10 @@ export type PlanLesson = {
 };
 export type PlanRow = { session_id: string; position?: number | null; lesson: PlanLesson | PlanLesson[] | null };
 export type PointRow = { session_id: string; student_id: string; points: number; type?: string | null };
-export type SkillRow = { session_id: string; student_id: string; skill: string };
 
 export type PublicCard = { name: string; photo: string | null; quote_en: string; quote_vi: string | null; tag: string; tag_word: string | null };
 export type Recap = { lesson: string; words: string[]; grammar: string | null; ask_en: string | null; ask_vi: string | null };
-export type Numbers = { children_spoke: number; english_lines: number; words: string[] };
+export type Numbers = { children_spoke: number; english_lines: number; words_count: number; words: string[] };
 export type StarKid = { name: string; photo: string | null; points: number; skills: { en: string; vi: string }[] };
 export type LessonFields = {
   recap?: Recap;
@@ -73,14 +73,21 @@ export type LessonCardsInput = {
   otherSessions?: SessionRow[];
   runs?: RunRow[];
   plans?: PlanRow[];
+  /** every point row of today's lessons, deductions included */
   points?: PointRow[];
-  skills?: SkillRow[];
 };
 
 export const MAX_CARDS = 12;
 export const MAX_WORDS = 5;
 export const MAX_STARS = 16;
 const TAGS = new Set(["target_word", "full_sentence", "question", "own_idea", "long_answer", "teacher_star"]);
+
+// A child is called by the given name, the LAST word of a Vietnamese full name (family name first). This restates
+// src/lib/givenName.ts, which Deno cannot import; keep the two in step.
+const givenName = (fullName: string): string => {
+  const words = fullName.trim().split(/\s+/).filter(Boolean);
+  return words.length ? words[words.length - 1] : "";
+};
 
 const text = (v: unknown, max: number): string =>
   typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
@@ -97,11 +104,11 @@ export function publicCard(row: CardRow, input: Pick<LessonCardsInput, "today" |
   if (input.optedOut === null || input.optedOut.has(row.student_id)) return null;
   if (!input.roster.get(row.class_id)?.has(row.student_id)) return null;
   const kid = input.kids.get(row.student_id);
-  if (!kid || !kid.name) return null;
+  if (!kid || !givenName(kid.name || "")) return null;
   const en = text(row.quote_en, 220);
   if (en.length < 3) return null;
   return {
-    name: kid.name,
+    name: givenName(kid.name),
     photo: kid.photo ?? null,
     quote_en: en,
     quote_vi: text(row.quote_vi, 300) || null,
@@ -176,9 +183,9 @@ export function numbersOf(run: RunRow | undefined, shownCards: number): Numbers 
   const s = run.stats && typeof run.stats === "object" ? (run.stats as Record<string, unknown>) : {};
   const spoke = count(s.children_spoke), lines = count(s.english_lines);
   if (spoke === null && lines === null) return null;
-  const words = (Array.isArray(s.target_words_used) ? s.target_words_used : [])
-    .map((w) => text(w, 40)).filter(Boolean).slice(0, 6);
-  return { children_spoke: spoke ?? 0, english_lines: lines ?? 0, words };
+  const all = (Array.isArray(s.target_words_used) ? s.target_words_used : []).map((w) => text(w, 40)).filter(Boolean);
+  // the real count, whatever is drawn; only the chips are capped
+  return { children_spoke: spoke ?? 0, english_lines: lines ?? 0, words_count: all.length, words: all.slice(0, 6) };
 }
 
 // ----------------------------------------------------------------------------------------------- D: the stars
@@ -191,8 +198,8 @@ const SKILL_LABELS: Record<string, [string, string]> = {
   focus: ["Focus", "Tập trung"],
   teamwork: ["Teamwork", "Làm việc nhóm"],
 };
-// point_transactions has no skill column: when no skill score is tied to the lesson, its `type` names the star.
-// A correction or an adjustment is a deduction or a manual fix, never a star.
+// point_transactions has no skill column, and a skill score (a low focus mark, say) must never read as praise: a star
+// is labelled by the kind of award only. A correction or an adjustment still counts in the net, but names no star.
 const TYPE_LABELS: Record<string, [string, string]> = {
   participation: ["Class participation", "Tham gia lớp"],
   homework: ["Homework", "Bài tập về nhà"],
@@ -203,31 +210,27 @@ const TYPE_LABELS: Record<string, [string, string]> = {
 
 export function starsOf(sessionId: string, classId: string, input: LessonCardsInput): StarKid[] {
   if (input.optedOut === null) return [];
-  const total = new Map<string, number>();
+  const net = new Map<string, number>();
   const types = new Map<string, Set<string>>();
   for (const p of input.points ?? []) {
-    if (p.session_id !== sessionId || !(p.points > 0)) continue;
+    if (p.session_id !== sessionId || typeof p.points !== "number" || !Number.isFinite(p.points)) continue;
+    net.set(p.student_id, (net.get(p.student_id) ?? 0) + p.points);
     const t = p.type ?? "";
-    if (!TYPE_LABELS[t]) continue;
-    total.set(p.student_id, (total.get(p.student_id) ?? 0) + p.points);
-    if (!types.has(p.student_id)) types.set(p.student_id, new Set());
-    types.get(p.student_id)!.add(t);
-  }
-  const skillOf = new Map<string, Set<string>>();
-  for (const s of input.skills ?? []) {
-    if (s.session_id !== sessionId || !SKILL_LABELS[s.skill]) continue;
-    if (!skillOf.has(s.student_id)) skillOf.set(s.student_id, new Set());
-    skillOf.get(s.student_id)!.add(s.skill);
+    if (p.points > 0 && TYPE_LABELS[t]) {
+      if (!types.has(p.student_id)) types.set(p.student_id, new Set());
+      types.get(p.student_id)!.add(t);
+    }
   }
   const out: StarKid[] = [];
-  for (const [id, pts] of total) {
+  for (const [id, pts] of net) {
+    if (!(pts > 0)) continue; // listed only when the lesson's net is above 0
     if (input.optedOut.has(id) || !input.roster.get(classId)?.has(id)) continue;
     const kid = input.kids.get(id);
     if (!kid || !kid.name) continue;
-    const skills = [...(skillOf.get(id) ?? [])].filter((s) => SKILL_LABELS[s]).map((s) => SKILL_LABELS[s]);
-    const labels = skills.length ? skills : [...(types.get(id) ?? [])].map((t) => TYPE_LABELS[t]);
+    const labels = [...(types.get(id) ?? [])].map((t) => TYPE_LABELS[t]);
+    // the full name, as the points scenes show it
     out.push({ name: kid.name, photo: kid.photo ?? null, points: Math.round(pts),
-      skills: labels.slice(0, 3).map(([en, vi]) => ({ en, vi })) });
+      skills: labels.slice(0, 2).map(([en, vi]) => ({ en, vi })) });
   }
   // Alphabetical, not by points: the screen shows what each child earned, never a ranking.
   return out.sort((a, b) => a.name.localeCompare(b.name)).slice(0, MAX_STARS);

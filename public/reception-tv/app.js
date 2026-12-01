@@ -346,13 +346,13 @@
   // (and bigger when a card has the scene to itself), and the box cuts at three lines whatever happens.
   function quoteSize(len, n) {
     var base = len <= 70 ? 40 : len <= 120 ? 36 : len <= 170 ? 33 : 30;
-    return Math.round(base * (n === 1 ? 1.2 : n === 2 ? 1.25 : 1.08));
+    return Math.floor(base * (n === 1 ? 1.25 : n === 2 ? 1.2 : 1.08));
   }
   function lhCard(c, n, i) {
     var q = String(c.quote_en || ""), size = quoteSize(q.length, n), line = Math.round(size * 1.28);
     var vi = c.quote_vi ? '<div class="lh-vi">' + esc(c.quote_vi) + "</div>" : "";
-    return '<div class="lh-card card row rise d' + ((i % 5) + 1) + '">' + photo(c, n === 1 ? 220 : n === 2 ? 160 : 128) +
-      '<div class="lh-body grow"><div class="lh-name">' + esc(c.name) + tagLine(c) + "</div>" +
+    return '<div class="lh-card card row rise d' + ((i % 5) + 1) + '">' + photo(c, n === 1 ? 180 : n === 2 ? 160 : 128) +
+      '<div class="lh-body grow"><div class="lh-name"><span class="lh-nm">' + esc(c.name) + "</span>" + tagLine(c) + "</div>" +
       '<div class="lh-q" style="font-size:' + size + "px;line-height:" + line + "px;max-height:" + line * 3 + 'px">“' + esc(q) + "”</div>" + vi + "</div></div>";
   }
   function lhCards(list) {
@@ -403,7 +403,8 @@
     if (n.children_spoke > 0) cells.push([n.children_spoke, "children spoke English today", "bạn đã nói tiếng Anh hôm nay"]);
     if (n.english_lines > 0) cells.push([n.english_lines, "English sentences found", "câu tiếng Anh đã nói"]);
     var words = n.words || [];
-    if (words.length) cells.push([words.length, "of today's words used", "từ của bài đã được dùng"]);
+    var wordCount = n.words_count > 0 ? n.words_count : words.length; // the real count; the chips below show at most six
+    if (wordCount > 0) cells.push([wordCount, "of today's words used", "từ của bài đã được dùng"]);
     if (!cells.length) return "";
     for (i = 0; i < cells.length; i++) {
       html += '<div class="bignum card rise d' + (i + 1) + '"><div class="n">' + esc(fmt(cells[i][0])) + '</div><div class="l">' + esc(cells[i][2]) +
@@ -414,7 +415,7 @@
     return '<div class="col" style="height:100%;-webkit-justify-content:center;justify-content:center">' +
       '<div class="h-md rise" style="text-align:center">Cả lớp đã cùng nói tiếng Anh!</div>' +
       '<div class="lead rise d1" style="text-align:center;margin:6px 0 10px;color:#aebbd6">Our class spoke English together today</div>' +
-      '<div class="row bignums" style="-webkit-justify-content:center;justify-content:center">' + html + "</div>" +
+      '<div class="row bignums lh-nums" style="-webkit-justify-content:center;justify-content:center">' + html + "</div>" +
       (chips ? '<div class="row wrap lh-words" style="-webkit-justify-content:center;justify-content:center;margin-top:40px">' + chips + "</div>" : "") + "</div>";
   }
   // D. Stars of the lesson: what each child earned in this lesson, in name order (never a ranking)

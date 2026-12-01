@@ -86,16 +86,17 @@ async function loadLessonFields(db: any, today: string, todayRows: any[], roster
   const sessions: SessionRow[] = todayRows.map((r) => ({ id: r.id, class_id: r.class_id, date: today, start_time: String(r.start_time) }));
   const ids = sessions.map((s) => s.id);
   const classIds = [...new Set(sessions.map((s) => s.class_id))];
-  const [cardsRes, runsRes, plansRes, pointsRes, skillsRes] = await Promise.all([
+  const [cardsRes, runsRes, plansRes, pointsRes] = await Promise.all([
     db.from("lesson_highlight_cards")
       .select("session_id, class_id, student_id, quote_en, quote_vi, tag, tag_word, status, show_until")
-      .eq("status", "approved").gte("show_until", today).in("class_id", classIds).limit(500),
+      .eq("status", "approved").gte("show_until", today).in("class_id", classIds)
+      .order("show_until", { ascending: false }).limit(500), // newest first, so a cut never drops today's cards
     db.from("lesson_highlight_runs").select("session_id, status, stats").in("session_id", ids),
     db.from("session_lesson_plans")
       .select("session_id, position, lesson:curriculum_lessons(lesson, unit_from, unit_to, vocabulary, words_in_context, grammar, big_question)")
       .in("session_id", ids),
-    db.from("point_transactions").select("session_id, student_id, points, type").in("session_id", ids).gt("points", 0).limit(2000),
-    db.from("skill_assessments").select("session_id, student_id, skill").in("session_id", ids).limit(2000),
+    // every row of the lesson, deductions included: a child is listed only when the net is above 0
+    db.from("point_transactions").select("session_id, student_id, points, type").in("session_id", ids).limit(2000),
   ]);
   const cards = rowsOf(cardsRes);
   const points = rowsOf(pointsRes);
@@ -116,7 +117,7 @@ async function loadLessonFields(db: any, today: string, todayRows: any[], roster
   }
   return lessonFieldsForToday({
     today, sessions, roster, kids, optedOut, cards, otherSessions,
-    runs: rowsOf(runsRes), plans: rowsOf(plansRes), points, skills: rowsOf(skillsRes),
+    runs: rowsOf(runsRes), plans: rowsOf(plansRes), points,
   });
 }
 
