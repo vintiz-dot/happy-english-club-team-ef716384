@@ -1,5 +1,6 @@
 import { useParams, Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { linkedAccountEmail } from "@/components/admin/profile/linkedAccountEmail";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { StudentOverviewTab } from "@/components/student/StudentOverviewTab";
@@ -93,6 +94,7 @@ const StudentDetail = () => {
   // The way back (C2, one rule): the page that opened this one (Home, a family), else the student list as it was
   // last left in this tab (its search kept out of the address), else the plain list.
   const back = useProfileReturn("students");
+  const queryClient = useQueryClient();
 
   const {
     data: student,
@@ -133,18 +135,10 @@ const StudentDetail = () => {
       // "the address could not be loaded" instead of reading as "not linked" (Aurelia C1).
       let linkedUserLookupFailed = false;
       if (data?.linked_user_id) {
-        const response = await supabase.functions.invoke('manage-admin-users', {
-          body: { action: 'listUsers' }
-        });
-
-        if (!response.error && response.data?.users) {
-          const linkedUser = response.data.users.find((u: any) => u.id === data.linked_user_id);
-          if (linkedUser) {
-            linkedUserEmail = linkedUser.email;
-          }
-        } else {
-          linkedUserLookupFailed = true;
-        }
+        // C6 (R9-ADMIN carried): the same listUsers call, held for a minute across the profiles (linkedAccountEmail).
+        const linked = await linkedAccountEmail(queryClient, data.linked_user_id);
+        linkedUserEmail = linked.email;
+        linkedUserLookupFailed = linked.failed;
       }
 
       return { ...data, linkedUserEmail, linkedUserLookupFailed };

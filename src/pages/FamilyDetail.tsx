@@ -1,6 +1,7 @@
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { linkedAccountEmail } from "@/components/admin/profile/linkedAccountEmail";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Link as LinkIcon } from "lucide-react";
@@ -285,23 +286,11 @@ const FamilyDetail = () => {
       // The same call as before; only whether it answered is kept (Aurelia C1).
       let linkedUserLookupFailed = false;
       if (data?.primary_user_id) {
-        try {
-          const response = await supabase.functions.invoke('manage-admin-users', {
-            body: { action: 'listUsers' }
-          });
-
-          if (!response.error && response.data?.users) {
-            const linkedUser = response.data.users.find((u: any) => u.id === data.primary_user_id);
-            if (linkedUser) {
-              linkedUserEmail = linkedUser.email;
-            }
-          } else {
-            linkedUserLookupFailed = true;
-          }
-        } catch (e) {
-          linkedUserLookupFailed = true;
-          console.warn("Could not resolve linked user email", e);
-        }
+        // C6 (R9-ADMIN carried): the same listUsers call, held for a minute across the profiles (linkedAccountEmail,
+        // which catches and reports a failed call as before).
+        const linked = await linkedAccountEmail(queryClient, data.primary_user_id);
+        linkedUserEmail = linked.email;
+        linkedUserLookupFailed = linked.failed;
       }
 
       return { ...data, linkedUserEmail, linkedUserLookupFailed };
