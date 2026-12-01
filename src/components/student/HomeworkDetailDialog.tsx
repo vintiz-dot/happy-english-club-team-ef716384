@@ -37,6 +37,11 @@
  *   V3  on a phone the close button lives in a bar of its own that does not scroll (the drag handle centred, the X at
  *       its right), above the scrolling page, so nothing scrolls under a floating button any more (it covered the
  *       young recorder's current step). The bar's hairline shows once the page has scrolled under it.
+ *
+ * C6 STU (R9-STUDENT W1): the sheet and the dialog are portalled to <body>, outside the band's wrapper, so until now a
+ * Grade 1-3 child got the teen's scale here (a 44 px X, regular-weight titles, 16 px body). The band's attributes are
+ * now on <body> as well (BandScope, hooks/useAgeBand.tsx), so `min-h-hec-target` is 56 px, the title and the steps'
+ * headings are bold and the body is 18 px in the young scale, with no change in this file's classes.
  */
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
