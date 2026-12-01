@@ -65,6 +65,7 @@ import { Seal } from "@/components/fx/Seal";
 import { useTeacherClasses } from "@/hooks/useTeacherClasses";
 import { DAY_LESSONS_KEY, useTodayLessons, type DayLesson } from "@/hooks/useTodayLessons";
 import { NowNext, type LessonLink } from "@/components/teacher/day/NowNext";
+import { heroLessonLinks } from "@/components/teacher/day/quietLinks";
 import { DayTimeline } from "@/components/teacher/day/DayTimeline";
 import { DaySection } from "@/components/teacher/day/DaySection";
 import { useRegisterNotes } from "@/components/teacher/day/RegisterNote";
@@ -174,27 +175,12 @@ function TeacherDashboardInner() {
     },
   );
   // The hero lesson's other places, carrying its class and, where the page takes it, the lesson (C2 TCH, R5 Major
-  // 3), with exactly the parameter names those pages read (src/lib/teacherPageContext.ts readPageContext):
-  //   the class page        ?tab=roster                      (TeacherClassDetail's own ?tab)
-  //   Resources             ?class=<class>                   ("For class" filter)
-  //   Assignments, Grade    ?tab=grade&class=<class>&session=<lesson>  (the class; the note names the lesson)
-  //   Leaderboard           ?session=<lesson>                (the lesson's class, in Live while it runs; only then)
+  // 3): always four, the leaderboard in Resources' place while the lesson runs, so none stands alone on the card
+  // (R10 N2). The links and their parameters are quietLinks.ts's (heroLessonLinks).
   // Teachers only, and only once the profile says so: a teaching assistant sees no new action.
   const lessonLinks =
     teacherProfile?.staffType === "teacher"
-      ? (l: DayLesson, state: LessonState): LessonLink[] => [
-          { label: "Class roster", to: `/teacher/classes/${l.class_id}?tab=roster` },
-          // The lesson's deck, opened on its class (1 Dec 2026): home -> deck -> Present.
-          { label: "Lesson deck", to: `/teacher/books?view=decks&class=${encodeURIComponent(l.class_id)}&session=${encodeURIComponent(l.id)}` },
-          { label: "Resources", to: `/teacher/resources?class=${encodeURIComponent(l.class_id)}` },
-          {
-            label: "Homework to grade",
-            to: `/teacher/assignments?tab=grade&class=${encodeURIComponent(l.class_id)}&session=${encodeURIComponent(l.id)}`,
-          },
-          ...(state.kind === "in_progress"
-            ? [{ label: "Leaderboard", to: `/teacher/leaderboards?session=${encodeURIComponent(l.id)}` }]
-            : []),
-        ]
+      ? (l: DayLesson, state: LessonState): LessonLink[] => heroLessonLinks(l, state.kind === "in_progress")
       : undefined;
 
   // The teacher's classes: one read (roster + current cover), shared with the class page's cache.

@@ -145,11 +145,26 @@ ok("the home counts over the grading list's own classes (one read, one cache key
   && /\.or\("submission_type\.is\.null,submission_type\.neq\.video", \{ referencedTable: "homeworks" \}\)/.test(home)
   // QA-ENGINEERING-3 Minor 3: one counted read joined to its homework, never a list of every homework id
   && /homeworks!inner\(class_id, submission_type\)/.test(home) && !/\.in\("homework_id", homeworkIds\)/.test(home));
-ok("the home's hero links carry the class (and the lesson where the page takes it)",
-  /\/teacher\/resources\?class=\$\{encodeURIComponent\(l\.class_id\)\}/.test(home)
-  && /\/teacher\/assignments\?tab=grade&class=\$\{encodeURIComponent\(l\.class_id\)\}&session=\$\{encodeURIComponent\(l\.id\)\}/.test(home)
-  && /\/teacher\/leaderboards\?session=\$\{encodeURIComponent\(l\.id\)\}/.test(home)
-  && /teacherProfile\?\.staffType === "teacher"/.test(home));
+// C7 TCH (R10 N2): the hero's links are built by quietLinks.ts; checked by what they are, not by the source text.
+const QL = await (async () => {
+  const o = await build({ entryPoints: [resolve(repo, "src/components/teacher/day/quietLinks.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+  const fq = join(mkdtempSync(join(tmpdir(), "teacher-pages-c1-ql-")), "module.mjs");
+  writeFileSync(fq, o.outputFiles[0].text);
+  return import(pathToFileURL(fq).href);
+})();
+const heroLesson = { id: "ses 9/x", class_id: "cls-t1" };
+const before = QL.heroLessonLinks(heroLesson, false);
+const during = QL.heroLessonLinks(heroLesson, true);
+eq("the home's hero links carry the class (and the lesson where the page takes it)", before.map((l) => l.to), [
+  "/teacher/classes/cls-t1?tab=roster",
+  "/teacher/books?view=decks&class=cls-t1&session=ses%209%2Fx",
+  "/teacher/resources?class=cls-t1",
+  "/teacher/assignments?tab=grade&class=cls-t1&session=ses%209%2Fx",
+]);
+eq("while the lesson runs the leaderboard takes Resources' place, on this lesson", during.map((l) => l.label), ["Class roster", "Lesson deck", "Leaderboard", "Homework to grade"]);
+eq("...opened on the lesson", during[2].to, "/teacher/leaderboards?session=ses%209%2Fx");
+ok("the page builds them with heroLessonLinks, for a teacher only (a teaching assistant sees none)",
+  /teacherProfile\?\.staffType === "teacher"\s*\?\s*\(l: DayLesson, state: LessonState\): LessonLink\[\] => heroLessonLinks\(l, state\.kind === "in_progress"\)\s*:\s*undefined/.test(home));
 const classPage = src("src/pages/TeacherClassDetail.tsx");
 ok("the class page's links carry the class; attendance opens today's open register",
   /\/teacher\/assignments\?tab=grade&class=\$\{classParam\}/.test(classPage) && /\/teacher\/resources\?class=\$\{classParam\}/.test(classPage)
@@ -178,10 +193,24 @@ ok("the tools tab is 44 px wide and measures on change, never on a timer (R8 N2)
   /const TAB_W = 44;/.test(launcher) && /w-11/.test(launcher) && !/setInterval/.test(launcher) && /new ResizeObserver/.test(launcher) && !/new MutationObserver/.test(launcher) && /TAB_MARGIN/.test(launcher));
 ok("the Journal's clear button says what it does: it does not promise every class (R8 N8)",
   !/clearLabel="Show every class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")) && /clearLabel="Choose another class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")));
-ok("the home's links are a two-column grid below xl with no orphan, one row from xl, and the daily reading sits among them (R9 N1)",
-  /grid grid-cols-2 gap-x-4 xl:flex xl:flex-wrap/.test(src("src/components/teacher/day/NowNext.tsx"))
-  && /\[&>a:last-child:nth-child\(odd\)\]:col-span-2/.test(src("src/components/teacher/day/NowNext.tsx"))
-  && /<RollCallLessonAction sessionId=\{lesson\.id\} state=\{state\} emphasis="primary" \/>/.test(src("src/components/teacher/day/NowNext.tsx")));
+// C7 TCH (R10 N2, replacing R9 N1's class-string check): the links per row at each width the home is checked at,
+// counted from the grid class NowNext really uses. R9's card at 1024 had two rows of links (five wrapped as 3 + 2);
+// C6's grid made three (2 + 2 + 1, "Leaderboard" alone, the card 44 px taller).
+const nowNext = src("src/components/teacher/day/NowNext.tsx");
+const rowsAt = (links, width) => QL.linksPerRow(links.length, QL.columnsAt(QL.QUIET_LINKS_GRID, width));
+for (const [name, links] of [["before the lesson", before], ["while it runs", during]]) {
+  eq(`${name}: always ${QL.HERO_LINK_COUNT} links, an even number`, [links.length, links.length % 2], [QL.HERO_LINK_COUNT, 0]);
+  eq(`${name}: links per row at 390 / 768 / 1024 / 1280 / 1440`, [390, 768, 1024, 1280, 1440].map((w) => rowsAt(links, w)), [[2, 2], [2, 2], [2, 2], [4], [4]]);
+  ok(`${name}: no link alone on a row at any width from 320 to 1920`, Array.from({ length: 161 }, (_, i) => 320 + i * 10).every((w) => rowsAt(links, w).every((n) => n >= 2)));
+  ok(`${name}: at 1024 the links take no more rows than R9's two`, rowsAt(links, 1024).length <= 2);
+}
+eq("the row counter itself: five in two columns is the orphan R10 saw; four is not", [QL.linksPerRow(5, 2), QL.linksPerRow(4, 2), QL.linksPerRow(4, 4)], [[2, 2, 1], [2, 2], [4]]);
+eq("the column reader: base, breakpoint and repeat() forms", [QL.columnsAt("grid grid-cols-2 xl:grid-cols-[repeat(4,auto)]", 1279), QL.columnsAt("grid grid-cols-2 xl:grid-cols-[repeat(4,auto)]", 1280), QL.columnsAt("flex", 900), QL.columnsAt("grid-cols-1 sm:grid-cols-3", 640)], [2, 4, 1, 3]);
+ok("NowNext lays the links out with exactly that grid, and no odd-link span is left",
+  /<p className=\{QUIET_LINKS_GRID\}>\s*\{links\.map\(/.test(nowNext) && !/col-span-2/.test(nowNext) && !/xl:flex xl:flex-wrap/.test(nowNext));
+ok("the daily voice reading is its own line under the grid, never a fifth cell (R10 N2)",
+  /<\/p>\s*<RollCallLessonAction sessionId=\{lesson\.id\} state=\{state\} emphasis="primary" \/>/.test(nowNext)
+  && (nowNext.match(/<RollCallLessonAction /g) || []).length === 1);
 ok("the tools button never moves while a dialog is open", /\[role="dialog"\]\[data-state="open"\]/.test(launcher));
 const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");
 ok("no 'Clear the link' button is left on a teacher page (R6 Minor 6)", !/clearLabel="Clear the link"/.test(personal) && !/\? "Clear the link"/.test(personal));
