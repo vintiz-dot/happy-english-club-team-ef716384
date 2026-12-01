@@ -21,6 +21,7 @@ import { INPUT_TEXT, functionErrorBody, functionErrorText, needsInputDialogBody 
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 import { formatVND } from "@/lib/money";
+import { monthKey } from "@/lib/date";
 
 interface EnrollmentRateEditorProps {
   studentId: string;
@@ -38,7 +39,8 @@ export function EnrollmentRateEditor({ studentId, month, onClose }: EnrollmentRa
   // D4 step 3B (G-13 / G-14): a rate or the weekdays change FROM A DATE by
   // default - the months before it keep what they were charged. The first of
   // the month being looked at, or of this month when that one is past.
-  const thisMonth = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 7);
+  // The school's month (Hanoi), whatever the browser's time zone (it read the device's own zone before).
+  const thisMonth = monthKey();
   const [fromDate, setFromDate] = useState<string>(`${month >= thisMonth ? month : thisMonth}-01`);
   const [whole, setWhole] = useState(false);
   // what is still to do after the change in hand (one rate or weekday change per enrolment)

@@ -13,6 +13,7 @@ import { assertClassNameAvailable } from "@/components/admin/class/ClassAdminAct
 import { useQueryClient } from "@tanstack/react-query";
 import { describePattern, parseWeeklySlots } from "@/lib/classSchedule";
 import ClassFeeHistory from "@/components/admin/class/ClassFeeHistory";
+import { monthKey } from "@/lib/date";
 import { BOOKS, bookLabel, classBook } from "@/lib/lessonDecks/views";
 import { ErrorState, Section, SkeletonRows, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 
@@ -147,7 +148,8 @@ const ClassSettings = ({ classId }: { classId: string }) => {
       }
 
       // Trigger recalculations for affected students and teachers
-      const currentMonth = new Date().toISOString().slice(0, 7); // YYYY-MM
+      // This month on the school's clock (Hanoi). UTC named last month before 07:00 on the 1st (KNOWN_ISSUES A40).
+      const currentMonth = monthKey(); // YYYY-MM
 
       // Get all enrollments for this class
       const { data: enrollments } = await supabase

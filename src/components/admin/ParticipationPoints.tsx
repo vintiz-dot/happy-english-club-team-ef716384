@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { monthKey, todayKey } from "@/lib/date";
 import {
   Dialog,
   DialogContent,
@@ -26,8 +27,9 @@ export function ParticipationPoints({ session, students, onClose }: Participatio
 
   const updatePointsMutation = useMutation({
     mutationFn: async () => {
-      const today = new Date().toISOString().split('T')[0];
-      const month = new Date().toISOString().slice(0, 7);
+      // The school's day and month (Hanoi): UTC wrote yesterday, and last month on the 1st, before 07:00 (KNOWN_ISSUES A40).
+      const today = todayKey();
+      const month = monthKey();
       
       for (const [studentId, pointValue] of Object.entries(points)) {
         if (!pointValue) continue;
