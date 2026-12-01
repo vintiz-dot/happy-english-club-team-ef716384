@@ -75,7 +75,7 @@ eq("page titles: one name per page", [
   B.pageTitle("/admin", ""), B.pageTitle("/admin", "?tab=overview"), B.pageTitle("/teacher/dashboard", "", "Dashboard"),
   B.pageTitle("/family/dashboard", "", "Family Dashboard"), B.pageTitle("/student/dashboard", "", "Dashboard"),
   B.pageTitle("/admin", "?tab=finance"), B.pageTitle("/student/dashboard", "?tab=schedule", "Dashboard"), B.pageTitle("/students", "", "Students"),
-], ["Home", "Home", "Home", "Home", "Home", "Finance", "Schedule", "Students"]);
+], ["Home", "Home", "Home", "Home", "Home", "Finance", "My classes", "Students"]); // C4: the student's own word (R7-STUDENT N6)
 ok("the module's matcher agrees: /teacher is not a page", !B.isAppRoute("/teacher") && B.isAppRoute("/teacher/dashboard") && B.isAppRoute("/admin?tab=classes"));
 
 // Nobody else draws breadcrumb links by hand: every file that renders BreadcrumbLink builds its trail with buildCrumbs.

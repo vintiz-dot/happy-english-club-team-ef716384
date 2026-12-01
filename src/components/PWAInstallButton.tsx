@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Download } from "lucide-react";
 import { Button } from "./ui/button";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,17 @@ interface PWAInstallButtonProps {
   variant?: "ghost" | "outline" | "default" | "secondary" | "link";
   sidebarOpen?: boolean;
 }
+
+// The browser's own <install> control drew as a grey system box in the sidebar, the one element outside the palette
+// (a mid-grey slab in dark). The parts the browser lets a page style take the theme's tokens (R7-TEACHER N5).
+const INSTALL_THEME: CSSProperties = {
+  backgroundColor: "hsl(var(--hec-surface))",
+  color: "hsl(var(--hec-ink-soft))",
+  border: "1px solid hsl(var(--hec-line))",
+  borderRadius: "0.5rem",
+  font: "inherit",
+  minHeight: "44px",
+};
 
 export function PWAInstallButton({ className, variant = "outline", sidebarOpen = true }: PWAInstallButtonProps) {
   const [supportsInstallElement, setSupportsInstallElement] = useState(false);
@@ -81,19 +92,13 @@ export function PWAInstallButton({ className, variant = "outline", sidebarOpen =
     if (!sidebarOpen) {
       return (
         <div className={cn("inline-flex items-center justify-center", className)}>
-          <install style={{ display: "inline-block" }} />
+          <install style={{ display: "inline-block", ...INSTALL_THEME }} />
         </div>
       );
     }
     return (
       <div className={cn("inline-block", className)}>
-        <install
-          style={{
-            display: "block",
-            width: "100%",
-            height: "100%"
-          }}
-        />
+        <install style={{ display: "block", width: "100%", height: "100%", ...INSTALL_THEME }} />
       </div>
     );
   }

@@ -82,7 +82,9 @@ const TAB_LABELS_BY_PAGE: Record<string, Record<string, string>> = {
   },
   "/teacher/assignments": { calendar: "Calendar", grade: "Grade" },
   "/teacher/recorder": { transcripts: "Transcripts" },
-  "/student/dashboard": { schedule: "Schedule", reports: "Exam reports", achievements: "Achievements", grownups: "Grown-ups" },
+  // The student's own words for these views (copy/student.ts nav.*), so the shell title at a desktop width says what
+  // the pill and the page title say (R7-STUDENT N6: "Schedule" / "Exam reports" against "My classes" / "Reports").
+  "/student/dashboard": { schedule: "My classes", reports: "Reports", achievements: "Achievements", grownups: "Grown-ups" },
 };
 /** Second-level views: `/admin?tab=finance&sub=..`, `/admin?tab=reports&view=checks`, a lesson report's `?view=`. */
 const SUB_LABELS: Record<string, { param: string; labels: Record<string, string> }> = {

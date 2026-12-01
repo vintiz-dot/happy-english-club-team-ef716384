@@ -96,6 +96,19 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
   const signOut = () => guardedSignOut(rawSignOut);
   const navigate = useNavigate();
   const location = useLocation();
+  // R7 LI Minor 9: in a long staff menu the current entry could sit under the profile footer (the nav scrolls, the
+  // footer does not). After a page change the menu scrolls itself so the current entry is wholly visible; only the
+  // menu moves, never the page.
+  const sidebarNavRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const nav = sidebarNavRef.current;
+    const item = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !item) return;
+    const navBox = nav.getBoundingClientRect();
+    const box = item.getBoundingClientRect();
+    if (box.top < navBox.top) nav.scrollTop -= navBox.top - box.top + 8;
+    else if (box.bottom > navBox.bottom) nav.scrollTop += box.bottom - navBox.bottom + 8;
+  }, [location.pathname, location.search]);
   const { data: identity } = useIdentity();
   const userName = identity?.name ?? "";
   const avatarUrl = identity?.avatarUrl ?? null;
@@ -320,7 +333,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
+        <nav ref={sidebarNavRef} className="flex-1 p-2 space-y-1 overflow-y-auto">
           <TooltipProvider delayDuration={100}>
             {navGroups.map((group) => {
               const entries = group.sections.map(entryOf);
