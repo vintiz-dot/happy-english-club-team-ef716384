@@ -29,7 +29,10 @@
 //   7. a key whose payment was recorded and then deleted is not recorded again;
 //   8. the lookup writes nothing, and the deploy before this change refuses it;
 //   9. refusals keep their sentences, and a key lookup that cannot be read still
-//      cannot record twice.
+//      cannot record twice;
+//  10. a child whose balance cannot be read: refused before anything is written (C5);
+//  11. calculate-tuition only asked to wait (429): refused as a wait, 429 with
+//      retryAfter and its own sentence, nothing written, the key unused (C6).
 //
 // Run: node scripts/pgtest/family-payment-retry-key.test.mjs
 import { PGlite } from '@electric-sql/pglite';
@@ -217,6 +220,14 @@ globalThis.__rkClient = () => ({
       if (mode === 'error') return { data: null, error: new Error('Edge Function returned a non-2xx status code') };
       if (mode === 'missing') return { data: { studentId: body.studentId, error: 'no carry' }, error: null };
       if (mode === 'text') return { data: { carry: { carryOutDebt: '500000', carryOutCredit: 0 } }, error: null };
+      // C6 (R9-FINANCE Minor 8): calculate-tuition's own rate limit, as supabase-js hands it over
+      // (FunctionsHttpError with the Response on `context`): it only asks to wait.
+      if (mode === 'wait' || mode === 'wait-no-header') {
+        const headers = mode === 'wait' ? { 'Content-Type': 'application/json', 'Retry-After': '40' } : { 'Content-Type': 'application/json' };
+        return { data: null, error: Object.assign(new Error('Edge Function returned a non-2xx status code'), {
+          context: new Response(JSON.stringify({ error: 'Rate limit exceeded. Please try again later.', retryAfter: 40 }), { status: 429, headers }),
+        }) };
+      }
       if (mode === 'throw') throw new TypeError('fetch failed');
       const b = (await db.query(`SELECT * FROM public.invoices WHERE student_id = $1 AND month = $2`, [body.studentId, body.month])).rows[0];
       if (!b) return { data: { carry: { carryOutDebt: 0, carryOutCredit: 0 }, baseAmount: 0, totalDiscount: 0, totalAmount: 0 }, error: null };
@@ -535,6 +546,52 @@ console.log('\n10. A child whose balance cannot be read: refused before anything
   await reset();
   const fine = await send(pay({ idempotencyKey: K1 }));
   ok('every balance read (a settled child answers 0, read): recorded as before', fine.status === 200 && fine.body.success === true && (await n('payments')) === 1, fine.body);
+}
+
+console.log('\n11. calculate-tuition only asked to wait (its rate limit): a wait, not a broken bill (C6, R9-FINANCE Minor 8)');
+{
+  // Before: any calculate-tuition error, a 429 included, was "could not be read" (400, said in red),
+  // as if a bill were broken. Now a payment whose only unread children were asked to wait is refused
+  // 429 with retryAfter and its own sentence, before anything is written; the screens wait and send
+  // the same payment, key included, again.
+  const WAIT = (n, of) => `The balance of ${n} of the family's ${of} children for ${MONTH} is still being calculated. Nothing was recorded; try again in a minute.`;
+  await reset();
+  calcPlan = { [S2]: 'wait' };
+  const before = await state();
+  const r = await send(pay({ idempotencyKey: K1, amount: 1600000 }));
+  ok('one child asked to wait: 429 with the wait sentence and retryAfter (from Retry-After), keyed',
+    r.status === 429 && r.body.error === WAIT(1, 2) && r.body.retryAfter === 40 && r.body.keyed === true && r.body.retryKey === K1, r);
+  ok('  nothing written: no payment, no allocation, no ledger leg, no audit row, no bill raised', same(await state(), before), { before, after: await state() });
+  ok('  the screens read it as refused, and as a wait (amber, no hold); the sentence is a known refusal too',
+    reading(r) === 'refused' && guard.isWaitAnswer(r.status) && !guard.holdsAfter(reading(r))
+      && guard.readFamilyPaymentError({ status: 400, message: r.body.error }) === 'refused'
+      && guard.readFamilyPaymentError({ status: null, message: r.body.error }) === 'refused');
+  ok('  the key was not used: the same payment sent after the wait records it, once',
+    (calcPlan = {}, (await send(pay({ idempotencyKey: K1, amount: 1600000 }))).status === 200) && (await n('payments')) === 1
+      && (await recorded(S1)) === 1000000 && (await recorded(S2)) === 600000);
+  await reset();
+  calcPlan = { [S1]: 'wait', [S2]: 'wait-no-header' };
+  const both = await send(pay({ idempotencyKey: K2, amount: 300000 }));
+  ok('both children asked to wait (one with no Retry-After: 30 s): "2 of the family\'s 2", the longer wait, nothing written',
+    both.status === 429 && both.body.error === WAIT(2, 2) && both.body.retryAfter === 40 && (await n('payments')) === 0 && (await n('audit_log')) === 0, both);
+  await reset();
+  calcPlan = { [S2]: 'wait-no-header' };
+  const noHeader = await send(pay({ idempotencyKey: K2, amount: 300000 }));
+  ok('  a wait with no Retry-After header is 30 s', noHeader.status === 429 && noHeader.body.retryAfter === 30, noHeader);
+  await reset();
+  calcPlan = { [S1]: 'wait', [S2]: 'error' };
+  const mixed = await send(pay({ idempotencyKey: K1, amount: 300000 }));
+  ok('a wait beside a real failure: the failure is said ("could not be read", 400), nothing written',
+    mixed.status === 400 && mixed.body.error === `The balance of 1 of the family's 2 children for ${MONTH} could not be read. Nothing was recorded.`
+      && (await n('payments')) === 0, mixed);
+  await reset();
+  calcPlan = { [S2]: 'wait' };
+  const noKey = await send(pay({ amount: 300000 }));
+  ok('a tab with no key (before A35) is answered the same wait, without key flags', noKey.status === 429 && noKey.body.error === WAIT(1, 2) && noKey.body.keyed === undefined && (await n('payments')) === 0, noKey);
+  const fnSrc = readFileSync(resolve(repo, 'supabase', 'functions', 'smart-family-payment', 'index.ts'), 'utf8');
+  ok('the wait is answered before the audit rows, the split and record_family_payment',
+    fnSrc.indexOf('STILL_CALCULATING(waits.length') > 0 && fnSrc.indexOf('STILL_CALCULATING(waits.length') < fnSrc.indexOf("action: 'family_payment_initiated'")
+      && fnSrc.indexOf('STILL_CALCULATING(waits.length') < fnSrc.indexOf("rpc('record_family_payment'"));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -36,6 +36,13 @@
 // screen never showed. Now the whole payment is refused with "The balance of N
 // of the family's M children for YYYY-MM could not be read. Nothing was
 // recorded." before anything is written; the screens read it as a refusal.
+// Aurelia C6 (R9-FINANCE Minor 8): when calculate-tuition only asked to wait
+// (429, its rate limit) and nothing else failed, the refusal is a wait instead:
+// 429 with retryAfter (and Retry-After), "The balance of N of the family's M
+// children for YYYY-MM is still being calculated. Nothing was recorded; try
+// again in a minute." Batch Payment and the panel's Send again wait and send
+// the same payment, same key; Record a family payment says it in amber and the
+// admin presses Record again after the wait.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.75.0';
 import { z } from 'https://deno.land/x/zod@v3.22.4/mod.ts';
@@ -67,6 +74,12 @@ const KEY_UNREADABLE =
 const NO_ANSWER =
   'The database did not answer, so this payment may or may not have been recorded. Do not enter it as a new payment: '
   + 'retry it (the same payment with the same key is recorded once) or check Recorded payments.';
+// Aurelia C6 (R9-FINANCE Minor 8): calculate-tuition only asked to wait (429) for some children's
+// balances. Refused before anything is written, answered 429 with retryAfter: Batch Payment and the
+// panel's Send again wait and send the same payment again (Record a family payment says to press again);
+// src/lib/familyPaymentGuard.ts KNOWN_REFUSALS lists the sentence.
+const STILL_CALCULATING = (n: number, of: number, month: string) =>
+  `The balance of ${n} of the family's ${of} children for ${month} is still being calculated. Nothing was recorded; try again in a minute.`;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -163,9 +176,9 @@ Deno.serve(async (req) => {
   // database has said yes (from then on nothing may answer an error).
   let key: string | null = null;
   let recorded: Record<string, unknown> | null = null;
-  const respond = (body: Record<string, unknown>, status = 200) => new Response(
+  const respond = (body: Record<string, unknown>, status = 200, headers: Record<string, string> = {}) => new Response(
     JSON.stringify(key ? { ...body, keyed: true, retryKey: key } : body),
-    { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+    { status, headers: { ...corsHeaders, 'Content-Type': 'application/json', ...headers } },
   );
 
   try {
@@ -317,13 +330,27 @@ Deno.serve(async (req) => {
     // children, a split the screen never showed. The payment is refused below, before anything
     // is written (Aurelia C5, R8-FINANCE Minor 8), the same rule the screens read balances by
     // (src/lib/familyBalanceRead.ts readBalanceAnswer).
-    const balancePromises = siblings.map(async (sibling) => {
+    //
+    // Aurelia C6 (R9-FINANCE Minor 8): calculate-tuition answering 429 (its rate limit, 30 reads a
+    // minute) only asked to wait; nothing is wrong with the bill. Such a child is marked `wait`, and
+    // a payment whose ONLY unread children are waits is refused 429 with retryAfter and its own
+    // sentence (below); Batch Payment and Send again then wait and send the same payment, key included.
+    const balancePromises = siblings.map(async (sibling): Promise<
+      (SiblingBalance & { baseAmount: number; totalDiscount: number; totalAmount: number; discounts: any[] }) | { wait: number } | null
+    > => {
       try {
         const { data: tuitionData, error: tuitionError } = await supabase.functions.invoke('calculate-tuition', {
           body: { studentId: sibling.id, month }
         });
 
         if (tuitionError) {
+          // supabase-js keeps the Response on a function's error answer (FunctionsHttpError.context).
+          const answer = (tuitionError as { context?: { status?: unknown; headers?: { get?: (name: string) => string | null } } }).context;
+          if (answer?.status === 429) {
+            const asked = Number(answer.headers?.get?.('Retry-After'));
+            console.error(`calculate-tuition asked to wait for ${sibling.id}:`, asked);
+            return { wait: Number.isFinite(asked) && asked > 0 ? Math.min(120, Math.ceil(asked)) : 30 };
+          }
           console.error(`Error calculating tuition for ${sibling.id}:`, tuitionError);
           return null;
         }
@@ -359,8 +386,20 @@ Deno.serve(async (req) => {
     if (unread > 0) {
       throw new Error(`The balance of ${unread} of the family's ${siblings.length} children for ${month} could not be read. Nothing was recorded.`);
     }
+    // Only waits (C6): refused the same way, before anything is written, but as a wait (429 with
+    // retryAfter), not as a broken bill. The key is not used, so the same payment sent after the
+    // wait records it once. A real failure above wins over a wait: that sentence is the truer one.
+    const waits = balanceResults.filter((r): r is { wait: number } => !!r && 'wait' in r);
+    if (waits.length > 0) {
+      const retryAfter = Math.max(...waits.map((w) => w.wait));
+      return respond(
+        { error: STILL_CALCULATING(waits.length, siblings.length, month), retryAfter },
+        429,
+        { 'Retry-After': String(retryAfter) },
+      );
+    }
     for (const result of balanceResults) {
-      if (result) siblingBalances.push(result);
+      if (result && !('wait' in result)) siblingBalances.push(result);
     }
 
     // Step 3: Sort by debt descending (highest debt first)

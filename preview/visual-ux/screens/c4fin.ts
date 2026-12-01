@@ -28,9 +28,17 @@
 //                              deleted / an older deploy's refusal (not confirmed). Send again records it (same
 //                              key). aged: sent 3 hours ago (no Send again: "Sent at ..., not confirmed");
 //                              legacy: written before owners (no userId: aged form, whoever opens it);
-//                              other: another admin's entry (nothing is shown: the owner rule).
+//                              other: another admin's entry (C6, R9 Minor 4: shown, "Sent by another admin at
+//                              HH:MM", holds Record, never Send again).
 //                              Without &pending the store is EMPTIED on load (localStorage outlives a capture),
 //                              unless &keep=1 (a reload in the middle of a send, the real lost-tab case).
+//   &ago=<minutes>             C6: how long ago the &pending payment was sent (default 12; aged 180). With
+//                              &pending=notrecorded&ago=15: past the 10 minutes no send can live, so the panel
+//                              offers "It was not recorded: forget it" (R9 Minor 1).
+//   &leftrun=mine|other        C6 (R8 Major 2 / R9 Minor 5): a Batch Payment run for November 2026 whose results
+//                              were not seen, started 20 minutes ago (by the preview admin, or another admin):
+//                              Nguyễn family recorded, Gia đình Phạm sent with no answer seen, Gia đình Trần not
+//                              sent. Kept through the guard's own writer; emptied on load without it (unless &keep=1).
 //   &batchrun=going            Batch Payment: a run from an earlier opening still finishing in this tab
 //                              (1 of 2 families answered, told to stop): "A Batch Payment run is still
 //                              finishing" and Record off. Made up: nothing is being sent.
@@ -39,7 +47,16 @@
 // Three more families with two children each are added for Batch Payment (no enrolments, so no
 // Summary figure moves): Gia đình Phạm (one child fails under &read=fail), Gia đình Lê (no debt) and
 // Gia đình Trần.
-import { FAMILY_PAYMENT_IN_FLIGHT_STORE, inFlightStorage, startBatchRun, updateBatchRun, writeInFlight, type InFlightPayment } from "@/lib/familyPaymentGuard";
+import {
+  FAMILY_PAYMENT_BATCH_RUN_STORE,
+  FAMILY_PAYMENT_IN_FLIGHT_STORE,
+  inFlightStorage,
+  keepBatchRun,
+  startBatchRun,
+  updateBatchRun,
+  writeInFlight,
+  type InFlightPayment,
+} from "@/lib/familyPaymentGuard";
 import { ME } from "../fixtures";
 import { param } from "../helpers";
 import { c1finWorld } from "./c1fin";
@@ -97,14 +114,17 @@ export function c4finWorld(): DbPart {
   const read = param("read");
   const pendingMode = param("pending");
   const payLimit = param("paylimit") === "1";
-  const c4Active = !!(param("open") || read || pendingMode || payLimit || param("families"));
+  const c4Active = !!(param("open") || read || pendingMode || payLimit || param("families") || param("leftrun"));
 
   // A payment on its way when the tab was lost: written as the dialogs write it, before the send, into
   // the SAME store the dialogs read (C5, R8-FINANCE Major 3: C4 wrote sessionStorage while the code read
   // localStorage, so no capture ever showed the panel).
   const store = typeof window === "undefined" ? null : inFlightStorage();
   if (pendingMode) {
-    const minutesAgo = pendingMode === "aged" ? 3 * 60 : 12;
+    // &ago=<minutes> (C6): any age; else 12 minutes (inside the 30-minute window), or 3 hours for &pending=aged.
+    const agoParam = param("ago");
+    const ago = agoParam ? Number(agoParam) : Number.NaN;
+    const minutesAgo = Number.isFinite(ago) && ago >= 0 && ago <= 3 * 24 * 60 ? ago : pendingMode === "aged" ? 3 * 60 : 12;
     const entry: InFlightPayment = {
       key: PENDING_KEY, familyId: "fam-1", month: MONTH_B, amount: 1_000_000, method: "Bank Transfer",
       occurredAt: `${MONTH_B}-28T00:00:00.000Z`, memo: "none", sentAt: Date.now() - minutesAgo * 60 * 1000,
@@ -114,6 +134,24 @@ export function c4finWorld(): DbPart {
   } else if (param("keep") !== "1") {
     // localStorage outlives a capture: a stale entry must not show up in the next screen's shot.
     try { store?.removeItem(FAMILY_PAYMENT_IN_FLIGHT_STORE); } catch { /* storage refused: nothing kept anyway */ }
+  }
+  // A Batch Payment run whose results were not seen (C6): written as the dialog writes it, into the same store.
+  const leftRun = param("leftrun");
+  if (leftRun === "mine" || leftRun === "other") {
+    const startedAt = Date.now() - 20 * 60 * 1000;
+    keepBatchRun(store, {
+      runId: "c6c6c6c6-0000-4000-8000-000000000001",
+      userId: leftRun === "other" ? "user-preview-other-admin" : ME.userId,
+      month: MONTH_B,
+      startedAt,
+      families: [
+        { familyId: "fam-1", amount: 1_000_000, state: "recorded" },
+        { familyId: "fam-c4-pham", amount: 1_000_000, state: "sending" },
+        { familyId: "fam-c4-tran", amount: 1_300_000, state: "queued" },
+      ],
+    }, startedAt);
+  } else if (param("keep") !== "1") {
+    try { store?.removeItem(FAMILY_PAYMENT_BATCH_RUN_STORE); } catch { /* storage refused: nothing kept anyway */ }
   }
   // A Batch Payment run from an earlier opening, still finishing in this tab (made up: nothing is sent).
   if (param("batchrun") === "going" && startBatchRun(MONTH_B, ["fam-1", "fam-c4-pham"])) {

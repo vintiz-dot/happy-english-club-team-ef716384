@@ -33,7 +33,10 @@ import { newReadPause, retryAfterSeconds, type BalanceRead } from "@/lib/familyB
 import { readChildBalances, useSecondsUntil, useWaitAnnouncement } from "./readFamilyBalances";
 import {
   PendingFamilyPaymentsPanel,
+  REVEAL_HEADING_CLASS,
   invalidateAfterFamilyPayment,
+  pendingHoldSentence,
+  useDialogWarningFocus,
   useLeaveGuard,
   usePendingFamilyPayments,
 } from "./PendingFamilyPayments";
@@ -73,21 +76,30 @@ import {
   FAMILY_PAYMENT_OUTCOME,
   FAMILY_PAYMENT_PENDING,
   FAMILY_PAYMENT_RETRY,
+  FAMILY_PAYMENT_WAIT,
   afterLookup,
   afterResend,
   batchDefaultMemo,
   currentBatchRun,
   endBatchRun,
+  familiesHeldByRuns,
   familiesWithKeptPayments,
+  endKeptBatchRun,
+  forgetBatchRun,
   forgetInFlight,
   functionErrorBody,
   holdFamily,
   holdsAfter,
   isHeld,
+  isWaitAnswer,
+  keepBatchRun,
+  markBatchRunFamily,
+  newBatchRunRecord,
   newRetryKey,
+  readBatchRuns,
   readFamilyPaymentError,
   readGuard,
-  readInFlight,
+  readShownInFlight,
   recordedHref,
   releaseFamily,
   releaseMonth,
@@ -100,6 +112,8 @@ import {
   startBatchRun,
   statusOfFunctionError,
   subscribeBatchRun,
+  touchBatchRun,
+  touchInFlight,
   updateBatchRun,
   waitUnlessStopped,
   writeGuard,
@@ -127,6 +141,8 @@ interface ProcessingResult {
   error?: string;
   /** Recorded by a Retry that found it already in (A35): it went in once. */
   repeat?: boolean;
+  /** A refusal that only asked to wait (429, C6 R9 Minor 8): said in amber, not as a fault. */
+  wait?: boolean;
 }
 
 /** A selected family left out of Record, and why (C4: never skipped in silence). */
@@ -134,6 +150,11 @@ interface SkippedFamily {
   familyId: string;
   familyName: string;
   reason: string;
+  /**
+   * The reason as said on the Results step, where there is no row to press Read again on (C6,
+   * R9 Minor 6). Absent: the same words.
+   */
+  resultReason?: string;
 }
 
 /** How many times one family's payment waits for the payment service's limit (10 a minute) before it is reported. */
@@ -213,21 +234,24 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   const releaseHolds = (familyIds: string[], month: string) =>
     setUnconfirmed((prev) => familyIds.reduce((acc, id) => releaseFamily(acc, id, month), new Set(prev)));
   // Recorded lists every bill of the month, so opening it counts as having looked for every
-  // no-answer family this tab held for that month at once. A payment kept in flight is NOT
-  // forgotten here (C5, R8 Major 1): another tab may still be sending it; it goes when its own
-  // key is answered, or by "I have checked" on it.
+  // no-answer family this tab held for that month at once, and at every kept Batch run of that
+  // month (C6). A payment kept in flight is NOT forgotten here (C5, R8 Major 1): another tab may
+  // still be sending it; it goes when its own key is answered, or by "I have checked" on it.
   const lookedAt = (month: string) => {
     setUnconfirmed((prev) => releaseMonth(prev, month));
+    pending.lookedAt(month);
   };
   /**
    * Hold one family and month at once, in storage as well as on screen (C5, R8 Major 2): a run
-   * cut short by Back still leaves the hold for each family whose answer was unclear.
+   * cut short by Back still leaves the hold for each family whose answer was unclear. Storage is
+   * written straight away (the component may be gone before React renders again); the screen's set
+   * is built from the one it replaces, so with storage refused each hold is kept, not replaced by
+   * the next (C6, R9 Minor 9).
    */
   const holdNow = (familyId: string, month: string) => {
     const storage = sessionGuardStorage();
-    const next = holdFamily(readGuard(storage), familyId, month);
-    writeGuard(storage, next);
-    setUnconfirmedState(next);
+    writeGuard(storage, holdFamily(readGuard(storage), familyId, month));
+    setUnconfirmedState((prev) => holdFamily(prev, familyId, month));
   };
   // The payments of the last run that got no clear answer, as they were sent (keys
   // included), by family, while this dialog stays open: Retry sends exactly these
@@ -292,6 +316,9 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     onSettled: (entry) => releaseHolds([entry.familyId], entry.month),
     queryClient,
   });
+  // The dialog's first focus: the warning at the top (a run still finishing, a payment kept), else
+  // the title; never the month field with the warnings scrolled away above it (C6, R9 Major 1).
+  const warningFocus = useDialogWarningFocus(open);
 
   // Closed while a run is going (the parent closed it), or unmounted (Back, a route change): the
   // run stops before the next family (C5, R8 Major 2). The family on its way keeps its in-flight
@@ -510,7 +537,13 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
             : amountIn(familyAmounts, f.familyId) <= 0
               ? FAMILY_BALANCES.skipZero
               : null;
-      if (reason) skip.push({ familyId: f.familyId, familyName: f.familyName, reason });
+      // On Results there is no row to press Read again on (C6, R9 Minor 6).
+      const resultReason = f.childrenFailed
+        ? FAMILY_BALANCES.skipChildrenFailedAtResults
+        : f.siblings.length > 0 && unread.length > 0
+          ? FAMILY_BALANCES.skipUnreadAtResults(joinNames(unread))
+          : undefined;
+      if (reason) skip.push({ familyId: f.familyId, familyName: f.familyName, reason, ...(resultReason ? { resultReason } : {}) });
       else send.push(f);
     }
     return { toSend: send, skipped: skip };
@@ -550,9 +583,13 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     // Every family whose every child was read and whose amount is above 0 (C4); the
     // others are listed with the reason in the results, as they were before Record.
     const toProcess = toSend;
-    // C5 (R8 Major 2): a family with a payment kept in flight (another tab of this admin may have
-    // written one since the dialog opened) is not sent: the store is read again here, now.
-    const kept = familiesWithKeptPayments(readInFlight(inFlightStorage(), userId, Date.now()), toProcess.map((f) => f.familyId), runMonth);
+    // C5 (R8 Major 2): a family with a payment kept in flight (another tab, or another admin at this
+    // desk, C6) is not sent: the store is read again here, now; and C6: nor one a kept Batch run sent.
+    const ids = toProcess.map((f) => f.familyId);
+    const kept = [...new Set([
+      ...familiesWithKeptPayments(readShownInFlight(inFlightStorage(), userId, Date.now()), ids, runMonth),
+      ...familiesHeldByRuns(readBatchRuns(inFlightStorage(), Date.now()), ids, runMonth),
+    ])];
     if (kept.length > 0) {
       const names = toProcess.filter((f) => kept.includes(f.familyId)).map((f) => f.familyName);
       toast.warning(FAMILY_BATCH_RUN.keptFound(joinNames(names), names.length, runMonthLabel));
@@ -560,16 +597,29 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       return;
     }
     // One run at a time in this tab (C5, R8 Major 2): an earlier run still finishing keeps this one from starting.
-    if (!startBatchRun(runMonth, toProcess.map((f) => f.familyId))) {
+    const runId = newRetryKey();
+    if (!startBatchRun(runMonth, toProcess.map((f) => f.familyId), runId)) {
       toast.warning(FAMILY_BATCH_RUN.stillGoing);
       return;
     }
+    // C6 (R8 Major 2 / R9 Minor 5): the run itself is kept in this browser before its first family is
+    // sent, and each family's answer is added as it comes, so a run cut short (closed, Back, a closed
+    // tab) is listed the next time a family dialog opens. No name and no memo: ids, amounts, answers.
+    const runStore = inFlightStorage();
+    keepBatchRun(runStore, newBatchRunRecord(runId, userId, runMonth, toProcess.map((f) => ({ familyId: f.familyId, amount: amountIn(familyAmounts, f.familyId) })), Date.now()), Date.now());
     const stop = { stopped: false };
     runStop.current = stop;
+    // The loop came to its end on its own terms (not an unexpected throw): with the dialog still open,
+    // its results are shown, and the kept record of the run can go.
+    let ranToEnd = false;
+    // While it goes, the run says so every 30 s, so no other tab clears its record (C6 review); a closed
+    // tab stops saying so, and two minutes later the record can be cleared.
+    const heartbeat = window.setInterval(() => touchBatchRun(runStore, runId, Date.now()), 30_000);
     setProcessing(true);
     setStep("processing");
     setProcessingProgress(0);
-    setSkippedAtRun(skipped);
+    // In the Results' own words: no "press Read again on its row" where there is no row (R9 Minor 6).
+    setSkippedAtRun(skipped.map((s) => ({ ...s, reason: s.resultReason ?? s.reason })));
 
     const newResults: ProcessingResult[] = [];
     const newUnclear = new Map<string, SentPayment>();
@@ -605,9 +655,11 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
           // asks about it first.
           rememberInFlight(inFlightStorage(), body, sharedSettings.memo.trim() ? "typed" : "batch-default", Date.now(), userId);
           sent = body;
+          markBatchRunFamily(runStore, runId, family.familyId, "sending", Date.now());
           const data = await sendWithPace(() => sendSmartFamilyPayment(body), family.familyName, () => stop.stopped);
           // A definite answer: no longer in flight.
           forgetInFlight(inFlightStorage(), body.idempotencyKey);
+          markBatchRunFamily(runStore, runId, family.familyId, "recorded", Date.now());
 
           newResults.push({
             familyId: family.familyId,
@@ -634,7 +686,10 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
             amount,
             allocationsCount: 0,
             error: message,
+            wait: outcome === "refused" && isWaitAnswer(status),
           });
+          // Kept with the run (C6). A family never sent (a throw before the send) stays "queued".
+          if (sent) markBatchRunFamily(runStore, runId, family.familyId, outcome, Date.now());
           // Refused or already recorded is a definite answer; no answer keeps it in flight, with its key.
           if (sent && settlesInFlight(outcome)) forgetInFlight(inFlightStorage(), sent.idempotencyKey);
           // No clear answer: kept, with its key, for Retry while this dialog is open.
@@ -659,7 +714,13 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
           ...toProcess.filter((f) => !reached.has(f.familyId)).map((f) => ({ familyId: f.familyId, familyName: f.familyName, reason: FAMILY_BATCH_RUN.notReached })),
         ]);
       }
+      ranToEnd = true;
     } finally {
+      // Its results are shown here (the dialog was never closed or left): the kept record goes. A run
+      // whose dialog was closed or left keeps it, marked ended, listed the next time a family dialog opens (C6).
+      window.clearInterval(heartbeat);
+      if (ranToEnd && !stop.stopped) forgetBatchRun(runStore, runId, Date.now(), true);
+      else endKeptBatchRun(runStore, runId, Date.now());
       endBatchRun();
       if (runStop.current === stop) runStop.current = null;
     }
@@ -712,6 +773,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       for (const r of pendingResults) {
         if (stop.stopped) break;
         const sent = unclearSent.get(r.familyId)!;
+        // Every tab now knows it was sent again (no "forget" offered for 10 minutes; C6 review).
+        touchInFlight(inFlightStorage(), sent.idempotencyKey, Date.now());
         try {
           // Paced on the payment limit like the first run (C4 review): a 429 is refused before
           // anything is read, so the same body, key included, goes again after the wait.
@@ -787,6 +850,10 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     lookedAt(month);
     onClose();
   };
+  // The footer's Record is live (the same test as its `disabled`, below).
+  const recordLive = !(loadingDebts || grandTotalPayment <= 0 || waitingToBeChecked.length > 0 || earlierRunGoing);
+  // Why Record is off, said beside it (C6, R9 Major 1: a run still finishing used to say it only at the top).
+  const recordOffSaid = step === "configure" && !loadingDebts && (waitingToBeChecked.length > 0 || earlierRunGoing);
 
   const skippedList = (list: SkippedFamily[], id: string) => (
     <section aria-labelledby={id} className="space-y-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small">
@@ -805,9 +872,12 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
   return (
     <Dialog open={open} onOpenChange={() => { if (!processing) handleClose(); }}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col grid-cols-[minmax(0,1fr)]">
+      <DialogContent
+        className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col grid-cols-[minmax(0,1fr)]"
+        onOpenAutoFocus={warningFocus.onOpenAutoFocus}
+      >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle ref={warningFocus.titleRef} tabIndex={-1} className={`flex items-center gap-2 ${REVEAL_HEADING_CLASS}`}>
             <Users className="h-5 w-5" aria-hidden="true" />
             {/* The same name as the button that opens it (C4, R7 Minor 9). */}
             {FINANCE_ACTIONS.batch}
@@ -834,25 +904,40 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
         <Separator />
 
-        <ScrollArea className="flex-1 pr-4" style={{ minHeight: 0 }}>
+        {/* No scroll anchoring in the scrolled part (C6, R9 Major 1): a warning inserted at the top must
+            not push the view down to keep a field below in place. */}
+        <ScrollArea className="flex-1 pr-4 [&>[data-radix-scroll-area-viewport]]:[overflow-anchor:none]" style={{ minHeight: 0 }}>
           {/* A run started by an earlier opening of this dialog is still finishing in this tab (C5,
-              R8 Major 2): no new run until it ends. */}
+              R8 Major 2): no new run until it ends. Its heading takes the first focus (C6, R9 Major 1). */}
           {(step === "select" || step === "configure") && earlierRunGoing && tabRun && (
             <div className="py-2">
               <div role="status" className="space-y-1 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small" data-batch-run-going="">
-                <p className="flex items-center gap-2 font-medium text-hec-warn">
+                <h3
+                  id="batch-family-run-going-title"
+                  ref={warningFocus.reveal}
+                  tabIndex={-1}
+                  data-reveal-heading=""
+                  className={`flex items-center gap-2 font-medium text-hec-warn ${REVEAL_HEADING_CLASS}`}
+                >
                   <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
                   <span className="min-w-0">{FAMILY_BATCH_RUN.earlierTitle}</span>
-                </p>
+                </h3>
                 <p className="text-hec-ink-soft">{FAMILY_BATCH_RUN.earlierBody(tabRun.done, tabRun.familyIds.length, tabRun.stopping)}</p>
               </div>
             </div>
           )}
 
-          {/* Payments sent with no confirmed answer, asked about first (C4, R7 Major 3; C5). */}
-          {(step === "select" || step === "configure") && pending.items.length > 0 && (
+          {/* Payments sent with no confirmed answer, and runs whose results were not seen, asked about
+              first (C4, R7 Major 3; C5; C6). The Recorded link is filled only while the footer's own
+              primary (Next, Record) is off: one filled primary (R9 Minor 9). */}
+          {(step === "select" || step === "configure") && pending.shown && (
             <div className="py-2">
-              <PendingFamilyPaymentsPanel pending={pending} onCheckRecorded={checkRecorded} />
+              <PendingFamilyPaymentsPanel
+                pending={pending}
+                onCheckRecorded={checkRecorded}
+                revealRef={warningFocus.reveal}
+                quietLink={() => (step === "select" ? selectedFamilyIds.size > 0 : recordLive)}
+              />
             </div>
           )}
 
@@ -1087,9 +1172,14 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                               </TextLink>
                             </div>
                           )}
-                          {/* Its payment sent before this page was left is listed above (C4). */}
+                          {/* Its payment sent before this page was left is listed above (C4); by who sent it (C6, R9 Minor 4). */}
                           {!heldHere && pendingHere && (
-                            <p role="status" className="text-hec-caption text-hec-warn">{FAMILY_PAYMENT_PENDING.holdsRecord(family.familyName, monthLabel)}</p>
+                            <p role="status" className="text-hec-caption text-hec-warn">
+                              {(() => {
+                                const hold = pending.holdOf(family.familyId, sharedSettings.month);
+                                return hold ? pendingHoldSentence(hold, family.familyName, monthLabel) : FAMILY_PAYMENT_PENDING.holdsRecord(family.familyName, monthLabel);
+                              })()}
+                            </p>
                           )}
 
                           {/* Amount input: kept for a family not fully read (it is not sent until read). */}
@@ -1163,8 +1253,10 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                   {/* Why Record is off, in words (a `disabled` only; what is sent is unchanged). C5 (R8
                       Minor 5): a tab hold points to its row's link; a payment kept in flight to the panel
                       at the top, where it is checked. */}
-                  {waitingToBeChecked.length > 0 && (
-                    <div className="space-y-1 text-hec-small text-hec-warn" role="status" data-batch-held="">
+                  {recordOffSaid && (
+                    <div id="batch-family-record-off" className="space-y-1 text-hec-small text-hec-warn" role="status" data-batch-held="">
+                      {/* A run still finishing in this tab, said here beside Record too (C6, R9 Major 1). */}
+                      {earlierRunGoing ? <p>{FAMILY_BATCH_RUN.recordOffRunGoing}</p> : null}
                       {heldNames ? <p>{FAMILY_BATCH_RUN.recordOffHeld(heldNames, heldList.length, monthLabel)}</p> : null}
                       {pendingNames ? <p>{FAMILY_BATCH_RUN.recordOffPending(pendingNames, pendingList.length, monthLabel)}</p> : null}
                     </div>
@@ -1268,7 +1360,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                     {r.outcome === "recorded" ? (
                       <CheckCircle2 className="h-5 w-5 text-hec-leaf shrink-0" aria-hidden="true" />
                     ) : r.outcome === "refused" ? (
-                      <XCircle className="h-5 w-5 text-hec-danger shrink-0" aria-hidden="true" />
+                      <XCircle className={`h-5 w-5 shrink-0 ${r.wait ? "text-hec-warn" : "text-hec-danger"}`} aria-hidden="true" />
                     ) : (
                       <CircleHelp className="h-5 w-5 text-hec-warn shrink-0" aria-hidden="true" />
                     )}
@@ -1281,7 +1373,10 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                         </p>
                       ) : r.outcome === "refused" ? (
                         <>
-                          <p className="text-hec-caption font-medium text-hec-danger">{FAMILY_PAYMENT_OUTCOME.refused}</p>
+                          {/* Only asked to wait (429, C6 R9 Minor 8): nothing was recorded; amber, not a fault. */}
+                          <p className={`text-hec-caption font-medium ${r.wait ? "text-hec-warn" : "text-hec-danger"}`}>
+                            {r.wait ? FAMILY_PAYMENT_WAIT : FAMILY_PAYMENT_OUTCOME.refused}
+                          </p>
                           <p className="text-hec-caption text-hec-ink-soft">{r.error}</p>
                         </>
                       ) : (
@@ -1336,6 +1431,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                 className="min-h-hec-target whitespace-normal text-center"
                 onClick={processAllPayments}
                 disabled={loadingDebts || grandTotalPayment <= 0 || waitingToBeChecked.length > 0 || earlierRunGoing}
+                aria-describedby={recordOffSaid ? "batch-family-record-off" : undefined}
               >
                 <Wallet className="h-4 w-4 mr-1.5 shrink-0" aria-hidden="true" />
                 {loadingDebts ? (

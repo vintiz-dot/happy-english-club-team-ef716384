@@ -77,7 +77,7 @@ export const FIGURE = {
   collectedSnapshot: (rate: number, n: number) =>
     `${rate}% of Expected, as closed. The payments recorded on this month's bills of the ${n} student${n === 1 ? "" : "s"} in the closing copy, as they stood when the month closed. Recorded's Total recorded is today's, so it also counts anything recorded after the close.`,
   expected: (n: number) =>
-    `For each of the ${n} billed student${n === 1 ? "" : "s"}, worked out now by the tuition function: this month's charge, plus debt carried in, less credit carried in. Recorded's Payable adds up the same from the saved bills (refreshed hourly), so the two can differ until the bills are saved again.`,
+    `For each of the ${n} billed student${n === 1 ? "" : "s"}, worked out now by the server: this month's charge, plus debt carried in, less credit carried in. Recorded's Payable adds up the same from the saved bills (refreshed hourly), so the two can differ until the bills are saved again.`,
   expectedSnapshot: (n: number) =>
     `For each of the ${n} student${n === 1 ? "" : "s"} in the closing copy, as it stood at the close: the month's charge, plus debt carried in, less credit carried in. Recorded's Payable is today's, from the saved bills.`,
   /** `threshold` is LOST_REVENUE_THRESHOLD_VND, already formatted. */
@@ -154,7 +154,7 @@ export const CLOSING_NOT_KNOWN = {
   badge: "Closing not known",
   title: (month: string) => `Whether ${month} is closed is not known`,
   body: (n: number, month: string) =>
-    `${month} has a closing copy, but ${n === 1 ? "a billed child" : `${n} billed children`} could not be priced and ${n === 1 ? "has" : "have"} no row in it, so it cannot be told whether the month is closed for every billed child. The figures below are live and leave ${n === 1 ? "that child" : "them"} out; Net profit is not worked out. Closing waits until every child is priced: read again once the tuition function answers for ${n === 1 ? "that child" : "them"}.`,
+    `${month} has a closing copy, but ${n === 1 ? "a billed child" : `${n} billed children`} could not be priced and ${n === 1 ? "has" : "have"} no row in it, so it cannot be told whether the month is closed for every billed child. The figures below are live and leave ${n === 1 ? "that child" : "them"} out; Net profit is not worked out. Closing waits until every child is priced: read again once ${n === 1 ? "that child" : "they"} can be priced.`,
   /** In the Close dialog when the Summary has not read the month in this visit (C4, R7 Minor 2). */
   summaryFirstTitle: (month: string) => `Read the Summary for ${month} first`,
   summaryFirst: (month: string) =>
@@ -165,7 +165,7 @@ export const CLOSING_NOT_KNOWN = {
     `Closing needs the Summary's read of ${month}, and its last read failed, so whether every billed child was priced is not known. Open the Summary and read it again; Close is offered here as soon as it has read the month.`,
   /** In the Close dialog, when the Summary's last read found this. */
   close: (n: number, month: string) =>
-    `Closing is unavailable: the Summary's last read of ${month} found ${n === 1 ? "a billed child" : `${n} billed children`} the tuition function could not price, with no row in the month's closing copy, so whether ${month} is closed is not known. A close now would leave ${n === 1 ? "that child" : "them"} out again. Read the Summary again once every child is priced.`,
+    `Closing is unavailable: the Summary's last read of ${month} found ${n === 1 ? "a billed child" : `${n} billed children`} that could not be priced, with no row in the month's closing copy, so whether ${month} is closed is not known. A close now would leave ${n === 1 ? "that child" : "them"} out again. Read the Summary again once every child is priced.`,
 } as const;
 
 /**
@@ -207,10 +207,10 @@ export const UNPRICED = {
     `${n} of ${of} billed ${of === 1 ? "child" : "children"} could not be priced for ${month}`,
   /** The live figures are on screen. */
   live: (n: number) =>
-    `The tuition function answered with an error for ${n === 1 ? "this child" : "these children"}, so every tuition figure below leaves them out: each is smaller by whatever ${n === 1 ? "this child is" : "these children are"} charged and paid. Net profit is not worked out until every child is priced. Nothing was changed.`,
+    `${n === 1 ? "This child" : "These children"} could not be priced (no answer came back for ${n === 1 ? "this child" : "them"}), so every tuition figure below leaves them out: each is smaller by whatever ${n === 1 ? "this child is" : "these children are"} charged and paid. Net profit is not worked out until every child is priced. Nothing was changed.`,
   /** A closed month shown live (Show live), whose closing copy holds every one of them: the net is the copy's. */
   liveOnClosed: (n: number) =>
-    `The tuition function answered with an error for ${n === 1 ? "this child" : "these children"}, so the live figures below leave them out. Net profit is the month's closing copy, which includes them. Nothing was changed.`,
+    `${n === 1 ? "This child" : "These children"} could not be priced (no answer came back for ${n === 1 ? "this child" : "them"}), so the live figures below leave them out. Net profit is the month's closing copy, which includes them. Nothing was changed.`,
   /** The closing copy is on screen and holds every one of them. */
   snapshotHas: (n: number) =>
     `The figures shown are the month's closing copy, which includes ${n === 1 ? "this child" : "them"}. The live figures (Show live) and the drift leave them out. Nothing was changed.`,
@@ -275,6 +275,10 @@ export const FAMILY_BALANCES = {
   skipZero: "the amount is 0",
   skipNoChildren: "no active children were found",
   skipChildrenFailed: "its children could not be loaded: press Read again on its row",
+  /** The same two on Batch's Results step, which has no row to press on (C6, R9 Minor 6). */
+  skipUnreadAtResults: (names: string) =>
+    `the balance of ${names} could not be read, so it was not sent. Open Batch Payment again to include it once its balance reads`,
+  skipChildrenFailedAtResults: "its children could not be loaded, so it was not sent. Open Batch Payment again to include it once they load",
   totalsUnavailable: (n: number) => `Unavailable: ${n} ${n === 1 ? "family is" : "families are"} not fully read`,
   fillNote: "Families whose balances could not be read are left as they are.",
   paymentWaiting: (seconds: number, family: string) =>
@@ -290,23 +294,31 @@ export const FAMILY_BALANCES = {
  * a payment kept in flight. `names` arrive joined, with their `count`; `month` in words.
  */
 export const FAMILY_BATCH_RUN = {
+  // C6 (R9 Minors 1 and 4): what holds a family may be another admin's payment or a run whose
+  // results were not seen, and checking Recorded does not lift a payment in flight: words that are
+  // true of every cause.
   keptFound: (names: string, count: number, month: string) =>
-    `Not started: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} you sent with no confirmed answer. It is listed at the top of this dialog: check it there first. Nothing was sent.`,
+    `Not started: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} listed at the top of this dialog, sent from this browser and not confirmed here. Check it there first. Nothing was sent.`,
   stillGoing: "Not started: a Batch Payment run is still finishing in this tab. Wait for it to end, then press Record again. Nothing was sent.",
   notReached: "not sent: the run was stopped before this family (the dialog was closed or left)",
   earlierTitle: "A Batch Payment run is still finishing in this tab",
   earlierBody: (done: number, total: number, stopping: boolean) =>
     `${done} of ${total} ${total === 1 ? "family has" : "families have"} an answer. `
     + (stopping ? "It was stopped and ends once the family on its way now has its answer. " : "")
-    + "A new run can start when it has ended. Any payment from it whose answer is lost is listed under \"Payments you sent with no confirmed answer\".",
+    + "A new run can start when it has ended. Its families and their answers are listed under \"A Batch Payment run whose results were not seen\" until Recorded payments is checked.",
   processing:
     "Keep this page open until every family has an answer. Each payment is kept in this browser before it is sent, so one cut off is asked about the next time a family payment dialog opens. Closing or leaving this dialog stops the run before the next family.",
   /** Why Record is off: families this tab holds (their rows link to Recorded). */
   recordOffHeld: (names: string, count: number, month: string) =>
     `Record is off: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} that got no clear answer. Check Recorded payments from the link on ${count === 1 ? "its row" : "their rows"}, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
-  /** Why Record is off: families with a payment kept in flight (listed at the top). */
+  /**
+   * Why Record is off: families with a payment listed at the top (kept in flight, or sent by a run
+   * whose results were not seen). C6 (R9 Minor 1): no promise that checking Recorded lifts it.
+   */
   recordOffPending: (names: string, count: number, month: string) =>
-    `Record is off: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} you sent with no confirmed answer. Each is listed at the top of this dialog: check Recorded payments there, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
+    `Record is off: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} listed at the top of this dialog. What can be done about ${count === 1 ? "it" : "each"} is said there; or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
+  /** Why Record is off: a run of this tab is still finishing (C6, R9 Major 1: said beside Record, not only at the top). */
+  recordOffRunGoing: "Record is off: a Batch Payment run is still finishing in this tab (see the top of this dialog). A new run can start when it has ended.",
   /** The footer's Record while balances are read: no figure yet (C5, R8 Minor 3). */
   recordReading: "Record",
   recordFamilies: (n: number) => `Record ${n} ${n === 1 ? "family" : "families"}`,
@@ -318,20 +330,21 @@ export const FAMILY_BATCH_RUN = {
 /** Vietnamese drafts of FAMILY_BATCH_RUN, for review. */
 export const FAMILY_BATCH_RUN_VI = {
   keptFound: (names: string, _count: number, month: string) =>
-    `Chưa bắt đầu: ${names} có một khoản cho ${month} bạn đã gửi nhưng chưa có xác nhận. Khoản đó được liệt kê ở đầu hộp thoại: hãy kiểm tra ở đó trước. Chưa gửi gì.`,
+    `Chưa bắt đầu: ${names} có một khoản cho ${month} được liệt kê ở đầu hộp thoại, gửi từ trình duyệt này và chưa được xác nhận ở đây. Hãy kiểm tra ở đó trước. Chưa gửi gì.`,
   stillGoing: "Chưa bắt đầu: một đợt Thanh toán hàng loạt vẫn đang chạy nốt trong thẻ này. Hãy chờ đợt đó xong rồi bấm Ghi lại. Chưa gửi gì.",
   notReached: "chưa gửi: đợt này đã dừng trước gia đình này (hộp thoại bị đóng hoặc rời đi)",
   earlierTitle: "Một đợt Thanh toán hàng loạt vẫn đang chạy nốt trong thẻ này",
   earlierBody: (done: number, total: number, stopping: boolean) =>
     `${done} / ${total} gia đình đã có câu trả lời. `
     + (stopping ? "Đợt này đã được dừng và sẽ kết thúc khi gia đình đang gửi có câu trả lời. " : "")
-    + "Có thể bắt đầu đợt mới khi đợt này kết thúc. Khoản nào của đợt này bị mất câu trả lời sẽ được liệt kê trong \"Các khoản bạn đã gửi nhưng chưa có xác nhận\".",
+    + "Có thể bắt đầu đợt mới khi đợt này kết thúc. Các gia đình của đợt này và câu trả lời được liệt kê trong \"Một đợt Thanh toán hàng loạt chưa được xem kết quả\" cho đến khi kiểm tra Khoản đã ghi.",
   processing:
     "Hãy giữ trang này mở cho đến khi mọi gia đình có câu trả lời. Mỗi khoản được lưu trong trình duyệt này trước khi gửi, nên khoản nào bị cắt ngang sẽ được hỏi lại lần sau khi mở hộp thoại thanh toán gia đình. Đóng hoặc rời hộp thoại này sẽ dừng đợt gửi trước gia đình tiếp theo.",
   recordOffHeld: (names: string, _count: number, month: string) =>
     `Chưa thể ghi: ${names} có một khoản cho ${month} chưa có câu trả lời rõ ràng. Hãy kiểm tra Khoản đã ghi từ đường dẫn ở dòng của gia đình đó, hoặc đặt số tiền về 0.`,
   recordOffPending: (names: string, _count: number, month: string) =>
-    `Chưa thể ghi: ${names} có một khoản cho ${month} bạn đã gửi nhưng chưa có xác nhận. Mỗi khoản được liệt kê ở đầu hộp thoại: hãy kiểm tra Khoản đã ghi ở đó, hoặc đặt số tiền về 0.`,
+    `Chưa thể ghi: ${names} có một khoản cho ${month} được liệt kê ở đầu hộp thoại. Những gì có thể làm được nói ở đó; hoặc đặt số tiền về 0.`,
+  recordOffRunGoing: "Chưa thể ghi: một đợt Thanh toán hàng loạt vẫn đang chạy nốt trong thẻ này (xem đầu hộp thoại). Có thể bắt đầu đợt mới khi đợt đó kết thúc.",
   recordReading: "Ghi",
   recordFamilies: (n: number) => `Ghi ${n} gia đình`,
   notSent: (n: number) => `(${n} không gửi)`,
@@ -370,6 +383,9 @@ export const FAMILY_BALANCES_VI = {
   skipZero: "số tiền là 0",
   skipNoChildren: "không tìm thấy học sinh đang học",
   skipChildrenFailed: "không tải được các con: bấm Đọc lại ở dòng đó",
+  skipUnreadAtResults: (names: string) =>
+    `không đọc được số dư của ${names}, nên chưa gửi. Mở lại Thanh toán hàng loạt để đưa vào khi đọc được số dư`,
+  skipChildrenFailedAtResults: "không tải được các con, nên chưa gửi. Mở lại Thanh toán hàng loạt để đưa vào khi tải được",
   totalsUnavailable: (n: number) => `Không có số liệu: ${n} gia đình chưa đọc đủ`,
   fillNote: "Các gia đình chưa đọc được số dư được giữ nguyên.",
   paymentWaiting: (seconds: number, family: string) =>
