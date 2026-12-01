@@ -15,6 +15,9 @@
  * no dot, the day's points in words), and Absent and Excused wear the register's own look and word, never struck
  * through. "Today" and "now" are the school's clock (todayKey, as Next lessons on the same page), not UTC's date
  * and the device's time.
+ *
+ * C8 (R11 N6): recency counts only points given in the lesson running now (pointsByChild), so a class's second lesson
+ * of the day is not judged by the first lesson's points. The words still say the day's points.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,7 +30,7 @@ import { dur, ease, useMotionLevel } from "@/components/fx/motion";
 import { ChevronDown, CircleMinus, X } from "lucide-react";
 import { ErrorState, FOCUS, SkeletonCard, Surface } from "@/components/aurelia";
 import { dayjs, todayKey } from "@/lib/date";
-import { QUIET_MINUTES, liveChip } from "./liveChip";
+import { QUIET_MINUTES, liveChip, pointsByChild } from "./liveChip";
 
 interface Props {
   classId: string;
@@ -133,13 +136,11 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
         attendanceMap = new Map((att || []).map((a: any) => [a.student_id, a.status]));
       }
 
-      const byStudent = new Map<string, { points: number; last: string | null }>();
-      for (const t of txns || []) {
-        const cur = byStudent.get(t.student_id) || { points: 0, last: null };
-        cur.points += t.points || 0;
-        if (!cur.last || (t.created_at && t.created_at > cur.last)) cur.last = t.created_at;
-        byStudent.set(t.student_id, cur);
-      }
+      // The day's points for the words; recency only from points given in the lesson running now (R11 N6): during a
+      // class's second lesson of the day, the first lesson's points no longer make its takers "quiet" while a child
+      // with no point all day looks fine. The running lesson's start is read on the school's clock, as the times are stored.
+      const lessonStartMs = running?.start_time ? dayjs.tz(`${today} ${running.start_time}`).valueOf() : null;
+      const byStudent = pointsByChild(txns || [], lessonStartMs);
 
       const students: HudStudent[] = (enrollRows || [])
         .map((r: any) => r.students)
