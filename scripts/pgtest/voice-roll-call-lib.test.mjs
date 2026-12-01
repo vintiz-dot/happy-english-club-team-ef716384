@@ -95,7 +95,7 @@ for (const reason of ["too_little_speech", "not_one_voice", "no_audio"]) {
 const confirmed = V.resultWords({ ...rs[0], confirmed: true, learned: false });
 eq("confirmed reads as confirmed", confirmed.title, "Confirmed");
 eq("answered as not this child", V.resultWords({ ...rs[0], answer: "unknown" }).title, "Answered: not this child");
-eq("a summary line", V.rollCallSummary(rs), "3 children, 1 ready to confirm, 2 not usable");
+eq("a summary line", V.rollCallSummary(rs), "3 children: 1 waiting for you, 2 not usable");
 eq("by child, in first-heard order", V.byChild(rs).map((k) => k.parts.length), [2, 1, 2]);
 
 // ---------------------------------------------------------------- 6. the status RPC
@@ -107,6 +107,140 @@ const S = V.readStatus({ published_at: "2026-12-01T01:00:00Z", min_s: 20, childr
 eq("children with their figures; junk left out", S.children.map((c) => [c.name, c.seconds, c.lessons, c.rollCalls.length]), [["Anna", 52.4, 2, 1]]);
 eq("the state from the same rule", V.printState(S.children[0], TODAY), "ready");
 eq("roll calls done counts lessons", V.rollCallsDone(S.children[0]), 1);
+eq("a status RPC from before 20261201170000 has no reading trust", S.children[0].reading, null);
+
+// ================================================================ the daily reading (owner, 1 Dec 2026)
+const D = "d0000000-0000-4000-8000-00000000000d", E = "e0000000-0000-4000-8000-00000000000e", F = "f0000000-0000-4000-8000-00000000000f";
+
+// ---------------------------------------------------------------- 7. the script part and its mark
+const sm = V.partMark("s1", A, "script", "junior-07");
+eq("a reading is one child, kind student, part 'script', with its script", [sm.kind, sm.student_ids, sm.roll_call_part, sm.script_id], ["student", [A], "script", "junior-07"]);
+eq("a script id the table would refuse is not sent as one", V.partMark("s1", A, "script", "junior-7").script_id, null);
+ok("a read or talk mark carries no script_id", !("script_id" in V.partMark("s1", A, "read", "junior-07")));
+ok("script ids: the band and two digits", V.isScriptId("picture-03") && V.isScriptId("teen-30") && !V.isScriptId("junior-7") && !V.isScriptId("adult-01") && !V.isScriptId(null));
+ok("a reading aims at about 25 s; the engine keeps one from 8 s of clean speech", V.PART_TARGET_S.script === 25 && V.READING_MIN_S === 8);
+ok("2 confirmed readings before a child's readings teach by themselves", V.READING_CONFIRMATIONS === 2);
+eq("picture texts go with the younger cards, junior and teen with the older", ["picture", "junior", "teen"].map(V.cardBandOf), ["younger", "older", "older"]);
+ok("every band has words for its chip", V.READING_BANDS.every((b) => V.isReadingBand(b) && V.READING_BAND_WORDS[b]) && !V.isReadingBand("adult"));
+eq("the daily reading opens the roll-call page in daily mode (no new route)", V.dailyReadingHref("s1"), "/teacher/voice-roll-call/s1?mode=daily");
+
+// ---------------------------------------------------------------- 8. who reads, in which order, who is next
+const rk = (id, name, mic, o) => ({ id, name, attendance: "Present", mic, ageYears: null, ...f({ seconds: 50, lessons: 2, ...o }) });
+const noRegister = [rk(A, "Zed", 2, { attendance: null }), rk(B, "Yen", null, { attendance: null })];
+ok("no mark for anyone: the register is not taken", !V.registerTaken(noRegister) && V.registerTaken([...noRegister, rk(C, "Xuan", 1, {})]));
+ok("before the register, every consenting child may read", V.canReadToday(noRegister[0], false));
+ok("once it is taken, a child with no mark may not", !V.canReadToday(noRegister[0], true));
+ok("absent, excused, no consent or withdrawn: not today", [{ attendance: "Absent" }, { attendance: "Excused" }, { consent: null }, { consent: "withdrawn" }]
+  .every((o) => !V.canReadToday(rk(A, "x", 1, o), true)));
+ok("Late reads", V.canReadToday(rk(A, "x", 1, { attendance: "Late" }), true));
+const dOrder = V.dailyOrder([
+  rk(A, "Zed", 2, {}), rk(B, "Yen", null, {}), rk(C, "Xuan", 1, {}), rk(D, "Vy", 2, {}),
+  rk(E, "Al", 1, { attendance: "Absent" }), rk(F, "Bo", 3, { consent: null }),
+], true).map((k) => k.name);
+eq("readers by board mic (unseated last), then name; the rest by name at the end", dOrder, ["Xuan", "Vy", "Zed", "Yen", "Al", "Bo"]);
+eq("why not today, in words", [rk(E, "Al", 1, { attendance: "Absent" }), rk(F, "Bo", 3, { attendance: null })].map((k) => V.notTodayWords(k, true)),
+  ["Absent today.", "Not marked Present in the register."]);
+eq("a reader has no 'not today' line", V.notTodayWords(rk(A, "x", 1, {}), true), null);
+eq("no, some, unknown or a print to renew: the full roll call first",
+  ["none", "some", "unknown", "renew", "usable", "ready"].map(V.needsFullRollCall), [true, true, true, true, false, false]);
+const nOrder = V.dailyOrder([
+  rk(A, "Ann", 1, {}), rk(B, "Bao", 1, { seconds: 0 }), rk(C, "Cam", 2, {}), rk(D, "Dan", 3, {}), rk(E, "Em", 4, { attendance: "Absent" }),
+], true);
+eq("next: down the list, skipping a child who needs the full roll call", V.nextReader(nOrder, A, new Set([A]), true, TODAY)?.name, "Cam");
+eq("next: skipping a child who already read, wrapping round", V.nextReader(nOrder, D, new Set([A, D]), true, TODAY)?.name, "Cam");
+eq("nobody left", V.nextReader(nOrder, C, new Set([A, C, D]), true, TODAY), null);
+
+// ---------------------------------------------------------------- 9. what the lesson monitor did with each reading
+const RBODY = { mics: { enrol: { roll_call: [
+  { child: A, part: "script", script_id: "junior-07", outcome: "group", seconds: 27, clean_s: 14, mic: "mic2", group: "G4" },
+  { child: B, part: "script", script_id: "junior-07", outcome: "group", seconds: 26, clean_s: 12, mic: "mic3", group: "G5", auto: "weak_match" },
+  { child: C, part: "script", script_id: "junior-07", outcome: "refused", reason: "too_little_speech", seconds: 20, clean_s: 5 },
+  { child: D, part: "script", script_id: "bad id", outcome: "group", seconds: 25, clean_s: 13, mic: "mic1", group: "G6", auto: "teach" },
+] } } };
+const rr = V.rollCallResults(RBODY);
+eq("reading parts are read with their script", rr.map((r) => [r.part, r.scriptId]), [["script", "junior-07"], ["script", "junior-07"], ["script", "junior-07"], ["script", null]]);
+eq("labels: Daily reading (junior-07); Reading; Talking", [V.partLabel(rr[0]), V.partLabel(rr[3]), V.partLabel({ part: "read" }), V.partLabel({ part: "talk" })],
+  ["Daily reading (junior-07)", "Daily reading", "Reading", "Talking"]);
+eq("the engine's note is a hint: 'teach' is no reason, another code is", [rr[0].wait, rr[1].wait, rr[3].wait], [null, "weak_match", null]);
+const ROWS = [
+  { group_key: "G4", answer: "child", student_id: A, answer_source: "auto", wait_reason: null, learned_at: "2026-12-01T12:00:00Z" },
+  { group_key: "G5", answer: null, student_id: null, answer_source: null, wait_reason: "check" },
+  { group_key: "G6", answer: null, student_id: null, wait_reason: "Not A Code!" },
+];
+const mr = V.withGroupRows(rr, ROWS);
+ok("an auto answer naming the child: learned by itself, not 'confirmed'", mr[0].autoLearned === true && mr[0].confirmed === false && mr[0].source === "auto" && mr[0].learned === true);
+eq("the database's reason wins over the engine's note", mr[1].wait, "check");
+eq("a reason that is not a code is dropped", mr[3].wait, null);
+const nm = (id) => ({ [A]: "Anna", [B]: "Binh", [C]: "Chi", [D]: "Dung" })[id] ?? "a child";
+const auto = V.resultWords(mr[0], nm);
+ok("learned by itself: one clear voice at the mic, like the child and no one else; how to take it back",
+  auto.title === "Learned by itself" && auto.tone === "success" && /mic 2/.test(auto.why) && /Anna's voiceprint and to no one else's/.test(auto.why) && /Not Anna/.test(auto.next));
+const spot = V.resultWords(mr[1], nm);
+ok("waiting for you, with the reason in words", spot.title === "Waiting for you" && /A spot check: is this Binh\?/.test(spot.why) && /Nothing is learned until you do/.test(spot.next));
+const first = { ...mr[1], wait: "first_readings" };
+eq("first readings: which of the 2 this is", [0, 1, 5].map((n) => V.resultWords(first, nm, { confirmedSoFar: n }).why.split(".")[0]),
+  ["Reading 1 of 2 before Binh's readings teach by themselves", "Reading 2 of 2 before Binh's readings teach by themselves", "Reading 2 of 2 before Binh's readings teach by themselves"]);
+ok("first readings with the count unknown still says so", /One of the first 2 readings before Binh's/.test(V.resultWords(first, nm).why));
+ok("sounds like another child: named, and a warning", (() => { const x = V.resultWords({ ...mr[1], wait: "sounds_like", soundsLike: C }, nm); return x.tone === "warn" && /sounds more like Chi than Binh/.test(x.why); })());
+for (const w of V.WAIT_REASONS) ok(`wait reason '${w}' has its own words`, V.waitWords(w, "Binh") !== "It needs your check." && V.waitWords(w, "Binh").length > 10);
+eq("a reason this screen does not know", V.waitWords("made_up", "Binh"), "It needs your check.");
+eq("no reason at all", V.waitWords(null, "Binh"), "It needs your check.");
+const short = V.resultWords(rr[2], nm);
+ok("too little speech in a reading: needs 8 s", /needs 8 s/.test(short.why) && short.next);
+ok("too little speech in a full roll call still needs 20 s", /needs 20 s/.test(V.resultWords({ ...rr[2], part: "read" }, nm).why));
+const teacherYes = V.withGroupRows(rr, [{ group_key: "G4", answer: "child", student_id: A, answer_source: "teacher" }])[0];
+eq("a teacher's yes on a reading is Confirmed", [V.resultWords(teacherYes, nm).title, teacherYes.autoLearned], ["Confirmed", false]);
+const oldRow = V.withGroupRows(rr, [{ group_key: "G4", answer: "child", student_id: A }])[0];
+ok("a row from before 20261201170000 (no answer_source) is a teacher's answer", oldRow.confirmed === true && oldRow.autoLearned === false && oldRow.source === "teacher");
+const notHer = V.withGroupRows(rr, [{ group_key: "G4", answer: "unknown", student_id: null, answer_source: "teacher", wait_reason: "check" }])[0];
+ok("'Not Anna' reads as not this child, and an answered reading waits for nothing", V.resultWords(notHer, nm).title === "Answered: not this child" && notHer.wait === null);
+eq("the summary counts learned by itself, waiting and not usable", V.rollCallSummary(mr), "4 children: 1 learned by itself, 2 waiting for you, 1 not usable");
+eq("several learned by themselves", V.rollCallSummary(V.withGroupRows(rr.slice(0, 2), [
+  { group_key: "G4", answer: "child", student_id: A, answer_source: "auto" }, { group_key: "G5", answer: "child", student_id: B, answer_source: "auto" },
+])), "2 children: 2 learned by themselves");
+eq("each child in one bucket, the teacher's task first", [mr.slice(0, 1), mr.slice(1, 2), [rr[2]], [teacherYes], [notHer]].map(V.childOutcome),
+  ["auto", "waiting", "refused", "confirmed", "answered"]);
+ok("a status row with source auto is learned by itself", (() => {
+  const x = V.readResult({ child: A, part: "script", outcome: "group", group: "G4", answer: "child", confirmed: true, source: "auto", script_id: "teen-02" });
+  return x.autoLearned === true && x.confirmed === false && x.scriptId === "teen-02";
+})());
+
+// ---------------------------------------------------------------- 10. learning by itself, per child
+eq("no reading object: nothing to say", [V.readTrust(null), V.trustState(null), V.trustWords(null, "Anna")], [null, null, null]);
+const wt = V.readTrust({ confirmed: 1, auto_since: null, paused_at: null, paused_reason: null });
+eq("waiting: 1 of 2", [V.trustState(wt), V.trustWords(wt, "Anna").label, V.trustWords(wt, "Anna").line],
+  ["waiting", "Waiting for you: 1 of 2 confirmed", "Waiting for the teacher: 1 of 2 readings confirmed."]);
+const at = V.readTrust({ confirmed: 2, auto_since: "2026-12-03T02:00:00Z", auto_learned: 12 });
+eq("learning by itself since a day, with its readings", [V.trustState(at), V.trustWords(at, "Anna").label, V.trustWords(at, "Anna").line],
+  ["auto", "Learns by itself", "Learning by itself since 3 Dec (12 readings)."]);
+const pt = V.readTrust({ confirmed: 0, auto_since: null, paused_at: "2026-12-05T03:00:00Z", paused_reason: "teacher_corrected" });
+eq("paused after a teacher's correction", [V.trustState(pt), V.trustWords(pt, "Anna").label, V.trustWords(pt, "Anna").line],
+  ["paused", "Paused", "Paused 5 Dec: a teacher said a reading was not Anna; the next 2 wait for you."]);
+ok("paused, with a confirmation since", /1 of 2 confirmed since/.test(V.trustWords({ ...pt, confirmed: 1 }, "Anna").line));
+ok("paused by an admin says so", /by an admin/.test(V.trustWords({ ...pt, pausedReason: "admin" }, "Anna").line));
+eq("trusted again after the pause", V.trustState(V.readTrust({ confirmed: 2, auto_since: "2026-12-08T02:00:00Z", paused_at: "2026-12-05T03:00:00Z" })), "auto");
+eq("an older auto_since than the pause is still paused", V.trustState(V.readTrust({ confirmed: 0, auto_since: "2026-12-03T02:00:00Z", paused_at: "2026-12-05T03:00:00Z" })), "paused");
+eq("'teacher_confirmed' is read as the count too", V.readTrust({ teacher_confirmed: 1 }).confirmed, 1);
+eq("a count over 2 shows as 2 of 2", V.trustWords(V.readTrust({ confirmed: 7 }), "Anna").label, "Waiting for you: 2 of 2 confirmed");
+const S2 = V.readStatus({ published_at: "2026-12-01T01:00:00Z", children: [
+  { student_id: A, name: "Anna", consent: "granted", seconds: 30, lessons: 1, reading: { confirmed: 1 },
+    roll_calls: [{ date: "2026-12-01", session_id: C, part: "script", script_id: "junior-01", outcome: "group", group: "G2" },
+                 { date: "2026-11-30", session_id: B, part: "read", outcome: "group", group: "G1" }] },
+] });
+eq("the status carries the reading trust", S2.children[0].reading.confirmed, 1);
+eq("daily readings do not count as roll calls for the card rotation", V.rollCallsDone(S2.children[0]), 1);
+
+// ---------------------------------------------------------------- 11. lesson_voice_reading_today and the lesson action
+const RT = V.readReadingToday({ applies: true, why_not: null, class_id: C, curriculum: "Look 1", age_range: "5 - 6", ordinal: 12, present: 7, done: 3 });
+eq("today's reading, read as given", [RT.applies, RT.whyNot, RT.classId, RT.curriculum, RT.ageRange, RT.ordinal, RT.present, RT.done],
+  [true, null, C, "Look 1", "5 - 6", 12, 7, 3]);
+eq("an answer without 'applies' is not one", V.readReadingToday({ present: 3 }), null);
+eq("an unknown why_not is dropped", V.readReadingToday({ applies: false, why_not: "nope" }).whyNot, null);
+eq("primary: Daily voice reading · 3 of 7 done", V.readingProgressWords(RT, "primary").text, "Daily voice reading · 3 of 7 done");
+eq("secondary: Voice reading 3/7", V.readingProgressWords(RT, "secondary").text, "Voice reading 3/7");
+eq("never more done than present", V.readingProgressWords({ present: 2, done: 3 }, "secondary").text, "Voice reading 2/2");
+eq("nobody here: no count", V.readingProgressWords({ present: 0, done: 0 }, "primary").text, "Daily voice reading");
+ok("each why-not has words", ["no_monitor", "no_lark", "no_consent"].every((k) => V.READING_WHY_NOT[k]));
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
